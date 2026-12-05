@@ -1544,7 +1544,7 @@ function BoardLines({ p, zs }: { p: Panel; zs: number[] }) {
       for (const pl of clippedLine(p, ln))
         for (const z of zs) {
           const g = new THREE.BufferGeometry().setFromPoints(pl.map((q) => new THREE.Vector3(q.x, q.y, z)));
-          const m = dashed ? new THREE.LineDashedMaterial({ color: LINE_COLOR[ln.type], dashSize: ln.type === 'perf' ? 1.5 : 4, gapSize: ln.type === 'perf' ? 0.8 : 2 }) : new THREE.LineBasicMaterial({ color: LINE_COLOR[ln.type] });
+          const m = dashed ? new THREE.LineDashedMaterial({ color: LINE_COLOR[ln.type], dashSize: ln.type === 'perf' ? (ln.dash?.[0] ?? 1.5) : 4, gapSize: ln.type === 'perf' ? (ln.dash?.[1] ?? 0.8) : 2 }) : new THREE.LineBasicMaterial({ color: LINE_COLOR[ln.type] });
           const l = new THREE.Line(g, m);
           if (dashed) l.computeLineDistances();
           l.userData = { boardLine: ln.id };

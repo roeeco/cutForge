@@ -149,7 +149,7 @@ export function lineContours(d: Design, p: Panel, tf: (q: P2) => P2): TaggedCont
       else if (ln.type === 'guide') out.push({ op: 'guide', role: 'line', contour: { closed: false, segs: open(pl) }, ref });
       else if (ln.type === 'cut') out.push({ op: 'cut', role: 'line', contour: { closed: false, segs: open(pl) }, ref });
       else {
-        const [c, t] = ln.type === 'perf' ? dash.perf : dash.crease;
+        const [c, t] = ln.type === 'perf' ? (ln.dash ?? dash.perf) : dash.crease;
         for (const k of dashes(pl, c, t, ln.type === 'perf')) out.push({ op: 'cut', role: 'line', contour: { closed: false, segs: open(k) }, ref });
       }
     }

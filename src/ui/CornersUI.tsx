@@ -1,11 +1,11 @@
 // A tray's rounded corners on its card (milestone 64, PACKAGING_PLAN.md §4.4):
 // how they join the next wall, all at once, and where a plywood strip that
 // runs all round is keyed shut.
-import { CRASH_LOCK_OFFERED } from '../model/cartons';
+import { CRASH_LOCK_OFFERED, tearBand } from '../model/cartons';
 import { useStore, useT } from '../store/store';
-import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds, setTrayHanger } from '../model/ops';
+import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds, setTrayHanger, setTrayTear } from '../model/ops';
 import { NumField } from './NumField';
-import { HANGER } from '../model/cartonRules';
+import { HANGER, TEAR } from '../model/cartonRules';
 import { trayRing } from '../model/cartons';
 import { closingCorner, curveKindOf, curveKinds, trayCorners, wingId, wingKinds } from '../model/wings';
 import { matOf } from '../model/materials';
@@ -130,8 +130,33 @@ export function TrayEnds({ tray }: { tray: Tray }) {
         <NumField label={t('carton.hanger.h')} value={tray.hanger.h} unit={t('unit.mm')} min={HANGER.min} max={HANGER.max} onCommit={(v) => apply((x) => setTrayHanger(x, tray.id, { h: v }))} testId="tray-hanger-h" />
       )}
       {tray.top === 'tuck' && tray.base === 'open' && tray.hanger && <p className="note" data-testid="tray-hanger-note">{t('carton.hangerHelp')}</p>}
+      {tray.base === 'open' && (
+        <div className="field">
+          <label htmlFor={`tt-${tray.id}`}>{t('carton.tear')}</label>
+          <select id={`tt-${tray.id}`} value={tray.tear ? 'on' : 'off'} onChange={(e) => apply((x) => setTrayTear(x, tray.id, { on: e.target.value === 'on' }))} data-testid="tray-tear">
+            <option value="off">{t('carton.tear.off')}</option>
+            <option value="on">{t('carton.tear.on')}</option>
+          </select>
+        </div>
+      )}
+      {tray.base === 'open' && tray.tear && <TearFields tray={tray} />}
       {tray.base === 'open' && <p className="note">{t('carton.openHelp')}</p>}
       {tray.bottom === 'snap' && <p className="note" data-testid="tray-snap-note">{t('carton.snapHelp')}</p>}
     </div>
+  );
+}
+
+/** A carton's tear strip (after pacxio): its width and where its centre is, or why there is no room for it. */
+function TearFields({ tray }: { tray: Tray }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const band = tearBand(d, tray);
+  return (
+    <>
+      <NumField label={t('carton.tear.w')} value={tray.tear?.w ?? TEAR.w} unit={t('unit.mm')} min={TEAR.min} max={TEAR.max} onCommit={(v) => apply((x) => setTrayTear(x, tray.id, { w: v }))} testId="tray-tear-w" />
+      {band && <NumField label={t('carton.tear.y')} value={Math.round(((band.lo + band.hi) / 2) * 10) / 10} unit={t('unit.mm')} min={0} onCommit={(v) => apply((x) => setTrayTear(x, tray.id, { y: v }))} testId="tray-tear-y" />}
+      <p className="note" data-testid="tray-tear-note">{t(band ? 'carton.tearHelp' : 'carton.tearNoFit')}</p>
+    </>
   );
 }

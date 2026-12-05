@@ -264,7 +264,7 @@ export type DividerRec = { at: P2; rot: number; reach: [number, number] };
 /** A line type (milestone 83): a slit, a fold or decorative score, a tear line, a fold for board a score barely marks, a reference never cut. */
 export type LineType = 'cut' | 'crease' | 'perf' | 'cutcrease' | 'guide';
 /** A drawn line on a board, in the board's local coordinates. `bulge` bows the segment that starts at a point into an arc (DXF's bulge: tan of a quarter of the turn). */
-export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: LineType; group?: string; /** Milestone 183: a cut that cuts the board into pieces on purpose (a puzzle's). */ pieces?: true };
+export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: LineType; group?: string; /** Milestone 183: a cut that cuts the board into pieces on purpose (a puzzle's). */ pieces?: true; /** A perforation's own [cut, tie] mm (a carton's tear strip); absent: the material's (`lineDashes`). */ dash?: [number, number] };
 
 /** A size of a design (milestone 88): its box's width, depth and height, or a template's parameters. */
 export type BoxSize = { id: string; name: string; w?: number; d?: number; h?: number; params?: Record<string, number | string> };
@@ -775,6 +775,12 @@ export type Tray = {
    * a tuck top.
    */
   hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
+  /**
+   * After pacxio's tear strip (PACXIO_PORT_PLAN.md §3.3.2): two perforation lines `w` mm apart around a carton's body,
+   * centred `y` mm above its bottom crease (absent: half way up), with a pull tab on the front wall (`TEAR`). The lines
+   * are the walls' own, kept by `solve` (`reconcileTearStrips`); the glue flap's are its joint's.
+   */
+  tear?: { w: number; y?: number };
   /** Milestone 68: how an open base closes: four flaps (`seal`), a snap-lock (1-2-3) bottom (`snap`), or a reverse tuck flap (`tuck`, off the front wall); C2: a straight tuck (`tuckBack`, off the back wall, as the top's) or RSC flaps (`rsc`); C3: a crash-lock (auto) bottom (`crash`); absent: open (a sleeve). */
   bottom?: TrayBottom;
   /** Milestone 149: an end's flaps wall by wall, in place of its named style (`top`, `bottom`); a named style is such a list (`END_STYLES`). */

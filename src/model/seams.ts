@@ -20,6 +20,8 @@ import { rimGlue, seamFit, seamGlue } from './seamFold';
 import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
 import { linerCover } from './foldover';
+import { tearBand } from './cartons';
+import { perfRuns } from './cartonRules';
 
 const TOL = 0.02; // mm, for "meets" tests
 const PERP = 0.02; // |cos| below this counts as perpendicular
@@ -447,6 +449,19 @@ export function connectionGeom(d: Design, c: Connection): ConnGeom | null {
   return out;
 }
 
+/** Where a horizontal line at `y` crosses a convex polygon: its one run across it (empty when it misses). */
+function polyAcross(poly: P2[], y: number): [number, number][] {
+  const xs: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a.y - y) * (b.y - y) > 0 || Math.abs(b.y - a.y) < 1e-12) continue;
+    xs.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
+  }
+  if (xs.length < 2) return [];
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  return hi - lo > 1e-6 ? [[lo, hi]] : [];
+}
+
 /** Keep a joint's geometry on panel `pid` to the part a band leaves: at least `trim` in from `edge` (only for a band along the whole edge). */
 function clipToBand(d: Design, g: ConnGeom, pid: string, edge: string, trim: number, span: [number, number]): ConnGeom {
   const P = d.panels[pid];
@@ -846,6 +861,10 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const p = (s: number, u: number) => edgePoint(O, edge, s, fit.d1 - u);
     const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
     g.adds.push({ panelId: O.id, poly: flat });
+    // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
+    const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
+    const band = tt && tearBand(d, tt);
+    if (band) for (const y of [band.lo, band.hi]) for (const [x0, x1] of polyAcross(flat, y)) for (const [a, b] of perfRuns(x0, x1)) (g.lines ??= []).push({ panelId: O.id, a: { x: a, y }, b: { x: b, y } });
     // 3D: the flap folds along the receiver's face, towards the receiver's centre
     const mdO = matDir(O.frame);
     const centre = toWorld(R.frame, R.w / 2, R.h / 2, tR / 2);

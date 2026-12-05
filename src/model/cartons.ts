@@ -5,13 +5,14 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { dustDepth, euroSlot, HANGER, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
-import type { ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
+import { dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
+import type { BoardLine, ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { reachFor } from './closures';
+import { autoFlap } from './seams';
 
 /** A tray's walls in its base's edge order, with the edge each stands on. */
 export function trayRing(d: Design, t: Tray): { wall: string; edge: string }[] {
@@ -196,6 +197,89 @@ export function reconcileHangers(d: Design) {
     if (!c || c.a.panelId !== back.wall)
       d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 180, dir: 'up', offset: 0, span, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
     else if (!c.span || Math.abs(c.span[0] - span[0]) > 1e-6 || Math.abs(c.span[1] - span[1]) > 1e-6) c.span = span;
+  }
+}
+
+/** A tray's glue seam: the glue joint between two of its walls (the manufacturer's joint), if it is glued. */
+export function glueSeam(d: Design, t: Tray): Connection | undefined {
+  const walls = new Set(trayRing(d, t).map((r) => r.wall));
+  return Object.values(d.connections).find((c) => c.kind === 'glue' && walls.has(c.a.panelId) && walls.has(c.b.panelId));
+}
+
+/**
+ * Where a tray's tear strip goes (`Tray.tear`, after pacxio): its two perforations' heights on the walls (their own
+ * coordinates, from the bottom crease), its centre kept so both stay `TEAR.margin` clear of the glue flap's tapered
+ * ends; null without one, or when the walls are too short for it.
+ */
+export function tearBand(d: Design, t: Tray): { lo: number; hi: number } | null {
+  if (!t.tear || t.base !== 'open') return null;
+  const ring = trayRing(d, t).filter((r) => d.panels[r.wall]);
+  if (ring.length < 3) return null;
+  const h = Math.min(...ring.map((r) => d.panels[r.wall].h));
+  const seam = glueSeam(d, t);
+  const m = seam ? matOf(d, seam.a.panelId) : null;
+  const flap = seam && m ? (seam.flap ?? d.joints?.[m.kind]?.flap ?? autoFlap(m)) : 0;
+  const end = Math.min(flap, h / 3) + TEAR.margin;
+  const half = Math.min(TEAR.max, Math.max(TEAR.min, t.tear.w)) / 2;
+  if (end + half > h - end - half + 1e-9) return null;
+  const y = Math.min(h - end - half, Math.max(end + half, t.tear.y ?? h / 2));
+  return { lo: y - half, hi: y + half };
+}
+
+const TEAR_LINE = /^tear:/;
+
+/** A perforation across a board at height `y`, from `x0` to `x1`: its whole cuts as one dashed line (pacxio's `_perf`). */
+function tearPerf(id: string, x0: number, x1: number, y: number): BoardLine | null {
+  const runs = perfRuns(Math.min(x0, x1), Math.max(x0, x1));
+  if (!runs.length) return null;
+  return { id, type: 'perf', dash: [TEAR.cut, TEAR.bridge], pts: [{ x: runs[0][0], y }, { x: runs[runs.length - 1][1], y }] };
+}
+
+/**
+ * Keep every carton's tear strip (`Tray.tear`, pacxio's `_tear_strip`) on its walls: two perforations across each,
+ * a bridge either side of every crease; on the front they start at a half-round pull tab cut 12 mm in from its left
+ * edge (bowing towards it), where the strip ends. The glue flap's are its joint's (`connectionGeom`). Lines named
+ * `tear:` are the model's; any other is the student's and kept.
+ */
+export function reconcileTearStrips(d: Design) {
+  const want = new Map<string, BoardLine[]>();
+  for (const t of Object.values(d.trays ?? {})) {
+    const band = tearBand(d, t);
+    if (!band) continue;
+    const { front } = backAndFront(d, t);
+    const base = d.panels[t.baseId];
+    for (const r of trayRing(d, t)) {
+      const W = d.panels[r.wall];
+      if (!W) continue;
+      const lines: BoardLine[] = [];
+      let x0 = 0, x1 = W.w;
+      if (r.wall === front?.wall && base) {
+        // its left end, seen from outside: the one further left on the base (as the glue seam's "back left")
+        const at = (x: number) => toLocal(base.frame, toWorld(W.frame, x, 0, 0)).x;
+        const leftAt0 = at(0) <= at(W.w);
+        const tab = leftAt0 ? Math.min(TEAR.tab, W.w / 2) : Math.max(W.w - TEAR.tab, W.w / 2);
+        if (leftAt0) x0 = tab;
+        else x1 = tab;
+        // a half-round cut from one line to the other, bowing towards the left end (a bulge of 1: half a circle, counter-clockwise)
+        const [p, q] = leftAt0 ? [band.hi, band.lo] : [band.lo, band.hi];
+        lines.push({ id: 'tear:tab', type: 'cut', pts: [{ x: tab, y: p, bulge: 1 }, { x: tab, y: q }] });
+      }
+      for (const [id, y] of [['tear:hi', band.hi], ['tear:lo', band.lo]] as const) {
+        const ln = tearPerf(id, x0, x1, y);
+        if (ln) lines.push(ln);
+      }
+      want.set(W.id, lines);
+    }
+  }
+  for (const P of Object.values(d.panels)) {
+    const mine = want.get(P.id) ?? [];
+    const cur = (P.lines ?? []).filter((l) => TEAR_LINE.test(l.id));
+    if (!mine.length && !cur.length) continue;
+    if (JSON.stringify(cur) === JSON.stringify(mine)) continue;
+    const rest = (P.lines ?? []).filter((l) => !TEAR_LINE.test(l.id));
+    const all = [...rest, ...mine];
+    if (all.length) P.lines = all;
+    else delete P.lines;
   }
 }
 

@@ -1,9 +1,9 @@
 // Pure model operations. Each takes a Design (an immer draft when called
-import { HANGER } from './cartonRules';
+import { HANGER, TEAR } from './cartonRules';
 import { planWings, reconcileWings } from './wings';
 import { autoFlap } from './seams';
 import { closureCovers, closureOf, reachFor, reconcileClosures } from './closures';
-import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTopLids, trayRing } from './cartons';
+import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStrips, reconcileTopLids, trayRing } from './cartons';
 // from the store) and mutates it. `solve` re-derives everything that is
 // owned by connections, so every operation ends with a consistent design.
 import { pieceRoot, placementPiece } from './keys';
@@ -327,6 +327,8 @@ function solveOnce(d: Design) {
       else delete c.thin;
     }
   }
+  // a carton's tear strip on its walls (after pacxio), once its glue seam's kind is known (the band keeps clear of its flap)
+  reconcileTearStrips(d);
   applyTrims(d);
 }
 
@@ -2868,6 +2870,22 @@ export function setTrayHanger(d: Design, trayId: string, patch: { hole?: 'off' |
   if (!t) return;
   if (patch.hole === 'off') delete t.hanger;
   else t.hanger = { h: Math.min(HANGER.max, Math.max(HANGER.min, patch.h ?? t.hanger?.h ?? HANGER.h)), hole: patch.hole ?? t.hanger?.hole ?? 'euro' };
+  solve(d);
+}
+
+/**
+ * A carton's tear strip (after pacxio, `Tray.tear`): `on` false takes it away; otherwise its width (4–20 mm) and its
+ * centre's height above the bottom crease (`y` null: half way up; kept clear of the glue flap's ends by `tearBand`).
+ */
+export function setTrayTear(d: Design, trayId: string, patch: { on?: boolean; w?: number; y?: number | null }) {
+  const t = d.trays[trayId];
+  if (!t) return;
+  if (patch.on === false) delete t.tear;
+  else {
+    const w = Math.min(TEAR.max, Math.max(TEAR.min, patch.w ?? t.tear?.w ?? TEAR.w));
+    const y = patch.y === null ? undefined : (patch.y ?? t.tear?.y);
+    t.tear = { w, ...(y !== undefined && Number.isFinite(y) ? { y: Math.max(0, y) } : {}) };
+  }
   solve(d);
 }
 

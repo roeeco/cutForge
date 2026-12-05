@@ -10,7 +10,7 @@ import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params,
 import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure } from '../../model/ops';
 import { trayRing } from '../../model/cartons';
 import { topLidId } from '../../model/cartons';
-import { HANGER } from '../../model/cartonRules';
+import { HANGER, TEAR } from '../../model/cartonRules';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { holeRecipe } from '../../easy/recipes';
 import { cleanAll, cleanWith, frontWall, mainTray, nameRoles } from './box';
@@ -116,6 +116,11 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
     t.hanger = { h: HANGER.h, hole: hanger };
     autoConnect(d);
   }
+  // a tear strip (after pacxio): two perforations around the body, a pull tab on the front
+  if (p.tear === 'strip') {
+    t.tear = { w: TEAR.w };
+    autoConnect(d);
+  }
   const top = t.top === 'tuck' ? topLidId(t) : null;
   if (top && d.panels[top] && (p.thumb === 'notch' || p.dust === 'without')) setClosure(d, top, { style: 'tuck', ...(p.thumb === 'notch' ? { thumb: true } : {}), ...(p.dust === 'without' ? { dust: false } : {}) });
   if (p.top === 'gable') gableTop(d, tray);
@@ -182,6 +187,15 @@ export const carton: TemplateDef = {
       allowed: (v, p, m) => v === 'none' || cleanWith(carton, m, p, 'hanger', v),
       why: () => 'sen.why.engine',
       affects: ['lid'],
+    },
+    {
+      // after pacxio's tear strip (PACXIO_PORT_PLAN.md §3.3.2): two perforations around the body and a pull tab on the
+      // front, to tear it open; only where the walls are tall enough for it
+      key: 'tear', label: 'sen.tear', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.tear.none' }, { value: 'strip', label: 'sen.tear.strip' }],
+      allowed: (v, p, m) => v === 'none' || cleanWith(carton, m, p, 'tear', v),
+      why: () => 'sen.why.engine',
+      affects: ['walls'],
     },
     {
       key: 'dust', label: 'sen.dust', type: 'choice', default: 'with', addon: { off: 'with' },

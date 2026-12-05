@@ -14,7 +14,7 @@ import { validate } from '../../model/validate';
 import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
-import { trayRing } from '../../model/cartons';
+import { tearBand, trayRing } from '../../model/cartons';
 import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setPanelSize, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers } from '../../model/lid';
@@ -85,6 +85,11 @@ export function cleanWith(def: TemplateDef, m: MaterialProfile, p: Params, key: 
       // milestone 176: *pins*, a lid hinged on pins
       // milestone 184: *screwed*, a top on corner blocks (the engine's drop-in lid, resting on them)
       ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
+    }
+    // a carton's tear strip (after pacxio) only where its walls have room for it
+    if (ok && key === 'tear' && v !== 'none') {
+      const tr = mainTray(d);
+      ok = !!tr && !!tearBand(d, d.trays[tr]);
     }
   } catch {
     ok = false;

@@ -28,10 +28,10 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `rte`, `ste` (tuck ends) | styles `rte`, `ste` on the carton | proportions differ (tuck min(0.2W+6, 25, 0.5H); dust min(0.4L, W)); codes wrong (A55/A50 → A20.20.03.01 / A20.20.01.01) |
 | `snaplock` bottom | `tuckSnap` | proportions (major 0.75W, notch 0.45L × 0.3·major); code A60 → A55.20.03.01 |
 | `autolock` bottom | `autoBottom` (planned, `CRASH_LOCK_OFFERED`) | step and tooth, glue web; code A60.20.00.01 |
-| hanger tops (4) | — | **missing**: header panel with a round or euro hole |
+| hanger tops (4) | `rteHanger`, `steHanger`, `snapHanger` | *done* (the crash-lock one waits with `CRASH_LOCK_OFFERED`) |
 | `seal_end` | `sealed` | glue band and relief |
 | `gable` | `gable` (other mechanism) | pacxio's flat-roof carry handle as a second gable |
-| `carton` extras | carton words | **missing**: hanger top, tear strip, thumb notch |
+| `carton` extras | carton words | *done*: hanger top, tear strip; thumb notch was already a carton word |
 | `fefco_0201` | `rsc` | flap 0.5W + 0.5t − 1, slot max(3, 2t), joint 35 |
 | `fefco_0200`, `0202` | — | **missing**: open top (half-slotted), overlapping flaps |
 | `fefco_0203` | `fol` | — |
@@ -72,7 +72,13 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       below its top; a round hole when the tab is too narrow for a slot), the tuck top then folding off the front; the
       carton word *a hang tab …*, the tray card's *Hang tab* and *Tab height*, the styles `rteHanger` (ECMA A20.21.01.03),
       `steHanger` (A20.21.03.03) and `snapHanger` (A55.21.03.03), the record's `hanger`. The crash-lock hanger waits
-      with `CRASH_LOCK_OFFERED`; the tear strip is next;
+      with `CRASH_LOCK_OFFERED`; *tear strip done:* the tray's `tear` (two perforation lines 8 mm apart, 4–20, around
+      the body, centred half way up unless placed, kept 5 mm clear of the glue flap's tapered ends; 3 mm cuts and 2 mm
+      bridges, a bridge either side of every crease; across the glue flap too, as its joint's cut lines; a half-round
+      pull tab cut 12 mm in from the front's left edge, where the front's perforations start), the walls' lines named
+      `tear:` kept by `solve`; the carton word *a tear strip*, the tray card's *Tear strip*, *Strip width* and *Strip
+      centre*, a note when the walls are too short. On corrugated the carton's seam is tabs in slots (no glue flap), so
+      only the walls are perforated;
    3. the four-corner locking tray (no glue);
    4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;
    5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;

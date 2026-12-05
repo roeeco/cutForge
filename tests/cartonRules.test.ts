@@ -3,11 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS, matOf } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
-import { backAndFront, endGeom, hangerId, topLidId } from '../src/model/cartons';
-import { setTrayHanger } from '../src/model/ops';
+import { backAndFront, endGeom, glueSeam, hangerId, tearBand, topLidId, trayRing } from '../src/model/cartons';
+import { setTrayHanger, setTrayTear } from '../src/model/ops';
 import { validate } from '../src/model/validate';
+import { checkDesign } from '../src/model/check';
 import { panelLabel } from '../src/model/names';
-import { dustDepth, euroSlot, HANGER, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { linePolyline, lineContours } from '../src/model/lines';
+import { prepareExport } from '../src/export/prepare';
 import { matDir } from '../src/model/frame';
 import { v3dot, v3sub } from '../src/geom/v3';
 import type { Design, TrayBottom } from '../src/model/types';
@@ -158,5 +161,112 @@ describe('a hanger carton (after pacxio: a hang tab on the back, the top tuck of
     const t = Object.values(d.trays)[0];
     setTrayHanger(d, t.id, { hole: 'euro' });
     expect(d.panels[hangerId(t)].details.find((x) => x.id.endsWith('-hole'))!.shape).toBe('circle');
+  });
+});
+
+describe('a tear strip (after pacxio: two perforations around the body, a pull tab on the front)', () => {
+  it("a perforation: 3 mm cuts and 2 mm bridges, a bridge in from each end, whole cuts only (pacxio's _perf)", () => {
+    expect(perfRuns(0, 20)).toEqual([[2, 5], [7, 10], [12, 15]]);
+    expect(perfRuns(0, 6)).toEqual([]);
+    expect(perfRuns(0, 7)).toEqual([[2, 5]]);
+  });
+  for (const id of ['card-0.5', 'corr-1.6'])
+    it(`${id}: every wall perforated twice at the band, the front from a pull tab 12 in from its left, the glue flap too`, () => {
+      const d = cartonDesign(mat(id), 'tuck', 'snap', 80, 55, 100);
+      const t = Object.values(d.trays)[0];
+      const plain = JSON.stringify(prepareExport(d, 'nominal'));
+      setTrayTear(d, t.id, {});
+      expect(t.tear).toEqual({ w: TEAR.w });
+      const band = tearBand(d, t)!;
+      const ring = trayRing(d, t);
+      const h = d.panels[ring[0].wall].h;
+      // centred half way up, 8 apart
+      expect(band.hi - band.lo).toBeCloseTo(TEAR.w);
+      expect((band.lo + band.hi) / 2).toBeCloseTo(h / 2);
+      const { front } = backAndFront(d, t);
+      for (const r of ring) {
+        const W = d.panels[r.wall];
+        const lines = W.lines!.filter((l) => l.id.startsWith('tear:'));
+        const perfs = lines.filter((l) => l.type === 'perf');
+        expect(perfs.map((l) => l.pts[0].y).sort()).toEqual([band.lo, band.hi].sort());
+        for (const l of perfs) expect(l.dash).toEqual([TEAR.cut, TEAR.bridge]);
+        if (r.wall === front!.wall) {
+          // the front's left end, seen from outside, is its own x = 0 here (the base's left)
+          const tab = lines.find((l) => l.id === 'tear:tab')!;
+          expect(tab.type).toBe('cut');
+          expect(tab.pts.map((q) => q.x)).toEqual([TEAR.tab, TEAR.tab]);
+          // half a circle, bowing to the left
+          const arc = linePolyline(tab);
+          expect(Math.min(...arc.map((q) => q.x))).toBeCloseTo(TEAR.tab - TEAR.w / 2, 1);
+          for (const l of perfs) expect(l.pts[0].x).toBeCloseTo(TEAR.tab + TEAR.bridge);
+        } else {
+          expect(lines.some((l) => l.id === 'tear:tab')).toBe(false);
+          // a bridge either side of each crease
+          for (const l of perfs) expect(l.pts[0].x).toBeCloseTo(TEAR.bridge);
+        }
+        // the cut file's dashes: whole 3 mm cuts
+        for (const c of lineContours(d, W, (q) => q).filter((x) => x.ref?.detailId !== 'tear:tab')) {
+          const s = c.contour.segs;
+          const len = Math.hypot(s[s.length - 1].b.x - s[0].a.x, s[s.length - 1].b.y - s[0].a.y);
+          expect(len).toBeCloseTo(TEAR.cut);
+        }
+      }
+      // on card the glue flap is perforated where it lies under the strip (corrugated's seam is tabs in slots: no flap)
+      const seam = glueSeam(d, t);
+      expect(!!seam).toBe(id === 'card-0.5');
+      if (seam) {
+        const ys = [...new Set(seam.geom!.lines!.map((l) => l.a.y))].sort();
+        expect(ys).toEqual([band.lo, band.hi].sort());
+        for (const l of seam.geom!.lines!) expect(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y)).toBeCloseTo(TEAR.cut);
+      }
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      expect(JSON.stringify(prepareExport(d, 'nominal'))).not.toBe(plain);
+      // narrower and lower, then off: the student's own lines stay
+      d.panels[front!.wall].lines!.push({ id: 'mine', type: 'crease', pts: [{ x: 5, y: 5 }, { x: 20, y: 5 }] });
+      setTrayTear(d, t.id, { w: 6, y: 30 });
+      expect(tearBand(d, t)).toEqual({ lo: 27, hi: 33 });
+      setTrayTear(d, t.id, { on: false });
+      expect(t.tear).toBeUndefined();
+      for (const r of ring) expect((d.panels[r.wall].lines ?? []).filter((l) => l.id.startsWith('tear:'))).toEqual([]);
+      expect(d.panels[front!.wall].lines!.map((l) => l.id)).toEqual(['mine']);
+      if (seam) expect(seam.geom!.lines ?? []).toEqual([]);
+    });
+  it("kept 5 mm clear of the glue flap's tapered ends; none on walls too short for it", () => {
+    const d = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 100);
+    const t = Object.values(d.trays)[0];
+    setTrayTear(d, t.id, { y: 2 });
+    // the card's flap is 10 and tapers 10 at each end
+    expect(tearBand(d, t)!.lo).toBeCloseTo(15);
+    setTrayTear(d, t.id, { y: 1000 });
+    const h = d.panels[trayRing(d, t)[0].wall].h;
+    expect(tearBand(d, t)!.hi).toBeCloseTo(h - 15);
+    const low = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 30);
+    const lt = Object.values(low.trays)[0];
+    setTrayTear(low, lt.id, {});
+    expect(tearBand(low, lt)).toBeNull();
+    for (const r of trayRing(low, lt)) expect(low.panels[r.wall].lines ?? []).toEqual([]);
+    expect(validate(low).map((i) => i.key)).toEqual([]);
+  });
+  it('a saved file: a good tear strip, hang tab and dash kept; bad ones dropped, the tray kept', () => {
+    const d = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 100);
+    const t = Object.values(d.trays)[0];
+    setTrayTear(d, t.id, { y: 40 });
+    setTrayHanger(d, t.id, { hole: 'round' });
+    const good = JSON.parse(JSON.stringify(d));
+    checkDesign(good);
+    expect(good.trays[t.id].tear).toEqual({ w: TEAR.w, y: 40 });
+    expect(good.trays[t.id].hanger).toEqual({ h: HANGER.h, hole: 'round' });
+    const wall = trayRing(d, t)[1].wall;
+    expect(good.panels[wall].lines![0].dash).toEqual([TEAR.cut, TEAR.bridge]);
+    const bad = JSON.parse(JSON.stringify(d));
+    bad.trays[t.id].tear = { w: 'wide' };
+    bad.trays[t.id].hanger = { h: 35, hole: 'square' };
+    bad.panels[wall].lines[0].dash = [3, -1];
+    checkDesign(bad);
+    expect(bad.trays[t.id]).toBeDefined();
+    expect(bad.trays[t.id].tear).toBeUndefined();
+    expect(bad.trays[t.id].hanger).toBeUndefined();
+    expect(bad.panels[wall].lines![0].dash).toBeUndefined();
+    expect(bad.panels[wall].lines![0].type).toBe('perf');
   });
 });

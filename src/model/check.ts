@@ -194,6 +194,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
       );
     // milestone 183: a puzzle's lines cut the board into pieces on purpose
     if (Array.isArray(x.lines)) for (const l of x.lines) if (l.pieces !== undefined && l.pieces !== true) delete l.pieces;
+    if (Array.isArray(x.lines)) for (const l of x.lines) if (l.dash !== undefined && !(Array.isArray(l.dash) && l.dash.length === 2 && l.dash.every((v: unknown) => Number.isFinite(v) && (v as number) > 0 && (v as number) <= 100))) delete l.dash;
   }
   // a board made from a shape's face (milestone 123)
   if (x.src !== undefined && !(isObj(x.src) && typeof x.src.face === 'string')) delete x.src;
@@ -378,6 +379,9 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.top !== undefined && !(TRAY_TOPS as string[]).includes(x.top)) delete x.top;
   if (x.bottom !== undefined && !(TRAY_BOTTOMS as string[]).includes(x.bottom)) delete x.bottom;
   if (x.curveKind !== undefined && !(CURVE_KINDS as readonly string[]).includes(x.curveKind)) delete x.curveKind;
+  // after pacxio: a hang tab and a tear strip (bad ones dropped, the tray kept)
+  if (x.hanger !== undefined && !(isObj(x.hanger) && Number.isFinite(x.hanger.h) && x.hanger.h > 0 && x.hanger.h <= 1000 && ['euro', 'round', 'none'].includes(x.hanger.hole))) delete x.hanger;
+  if (x.tear !== undefined && !(isObj(x.tear) && Number.isFinite(x.tear.w) && x.tear.w > 0 && x.tear.w <= 1000 && (x.tear.y === undefined || (Number.isFinite(x.tear.y) && Math.abs(x.tear.y) <= COORD_LIMIT)))) delete x.tear;
   if (x.lidOf !== undefined && typeof x.lidOf !== 'string') delete x.lidOf;
   if (x.insideCorners !== undefined && x.insideCorners !== 'finger') delete x.insideCorners;
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;

@@ -80,3 +80,18 @@ export function euroSlot(w: number = HANGER.euro.w, h: number = HANGER.euro.h, r
     });
   return [...arc(ends, y0, r, -90, 90), ...arc(0, top, rise, 0, 180), ...arc(-ends, y0, r, 90, 270)];
 }
+
+/**
+ * A carton's tear strip (pacxio's `styles/carton.py`, after its self-sealing tear-strip mailer): two perforation lines
+ * `w` apart (8 mm; 4–20 here) around the body, centred half way up unless placed, kept 5 mm clear of the glue flap's
+ * tapered ends; each a 3 mm cut and a 2 mm bridge, a bridge left at both ends of every run (either side of a crease);
+ * a half-round pull tab cut 12 mm in from the front's left edge, where the front's perforations start.
+ */
+export const TEAR = { w: 8, min: 4, max: 20, cut: 3, bridge: 2, margin: 5, tab: 12 } as const;
+
+/** A perforation's cuts from `x0` to `x1` (pacxio's `_perf`): a bridge in from each end, whole cuts only. */
+export function perfRuns(x0: number, x1: number, cut: number = TEAR.cut, bridge: number = TEAR.bridge): [number, number][] {
+  const out: [number, number][] = [];
+  for (let x = x0 + bridge; x + cut <= x1 - bridge + 1e-9; x += cut + bridge) out.push([x, x + cut]);
+  return out;
+}

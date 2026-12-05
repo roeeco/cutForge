@@ -108,3 +108,53 @@ for (const lang of ['en', 'he'] as const)
     expect((await design(page)).connections[`${tray.id}/top/c`].a.panelId).toBe(tabOn);
     expect(errors).toEqual([]);
   });
+
+// PACXIO_PORT_PLAN.md §3.3.2: a tear strip, from the start sentence's add-on words, then changed on the tray's card
+for (const lang of ['en', 'he'] as const)
+  test(`a tear strip perforates every wall and starts at a pull tab on the front; its card moves it and takes it away (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
+    await page.getByTestId('sen-more').click();
+    await page.getByTestId('sen-more-opt-tear').click();
+    await expect(page.getByTestId('sen-tear')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-tear').click();
+    await page.getByTestId('sen-tear-opt-strip').click();
+    await expect(page.getByTestId('sen-tear')).toContainText(lang === 'en' ? 'a tear strip' : 'רצועת קריעה');
+    await page.getByTestId('start-sentence').click();
+    let d = await design(page);
+    expect(d.template.params).toMatchObject({ top: 'tuck', bottom: 'snap', tear: 'strip' });
+    const tray = Object.values(d.trays)[0] as any;
+    expect(tray.tear).toEqual({ w: 8 });
+    const walls = Object.values(d.connections).filter((c: any) => c.grown && c.trayId === tray.id && c.a.panelId === tray.baseId).map((c: any) => c.b.panelId);
+    expect(walls).toHaveLength(4);
+    const tears = (id: string) => (d.panels[id].lines ?? []).filter((l: any) => l.id.startsWith('tear:')).map((l: any) => l.id).sort();
+    expect(walls.map(tears).filter((x) => x.includes('tear:tab'))).toEqual([['tear:hi', 'tear:lo', 'tear:tab']]);
+    for (const w of walls) expect(tears(w)).toEqual(expect.arrayContaining(['tear:hi', 'tear:lo']));
+    // its card: a wider strip, lower down
+    await page.evaluate((id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), tray.baseId);
+    await expect(page.getByTestId('tray-tear')).toHaveValue('on');
+    await expect(page.getByTestId('tray-tear-note')).toBeVisible();
+    await page.getByTestId('tray-tear-w').fill('12');
+    await page.getByTestId('tray-tear-w').press('Enter');
+    await expect.poll(async () => (await design(page)).trays[tray.id].tear?.w).toBe(12);
+    const front = walls.find((w) => tears(w).includes('tear:tab'))!;
+    // a little below half way (this carton is short: the 12 mm strip keeps 15 clear of each end)
+    const y = Math.round(d.panels[front].h / 2 - 1);
+    await page.getByTestId('tray-tear-y').fill(String(y));
+    await page.getByTestId('tray-tear-y').press('Enter');
+    await expect.poll(async () => (await design(page)).trays[tray.id].tear?.y).toBe(y);
+    d = await design(page);
+    const ys = d.panels[front].lines.filter((l: any) => l.type === 'perf' && l.id.startsWith('tear:')).map((l: any) => l.pts[0].y).sort((a: number, b: number) => a - b);
+    expect(ys).toEqual([y - 6, y + 6]);
+    await page.screenshot({ path: test.info().outputPath(`tear-${lang}.png`) });
+    // off: the lines go
+    await page.getByTestId('tray-tear').selectOption('off');
+    await expect.poll(async () => (await design(page)).trays[tray.id].tear).toBeUndefined();
+    d = await design(page);
+    for (const w of walls) expect(tears(w)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
