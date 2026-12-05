@@ -388,6 +388,16 @@ function placeVertex(tg: OutlineTargets, l: P2, ev: PointerEvent, tol: number): 
   return { p: { x: hit?.fixed.x ? hit.p.x : gridSnap(l.x, ev), y: hit?.fixed.y ? hit.p.y : gridSnap(l.y, ev) }, snap: hit };
 }
 
+/**
+ * The plane a board's outline handles are drawn in (`z` along the frame's normal, as the handles' group matrix
+ * has it), where a handle drag reads the pointer. Not a plane through the point where the pointer met the handle's
+ * ball: that lies up to the ball's radius (7 px) off it, and every point dragged would land as far from the pointer,
+ * towards the viewer, about 2 mm at a usual zoom, which a corner 1 mm off then no longer catches.
+ */
+export function handlePlane(frame: Frame, z: number): THREE.Plane {
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(frame)), new THREE.Vector3(0, 0, z).applyMatrix4(frameMatrix(frame)));
+}
+
 /** Middle of a sketch edge as drawn: on its curve when it was flattened into one. */
 function edgeMid(drawn: EdgeSeg[], key: string, a: P2, b: P2): P2 {
   const segs = drawn.filter((e) => e.key.startsWith(key + '~'));
@@ -489,7 +499,7 @@ export function OutlineHandles({ p, m, t, faint = false }: { p: Panel; m: THREE.
     const st = useStore.getState();
     st.set({ selVertex: i });
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(p.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = handlePlane(p.frame, z);
     const frame = p.frame;
     const tg = outlineTargets(st.txnBase ?? st.design, p.id, s.pts[i]);
     const move = (ev: PointerEvent) => {
@@ -573,7 +583,7 @@ function WallHandles({ p, mat, z, k, faint = false }: { p: Panel; mat: THREE.Mat
     const st = useStore.getState();
     st.set({ selVertex: id });
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(p.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = handlePlane(p.frame, z);
     const frame = p.frame;
     const tg = outlineTargets(st.txnBase ?? st.design, p.id, from);
     const move = (ev: PointerEvent) => {

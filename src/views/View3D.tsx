@@ -46,7 +46,7 @@ import { dividerAxes, dividerRow, snapDividerLine, snapDividerOffset } from '../
 import { angleTargets, edgeFreeSpans, edgeHasRoom, heightTargets, snapTo, spanFrame, spanTargets } from '../model/adapt';
 import { closeAsGo, doGrow, effectiveGrow, growConfirm, growOverlap, ownGrowKind } from './ghost';
 import { sketchRing, wallCorners } from '../model/edges';
-import { closedAt, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
+import { closedAt, handlePlane, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
 import { allowedKinds, newTrayKinds } from '../model/jointDefaults';
 import { isOutlineShape } from '../model/outline';
@@ -1837,7 +1837,7 @@ function GhostOutlineHandles({ ghost, m, th }: { ghost: Panel; m: THREE.Matrix4;
     if (e.button !== 0) return;
     e.stopPropagation();
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(ghost.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = handlePlane(ghost.frame, z);
     const frame = ghost.frame;
     const move = (ev: PointerEvent) => {
       const r = gl.domElement.getBoundingClientRect();
