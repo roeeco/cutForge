@@ -15,7 +15,7 @@ import { frameNormal, matDir, toLocal, toWorld } from '../model/frame';
 import { MIN_PANEL } from '../model/ops';
 import { tOf } from '../model/materials';
 import { panelEdges, rectSketch } from '../model/edges';
-import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
+import { faceTargets, onFaceLine, snapOnFace, type FaceTargets } from '../model/snap';
 import { frameMatrix, panelGeometry } from './three-geom';
 import { STAGE } from './palette';
 import { DimLabel, MeshEdges, ScreenSized, StageHtml, mmPerPx, priorityRaycast, useHandleDrag, useRayFromScreen } from './widgets';
@@ -109,12 +109,19 @@ export function cancelPanelGhost() {
   useStore.getState().set({ panelGhost: null });
 }
 
-/** Snap a point drawn on a face (host coordinates): smart targets, else the grid. */
-export function snapGhostPoint(t: FaceTargets | null, p: P2, tol: number, ev: { altKey: boolean } | null): { p: P2; target: P2 | null } {
-  const sn = t && !noSmartSnap(ev) ? snapOnFace(t, p, tol) : null;
-  if (sn) return { p: sn.p, target: sn.target ?? sn.p };
-  return { p: { x: gridSnap(p.x, ev), y: gridSnap(p.y, ev) }, target: null };
+/**
+ * Snap a point drawn on a face (host coordinates): smart targets (corners, the host's edges, walls' faces and the
+ * inside corners between them), else the grid. `free` (Shift with the Board tool, the owner, 5 December 2026) leaves
+ * the targets out and keeps the grid; Alt leaves both out.
+ */
+export function snapGhostPoint(t: FaceTargets | null, p: P2, tol: number, ev: { altKey: boolean } | null, free = false): { p: P2; target: P2 | null; kind: 'point' | 'wall' | 'edge' | null } {
+  const sn = t && !free && !noSmartSnap(ev) ? snapOnFace(t, p, tol) : null;
+  if (sn) return { p: sn.p, target: sn.target ?? sn.p, kind: sn.kind };
+  return { p: { x: gridSnap(p.x, ev), y: gridSnap(p.y, ev) }, target: null, kind: null };
 }
+
+/** Shift while drawing with the Board tool: no snapping to edges, walls or corners (the grid stays). */
+export const boardFree = (ev: { shiftKey?: boolean } | null | undefined): boolean => !!ev?.shiftKey;
 
 /**
  * The floating ✓ / ✕ bar next to a ghost (milestone 30): Enter makes it, Esc
@@ -175,6 +182,17 @@ export function PanelGhostView({ d }: { d: Design }) {
   const geom = useMemo(() => (ghost ? panelGeometry(d, ghost, { joints: false }) : null), [ghost, d]);
   useEffect(() => () => geom?.dispose(), [geom]);
   const targets = useMemo(() => (g ? faceTargets(d, g.host, g.face) : null), [d, g?.host, g?.face]);
+  // a board's ends (standing) or sides (flat) that will be joined to a wall, and a standing one's ends flush with the
+  // host's edge (the owner, 5 December 2026: "assured joint creation")
+  const boardMarks = useMemo((): { at: P2; kind: 'wall' | 'edge' }[] => {
+    if (!g || g.divider || g.host === null || !targets) return [];
+    const mark = (q: P2) => ({ at: q, kind: onFaceLine(targets, q) });
+    if (g.pose === 'standing') return [mark(g.a), mark(g.b)].filter((m): m is { at: P2; kind: 'wall' | 'edge' } => !!m.kind);
+    const x0 = Math.min(g.a.x, g.b.x), x1 = Math.max(g.a.x, g.b.x), y0 = Math.min(g.a.y, g.b.y), y1 = Math.max(g.a.y, g.b.y);
+    if (x1 - x0 < MIN_PANEL || y1 - y0 < MIN_PANEL) return [];
+    const mids = [{ x: (x0 + x1) / 2, y: y0 }, { x: x1, y: (y0 + y1) / 2 }, { x: (x0 + x1) / 2, y: y1 }, { x: x0, y: (y0 + y1) / 2 }];
+    return mids.map(mark).filter((m): m is { at: P2; kind: 'wall' } => m.kind === 'wall');
+  }, [g?.a.x, g?.a.y, g?.b.x, g?.b.y, g?.pose, g?.divider, g?.host, targets]);
   const set = (patch: Partial<PanelGhost>) => {
     const cur = useStore.getState().panelGhost;
     if (cur) useStore.getState().set({ panelGhost: { ...cur, ...patch } });
@@ -229,6 +247,13 @@ export function PanelGhostView({ d }: { d: Design }) {
           </span>
         </StageHtml>
       ))}
+      {boardMarks.map((mk, i) => (
+        <StageHtml key={`bm${i}`} position={at(mk.at)} style={{ pointerEvents: 'none' }}>
+          <span className={`div-mark ${mk.kind === 'wall' ? 'board' : 'edge'}`} title={t(mk.kind === 'wall' ? 'ghost.mark.wall' : 'ghost.mark.edge')} data-testid={`ghost-mark-${mk.kind}`}>
+            {mk.kind === 'wall' ? '●' : '○'}
+          </span>
+        </StageHtml>
+      ))}
       {waiting && ends.map(([q, which]) => <GhostHandle key={which} at={at(q)} onMove={handle(which)} testId={`ghost-handle-${which}`} />)}
       {ghost && waiting && gp && !g.divider && (
         <DimLabel
@@ -273,10 +298,11 @@ export const LEVEL_SNAP_DEG = 7;
  * A standing panel's line, kept level and parallel (boards and dividers): its
  * direction snaps to the face's own axes (level and square on a wall, the
  * floor's axes), to the panels standing on the face and to the face's edges;
- * its end then lands on a wall face along that direction. Alt draws freely.
+ * its end then lands on a wall face (or the host's edge) along that direction.
+ * Alt draws freely; `noTargets` (Shift) keeps it level but lands it nowhere.
  */
-export function snapLineEnd(d: Design, host: string | null, t: FaceTargets | null, a: P2, raw: P2, tol: number, ev: { altKey: boolean } | null): P2 {
-  const free = snapGhostPoint(t, raw, tol, ev).p;
+export function snapLineEnd(d: Design, host: string | null, t: FaceTargets | null, a: P2, raw: P2, tol: number, ev: { altKey: boolean } | null, noTargets = false): P2 {
+  const free = snapGhostPoint(t, raw, tol, ev, noTargets).p;
   if (noSmartSnap(ev)) return free;
   const L = Math.hypot(raw.x - a.x, raw.y - a.y);
   if (L < 1e-6) return free;
@@ -298,9 +324,10 @@ export function snapLineEnd(d: Design, host: string | null, t: FaceTargets | nul
   // the length to the grid, along the snapped direction
   const sg = gridSnap(s, ev);
   let end = { x: a.x + u.x * sg, y: a.y + u.y * sg };
-  // along that direction, the end lands on a wall face (or a corner) within reach
+  if (noTargets) return end;
+  // along that direction, the end lands on a wall face, the host's edge (or a corner) within reach
   let hit: { p: P2; k: number } | null = null;
-  for (const l of t?.lines ?? []) {
+  for (const l of [...(t?.lines ?? []), ...(t?.edges ?? [])]) {
     const lx = l[1].x - l[0].x, ly = l[1].y - l[0].y;
     const den = u.x * ly - u.y * lx;
     if (Math.abs(den) < 1e-9) continue;

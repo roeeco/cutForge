@@ -327,11 +327,49 @@ export function snapOutlinePoint(tg: OutlineTargets, l: P2, tol: number): Outlin
 // already placed flat on that face, and the lines where panels standing on
 // the face meet it (both their faces), so a partition drawn wall to wall ends
 // exactly on both walls.
+//
+// The owner, 5 December 2026 ("a new board on top of an existing board should snap to edges when close, for assured
+// joint creation"): the host's own outline edges are lines too (`edges`), so a board drawn near an edge lands flush
+// on it, and where two lines cross (a wall's face and another's, or a wall's face and the edge) is a point, so a
+// corner drawn into an inside corner lands in it.
 
-export type FaceTargets = { points: P2[]; lines: [P2, P2][] };
+/** `lines`: the faces of boards standing on the face (an end there is joined to that board); `edges`: the host's outline. */
+export type FaceTargets = { points: P2[]; lines: [P2, P2][]; edges: [P2, P2][] };
+
+/** What a point on a face snapped to: a target point, a standing board's face (`wall`: joined there) or the host's edge. */
+export type FaceSnap = { p: P2; target: P2 | null; line: [P2, P2] | null; kind: 'point' | 'wall' | 'edge' };
+
+/** Where segments a and b cross (within both, to `slack` mm past their ends), or null. */
+function crossing(a: [P2, P2], b: [P2, P2], slack = 0.05): P2 | null {
+  const rx = a[1].x - a[0].x, ry = a[1].y - a[0].y, sx = b[1].x - b[0].x, sy = b[1].y - b[0].y;
+  const den = rx * sy - ry * sx;
+  const la = Math.hypot(rx, ry), lb = Math.hypot(sx, sy);
+  if (la < 1e-9 || lb < 1e-9 || Math.abs(den) < 1e-9 * la * lb) return null;
+  const qx = b[0].x - a[0].x, qy = b[0].y - a[0].y;
+  const ta = (qx * sy - qy * sx) / den, tb = (qx * ry - qy * rx) / den;
+  if (ta < -slack / la || ta > 1 + slack / la || tb < -slack / lb || tb > 1 + slack / lb) return null;
+  return { x: a[0].x + rx * ta, y: a[0].y + ry * ta };
+}
 
 export function faceTargets(d: Design, host: string | null, face: 1 | -1): FaceTargets {
-  const out: FaceTargets = { points: [], lines: [] };
+  const out = faceTargetsRaw(d, host, face);
+  // the inside corners: where two lines cross (a wall's face and another wall's, or a wall's face and the edge)
+  const all = [...out.lines, ...out.edges];
+  const seen = new Set(out.points.map((q) => `${Math.round(q.x * 100)},${Math.round(q.y * 100)}`));
+  for (let i = 0; i < out.lines.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const q = crossing(all[i], all[j]);
+      if (!q) continue;
+      const k = `${Math.round(q.x * 100)},${Math.round(q.y * 100)}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.points.push(q);
+    }
+  return out;
+}
+
+function faceTargetsRaw(d: Design, host: string | null, face: 1 | -1): FaceTargets {
+  const out: FaceTargets = { points: [], lines: [], edges: [] };
   const H = host === null ? FLOOR_FRAME : d.panels[host]?.frame;
   if (!H) return out;
   const tH = host === null ? 0 : tOf(d, host);
@@ -341,6 +379,9 @@ export function faceTargets(d: Design, host: string | null, face: 1 | -1): FaceT
   if (host !== null) {
     const ctx = snapContext(d, host, new Set());
     if (ctx) out.points.push(...ctx.points);
+    // its outline's straight edges (a curve's flattened pieces are left out: its ends are points already)
+    const hp = d.panels[host];
+    if (hp) for (const e of panelEdges(hp)) if (!isCurveKey(e.key) && Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) > 0.5) out.edges.push([{ x: e.a.x, y: e.a.y }, { x: e.b.x, y: e.b.y }]);
   }
   const nH = frameNormal(H);
   for (const id of d.order) {
@@ -386,16 +427,20 @@ export function faceTargets(d: Design, host: string | null, face: 1 | -1): FaceT
   return out;
 }
 
-/** Snap a point drawn on a face: onto a target point, else onto a line (a standing wall's face), else null (the grid is the caller's). */
-export function snapOnFace(t: FaceTargets, p: P2, tol: number): { p: P2; target: P2 | null; line: [P2, P2] | null } | null {
+/**
+ * Snap a point drawn on a face: onto a target point, else onto a line (a standing wall's face, or the host's edge),
+ * else null (the grid is the caller's). A wall's face wins over the edge at the same distance: an end there is joined.
+ */
+export function snapOnFace(t: FaceTargets, p: P2, tol: number): FaceSnap | null {
   let bp: P2 | null = null, bd = tol;
   for (const q of t.points) {
     const dist = Math.hypot(q.x - p.x, q.y - p.y);
     if (dist <= bd) [bp, bd] = [q, dist];
   }
-  if (bp) return { p: { x: bp.x, y: bp.y }, target: bp, line: null };
-  let bl: { q: P2; l: [P2, P2]; d: number } | null = null;
-  for (const l of t.lines) {
+  if (bp) return { p: { x: bp.x, y: bp.y }, target: bp, line: null, kind: 'point' };
+  let bl: { q: P2; l: [P2, P2]; d: number; kind: 'wall' | 'edge' } | null = null;
+  const lines: [[P2, P2], 'wall' | 'edge'][] = [...t.lines.map((l) => [l, 'wall'] as [[P2, P2], 'wall']), ...(t.edges ?? []).map((l) => [l, 'edge'] as [[P2, P2], 'edge'])];
+  for (const [l, kind] of lines) {
     const [a, b] = l;
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 1e-9) continue;
@@ -404,7 +449,21 @@ export function snapOnFace(t: FaceTargets, p: P2, tol: number): { p: P2; target:
     if (s < -tol || s > L + tol) continue;
     const q = { x: a.x + ux * s, y: a.y + uy * s };
     const dist = Math.hypot(q.x - p.x, q.y - p.y);
-    if (dist <= tol && (!bl || dist < bl.d)) bl = { q, l, d: dist };
+    if (dist <= tol && (!bl || dist < bl.d - 1e-9)) bl = { q, l, d: dist, kind };
   }
-  return bl ? { p: bl.q, target: null, line: bl.l } : null;
+  return bl ? { p: bl.q, target: null, line: bl.l, kind: bl.kind } : null;
+}
+
+/** Where a point lies on a face's targets (within `tol`): on a standing board's face (joined there), on the host's edge, or neither. */
+export function onFaceLine(t: FaceTargets, p: P2, tol = 0.05): 'wall' | 'edge' | null {
+  const near = (l: [P2, P2]) => {
+    const [a, b] = l;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1e-9) return false;
+    const s = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L;
+    if (s < -tol || s > L + tol) return false;
+    return Math.abs(((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / L) <= tol;
+  };
+  if (t.lines.some(near)) return 'wall';
+  return (t.edges ?? []).some(near) ? 'edge' : null;
 }

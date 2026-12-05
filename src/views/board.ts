@@ -2,10 +2,15 @@
 // drawn on the floor or a face makes when the drag is released. Flat, a
 // rectangle lying on it; standing, a board along the line. A Divider tool
 // ghost makes a divider (milestone 44); the Board tool never does.
-import type { Design, PanelPlace } from '../model/types';
+import type { Design, P2, PanelPlace } from '../model/types';
 import type { PanelGhost } from '../store/store';
 import { addPlacedPanel, addRootPanel, MIN_PANEL, solve } from '../model/ops';
 import { dividerLine } from '../easy/recipes';
+import { placeFrame } from '../model/place';
+import { matDir } from '../model/frame';
+import { panelEdges } from '../model/edges';
+import { pointInPolygon } from '../geom/vec';
+import { dividersOn, footprints } from '../model/dividers';
 
 /** The panel a ghost stands for: its place on the host and its size (null while too small). */
 export function ghostPlace(g: PanelGhost): { place: PanelPlace; w: number; h: number } | null {
@@ -42,4 +47,34 @@ export function boardFromGhost(d: Design, g: PanelGhost): { kind: 'flat' | 'stan
   }
   const id = addPlacedPanel(d, place, w, h);
   return id ? { kind: place.pose, id } : null;
+}
+
+/**
+ * Which side of its line a standing board's material goes (the owner, 5 December 2026: a board drawn along an edge of
+ * its host, or against a wall, is joined there only if it stands on the host and clear of the wall): the side whose
+ * slab lies on the host and outside the boards standing on it; `cur` when both sides do (or neither).
+ */
+export function standingSide(d: Design, host: string | null, face: 1 | -1, a: P2, b: P2, cur: 1 | -1): 1 | -1 {
+  const hp = host !== null ? d.panels[host] : undefined;
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!hp || host === null || L < 1e-6) return cur;
+  const rot = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  const f = placeFrame(d, { host, face, x: a.x, y: a.y, rot, pose: 'standing', side: 1 });
+  if (!f) return cur;
+  const m = matDir(f), H = hp.frame;
+  const m2 = { x: m[0] * H.u[0] + m[1] * H.u[1] + m[2] * H.u[2], y: m[0] * H.v[0] + m[1] * H.v[1] + m[2] * H.v[2] };
+  const t = d.material.thickness;
+  const ring = panelEdges(hp).map((e) => e.a);
+  // the boards standing on the host's top face (walls, boards, dividers), as footprints
+  const feet = face === 1 ? footprints(d, host, new Set(dividersOn(d, host))) : [];
+  const score = (s: 1 | -1) => {
+    let n = 0;
+    for (const k of [0.1, 0.5, 0.9]) {
+      const q = { x: a.x + (b.x - a.x) * k + (s * m2.x * t) / 2, y: a.y + (b.y - a.y) * k + (s * m2.y * t) / 2 };
+      if (pointInPolygon(q, ring) && !feet.some((fp) => pointInPolygon(q, fp.quad))) n++;
+    }
+    return n;
+  };
+  const s1 = score(1), s2 = score(-1);
+  return s1 > s2 ? 1 : s2 > s1 ? -1 : cur;
 }

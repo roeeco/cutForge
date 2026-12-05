@@ -35,7 +35,8 @@ import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull
 import { Icon } from '../ui/icons';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
-import { snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
+import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
+import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
 import { FLOOR_FRAME, faceOut } from '../model/place';
@@ -250,9 +251,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           setLabel({ text: fmtNum(Math.hypot(ln.b.x - ln.a.x, ln.b.y - ln.a.y)), x: ev.clientX, y: ev.clientY });
           return;
         }
-        // standing boards keep level and parallel; flat ones are drawn square to the face anyway
-        const q = cur.pose === 'standing' ? snapLineEnd(st.design, cur.host, g.targets, cur.a, toLocal(g.H, p), tolAt(p), ev) : snapGhostPoint(g.targets, toLocal(g.H, p), tolAt(p), ev).p;
-        st.set({ panelGhost: { ...cur, b: q } });
+        // standing boards keep level and parallel; flat ones are drawn square to the face anyway. Both snap to the
+        // host's edges, walls and inside corners (Shift: not; the owner, 5 December 2026)
+        const free = boardFree(ev);
+        const q = cur.pose === 'standing' ? snapLineEnd(st.design, cur.host, g.targets, cur.a, toLocal(g.H, p), tolAt(p), ev, free) : snapGhostPoint(g.targets, toLocal(g.H, p), tolAt(p), ev, free).p;
+        // a standing board's material goes where it stands on the host and clear of the walls
+        st.set({ panelGhost: { ...cur, b: q, ...(cur.pose === 'standing' ? { side: standingSide(st.design, cur.host, cur.face, cur.a, q, 1) } : {}) } });
         const w = Math.abs(q.x - cur.a.x), h = Math.abs(q.y - cur.a.y);
         setLabel({ text: cur.pose === 'flat' ? `${fmtNum(w)} × ${fmtNum(h)}` : fmtNum(Math.hypot(w, h)), x: ev.clientX, y: ev.clientY });
       } else if (g.kind === 'content-move') {
@@ -570,7 +574,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const hf = hostFace(design, host, face);
     if (!hf || e.button !== 0) return;
     const targets = faceTargets(design, host, face);
-    const q = snapGhostPoint(targets, toLocal(hf.H, point), tolAt(point), e.nativeEvent).p;
+    const q = snapGhostPoint(targets, toLocal(hf.H, point), tolAt(point), e.nativeEvent, !divider && boardFree(e.nativeEvent)).p;
     const st = useStore.getState();
     st.set({ panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
     begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q });
@@ -2360,9 +2364,11 @@ function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4
         const b = base.panels[p.id] ?? p;
         let dx = du, dy = dv;
         // flush against other panels' faces first; else the footprint corner nearest a target snaps onto it
-        const fl = ev && !noSmartSnap(ev) ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5) : null;
+        // Shift, as Alt, moves it without snapping to the face's targets (the grid stays)
+        const smart = !!ev && !noSmartSnap(ev) && !boardFree(ev);
+        const fl = smart ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5) : null;
         if (fl) [dx, dy] = [fl.dx, fl.dy];
-        else if (ev && !noSmartSnap(ev) && targets) {
+        else if (smart && targets) {
           let best: { x: number; y: number; d: number } | null = null;
           for (const q of feet(b)) {
             const sn = snapOnFace(targets, { x: q.x + dx, y: q.y + dy }, tolAt(at));
