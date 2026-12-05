@@ -84,6 +84,8 @@ export type PresetRecord = {
   bends?: boolean;
   /** Milestone 171: holes to hang it by (keyholes) on one of its boards: it hangs on a wall. */
   hang?: boolean;
+  /** After pacxio: a carton with a hang tab standing up off its back wall (`Tray.hanger`). */
+  hanger?: boolean;
   /** Milestone 171: square holes for a clamp's jaws through a box's walls (a clamping square). */
   jig?: boolean;
   /** Milestone 173: a lid that lifts off with a board glued under its top that fits inside the walls (a plug lid). */
@@ -729,6 +731,7 @@ export function recordOf(d: Design): PresetRecord {
     if (tube) {
       rec.top = endOf(d, t, 'top');
       rec.bottom = endOf(d, t, 'bottom');
+      if (t.hanger && t.top === 'tuck') rec.hanger = true;
     } else {
       const lid = boxLid(d, t.id);
       rec.lid = lid.kind;
@@ -820,7 +823,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

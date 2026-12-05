@@ -3,7 +3,9 @@
 // runs all round is keyed shut.
 import { CRASH_LOCK_OFFERED } from '../model/cartons';
 import { useStore, useT } from '../store/store';
-import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds } from '../model/ops';
+import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds, setTrayHanger } from '../model/ops';
+import { NumField } from './NumField';
+import { HANGER } from '../model/cartonRules';
 import { trayRing } from '../model/cartons';
 import { closingCorner, curveKindOf, curveKinds, trayCorners, wingId, wingKinds } from '../model/wings';
 import { matOf } from '../model/materials';
@@ -113,6 +115,21 @@ export function TrayEnds({ tray }: { tray: Tray }) {
           </select>
         </div>
       )}
+      {tray.top === 'tuck' && tray.base === 'open' && (
+        <div className="field">
+          <label htmlFor={`th-${tray.id}`}>{t('carton.hanger')}</label>
+          <select id={`th-${tray.id}`} value={tray.hanger?.hole ?? 'off'} onChange={(e) => apply((x) => setTrayHanger(x, tray.id, { hole: e.target.value as 'off' | 'euro' | 'round' | 'none' }))} data-testid="tray-hanger">
+            <option value="off">{t('carton.hanger.off')}</option>
+            <option value="euro">{t('carton.hanger.euro')}</option>
+            <option value="round">{t('carton.hanger.round')}</option>
+            <option value="none">{t('carton.hanger.plain')}</option>
+          </select>
+        </div>
+      )}
+      {tray.top === 'tuck' && tray.base === 'open' && tray.hanger && (
+        <NumField label={t('carton.hanger.h')} value={tray.hanger.h} unit={t('unit.mm')} min={HANGER.min} max={HANGER.max} onCommit={(v) => apply((x) => setTrayHanger(x, tray.id, { h: v }))} testId="tray-hanger-h" />
+      )}
+      {tray.top === 'tuck' && tray.base === 'open' && tray.hanger && <p className="note" data-testid="tray-hanger-note">{t('carton.hangerHelp')}</p>}
       {tray.base === 'open' && <p className="note">{t('carton.openHelp')}</p>}
       {tray.bottom === 'snap' && <p className="note" data-testid="tray-snap-note">{t('carton.snapHelp')}</p>}
     </div>

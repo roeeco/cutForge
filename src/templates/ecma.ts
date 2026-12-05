@@ -35,8 +35,9 @@ type End = { closure: EcmaClosure; wall: EcmaWall };
 
 /** How a carton's end closes, as the grammar numbers it; null when the grammar has no number for it. */
 function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
-  // a tuck top is a lid of its own, folded off the back wall
-  if (end === 'top' && t.top === 'tuck') return { closure: '20', wall: '01' };
+  // a tuck top is a lid of its own, folded off the back wall; under a hanger (a header on the back) a tuck with a hanger,
+  // off the front
+  if (end === 'top' && t.top === 'tuck') return t.hanger ? { closure: '21', wall: '03' } : { closure: '20', wall: '01' };
   const spec = endSpec(t, end);
   if (!spec) return (end === 'top' ? !t.top : !t.bottom) ? { closure: '01', wall: '00' } : null;
   switch (endStyleOf(spec)) {

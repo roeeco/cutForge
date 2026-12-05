@@ -62,3 +62,21 @@ export function snapMinor(along: number, reach: number) {
   const minor = Math.max(8, Math.min(0.5 * along, 0.5 * reach - 1));
   return { minor, slant: 0.45 * along, slantAt: 0.75 * minor, barb: Math.min(3, 0.06 * along) };
 }
+
+/**
+ * A hanger carton's header (pacxio's `styles/hanger.py` and `components/holes.py`): standing straight up off the back
+ * wall, 35 mm by default (20–100), its top corners rounded 4; its hang hole 10 mm below its top, kept 3 mm inside it: a
+ * euro slot (a 32 × 6 capsule with a round rise of 3 in the middle of its top edge) or a 6 mm round hole.
+ */
+export const HANGER = { h: 35, min: 20, max: 100, r: 4, top: 10, margin: 3, euro: { w: 32, h: 6, rise: 3 }, round: 6 } as const;
+
+/** A euro slot's outline, centred on its box (`w` across, its capsule `h` tall, the rise above it), counter-clockwise. */
+export function euroSlot(w: number = HANGER.euro.w, h: number = HANGER.euro.h, rise: number = HANGER.euro.rise): { x: number; y: number }[] {
+  const r = h / 2, tall = h + rise, y0 = -tall / 2 + r, top = y0 + r, ends = w / 2 - r;
+  const arc = (cx: number, cy: number, rr: number, a0: number, a1: number, n = 8) =>
+    Array.from({ length: n + 1 }, (_, k) => {
+      const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180;
+      return { x: cx + rr * Math.cos(a), y: cy + rr * Math.sin(a) };
+    });
+  return [...arc(ends, y0, r, -90, 90), ...arc(0, top, rise, 0, 180), ...arc(-ends, y0, r, 90, 270)];
+}

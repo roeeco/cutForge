@@ -10,6 +10,7 @@ import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params,
 import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure } from '../../model/ops';
 import { trayRing } from '../../model/cartons';
 import { topLidId } from '../../model/cartons';
+import { HANGER } from '../../model/cartonRules';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { holeRecipe } from '../../easy/recipes';
 import { cleanAll, cleanWith, frontWall, mainTray, nameRoles } from './box';
@@ -100,7 +101,7 @@ function gableTop(d: Design, tray: string) {
   autoConnect(d);
 }
 
-function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: TrayBottom }, role: (name: string, id: string) => void) {
+function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: TrayBottom }, role: (name: string, id: string) => void, hanger: 'euro' | 'round' | null = null) {
   const as = (p.sizeAs as SizeAs) ?? 'inside';
   const W = Number(p.width), D = Number(p.depth), H = Number(p.height);
   const base = addRootPanel(d, -W / 2, D / 2, W, D);
@@ -110,6 +111,11 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
   if (as !== 'outside') d.sizeAs = as;
   setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   const t = d.trays[tray];
+  // a hanger carton (after pacxio): a header on the back, the tuck top off the front
+  if (hanger && t.top === 'tuck') {
+    t.hanger = { h: HANGER.h, hole: hanger };
+    autoConnect(d);
+  }
   const top = t.top === 'tuck' ? topLidId(t) : null;
   if (top && d.panels[top] && (p.thumb === 'notch' || p.dust === 'without')) setClosure(d, top, { style: 'tuck', ...(p.thumb === 'notch' ? { thumb: true } : {}), ...(p.dust === 'without' ? { dust: false } : {}) });
   if (p.top === 'gable') gableTop(d, tray);
@@ -168,6 +174,16 @@ export const carton: TemplateDef = {
       affects: ['lid'],
     },
     {
+      // after pacxio's hanger cartons (PACXIO_PORT_PLAN.md §3.3.2): a tab standing up off the back with a hang hole; the
+      // tuck top then folds off the front
+      key: 'hanger', label: 'sen.hanger', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.hanger.none' }, { value: 'euro', label: 'sen.hanger.euro' }, { value: 'round', label: 'sen.hanger.round' }],
+      when: (p) => p.top === 'tuck',
+      allowed: (v, p, m) => v === 'none' || cleanWith(carton, m, p, 'hanger', v),
+      why: () => 'sen.why.engine',
+      affects: ['lid'],
+    },
+    {
       key: 'dust', label: 'sen.dust', type: 'choice', default: 'with', addon: { off: 'with' },
       options: [{ value: 'with', label: 'sen.dust.with' }, { value: 'without', label: 'sen.dust.without' }],
       when: (p) => p.top === 'tuck',
@@ -177,7 +193,12 @@ export const carton: TemplateDef = {
     },
     window,
   ],
-  generate: (d, p, role) => generateTube(d, p, { top: p.top === 'gable' || p.top === 'open' ? undefined : (p.top as TrayTop), bottom: (p.bottom === 'tuck' && p.tuckFrom === 'same' ? 'tuckBack' : p.bottom) as TrayBottom }, role),
+  generate: (d, p, role) => {
+    const hanger = p.top === 'tuck' && (p.hanger === 'euro' || p.hanger === 'round') ? (p.hanger as 'euro' | 'round') : null;
+    // a straight tuck's bottom folds off the wall the top does: the back, or the front under a hanger
+    const bottom = p.bottom === 'tuck' ? ((p.tuckFrom === 'same') !== !!hanger ? 'tuckBack' : 'tuck') : p.bottom;
+    return generateTube(d, p, { top: p.top === 'gable' || p.top === 'open' ? undefined : (p.top as TrayTop), bottom: bottom as TrayBottom }, role, hanger);
+  },
   sentence: { main: 'sen.s.carton' },
 };
 carton.limits = sizeLimits(carton);

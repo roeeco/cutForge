@@ -769,6 +769,12 @@ export type Tray = {
   base?: 'open';
   /** Milestone 68: how the top closes: a tuck lid folded off the back wall (`tuck`), or four flaps (`seal`); C2: a regular slotted container's flaps (`rsc`); absent: open. */
   top?: TrayTop;
+  /**
+   * After pacxio's hanger cartons (PACXIO_PORT_PLAN.md §3.3.2): a header standing straight up off the back wall's top,
+   * `h` mm, with a hang hole (a euro slot, a round hole, or none); the tuck top then folds off the front wall. Only with
+   * a tuck top.
+   */
+  hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
   /** Milestone 68: how an open base closes: four flaps (`seal`), a snap-lock (1-2-3) bottom (`snap`), or a reverse tuck flap (`tuck`, off the front wall); C2: a straight tuck (`tuckBack`, off the back wall, as the top's) or RSC flaps (`rsc`); C3: a crash-lock (auto) bottom (`crash`); absent: open (a sleeve). */
   bottom?: TrayBottom;
   /** Milestone 149: an end's flaps wall by wall, in place of its named style (`top`, `bottom`); a named style is such a list (`END_STYLES`). */

@@ -63,3 +63,48 @@ for (const lang of ['en', 'he'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+// PACXIO_PORT_PLAN.md §3.3.2: a hang tab on a tuck carton, from the start sentence, then changed on the tray's card
+const HANGING = { en: 'hanging snap-lock carton', he: 'קרטון עם נעילה מהירה לתלייה' };
+for (const lang of ['en', 'he'] as const)
+  test(`a hang tab names the hanging carton; the tab stands on the back, the tuck folds off the front; its card changes the hole and height (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
+    await page.getByTestId('sen-more').click();
+    await page.getByTestId('sen-more-opt-hanger').click();
+    await expect(page.getByTestId('sen-hanger')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-hanger').click();
+    await page.getByTestId('sen-hanger-opt-euro').click();
+    await expect(page.getByTestId('sen-structure')).toContainText(HANGING[lang]);
+    await page.getByTestId('start-sentence').click();
+    let d = await design(page);
+    expect(d.template.params).toMatchObject({ top: 'tuck', bottom: 'snap', hanger: 'euro' });
+    const tray = Object.values(d.trays)[0] as any;
+    expect(tray.hanger).toEqual({ h: 35, hole: 'euro' });
+    const tab = d.panels[`${tray.id}/hanger`];
+    expect(tab.details.map((x: any) => x.shape)).toEqual(['polygon']);
+    // the tab on the back wall, the lid on the one opposite
+    const lidOn = d.connections[`${tray.id}/top/c`].a.panelId, tabOn = d.connections[`${tray.id}/hanger/c`].a.panelId;
+    expect(lidOn).not.toBe(tabOn);
+    // its card: a round hole, a taller tab
+    await page.evaluate((id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), tray.baseId);
+    await expect(page.getByTestId('tray-hanger')).toHaveValue('euro');
+    await expect(page.getByTestId('tray-hanger-note')).toBeVisible();
+    await page.getByTestId('tray-hanger').selectOption('round');
+    await page.getByTestId('tray-hanger-h').fill('50');
+    await page.getByTestId('tray-hanger-h').press('Enter');
+    await expect.poll(async () => (await design(page)).trays[tray.id].hanger).toEqual({ h: 50, hole: 'round' });
+    d = await design(page);
+    expect(d.panels[`${tray.id}/hanger`].h).toBe(50);
+    expect(d.panels[`${tray.id}/hanger`].details.map((x: any) => x.shape)).toEqual(['circle']);
+    await page.screenshot({ path: test.info().outputPath(`hanger-${lang}.png`) });
+    // none: the tab goes, the lid folds off the back again
+    await page.getByTestId('tray-hanger').selectOption('off');
+    await expect.poll(async () => !!(await design(page)).panels[`${tray.id}/hanger`]).toBe(false);
+    expect((await design(page)).connections[`${tray.id}/top/c`].a.panelId).toBe(tabOn);
+    expect(errors).toEqual([]);
+  });

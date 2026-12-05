@@ -85,6 +85,10 @@ export const STYLES: StyleDef[] = [
   { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: 'ECMA A20.20.01.01', codeChecked: true, status: 'stable' },
   { id: 'rte', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite' }, group: 'cartons', uses: ['cosmetics', 'pharma'], code: 'ECMA A20.20.03.01', codeChecked: true, status: 'stable' },
   { id: 'tuckSnap', structure: 'carton', words: { top: 'tuck', bottom: 'snap' }, group: 'cartons', uses: ['retail'], code: 'ECMA A55.20.03.01', codeChecked: true, status: 'stable' },
+  // after pacxio (PACXIO_PORT_PLAN.md §3.3.2): hanger cartons, a hang tab with a euro slot on the back and the top's tuck off the front
+  { id: 'rteHanger', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A20.21.01.03', codeChecked: true, status: 'stable' },
+  { id: 'steHanger', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A20.21.03.03', codeChecked: true, status: 'stable' },
+  { id: 'snapHanger', structure: 'carton', words: { top: 'tuck', bottom: 'snap', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A55.21.03.03', codeChecked: true, status: 'stable' },
   { id: 'autoBottom', structure: 'carton', words: { top: 'tuck', bottom: 'crash' }, group: 'cartons', uses: ['retail', 'cosmetics'], code: 'ECMA A60.20.00.01', codeChecked: true, status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
   { id: 'gable', structure: 'carton', words: { top: 'gable' }, group: 'cartons', uses: ['gift', 'food'], status: 'stable' },
   { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], status: 'stable' },

@@ -1,8 +1,9 @@
 // Pure model operations. Each takes a Design (an immer draft when called
+import { HANGER } from './cartonRules';
 import { planWings, reconcileWings } from './wings';
 import { autoFlap } from './seams';
 import { closureCovers, closureOf, reachFor, reconcileClosures } from './closures';
-import { endSpec, fitTopLids, planOpenTrays, reconcileTopLids, trayRing } from './cartons';
+import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTopLids, trayRing } from './cartons';
 // from the store) and mutates it. `solve` re-derives everything that is
 // owned by connections, so every operation ends with a consistent design.
 import { pieceRoot, placementPiece } from './keys';
@@ -219,6 +220,8 @@ function solveOnce(d: Design) {
   reconcileTrays(d, makeTrayWall);
   // cartons (milestone 68): a tuck top's lid, and an open tray's walls folded off each other
   reconcileTopLids(d);
+  // a hanger carton's header (after pacxio)
+  reconcileHangers(d);
   planOpenTrays(d);
   // round a tray's rounded corners (milestone 64)
   reconcileWings(d);
@@ -2856,6 +2859,18 @@ export function setEndingJoint(d: Design, panelId: string, edge: string, kind: C
  * fold off each other, glued at one corner), and how its top and an open
  * bottom close. An open base's walls are not joined to it.
  */
+/**
+ * A carton's hang tab (after pacxio, `Tray.hanger`): `off` takes it away; otherwise its hole (`none`: a plain tab) and
+ * height (20–100 mm). Only a tuck top keeps one.
+ */
+export function setTrayHanger(d: Design, trayId: string, patch: { hole?: 'off' | 'euro' | 'round' | 'none'; h?: number }) {
+  const t = d.trays[trayId];
+  if (!t) return;
+  if (patch.hole === 'off') delete t.hanger;
+  else t.hanger = { h: Math.min(HANGER.max, Math.max(HANGER.min, patch.h ?? t.hanger?.h ?? HANGER.h)), hole: patch.hole ?? t.hanger?.hole ?? 'euro' };
+  solve(d);
+}
+
 export function setTrayEnds(d: Design, trayId: string, patch: { base?: 'cut' | 'open'; top?: 'open' | TrayTop; bottom?: 'open' | TrayBottom }) {
   const t = d.trays[trayId];
   if (!t) return;

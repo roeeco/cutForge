@@ -567,8 +567,9 @@ function addGrips(d: Design, trayId: string) {
 export function nameRoles(d: Design, role: (name: string, id: string) => void) {
   const named = new Set<string>();
   const name = (n: string, id: string | undefined) => {
-    // a carton's top (`<tray>/top`) is found by `solve` from its tray's id: it keeps that form (the tray's id is made stable)
-    if (!id || named.has(id) || !d.panels[id] || /\/top$/.test(id)) return;
+    // a carton's top (`<tray>/top`) and a hanger's header (`<tray>/hanger`) are found by `solve` from their tray's id:
+    // they keep that form (the tray's id is made stable)
+    if (!id || named.has(id) || !d.panels[id] || /\/(top|hanger)$/.test(id)) return;
     named.add(id);
     role(n, id);
   };

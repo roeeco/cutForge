@@ -17,7 +17,7 @@ import { matOf, tOf } from './materials';
 import { v3cross, v3dot, v3sub, v3norm } from '../geom/v3';
 import { autoFlap } from './seams';
 import { bandOf } from './bands';
-import { endGeom, endHinge, reconcileEnds, trayRing } from './cartons';
+import { endGeom, endHinge, hangerId, reconcileEnds, topLidId, trayRing } from './cartons';
 
 /** The closure joint of a lid. */
 export const closureId = (lid: string) => `close:${lid}`;
@@ -145,6 +145,8 @@ export function closureCovers(d: Design): Set<string> {
   for (const [lid, w] of pinLidCovers(d)) add(lid, w);
   // a lid that follows the walls (5 December 2026): each of its boards lies on, or locks into, the walls of its box
   for (const [b, w] of followCovers(d)) add(b, w);
+  // a hanger carton's tuck lid closes under its header (after pacxio): it rests against it
+  for (const t of Object.values(d.trays ?? {})) if (t.hanger && t.top === 'tuck' && d.panels[hangerId(t)] && d.panels[topLidId(t)]) add(topLidId(t), hangerId(t));
   return out;
 }
 

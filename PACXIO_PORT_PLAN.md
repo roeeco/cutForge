@@ -66,7 +66,13 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    1. open top (0200) and overlapping flaps (0202) as carton end words; *done:* the carton's top can be *an open top*,
       and either end *overlapping flaps* (all the same depth, (the smaller side + 20) / 2 + t/2, the overlap at most half
       the side), as the styles `hsc` (FEFCO 0200) and `osc` (0202), on corrugated;
-   2. hanger top (on tuck, snap-lock and crash bottoms) and the tear strip, as carton words;
+   2. hanger top (on tuck, snap-lock and crash bottoms) and the tear strip, as carton words; *hanger done:* the tray's
+      `hanger` (a tab 35 mm tall, 20–100, standing straight up off the back wall, in from its ends by the side walls'
+      thickness + 0.5, its corners rounded 4, with a euro slot 32 × 6 with a rise of 3, a 6 mm round hole or none, 10 mm
+      below its top; a round hole when the tab is too narrow for a slot), the tuck top then folding off the front; the
+      carton word *a hang tab …*, the tray card's *Hang tab* and *Tab height*, the styles `rteHanger` (ECMA A20.21.01.03),
+      `steHanger` (A20.21.03.03) and `snapHanger` (A55.21.03.03), the record's `hanger`. The crash-lock hanger waits
+      with `CRASH_LOCK_OFFERED`; the tear strip is next;
    3. the four-corner locking tray (no glue);
    4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;
    5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;

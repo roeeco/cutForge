@@ -140,6 +140,10 @@ export const CATALOGUE: Card[] = [
       { id: 'rte', structure: 'carton', style: 'rte', match: { body: 'tube', top: 'tuck', bottom: 'tuck' } },
       { id: 'ste', structure: 'carton', style: 'ste', match: { body: 'tube', top: 'tuck', bottom: 'tuckBack' } },
       { id: 'autoBottom', structure: 'carton', style: 'autoBottom', match: { body: 'tube', top: 'tuck', bottom: 'crash' } },
+      // after pacxio: hanger cartons (a hang tab on the back, the top's tuck off the front)
+      { id: 'rteHanger', structure: 'carton', style: 'rteHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuckBack', hanger: true } },
+      { id: 'steHanger', structure: 'carton', style: 'steHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuck', hanger: true } },
+      { id: 'snapHanger', structure: 'carton', style: 'snapHanger', match: { body: 'tube', top: 'tuck', bottom: 'snap', hanger: true } },
     ],
   },
   { id: 'gableBox', title: 'card.gableBox', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'gable', structure: 'carton', style: 'gable', match: { body: 'tube', top: 'roof' } }] },

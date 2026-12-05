@@ -5,8 +5,8 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { dustDepth, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
-import type { ConnGeom, Connection, Design, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
+import { dustDepth, euroSlot, HANGER, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
+import type { ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
@@ -79,8 +79,17 @@ export function backAndFront(d: Design, t: Tray): { back?: { wall: string; edge:
   return { back: ring.reduce((a, b) => (y(b) > y(a) ? b : a)), front: ring.reduce((a, b) => (y(b) < y(a) ? b : a)) };
 }
 
-/** The lid a tray's tuck top keeps: its id, grown off the back wall's top edge. */
+/** The lid a tray's tuck top keeps: its id, grown off the back wall's top edge (the front's, under a hanger). */
 export const topLidId = (t: Tray) => `${t.id}/top`;
+
+/** A hanger carton's header (`Tray.hanger`): its id, grown straight up off the back wall's top edge. */
+export const hangerId = (t: Tray) => `${t.id}/hanger`;
+
+/** The wall a tray's tuck top folds off: the back, or the front when a header stands on the back. */
+export function tuckHinge(d: Design, t: Tray): { wall: string; edge: string } | undefined {
+  const { back, front } = backAndFront(d, t);
+  return t.hanger ? front : back;
+}
 
 /**
  * Keep the tuck lid of every tray whose top is `tuck` (a real panel folded off
@@ -91,7 +100,7 @@ export const topLidId = (t: Tray) => `${t.id}/top`;
 export function reconcileTopLids(d: Design) {
   for (const t of Object.values(d.trays ?? {})) {
     const id = topLidId(t), cid = `${id}/c`;
-    const { back } = backAndFront(d, t);
+    const back = tuckHinge(d, t);
     if (t.top !== 'tuck' || !back) {
       if (d.panels[id] && !d.panels[id].details.length) {
         delete d.panels[id];
@@ -110,6 +119,83 @@ export function reconcileTopLids(d: Design) {
     const cur = d.connections[cid];
     if (!cur || cur.a.panelId !== back.wall)
       d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
+  }
+}
+
+/** A header's outline: its top corners rounded (points along its top edge trace the arcs). */
+function headerSketch(w: number, h: number): Panel['sketch'] {
+  const r = Math.min(HANGER.r, w / 4, h / 4);
+  if (r <= 0) return { kind: 'wall' };
+  const steps = [22.5, 45, 67.5, 90];
+  const near = steps.map((a, i) => ({ id: `hr${i}`, edge: 'e2' as const, t: (r - r * Math.cos((a * Math.PI) / 180)) / w, off: r * Math.sin((a * Math.PI) / 180) }));
+  const far = steps.map((a, i) => ({ id: `hl${i}`, edge: 'e2' as const, t: 1 - (r - r * Math.cos((a * Math.PI) / 180)) / w, off: r * Math.sin((a * Math.PI) / 180) })).reverse();
+  return { kind: 'wall', corners: { tl: { dx: 0, dy: -r }, tr: { dx: 0, dy: -r } }, inserts: [...near, ...far] };
+}
+
+/** A header's hang hole as a detail: centred, `HANGER.top` below its top; null when it does not fit inside its margin. */
+function hangHole(P: Panel, hole: 'euro' | 'round'): Detail | null {
+  const m = HANGER.margin;
+  if (hole === 'round') {
+    const dd = HANGER.round;
+    if (P.w < dd + 2 * m || P.h < HANGER.top + dd + m) return null;
+    return { id: `${P.id}-hole`, shape: 'circle', op: 'cut', cx: P.w / 2, cy: P.h - HANGER.top - dd / 2, w: dd, h: dd };
+  }
+  const { h, rise } = HANGER.euro, w = Math.min(HANGER.euro.w, P.w - 2 * m - 2 * HANGER.r), tall = h + rise;
+  // too narrow for a slot (its straight part gone): a round hole
+  if (w <= h + 2 * rise) return hangHole(P, 'round');
+  if (P.h < HANGER.top + tall + m) return null;
+  const pts = euroSlot(w, h, rise);
+  return { id: `${P.id}-hole`, shape: 'polygon', op: 'cut', cx: P.w / 2, cy: P.h - HANGER.top - tall / 2, w, h: tall, path: { polys: [pts.map((q) => ({ x: q.x / w, y: q.y / tall }))] } };
+}
+
+/**
+ * Keep the header of every tray with a hanger and a tuck top (a panel folded straight up off the back wall's top edge,
+ * its corners rounded, with its hang hole), and none otherwise. Called by `solve` after the tuck lids.
+ */
+export function reconcileHangers(d: Design) {
+  for (const t of Object.values(d.trays ?? {})) {
+    const id = hangerId(t), cid = `${id}/c`;
+    const { back } = backAndFront(d, t);
+    if (!t.hanger || t.top !== 'tuck' || !back) {
+      if (d.panels[id]) {
+        delete d.panels[id];
+        delete d.connections[cid];
+        d.order = d.order.filter((x) => x !== id);
+        delete d.pieces[id];
+      }
+      continue;
+    }
+    const B = d.panels[back.wall];
+    const h = Math.min(HANGER.max, Math.max(HANGER.min, t.hanger.h));
+    // clear of the side walls' tops at the corners: in from each end by their thickness and 0.5
+    const sides = trayRing(d, t).filter((r) => r.wall !== back.wall).map((r) => tOf(d, r.wall));
+    const inset = Math.min(B.w / 4, Math.max(0, ...sides) + 0.5), w = B.w - 2 * inset;
+    let P = d.panels[id];
+    if (!P) {
+      P = d.panels[id] = { id, name: `${d.order.length + 1}`, w, h, sketch: headerSketch(w, h), frame: B.frame, details: [], ...(B.material ? { material: B.material } : {}) };
+      d.order.push(id);
+      d.pieces[id] = { quantity: 1 };
+    }
+    if (Math.abs(P.w - w) > 1e-6 || P.h !== h) {
+      P.w = w;
+      P.h = h;
+      P.sketch = headerSketch(w, h);
+    }
+    // its hang hole, kept as the tray says (moved back to its place when the header changes)
+    const hole = t.hanger.hole === 'none' ? null : hangHole(P, t.hanger.hole);
+    const i = P.details.findIndex((x) => x.id === `${id}-hole`);
+    const cur = i >= 0 ? P.details[i] : null;
+    if (!hole) {
+      if (i >= 0) P.details.splice(i, 1);
+    } else if (!cur || cur.shape !== hole.shape || Math.abs(cur.cy - hole.cy) > 1e-6 || Math.abs(cur.cx - hole.cx) > 1e-6 || cur.w !== hole.w) {
+      if (i >= 0) P.details[i] = hole;
+      else P.details.push(hole);
+    }
+    const c = d.connections[cid];
+    const span: [number, number] = [inset, B.w - inset];
+    if (!c || c.a.panelId !== back.wall)
+      d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 180, dir: 'up', offset: 0, span, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
+    else if (!c.span || Math.abs(c.span[0] - span[0]) > 1e-6 || Math.abs(c.span[1] - span[1]) > 1e-6) c.span = span;
   }
 }
 

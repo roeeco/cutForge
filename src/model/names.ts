@@ -119,6 +119,8 @@ function lidRole(d: Design, id: string, t: T): string | null {
   if (trays.some((x) => x.lidOf && x.baseId === id)) return t('part.lid');
   // a Flat lid (milestone 79)
   if (d.panels[id]?.lidOf) return t('part.lid');
+  // a hanger carton's tab standing up off its back wall (after pacxio, `Tray.hanger`)
+  if (trays.some((x) => x.hanger && x.top === 'tuck' && `${x.id}/hanger` === id)) return t('part.hangTab');
   const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === id);
   if (!c) return null;
   const tray = c.trayId ? d.trays?.[c.trayId] : undefined;

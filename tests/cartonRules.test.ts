@@ -3,8 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS, matOf } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
-import { backAndFront, endGeom } from '../src/model/cartons';
-import { dustDepth, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { backAndFront, endGeom, hangerId, topLidId } from '../src/model/cartons';
+import { setTrayHanger } from '../src/model/ops';
+import { validate } from '../src/model/validate';
+import { panelLabel } from '../src/model/names';
+import { dustDepth, euroSlot, HANGER, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
 import { matDir } from '../src/model/frame';
 import { v3dot, v3sub } from '../src/geom/v3';
 import type { Design, TrayBottom } from '../src/model/types';
@@ -113,5 +116,47 @@ describe('slotted boxes after pacxio (FEFCO 0202, 0200)', () => {
     const d = cartonDesign(mat('corr-4'), undefined as unknown as 'rsc', 'rsc', 300, 200, 200);
     const ends = Object.values(d.connections).filter((c) => c.id.startsWith('end:')).map((c) => c.id.split(':').pop());
     expect(ends).toEqual(['bottom']);
+  });
+});
+
+describe('a hanger carton (after pacxio: a hang tab on the back, the top tuck off the front)', () => {
+  it('a euro slot: a 32 × 6 capsule with a rise of 3 in the middle of its top, 9 tall', () => {
+    const pts = euroSlot();
+    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+    expect(Math.min(...xs)).toBeCloseTo(-16);
+    expect(Math.max(...xs)).toBeCloseTo(16);
+    expect(Math.min(...ys)).toBeCloseTo(-4.5);
+    expect(Math.max(...ys)).toBeCloseTo(4.5);
+  });
+  for (const id of ['card-0.5', 'corr-1.6'])
+    it(`${id}: the tab stands on the back with its slot 10 below its top, the lid folds off the front, nothing blocking`, () => {
+      const d = cartonDesign(mat(id), 'tuck', 'tuckBack', 80, 55, 100);
+      const t = Object.values(d.trays)[0];
+      setTrayHanger(d, t.id, { hole: 'euro' });
+      const { back, front } = backAndFront(d, t);
+      const H = d.panels[hangerId(t)];
+      // clear of the side walls' tops: in by their thickness and 0.5 at each end
+      expect(H.w).toBeCloseTo(d.panels[back!.wall].w - 2 * (mat(id).thickness + 0.5));
+      expect(H.h).toBe(HANGER.h);
+      expect(d.connections[`${hangerId(t)}/c`].a.panelId).toBe(back!.wall);
+      expect(d.connections[`${topLidId(t)}/c`].a.panelId).toBe(front!.wall);
+      expect(panelLabel(d, H.id, (k: string) => k)).toBe('part.hangTab');
+      const hole = H.details.find((x) => x.id === `${H.id}-hole`)!;
+      expect(hole.shape).toBe('polygon');
+      expect(hole.cy + hole.h / 2).toBeCloseTo(H.h - HANGER.top);
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      // a round hole, a taller tab, then none: the tab goes and the lid folds off the back again
+      setTrayHanger(d, t.id, { hole: 'round', h: 50 });
+      expect(d.panels[hangerId(t)].h).toBe(50);
+      expect(d.panels[hangerId(t)].details.find((x) => x.id === `${H.id}-hole`)!.shape).toBe('circle');
+      setTrayHanger(d, t.id, { hole: 'off' });
+      expect(d.panels[hangerId(t)]).toBeUndefined();
+      expect(d.connections[`${topLidId(t)}/c`].a.panelId).toBe(back!.wall);
+    });
+  it('a tab too narrow for a euro slot takes a round hole', () => {
+    const d = cartonDesign(mat('card-0.5'), 'tuck', 'tuck', 22, 40, 80);
+    const t = Object.values(d.trays)[0];
+    setTrayHanger(d, t.id, { hole: 'euro' });
+    expect(d.panels[hangerId(t)].details.find((x) => x.id.endsWith('-hole'))!.shape).toBe('circle');
   });
 });

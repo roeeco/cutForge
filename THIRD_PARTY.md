@@ -23,7 +23,8 @@ list of 130 listed codes copied as data (`src/templates/ecma.ts`); the FEFCO cod
 against `src/pacxio/engine/fefco.py` (`src/templates/styles.ts`); a carton's automatic tuck, dust-flap and slotted-flap
 sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py`, and the snap-lock bottom's
 sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`); the overlap and
-open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_variants.py`.
+open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_variants.py`; the hanger cartons' tab
+and hang holes from `src/pacxio/styles/hanger.py` and `src/pacxio/styles/components/holes.py`.
 
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).
