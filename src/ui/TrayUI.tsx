@@ -15,7 +15,7 @@ import { trayWallOn } from '../model/flatnet';
 import { panelLabel } from '../model/names';
 import { fmtNum } from '../i18n';
 import { useMemo } from 'react';
-import type { Tray, TrayFix } from '../model/types';
+import type { Design, Tray, TrayFix } from '../model/types';
 import { shortEdges, trayOf, MIN_EDGE } from '../model/trays';
 import { isCurveKey, panelEdges, segLength } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
@@ -178,6 +178,11 @@ export function TraySection({ panelId }: { panelId: string }) {
   );
 }
 
+/** How many of a tray's walls share its height (those that do not keep their own). */
+function sharedWalls(d: Design, trayId: string): number {
+  return Object.values(d.connections).filter((c) => c.trayId === trayId && c.grown && c.a.panelId === d.trays[trayId]?.baseId && d.panels[c.b.panelId] && !d.panels[c.b.panelId].customHeight).length;
+}
+
 /** On a tray wall's card: the tray's height is shared unless this wall keeps its own. */
 export function TrayWallNote({ panelId }: { panelId: string }) {
   const t = useT();
@@ -189,7 +194,8 @@ export function TrayWallNote({ panelId }: { panelId: string }) {
   if (!tray || !p) return null;
   return (
     <div className="tray-wall-note" data-testid="tray-wall">
-      <p className="note">{p.customHeight ? t('tray.customHeight') : t('tray.sharedHeight')}</p>
+      {/* the Workshop brief, milestone 3: a grouped effect named before the edit, right under the height it is about */}
+      <p className="note" data-testid="group-effect">{p.customHeight ? t('tray.customHeight') : t('tray.sharedHeight', { n: sharedWalls(d, tray.id) })}</p>
       <Gate f="tray.ownHeight">
       <label className="check">
         <input type="checkbox" checked={!!p.customHeight} onChange={(e) => apply((x) => setCustomHeight(x, panelId, e.target.checked))} data-testid="custom-height" />

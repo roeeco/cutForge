@@ -1,7 +1,7 @@
 // Contextual card: shows only what belongs to the current selection. Nothing
 // selected → the design's settings (template sizes, joints, material and fit,
 // snapping); an edge selected → the grow card on the stage takes over.
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
 import { canMatch, copyOutlineFrom, leaderOf, matchWall, ownOutline } from '../model/ops';
@@ -37,6 +37,7 @@ import { DividerSection, PlacedSection, placedWhere, TurnFields } from './Placed
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
+import { ActiveTool, PartTools } from './PartTools';
 import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
 import { Gate } from '../easy/Gate';
@@ -127,6 +128,13 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const opsAll = shown(useFeature('op.scoreAdd'));
   // Quick build's words (LIDS_LINES_PROJECTS_PLAN.md §10.7): a footprint is Width · Depth, a box's walls rise to its Height
   const quickWords = useMode() === 'quick';
+  // the Workshop brief, milestone 3: a new selection opens its card at the top (its name and first fields); edits to
+  // the same selection keep the card where it was scrolled
+  const scroller = useRef<HTMLElement>(null);
+  const selKey = JSON.stringify(sel ?? null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [selKey]);
   const mm = t('unit.mm');
   // milestone 113: also in the cut plan's Nets, where edges are picked in the flat
   if (sel?.kind === 'edge') return view === '3d' || (view === '2d' && planNets) ? <EdgeBar panelId={sel.panelId} edge={sel.edge} /> : null;
@@ -141,12 +149,16 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const isCircle = dt.shape === 'circle';
       body = (
         <section data-testid="inspector-detail">
+          <div className="card-pin" data-testid="card-pin">
           <p className="kicker">{t('insp.shapeOn', { panel: panelLabel(d, panel.id, t) })}</p>
           <div className="card-head">
             <h3>{dt.part ? t(partTitle(dt.part)) : t(`shape.${dt.shape}`)}</h3>
             <button className="ghost icon-btn danger" onClick={() => apply((x) => deleteDetail(x, dt.id))} aria-label={t('insp.delete')} title={t('insp.delete')}>
               <Icon name="trash" />
             </button>
+          </div>
+          {/* a shape just drawn is selected: the tool that drew it is still at work */}
+          <ActiveTool />
           </div>
           {opsAll ? (
             <Segmented
@@ -224,6 +236,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const growable = growableEdges(d, id).map((key) => ({ key }));
       body = (
         <section data-testid="inspector-panel" key={id}>
+          {/* the Workshop brief, milestone 3: the part's identity and the tool at work stay in view while the card scrolls */}
+          <div className="card-pin" data-testid="card-pin">
           <p className="kicker" data-testid="panel-kicker">{placedWhere(d, id, t) ?? t('insp.part')}</p>
           {/* a box's settings are on its base's card: every other board of the box links there (the owner, 5 December 2026) */}
           {(() => {
@@ -242,6 +256,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             <button className="ghost icon-btn danger" onClick={() => apply((x) => deletePanel(x, id))} aria-label={t('insp.delete')} title={t('insp.delete')} data-testid="delete-panel">
               <Icon name="trash" />
             </button>
+          </div>
+          <ActiveTool />
           </div>
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {p.divider ? (
@@ -270,8 +286,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <NumField label={t(lbl)} value={p.h} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, undefined, v))} testId="panel-h" />
             );
           })()}
+          {/* a tray wall's height is shared: said here, before it is changed (the Workshop brief, milestone 3) */}
+          <TrayWallNote panelId={id} />
           {/* the Workshop brief, milestone 2: adding boards from this one, beside its title and sizes */}
           <GrowEntry panelId={id} />
+          {/* milestone 3: the rail's tools for this board, as an action row */}
+          <PartTools panelId={id} />
           <ExtrudeSection panelId={id} />
           <RoundSection panelId={id} />
           {p.divider && <DividerSection panelId={id} />}
@@ -290,7 +310,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </Gate>
           {/* how a lid closes its box is on the lid's card in Quick build too (PACKAGING_PLAN.md decision 8); it was behind More… */}
           <ClosureSection panelId={id} />
-          <TrayWallNote panelId={id} />
           {/* one rule for which outlines can be edited (milestone 101), shared with outline mode */}
           {!outlineWhy(d, id) && view === '3d' && (
             <button
@@ -385,7 +404,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   if (!body) return null;
   return (
     <div className="card-dock">
-      <aside className="card inspector" aria-label={t('insp.title')}>
+      <aside className="card inspector" aria-label={t('insp.title')} ref={scroller}>
         {body}
         {footer}
       </aside>

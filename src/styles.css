@@ -1570,3 +1570,21 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .card-confirm { position: sticky; bottom: -1px; display: flex; gap: 8px; justify-content: flex-end; padding: 8px 0 2px; margin-block-start: 8px; background: var(--surface); border-top: 1px solid var(--line); }
 .card-confirm .primary { min-height: 36px; padding-inline: 14px; }
 .card-confirm button { min-height: 36px; }
+
+/* the Workshop brief, milestone 3: a board card's name and the tool at work stay pinned while the card scrolls */
+.inspector .card-pin {
+  /* sticks at the card's top edge, over its padding (a sticky box stops inside its scroller's padding) */
+  position: sticky; top: -14px; z-index: 3; background: var(--surface);
+  margin: -14px -16px 0; padding: 14px 16px 2px; border-start-start-radius: var(--r-lg); border-start-end-radius: var(--r-lg);
+}
+.inspector .card-pin .card-head { margin-block-end: 8px; }
+.pin-action {
+  display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; padding: 4px 10px; border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent-hover); font-size: 12.5px; font-weight: 500;
+}
+.pin-action > span { flex: 1; min-width: 0; }
+.pin-action .link { font-size: 12.5px; }
+/* the next gesture over a board: the stage's hint, in the voice of the action */
+.view-hint.next-gesture { color: var(--ink); font-weight: 500; border-color: var(--accent-bright); }
+.part-tools { margin-block-start: 2px; }
+.part-tools button { min-height: 32px; font-size: 13px; }

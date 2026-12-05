@@ -45,6 +45,7 @@ import { boxBaseOf, splitAt } from '../easy/dividerTools';
 import { DivideBox, SplitHover } from './divideTool';
 import { FLOOR_FRAME, faceOut, hostFrame, liesLevel, placeFrame } from '../model/place';
 import { edgeLabel, panelLabel } from '../model/names';
+import { gestureHint } from './gestureHint';
 import { Segmented } from '../ui/NumField';
 import { FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, type EdgeSeg } from '../model/edges';
 import { dividerAxes, dividerRow, snapDividerLine, snapDividerOffset } from '../model/dividers';
@@ -76,7 +77,7 @@ import { bundleSize, contentFit, objectById } from '../easy/objects';
 import { assembleClose, assembleFold, assembleLift, playAssembly } from '../easy/assemble';
 import { openWrapOnStage, shownBox, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
-import { registerStage } from '../tour/stage';
+import { registerStage, unregisterStage } from '../tour/stage';
 import { TOUR_STEPS } from '../tour/steps';
 
 /** Where the view cube sits from the stage's corner (px): over the view cluster's slot (milestone 78). */
@@ -604,13 +605,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   useEffect(() => {
     if (!controls) return;
     const ctl = controls as unknown as { target: THREE.Vector3; update(): void };
-    registerStage({
+    const l: Parameters<typeof registerStage>[0] & object = {
       project: (p) => {
         const v = new THREE.Vector3(...p).project(camera);
         if (v.z > 1) return null;
         const r = gl.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      camera: () => camera.position.toArray() as V3,
       setCamera: (pos, target) => {
         camera.position.set(...pos);
         ctl.target.set(...target);
@@ -626,8 +628,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         ctl.update();
         invalidate();
       },
-    });
-    return () => registerStage(null);
+    };
+    registerStage(l);
+    return () => unregisterStage(l);
   }, [camera, gl, controls]);
   useEffect(() => {
     // Test hook: screen position of a point on a panel (local mm coordinates).
@@ -3193,6 +3196,11 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // one wall selected: Shift-click the opposite wall for + Divider (milestone 32)
   const picking = useStore((s) => s.selection?.kind === 'panel' && !s.selection.ids && isWallLike(s.design, s.selection.id));
   const boardPose = useStore((s) => s.panelPose);
+  // the Workshop brief, milestone 3: over a board, the hint says what the next drag or click does there, naming it
+  const gesture = useStore((s) => {
+    const g = gestureHint(s.design, { tool: s.tool, shapeOp: s.shapeOp, shapeThrough: s.shapeThrough, shapeBoard: s.shapeBoard, panelPose: s.panelPose, polyMode: s.polyMode, roundShape: s.roundShape, hoverPart: s.hoverPart });
+    return g ? t(g.key, { shape: g.shape ? t(g.shape) : '', board: g.board ? panelLabel(s.design, g.board, t) : '' }) : null;
+  });
   const polyMode = useStore((s) => s.polyMode);
   // the joints view shows one panel's joints at a time
   const jointsIdle = useStore((s) => s.viewPrefs.joints && !(s.selection?.kind === 'panel' && !s.selection.ids?.length));
@@ -3295,6 +3303,13 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
           !first &&
           (() => {
             const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
+            // the next gesture replaces the tool's own help only while the tool's help is what would show
+            if (k && gesture && foldT >= 0.999 && tool !== 'select')
+              return (
+                <div className="view-hint next-gesture" dir={uiDir()} data-testid="next-gesture">
+                  {gesture}
+                </div>
+              );
             return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
           })()
         )}

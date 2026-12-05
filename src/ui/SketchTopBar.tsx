@@ -3,6 +3,7 @@
 import { useStore, useT } from '../store/store';
 import { Icon } from './icons';
 import { askConfirm } from './AppDialog';
+import { panelLabel } from '../model/names';
 
 /** Cancel the sketch, asking once when it was changed. */
 export async function cancelSketchAsked(t: ReturnType<typeof useT>) {
@@ -17,12 +18,14 @@ export async function cancelSketchAsked(t: ReturnType<typeof useT>) {
 export function SketchTopBar() {
   const t = useT();
   const k = useStore((s) => s.sketch);
+  // on a board's face the bar names the board (the Workshop brief, milestone 3)
+  const board = useStore((s) => (s.sketch?.board && s.design.panels[s.sketch.board.panelId] ? panelLabel(s.design, s.sketch.board.panelId, t as never) : ''));
   if (!k) return null;
   const st = useStore.getState;
   return (
     <>
       <span className="sk-top-title" data-testid="sketch-title">
-        <Icon name="polygon" size={16} /> {t(k.shapeId ? 'sketch.titleEdit' : 'sketch.titleNew')}
+        <Icon name="polygon" size={16} /> {board ? t('sketch.board.title', { panel: board }) : t(k.shapeId ? 'sketch.titleEdit' : 'sketch.titleNew')}
       </span>
       <button className="ghost icon-btn" onClick={() => st().sketchUndo()} disabled={!k.past.length && !k.txn} title="Ctrl+Z" aria-label={t('sketch.undo')} data-testid="sketch-undo">
         <Icon name="undo" />
