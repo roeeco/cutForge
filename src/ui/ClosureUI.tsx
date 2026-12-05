@@ -43,7 +43,7 @@ export function ClosureSection({ panelId }: { panelId: string }) {
       )}
       <p className="note">{t(`closure.${cl.style}.help`)}</p>
       {adv && lipped && cl.style !== 'glued' && (
-        <NumField label={t('closure.lip')} value={lipLength(cl, L.h)} unit={t('unit.mm')} min={6} max={60} onCommit={(v) => apply((x) => setClosure(x, panelId, { lip: v }))} testId="closure-lip" />
+        <NumField label={t('closure.lip')} value={lipLength(cl, L.h, seal ? d.panels[seal.front]?.h : undefined)} unit={t('unit.mm')} min={6} max={60} onCommit={(v) => apply((x) => setClosure(x, panelId, { lip: v }))} testId="closure-lip" />
       )}
       {adv && flapped && (
         <>

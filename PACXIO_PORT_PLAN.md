@@ -54,6 +54,12 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
 2. **Proportions.** pacxio's rules as the automatic sizes of the ends CutForge has (tuck and dust flaps, RSC flaps,
    slots and joint, snap-lock, seal, sleeve glue), each with its reason on the card, and its limits as the words'
    limits with a fix sentence. The golden designs change on purpose; their new values are checked by hand once.
+   *Done so far (`src/model/cartonRules.ts`):* the tuck (0.2·depth + 6, 10–25, at most half the height; corners
+   min(5, half)), dust flaps (0.4·width, no deeper than the box, clear of the other side's) and slotted flaps (half the
+   smaller side + t/2 − 1, slots max(3, 2t)), on carton ends and on a lid's tuck closure, checked by hand at
+   80 × 55 × 100 and 150 × 60 × 80. Still to do: the snap-lock, seal and sleeve glue, the corrugated manufacturer's
+   joint (35 mm; today's glue flap is 15 or 4t, and is shared by every glued seam, so it changes with the seam rules),
+   and the reasons on the card.
 3. **Missing structures**, most useful first for a class:
    1. open top (0200) and overlapping flaps (0202) as carton end words;
    2. hanger top (on tuck, snap-lock and crash bottoms) and the tear strip, as carton words;

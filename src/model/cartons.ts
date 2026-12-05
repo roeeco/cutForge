@@ -5,6 +5,7 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
+import { dustDepth, slottedFlap, slottedSlot, tuckLength, tuckRadius } from './cartonRules';
 import type { ConnGeom, Connection, Design, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -304,13 +305,15 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
     if (f.kind === 'half') flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, width / 2 - tW - (f.gap ?? 2)), 3) : rect(L, 0.5, 0.5, Math.max(8, depth / 2 - 0.5)));
     else if (f.kind === 'rsc') {
       // a regular slotted container (FEFCO 0201, C2): every flap half the box's smaller side deep, straight slots between them;
-      // the long sides' flaps meet in the middle, the short sides' leave a gap
-      const h = Math.max(8, Math.min(width, depth) / 2 - 0.5);
-      flap(P, side ? rect(L, tW + 0.5, tW + 0.5, h) : rect(L, 0.5, 0.5, h));
+      // the long sides' flaps meet in the middle, the short sides' leave a gap. pacxio's sizes (`cartonRules.ts`): the
+      // flap half the smaller side + t/2 − 1, the slot max(3, 2t) (the side flap's end set back by all of it but the
+      // 0.5 the front's is)
+      const h = slottedFlap(Math.min(width, depth), tW), inset = slottedSlot(tW) - 0.5;
+      flap(P, side ? rect(L, inset, inset, h) : rect(L, 0.5, 0.5, h));
     } else if (f.kind === 'full') {
       // full overlap (FEFCO 0203, milestone 149): right across the end, the flaps lying one over another
       flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, span - 2 * tW - 1), 3) : rect(L, 0.5, 0.5, Math.max(8, span - 0.5)));
-    } else if (f.kind === 'dust') flap(P, side ? rect(L, tW + 1, tW + 1, Math.max(8, 0.45 * width), 4) : rect(L, 0.5, 0.5, Math.max(8, 0.45 * depth), 4));
+    } else if (f.kind === 'dust') flap(P, side ? rect(L, tW + 1, tW + 1, dustDepth(width, depth), 4) : rect(L, 0.5, 0.5, dustDepth(depth, width), 4));
     else if (f.kind === 'lock') {
       // 1: the back flap, more than half the depth, notched in its middle
       const hb = span * 0.55;
@@ -344,8 +347,8 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       // straight tuck (C2) off the back
       const Q = role === 'front' ? B : role === 'back' ? F : walls[role === 'left' ? 'right' : 'left'];
       const reach = side ? width : depth;
-      const lip = Math.min(22, Math.max(12, 0.3 * reach));
-      const r = 4;
+      // pacxio's tuck (`cartonRules.ts`): 0.2 of the reach + 6, 10–25, at most half the wall's height
+      const lip = tuckLength(reach, P.h), r = tuckRadius(lip);
       const lipShape: P2[] = [{ x: L - tW - 0.5, y: reach }, { x: L - tW - 0.5, y: reach + lip - r }, { x: L - tW - 0.5 - r, y: reach + lip }, { x: tW + 0.5 + r, y: reach + lip }, { x: tW + 0.5, y: reach + lip - r }, { x: tW + 0.5, y: reach }];
       // in 3D the flap folds flat across the end and its lip turns up inside the opposite wall
       // (folded flat with the flap it ran on out past the opposite wall)

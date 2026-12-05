@@ -7,6 +7,7 @@
 // on the walls). It replaces the joints the editor would otherwise make
 // between the lid and those walls. Pulled short, the lid stops sealing and
 // the joint goes; its settings stay, and come back with it.
+import { dustDepth, tuckLength, tuckRadius } from './cartonRules';
 import { flatLidGeom } from './lid';
 import { pinLidCovers } from './pinHinge';
 import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel } from './types';
@@ -194,8 +195,8 @@ export function archLids(d: Design): { lid: string; flap: string; front: string;
   return out;
 }
 
-/** A closure's lip length: its own, else 30% of the lid's depth, 12–22 mm. */
-export const lipLength = (cl: Closure, lidDepth: number) => cl.lip ?? Math.min(22, Math.max(12, 0.3 * lidDepth));
+/** A closure's lip length: its own, else a tuck's (pacxio's: 0.2 of the lid's depth + 6, 10–25 mm, at most half the front wall's height; `cartonRules.ts`). */
+export const lipLength = (cl: Closure, lidDepth: number, frontHeight?: number) => cl.lip ?? tuckLength(lidDepth, frontHeight);
 
 const emptyGeom = (): ConnGeom => ({ edges: [], holes: [], adds: [], scores: [], flaps3d: [] });
 
@@ -247,10 +248,10 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
     return { x: p.x, y: (eF ? eF.a.y : F.h) - q };
   };
   if (style === 'tuck' || style === 'tuckLock' || style === 'tab' || style === 'glued') {
-    const len = style === 'glued' ? autoFlap(mL) : lipLength(cl, L.h);
+    const len = style === 'glued' ? autoFlap(mL) : lipLength(cl, L.h, F.h);
     const s0 = tL + 0.5, s1 = L.w - tL - 0.5;
     if (s1 - s0 > 4) {
-      const lip = roundedTab(s0, s1, L.h, L.h + len, style === 'glued' ? 1 : 4);
+      const lip = roundedTab(s0, s1, L.h, L.h + len, style === 'glued' ? 1 : tuckRadius(len));
       g.adds.push({ panelId: L.id, poly: lip });
       g.scores.push({ panelId: L.id, a: { x: s0, y: L.h }, b: { x: s1, y: L.h } });
       // folded down inside the front wall, hinged on the lid's far edge so it rides with the lid (an opened lid
@@ -291,7 +292,8 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
       // which end of its top edge is at the hinge wall
       const nearW = (x: number) => Math.abs(v3dot(v3sub(toWorld(S.frame, x, S.h, 0), W.frame.o), v3norm(v3cross(W.frame.u, W.frame.v))));
       const hingeAtZero = nearW(0) < nearW(len);
-      const depth = Math.min(L.w / 2 - tS - 1, Math.max(12, 0.45 * L.w));
+      // pacxio's dust flap: 0.4 of the box's width, no deeper than the box (`cartonRules.ts`), clear of the other side's
+      const depth = Math.min(L.w / 2 - tS - 1, dustDepth(L.w, L.h));
       // clear of the hinge: of a band's curve when the lid's hinge has one (the side wall's corner is cut back for it)
       const hb = bandOf(d, d.connections[s.hinge]);
       const relief = hb ? hb.Ro + 1 : tL + 1, lipRelief = tL + clr + 1;

@@ -1,0 +1,67 @@
+// A carton's automatic proportions after pacxio (PACXIO_PORT_PLAN.md §3.2): the rules at pacxio's values, and the
+// pieces a carton cuts measured against them at two sizes and in two boards.
+import { describe, expect, it } from 'vitest';
+import { MATERIALS, matOf } from '../src/model/materials';
+import { cartonDesign } from '../src/templates/structures/carton';
+import { backAndFront, endGeom } from '../src/model/cartons';
+import { dustDepth, slottedFlap, slottedSlot, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { matDir } from '../src/model/frame';
+import { v3dot, v3sub } from '../src/geom/v3';
+import type { Design, TrayBottom } from '../src/model/types';
+
+const mat = (id: string) => MATERIALS.find((m) => m.id === id)!;
+
+describe("pacxio's rules", () => {
+  it('a tuck: 0.2·depth + 6, 10–25 mm, at most half the height', () => {
+    expect(tuckLength(50)).toBeCloseTo(16);
+    expect(tuckLength(100)).toBe(25);
+    expect(tuckLength(100, 30)).toBe(15);
+    expect(tuckLength(10)).toBe(10);
+    // never as tall as a low wall
+    expect(tuckLength(30, 9)).toBe(8);
+  });
+  it("a tuck's corners: 5, or half a short tuck", () => {
+    expect(tuckRadius(16)).toBe(5);
+    expect(tuckRadius(8)).toBe(4);
+  });
+  it('a dust flap: 0.4 of the width, no deeper than the box, clear of the other side', () => {
+    expect(dustDepth(80, 55)).toBeCloseTo(32);
+    expect(dustDepth(150, 60)).toBe(60);
+    expect(dustDepth(40, 50)).toBeCloseTo(16);
+    // never under 8 mm
+    expect(dustDepth(20, 50)).toBe(8);
+  });
+  it('a slotted container (FEFCO 0201): flaps half the smaller side + t/2 − 1, slots max(3, 2t)', () => {
+    expect(slottedFlap(200, 4)).toBe(101);
+    expect(slottedFlap(60, 1.6)).toBeCloseTo(29.8);
+    expect(slottedSlot(1.6)).toBe(3.2);
+    expect(slottedSlot(0.5)).toBe(3);
+    expect(slottedSlot(4)).toBe(8);
+  });
+});
+
+/** How far each piece of a carton's bottom end reaches out from its wall's edge. */
+function bottom(d: Design) {
+  const t = Object.values(d.trays)[0];
+  const { back, front } = backAndFront(d, t);
+  const B = d.panels[back!.wall], F = d.panels[front!.wall];
+  const thick = matOf(d, B.id).thickness;
+  const width = F.w, depth = Math.abs(v3dot(v3sub(B.frame.o, F.frame.o), matDir(F.frame))) - thick;
+  const c = Object.values(d.connections).find((x) => x.id.endsWith(':bottom'))!;
+  const g = endGeom(d, c)!;
+  const reach = g.adds.map((a) => Math.max(...a.poly.map((p) => p.y)) - Math.min(...a.poly.map((p) => p.y)) - 0.01).sort((a, b) => a - b);
+  return { width, depth, height: F.h, reach };
+}
+
+describe("a carton's bottom, as cut", () => {
+  for (const id of ['card-0.5', 'corr-1.6'])
+    for (const [w, dp, h] of [[80, 55, 100], [150, 60, 80]] as const)
+      it(`${id}, ${w} × ${dp} × ${h}: dust flaps and the tuck to pacxio's rules`, () => {
+        const { width, depth, height, reach } = bottom(cartonDesign(mat(id), 'tuck', 'tuck' as TrayBottom, w, dp, h));
+        // two dust flaps off the sides, and the tuck flap reaching across the depth with its lip
+        expect(reach).toHaveLength(3);
+        expect(reach[0]).toBeCloseTo(dustDepth(width, depth), 1);
+        expect(reach[1]).toBeCloseTo(dustDepth(width, depth), 1);
+        expect(reach[2]).toBeCloseTo(depth + tuckLength(depth, height), 1);
+      });
+});
