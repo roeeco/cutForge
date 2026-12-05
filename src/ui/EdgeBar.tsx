@@ -6,7 +6,10 @@ import { growKind, useStore, useT } from '../store/store';
 import { NumField } from './NumField';
 import { addSideWalls, growPanel } from '../model/ops';
 import { edgeHasRoom } from '../model/adapt';
-import { effectiveGrow } from '../views/ghost';
+import { effectiveGrow, growAddKey, growConfirm, growJoin, growResult } from '../views/ghost';
+import { useEffect, useMemo, useRef } from 'react';
+import { takeFocusAfter } from './GrowEntry';
+import { fmtNum } from '../i18n';
 import { edgeLength } from '../model/frame';
 import { connectionsFor } from '../model/materials';
 import { checkHinge, fromHinge } from '../model/hinge';
@@ -33,6 +36,13 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   // Quick build (milestone 37): only the height; the app grows at 90° on the whole edge
   const advanced = shown(useFeature('grow.advanced'));
   const more = useStore((s) => s.viewPrefs.growMore);
+  // the Workshop brief, milestone 2: what ✓ makes, worded from the preview itself (the stage's ✓ does the same)
+  const gc = useMemo(() => (panel ? growConfirm(design, panelId, edge, grow, advanced) : null), [design, panelId, edge, grow, advanced, panel]);
+  const card = useRef<HTMLDivElement>(null);
+  // chosen from the edge list with the keyboard: on to the size
+  useEffect(() => {
+    if (takeFocusAfter() === 'height') (card.current?.querySelector('input[data-testid="grow-height"]') as HTMLInputElement | null)?.focus();
+  }, [panelId, edge]);
   if (!panel) return null;
   const check = checkHinge(design, panelId, edge, grow.angle, grow.height);
   const options = check.kinds;
@@ -44,12 +54,18 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   const { angle, dir } = fromHinge(grow.angle);
   const closes = advanced ? closeChoices(design, panelId, edge, eg.ghost ?? null) : null;
   const closeAs = closes ? closeChoice(closes, grow.closeAs) : null;
+  const result = growResult(eg.ghost, !!(gc?.closes || gc?.closesW));
+  const join = growJoin(design, panelId, effKind, gc?.closeAs ?? null);
+  const partial = !!eg.span && eg.span[1] - eg.span[0] < L - 0.05;
+  const sizeLabel = result === 'wall' ? t('edge.height') : result === 'lid' ? t('insp.depth') : t('grow.size.ext');
+  const cancel = () => useStore.getState().select({ kind: 'panel', id: panelId });
   return (
     <div className="card-dock">
-      <div className="card inspector grow-card-inner" role="toolbar" aria-label={t('edge.grow')} data-testid="edgebar">
+      <div ref={card} className="card inspector grow-card-inner" role="toolbar" aria-label={t('edge.grow')} data-testid="edgebar">
         <p className="kicker">{t('edge.kicker')}</p>
         <div className="card-head">
-          <h3 dir="auto">{t('edge.title', { edge: edgeLabel(design, panelId, edge, t), panel: panelLabel(design, panelId, t) })}</h3>
+          {/* the source: the board and its edge the new one grows from (lit on the stage) */}
+          <h3 dir="auto" data-testid="grow-source">{t('edge.title', { edge: edgeLabel(design, panelId, edge, t), panel: panelLabel(design, panelId, t) })}</h3>
           <button className="ghost icon-btn" onClick={() => useStore.getState().select({ kind: 'panel', id: panelId })} aria-label={t('sub.close')} title={t('sub.close')}>
             <Icon name="close" />
           </button>
@@ -58,7 +74,7 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
           <p className="note">{t('edge.used')}</p>
         ) : (
           <>
-            <NumField label={t('edge.height')} value={grow.height} unit={t('unit.mm')} min={5} max={2000} onCommit={(v) => setGrow({ height: v })} testId="grow-height" />
+            <NumField label={sizeLabel} value={grow.height} unit={t('unit.mm')} min={5} max={2000} onCommit={(v) => setGrow({ height: v })} testId="grow-height" />
             {advanced && closes && (
               // the ghost would close the box (milestone 77): what ✓ makes, chosen before it, as pictures
               <div className="subsection" data-testid="grow-closes" data-close={closeAs}>
@@ -71,6 +87,35 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
                 />
               </div>
             )}
+            {/* the Workshop brief, milestone 2: the source, the result and its size, and how it joins, before ✓ */}
+            <div className="grow-summary" data-testid="grow-summary" data-result={result} data-join={join.key.replace('grow.join.', '')}>
+              <p className="grow-result" data-testid="grow-result">
+                <strong>{t(`grow.result.${result}`, { n: fmtNum(grow.height, 1) })}</strong>
+                {partial && <span className="note"> · {t('grow.result.span', { a: fmtNum(span[1] - span[0], 1), b: fmtNum(L, 1) })}</span>}
+              </p>
+              <p className="grow-join" data-testid="grow-join">
+                <Icon name={effKind === 'fold' || join.key === 'grow.join.foldStyle' ? 'fold' : join.key === 'grow.join.liftoff' ? 'box' : ((join.joint ?? 'finger') as 'finger')} size={16} />{' '}
+                {t(join.key, { joint: join.joint ? t(`conn.${join.joint}` as MsgKey) : '', style: join.style ? t(`closure.${join.style}` as MsgKey) : '' })}
+                {join.shut && <span className="note"> {t('grow.join.shut')}</span>}
+              </p>
+              {gc && gc.over.length > 0 && !gc.closes && (
+                <div className="warn" data-testid="grow-card-overlap">
+                  <p>{t('grow.overlap', { panels: gc.over.map((x) => panelLabel(design, x, t)).join(', ') })}</p>
+                  <button onClick={() => gc.own()} data-testid="grow-card-own">
+                    {t('grow.own')}
+                  </button>
+                </div>
+              )}
+              {check.sideWalls && effKind === 'lean' && (
+                <div className="warn" data-testid="lean-needs-walls">
+                  <strong>{hingeText(t, check)}</strong>
+                  {check.reason === 'needsWalls' && <p className="note">{t('edge.leanHelp')}</p>}
+                  <button onClick={() => useStore.getState().apply((d) => addSideWalls(d, panelId, edge, angle, grow.height, dir))} data-testid="add-side-walls">
+                    {t('edge.addSideWalls')}
+                  </button>
+                </div>
+              )}
+            </div>
             {advanced && (
               // milestone 78: one row holds the rest (remembered per browser)
               <button className="link more-row" aria-expanded={!!more} onClick={() => useStore.getState().setPrefs({ growMore: !more })} data-testid="grow-more">
@@ -124,19 +169,19 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
             >
               <Icon name="polygon" size={16} /> {t(grow.editGhost ? 'outline.done' : 'outline.edit')}
             </button>
-            {check.sideWalls && effKind === 'lean' && (
-              <div className="warn" data-testid="lean-needs-walls">
-                <strong>{hingeText(t, check)}</strong>
-                {check.reason === 'needsWalls' && <p className="note">{t('edge.leanHelp')}</p>}
-                <button onClick={() => useStore.getState().apply((d) => addSideWalls(d, panelId, edge, angle, grow.height, dir))} data-testid="add-side-walls">
-                  {t('edge.addSideWalls')}
-                </button>
-              </div>
-            )}
               </>
             )}
             {/* milestone 78: how to grow it is the stage's bottom hint, not repeated here */}
             {advanced && more && matOfEB(design, panelId).kind !== 'plywood' && <EdgeFlapField panelId={panelId} edge={edge} />}
+            {/* the same ✓ as the stage's, kept in view at the card's foot, with Cancel */}
+            <div className="card-confirm" data-testid="grow-card-bar">
+              <button className="primary" disabled={!gc || gc.disabled} onClick={() => gc?.ok()} data-testid="grow-card-go">
+                <Icon name="check" size={16} /> {t(growAddKey(result))}
+              </button>
+              <button onClick={cancel} data-testid="grow-card-cancel">
+                {t('first.cancel')}
+              </button>
+            </div>
           </>
         )}
       </div>

@@ -203,7 +203,14 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'lid',
-    anchor: (s) => (s.selection?.kind === 'edge' ? dom('grow-go') : { stage: backTopMid }),
+    // the Workshop brief, milestone 2: the back wall's *Add from an edge*, then its top edge in the chooser, then ✓
+    anchor: (s) => {
+      if (s.selection?.kind === 'edge') return dom('grow-go');
+      const back = tourWalls(s.design)?.back;
+      if (back && s.edgePick?.panelId === back) return dom('edge-choice-e2');
+      if (back && s.selection?.kind === 'panel' && s.selection.id === back) return dom('add-from-edge');
+      return { stage: backTopMid };
+    },
     title: 'tour.lid.title',
     body: 'tour.lid.body',
     done: (s) => grownFromTop(s.design, tourWalls(s.design)?.all ?? []),

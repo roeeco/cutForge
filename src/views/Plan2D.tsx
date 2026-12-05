@@ -27,7 +27,7 @@ import { findEdge, isRectSketch, segInward } from '../model/edges';
 import { edgeHasRoom, heightTargets, snapTo } from '../model/adapt';
 import { heightMarks } from '../easy/lid';
 import { trayRing } from '../model/cartons';
-import { effectiveGrow, growConfirm } from './ghost';
+import { effectiveGrow, growAddKey, growConfirm, growResult } from './ghost';
 import { closeLabel } from '../ui/EdgeBar';
 
 import { scaleDetails } from '../model/edit';
@@ -193,6 +193,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const ghostPl = edgeSel ? placedOf(edgeSel.panelId) : undefined;
   const netGhost = useMemo(() => (edgeSel && ghostPl ? ghostInNet(d, ghostPl.copy, edgeSel.panelId, edgeSel.edge, grow) : null), [d, edgeSel?.panelId, edgeSel?.edge, ghostPl?.copy.key, grow]);
   const growC = useMemo(() => (edgeSel ? growConfirm(d, edgeSel.panelId, edgeSel.edge, grow, growAdvanced) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growAdvanced]);
+  // the Workshop brief, milestone 2: its ✓ says what it makes, as the stage's and the card's do
+  const growWhat = useMemo(() => (edgeSel && growC ? growAddKey(growResult(effectiveGrow(d, edgeSel.panelId, edgeSel.edge, grow).ghost, !!(growC.closes || growC.closesW))) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growC]);
   const toNetSvg = (pl: Placed, q: Vec2) => ({ x: q.x + pl.ox, y: pl.H - q.y });
   const ghostHandle = useMemo(() => {
     if (!edgeSel || !ghostPl || !netGhost) return null;
@@ -1047,6 +1049,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           onOk={() => growC.ok()}
           onCancel={() => sel?.kind === 'edge' && useStore.getState().select({ kind: 'panel', id: sel.panelId })}
           okDisabled={growC.disabled}
+          okLabel={growWhat ? t(growWhat) : undefined}
           testId="grow-ghost-bar"
           okTestId="grow-go"
         >

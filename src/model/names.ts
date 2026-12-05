@@ -41,7 +41,10 @@ export function edgeLabel(d: Design, panelId: string, key: string, t: T): string
   const m = /^(e[0-3])(?:#(\d+))?$/.exec(key);
   const i = m ? rectEdgeIndex(m[1]) : null;
   if (p && i !== null && isRectSketch(p)) {
-    const name = t(`edge.name.${i}` as MsgKey);
+    // a board lying flat with nothing under it (the Workshop brief, milestone 2): its edges are named for the walls they
+    // grow, front, right, back and left (a base's "top edge" was its back)
+    const flat = Math.abs(p.frame.u[1]) < 1e-6 && Math.abs(p.frame.v[1]) < 1e-6 && !Object.values(d.connections).some((c) => c.grown && c.b.panelId === panelId);
+    const name = t((flat ? `edge.flat.${i}` : `edge.name.${i}`) as MsgKey);
     return m![2] !== undefined ? `${name} (${Number(m![2]) + 1})` : name;
   }
   const n = p ? panelEdges(p).filter((e) => segLength(e) >= 5).findIndex((e) => e.key === key) : -1;

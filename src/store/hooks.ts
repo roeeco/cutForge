@@ -167,6 +167,8 @@ export function handleKey(e: KeyboardEvent) {
         if (s.txnBase) return; // views cancel their own gestures
         // a board being drawn: the stage drops it (the tool stays)
         if (s.panelGhost?.drawing) return;
+        // *Add from an edge* (the Workshop brief, milestone 2): back to the board, still selected
+        if (s.edgePick) return void s.set({ edgePick: null });
         if (s.tool !== 'select') s.setTool('select');
         else if (s.selection) s.select(null);
         else if (s.view === 'solo') s.closeSolo();

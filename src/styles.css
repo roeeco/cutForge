@@ -683,6 +683,7 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 .ghost-bar .ok { background: var(--accent); color: var(--accent-ink); border: none; }
 .ghost-bar .ok:disabled { opacity: 0.45; }
 .ghost-bar .cancel { background: transparent; border: 1px solid var(--line-strong); }
+.ghost-bar .ok.labelled { display: inline-flex; align-items: center; gap: 4px; padding-inline: 10px 12px; font-weight: 600; }
 .ghost-bar .warn { color: #8a5a00; max-width: 220px; white-space: normal; }
 .flip-badge { cursor: pointer; }
 .placed .btn-flip { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
@@ -1535,3 +1536,24 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .preset-editor .preset-slot-head, .preset-editor .preset-slot-head * { text-decoration: none; }
 .preset-editor .preset-slot-head .label { color: var(--ink); font-weight: 600; }
 .preset-editor .pictures img { width: 100%; height: auto; max-width: 96px; }
+
+/* Adding boards from a board's edges (the Workshop brief, milestone 2) */
+.part-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.part-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-weight: 500; }
+.edge-chooser { border: 1px solid var(--accent); border-radius: var(--r-md); padding: 8px 10px 6px; margin: 8px 0; background: var(--accent-soft); }
+.edge-chooser .chooser-ask { margin: 0 0 2px; font-weight: 600; color: var(--ink); }
+.edge-chooser .note { margin: 2px 0 6px; }
+.edge-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-block-end: 4px; }
+.edge-list button { min-height: 34px; text-align: start; background: var(--surface); }
+.edge-list button.lit, .edge-list button:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.edge-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 3px 10px; border-radius: var(--r-pill); border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent-hover); font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-soft); font-family: 'Rubik UI', system-ui, sans-serif; transform: translate(-50%, -50%); cursor: pointer; pointer-events: auto; }
+.edge-tag.lit, .edge-tag:hover { background: var(--accent); color: var(--accent-ink); }
+.edge-tag svg.ico { width: 14px; height: 14px; }
+.grow-summary { border-top: 1px solid var(--line); margin-block-start: 8px; padding-block-start: 6px; }
+.grow-summary p { margin: 3px 0; }
+.grow-summary .grow-result { font-size: 14px; }
+.grow-summary .grow-join { display: flex; align-items: center; gap: 6px; }
+.grow-summary .warn { margin-block-start: 6px; }
+.card-confirm { position: sticky; bottom: -1px; display: flex; gap: 8px; justify-content: flex-end; padding: 8px 0 2px; margin-block-start: 8px; background: var(--surface); border-top: 1px solid var(--line); }
+.card-confirm .primary { min-height: 36px; padding-inline: 14px; }
+.card-confirm button { min-height: 36px; }

@@ -6,7 +6,7 @@ import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
 import { canMatch, copyOutlineFrom, leaderOf, matchWall, ownOutline } from '../model/ops';
 import { followersOf } from '../model/match';
-import { convertToPoints, curveBlocked, deleteDetail, deletePanel, edgeConnection, findDetail, MIN_PANEL, normDeg, panelYaw, parentConnection, pointCurve, setCornerRadius, setPanelSize, setPanelYaw, setPointCurve, setPointRound, setRoundShape, updateDetail } from '../model/ops';
+import { convertToPoints, curveBlocked, deleteDetail, deletePanel, edgeConnection, findDetail, normDeg, panelYaw, parentConnection, pointCurve, setCornerRadius, setPanelSize, setPanelYaw, setPointCurve, setPointRound, setRoundShape, updateDetail } from '../model/ops';
 import { pieceKeyOf, pieceRoot, placementPiece } from '../model/pieces';
 import { matOf } from '../model/materials';
 import { CardModes } from './CardModes';
@@ -14,7 +14,6 @@ import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
-import { edgeHasRoom } from '../model/adapt';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
 import { ClearSizes, JointsAdvanced, PanelHinge } from './Connections';
 import { BendSection } from './BendUI';
@@ -26,7 +25,7 @@ import type { DetailOp } from '../model/types';
 import { fmtNum } from '../i18n';
 import { edgeLabel, isAutoName, panelLabel } from '../model/names';
 import { frameNormal } from '../model/frame';
-import { isCurveKey, panelEdges, segLength, sketchFillets, sketchMaxRadius } from '../model/edges';
+import { sketchFillets, sketchMaxRadius } from '../model/edges';
 import { KEEP_STRAIGHT } from '../geom/fillet';
 import { Icon } from './icons';
 import { LinesSection } from './LinesUI';
@@ -36,6 +35,8 @@ import { MultiPanel } from './MultiPanel';
 import { DividerSection, PlacedSection, placedWhere } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
+import { GrowEntry } from './GrowEntry';
+import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
 import { Gate } from '../easy/Gate';
 import { InsideSection } from '../easy/InsideUI';
@@ -219,7 +220,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const pc = parentConnection(d, id);
       const parent = pc ? d.panels[pc.a.panelId] : undefined;
       const boxTray = boxOfBase(d, id);
-      const growable = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, id, e.key, MIN_PANEL));
+      const growable = growableEdges(d, id).map((key) => ({ key }));
       body = (
         <section data-testid="inspector-panel" key={id}>
           <p className="kicker" data-testid="panel-kicker">{placedWhere(d, id, t) ?? t('insp.part')}</p>
@@ -268,6 +269,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <NumField label={t(lbl)} value={p.h} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, undefined, v))} testId="panel-h" />
             );
           })()}
+          {/* the Workshop brief, milestone 2: adding boards from this one, beside its title and sizes */}
+          <GrowEntry panelId={id} />
+          <ExtrudeSection panelId={id} />
           <RoundSection panelId={id} />
           {p.divider && <DividerSection panelId={id} />}
           {!parent && !p.divider && (
@@ -302,7 +306,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <PointCurve panelId={id} />
             </Gate>
           )}
-          <ExtrudeSection panelId={id} />
           {/* milestone 130: a board made from a shape's face */}
           <MadeFaceSection panelId={id} />
           <TraySection panelId={id} />

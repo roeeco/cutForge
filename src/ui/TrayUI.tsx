@@ -26,6 +26,7 @@ import { Gate } from '../easy/Gate';
 import { TrayCorners, TrayEnds } from './CornersUI';
 import { CartonBottom } from './LidUI';
 import { shown, useFeature, useMode } from '../easy/features';
+import { extrudeCancel, extrudeGo } from '../easy/actions';
 
 /** Can this panel be extruded: a root panel with no tray and no wall standing at its edges? */
 export function canExtrude(d: ReturnType<typeof useStore.getState>['design'], id: string): boolean {
@@ -39,16 +40,9 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
   const d = useStore((s) => s.design);
   const ex = useStore((s) => s.extrude);
   const set = useStore((s) => s.set);
-  if (!canExtrude(d, panelId)) return null;
+  // its button is *Add walls all around*, beside the part's title (GrowEntry); this is the preview's card
+  if (!canExtrude(d, panelId) || !ex || ex.baseId !== panelId) return null;
   const mm = t('unit.mm');
-  if (!ex || ex.baseId !== panelId)
-    return (
-      <div className="subsection" data-testid="extrude-button">
-        <button onClick={() => set({ extrude: { baseId: panelId, height: 40 } })} data-testid="extrude">
-          <Icon name="grow" size={16} /> {t('tray.extrude')}
-        </button>
-      </div>
-    );
   const p = d.panels[panelId];
   const n = panelEdges(withSeam(d, p)).filter((e) => segLength(e) >= MIN_EDGE && !isCurveKey(e.key)).length;
   // round bases (and rounded corners) get walls that bend round their curves
@@ -56,16 +50,27 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
   const kinds = newTrayKinds(d, panelId);
   return (
     <div className="subsection extrude-card" data-testid="extrude-card">
-      <h4>{t('tray.extrude')}</h4>
+      <h4>{t('tray.addAround')}</h4>
       <p className="note">{curved ? t('tray.extrudeHelpRound') : t('tray.extrudeHelp', { n })}</p>
       <NumField label={t('tray.height')} value={ex.height} unit={mm} min={5 + tOf(d, panelId)} max={1000} onCommit={(v) => set({ extrude: { ...ex, height: v } })} testId="extrude-height" />
       <FlatNote baseId={panelId} height={ex.height} />
-      <Gate f="tray.joints">
-        <p className="note">
-          {t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(`conn.${kinds.cornerKind}` as 'conn.fold') })}
+      {/* the Workshop brief, milestone 2: what *Add walls* makes, said before it is pressed */}
+      <div className="grow-summary" data-testid="extrude-summary">
+        <p className="grow-result">
+          <strong>{curved ? t('tray.allAroundRound', { h: fmtNum(ex.height, 1) }) : t(n === 1 ? 'tray.allAroundOne' : 'tray.allAround', { n, h: fmtNum(ex.height, 1) })}</strong>
         </p>
-      </Gate>
-      <p className="note">{t('tray.confirmOnStage')}</p>
+        <Gate f="tray.joints">
+          <p className="note">{t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(`conn.${kinds.cornerKind}` as 'conn.fold') })}</p>
+        </Gate>
+      </div>
+      <div className="card-confirm" data-testid="extrude-card-bar">
+        <button className="primary" onClick={extrudeGo} data-testid="extrude-card-go">
+          <Icon name="check" size={16} /> {t('tray.addWallsGo')}
+        </button>
+        <button onClick={extrudeCancel} data-testid="extrude-card-cancel">
+          {t('first.cancel')}
+        </button>
+      </div>
     </div>
   );
 }

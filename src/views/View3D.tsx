@@ -37,16 +37,17 @@ import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
 import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
 import { FirstBoardBar, FirstBoardCard, useFirstBoardStage } from './FirstBoard';
+import { chooseEdge } from '../ui/GrowEntry';
 import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
 import { FLOOR_FRAME, faceOut } from '../model/place';
-import { panelLabel } from '../model/names';
+import { edgeLabel, panelLabel } from '../model/names';
 import { Segmented } from '../ui/NumField';
 import { FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, type EdgeSeg } from '../model/edges';
 import { dividerAxes, dividerRow, snapDividerLine, snapDividerOffset } from '../model/dividers';
 import { angleTargets, edgeFreeSpans, edgeHasRoom, heightTargets, snapTo, spanFrame, spanTargets } from '../model/adapt';
-import { closeAsGo, doGrow, effectiveGrow, growConfirm, growOverlap, ownGrowKind } from './ghost';
+import { closeAsGo, doGrow, effectiveGrow, growAddKey, growConfirm, growOverlap, growResult, ownGrowKind } from './ghost';
 import { sketchRing, wallCorners } from '../model/edges';
 import { closedAt, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
@@ -1019,6 +1020,8 @@ export function PanelObject(props: {
   }, [d.material, d.materials, p.material, props.index, lift]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   const free = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, p.id, e.key, MIN_PANEL));
+  // *Add from an edge* (the Workshop brief, milestone 2): this board's free edges are lit and named while its chooser is open
+  const pick = useStore((s) => (s.edgePick?.panelId === p.id ? s.edgePick.focus ?? '' : null));
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh
@@ -1066,7 +1069,7 @@ export function PanelObject(props: {
           </group>
         );
       })}
-      {(tool === 'select' || tool === 'wall') && props.edges !== false && !props.folded && !props.inert && free.map((e) => <EdgeHandle key={e.key} p={p} seg={e} t={t} z0={z0} z1={z1} show={props.showEdges} active={selEdge === e.key} />)}
+      {(tool === 'select' || tool === 'wall') && props.edges !== false && !props.folded && !props.inert && free.map((e) => <EdgeHandle key={e.key} p={p} seg={e} t={t} z0={z0} z1={z1} show={props.showEdges} active={selEdge === e.key} pick={pick === null ? null : pick === e.key ? 'lit' : 'on'} />)}
     </group>
   );
 }
@@ -1080,8 +1083,9 @@ const MAX_HIT_PIECES = 4;
  * and height arrows always win there; the pill follows the pointer along the
  * edge, kept out of those gaps.
  */
-function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSeg; t: number; z0: number; z1: number; show: boolean; active: boolean }) {
+function EdgeHandle({ p, seg, t, z0, z1, show, active, pick }: { p: Panel; seg: EdgeSeg; t: number; z0: number; z1: number; show: boolean; active: boolean; pick?: 'on' | 'lit' | null }) {
   const tt = useT();
+  const design = useStore((s) => s.design);
   const [hover, setHover] = useState(false);
   const [pillS, setPillS] = useState<number | null>(null);
   const hits = useRef<(THREE.Mesh | null)[]>([]);
@@ -1188,8 +1192,12 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
     const s = (l.x - seg.a.x) * dir.x + (l.y - seg.a.y) * dir.y;
     setPillS(clampToRanges(s, rangesRef.current));
   };
-  const lit = hover || active;
+  const lit = hover || active || pick === 'lit';
   const pill = at(pillS ?? clampToRanges(L * 0.3, rangesRef.current) ?? L * 0.3);
+  const setPickFocus = (on: boolean) => {
+    const ep = useStore.getState().edgePick;
+    if (ep && ep.panelId === p.id && (on || ep.focus === edge)) useStore.getState().set({ edgePick: { ...ep, focus: on ? edge : null } });
+  };
   return (
     <>
       {raycasters.map((rc, i) => (
@@ -1200,9 +1208,9 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
           rotation={rot}
           visible={false}
           raycast={rc}
-          onPointerOver={(ev) => (ev.stopPropagation(), setHover(true), follow(ev))}
+          onPointerOver={(ev) => (ev.stopPropagation(), setHover(true), follow(ev), pick && setPickFocus(true))}
           onPointerMove={follow}
-          onPointerOut={() => setHover(false)}
+          onPointerOut={() => (setHover(false), pick && setPickFocus(false))}
           onPointerDown={(ev) => {
             if (ev.button !== 0) return;
             ev.stopPropagation();
@@ -1218,14 +1226,29 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
           <meshBasicMaterial />
         </mesh>
       ))}
-      {(show || lit) && <primitive object={line} raycast={() => null} />}
+      {(show || lit || !!pick) && <primitive object={line} raycast={() => null} />}
+      {pick && (
+        // a named tag at each free edge while the chooser is open: a tap target without hover, beside the size handles
+        <StageHtml position={at(L / 2)} hideUnderChrome={false}>
+          <button
+            className={`edge-tag ${pick === 'lit' ? 'lit' : ''}`}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onMouseEnter={() => setPickFocus(true)}
+            onMouseLeave={() => setPickFocus(false)}
+            onClick={() => chooseEdge(p.id, edge)}
+            data-testid={`edge-tag-${edge}`}
+          >
+            <Icon name="plus" /> {tt('grow.edgeRow', { edge: edgeLabel(design, p.id, edge, tt) })}
+          </button>
+        </StageHtml>
+      )}
       {lit && (
         <mesh position={pos} rotation={rot} renderOrder={7} raycast={() => null} userData={{ noAO: true }}>
           <boxGeometry args={[L, 1.2, t + 1.2]} />
           <meshBasicMaterial color={active ? STAGE.selected : STAGE.hover} transparent opacity={0.9} depthTest={false} />
         </mesh>
       )}
-      {hover && !active && (
+      {hover && !active && !pick && (
         <StageHtml position={[pill[0], pill[1], z1 + 1]} style={{ pointerEvents: 'none' }}>
           <span className="w-grow" data-testid="grow-pill" data-s={Math.round((pillS ?? 0) * 10) / 10} data-gap={Math.round(gapMm.current * 10) / 10} data-len={Math.round(L * 10) / 10}>
             <Icon name="plus" /> {tt('edge.growHere')}
@@ -1678,6 +1701,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
         onOk={() => gc?.ok()}
         onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
         okDisabled={!gc || gc.disabled}
+        okLabel={t(growAddKey(growResult(ghost.p, !!(closes || closesW))))}
         okTestId="grow-go"
         testId="grow-ghost-bar"
       >
@@ -1995,6 +2019,7 @@ function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height
         below
         onOk={extrudeGo}
         onCancel={extrudeCancel}
+        okLabel={t('tray.addWallsGo')}
         okTestId="extrude-go"
         cancelTestId="extrude-cancel"
         testId="tray-ghost-bar"
@@ -3052,6 +3077,8 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // the joints view shows one panel's joints at a time
   const jointsIdle = useStore((s) => s.viewPrefs.joints && !(s.selection?.kind === 'panel' && !s.selection.ids?.length));
   const edgeSel = useStore((s) => s.selection?.kind === 'edge');
+  // *Add from an edge* (the Workshop brief, milestone 2): the chooser asks for an edge
+  const choosing = useStore((s) => !!s.edgePick);
   const outlineModeOn = useStore((s) => !!s.viewPrefs.outlineMode);
   // outline mode: a hovered board that cannot be edited says why
   const outlineNo = useStore((s) => (s.viewPrefs.outlineMode && s.hoverPart ? outlineWhy(s.design, s.hoverPart) : null));
@@ -3061,6 +3088,8 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const hint =
     foldT < 0.999
       ? 'fold.hint'
+      : choosing && tool === 'select'
+        ? 'grow.chooseEdge'
       : outlineModeOn && tool === 'select'
         ? (outlineNo ?? 'outline.modeHint')
       : jointsIdle

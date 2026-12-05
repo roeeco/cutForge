@@ -127,7 +127,7 @@ export const boardFree = (ev: { shiftKey?: boolean } | null | undefined): boolea
  * The floating ✓ / ✕ bar next to a ghost (milestone 30): Enter makes it, Esc
  * drops it (not while a field is being typed in). Extra controls go before ✓.
  */
-export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => void; okDisabled?: boolean; children?: React.ReactNode; testId?: string; okTestId?: string; cancelTestId?: string; below?: boolean }) {
+export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => void; okDisabled?: boolean; children?: React.ReactNode; testId?: string; okTestId?: string; cancelTestId?: string; below?: boolean; okLabel?: string }) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const h = useRef(props);
@@ -149,8 +149,10 @@ export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => vo
     <StageHtml position={props.at} zIndexRange={[70, 60]} keepInStage={{ ref: bar, place: props.below ? 'below' : 'above' }}>
       <div ref={bar} className={`ghost-bar ${props.below ? 'below' : ''}`} dir="auto" data-testid={props.testId ?? 'ghost-bar'} onPointerDown={(e) => e.stopPropagation()}>
         {props.children}
-        <button className="ok" disabled={props.okDisabled} onClick={() => props.onOk()} title={t('ghost.ok')} aria-label={t('ghost.ok')} data-testid={props.okTestId ?? 'ghost-ok'}>
+        {/* the Workshop brief, milestone 2: a ✓ that says what it makes (*Add wall*, *Add lid*), as the card's does */}
+        <button className={props.okLabel ? 'ok labelled' : 'ok'} disabled={props.okDisabled} onClick={() => props.onOk()} title={t('ghost.ok')} aria-label={props.okLabel ?? t('ghost.ok')} data-testid={props.okTestId ?? 'ghost-ok'}>
           <Icon name="check" size={16} />
+          {props.okLabel && <span>{props.okLabel}</span>}
         </button>
         <button className="cancel" onClick={() => props.onCancel()} title={t('ghost.cancel')} aria-label={t('ghost.cancel')} data-testid={props.cancelTestId ?? 'ghost-cancel'}>
           <Icon name="close" size={16} />
@@ -409,7 +411,7 @@ export function PendingBar({ d, m }: { d: Design; m: (panelId: string) => THREE.
  * A ✓ / × bar in screen space over a 2D drawing (milestone 114: the grow's ✓ in the Net view, and a shape waiting for ✓):
  * Enter confirms, Esc cancels (not while typing in a field).
  */
-export function ConfirmBarHtml(props: { x: number; y: number; onOk: () => void; onCancel: () => void; okDisabled?: boolean; testId?: string; okTestId?: string; cancelTestId?: string; children?: React.ReactNode }) {
+export function ConfirmBarHtml(props: { x: number; y: number; onOk: () => void; onCancel: () => void; okDisabled?: boolean; testId?: string; okTestId?: string; cancelTestId?: string; children?: React.ReactNode; okLabel?: string }) {
   const t = useT();
   const h = useRef(props);
   h.current = props;
@@ -427,8 +429,9 @@ export function ConfirmBarHtml(props: { x: number; y: number; onOk: () => void; 
   }, []);
   return (
     <div className="ghost-bar" style={{ position: 'absolute', left: props.x, top: props.y }} dir="auto" data-testid={props.testId ?? 'pending-bar'} onPointerDown={(e) => e.stopPropagation()}>
-      <button className="ok" onClick={() => props.onOk()} disabled={props.okDisabled} title={t('ghost.ok')} aria-label={t('ghost.ok')} data-testid={props.okTestId ?? 'ghost-ok'}>
+      <button className={props.okLabel ? 'ok labelled' : 'ok'} onClick={() => props.onOk()} disabled={props.okDisabled} title={t('ghost.ok')} aria-label={props.okLabel ?? t('ghost.ok')} data-testid={props.okTestId ?? 'ghost-ok'}>
         <Icon name="check" size={16} />
+        {props.okLabel && <span>{props.okLabel}</span>}
       </button>
       <button className="cancel" onClick={() => props.onCancel()} title={t('ghost.cancel')} aria-label={t('ghost.cancel')} data-testid={props.cancelTestId ?? 'ghost-cancel'}>
         <Icon name="close" size={16} />
