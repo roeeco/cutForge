@@ -1,0 +1,96 @@
+# pacxio's templates in CutForge, and a known dieline offered for a hand-built box
+
+The owner, 5 December 2026: *"currently the way packaging is made is only by simply connecting joints, though in our
+overhauled engine I'd like to have a feature that auto-detects adaptability of certain structure to a known dieline
+design that can be automatically adapted to current design parameters but also offer its own advantages such as
+strength, added features or compactness. this would be possible once you'll adapt the pacxio templates fully into our
+platform."*
+
+Two parts, in this order: **(A)** pacxio's packaging styles ported in full, and **(B)** the recogniser offering any of
+them, built at the design's own sizes, as a swap for a box made by joining boards. `OWNER_REVIEW_PLAN.md` §4.3 (pacxio)
+and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces them where they differ.
+
+## 1. Source, licence, and what is ported
+
+- **pacxio** (pacxio-dev/pacxio), MIT, read at `e33ff31`. Python and 2D-first: a style draws a flat dieline from a
+  recipe. CutForge is 3D-first: a carton is an open base with walls in one glued strip and its ends closed
+  (`addTray(…, { base: 'open', top, bottom })`), and the flat net is unfolded from it.
+- **Ported:** the recipes (body, seam, top and bottom ends), the proportions and limits as automatic sizes, the trade
+  codes and their grammar, the fold checks, and the feature tags. Written against CutForge's own ops; no Python is
+  translated line by line. Each part names its pacxio source file and is recorded in `THIRD_PARTY.md` with the commit
+  and the MIT notice.
+- **Not ported:** labels and pouches (7 styles), the SVG renderer, pacxio's own 2D geometry kernel.
+
+## 2. What CutForge has against pacxio's 32 packaging styles
+
+| pacxio | CutForge today | Gap |
+|---|---|---|
+| `rte`, `ste` (tuck ends) | styles `rte`, `ste` on the carton | proportions differ (tuck min(0.2W+6, 25, 0.5H); dust min(0.4L, W)); codes wrong (A55/A50 → A20.20.03.01 / A20.20.01.01) |
+| `snaplock` bottom | `tuckSnap` | proportions (major 0.75W, notch 0.45L × 0.3·major); code A60 → A55.20.03.01 |
+| `autolock` bottom | `autoBottom` (planned, `CRASH_LOCK_OFFERED`) | step and tooth, glue web; code A60.20.00.01 |
+| hanger tops (4) | — | **missing**: header panel with a round or euro hole |
+| `seal_end` | `sealed` | glue band and relief |
+| `gable` | `gable` (other mechanism) | pacxio's flat-roof carry handle as a second gable |
+| `carton` extras | carton words | **missing**: hanger top, tear strip, thumb notch |
+| `fefco_0201` | `rsc` | flap 0.5W + 0.5t − 1, slot max(3, 2t), joint 35 |
+| `fefco_0200`, `0202` | — | **missing**: open top (half-slotted), overlapping flaps |
+| `fefco_0203` | `fol` | — |
+| `crashlock_rsc` (0711) | — | **missing** on corrugated |
+| `fefco_0427` mailer | `mailer` (glued wrap) | **missing glue-free** roll-end mailer (rolled double ends, lugs) |
+| `mailer_tuck`, front-lock, tear-seal | — | **missing** |
+| `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners) | **missing glue-free** ear-corner trays |
+| `drawer` | `drawerBox` | clearance 1.0, notch rule |
+| `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, —, `hingedTray` | **missing**: four-corner locking tray (no glue) |
+| `sleeve`, `belly_band` | `openSleeve` | belly band |
+| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `organiser`, `gridInsert` (plywood) | **missing**: insert platform, card divider kit, counter display, cards |
+
+Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
+
+## 3. Part A: the port, in phases (each its own commit with its tests)
+
+1. **Codes.** pacxio's ECMA grammar `A{bottom}.{top}.{bottom wall}.{top wall}` as `ecmaCode(record)`, so any carton
+   built from words or read from a design can say its code; the FEFCO table for the shipping styles. Wrong codes
+   fixed; the ones that agree with pacxio's index marked `codeChecked`.
+2. **Proportions.** pacxio's rules as the automatic sizes of the ends CutForge has (tuck and dust flaps, RSC flaps,
+   slots and joint, snap-lock, seal, sleeve glue), each with its reason on the card, and its limits as the words'
+   limits with a fix sentence. The golden designs change on purpose; their new values are checked by hand once.
+3. **Missing structures**, most useful first for a class:
+   1. open top (0200) and overlapping flaps (0202) as carton end words;
+   2. hanger top (on tuck, snap-lock and crash bottoms) and the tear strip, as carton words;
+   3. the four-corner locking tray (no glue);
+   4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;
+   5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;
+   6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
+   7. belly band, insert platform, card divider kit, counter display, flat cards.
+4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
+   nothing goes into, a hole a flap covers, a flap through another.
+5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double
+   walls, hang hole, window, stacks, flat-packs. Strength is said in words of the structure (double walls, a locking
+   bottom, corner locks); no load figure is claimed (pacxio computes none either).
+
+## 4. Part B: *Known dielines that fit* (the owner's feature)
+
+1. **Read the box.** `recordOf(d)` and the box's envelope: inside width, depth and height, footprint (rectangle
+   first), the opening (open top, a lid that lifts off, hinged, closed), the material. Walls grown one by one are read as
+   one box first (`adoptTray`, `OWNER_REVIEW_PLAN.md` N1), so a box joined board by board is recognised.
+2. **Candidates.** Every style whose record keeps that envelope and opening, in the design's material
+   (`styleListed`): an open box can become a glued tray, a locking tray or an open-top slotted box; a closed box a
+   tuck carton, a slotted container, a roll-end mailer, a tray and lid. Each is built on a copy at the design's inside
+   sizes, so the 3D box keeps its size (±0.1 mm), and checked clean.
+3. **Advantages, measured.** Against the current design: pieces, joints by kind (glue, tabs, none), board area and
+   sheets for the class, cut length, folded-flat size, plus the style's tags (reclosable, no glue, locking bottom,
+   double walls, hang hole). One line each: *No glue · 18% less board · closes again*.
+4. **Offer, never apply by itself.** A badge on the box's card (*Fits 3 known dielines*) opens the list, ranked by what
+   the student asked for or else by board, then joints; each has a small preview, **Preview** (a ghost on the stage) and
+   **Use this dieline** (one undo step). The student's holes, text and drawings move with their wall (front, back,
+   sides, base, lid) at the same place from its centre; anything that cannot move is named before the swap.
+5. **Plywood** has its own candidates from the board presets (finger box, sliding lid, two-piece); the same list.
+
+## 5. Tests
+
+- Part A: per style, unit tests of the sizes against pacxio's formulas at 2 sizes and 2 materials, a clean check,
+  and the code; the golden SVGs updated once, reviewed. e2e: each new style from the start screen in English and
+  Hebrew.
+- Part B: a hand-built tray and a box joined board by board (card 0.5 mm, corrugated 3 mm, plywood 3 mm) at
+  120 × 80 × 50 and 80 × 60 × 150: the candidates include at least one with fewer joints or less board; using one keeps
+  the inside sizes (±0.1 mm), the details on their walls, and one undo step brings the design back exactly.
