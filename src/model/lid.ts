@@ -527,7 +527,7 @@ export function followHost(d: Design, hostId: string) {
   for (const id of d.order) {
     const P = d.panels[id];
     if (P?.place?.host !== hostId) continue;
-    const f = placeFrame(d, P.place);
+    const f = placeFrame(d, P.place, P);
     if (f) P.frame = f;
     followHost(d, id);
   }

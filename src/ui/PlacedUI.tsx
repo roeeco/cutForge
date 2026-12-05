@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
-import { flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, solve, type JointChange } from '../model/ops';
+import { dividerCrossing, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
+import { TURN_MAX } from '../model/turn';
 import { groupKinds, groupMix, groupShown } from '../model/jointDefaults';
 import { shown as featureShown, useFeature } from '../easy/features';
 import { jointResultText } from './jointNote';
@@ -64,6 +65,30 @@ export function PlacedSection({ panelId }: { panelId: string }) {
 }
 
 /**
+ * A placed board's turns off its host (the owner, 5 December 2026: "rotate added boards and dividers in all axes"):
+ * its tilt about its own line (the red ring) and its side tilt, one end lifted (the blue ring).
+ */
+export function TurnFields({ panelId }: { panelId: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const pl = d.panels[panelId]?.place;
+  if (!pl) return null;
+  const deg = t('unit.deg');
+  return (
+    <>
+      <NumField label={t('insp.tilt')} value={pl.tilt ?? 0} unit={deg} min={-TURN_MAX} max={TURN_MAX} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="panel-tilt" />
+      <NumField label={t('insp.roll')} value={pl.roll ?? 0} unit={deg} min={-TURN_MAX} max={TURN_MAX} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { roll: v }))} testId="panel-roll" />
+      {!!(pl.tilt || pl.roll) && (
+        <p className="note" data-testid="turn-help">
+          {t(pl.pose === 'standing' ? 'insp.turnHelpStanding' : 'insp.turnHelpFlat')}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
  * A divider's card section (milestone 44): the clear size behind it (typed,
  * it moves the divider along its normal), its angle, and what each end
  * meets, with ‹ › to stop a board sooner or reach one further.
@@ -97,6 +122,13 @@ export function DividerSection({ panelId }: { panelId: string }) {
         onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
         testId="div-angle"
       />
+      {/* the owner, 5 December 2026: leaning on its bottom line (the red ring); one crossing another stands upright */}
+      <NumField label={t('div.lean')} value={p.place?.tilt ?? 0} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!p.place?.tilt && dividerCrossing(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
+      {!p.place?.tilt && dividerCrossing(d, panelId) && (
+        <p className="note" data-testid="div-tilt-crossing">
+          {t('div.leanCrossing')}
+        </p>
+      )}
       {/* the owner, 5 December 2026: what a divider can do that a board cannot */}
       <div className="field div-row" data-testid="div-row">
         <span className="label">{t('div.row')}</span>

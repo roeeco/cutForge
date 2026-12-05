@@ -269,7 +269,19 @@ export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: Li
 /** A size of a design (milestone 88): its box's width, depth and height, or a template's parameters. */
 export type BoxSize = { id: string; name: string; w?: number; d?: number; h?: number; params?: Record<string, number | string> };
 
-export type PanelPlace = { host: string | null; face: 1 | -1; x: number; y: number; rot: number; pose: 'flat' | 'standing'; side?: 1 | -1 };
+export type PanelPlace = {
+  host: string | null;
+  face: 1 | -1;
+  x: number;
+  y: number;
+  rot: number;
+  pose: 'flat' | 'standing';
+  side?: 1 | -1;
+  /** Degrees about the host-plane axis across its line: one end lifted, the board pivoting on the other (src/model/turn.ts). Missing = 0. */
+  roll?: number;
+  /** Degrees about its own line after the roll: a standing board leans, a flat one lifts its back (+) or front (−). Missing = 0. */
+  tilt?: number;
+};
 
 /**
  * Fold-over on a free edge: a rim strip and a liner folded onto the wall's

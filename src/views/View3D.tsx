@@ -9,7 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { detailSel, gridSnap, growKind, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
 import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
-import { addTray, movePlaced, rotatePlaced, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
+import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { hingeText, shownDeg } from '../ui/AngleDial';
 import { inwardWorld, ownerOf, tabLocks } from '../model/seams';
@@ -18,7 +18,7 @@ import { detailBBox, detailContour, detailContours, detailCorners } from '../mod
 import { edgeFeatures } from '../model/edgeFeatures';
 import { snapBox, snapContext, snapFloor, snapPoint, type Guide } from '../model/snap';
 import { SNAP_PX } from '../geom/types';
-import { v3add, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
+import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
 import { contourLinePoints, contourShapeGeometry, faceSlits, faceZ, slabOutline, flapGeometry, frameMatrix, panelGeometry, panelShape, shapeGeometry, shapeKey } from './three-geom';
 import { fmtNum, translate } from '../i18n';
 import { STAGE, boardColors, partColors } from './palette';
@@ -43,7 +43,7 @@ import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
 import { boxBaseOf, splitAt } from '../easy/dividerTools';
 import { DivideBox, SplitHover } from './divideTool';
-import { FLOOR_FRAME, faceOut } from '../model/place';
+import { FLOOR_FRAME, faceOut, hostFrame, liesLevel, placeFrame } from '../model/place';
 import { edgeLabel, panelLabel } from '../model/names';
 import { Segmented } from '../ui/NumField';
 import { FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, type EdgeSeg } from '../model/edges';
@@ -871,10 +871,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
             <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+            <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />
             {design.panels[selPanel].place?.pose === 'standing' && <PlacedFlip d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
           </>
         ) : (
-          fFloorGizmo && <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+          fFloorGizmo && <>
+            <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+            {design.panels[selPanel].place && <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
+          </>
         )
       )}
       {sel?.kind === 'detail' && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && (
@@ -2488,6 +2492,37 @@ function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4
 }
 
 /**
+ * A placed board's two more turn rings (the owner, 5 December 2026: "rotate added boards and dividers in all axes
+ * (gizmo needs an update as well)"), beside the one that turns it on its host: red tilts it about its own line (a
+ * standing board leans, a flat one lifts its back), blue lifts one end (src/model/turn.ts). A divider only leans, and
+ * one crossing another not at all.
+ */
+function TurnRings({ d, p, m }: { d: Design; p: Panel; m: THREE.Matrix4 }) {
+  const st = useStore.getState;
+  const pl = p.place;
+  const hf = pl ? hostFrame(d, pl.host) : null;
+  const lay = pl && placeFrame(d, { ...pl, roll: 0, tilt: 0 });
+  const rolled = pl && placeFrame(d, { ...pl, tilt: 0 }, p);
+  if (!pl || !hf || !lay || !rolled || parentConnection(d, p.id)) return null;
+  const at = W(m, p.frame, p.w / 2, p.h / 2, tOf(d, p.id));
+  const out = faceOut(hf.frame, pl.host === null ? 1 : pl.face);
+  // each ring turns about the axis its angle turns about: positive from its first axis toward its second
+  const k = matDir(rolled);
+  const turn = (key: 'tilt' | 'roll') => (deg: number) => {
+    const b = (st().txnBase ?? st().design).panels[p.id]?.place;
+    st().preview((dd) => void setPlacedTurn(dd, p.id, { [key]: (b?.[key] ?? 0) + deg }));
+  };
+  const end = (cancel: boolean) => (cancel ? st().cancel() : st().commit());
+  const canTilt = !p.divider || !!pl.tilt || !dividerCrossing(d, p.id);
+  return (
+    <>
+      {canTilt && <Gizmo at={at} ax={Wdir(m, rolled.v)} ay={Wdir(m, k)} n={Wdir(m, v3norm(v3cross(rolled.v, k)))} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="placed-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} />}
+      {!p.divider && <Gizmo at={at} ax={Wdir(m, lay.u)} ay={Wdir(m, out)} n={Wdir(m, v3norm(v3cross(lay.u, out)))} modes={['ring']} onRotate={turn('roll')} onEnd={end} testId="placed-roll" ringColor="#2f6feb" hideEdgeOn ringRadius={94} />}
+    </>
+  );
+}
+
+/**
  * Several selected panels on one surface (milestone 31): the gizmo moves them
  * together in that plane (floor panels on the floor, panels placed on one face
  * in that face's plane).
@@ -2691,7 +2726,7 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
           <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
           <DimLabel at={Wv(p.w / 2, -offB)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <DimLabel at={Wv(-offL, p.h / 2)} k={Math.abs(frameNormal(p.frame)[1]) > 0.99 ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          <DimLabel at={Wv(-offL, p.h / 2)} k={liesLevel(d, p) ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
         </>
       )}
     </>

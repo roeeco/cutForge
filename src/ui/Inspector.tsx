@@ -25,6 +25,7 @@ import type { DetailOp } from '../model/types';
 import { fmtNum } from '../i18n';
 import { edgeLabel, isAutoName, panelLabel } from '../model/names';
 import { frameNormal } from '../model/frame';
+import { liesLevel } from '../model/place';
 import { sketchFillets, sketchMaxRadius } from '../model/edges';
 import { KEEP_STRAIGHT } from '../geom/fillet';
 import { Icon } from './icons';
@@ -32,7 +33,7 @@ import { LinesSection } from './LinesUI';
 import { EdgeBar } from './EdgeBar';
 import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
-import { DividerSection, PlacedSection, placedWhere } from './PlacedUI';
+import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
@@ -262,7 +263,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             const f = boxTray ? statedField(d, boxTray, 'd') : null;
             // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
             // Workshop brief, 5 December 2026: its first board is typed as Width and Depth)
-            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : Math.abs(frameNormal(p.frame)[1]) > 0.99) ? 'insp.depth' : 'insp.height';
+            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : 'insp.height';
             return f ? (
               <NumField label={t(f.label ?? lbl)} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-h" />
             ) : (
@@ -277,6 +278,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {!parent && !p.divider && (
             <NumField label={t('insp.rotation')} value={panelYaw(p)} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, id, v))} testId="panel-yaw" />
           )}
+          {!parent && !p.divider && p.place && <TurnFields panelId={id} />}
           <Gate f="hinge">
             <PanelHinge panelId={id} />
           </Gate>

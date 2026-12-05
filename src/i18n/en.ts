@@ -421,6 +421,12 @@ export const en = {
 
   'unit.mm': 'mm',
   'insp.rotation': 'Rotation',
+  'insp.tilt': 'Tilt',
+  'insp.roll': 'Side tilt',
+  'insp.turnHelpStanding': 'Tilt leans it on its bottom line (the red ring; −: the other way). Side tilt lifts its right end (the blue ring; −: its left end).',
+  'insp.turnHelpFlat': 'Tilt lifts its back edge (the red ring; −: its front edge). Side tilt lifts its right side (the blue ring; −: its left side).',
+  'div.lean': 'Lean',
+  'div.leanCrossing': 'It crosses another divider, so it stands upright: the slots where they cross need both upright.',
   'unit.deg': '°',
 
   'export.title': 'Download for laser',

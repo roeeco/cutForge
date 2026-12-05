@@ -30,6 +30,7 @@ import { bandOf } from './bands';
 import { defaultEnd, defaultSeam, MIN_END, roundPts } from './round';
 import { dividerSpan, isDivider, reconcileDividers, setDividerPos } from './dividers';
 import { constructionSet, dropOrphansToFloor, dropToFloor, FLOOR_FRAME, flatOnHost, hostedOn, netRoot, placeCycle, placeFrame, removePanelRecord } from './place';
+import { TURN_MAX } from './turn';
 const toWorldOf = (p: Panel, x: number, y: number) => toWorldOfFrame(p.frame, x, y);
 import { baseKey, connectionGeom, findOpenSeams, minContact, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
 import { keepingStatedSizes } from './boxSize';
@@ -237,7 +238,7 @@ function solveOnce(d: Design) {
   const placed = d.order.filter((id) => d.panels[id]?.place && !parentConnection(d, id));
   const derive = (id: string) => {
     const p = d.panels[id];
-    const f = p?.place && placeFrame(d, p.place);
+    const f = p?.place && placeFrame(d, p.place, p);
     if (f) p.frame = f;
   };
   const done = new Set<string>(d.order.filter((id) => !parentConnection(d, id) && !(d.panels[id]?.place && d.panels[id].place!.host !== null)));
@@ -536,7 +537,7 @@ export function placeBoardOn(d: Design, host: string, place: Omit<PanelPlace, 'h
   };
   d.order.push(id);
   d.pieces[id] = { quantity: 1 };
-  const f = placeFrame(d, d.panels[id].place!);
+  const f = placeFrame(d, d.panels[id].place!, d.panels[id]);
   if (f) d.panels[id].frame = f;
   return id;
 }
@@ -1443,6 +1444,34 @@ export function rotatePanel(d: Design, panelId: string, deg: number, pivot?: [nu
   p.frame = { ...f, o: [clean(px + ox), f.o[1], clean(pz + oz)], u: [clean(ux), f.u[1], clean(uz)], v: [clean(vx), f.v[1], clean(vz)] };
   solve(d);
 }
+
+/**
+ * Roll or tilt a board placed on another board (or on the floor) off it, in degrees, each kept within ±TURN_MAX (the
+ * owner, 5 December 2026: "rotate added boards and dividers in all axes"; src/model/turn.ts). A divider only leans (its
+ * ends run from wall to wall), and not one that crosses another: their half-slots need both upright. Returns whether
+ * it was turned.
+ */
+export function setPlacedTurn(d: Design, panelId: string, turn: { roll?: number; tilt?: number }): boolean {
+  const p = d.panels[panelId];
+  const pl = p?.place;
+  if (!p || !pl || parentConnection(d, panelId)) return false;
+  const clamp = (v: number) => Math.round(Math.max(-TURN_MAX, Math.min(TURN_MAX, v)) * 10) / 10;
+  const roll = turn.roll === undefined ? (pl.roll ?? 0) : clamp(turn.roll);
+  const tilt = turn.tilt === undefined ? (pl.tilt ?? 0) : clamp(turn.tilt);
+  if (p.divider && (roll || (tilt && !pl.tilt && dividerCrossing(d, panelId)))) return false;
+  const next: PanelPlace = { ...pl };
+  delete next.roll;
+  delete next.tilt;
+  if (roll) next.roll = roll;
+  if (tilt) next.tilt = tilt;
+  p.place = next;
+  solve(d);
+  return true;
+}
+
+/** Does a divider cross another in half-slots? */
+export const dividerCrossing = (d: Design, panelId: string): boolean =>
+  Object.values(d.connections).some((c) => c.kind === 'halflap' && (c.a.panelId === panelId || c.b.panelId === panelId));
 
 /** Set a floor panel's turn about the vertical to `deg` (about its centre). */
 export function setPanelYaw(d: Design, panelId: string, deg: number) {

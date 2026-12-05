@@ -147,7 +147,7 @@ export function footprints(d: Design, baseId: string, dividers: Set<string>, ski
     const p = d.panels[id];
     if (!p || id === skip || guides.has(id) || p.place?.host !== baseId || p.place.pose !== 'standing' || p.place.face !== 1) continue;
     if (p.divider && !dividers.has(id)) continue;
-    const f = placeFrame(d, p.place);
+    const f = placeFrame(d, p.place, p);
     if (!f) continue;
     const xs = panelEdges(p).map((e) => e.a.x);
     add(id, f, Math.min(...xs), Math.max(...xs), !!p.divider);

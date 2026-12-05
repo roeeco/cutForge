@@ -17,6 +17,7 @@ import { frameNormal, matDir, toLocal, toWorld } from './frame';
 import { tOf } from './materials';
 import { pieceRoot, placementPiece } from './keys';
 import { v3add, v3clean, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
+import { isTurned, turnedFrame } from './turn';
 
 /** The floor as a host: local x along world X, y along world −Z (as floor panels), material up. */
 export const FLOOR_FRAME: Frame = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, -1], side: 1 };
@@ -33,8 +34,25 @@ export function faceOut(f: Frame, face: 1 | -1): V3 {
   return v3mul(matDir(f), face);
 }
 
-/** The frame a placed panel has on its host (null when the host is gone). */
-export function placeFrame(d: Design, place: PanelPlace): Frame | null {
+/**
+ * The frame a placed panel has on its host (null when the host is gone), turned off it by its roll and tilt (the
+ * panel's size picks the pivot of a turn the other way: src/model/turn.ts).
+ */
+export function placeFrame(d: Design, place: PanelPlace, size?: { w: number; h: number }): Frame | null {
+  const f = layFrame(d, place);
+  if (!f || !isTurned(place)) return f;
+  const h = hostFrame(d, place.host)!;
+  return turnedFrame(f, faceOut(h.frame, place.host === null ? 1 : place.face), place.pose, place, size);
+}
+
+/** Does a board lie level (as laid on its host, before any roll or tilt: a flat board tilted is still a flat board)? */
+export function liesLevel(d: Design, p: Panel): boolean {
+  const f = p.place && isTurned(p.place) ? (layFrame(d, p.place) ?? p.frame) : p.frame;
+  return Math.abs(frameNormal(f)[1]) > 0.99;
+}
+
+/** The frame a placed panel has on its host, lying or standing on it (not rolled or tilted). */
+function layFrame(d: Design, place: PanelPlace): Frame | null {
   const h = hostFrame(d, place.host);
   if (!h) return null;
   const H = h.frame;

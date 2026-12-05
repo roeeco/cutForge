@@ -710,6 +710,10 @@ export function Gizmo(props: {
   testId?: string;
   /** The turn ring's colour: the axis it turns about (milestone 141, REPORT.md #4: three rings in one yellow). */
   ringColor?: string;
+  /** Seen nearly edge-on, the ring is not shown (no screen-facing ring in its place): one of several rings at one centre. */
+  hideEdgeOn?: boolean;
+  /** The ring's radius on screen (px; default 64): rings about different axes at one centre nest, each one grabbed alone. */
+  ringRadius?: number;
 }) {
   const { camera, gl } = useThree();
   const [hover, setHover] = useState<GizmoMode | null>(null);
@@ -892,11 +896,11 @@ export function Gizmo(props: {
     onPointerOut: () => setHover((h) => (h === m ? null : h)),
     onPointerDown: begin(m),
   });
-  const R = 64;
+  const R = props.ringRadius ?? 64;
   const shownAt = frozenAt ?? props.at;
   return (
     <group userData={{ noAO: true }}>
-      {modes.includes('ring') && grazing && (
+      {modes.includes('ring') && grazing && !props.hideEdgeOn && (
         <ScreenSized position={shownAt}>
           <CameraFacing>
             <group {...handlers('ring')} userData={{ testId: props.testId ? `${props.testId}-ring` : undefined, proxy: true }}>
@@ -913,7 +917,7 @@ export function Gizmo(props: {
         </ScreenSized>
       )}
       <ScreenSized position={shownAt} quaternion={quat}>
-        {modes.includes('ring') && grazing && (
+        {modes.includes('ring') && grazing && !props.hideEdgeOn && (
           // the turn's axis through the centre, so a screen-facing ring still says what it turns about
           <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={22} raycast={() => null} userData={{ testId: props.testId ? `${props.testId}-axis` : undefined }}>
             <cylinderGeometry args={[1.2, 1.2, 44, 6]} />
