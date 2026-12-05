@@ -291,12 +291,15 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   // kept: the wall at 70° (its two edge-on-face seams are tabs and slots already, so neither changed nor kept)
   await expect(res).toHaveAttribute('data-kept', '1');
   await expect(res).toContainText('3');
+  // the 70° wall stays joined to the side walls, which now stand in: its two seams stay, cut back to their faces
   await expect(list).toHaveAttribute('data-mixed', 'true');
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (5 Tabs, 1 Fold)');
   let d = await design(page);
   expect(Object.values(d.connections).filter((c: any) => c.grown && c.kind === 'tabslot')).toHaveLength(3);
+  expect(Object.values(d.connections).filter((c: any) => !c.grown && c.kind === 'tabslot')).toHaveLength(2);
   expect(d.connections[ids.lean].kind).toBe('fold');
   expect(d.joints).toEqual({ card: { base: 'tabslot' } });
-  // one undo step (the 70° wall's two seams on the side walls' faces come back with them)
+  // one undo step
   await page.keyboard.press('ControlOrMeta+z');
   d = await design(page);
   expect(Object.values(d.connections).filter((c: any) => c.grown && c.kind === 'fold')).toHaveLength(4);

@@ -143,7 +143,7 @@ export type FaceFit = {
  * edge standing on a face (tabs protrude through B), and an edge that runs
  * into B's slab (A is cut back by B's thickness), at any angle within B.
  */
-export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = false, minLen = 2, range?: [number, number], inside = false, tA = tB): FaceFit | null {
+export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = false, minLen = 2, range?: [number, number], inside = false, tA = tB, outside = 0): FaceFit | null {
   const perp = Math.abs(v3dot(frameNormal(A.frame), frameNormal(B.frame))) <= PERP;
   if (!perp && !angled) return null;
   const [p0, p1] = edgeWorld(A, eA);
@@ -155,9 +155,14 @@ export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = fa
   else if (Math.abs(z0 - tB) < TOL) zE = tB;
   // closing seams: an edge that lies inside the other's slab (an overlap of up to t) is joined at the contact
   else if (inside && z0 > 0 && z0 < tB) zE = (z0 + z1) / 2;
+  // an edge up to `outside` beyond one of the other's faces, its board running in through the other's slab
+  // (`standIn`): joined there, cut back to that face at the tabs and to the far one between them (d0, d1)
+  else if (outside > 0 && (z0 < 0 || z0 > tB) && (z0 < 0 ? -z0 : z0 - tB) <= outside + TOL) zE = (z0 + z1) / 2;
   else return null;
   const k = v3dot(inwardWorld(A, eA), mB);
   if (Math.abs(k) < (perp ? 0.99 : SIN_MIN)) return null;
+  // beyond a face, the board must run in towards the slab, not away from it
+  if ((zE < 0 && k <= 0) || (zE > tB && k >= 0)) return null;
   let d0: number, d1: number, kk: number, m = 0, trim = 0;
   if (perp) {
     kk = Math.sign(k);
@@ -186,6 +191,28 @@ export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = fa
   if (!runs.length) return null;
   const [s0, s1] = runs.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] ? y : x));
   return { s0, s1, d0, d1, k: kk, zE, m, trim, runs };
+}
+
+/**
+ * How far a board stood in from the edge it grows from (a wall on tabs and slots, by the web its slots leave): a
+ * board made to meet it at that edge (a wall kept leaning at 70° on its base's edge beside walls changed to tabs and
+ * slots) runs that far past its face, and is still joined to it there, cut back (`faceFit`'s `outside`). 0 for a
+ * board standing at its edge, a divider (standing well in) and any board not grown.
+ */
+export function standIn(d: Design, id: string): number {
+  const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === id);
+  if (!c || !(c.offset > 0)) return 0;
+  const m = matOf(d, c.a.panelId);
+  return c.offset > 2 * m.thickness + minWeb(m) ? 0 : c.offset;
+}
+
+/** `faceFit` for a closing seam (an edge on a face, not grown): as it is, else beyond a receiver that stood in. */
+function closingFaceFit(d: Design, A: Panel, eA: EdgeArg, B: Panel, minLen: number, range?: [number, number]): FaceFit | null {
+  const tA = tOf(d, A.id), tB = tOf(d, B.id);
+  const f = faceFit(A, eA, B, tB, true, minLen, range, true, tA);
+  if (f) return f;
+  const out = standIn(d, B.id);
+  return out > 0 ? faceFit(A, eA, B, tB, true, minLen, range, true, tA, out) : null;
 }
 
 /**
@@ -387,7 +414,7 @@ export function seamContact(d: Design, c: Connection): number {
     if (f) return f.s1 - f.s0;
   }
   const o = ownerOf(c);
-  const f = faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), !c.grown, 1e-6, undefined, !c.grown, tOf(d, o.owner));
+  const f = c.grown ? faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), false, 1e-6, undefined, false, tOf(d, o.owner)) : closingFaceFit(d, d.panels[o.owner], o.edge, d.panels[o.receiver], 1e-6);
   return f ? f.s1 - f.s0 : 0;
 }
 
@@ -736,7 +763,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   const corner = !c.grown && c.b.edge !== FACE;
   // tabs and flaps are the owner's material; slots and fit the receiver's
   const mO = matOf(d, owner), tO = mO.thickness, tR = tOf(d, receiver), clR = matOf(d, receiver).clearance;
-  const fit = faceFit(O, edge, R, tR, !c.grown, 2, rng, !c.grown, tO);
+  const fit = c.grown ? faceFit(O, edge, R, tR, false, 2, rng, false, tO) : closingFaceFit(d, O, edge, R, 2, rng);
   // a butt corner the owner's edge does not stand against (edge to edge only): plain edges while they meet
   if (!fit) return buttCorner && !rng && cornerFit(A, c.a.edge, B, c.b.edge, 1, undefined, { tA, tB }) ? g : null;
   // a notched receiver: the joint is laid out on every stretch the owner edge still meets
@@ -1182,7 +1209,7 @@ function seamSegment(d: Design, s: { type: SeamType; a: EdgeRef2; b: EdgeRef2 })
   const A = d.panels[s.a.panelId], B = d.panels[s.b.panelId];
   if (!A || !B || s.type === 'cross' || s.type === 'laminate') return null;
   if (s.a.edge === FACE || !findEdge(A, s.a.edge)) return null;
-  const f = s.type === 'corner' && s.b.edge !== FACE && findEdge(B, s.b.edge) ? cornerFit(A, s.a.edge, B, s.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) }) : faceFit(A, s.a.edge, B, tOf(d, B.id), true, 1e-6, undefined, true, tOf(d, A.id));
+  const f = s.type === 'corner' && s.b.edge !== FACE && findEdge(B, s.b.edge) ? cornerFit(A, s.a.edge, B, s.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) }) : closingFaceFit(d, A, s.a.edge, B, 1e-6);
   if (!f) return null;
   const [p0, p1] = edgeWorld(A, s.a.edge);
   const L = v3len(v3sub(p1, p0)) || 1;
@@ -1250,6 +1277,13 @@ function seamsBetweenNow(d: Design, A0: Panel, B0: Panel): OpenSeam[] {
   cand.push(...(preferA ? [...fa, ...fb] : [...fb, ...fa]));
   // milestone 176: a pin hinge's knuckles never cross a board in half-slots (their outlines are not their bounds)
   if (!A.knuckle && !B.knuckle && crossFit(A, B, tA, tB)) cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
+  // nothing else joins them: an edge running past the face of a board that stood in from its edge (`standIn`), as a
+  // wall kept on its base's edge beside walls changed to tabs and slots
+  if (!cand.length) {
+    const oA = standIn(d, A.id), oB = standIn(d, B.id);
+    if (oA > 0) for (const e of kb) if (faceFit(B, e, A, tA, true, 2, undefined, true, tB, oA)) cand.push({ type: 'face', a: { panelId: B.id, edge: e }, b: { panelId: A.id, edge: FACE }, overlapping: true });
+    if (oB > 0) for (const e of ka) if (faceFit(A, e, B, tB, true, 2, undefined, true, tA, oB)) cand.push({ type: 'face', a: { panelId: A.id, edge: e }, b: { panelId: B.id, edge: FACE }, overlapping: true });
+  }
   // milestone 173 (E1): two boards lying face to face, glued
   if (!cand.length && laminateFit(d, A, B)) cand.push({ type: 'laminate', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: false });
   return dedupeSeams(d, cand, []);
