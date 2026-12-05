@@ -222,8 +222,9 @@ for (const shape of ['circle', 'oval'] as const)
     await page.mouse.up();
     await page.getByTestId('ghost-ok').click();
     await page.getByTestId('extrude').click();
-    // it said "a wall stands on each of the 0 edges", and no ghost or ✓ came
-    await expect(page.getByTestId('extrude-card')).not.toContainText(' 0 ');
+    // it said "a wall stands on each of the 0 edges", and no ghost or ✓ came (a string's spaces are trimmed: ' 0 ' would
+    // find the 0 of "40 mm")
+    await expect(page.getByTestId('extrude-card')).not.toContainText(/(^|\s)0(\s|$)/);
     await page.getByTestId('extrude-go').click();
     const d = await design(page);
     const tray = Object.values<any>(d.trays)[0];
