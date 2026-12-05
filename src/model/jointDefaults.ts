@@ -126,11 +126,15 @@ function groupDefaults(d: Design, group: JointGroup): ConnectionKind[] {
 /**
  * The group a joint belongs to in a design (milestone 135): as `jointGroup`, except that a board grown off a board
  * that is itself grown (a lid's hinge off a wall, a carton's tuck top) is not *wall to base*: its lid's own controls
- * set it (REPORT.md §10.1 #6: *Wall to base → Glue* turned a tuck top's fold into a glue flap).
+ * set it (REPORT.md §10.1 #6: *Wall to base → Glue* turned a tuck top's fold into a glue flap). A plywood living
+ * hinge is in no list either, wherever it grows: it is chosen joint by joint (milestone 63), so *Wall to base →
+ * Fingers* must not turn a flex door's hinge into fingers. A card or corrugated fold off a base (a tray wall folded
+ * up) stays in *wall to base*: there a fold is the ordinary wall joint.
  */
 export function groupOf(d: Design, c: Connection): JointGroup | null {
   const g = jointGroup(c);
   if (g !== 'base' || !c.grown) return g;
+  if ((c.kind === 'fold' || c.pref === 'fold') && ownerMaterial(d, c).kind === 'plywood') return null;
   const onGrown = Object.values(d.connections).some((x) => x.grown && x.b.panelId === c.a.panelId);
   return onGrown ? null : 'base';
 }

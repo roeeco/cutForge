@@ -2397,7 +2397,9 @@ export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind,
   for (const tray of Object.values(d.trays ?? {})) {
     const tm = matOf(d, tray.baseId);
     if (tm.kind !== d.material.kind) continue;
-    if (group === 'base' && connectionsFor(tm, 90).includes(kind)) tray.wallKind = kind;
+    // a plywood tray folded round living hinges keeps them for walls put back later, as its walls keep theirs (groupOf)
+    const hinged = tm.kind === 'plywood' && tray.wallKind === 'fold';
+    if (group === 'base' && !hinged && connectionsFor(tm, 90).includes(kind)) tray.wallKind = kind;
     if (group === 'corner' && seamKinds(tm, 'corner').includes(kind)) tray.cornerKind = kind;
   }
   patchJoints(d, { [group]: kind });
