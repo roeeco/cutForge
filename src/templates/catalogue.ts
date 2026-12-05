@@ -148,6 +148,8 @@ export const CATALOGUE: Card[] = [
     variants: [
       { id: 'sealed', structure: 'carton', style: 'sealed', match: { body: 'tube', top: 'seal', bottom: 'seal' } },
       { id: 'rsc', structure: 'carton', style: 'rsc', match: { body: 'tube', top: 'rsc', bottom: 'rsc' } },
+      { id: 'osc', structure: 'carton', style: 'osc', match: { body: 'tube', top: 'overlap', bottom: 'overlap' } },
+      { id: 'hsc', structure: 'carton', style: 'hsc', match: { body: 'tube', top: null, bottom: 'rsc' } },
       { id: 'fol', structure: 'carton', style: 'fol', match: { body: 'tube', top: 'full', bottom: 'full' } },
     ],
   },

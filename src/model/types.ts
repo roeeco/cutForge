@@ -797,7 +797,7 @@ export type Tray = {
 };
 
 /** How a carton's top closes (milestones 68, C2). */
-export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full';
+export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap';
 
 /**
  * Milestone 149 (DIELINE_GENERATOR_ANALYSIS.md §3.2): an end of a tube closed by flaps is one flap per wall, each of
@@ -807,12 +807,12 @@ export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full';
  * bottom's front or back flap with its glue triangle; `none` leaves the wall's end bare. `gap` is how far short of the
  * middle a `half` side flap stops (mm).
  */
-export type EndFlapKind = 'none' | 'half' | 'rsc' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
+export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
 export type EndFlap = { kind: EndFlapKind; gap?: number };
 /** An end's flaps by wall: the front (the base's first edge), the back, and the sides on the left and right seen from the front. */
 export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap };
 /** How a carton's open base closes (milestones 68, C2). */
-export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full';
+export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
 export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc'];
 export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'tuck', 'tuckBack', 'rsc', 'crash'];
 

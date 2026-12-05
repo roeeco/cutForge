@@ -26,6 +26,13 @@ export const slottedFlap = (smaller: number, t: number) => Math.max(8, 0.5 * sma
 export const slottedSlot = (t: number) => Math.max(3, 2 * t);
 
 /**
+ * An overlap slotted container's flaps (FEFCO 0202, pacxio's `styles/slotted_variants.py`): all the same depth, the outer
+ * pair overlapping by 20 mm across the smaller side (by less on a small box: never more than half of it), plus half a
+ * thickness.
+ */
+export const overlapFlap = (smaller: number, t: number) => Math.max(8, 0.5 * (smaller + Math.min(20, smaller / 2)) + 0.5 * t);
+
+/**
  * A snap-lock (1-2-3) bottom's big flaps (pacxio's `styles/components/lockbottom.py`): each 0.75 of the box's depth
  * deep, so they overlap in the middle; the notched one has a notch 0.45 of the width across and 0.3 of the flap deep in
  * its free edge, the other narrows from its crease corners to a tongue 0.42 of the width across (at least 1 narrower

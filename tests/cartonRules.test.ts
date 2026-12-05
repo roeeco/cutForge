@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MATERIALS, matOf } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
 import { backAndFront, endGeom } from '../src/model/cartons';
-import { dustDepth, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { dustDepth, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
 import { matDir } from '../src/model/frame';
 import { v3dot, v3sub } from '../src/geom/v3';
 import type { Design, TrayBottom } from '../src/model/types';
@@ -37,6 +37,10 @@ describe("pacxio's rules", () => {
     expect(slottedSlot(1.6)).toBe(3.2);
     expect(slottedSlot(0.5)).toBe(3);
     expect(slottedSlot(4)).toBe(8);
+  });
+  it('an overlap slotted container (FEFCO 0202): flaps (the smaller side + 20) / 2 + t/2, the overlap at most half the side', () => {
+    expect(overlapFlap(200, 4)).toBe(112);
+    expect(overlapFlap(30, 1.6)).toBeCloseTo(23.3);
   });
   it('a snap-lock bottom (1-2-3): big flaps 0.75 of the depth, notch 0.45 × 0.3, tongue 0.42 × 0.32, sides half the depth', () => {
     const s = snapMajor(80, 55, 0.5);
@@ -94,4 +98,20 @@ describe("a snap-lock bottom, as cut", () => {
         expect(on.slice().sort()).toEqual(['back', 'front', 'side', 'side']);
         on.forEach((o, i) => expect(reach[i]).toBeCloseTo(o === 'side' ? side : big, 1));
       });
+});
+
+describe('slotted boxes after pacxio (FEFCO 0202, 0200)', () => {
+  for (const [w, dp, h] of [[300, 200, 200], [160, 120, 90]] as const)
+    it(`an overlap box, ${w} × ${dp} × ${h}: four bottom flaps the same depth, the outer pair overlapping by 20`, () => {
+      const { width, depth, reach } = bottom(cartonDesign(mat('corr-4'), 'overlap', 'overlap', w, dp, h));
+      expect(reach).toHaveLength(4);
+      const smaller = Math.min(width, depth);
+      for (const r of reach) expect(r).toBeCloseTo(overlapFlap(smaller, 4), 1);
+      expect(2 * reach[0] - smaller).toBeCloseTo(20 + 4, 1);
+    });
+  it('an open-top shipping box: slotted flaps on the bottom, nothing on the top', () => {
+    const d = cartonDesign(mat('corr-4'), undefined as unknown as 'rsc', 'rsc', 300, 200, 200);
+    const ends = Object.values(d.connections).filter((c) => c.id.startsWith('end:')).map((c) => c.id.split(':').pop());
+    expect(ends).toEqual(['bottom']);
+  });
 });

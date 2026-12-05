@@ -63,7 +63,9 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    joint (35 mm; today's glue flap is 15 or 4t, and is shared by every glued seam, so it changes with the seam rules),
    and the reasons on the card.
 3. **Missing structures**, most useful first for a class:
-   1. open top (0200) and overlapping flaps (0202) as carton end words;
+   1. open top (0200) and overlapping flaps (0202) as carton end words; *done:* the carton's top can be *an open top*,
+      and either end *overlapping flaps* (all the same depth, (the smaller side + 20) / 2 + t/2, the overlap at most half
+      the side), as the styles `hsc` (FEFCO 0200) and `osc` (0202), on corrugated;
    2. hanger top (on tuck, snap-lock and crash bottoms) and the tear strip, as carton words;
    3. the four-corner locking tray (no glue);
    4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;

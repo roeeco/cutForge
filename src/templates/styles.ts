@@ -90,6 +90,9 @@ export const STYLES: StyleDef[] = [
   { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], status: 'stable' },
   // shipping
   { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', codeChecked: true, status: 'stable' },
+  // after pacxio (PACXIO_PORT_PLAN.md §3.3.1): the outer flaps overlapping by 20 mm, and a slotted box with its top open
+  { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
+  { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0200', codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
   { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', codeChecked: true, status: 'stable' },
   // flat pieces

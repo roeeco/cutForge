@@ -5,7 +5,7 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { dustDepth, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
+import { dustDepth, overlapFlap, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
 import type { ConnGeom, Connection, Design, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -143,11 +143,12 @@ const all = (f: EndFlap): EndSpec => ({ front: f, back: f, left: f, right: f });
 /**
  * The named end styles as lists of flaps by wall (milestone 149): each draws exactly what its style drew before.
  * `tuck` folds off the front (a reverse tuck), `tuckBack` off the back (a straight tuck). `full` (FEFCO 0203) is the
- * first style that is only a list.
+ * first style that is only a list; `overlap` (FEFCO 0202, after pacxio) has the outer flaps overlapping by 20 mm.
  */
-export const END_STYLES: Record<'seal' | 'rsc' | 'full' | 'snap' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
+export const END_STYLES: Record<'seal' | 'rsc' | 'overlap' | 'full' | 'snap' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
   seal: all(F('half')),
   rsc: all(F('rsc')),
+  overlap: all(F('overlap')),
   full: all(F('full')),
   snap: { back: F('lock'), left: F('hook'), right: F('hook'), front: F('tongue') },
   crash: { back: F('crash'), front: F('crash'), left: F('half', 1), right: F('half', 1) },
@@ -159,7 +160,7 @@ export const END_STYLES: Record<'seal' | 'rsc' | 'full' | 'snap' | 'crash' | 'tu
 export function endSpec(t: Tray, end: 'top' | 'bottom'): EndSpec | null {
   const own = t.ends?.[end];
   if (own) return own;
-  if (end === 'top') return t.top === 'seal' || t.top === 'rsc' || t.top === 'full' ? END_STYLES[t.top] : null;
+  if (end === 'top') return t.top === 'seal' || t.top === 'rsc' || t.top === 'overlap' || t.top === 'full' ? END_STYLES[t.top] : null;
   return t.base === 'open' && t.bottom ? END_STYLES[t.bottom] : null;
 }
 
@@ -311,6 +312,11 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       // flap half the smaller side + t/2 − 1, the slot max(3, 2t) (the side flap's end set back by all of it but the
       // 0.5 the front's is)
       const h = slottedFlap(Math.min(width, depth), tW), inset = slottedSlot(tW) - 0.5;
+      flap(P, side ? rect(L, inset, inset, h) : rect(L, 0.5, 0.5, h));
+    } else if (f.kind === 'overlap') {
+      // an overlap slotted container (FEFCO 0202, after pacxio): slotted flaps all the same depth, the outer pair overlapping
+      // by 20 mm across the smaller side
+      const h = overlapFlap(Math.min(width, depth), tW), inset = slottedSlot(tW) - 0.5;
       flap(P, side ? rect(L, inset, inset, h) : rect(L, 0.5, 0.5, h));
     } else if (f.kind === 'full') {
       // full overlap (FEFCO 0203, milestone 149): right across the end, the flaps lying one over another

@@ -23,7 +23,7 @@ describe('every carton and sleeve the lists allow builds clean', () => {
 });
 
 describe('structures and materials', () => {
-  it('plywood lists neither a carton nor a sleeve; thick corrugated a carton with shipping or full-overlap flaps only (C2, 149)', () => {
+  it('plywood lists neither a carton nor a sleeve; thick corrugated a carton with slotted flaps only, or an open top (C2, 149, pacxio 0202 and 0200)', () => {
     expect(STRUCTURES().filter((t) => makes(t, PLY)).map((t) => t.id)).not.toEqual(expect.arrayContaining(['carton']));
     expect(STRUCTURES().filter((t) => makes(t, PLY)).map((t) => t.id)).not.toContain('sleeve');
     expect(makes(carton, CORR4)).toBe(true);
@@ -31,8 +31,9 @@ describe('structures and materials', () => {
     const p = chooseStructure(carton, CORR4, defaults(box)).params;
     expect([p.top, p.bottom]).toEqual(['rsc', 'rsc']);
     // milestone 149: full-overlap flaps too (FEFCO 0203), corrugated like the RSC
-    expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'full']);
-    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(['rsc', 'full']);
+    // after pacxio: overlapping flaps (FEFCO 0202) and an open top (0200)
+    expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'overlap', 'full', 'open']);
+    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(['rsc', 'overlap', 'full']);
   });
 
   it('box → carton → box keeps the sizes and the window', () => {
