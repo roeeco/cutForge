@@ -195,7 +195,7 @@ export function TrayWallNote({ panelId }: { panelId: string }) {
   return (
     <div className="tray-wall-note" data-testid="tray-wall">
       {/* the Workshop brief, milestone 3: a grouped effect named before the edit, right under the height it is about */}
-      <p className="note" data-testid="group-effect">{p.customHeight ? t('tray.customHeight') : t('tray.sharedHeight', { n: sharedWalls(d, tray.id) })}</p>
+      <p className="note" data-testid="group-effect">{p.customHeight ? t('tray.customHeight') : (sharedWalls(d, tray.id) === 1 ? t('tray.sharedHeightOne') : t('tray.sharedHeight', { n: sharedWalls(d, tray.id) }))}</p>
       <Gate f="tray.ownHeight">
       <label className="check">
         <input type="checkbox" checked={!!p.customHeight} onChange={(e) => apply((x) => setCustomHeight(x, panelId, e.target.checked))} data-testid="custom-height" />

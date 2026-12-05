@@ -29,7 +29,13 @@ export type StyleDef = {
   sizes?: Params;
 };
 
-/** The styles in list order (most specific first within a structure, so `styleOf` finds the narrowest). */
+/**
+ * The styles in list order (most specific first within a structure, so `styleOf` finds the narrowest). Trade codes
+ * checked against pacxio (PACXIO_PORT_PLAN.md §3.1): its ECMA class A grammar (`ecma.ts`, the cartons' own codes are
+ * tested against it) and its FEFCO table (0201 and 0203 slotted containers, 0951 U liner, 0970 angle guard). Taken
+ * away as wrong: *A10* for seal ends (A10 is four overlapping flaps) and *0130* for the accordion pad (0130 is a
+ * fan-fold laid flat).
+ */
 export const STYLES: StyleDef[] = [
   // boxes and trays
   { id: 'openTray', structure: 'tray', words: {}, group: 'boxes', uses: ['food', 'gift'], code: 'ECMA C10', status: 'stable' },
@@ -49,10 +55,10 @@ export const STYLES: StyleDef[] = [
   { id: 'penCup', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'none' }, sizes: { width: 75, depth: 75, height: 100 }, group: 'boxes', uses: ['stationery'], status: 'stable' },
   { id: 'windowCarton', structure: 'carton', words: { top: 'tuck', bottom: 'snap', window: 'rect' }, sizes: { width: 70, depth: 40, height: 110 }, group: 'cartons', uses: ['retail', 'food'], status: 'stable' },
   // milestone 156: the insert's profiles (FEFCO 09), on the strip builder
-  { id: 'uLiner', structure: 'insert', words: { profile: 'u' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0904', status: 'stable' },
+  { id: 'uLiner', structure: 'insert', words: { profile: 'u' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0951', codeChecked: true, status: 'stable' },
   { id: 'zProfile', structure: 'insert', words: { profile: 'z' }, group: 'flat', uses: ['shipping'], status: 'stable' },
-  { id: 'angleGuard', structure: 'insert', words: { profile: 'l' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0970', status: 'stable' },
-  { id: 'accordionPad', structure: 'insert', words: { profile: 'accordion' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0130', status: 'stable' },
+  { id: 'angleGuard', structure: 'insert', words: { profile: 'l' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0970', codeChecked: true, status: 'stable' },
+  { id: 'accordionPad', structure: 'insert', words: { profile: 'accordion' }, group: 'flat', uses: ['shipping'], status: 'stable' },
   // milestone 171 (HalfBox): the half box's other uses: hung on a wall by keyholes, and a square to clamp two boards in
   { id: 'wallShelf', structure: 'bookend', words: { ends: 'triangles', hang: 'keyholes', clamp: 'none' }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   { id: 'clampSquare', structure: 'bookend', words: { ends: 'triangles', hang: 'none', clamp: 'holes' }, sizes: { width: 80, depth: 120, height: 120 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
@@ -76,16 +82,16 @@ export const STYLES: StyleDef[] = [
   { id: 'flexBox', structure: 'flexDoor', words: { doors: 'one' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'phoneStand', structure: 'stand', words: { slots: 1 }, sizes: { cardWidth: 80, cardThickness: 11 }, group: 'flat', uses: ['retail'], status: 'stable' },
   // cartons
-  { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: 'ECMA A50', status: 'stable' },
-  { id: 'rte', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite' }, group: 'cartons', uses: ['cosmetics', 'pharma'], code: 'ECMA A55', status: 'stable' },
-  { id: 'tuckSnap', structure: 'carton', words: { top: 'tuck', bottom: 'snap' }, group: 'cartons', uses: ['retail'], code: 'ECMA A60', status: 'stable' },
-  { id: 'autoBottom', structure: 'carton', words: { top: 'tuck', bottom: 'crash' }, group: 'cartons', uses: ['retail', 'cosmetics'], code: 'ECMA A65 / B40', status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
+  { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: 'ECMA A20.20.01.01', codeChecked: true, status: 'stable' },
+  { id: 'rte', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite' }, group: 'cartons', uses: ['cosmetics', 'pharma'], code: 'ECMA A20.20.03.01', codeChecked: true, status: 'stable' },
+  { id: 'tuckSnap', structure: 'carton', words: { top: 'tuck', bottom: 'snap' }, group: 'cartons', uses: ['retail'], code: 'ECMA A55.20.03.01', codeChecked: true, status: 'stable' },
+  { id: 'autoBottom', structure: 'carton', words: { top: 'tuck', bottom: 'crash' }, group: 'cartons', uses: ['retail', 'cosmetics'], code: 'ECMA A60.20.00.01', codeChecked: true, status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
   { id: 'gable', structure: 'carton', words: { top: 'gable' }, group: 'cartons', uses: ['gift', 'food'], status: 'stable' },
-  { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], code: 'ECMA A10', status: 'stable' },
+  { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], status: 'stable' },
   // shipping
-  { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', status: 'stable' },
+  { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
-  { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', status: 'stable' },
+  { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', codeChecked: true, status: 'stable' },
   // flat pieces
   { id: 'diamondEnvelope', structure: 'envelope', words: { flaps: 'pointed' }, group: 'flat', uses: ['gift', 'stationery'], status: 'stable' },
   { id: 'pocketEnvelope', structure: 'envelope', words: { flaps: 'pocket' }, group: 'flat', uses: ['cards', 'stationery'], status: 'stable' },

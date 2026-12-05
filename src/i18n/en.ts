@@ -756,6 +756,7 @@ export const en = {
   'tray.open': "{n} open sides (walls you deleted).",
   'tray.wallIt': "Wall it: {edge}",
   'tray.sharedHeight': "Part of a tray: a new height changes all {n} walls.",
+  'tray.sharedHeightOne': "Part of a tray: the other walls keep their own heights, so a new height changes this wall only.",
   'tray.customHeight': "Custom height: this wall keeps its own height.",
   'tray.ownHeight': "Own height",
   'tray.cutHint': "This cut touches a walled edge of a tray: every new straight edge of a tray base gets a wall. Finger notches belong on walls.",
