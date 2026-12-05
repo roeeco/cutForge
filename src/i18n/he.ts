@@ -1688,6 +1688,7 @@ export const he: Record<MsgKey, string> = {
   'start.cardsNone': "אי אפשר להכין שום דבר מהרשימה בחומר הזה.",
   // the welcome screen as one composer (20 November)
   'stage.ppHint': "גררו לשינוי הגודל · לחצו להקלדה",
+  'stage.ppHintSnap': "גררו לשינוי הגודל · נצמד (Shift: חופשי) · לחצו להקלדה",
   'stage.ppField': "גודל במילימטרים (↑ ↓ למילימטר)",
   'start.continue': "המשך",
   'start.edited': "נערך {date}",

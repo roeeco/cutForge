@@ -242,6 +242,9 @@ const ARROW = arrowShape(0);
 const ARROW_RIM = arrowShape(2.6);
 const ARROW_HALO = new THREE.CircleGeometry(26, 24).translate(0, 22, 0);
 
+/** A push-pull arrow being dragged: Shift down (no snapping), and the millimetres a screen pixel covers at the arrow. */
+export type PushDrag = { shift: boolean; mmPerPx: number };
+
 export function PushPull(props: {
   at: V3;
   axis: V3;
@@ -251,10 +254,13 @@ export function PushPull(props: {
   min?: number;
   max?: number;
   color?: string;
-  onPreview: (v: number) => void;
+  /** `drag`: while dragged (not typed), whether Shift is down and the millimetres a pixel covers at the arrow (for snapping). */
+  onPreview: (v: number, drag?: PushDrag) => void;
   onCommit: () => void;
   onCancel: () => void;
   testId?: string;
+  /** The drag snaps (the hint says so, and that Shift does not). */
+  snaps?: boolean;
 }) {
   // A double-headed arrow (out and in) with a white rim, so it reads as "drag to resize" on wood and on the grey
   // stage alike (the editor review, 20 November: a 14 px cone was not clear). A click without a drag opens a field
@@ -270,6 +276,7 @@ export function PushPull(props: {
   // height from above) a 3D arrow flattened into a diamond
   const g = useRef<THREE.Group>(null);
   const angle = useRef(0);
+  const pxmm = useRef(1);
   const { size: viewSize } = useThree();
   useFrame(({ camera }) => {
     const grp = g.current;
@@ -281,7 +288,7 @@ export function PushPull(props: {
     if (Math.hypot(dx, dy) > 1e-6) angle.current = Math.atan2(dy, dx) - Math.PI / 2;
     grp.position.copy(P);
     grp.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle.current));
-    grp.scale.setScalar(mmPerPx(camera, viewSize.height, P));
+    grp.scale.setScalar((pxmm.current = mmPerPx(camera, viewSize.height, P)));
   });
   // the field changed the size (a preview to commit or put back)
   const previewed = useRef(false);
@@ -294,7 +301,7 @@ export function PushPull(props: {
       if (!s.moved && Math.hypot(ev.clientX - s.x, ev.clientY - s.y) < 4) return;
       s.moved = true;
       const v = closestOnLine(ray(ev.clientX, ev.clientY), s.base, axis) - s.grab;
-      props.onPreview(clamp(Math.round(v)));
+      props.onPreview(clamp(Math.round(v)), { shift: ev.shiftKey, mmPerPx: pxmm.current });
     },
     end: (cancel) => {
       const clicked = !!start.current && !start.current.moved;
@@ -357,7 +364,7 @@ export function PushPull(props: {
         <StageHtml position={props.at} zIndexRange={HTML_Z}>
           {typing === null ? (
             <span className="pp-hint" data-testid={props.testId ? `${props.testId}-hint` : undefined}>
-              {t('stage.ppHint')}
+              {t(props.snaps ? 'stage.ppHintSnap' : 'stage.ppHint')}
             </span>
           ) : (
             <span className="w-dim pp-field" dir="ltr">
@@ -619,6 +626,18 @@ export function useGrazing(n: V3, p: V3): boolean {
     if (now !== g) setG(now);
   });
   return g;
+}
+
+/** The millimetres a screen pixel covers at p, followed as the camera moves (a new value only when it changes by a tenth). */
+export function useMmPerPx(p: V3): number {
+  const { camera, size } = useThree();
+  const [k, setK] = useState(0);
+  const P = useMemo(() => new THREE.Vector3(...p), [p[0], p[1], p[2]]);
+  useFrame(() => {
+    const now = mmPerPx(camera, size.height, P);
+    if (Math.abs(now - k) > 0.1 * k) setK(now);
+  });
+  return k;
 }
 
 /** A drag mapped from pointer pixels to a display-space move. */

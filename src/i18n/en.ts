@@ -1691,6 +1691,7 @@ export const en = {
   'start.cardsNone': "Nothing in this list can be made in this material.",
   // the welcome screen as one composer (20 November)
   'stage.ppHint': "Drag to resize · click to type",
+  'stage.ppHintSnap': "Drag to resize · snaps (Shift: free) · click to type",
   'stage.ppField': "Size in millimetres (↑ ↓ for 1 mm)",
   'start.continue': "Continue",
   'start.edited': "edited {date}",

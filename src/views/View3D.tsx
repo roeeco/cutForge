@@ -31,7 +31,7 @@ import { flapMatrix, foldDisplay, type Bend } from './foldView';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
-import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useRayFromScreen } from './widgets';
+import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
@@ -62,6 +62,7 @@ import { panelsCutBy, removedByCut, throughHits, type ThroughHit } from '../mode
 import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
+import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
 import { StagePreview, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
@@ -2664,19 +2665,33 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const u = Wdir(m, p.frame.u), v = Wdir(m, p.frame.v);
   const tickV = v3mul(v, 3), tickU = v3mul(u, 3);
   const pp = pushPullAnchors(p);
+  // a board on another board or on the floor (not a wall, not a divider): an arrow on each side, the side across from
+  // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
+  const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
+  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, g && !g.shift ? SNAP_PX * g.mmPerPx : 0));
+  const any = sides.length > 0;
+  // with arrows on the left and front sides, the size lines stand out past them (an arrow is about 42 px long; the
+  // label on the left line is wider than it is tall)
+  const k = useMmPerPx(Wv(p.w / 2, p.h / 2));
+  const offB = sides.includes('bottom') ? off + 48 * k : off, offL = sides.includes('left') ? off + 80 * k : off;
   // seen nearly edge-on the labels pile up on the panel (and on its gizmo): hidden until the view turns
   const grazing = useGrazing(Wdir(m, frameNormal(p.frame)), Wv(p.w / 2, p.h / 2));
+  const pushPull = (testId: string, q: { x: number; y: number }, axis: V3, value: number, offset: number, onPreview: (v: number, g?: PushDrag) => void) => (
+    <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any} />
+  );
   return (
     <>
-      <PushPull at={W(m, p.frame, pp.width.x, pp.width.y, th / 2)} axis={u} value={p.w} offset={pp.width.x - p.w} min={5} onPreview={(w) => resize(w, undefined)} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId="pp-width" />
-      <PushPull at={W(m, p.frame, pp.height.x, pp.height.y, th / 2)} axis={v} value={p.h} offset={pp.height.y - p.h} min={5} onPreview={(h) => resize(undefined, h)} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId="pp-height" />
+      {pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : (w) => resize(w, undefined))}
+      {pushPull('pp-height', pp.height, v, p.h, pp.height.y - p.h, any ? pull('top') : (h) => resize(undefined, h))}
+      {sides.includes('left') && pushPull('pp-left', pp.left, v3mul(u, -1), p.w, -pp.left.x, pull('left'))}
+      {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
       {dims && !grazing && (
         <>
-          <DimLine a={Wv(0, -off)} b={Wv(p.w, -off)} tick={tickV} />
-          <DimLine a={Wv(-off, 0)} b={Wv(-off, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -off)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
+          <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
+          <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
+          <DimLabel at={Wv(p.w / 2, -offB)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <DimLabel at={Wv(-off, p.h / 2)} k={Math.abs(frameNormal(p.frame)[1]) > 0.99 ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          <DimLabel at={Wv(-offL, p.h / 2)} k={Math.abs(frameNormal(p.frame)[1]) > 0.99 ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
         </>
       )}
     </>
