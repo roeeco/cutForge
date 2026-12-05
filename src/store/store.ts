@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { quickGuard, type GuardNote } from '../easy/guard';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
-import type { ClosureStyle, ConnectionKind, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
+import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
 import type { PartKind } from '../model/parts';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
 import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve } from '../model/ops';
@@ -149,6 +149,13 @@ export type GrowOptions = {
   editGhost?: boolean;
   /** When the ghost would close a box (milestone 77): what ✓ makes, chosen on the grow card (absent: the default). */
   closeAs?: CloseAs | null;
+  /**
+   * Off a box wall's top edge (5 December 2026): make a lid that follows the walls' tops (src/model/followLid.ts).
+   * Absent or null: on where the walls beside it are not level with it. Cleared when another edge is chosen.
+   */
+  follow?: boolean | null;
+  /** How that lid closes at the far wall (absent: the first this box has room for). */
+  followLock?: FollowLock;
 };
 
 /** What a grow that closes a box makes (milestone 77): a lid of the *Lid* section, the board with its joint (*Fixed*), or a fold with this closure. */
@@ -901,7 +908,7 @@ export const useStore = create<State>()((set, get) => ({
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
-    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed

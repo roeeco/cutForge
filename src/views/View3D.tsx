@@ -7,11 +7,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { detailSel, gridSnap, growKind, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
-import type { Connection, Content, Design, Detail, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
+import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, movePlaced, rotatePlaced, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
-import { hingeText } from '../ui/AngleDial';
+import { hingeText, shownDeg } from '../ui/AngleDial';
 import { inwardWorld, ownerOf, tabLocks } from '../model/seams';
 import { edgeLength, edgeLocal, frameNormal, growFrame, matDir, toLocal, toWorld } from '../model/frame';
 import { detailBBox, detailContour, detailContours, detailCorners } from '../model/geometry';
@@ -48,6 +48,7 @@ import { FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, t
 import { dividerAxes, dividerRow, snapDividerLine, snapDividerOffset } from '../model/dividers';
 import { angleTargets, edgeFreeSpans, edgeHasRoom, heightTargets, snapTo, spanFrame, spanTargets } from '../model/adapt';
 import { closeAsGo, doGrow, effectiveGrow, growAddKey, growConfirm, growOverlap, growResult, ownGrowKind } from './ghost';
+import { followPreview } from './follow';
 import { sketchRing, wallCorners } from '../model/edges';
 import { closedAt, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
@@ -1663,6 +1664,8 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const closes = gc?.closes ?? null;
   const closesW = gc?.closesW ?? null;
   const closeAs = gc?.closeAs ?? null;
+  // a lid that follows the walls (5 December 2026): its boards, made on a copy of the design, and its ✓
+  if (gc?.follow?.on) return <FollowGhost d={d} panelId={panelId} edge={edge} lock={gc.follow.lock} m={m} ok={gc.ok} disabled={gc.disabled} />;
   if (!ghost || !check || !eg) return null;
   const f = ghost.frame;
   // the height arrow sits on the ghost's (trimmed) outline, at half its width
@@ -1936,6 +1939,50 @@ function GhostOutlineHandles({ ghost, m, th }: { ghost: Panel; m: THREE.Matrix4;
 }
 
 /** Extrude preview: a ghost wall on every edge of the base, with a push-pull arrow for the shared height. */
+/**
+ * The preview of a lid that follows the walls (the owner, 5 December 2026): its boards as the copy of the design made
+ * them, and the ✓ that makes it (*Add lid*), at its first board's middle.
+ */
+function FollowGhost({ d, panelId, edge, lock, m, ok, disabled }: { d: Design; panelId: string; edge: string; lock: FollowLock; m: THREE.Matrix4; ok: () => void; disabled: boolean }) {
+  const t = useT();
+  const pre = useMemo(() => followPreview(d, panelId, edge, lock), [d, panelId, edge, lock]);
+  const boards = useMemo(() => {
+    if (!pre.made) return [];
+    return [...pre.made.boards, ...(pre.made.lip ? [pre.made.lip] : [])].map((id) => {
+      const p = pre.design.panels[id];
+      return { id, p, geom: panelGeometry(pre.design, p, { joints: false }), matrix: m.clone().multiply(frameMatrix(p.frame)) };
+    });
+  }, [pre, m]);
+  useEffect(() => () => boards.forEach((b) => b.geom.dispose()), [boards]);
+  const W0 = d.panels[panelId];
+  if (!W0) return null;
+  const th = tOf(d, panelId);
+  const first = boards[0]?.p;
+  const at = first ? W(m, first.frame, first.w / 2, first.h / 2, th / 2) : W(m, W0.frame, W0.w / 2, W0.h, th / 2);
+  return (
+    <>
+      {boards.map((b) => (
+        <group key={b.id} matrixAutoUpdate={false} matrix={b.matrix} userData={{ noAO: true, followGhost: b.id }}>
+          <mesh geometry={b.geom} raycast={() => null}>
+            <meshStandardMaterial color={STAGE.ghost} transparent opacity={STAGE.ghostOpacity} depthWrite={false} />
+            <MeshEdges geometry={b.geom} threshold={25} lineWidth={2} color={STAGE.ghostEdge} />
+          </mesh>
+        </group>
+      ))}
+      <ConfirmBar
+        at={at}
+        below
+        onOk={ok}
+        onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
+        okDisabled={disabled}
+        okLabel={t('grow.add.lid')}
+        okTestId="grow-go"
+        testId="grow-ghost-bar"
+      />
+    </>
+  );
+}
+
 function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height: number; m: THREE.Matrix4 }) {
   const t = useT();
   // a circle or an oval shows its one wall at the seam flat ✓ will give it (it had no straight edge, so no ghost and no ✓)
@@ -2154,7 +2201,7 @@ function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }
           st.cancel();
         } else st.commit();
       }}
-      label={`${h}°`}
+      label={`${shownDeg(h)}°`}
       message={refused ?? hingeText(t, check)}
       testId="panel-hinge"
     />

@@ -16,7 +16,7 @@ import { matOf, tOf } from './materials';
 import { v3cross, v3dot, v3sub, v3norm } from '../geom/v3';
 import { autoFlap } from './seams';
 import { bandOf } from './bands';
-import { endGeom, endHinge, reconcileEnds } from './cartons';
+import { endGeom, endHinge, reconcileEnds, trayRing } from './cartons';
 
 /** The closure joint of a lid. */
 export const closureId = (lid: string) => `close:${lid}`;
@@ -88,6 +88,8 @@ export function sealOf(d: Design, lidId: string): Seal | null {
   const L = d.panels[lidId];
   const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === lidId);
   if (!L || !c || c.kind !== 'fold') return null;
+  // a lid that follows the walls (5 December 2026) closes its own way
+  if (followLidOf(d, lidId)) return null;
   // an arched lid (milestone 71) closes with its own front flap, folded off its far edge
   if (Object.values(d.connections).some((x) => x.grown && x.kind === 'fold' && x.a.panelId === lidId && (findEdge(L, x.a.edge)?.key ?? x.a.edge) === 'e2')) return null;
   return sealFor(d, L, c.a.panelId, c.id);
@@ -140,6 +142,40 @@ export function closureCovers(d: Design): Set<string> {
   }
   // a lid hinged on pins (milestone 176) rests on every wall of its box, held by its knuckles
   for (const [lid, w] of pinLidCovers(d)) add(lid, w);
+  // a lid that follows the walls (5 December 2026): each of its boards lies on, or locks into, the walls of its box
+  for (const [b, w] of followCovers(d)) add(b, w);
+  return out;
+}
+
+/** A lid that follows the walls (5 December 2026): its boards in order, the first carrying `followLid`, its lip last. */
+export function followChain(d: Design, first: string): string[] {
+  const grown = Object.values(d.connections).filter((c) => c.grown);
+  const chain = [first];
+  for (let i = 0; i < chain.length; i++) for (const c of grown) if (c.a.panelId === chain[i] && d.panels[c.b.panelId] && !chain.includes(c.b.panelId)) chain.push(c.b.panelId);
+  return chain;
+}
+
+/** The first board of the following lid a board is part of, or null: it closes the box its own way (no closure, no arch). */
+export function followLidOf(d: Design, id: string): string | null {
+  for (let i = 0, p: string | undefined = id; p && i < 64; i++) {
+    if (d.panels[p]?.followLid) return p;
+    const q: string = p;
+    p = Object.values(d.connections).find((c) => c.grown && c.b.panelId === q)?.a.panelId;
+  }
+  return null;
+}
+
+/** A lid that follows the walls: each of its boards, with each wall of its box but the one it is folded off. */
+export function followCovers(d: Design): [string, string][] {
+  const out: [string, string][] = [];
+  for (const id of d.order) {
+    const F = d.panels[id]?.followLid;
+    const box = F && d.trays?.[F.tray];
+    if (!box) continue;
+    const chain = followChain(d, id);
+    const hinge = Object.values(d.connections).find((c) => c.grown && c.b.panelId === id)?.a.panelId;
+    for (const w of trayRing(d, box).map((r) => r.wall)) if (w !== hinge) for (const b of chain) out.push([b, w]);
+  }
   return out;
 }
 
@@ -149,7 +185,7 @@ export function archLids(d: Design): { lid: string; flap: string; front: string;
   for (const f of Object.values(d.connections)) {
     if (!f.grown || f.kind !== 'fold') continue;
     const L = d.panels[f.a.panelId];
-    if (!L || (findEdge(L, f.a.edge)?.key ?? f.a.edge) !== 'e2') continue;
+    if (!L || (findEdge(L, f.a.edge)?.key ?? f.a.edge) !== 'e2' || followLidOf(d, L.id)) continue;
     const h = Object.values(d.connections).find((x) => x.grown && x.kind === 'fold' && x.b.panelId === L.id);
     if (!h) continue;
     const r = reachFor(d, L, h.a.panelId, h.id);

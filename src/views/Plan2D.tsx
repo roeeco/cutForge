@@ -194,7 +194,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const netGhost = useMemo(() => (edgeSel && ghostPl ? ghostInNet(d, ghostPl.copy, edgeSel.panelId, edgeSel.edge, grow) : null), [d, edgeSel?.panelId, edgeSel?.edge, ghostPl?.copy.key, grow]);
   const growC = useMemo(() => (edgeSel ? growConfirm(d, edgeSel.panelId, edgeSel.edge, grow, growAdvanced) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growAdvanced]);
   // the Workshop brief, milestone 2: its ✓ says what it makes, as the stage's and the card's do
-  const growWhat = useMemo(() => (edgeSel && growC ? growAddKey(growResult(effectiveGrow(d, edgeSel.panelId, edgeSel.edge, grow).ghost, !!(growC.closes || growC.closesW))) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growC]);
+  const growWhat = useMemo(() => (edgeSel && growC ? growAddKey(growC.follow?.on ? 'lid' : growResult(effectiveGrow(d, edgeSel.panelId, edgeSel.edge, grow).ghost, !!(growC.closes || growC.closesW))) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growC]);
   const toNetSvg = (pl: Placed, q: Vec2) => ({ x: q.x + pl.ox, y: pl.H - q.y });
   const ghostHandle = useMemo(() => {
     if (!edgeSel || !ghostPl || !netGhost) return null;

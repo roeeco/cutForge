@@ -16,6 +16,7 @@ import { adaptiveSketch, edgeFreeSpans, edgeHasRoom, ghostNeighbours, ghostPanel
 import { edgeLength } from '../model/frame';
 import { findEdge, isCurveKey, panelEdges, segLength } from '../model/edges';
 import type { MsgKey } from '../i18n';
+import { followChoice, followGo, followPreview, type FollowChoice } from './follow';
 
 export type EffectiveGrow = {
   kind: ReturnType<typeof growKind>;
@@ -135,10 +136,18 @@ export type GrowConfirm = {
   over: string[];
   own: () => void;
   blocked: boolean;
+  /** Off a box wall's top edge: the lid that follows the walls, offered (and, when `on`, what ✓ makes). */
+  follow: FollowChoice | null;
 };
 export function growConfirm(d: Design, panelId: string, edge: string, grow: GrowOptions, advanced: boolean): GrowConfirm | null {
   const parent = d.panels[panelId];
   if (!parent || !edgeHasRoom(d, panelId, edge)) return null;
+  // a lid that follows the walls (5 December 2026): ✓ makes it, whatever the ghost's height and angle
+  const follow = followChoice(d, panelId, edge, grow);
+  if (follow?.on) {
+    const made = !!followPreview(d, panelId, edge, follow.lock).made;
+    return { ok: () => void followGo(panelId, edge, follow.lock), disabled: !made, closes: null, closesW: null, closeAs: null, over: [], own: () => undefined, blocked: false, follow };
+  }
   const eg = effectiveGrow(d, panelId, edge, grow);
   if (!eg.ghost) return null;
   const check = checkHinge(d, panelId, edge, grow.angle, grow.height);
@@ -156,6 +165,7 @@ export function growConfirm(d: Design, panelId: string, edge: string, grow: Grow
     over,
     own: () => void doGrow(panelId, edge, ownGrowKind(d, panelId)),
     blocked,
+    follow,
   };
 }
 

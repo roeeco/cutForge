@@ -306,6 +306,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'edit2d-section': 'edit2d',
   // milestone 77: a grow that closes the box, what ✓ makes (Workshop; Quick build makes the box's lid)
   'grow-closes': 'grow.advanced',
+  // a lid that follows the walls (5 December 2026): offered on a box wall's top edge in every mode
+  'grow-follow-section': null,
   // shapes and several boards
   'array-section': 'arrays',
   'array-new': 'arrays',

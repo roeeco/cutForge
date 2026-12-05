@@ -6,6 +6,8 @@ import type { PartSpec } from './parts';
 export type V3 = [number, number, number];
 
 export type MaterialKind = 'card' | 'corrugated' | 'plywood';
+/** How a lid that follows the walls holds at the far wall: on card a tab through a slot, a tuck flap or resting; on plywood resting or a lip inside. */
+export type FollowLock = 'tab' | 'tuck' | 'rest' | 'lip';
 
 export type MaterialProfile = {
   id: string;
@@ -206,6 +208,13 @@ export type Panel = {
    * box on every solve. Absent: none.
    */
   pinLid?: PinLid;
+  /**
+   * A lid that follows the walls (the owner, 5 December 2026; src/model/followLid.ts): this board is the first of a
+   * chain folded off a box wall's top edge, lying on the tops of the walls beside it. How it locks at the far wall,
+   * its lip (the last board, when it has one), how far its hinge wall was raised so it lies on the walls, and the slot
+   * its tab goes into. Taking the lid off (`setBoxLid`) lowers the wall and closes the slot again.
+   */
+  followLid?: { tray: string; lock: FollowLock; lip?: string; raised?: number; /** Tab and slot: the slot cut in the far wall. */ slot?: { wall: string; detail: string } };
   /** Milestone 176: a knuckle of a pin hinge: the lid it hinges, whether it stands on the lid or on the back wall, and which one it is (from the left). */
   knuckle?: PanelKnuckle;
   /**

@@ -6,7 +6,8 @@
 // renames parts and old projects get role names too.
 import type { Design, Panel } from './types';
 import { defaultOffset } from './ops';
-import { reachFor, sealFor } from './closures';
+import { followChain, followLidOf, reachFor, sealFor } from './closures';
+import { matOf } from './materials';
 import { isCurveKey, isRectSketch, panelEdges, rectEdgeIndex, segLength } from './edges';
 import type { MsgKey } from '../i18n';
 
@@ -107,6 +108,13 @@ function ownEdgeIndex(p: Panel, key: string): number {
 
 /** A board's name as part of a box's lid, or null. */
 function lidRole(d: Design, id: string, t: T): string | null {
+  // a lid that follows the walls (5 December 2026): *Lid*, then *Lid 2*, *Lid 3* … along it, and its lip
+  const fl = followLidOf(d, id);
+  if (fl) {
+    if (id === fl) return t('part.lid');
+    if (id === d.panels[fl].followLid!.lip) return t(matOf(d, id).kind === 'plywood' ? 'part.lip' : 'part.lidFlap');
+    return t('part.lidN', { n: followChain(d, fl).indexOf(id) + 1 });
+  }
   const trays = Object.values(d.trays ?? {});
   if (trays.some((x) => x.lidOf && x.baseId === id)) return t('part.lid');
   // a Flat lid (milestone 79)

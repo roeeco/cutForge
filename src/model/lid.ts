@@ -493,9 +493,11 @@ export const PLUG_FIT = LID_FIT;
 /** A plug's outline: the box's inside less the play, in the base's coordinates (its points and its lowest corner). */
 export function plugOutline(d: Design, box: Tray): { pts: SketchPt[]; edgeIds: string[]; x0: number; y0: number } | null {
   const B = d.panels[box.baseId];
-  if (!B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve)) return null;
+  if (!B || B.sketch.kind !== 'poly') return null;
   const g = matOf(d, box.baseId).thickness + PLUG_FIT;
-  const shrunk = grownPts(B.sketch.pts, -g);
+  // round and curved outlines too (5 December 2026): a rounded corner's radius drawn in with it, a corner left square
+  // where none is left
+  const shrunk = grownPts(B.sketch.pts, -g).map((q) => (q.curve === 'round' && (q.r ?? 0) < 0.5 ? { x: q.x, y: q.y } : q));
   const x0 = Math.min(...shrunk.map((q) => q.x)), y0 = Math.min(...shrunk.map((q) => q.y));
   const pts = shrunk.map((q) => ({ x: q.x - x0, y: q.y - y0 }));
   if (Math.max(...pts.map((q) => q.x)) < 10 || Math.max(...pts.map((q) => q.y)) < 10) return null;
