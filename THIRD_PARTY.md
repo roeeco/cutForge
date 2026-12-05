@@ -21,7 +21,8 @@ Python and draws 2D dielines; CutForge builds the box in 3D and unfolds it). Eac
 So far: the ECMA class A grammar `A{bottom}.{top}.{bottom wall}.{top wall}` from `src/pacxio/engine/ecma.py`, with its
 list of 130 listed codes copied as data (`src/templates/ecma.ts`); the FEFCO codes 0201, 0203, 0951 and 0970 checked
 against `src/pacxio/engine/fefco.py` (`src/templates/styles.ts`); a carton's automatic tuck, dust-flap and slotted-flap
-sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py` (`src/model/cartonRules.ts`).
+sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py`, and the snap-lock bottom's
+sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`).
 
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).

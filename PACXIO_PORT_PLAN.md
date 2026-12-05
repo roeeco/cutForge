@@ -57,7 +57,9 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    *Done so far (`src/model/cartonRules.ts`):* the tuck (0.2·depth + 6, 10–25, at most half the height; corners
    min(5, half)), dust flaps (0.4·width, no deeper than the box, clear of the other side's) and slotted flaps (half the
    smaller side + t/2 − 1, slots max(3, 2t)), on carton ends and on a lid's tuck closure, checked by hand at
-   80 × 55 × 100 and 150 × 60 × 80. Still to do: the snap-lock, seal and sleeve glue, the corrugated manufacturer's
+   80 × 55 × 100 and 150 × 60 × 80; the snap-lock (1-2-3) bottom in pacxio's shapes (big flaps 0.75 of the depth,
+   a notch 0.45 × 0.3 and a tongue 0.42 × 0.32 with round corners, side flaps half the depth slanted and barbed at the
+   notched flap's end). Still to do: seal and sleeve glue, the corrugated manufacturer's
    joint (35 mm; today's glue flap is 15 or 4t, and is shared by every glued seam, so it changes with the seam rules),
    and the reasons on the card.
 3. **Missing structures**, most useful first for a class:

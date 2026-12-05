@@ -24,3 +24,34 @@ export const slottedFlap = (smaller: number, t: number) => Math.max(8, 0.5 * sma
 
 /** The slot between two slotted flaps: twice the board, at least 3 mm. */
 export const slottedSlot = (t: number) => Math.max(3, 2 * t);
+
+/**
+ * A snap-lock (1-2-3) bottom's big flaps (pacxio's `styles/components/lockbottom.py`): each 0.75 of the box's depth
+ * deep, so they overlap in the middle; the notched one has a notch 0.45 of the width across and 0.3 of the flap deep in
+ * its free edge, the other narrows from its crease corners to a tongue 0.42 of the width across (at least 1 narrower
+ * than the notch) and 0.32 of the flap long, its corners rounded min(3, a third of it). Both stand clear of the corner
+ * creases by half the board + 0.5. `across`: the flap's width (the box's, along the front); `reach`: the box's depth.
+ */
+export function snapMajor(across: number, reach: number, t: number) {
+  const major = 0.75 * reach, notchW = 0.45 * across, tongueLen = 0.32 * major;
+  return {
+    relief: 0.5 * t + 0.5,
+    major,
+    notchW,
+    notchD: 0.3 * major,
+    tongueW: Math.min(0.42 * across, notchW - 1),
+    tongueLen,
+    tongueR: Math.min(3, tongueLen / 3),
+  };
+}
+
+/**
+ * A snap-lock bottom's side flaps (pacxio's `lockbottom.py`): half the box's depth deep, clear of the other side's (half
+ * the width less 1); the edge beside the notched flap slants in 0.45 of the depth by three quarters of the way out, then
+ * turns back in a barb min(3, 0.06 of the depth). `along`: the side's inside length (the box's depth); `reach`: the box's
+ * width.
+ */
+export function snapMinor(along: number, reach: number) {
+  const minor = Math.max(8, Math.min(0.5 * along, 0.5 * reach - 1));
+  return { minor, slant: 0.45 * along, slantAt: 0.75 * minor, barb: Math.min(3, 0.06 * along) };
+}

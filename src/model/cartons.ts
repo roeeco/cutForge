@@ -5,7 +5,7 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { dustDepth, slottedFlap, slottedSlot, tuckLength, tuckRadius } from './cartonRules';
+import { dustDepth, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from './cartonRules';
 import type { ConnGeom, Connection, Design, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -225,9 +225,10 @@ export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld
  *   seal   the front and back flaps meet in the middle; the side flaps reach
  *          a little under half the width (glue or tape);
  *   snap   a snap-lock (1-2-3) bottom: the back flap with a notch, the side
- *          flaps hooked at their front ends, the front flap with a tongue that
- *          locks under the back flap. Starting proportions: cut and try them
- *          on the material before a run;
+ *          flaps slanted and barbed at the notched flap's end, the front flap
+ *          narrowing to a tongue that locks under the back flap (pacxio's
+ *          proportions, `cartonRules.ts`). Starting proportions: cut and try
+ *          them on the material before a run;
  *   tuck   a reverse tuck bottom: the front wall's flap the whole depth with a
  *          lip, dust flaps on the sides.
  */
@@ -295,7 +296,8 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   // the order they fold (and are cut): a snap-lock's back first, under its sides; otherwise the sides first, under the back and front
   const order: ('front' | 'back' | 'left' | 'right')[] = spec.back.kind === 'lock' ? ['back', ...sideRoles, 'front'] : [...sideRoles, 'back', 'front'];
   const isSide = (r: string) => r === 'left' || r === 'right';
-  const notch = Math.min(0.3 * width, 30), nd = Math.min(8, depth / 6);
+  // a snap-lock's notched flap: the back's, unless the front has it (chosen wall by wall)
+  const notchedWall = spec.front.kind === 'lock' && spec.back.kind !== 'lock' ? F : B;
   for (const role of order) {
     const f = spec[role], P = walls[role];
     if (!P || f.kind === 'none') continue;
@@ -315,19 +317,35 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, span - 2 * tW - 1), 3) : rect(L, 0.5, 0.5, Math.max(8, span - 0.5)));
     } else if (f.kind === 'dust') flap(P, side ? rect(L, tW + 1, tW + 1, dustDepth(width, depth), 4) : rect(L, 0.5, 0.5, dustDepth(depth, width), 4));
     else if (f.kind === 'lock') {
-      // 1: the back flap, more than half the depth, notched in its middle
-      const hb = span * 0.55;
-      flap(P, [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW, y: hb }, { x: L / 2 + notch / 2, y: hb }, { x: L / 2 + notch / 2, y: hb - nd }, { x: L / 2 - notch / 2, y: hb - nd }, { x: L / 2 - notch / 2, y: hb }, { x: tW, y: hb }]);
+      // 1: the back flap, three quarters of the depth (pacxio's, `cartonRules.ts`), notched in the middle of its free edge
+      const s = snapMajor(side ? depth : width, span, tW), r0 = side ? tW + s.relief : s.relief, m = L / 2, nw = s.notchW / 2;
+      flap(P, [{ x: r0, y: -0.01 }, { x: L - r0, y: -0.01 }, { x: L - r0, y: s.major }, { x: m + nw, y: s.major }, { x: m + nw, y: s.major - s.notchD }, { x: m - nw, y: s.major - s.notchD }, { x: m - nw, y: s.major }, { x: r0, y: s.major }]);
     } else if (f.kind === 'hook') {
-      // 2 and 3: the side flaps, cut at 45° towards the front, hooked at their front end
-      const frontAtEnd = Math.abs(v3dot(v3sub(toWorld(P.frame, L, 0, 0), F.frame.o), matDir(F.frame))) < Math.abs(v3dot(v3sub(toWorld(P.frame, 0, 0, 0), F.frame.o), matDir(F.frame)));
-      const h = Math.min(width / 2 - 2, depth * 0.6), hook = Math.min(6, h / 3);
-      const shape: P2[] = [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW - h * 0.6, y: h - hook }, { x: L - tW - h * 0.6 - hook, y: h - hook }, { x: L - tW - h * 0.6 - hook, y: h }, { x: tW + h * 0.25, y: h }];
-      flap(P, frontAtEnd ? shape : shape.map((q) => ({ x: L - q.x, y: q.y })).reverse());
+      // 2 and 3: the side flaps, half the depth; the edge beside the notched flap slants in and turns back in a barb
+      const N = notchedWall;
+      const notchedAtEnd = Math.abs(v3dot(v3sub(toWorld(P.frame, L, 0, 0), N.frame.o), matDir(N.frame))) < Math.abs(v3dot(v3sub(toWorld(P.frame, 0, 0, 0), N.frame.o), matDir(N.frame)));
+      const s = snapMinor(side ? depth : width, span), r0 = 0.5 * tW + 0.5;
+      const a = (side ? tW : 0) + 0.5, b = L - (side ? tW : 0) - r0;
+      // drawn with the notched flap's end at x = 0
+      const shape: P2[] = [{ x: a, y: -0.01 }, { x: b, y: -0.01 }, { x: b, y: s.minor }, { x: Math.min(a + s.slant - s.barb, b - 1), y: s.minor }, { x: Math.min(a + s.slant, b - 0.5), y: s.slantAt }];
+      flap(P, notchedAtEnd ? shape.map((q) => ({ x: L - q.x, y: q.y })).reverse() : shape);
     } else if (f.kind === 'tongue') {
-      // 4: the front flap, with a tongue that locks under the back flap's notch
-      const hf = span * 0.5, tw = notch - 2;
-      flap(P, [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW, y: hf }, { x: L / 2 + tw / 2, y: hf }, { x: L / 2 + tw / 2 - 2, y: hf + nd + 4 }, { x: L / 2 - tw / 2 + 2, y: hf + nd + 4 }, { x: L / 2 - tw / 2, y: hf }, { x: tW, y: hf }]);
+      // 4: the front flap, three quarters of the depth, narrowing from its crease corners to a tongue with round corners
+      // that locks under the back flap
+      const s = snapMajor(side ? depth : width, span, tW), r0 = side ? tW + s.relief : s.relief, m = L / 2, hw = s.tongueW / 2, h = s.major, tl = s.tongueLen;
+      const corner = (cx: number, from: number): P2[] => [0.25, 0.5, 0.75].map((k) => ({ x: cx + s.tongueR * Math.cos(((from + 90 * k) * Math.PI) / 180), y: h - s.tongueR + s.tongueR * Math.sin(((from + 90 * k) * Math.PI) / 180) }));
+      flap(P, [
+        { x: r0, y: -0.01 },
+        { x: L - r0, y: -0.01 },
+        { x: m + hw, y: h - tl },
+        { x: m + hw, y: h - s.tongueR },
+        ...corner(m + hw - s.tongueR, 0),
+        { x: m + hw - s.tongueR, y: h },
+        { x: m - hw + s.tongueR, y: h },
+        ...corner(m - hw + s.tongueR, 90),
+        { x: m - hw, y: h - s.tongueR },
+        { x: m - hw, y: h - tl },
+      ]);
     } else if (f.kind === 'crash') {
       // a crash-lock (auto) bottom (ECMA B40, milestone C3): half the depth deep, a 45° crease from its hinge corner to the
       // middle that cuts off a glue triangle (at diagonally opposite corners); glued in the flat at the triangles, it locks

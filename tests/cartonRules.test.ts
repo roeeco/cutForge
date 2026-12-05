@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MATERIALS, matOf } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
 import { backAndFront, endGeom } from '../src/model/cartons';
-import { dustDepth, slottedFlap, slottedSlot, tuckLength, tuckRadius } from '../src/model/cartonRules';
+import { dustDepth, slottedFlap, slottedSlot, snapMajor, snapMinor, tuckLength, tuckRadius } from '../src/model/cartonRules';
 import { matDir } from '../src/model/frame';
 import { v3dot, v3sub } from '../src/geom/v3';
 import type { Design, TrayBottom } from '../src/model/types';
@@ -38,10 +38,28 @@ describe("pacxio's rules", () => {
     expect(slottedSlot(0.5)).toBe(3);
     expect(slottedSlot(4)).toBe(8);
   });
+  it('a snap-lock bottom (1-2-3): big flaps 0.75 of the depth, notch 0.45 × 0.3, tongue 0.42 × 0.32, sides half the depth', () => {
+    const s = snapMajor(80, 55, 0.5);
+    expect(s.major).toBeCloseTo(41.25);
+    expect(s.notchW).toBeCloseTo(36);
+    expect(s.notchD).toBeCloseTo(12.375);
+    expect(s.tongueW).toBeCloseTo(33.6);
+    expect(s.tongueLen).toBeCloseTo(13.2);
+    expect(s.tongueR).toBe(3);
+    expect(s.relief).toBe(0.75);
+    // a narrow box: the tongue at least 1 narrower than the notch
+    expect(snapMajor(25, 40, 0.5).tongueW).toBeCloseTo(0.45 * 25 - 1);
+    const m = snapMinor(55, 80);
+    expect(m.minor).toBeCloseTo(27.5);
+    expect(m.slant).toBeCloseTo(24.75);
+    expect(m.barb).toBe(3);
+    // clear of the other side's on a narrow box
+    expect(snapMinor(55, 40).minor).toBe(19);
+  });
 });
 
 /** How far each piece of a carton's bottom end reaches out from its wall's edge. */
-function bottom(d: Design) {
+function bottom(d: Design, sort = true) {
   const t = Object.values(d.trays)[0];
   const { back, front } = backAndFront(d, t);
   const B = d.panels[back!.wall], F = d.panels[front!.wall];
@@ -49,8 +67,9 @@ function bottom(d: Design) {
   const width = F.w, depth = Math.abs(v3dot(v3sub(B.frame.o, F.frame.o), matDir(F.frame))) - thick;
   const c = Object.values(d.connections).find((x) => x.id.endsWith(':bottom'))!;
   const g = endGeom(d, c)!;
-  const reach = g.adds.map((a) => Math.max(...a.poly.map((p) => p.y)) - Math.min(...a.poly.map((p) => p.y)) - 0.01).sort((a, b) => a - b);
-  return { width, depth, height: F.h, reach };
+  const reach = g.adds.map((a) => Math.max(...a.poly.map((p) => p.y)) - Math.min(...a.poly.map((p) => p.y)) - 0.01);
+  if (sort) reach.sort((a, b) => a - b);
+  return { width, depth, height: F.h, reach, on: g.adds.map((a) => (a.panelId === B.id ? 'back' : a.panelId === F.id ? 'front' : 'side')) };
 }
 
 describe("a carton's bottom, as cut", () => {
@@ -63,5 +82,16 @@ describe("a carton's bottom, as cut", () => {
         expect(reach[0]).toBeCloseTo(dustDepth(width, depth), 1);
         expect(reach[1]).toBeCloseTo(dustDepth(width, depth), 1);
         expect(reach[2]).toBeCloseTo(depth + tuckLength(depth, height), 1);
+      });
+});
+
+describe("a snap-lock bottom, as cut", () => {
+  for (const id of ['card-0.5', 'corr-1.6'])
+    for (const [w, dp, h] of [[80, 55, 100], [150, 60, 80]] as const)
+      it(`${id}, ${w} × ${dp} × ${h}: big flaps and side flaps to pacxio's rules`, () => {
+        const { width, depth, reach, on } = bottom(cartonDesign(mat(id), 'tuck', 'snap' as TrayBottom, w, dp, h), false);
+        const big = snapMajor(width, depth, 0).major, side = snapMinor(depth, width).minor;
+        expect(on.slice().sort()).toEqual(['back', 'front', 'side', 'side']);
+        on.forEach((o, i) => expect(reach[i]).toBeCloseTo(o === 'side' ? side : big, 1));
       });
 });
