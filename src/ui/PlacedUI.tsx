@@ -10,6 +10,7 @@ import { shown as featureShown, useFeature } from '../easy/features';
 import { jointResultText } from './jointNote';
 import type { ConnectionKind } from '../model/types';
 import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/dividers';
+import { duplicateDivider, rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
 import { Icon } from './icons';
 import { faceOut, isConstruction } from '../model/place';
 import { panelLabel } from '../model/names';
@@ -75,7 +76,9 @@ export function DividerSection({ panelId }: { panelId: string }) {
   const p = d.panels[panelId];
   const row = dividerRow(d, panelId);
   const ends = dividerEnds(d, panelId);
+  const [noRoom, setNoRoom] = useState(false);
   if (!p?.divider || !row) return null;
+  const nRow = rowCompartments(d, panelId), maxRow = rowMaxCompartments(d, panelId);
   const [behind] = rowGaps(row);
   const mm = t('unit.mm');
   // shown 0–180°: a line has no sense
@@ -94,6 +97,41 @@ export function DividerSection({ panelId }: { panelId: string }) {
         onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
         testId="div-angle"
       />
+      {/* the owner, 5 December 2026: what a divider can do that a board cannot */}
+      <div className="field div-row" data-testid="div-row">
+        <span className="label">{t('div.row')}</span>
+        <span className="stepper-row">
+          <button disabled={nRow <= 2} onClick={() => apply((x) => void setRowCompartments(x, panelId, nRow - 1))} title={t('div.rowLess')} aria-label={t('div.rowLess')} data-testid="div-row-less">
+            −
+          </button>
+          <span className="num" data-testid="div-row-n">
+            {nRow}
+          </span>
+          <button disabled={nRow >= maxRow} onClick={() => apply((x) => void setRowCompartments(x, panelId, nRow + 1))} title={t('div.rowMore')} aria-label={t('div.rowMore')} data-testid="div-row-more">
+            +
+          </button>
+        </span>
+      </div>
+      <div className="field">
+        <button
+          className="pill"
+          title={t('div.repeatHelp')}
+          onClick={() => {
+            let id: string | null = null;
+            apply((x) => void (id = duplicateDivider(x, panelId)));
+            setNoRoom(!id);
+            if (id) useStore.getState().select({ kind: 'panel', id });
+          }}
+          data-testid="div-repeat"
+        >
+          {t('div.repeat')}
+        </button>
+        {noRoom && (
+          <span className="note warn-text" data-testid="div-repeat-no">
+            {t('div.repeatNo')}
+          </span>
+        )}
+      </div>
       {ends && (
         <div className="div-ends" data-testid="div-ends">
           <span className="label">{t('div.ends')}</span>
@@ -122,6 +160,9 @@ export function DividerSection({ panelId }: { panelId: string }) {
         )}
       {fJoints && <DividerJoints />}
       <p className="note">{t('div.note')}</p>
+      <p className="note" data-testid="div-keys">
+        {t('div.keys')}
+      </p>
     </div>
   );
 }

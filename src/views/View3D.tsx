@@ -41,6 +41,8 @@ import { chooseEdge } from '../ui/GrowEntry';
 import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
+import { boxBaseOf, splitAt } from '../easy/dividerTools';
+import { DivideBox, SplitHover } from './divideTool';
 import { FLOOR_FRAME, faceOut } from '../model/place';
 import { edgeLabel, panelLabel } from '../model/names';
 import { Segmented } from '../ui/NumField';
@@ -88,7 +90,7 @@ type Drag =
   | { kind: 'detail-move'; ids: string[]; panelId: string; start: { x: number; y: number }; box: { minX: number; maxX: number; minY: number; maxY: number }; plane: THREE.Plane }
   | { kind: 'panel-move'; id: string; ids?: string[]; start: V3; plane: THREE.Plane }
   /** The Board tool (or Quick build's Divider) drawing its ghost on a face (milestones 29, 42). */
-  | { kind: 'ghost-draw'; plane: THREE.Plane; H: Frame; targets: FaceTargets; a0: P2 }
+  | { kind: 'ghost-draw'; plane: THREE.Plane; H: Frame; targets: FaceTargets; a0: P2; raw: P2 }
   /** A placed panel dragged in its host's plane. */
   | { kind: 'placed-move'; id: string; plane: THREE.Plane; H: Frame; start: P2 }
   | { kind: 'content-move'; id: string; plane: THREE.Plane; H: Frame; start: P2; at: P2 };
@@ -199,6 +201,10 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const hiddenIds = useMemo(() => new Set(tourHidden ? tourHidden.split(',') : []), [tourHidden]);
   // with the Board tool over the floor: the snapped point under the pointer (milestone 42)
   const [floorHover, setFloorHover] = useState<V3 | null>(null);
+  // with the Divider tool: the box under the pointer, and the point on its base (where a click would split) (5 December 2026)
+  const [divHover, setDivHover] = useState<{ host: string; at: P2 | null } | null>(null);
+  const divideBox = useStore((s) => s.divideBox);
+  useEffect(() => void (tool !== 'divider' && setDivHover(null)), [tool]);
   const inTxn = useStore((s) => !!s.txnBase);
   const { controls } = useThree() as unknown as { controls: { enabled: boolean } | null };
   const ray = useRay();
@@ -356,7 +362,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           else st.set({ panelGhost: null });
           return;
         }
-        // the Divider tool: a line too short is dropped; otherwise it waits for ✓ or ✕
+        // the Divider tool: a click (no line) splits the compartment under it in two (5 December 2026), and the tool
+        // stays; a line too short is dropped; otherwise it waits for ✓ or ✕
+        if (cur.divider && cur.host && Math.hypot(cur.b.x - cur.a.x, cur.b.y - cur.a.y) < MIN_PANEL / 2) {
+          st.set({ panelGhost: null });
+          let id: string | null = null;
+          st.apply((d) => void (id = splitAt(d, cur.host!, g.raw)));
+          if (id) st.select({ kind: 'panel', id });
+          return;
+        }
         st.set({ panelGhost: (cur.divider ? dividerGhost(st.design, cur) : ghostPlace(cur)) ? { ...cur, drawing: false } : null });
         return;
       }
@@ -581,7 +595,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const st = useStore.getState();
     // a drag on the grid is the other way to the first board: it closes *Enter exact size* (the Workshop brief)
     st.set({ exactBoard: null, panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
-    begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q });
+    begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q, raw: toLocal(hf.H, point) });
   };
 
   const { camera, gl, invalidate, scene } = useThree();
@@ -745,6 +759,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         rotation={[-Math.PI / 2, 0, 0]}
         onPointerDown={onGroundDown}
         onPointerMove={(e) => {
+          if (tool === 'divider' && divHover?.at && e.intersections[0]?.object === e.object) setDivHover({ ...divHover, at: null });
           if (tool !== 'panel' || folded) return;
           // the floor is hovered only where nothing stands in front of it
           if (e.intersections[0]?.object !== e.object) return floorHover && setFloorHover(null);
@@ -780,6 +795,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             folded={folded}
             onPanelDown={onPanelDown(p)}
             onHoverPoint={!folded ? (pt) => {
+              if (tool === 'divider') {
+                const host = boxBaseOf(design, p.id);
+                const l = host === p.id ? toLocal(p.frame, pt) : null;
+                const at = l ? { x: Math.round(l.x / 2) * 2, y: Math.round(l.y / 2) * 2 } : null;
+                if (host && (divHover?.host !== host || divHover.at?.x !== at?.x || divHover.at?.y !== at?.y)) setDivHover({ host, at });
+              }
               if (tool === 'panel' || tool === 'sketch') {
                 if (floorHover) setFloorHover(null);
                 const face = faceAt(design, p, pt);
@@ -825,6 +846,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {tool === 'select' && !folded && !jointsOn && selAlso.length === 2 && fDividerButton && <DividerButton d={design} a={selAlso[0]} b={selAlso[1]} />}
       {tool === 'polygon' && !folded && <PolygonTool ref={polyRef} setControls={setControls} />}
       {(tool === 'panel' || tool === 'divider') && !folded && <PanelGhostView d={design} />}
+      {tool === 'divider' && !folded && !panelGhost && divHover?.at && !divideBox && design.panels[divHover.host] && <SplitHover d={design} host={divHover.host} at={divHover.at} />}
+      {tool === 'divider' && !folded && !panelGhost && (divideBox?.host ?? divHover?.host) && design.panels[(divideBox?.host ?? divHover?.host)!] && <DivideBox d={design} host={(divideBox?.host ?? divHover?.host)!} />}
       {!folded && <PendingBar d={design} m={(id) => display.xf.get(id) ?? IDM} />}
       {(tool === 'panel' || tool === 'sketch') && !folded && !panelGhost && faceHover && design.panels[faceHover.panelId] && <FaceHover d={design} panelId={faceHover.panelId} face={faceHover.face} />}
       {tool === 'panel' && !folded && !panelGhost && floorHover && <FloorHover at={floorHover} />}

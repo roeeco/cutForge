@@ -12,6 +12,8 @@ import { designToSave, detailSel, selectedDetailIds, type Tool } from './store';
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
+import { boxBaseOf, dividerClipOf, duplicateDivider, nudgeDivider, pasteDivider } from '../easy/dividerTools';
+import type { Design } from '../model/types';
 import { isBad, rememberGood } from './goodDesign';
 
 /** A design as saved, as text: two designs with the same text are the same save. */
@@ -115,6 +117,14 @@ const isTyping = (e: KeyboardEvent) => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
+/** A divider made by a key (pasted, repeated): one undo step, then selected; nothing happens where it does not fit. */
+function madeDivider(make: (d: Design) => string | null): string | null {
+  let id: string | null = null;
+  useStore.getState().apply((d) => void (id = make(d as Design)));
+  if (id) useStore.getState().select({ kind: 'panel', id });
+  return id;
+}
+
 /** The app's keys (exported for tests, milestone 105). */
 export function handleKey(e: KeyboardEvent) {
   {
@@ -144,6 +154,33 @@ export function handleKey(e: KeyboardEvent) {
       if (clip && mod && e.key.toLowerCase() === 'c' && ids.length) {
         e.preventDefault();
         s.copyShapes();
+        s.set({ dividerClip: null });
+        return;
+      }
+      // a divider (the owner, 5 December 2026: "easy copy and paste"): Ctrl+C / Ctrl+V, Ctrl+D repeats it at its spacing,
+      // the arrows nudge it across its row (Shift: 10 mm)
+      const divSel = sel?.kind === 'panel' && !sel.ids?.length && isDivider(s.design.panels[sel.id]) ? sel.id : null;
+      if (clip && mod && e.key.toLowerCase() === 'c' && divSel) {
+        e.preventDefault();
+        s.set({ dividerClip: dividerClipOf(s.design, divSel) });
+        useStore.setState({ clipboard: null });
+        return;
+      }
+      if (clip && mod && e.key.toLowerCase() === 'v' && s.dividerClip && !s.clipboard?.length) {
+        e.preventDefault();
+        const into = sel?.kind === 'panel' && !sel.ids?.length ? boxBaseOf(s.design, sel.id) : null;
+        return void madeDivider((d) => pasteDivider(d, s.dividerClip!, into));
+      }
+      if (clip && mod && e.key.toLowerCase() === 'd' && divSel) {
+        e.preventDefault();
+        return void madeDivider((d) => duplicateDivider(d, divSel));
+      }
+      if (divSel && !mod && !e.altKey && e.key.startsWith('Arrow')) {
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+        s.apply((d) => void nudgeDivider(d, divSel, dx, dy));
+        e.preventDefault();
         return;
       }
       if (clip && mod && e.key.toLowerCase() === 'v' && s.clipboard?.length) {
@@ -169,6 +206,8 @@ export function handleKey(e: KeyboardEvent) {
         if (s.panelGhost?.drawing) return;
         // *Add from an edge* (the Workshop brief, milestone 2): back to the board, still selected
         if (s.edgePick) return void s.set({ edgePick: null });
+        // *Divide box…* open: closed, the Divider tool kept
+        if (s.divideBox) return void s.set({ divideBox: null });
         if (s.tool !== 'select') s.setTool('select');
         else if (s.selection) s.select(null);
         else if (s.view === 'solo') s.closeSolo();

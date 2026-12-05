@@ -261,6 +261,8 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .stepper-row input { width: 44px; text-align: center; border: none; background: transparent; min-height: 30px; padding: 0; }
 .stepper-row input:focus { box-shadow: var(--focus); }
 .stepper input[type='range'] { width: 104px; height: 14px; }
+.div-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.div-row .num { min-width: 3ch; text-align: center; font-weight: 600; }
 .note { color: var(--ink-muted); font-size: 12px; margin: 6px 0; line-height: 1.45; }
 .chip { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 9px; font-size: 12px; min-height: 0; }
 .chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
@@ -685,6 +687,17 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 .ghost-bar .cancel { background: transparent; border: 1px solid var(--line-strong); }
 .ghost-bar .ok.labelled { display: inline-flex; align-items: center; gap: 4px; padding-inline: 10px 12px; font-weight: 600; }
 .ghost-bar .warn { color: #8a5a00; max-width: 220px; white-space: normal; }
+/* the Divider tool on a box (5 December 2026): Divide box…, and its rows × columns */
+.stage-pill {
+  transform: translate(-50%, -100%); white-space: nowrap; min-height: 28px; padding: 4px 12px; border-radius: var(--r-pill);
+  background: var(--surface); border: 1px solid var(--accent-bright); box-shadow: var(--shadow-soft); color: var(--accent-hover);
+  font-family: 'Rubik UI', system-ui, sans-serif; font-size: 12px; font-weight: 600; pointer-events: auto;
+}
+.divide-fields { display: inline-flex; align-items: center; gap: 10px; }
+.divide-field { display: inline-flex; align-items: center; gap: 4px; }
+.divide-field .num { min-width: 2ch; text-align: center; font-weight: 600; }
+.ghost-bar .stepper-row button { min-height: 24px; width: 24px; padding: 0; }
+.ghost-bar .note.refused { color: #8a5a00; }
 .flip-badge { cursor: pointer; }
 .placed .btn-flip { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
 

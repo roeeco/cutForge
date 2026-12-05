@@ -947,7 +947,7 @@ export const he: Record<MsgKey, string> = {
   'quick.boxSides': "צלעות",
   'quick.boxHelp': "גררו על הרצפה לציור הבסיס; הקופסה עולה לגובה האחרון. גררו את החץ או הקלידו גובה, ואז ✓.",
   'quick.wallHelp': "לחצו על קצה פנוי: דופן (או מכסה) צומחת עליו ב־90°, מותאמת לשכנות. גררו את החץ או הקלידו גובה, ואז ✓.",
-  'quick.dividerHelp': "ציירו קו בתוך קופסה. כל קצה ממשיך עד הדופן או המחיצה הבאה, וחוצה את המחיצות שהקו עובר דרכן. הוא מתיישר לפי המחיצה הראשונה; Shift: צעדים של 30°; Alt: כל זווית. ואז ✓.",
+  'quick.dividerHelp': "ציירו קו בתוך קופסה, או לחצו על תא כדי לחלק אותו לשניים. כל קצה ממשיך עד הדופן או המחיצה הבאה, וחוצה את המחיצות שהקו עובר דרכן. הוא מתיישר לפי מחיצה או דופן שמציירים אותו קרוב אליהן; Shift: צעדים של 30°; Alt: כל זווית. ואז ✓.",
   'quick.holeHelp': "בחרו צורה וגררו על לוח. ואז ✓.",
   'quick.holeShape': "צורה",
   'quick.textHelp': "לחצו על לוח כדי להוסיף טקסט, או בחרו מדבקה ולחצו על לוח. ואז ✓.",
@@ -3040,4 +3040,22 @@ export const he: Record<MsgKey, string> = {
   "lid.best.why.hinged": "מכסה שמתקפל מהדופן האחורית ונתחב בחזית: חלק אחד, אין מה לאבד.",
   "lid.best.why.cap": "כובע שנכנס מעל הקופסה מתאים לכל קו מתאר.",
   // --- end of the lids that follow the walls
+  // --- the Divider tool beyond the Board tool (5 December 2026)
+  "div.row": "תאים בשורה הזאת",
+  "div.rowLess": "תא אחד פחות",
+  "div.rowMore": "תא אחד יותר",
+  "div.repeat": "שכפול",
+  "div.repeatHelp": "מוסיף עותק באותו מרווח (Ctrl+D)",
+  "div.repeatNo": "אין מקום לעוד מחיצה לידה.",
+  "div.keys": "Ctrl+C ו־Ctrl+V מעתיקים אותה, Ctrl+D משכפל אותה באותו מרווח, ומקשי החצים מזיזים אותה (Shift: ‏10 מ״מ).",
+  "divide.button": "חלוקת הקופסה…",
+  "divide.title": "חלוקת הקופסה",
+  "divide.rows": "שורות",
+  "divide.cols": "עמודות",
+  "divide.go": "חלוקה",
+  "divide.makes": "תאים: {n}",
+  "divide.replaces": "מחליף את {n} המחיצות שיש בה.",
+  "divide.replacesOne": "מחליף את המחיצה שיש בה.",
+  "divide.cannot": "יותר מדי בשביל הקופסה הזאת.",
+  // --- end of the Divider tool
 };

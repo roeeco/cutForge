@@ -945,7 +945,7 @@ export const en = {
   'quick.boxSides': "Sides",
   'quick.boxHelp': "Drag on the floor for the footprint; the box rises at the last height. Drag its arrow or type the height, then ✓.",
   'quick.wallHelp': "Click a free edge: a wall (or a lid) grows on it at 90°, fitted to its neighbours. Drag its arrow or type its height, then ✓.",
-  'quick.dividerHelp': "Draw a line inside a box. Each end runs on to the next wall or divider, crossing the dividers your line passes. It lines up with the first divider; Shift: 30° steps; Alt: any angle. Then ✓.",
+  'quick.dividerHelp': "Draw a line inside a box, or click a compartment to split it in two. Each end runs on to the next wall or divider, crossing the dividers your line passes. It lines up with a divider or wall you draw it close to; Shift: 30° steps; Alt: any angle. Then ✓.",
   'quick.holeHelp': "Choose a shape and drag on a panel. Then ✓.",
   'quick.holeShape': "Shape",
   'quick.textHelp': "Click a panel to place text, or choose a sticker and click a panel. Then ✓.",
@@ -3038,6 +3038,24 @@ export const en = {
   "lid.best.why.hinged": "A lid folded off the back wall and tucked in at the front: one piece, nothing to lose.",
   "lid.best.why.cap": "A cap fits over the box, whatever its outline.",
   // --- end of the lids that follow the walls
+  // --- the Divider tool beyond the Board tool (5 December 2026)
+  "div.row": "Compartments in this row",
+  "div.rowLess": "One compartment fewer",
+  "div.rowMore": "One compartment more",
+  "div.repeat": "Repeat",
+  "div.repeatHelp": "Adds a copy at the same spacing (Ctrl+D)",
+  "div.repeatNo": "There is no room beside it for another.",
+  "div.keys": "Ctrl+C and Ctrl+V copy it, Ctrl+D repeats it at the same spacing, and the arrow keys nudge it (Shift: 10 mm).",
+  "divide.button": "Divide box…",
+  "divide.title": "Divide the box",
+  "divide.rows": "Rows",
+  "divide.cols": "Columns",
+  "divide.go": "Divide",
+  "divide.makes": "Compartments: {n}",
+  "divide.replaces": "Replaces the {n} dividers there.",
+  "divide.replacesOne": "Replaces the divider there.",
+  "divide.cannot": "Too many to fit in this box.",
+  // --- end of the Divider tool
 } as const;
 
 export type MsgKey = keyof typeof en;
