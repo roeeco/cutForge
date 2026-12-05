@@ -493,6 +493,13 @@ export type ConnGeom = {
   bolts?: number;
   /** Open cut lines (milestone 63: a bend's perforations and living-hinge slits), on the CUT layer. */
   lines?: { panelId: string; a: P2; b: P2 }[];
+  /**
+   * Slots that go on through the receiver's fold-over liner (its tabs pass through both layers, 5 December 2026):
+   * in the receiver's coordinates, as folded; the fold-over puts them on the flat liner (foldover.ts). Also in `holes`.
+   */
+  linerHoles?: { panelId: string; poly: P2[] }[];
+  /** Open cut lines (a slit lock's slits) that go on through the receiver's liner, likewise. Also in `lines`. */
+  linerLines?: { panelId: string; a: P2; b: P2 }[];
   /** Cut paths of a bend pattern (milestone 66: wave slits, open; diamonds, closed), on the CUT layer; never part of the board's outline or its slots. */
   cutPaths?: { panelId: string; pts: P2[]; closed: boolean }[];
 };

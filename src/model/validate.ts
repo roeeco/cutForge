@@ -367,10 +367,10 @@ function foldOverIssues(d: Design): Issue[] {
 function linerBox(d: Design, fo: ReturnType<typeof allFoldOvers>[number]) {
   const p = d.panels[fo.panelId];
   const t = tOf(d, fo.panelId);
-  const { e, x0, x1, q0, q1 } = fo.g.liner;
+  const { e, x0, x1, q0, q1, z0 } = fo.g.liner;
   const dir = segDir(e), inw = segInward(e);
   const pts: V3[] = [];
-  for (const s of [x0, x1]) for (const q of [q0, q1]) for (const z of [t + 0.01, 2 * t - 0.01]) pts.push(toWorld(p.frame, e.a.x + dir.x * s + inw.x * q, e.a.y + dir.y * s + inw.y * q, z));
+  for (const s of [x0, x1]) for (const q of [q0, q1]) for (const z of [z0 + 0.01, z0 + t - 0.01]) pts.push(toWorld(p.frame, e.a.x + dir.x * s + inw.x * q, e.a.y + dir.y * s + inw.y * q, z));
   return pts;
 }
 /** Do two convex point sets' volumes overlap (separating-axis test on their bounding boxes in a shared frame)? */

@@ -80,6 +80,7 @@ export function extrasByPanel(d: Design, only?: string): Map<string, PanelExtras
     for (const a of h.out.adds) x.adds.push(a);
     for (const s of h.out.scores) x.scores.push(s);
     x.linerHoles.push(...h.out.linerHoles);
+    for (const l of h.out.linerLines ?? []) x.lines.push(l);
   }
   // milestone 177: stacking feet and tongues, material added after the joints (stack.ts)
   for (const id of d.order) {

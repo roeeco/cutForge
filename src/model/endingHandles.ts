@@ -55,12 +55,12 @@ export function endingHandles(d: Design, panelId: string): EndingHandle[] {
         const fo = p.foldOvers!.find((f) => findEdge(p, f.edge)?.key === r.edge)!;
         const g = foldOverGeom(d, p, fo);
         if (!g) continue;
-        const { e: le, x0, x1, q0, q1 } = g.liner;
+        const { e: le, x0, x1, q0, q1, z0 } = g.liner;
         const ld = segDir(le), li = segInward(le);
         const lat = (s: number, q: number): P2 => ({ x: le.a.x + ld.x * s + li.x * q, y: le.a.y + ld.y * s + li.y * q });
         const s = (x0 + x1) / 2, c = lat(s, q0), f = lat(s, q1);
-        // the liner lies on the wall's inner face, a thickness behind it
-        out.push({ edge: r.edge, kind: 'free', ending: 'foldover', value: r.len, min: 5, max: p.h - t, spot: { panel: panelId }, frame: p.frame, crease: [c.x, c.y, 1.5 * t], far: [f.x, f.y, 1.5 * t] });
+        // the liner lies on the wall's inner face, a thickness behind it (and the pocket, where corner flaps are tucked)
+        out.push({ edge: r.edge, kind: 'free', ending: 'foldover', value: r.len, min: 5, max: p.h - t, spot: { panel: panelId }, frame: p.frame, crease: [c.x, c.y, z0 + t / 2], far: [f.x, f.y, z0 + t / 2] });
         continue;
       }
       const f = p.edgeFlaps!.find((x) => findEdge(p, x.edge)?.key === r.edge)!;

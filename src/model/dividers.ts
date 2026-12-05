@@ -15,6 +15,7 @@ import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { spanFrame, spanOf } from './adapt';
 import { constructionSet, placeFrame } from './place';
+import { linedDepth } from './foldover';
 import { pointInPolygon } from '../geom/vec';
 
 export const MIN_COMPARTMENT = 5;
@@ -54,7 +55,7 @@ export function renamePanel(d: Design, from: string, to: string) {
   for (const c of Object.values(d.connections)) {
     if (c.a.panelId === from) c.a.panelId = to;
     if (c.b.panelId === from) c.b.panelId = to;
-    if (c.geom) for (const list of [c.geom.edges, c.geom.holes, c.geom.adds, c.geom.scores, c.geom.flaps3d, c.geom.cuts ?? []] as { panelId: string }[][]) for (const x of list) if (x.panelId === from) x.panelId = to;
+    if (c.geom) for (const list of [c.geom.edges, c.geom.holes, c.geom.adds, c.geom.scores, c.geom.flaps3d, c.geom.cuts ?? [], c.geom.lines ?? [], c.geom.linerHoles ?? [], c.geom.linerLines ?? []] as { panelId: string }[][]) for (const x of list) if (x.panelId === from) x.panelId = to;
     for (const f of c.geom?.flaps3d ?? []) if (f.owner === from) f.owner = to;
   }
   if (d.noAutoSeams) d.noAutoSeams = d.noAutoSeams.map((k) => k.split('|').map((x) => (x === from ? to : x)).sort().join('|'));
@@ -124,9 +125,9 @@ export function footprints(d: Design, baseId: string, dividers: Set<string>, ski
   const guides = constructionSet(d);
   const out: Footprint[] = [];
   const up = matDir(base.frame);
-  const add = (id: string, f: Panel['frame'], x0: number, x1: number, divider: boolean) => {
+  const add = (id: string, f: Panel['frame'], x0: number, x1: number, divider: boolean, lined = 0) => {
     if (Math.abs(f.v[0] * up[0] + f.v[1] * up[1] + f.v[2] * up[2]) < 0.999) return;
-    const t = tOf(d, id);
+    const t = tOf(d, id) + lined;
     const q = (x: number, z: number) => toLocal(base.frame, toWorld(f, x, 0, z));
     const quad = [q(x0, 0), q(x1, 0), q(x1, t), q(x0, t)];
     const L = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) || 1;
@@ -139,7 +140,8 @@ export function footprints(d: Design, baseId: string, dividers: Set<string>, ski
     const span = c.trayId ? null : c.span;
     const [s0, s1] = spanOf(base, c.a.edge, span);
     const f = spanFrame(base, c.a.edge, 90, 'up', tOf(d, baseId), c.kind === 'finger' ? 'overlap' : 'onTop', c.offset, span, tOf(d, w.id));
-    add(w.id, f, -(w.ext?.s ?? 0), s1 - s0 + (w.ext?.e ?? 0), false);
+    // a fold-over's liner down to its foot (and the pocket behind it) is part of the wall: compartments end at its face
+    add(w.id, f, -(w.ext?.s ?? 0), s1 - s0 + (w.ext?.e ?? 0), false, linedDepth(d, w));
   }
   for (const id of d.order) {
     const p = d.panels[id];

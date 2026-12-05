@@ -19,6 +19,7 @@ import { constructionSet, flatOnHost } from './place';
 import { rimGlue, seamFit, seamGlue } from './seamFold';
 import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
+import { linerCover } from './foldover';
 
 const TOL = 0.02; // mm, for "meets" tests
 const PERP = 0.02; // |cos| below this counts as perpendicular
@@ -608,9 +609,42 @@ function mergeGeoms(parts: (ConnGeom | null)[]): ConnGeom | null {
     g.scores.push(...one.scores);
     g.flaps3d.push(...one.flaps3d);
     if (one.cuts?.length) g.cuts = [...(g.cuts ?? []), ...one.cuts];
+    if (one.lines?.length) g.lines = [...(g.lines ?? []), ...one.lines];
+    if (one.linerHoles?.length) g.linerHoles = [...(g.linerHoles ?? []), ...one.linerHoles];
+    if (one.linerLines?.length) g.linerLines = [...(g.linerLines ?? []), ...one.linerLines];
     if (one.bolts) g.bolts = (g.bolts ?? 0) + one.bolts;
   }
   return any ? g : null;
+}
+
+/**
+ * The stretches of an edge's contact s0..s1 that a fold-over's liner covers (`runs`) and the ones it does not, in
+ * order: each long enough for a joint of its own (2 mm), a shorter one joined to the next, covered when either was
+ * (cut back past the liner a little further than needed rather than into it).
+ */
+function linerParts(runs: [number, number][], s0: number, s1: number): [number, number][] {
+  const pieces: { a: number; b: number; on: boolean }[] = [];
+  let cur = s0;
+  for (const [a0, b0] of runs) {
+    const a = Math.max(s0, a0), b = Math.min(s1, b0);
+    if (b - Math.max(a, cur) < 1e-9) continue;
+    if (a > cur + 1e-9) pieces.push({ a: cur, b: a, on: false });
+    pieces.push({ a: Math.max(a, cur), b, on: true });
+    cur = b;
+  }
+  if (s1 > cur + 1e-9) pieces.push({ a: cur, b: s1, on: false });
+  for (let i = pieces.findIndex((x) => x.b - x.a < 2); i >= 0 && pieces.length > 1; i = pieces.findIndex((x) => x.b - x.a < 2)) {
+    const j = i === 0 ? 1 : i === pieces.length - 1 ? i - 1 : pieces[i - 1].b - pieces[i - 1].a <= pieces[i + 1].b - pieces[i + 1].a ? i - 1 : i + 1;
+    const [x, y] = i < j ? [pieces[i], pieces[j]] : [pieces[j], pieces[i]];
+    pieces.splice(Math.min(i, j), 2, { a: x.a, b: y.b, on: x.on || y.on });
+  }
+  const out: { a: number; b: number; on: boolean }[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    if (last && last.on === p.on) last.b = p.b;
+    else out.push({ ...p });
+  }
+  return out.map((p) => [p.a, p.b]);
 }
 
 function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): ConnGeom | null {
@@ -735,8 +769,9 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   const O = d.panels[owner], R = d.panels[receiver];
   const corner = !c.grown && c.b.edge !== FACE;
   // tabs and flaps are the owner's material; slots and fit the receiver's
-  const mO = matOf(d, owner), tO = mO.thickness, tR = tOf(d, receiver), clR = matOf(d, receiver).clearance;
-  const fit = faceFit(O, edge, R, tR, !c.grown, 2, rng, !c.grown, tO);
+  const mO = matOf(d, owner), tO = mO.thickness, clR = matOf(d, receiver).clearance;
+  let tR = tOf(d, receiver);
+  let fit = faceFit(O, edge, R, tR, !c.grown, 2, rng, !c.grown, tO);
   // a butt corner the owner's edge does not stand against (edge to edge only): plain edges while they meet
   if (!fit) return buttCorner && !rng && cornerFit(A, c.a.edge, B, c.b.edge, 1, undefined, { tA, tB }) ? g : null;
   // a notched receiver: the joint is laid out on every stretch the owner edge still meets
@@ -744,6 +779,24 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   if (!rng) {
     const parts = survivingContact(d, O, edge, R, c.grown ? FACE : c.b.edge === FACE ? FACE : c.b.edge, fit.s0, fit.s1);
     if (parts) return mergeGeoms(parts.map((r) => (r[1] - r[0] >= 2 ? connectionGeomOne(d, c, r) : null)));
+  }
+  // a fold-over's liner on the receiver's face (a double wall, 5 December 2026): where it covers the contact the
+  // owner meets the liner, and the joint goes through both layers and the pocket between them (the receiver is that
+  // deep there): cut back to the liner's face, tabs through both, a flap on the liner; a part it does not cover (below
+  // a hem) is joined to the wall alone
+  let lined = false;
+  if (c.b.edge === FACE && !c.grown) {
+    const cov = linerCover(d, O, edge, R, fit.s0, fit.s1);
+    if (cov && cov.runs.some((r) => r[1] - r[0] > 1e-6)) {
+      const parts = linerParts(cov.runs, fit.s0, fit.s1);
+      if (!rng && parts.length > 1) return mergeGeoms(parts.map((r) => connectionGeomOne(d, c, r)));
+      const deep = faceFit(O, edge, R, cov.depth, true, 2, [fit.s0, fit.s1], true, tO);
+      if (deep) {
+        fit = deep;
+        tR = cov.depth;
+        lined = true;
+      }
+    }
   }
   const len = fit.s1 - fit.s0;
   if (corner && c.kind === 'tabslot') return cornerTabs(d, c, O, edge, R, c.b.edge, fit);
@@ -781,6 +834,8 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       }
     }
     g.edges.push({ panelId: O.id, edge, notches });
+    // through a liner too: every hole in the receiver (slots, a bolt's) goes on through it
+    if (lined) g.linerHoles = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
     return g;
   }
 
@@ -1401,7 +1456,7 @@ function affine2(a: P2, b: P2, c: P2, a2: P2, b2: P2, c2: P2): ((q: P2) => P2) |
 }
 
 function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
-  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d] };
+  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d], linerHoles: [...(glue.linerHoles ?? [])], linerLines: [...(glue.linerLines ?? [])] };
   const flaps = glue.flaps3d;
   glue.adds.forEach((a, i) => {
     const f = flaps[i];
@@ -1415,7 +1470,10 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
     const mid = { x: (A1.x + A2.x) / 2 - (n0.x + n3.x) / 2, y: (A1.y + A2.y) / 2 - (n0.y + n3.y) / 2 };
     const ml = Math.hypot(mid.x, mid.y) || 1, ox = mid.x / ml, oy = mid.y / ml;
     const card = mO.kind === 'card';
-    const neck = Math.min(card ? 10 : 14, 0.35 * L), barb = card ? 2 : 3, depth = card ? 5 : mR.thickness + 4;
+    // a flap on a fold-over's liner (5 December 2026): its tongues go through the liner, the pocket and the wall
+    const layers = f.z0 > 1e-9 ? f.z0 : mR.thickness;
+    const onLiner = f.z0 > mR.thickness + 1e-6;
+    const neck = Math.min(card ? 10 : 14, 0.35 * L), barb = card ? 2 : 3, depth = card ? 5 : layers + 4;
     const at = (f0: number, along: number, out: number) => ({ x: A1.x + ux * (f0 * L + along) + ox * out, y: A1.y + uy * (f0 * L + along) + oy * out });
     const FL = Math.hypot(F2.x - F1.x, F2.y - F1.y) || 1;
     const fx = (F2.x - F1.x) / FL, fy = (F2.y - F1.y) / FL;
@@ -1428,13 +1486,20 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
       // where the folded flap's far edge lies on the other panel
       const cx = F1.x + (F2.x - F1.x) * f0, cy = F1.y + (F2.y - F1.y) * f0;
       const half = (neck + mR.clearance) / 2;
-      if (card) g.lines!.push({ panelId: f.panelId, a: { x: cx - fx * half, y: cy - fy * half }, b: { x: cx + fx * half, y: cy + fy * half } });
-      else {
+      if (card) {
+        const slit = { panelId: f.panelId, a: { x: cx - fx * half, y: cy - fy * half }, b: { x: cx + fx * half, y: cy + fy * half } };
+        g.lines!.push(slit);
+        if (onLiner) g.linerLines!.push(slit);
+      } else {
         const w = (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
-        g.holes.push({ panelId: f.panelId, poly: [-1, 1, 1, -1].map((k, j) => ({ x: cx + fx * half * k + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * k + ny * w * (j < 2 ? -1 : 1) })) });
+        const slot = { panelId: f.panelId, poly: [-1, 1, 1, -1].map((k, j) => ({ x: cx + fx * half * k + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * k + ny * w * (j < 2 ? -1 : 1) })) };
+        g.holes.push(slot);
+        if (onLiner) g.linerHoles!.push(slot);
       }
     }
   });
   if (!g.lines?.length) delete g.lines;
+  if (!g.linerHoles?.length) delete g.linerHoles;
+  if (!g.linerLines?.length) delete g.linerLines;
   return g;
 }
