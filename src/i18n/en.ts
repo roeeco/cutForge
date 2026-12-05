@@ -2956,6 +2956,17 @@ export const en = {
   "ready.keySplit": "Split with keys",
   "ready.keySplitHelp": "Cut it into pieces that fit on the sheet, joined by puzzle keys",
   // --- end of milestone 184
+  // --- the Workshop brief, milestone 1 (5 December 2026): the empty stage's first board
+  "first.draw": "Draw your first board",
+  "first.drag": "Drag on the grid to set the size",
+  "first.or": "or",
+  "first.exact": "Enter exact size",
+  "first.in": "In {material}",
+  "first.sizeTitle": "Your first board",
+  "first.sizeLine": "Its preview is on the grid. You can move it once it is made.",
+  "first.add": "Add board",
+  "first.cancel": "Cancel",
+  // --- end of the Workshop brief, milestone 1
 } as const;
 
 export type MsgKey = keyof typeof en;

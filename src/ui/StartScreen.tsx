@@ -132,6 +132,9 @@ export function StartScreen() {
       s.apply((d) => setMaterial(d, mat));
       useStore.setState({ past: [], future: [], needsMaterial: false });
     }
+    // Start blank opens the 3D stage, where the first board is drawn, with the Select tool and nothing left half-made,
+    // from whichever view and tool were in use (the Workshop brief, 5 December 2026); the other ways in keep theirs
+    if (what === '') useStore.getState().enterBlank();
   };
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
   const toLibrary = () => document.getElementById('start-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

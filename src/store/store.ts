@@ -10,7 +10,7 @@ import { produce, type Draft } from 'immer';
 import type { ClosureStyle, ConnectionKind, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
 import type { PartKind } from '../model/parts';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
-import { autoConnect, createDesign, findDetail, newId, setMaterial, solve } from '../model/ops';
+import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve } from '../model/ops';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
@@ -451,6 +451,12 @@ type State = {
   extrude: { baseId: string; height: number } | null;
   /** The Board tool's ghost while drawing on the floor or a face (milestones 29, 42); release makes it. */
   panelGhost: PanelGhost | null;
+  /**
+   * *Enter exact size* on the empty Workshop stage (the Workshop brief, 5 December 2026): the first board's width and
+   * depth while the form is open. Its preview is the Board tool's ghost, centred on the grid's origin, and *Add board*
+   * makes it as a drawn ghost is made. Another tool, another view, a drag on the grid or a new design closes it.
+   */
+  exactBoard: { w: number; h: number } | null;
   /** The Board tool's pose for the next board (the Board or Standing board button on the rail), and the height a standing board starts at (the last one used). */
   panelPose: 'flat' | 'standing';
   standHeight: number;
@@ -506,10 +512,20 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
+  /**
+   * Start blank (the welcome screen; the Workshop brief, 5 December 2026): the 3D stage with the Select tool, and
+   * nothing half-made, half-picked or open from before (a ghost, a shape waiting for ✓, an outline or a sketch being
+   * edited, the joints or outline view). Open, restore and resume keep the view they had.
+   */
+  enterBlank: () => void;
+  /** *Draw your first board*: the Board tool drawing a flat rectangle, however the shape tool was last set. */
+  drawFirstBoard: () => void;
+  /** *Enter exact size*: open or change the first board's typed size (its ghost on the grid's origin), or close it (null). */
+  setExactBoard: (s: { w: number; h: number } | null) => void;
   /**
    * The rail's Polygon, Round and Rounded buttons: one drawing tool underneath
    * (a board on the floor, a shape on a face), each its own button. Polygon
@@ -721,6 +737,7 @@ export const useStore = create<State>()((set, get) => ({
   selVertex: null,
   extrude: null,
   panelGhost: null,
+  exactBoard: null,
   panelPose: 'flat',
   standHeight: 40,
   pending: null,
@@ -874,7 +891,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, pending: null, edit2d: null, sel2d: null, needsMaterial, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, pending: null, edit2d: null, sel2d: null, needsMaterial, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
@@ -884,7 +901,7 @@ export const useStore = create<State>()((set, get) => ({
     // another tool drops what the last one made and was not confirmed
     if (get().pending) get().cancelPending();
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
-    set({ tool: t, editOutline: null, selVertex: null, panelGhost: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
+    set({ tool: t, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
   },
   setShapeOp: (o) => set({ shapeOp: o }),
   chooseShape: (foot, board) => {
@@ -907,7 +924,7 @@ export const useStore = create<State>()((set, get) => ({
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },
-  setView: (v) => set({ view: v, ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
+  setView: (v) => set({ view: v, exactBoard: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
   openSolo: (panelId) => {
     const cur = get().view;
     set({ view: 'solo', soloPanel: panelId, prevView: cur === 'solo' || cur === 'sketch' ? get().prevView : cur, tool: ONLY_3D.has(get().tool) ? 'select' : get().tool });
@@ -956,6 +973,58 @@ export const useStore = create<State>()((set, get) => ({
     } else if (p.outlineMode === false || p.joints) set({ editOutline: null, selVertex: null });
   },
   setBoardPose: (pose) => set({ panelPose: pose }),
+  enterBlank: () => {
+    const st = get();
+    if (st.pending) st.cancelPending();
+    set({
+      view: '3d',
+      prevView: '3d',
+      soloPanel: null,
+      sketch: null,
+      tool: 'select',
+      selection: null,
+      panelGhost: null,
+      exactBoard: null,
+      extrude: null,
+      spanPick: null,
+      editOutline: null,
+      selVertex: null,
+      edit2d: null,
+      sel2d: null,
+      pasting: false,
+      steps: null,
+      assemble: null,
+      openJoint: null,
+      sheetCopy: null,
+      hoverPart: null,
+      shapeNote: null,
+      guidedSpace: null,
+      guidedNote: null,
+      exportOpen: false,
+      drawerOpen: false,
+      foldT: 1,
+      viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false },
+    });
+  },
+  drawFirstBoard: () => {
+    const st = get();
+    if (st.view !== '3d') st.setView('3d');
+    st.setBoardPose('flat');
+    // the rectangle with the operator Board: the Board tool, whatever footprint or operator the Shapes tool last had
+    get().chooseShape('rect', true);
+  },
+  setExactBoard: (sz) => {
+    if (!sz) {
+      if (get().exactBoard) set({ exactBoard: null, panelGhost: null });
+      return;
+    }
+    const st = get();
+    if (st.tool !== 'panel' || st.panelPose !== 'flat' || st.view !== '3d') st.drawFirstBoard();
+    const w = Math.max(MIN_PANEL, sz.w), h = Math.max(MIN_PANEL, sz.h);
+    // centred on the origin, a corner on the grid
+    const a = { x: -Math.round(w / 2), y: -Math.round(h / 2) };
+    set({ exactBoard: { w, h }, panelGhost: { host: null, face: 1, pose: 'flat', a, b: { x: a.x + w, y: a.y + h }, height: get().standHeight, side: 1, drawing: false } });
+  },
   choosePolyTool: (kind) => {
     const cur = get().polyMode;
     const mode = kind === 'polygon' ? (cur === 'ngon' ? 'ngon' : 'click') : kind;

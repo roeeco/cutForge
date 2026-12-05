@@ -610,8 +610,8 @@ function mergeGeoms(parts: (ConnGeom | null)[]): ConnGeom | null {
     g.flaps3d.push(...one.flaps3d);
     if (one.cuts?.length) g.cuts = [...(g.cuts ?? []), ...one.cuts];
     if (one.lines?.length) g.lines = [...(g.lines ?? []), ...one.lines];
-    if (one.linerHoles?.length) g.linerHoles = [...(g.linerHoles ?? []), ...one.linerHoles];
-    if (one.linerLines?.length) g.linerLines = [...(g.linerLines ?? []), ...one.linerLines];
+    if (one.throughLiner?.length) g.throughLiner = [...(g.throughLiner ?? []), ...one.throughLiner];
+    if (one.linesOnLiner?.length) g.linesOnLiner = [...(g.linesOnLiner ?? []), ...one.linesOnLiner];
     if (one.bolts) g.bolts = (g.bolts ?? 0) + one.bolts;
   }
   return any ? g : null;
@@ -835,7 +835,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     }
     g.edges.push({ panelId: O.id, edge, notches });
     // through a liner too: every hole in the receiver (slots, a bolt's) goes on through it
-    if (lined) g.linerHoles = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
+    if (lined) g.throughLiner = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
     return g;
   }
 
@@ -1456,7 +1456,7 @@ function affine2(a: P2, b: P2, c: P2, a2: P2, b2: P2, c2: P2): ((q: P2) => P2) |
 }
 
 function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
-  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d], linerHoles: [...(glue.linerHoles ?? [])], linerLines: [...(glue.linerLines ?? [])] };
+  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d], throughLiner: [...(glue.throughLiner ?? [])], linesOnLiner: [...(glue.linesOnLiner ?? [])] };
   const flaps = glue.flaps3d;
   glue.adds.forEach((a, i) => {
     const f = flaps[i];
@@ -1489,17 +1489,17 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
       if (card) {
         const slit = { panelId: f.panelId, a: { x: cx - fx * half, y: cy - fy * half }, b: { x: cx + fx * half, y: cy + fy * half } };
         g.lines!.push(slit);
-        if (onLiner) g.linerLines!.push(slit);
+        if (onLiner) g.linesOnLiner!.push(slit);
       } else {
         const w = (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
         const slot = { panelId: f.panelId, poly: [-1, 1, 1, -1].map((k, j) => ({ x: cx + fx * half * k + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * k + ny * w * (j < 2 ? -1 : 1) })) };
         g.holes.push(slot);
-        if (onLiner) g.linerHoles!.push(slot);
+        if (onLiner) g.throughLiner!.push(slot);
       }
     }
   });
   if (!g.lines?.length) delete g.lines;
-  if (!g.linerHoles?.length) delete g.linerHoles;
-  if (!g.linerLines?.length) delete g.linerLines;
+  if (!g.throughLiner?.length) delete g.throughLiner;
+  if (!g.linesOnLiner?.length) delete g.linesOnLiner;
   return g;
 }

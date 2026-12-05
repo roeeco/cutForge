@@ -153,7 +153,8 @@ test.describe('Workshop', () => {
     expect(base).toBeTruthy();
     await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'none');
     await expect(page.getByTestId('tray-ends')).toBeVisible();
-    await expect(page.locator('.field', { has: page.getByTestId('panel-h') })).toContainText('Height');
+    // a base lies level: Width and Depth, as the first board is typed (the Workshop brief, 5 December 2026)
+    await expect(page.locator('.field', { has: page.getByTestId('panel-h') })).toContainText('Depth');
     await page.getByTestId('lid-arched').click();
     await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'arched');
     await page.getByTestId('lid-hinged').click();

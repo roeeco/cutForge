@@ -27,6 +27,89 @@ async function plyBox(page: Page) {
   });
 }
 
+// The Workshop brief, milestone 1 (5 December 2026): the empty stage's *Draw your first board* (a drag on the grid, the
+// size shown while dragging) and *Enter exact size* (Width and Depth, a preview, *Add board*) each make the first board
+// at the size shown, selected with its card, as one undo step; Esc and Cancel leave nothing behind
+test('the first board: drawn on the grid or typed, at the size shown, selected, one undo step', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page, 'ply-3');
+  const st = () => S<any>(page, () => { const s = (window as any).__cutforge.store.getState(); return { n: s.design.order.length, tool: s.tool, past: s.past.length, sel: s.selection, ghost: s.panelGhost, exact: s.exactBoard }; });
+  const world = (x: number, y: number, z: number) => S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectWorld(a[0], a[1], a[2]), [x, y, z]);
+  await S(page, () => (window as any).__cutforge.setCamera([0, 420, 1], [0, 0, 0]));
+  await settle(page);
+  // 1. Draw your first board, then a drag on the grid: the size shown while dragging is the board made
+  await expect(page.getByTestId('first-board')).toBeVisible();
+  await page.getByTestId('first-board-draw').click();
+  await expect(page.getByTestId('first-board')).toHaveCount(0);
+  await expect(page.getByTestId('first-board-bar')).toHaveAttribute('data-stage', 'drawing');
+  const from = await world(-50, 0, 35), to = await world(40, 0, -25);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+  const shown = (await page.locator('.dim-label').textContent())!.replace(/\s+/g, ' ');
+  await page.mouse.up();
+  let s = await st();
+  expect(s).toMatchObject({ n: 1, tool: 'select', past: 1, ghost: null });
+  const drawn = s.sel.id as string;
+  let d = await design(page);
+  expect(shown).toBe(`${d.panels[drawn].w} × ${d.panels[drawn].h} mm`);
+  expect([d.panels[drawn].w, d.panels[drawn].h]).toEqual([90, 60]);
+  // its card at once: the sizes as typed into the form (Width and Depth), and what it can do next
+  await expect(page.getByTestId('panel-w')).toHaveValue('90');
+  await expect(page.getByTestId('panel-h')).toHaveValue('60');
+  await expect(page.locator('.field', { has: page.getByTestId('panel-h') })).toContainText('Depth');
+  await expect(page.getByTestId('first-board-bar')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await st()).n).toBe(0);
+  await expect(page.getByTestId('first-board')).toBeVisible();
+  // 2. Enter exact size: Width and Depth, a preview on the grid, Esc puts nothing down and gives the focus back
+  await page.getByTestId('first-board-exact').click();
+  await expect(page.getByTestId('first-board-bar')).toHaveAttribute('data-stage', 'typing');
+  await expect(page.getByTestId('first-w')).toBeFocused();
+  s = await st();
+  expect(s.ghost).toMatchObject({ host: null, pose: 'flat', a: { x: -75, y: -50 }, b: { x: 75, y: 50 } });
+  await page.getByTestId('first-w').blur();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('first-board')).toBeVisible();
+  await expect(page.getByTestId('first-board-exact')).toBeFocused();
+  expect(await st()).toMatchObject({ n: 0, past: 0, ghost: null, exact: null, tool: 'select' });
+  // typed: Enter in Width goes on to Depth, Add board makes it
+  await page.getByTestId('first-board-exact').click();
+  await page.getByTestId('first-w').fill('120');
+  await page.getByTestId('first-w').press('Enter');
+  await expect(page.getByTestId('first-h')).toBeFocused();
+  await page.getByTestId('first-h').fill('85');
+  await page.getByTestId('first-h').press('Tab');
+  s = await st();
+  expect(s.ghost).toMatchObject({ a: { x: -60, y: -43 }, b: { x: 60, y: 42 } });
+  expect(s.n).toBe(0);
+  await page.getByTestId('first-board-add').click();
+  s = await st();
+  expect(s).toMatchObject({ n: 1, tool: 'select', past: 1, ghost: null, exact: null });
+  d = await design(page);
+  const typed = s.sel.id as string;
+  expect([d.panels[typed].w, d.panels[typed].h]).toEqual([120, 85]);
+  await expect(page.getByTestId('panel-w')).toHaveValue('120');
+  await expect(page.getByTestId('panel-h')).toHaveValue('85');
+  await expect(page.getByTestId('dim-h')).toContainText('D');
+  // one undo step; Enter in Depth adds it too, at the last size typed
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await st()).n).toBe(0);
+  await page.getByTestId('first-board-exact').click();
+  await expect(page.getByTestId('first-w')).toHaveValue('120');
+  await page.getByTestId('first-h').click();
+  await page.getByTestId('first-h').press('Enter');
+  expect(await st()).toMatchObject({ n: 1, past: 1, tool: 'select' });
+  // the typed size's Cancel leaves the design as it was
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.getByTestId('first-board-exact').click();
+  await page.getByTestId('first-board-cancel').click();
+  expect(await st()).toMatchObject({ n: 0, past: 0, ghost: null, exact: null, tool: 'select' });
+  await page.screenshot({ path: test.info().outputPath('first-board.png') });
+  expect(errors).toEqual([]);
+});
+
 test('milestone 36: a board switched to another material changes colour and thickness, gets its own sheets and its own file', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

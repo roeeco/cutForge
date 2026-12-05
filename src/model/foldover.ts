@@ -241,12 +241,12 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
   // both layers: seams.ts), and a slit lock's slits likewise; a slot may reach its clearance past the liner's side
   const tol = c + 0.5;
   for (const x of Object.values(d.connections)) {
-    for (const h of x.geom?.linerHoles ?? []) {
+    for (const h of x.geom?.throughLiner ?? []) {
       if (h.panelId !== p.id) continue;
       const m = flatAll(h.poly, tol);
       if (m) g.linerHoles.push(m);
     }
-    for (const l of x.geom?.linerLines ?? []) {
+    for (const l of x.geom?.linesOnLiner ?? []) {
       if (l.panelId !== p.id) continue;
       const a = flat(l.a, tol), b = flat(l.b, tol);
       if (a && b) g.linerLines.push({ a, b });

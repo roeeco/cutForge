@@ -2958,4 +2958,15 @@ export const he: Record<MsgKey, string> = {
   "ready.keySplit": "פיצול במפתחות",
   "ready.keySplitHelp": "חיתוך לחלקים שנכנסים בגיליון, מחוברים במפתחות פאזל",
   // --- end of milestone 184
+  // --- the Workshop brief, milestone 1 (5 December 2026): the empty stage's first board
+  "first.draw": "ציירו את הלוח הראשון",
+  "first.drag": "גררו על הרשת כדי לקבוע את הגודל",
+  "first.or": "או",
+  "first.exact": "הקלידו מידות מדויקות",
+  "first.in": "ב{material}",
+  "first.sizeTitle": "הלוח הראשון שלכם",
+  "first.sizeLine": "התצוגה המקדימה על הרשת. אפשר להזיז את הלוח אחרי שנוצר.",
+  "first.add": "הוספת לוח",
+  "first.cancel": "ביטול",
+  // --- end of the Workshop brief, milestone 1
 };

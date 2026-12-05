@@ -36,6 +36,7 @@ import { Icon } from '../ui/icons';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
 import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
+import { FirstBoardBar, FirstBoardCard, useFirstBoardStage } from './FirstBoard';
 import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
@@ -576,7 +577,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const targets = faceTargets(design, host, face);
     const q = snapGhostPoint(targets, toLocal(hf.H, point), tolAt(point), e.nativeEvent, !divider && boardFree(e.nativeEvent)).p;
     const st = useStore.getState();
-    st.set({ panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
+    // a drag on the grid is the other way to the first board: it closes *Enter exact size* (the Workshop brief)
+    st.set({ exactBoard: null, panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
     begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q });
   };
 
@@ -2578,7 +2580,8 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
           <DimLine a={Wv(0, -off)} b={Wv(p.w, -off)} tick={tickV} />
           <DimLine a={Wv(-off, 0)} b={Wv(-off, p.h)} tick={tickU} />
           <DimLabel at={Wv(p.w / 2, -off)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
-          <DimLabel at={Wv(-off, p.h / 2)} k="H" value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
+          <DimLabel at={Wv(-off, p.h / 2)} k={Math.abs(frameNormal(p.frame)[1]) > 0.99 ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
         </>
       )}
     </>
@@ -3014,6 +3017,9 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const empty = useStore((s) => s.design.order.length === 0);
   const prefs = useStore((s) => s.viewPrefs);
   const foldT = useStore((s) => s.foldT);
+  // the empty Workshop stage's first board (the Workshop brief, 5 December 2026); never on the preview beside the nets
+  const firstStage = useFirstBoardStage();
+  const first = inPreview ? null : firstStage;
   const [ortho, setOrthoState] = useState(savedCam.ortho);
   const setOrtho = (f: (o: boolean) => boolean) =>
     setOrthoState((o) => {
@@ -3133,11 +3139,18 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
       {/* the fold slider above the hint, both at the bottom centre, clear of the cards at the sides */}
       <div className="stage-bottom">
         {fFoldBar && <FoldBar />}
-        {fHint && (() => {
-          const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
-          return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
-        })()}
+        {first === 'drawing' || first === 'typing' ? (
+          <FirstBoardBar stage={first} />
+        ) : (
+          fHint &&
+          !first &&
+          (() => {
+            const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
+            return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
+          })()
+        )}
       </div>
+      {first === 'idle' && <FirstBoardCard />}
       {!inPreview && <PolygonToolCard />}
       <span hidden data-testid="quality" data-quality={quality} />
     </div>

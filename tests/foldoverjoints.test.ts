@@ -109,7 +109,7 @@ describe('a divider meets the liner', () => {
         expect(tab).toBeCloseTo(0, 9);
         const slots = g.holes.filter((h) => h.panelId === w);
         expect(slots.length).toBeGreaterThan(0);
-        expect(g.linerHoles?.length).toBe(slots.length);
+        expect(g.throughLiner?.length).toBe(slots.length);
         // the flat liner has each slot, where folding puts it (outward rim + q − t from the top edge)
         const p = d.panels[w];
         const { rim } = foldOverDims(d, p, p.foldOvers![0]);
@@ -145,7 +145,7 @@ describe('a divider meets the liner', () => {
     settle(d);
     const lock = connectionGeom(d, d.connections[c.id])!;
     expect(lock.lines?.length).toBeGreaterThan(0);
-    expect(lock.linerLines?.length).toBe(lock.lines?.length);
+    expect(lock.linesOnLiner?.length).toBe(lock.lines?.length);
     expect(foldOf(d, w).g.linerLines.length).toBe(lock.lines!.length);
     // in the wall's cut lines: its own slits and the liner's
     expect(panelExtras(d, d.panels[w]).lines.length).toBe(2 * lock.lines!.length);

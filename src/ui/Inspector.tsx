@@ -25,6 +25,7 @@ import { roundedMin } from '../easy/recipes';
 import type { DetailOp } from '../model/types';
 import { fmtNum } from '../i18n';
 import { edgeLabel, isAutoName, panelLabel } from '../model/names';
+import { frameNormal } from '../model/frame';
 import { isCurveKey, panelEdges, segLength, sketchFillets, sketchMaxRadius } from '../model/edges';
 import { KEEP_STRAIGHT } from '../geom/fillet';
 import { Icon } from './icons';
@@ -258,7 +259,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {parent && <p className="note">{t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
           {(() => {
             const f = boxTray ? statedField(d, boxTray, 'd') : null;
-            const lbl = quickWords && !parent && !p.divider && p.place?.pose !== 'standing' ? 'insp.depth' : 'insp.height';
+            // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
+            // Workshop brief, 5 December 2026: its first board is typed as Width and Depth)
+            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : Math.abs(frameNormal(p.frame)[1]) > 0.99) ? 'insp.depth' : 'insp.height';
             return f ? (
               <NumField label={t(f.label ?? lbl)} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-h" />
             ) : (
