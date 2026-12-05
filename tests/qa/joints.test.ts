@@ -80,17 +80,19 @@ describe('§10.1 #2: a kind is offered only where the working material can take 
 });
 
 describe('J-d / §10.1 #6: what Wall to base covers', () => {
-  // milestone 135: dividers stay in *Wall to base* (milestone 23's rule, kept), and the note names them
-  it('the note says how many of the joints changed are dividers\' joints', () => {
+  // milestone 135 kept dividers in *Wall to base* (milestone 23's rule) and the note named them; since 5 December 2026
+  // they have their own list (*Dividers*): Wall to base leaves them as they are, and the note says how many it left
+  it("Wall to base leaves the dividers' joints, and the note says how many", () => {
     const { d, base } = tray(PLY, 160, 110, 45);
     const div = ops.addDivider(d, base, 0, 50, 40)!;
     settle(d);
     const joints = Object.values(d.connections).filter((c) => c.a.panelId === div || c.b.panelId === div).map(jointKey);
     expect(joints.length).toBeGreaterThan(0);
+    const before = kindsOf(d, joints);
     const r = changeGroup(d, 'base', 'butt');
-    const changedDiv = kindsOf(d, joints).filter((k) => k === 'butt').length;
-    expect(changedDiv).toBeGreaterThan(0);
-    expect(r.result.dividers).toBe(changedDiv);
+    expect(kindsOf(d, joints)).toEqual(before);
+    expect(r.result.dividers).toBe(before.filter((k) => k !== 'butt').length);
+    expect(r.result.dividers).toBeGreaterThan(0);
     expect(r.result.changed).toBe(r.promised.length - r.wrong.length - r.gone.length);
   });
   it("a carton's tuck lid still folds after Wall to base → Glue", () => {

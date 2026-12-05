@@ -12,7 +12,7 @@ import { styleById, styleName } from '../templates/styles';
 import type { Card, Variant } from '../templates/catalogue';
 import { deletePreset, listPresets, savePreset } from '../store/persist';
 import { designPicture } from '../views/picture';
-import { newId } from '../model/ops';
+import { newId, setAllJoints } from '../model/ops';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -98,7 +98,9 @@ export function PresetEditor() {
     const cur = st.design;
     const w = wordsOf(next, sizes);
     if (slot === 'corner') {
-      st.apply((x) => setCorner(x, c.value as Design['trays'][string]['cornerKind']));
+      // a choice for every corner, as the settings card's *Corners* list makes it: a corner set by hand takes it too
+      // (setCorner kept those, so some corners of an altered preset did not change: the owner, 5 December 2026)
+      st.apply((x) => void setAllJoints(x, 'corner', c.value as Design['trays'][string]['cornerKind']));
       return;
     }
     // the same structure: its words changed, the student's work kept (as the template's own controls do)

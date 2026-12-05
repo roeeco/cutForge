@@ -44,6 +44,7 @@ import { LazySculptCard } from '../sculpt/ui/lazy';
 import { MadeFaceSection } from '../make/MadeFace';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
+import { boxBaseOf } from '../model/trays';
 import { PartFields, partTitle } from './PartUI';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
@@ -221,6 +222,15 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       body = (
         <section data-testid="inspector-panel" key={id}>
           <p className="kicker" data-testid="panel-kicker">{placedWhere(d, id, t) ?? t('insp.part')}</p>
+          {/* a box's settings are on its base's card: every other board of the box links there (the owner, 5 December 2026) */}
+          {(() => {
+            const b = boxBaseOf(d, id);
+            return b ? (
+              <button className="link box-link" onClick={() => useStore.getState().select({ kind: 'panel', id: b })} title={t('box.linkHelp')} data-testid="box-link">
+                {t('box.link')}
+              </button>
+            ) : null;
+          })()}
           <div className="card-head">
             <PartTitle panelId={id} />
             <button className="ghost icon-btn" onClick={() => useStore.getState().openSolo(id)} aria-label={t('solo.open')} title={t('solo.open')} data-testid="open-solo">

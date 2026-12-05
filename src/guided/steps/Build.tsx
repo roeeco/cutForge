@@ -220,6 +220,8 @@ function MoreAboutBox({ d }: { d: Design }) {
           )}
           {list('base', t('g.more.base'))}
           {list('corner', t('g.more.sides'))}
+          {/* every divider at once (the owner, 5 December 2026), once the box has one */}
+          {d.order.some((id) => d.panels[id]?.divider) && list('divider', t('g.more.dividers'))}
         </div>
       )}
     </div>

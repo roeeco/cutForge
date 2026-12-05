@@ -1,16 +1,22 @@
-// Design-wide joint kinds (milestone 23). Joints fall in two groups: *wall to
+// Design-wide joint kinds (milestone 23). Joints fall in three groups: *wall to
 import { wingKindsFor } from './wings';
 // base* (a grown panel on the panel it grows from, and an edge standing on a
-// face: dividers, edge-on-face seams) and *corners* (wall-to-wall closing
-// seams). Crossing half-laps are in neither. Each group's list offers the
-// kinds the material allows for at least one of its joints; the design's
-// choice is the default for new joints of that group where allowed.
+// face: edge-on-face seams), *corners* (wall-to-wall closing seams) and
+// *dividers* (a divider's foot and ends, 5 December 2026: before, dividers were
+// in *wall to base*, and a divider's own choice still falls back to that one).
+// Crossing half-laps are in none. Each group's list offers the kinds the
+// material allows for at least one of its joints; the design's choice is the
+// default for new joints of that group where allowed.
 import type { Connection, ConnectionKind, Design, DesignJoints, MaterialKind, MaterialProfile } from './types';
 import { connectionsFor, connectionsForPair, matOf, minWeb } from './materials';
 import { autoFlap, gussetFits, seamKinds, seamTypeOf } from './seams';
 import { trayKinds } from './trays';
 
-export type JointGroup = 'base' | 'corner';
+/**
+ * The design-wide joint lists: *Wall to base*, *Corners*, and *Dividers* (the owner, 5 December: every divider of a
+ * box takes a glue flap in one choice, without the walls changing with them).
+ */
+export type JointGroup = 'base' | 'corner' | 'divider';
 
 const KINDS: MaterialKind[] = ['plywood', 'card', 'corrugated'];
 
@@ -120,19 +126,37 @@ export function ownerMaterial(d: Design, c: Pick<Connection, 'grown' | 'a' | 'b'
 /** The kinds a new joint of the group could take, in the material's order. */
 function groupDefaults(d: Design, group: JointGroup): ConnectionKind[] {
   const m = d.material;
-  return group === 'corner' ? seamKinds(m, 'corner') : [...connectionsFor(m, 90), ...seamKinds(m, 'face')];
+  if (group === 'corner') return seamKinds(m, 'corner');
+  // a divider stands on the base and ends on the walls: edges on a face, in the order a new one tries them
+  if (group === 'divider') return [...FACE_ORDER.filter((k) => seamKinds(m, 'face').includes(k)), ...seamKinds(m, 'face')];
+  return [...connectionsFor(m, 90), ...seamKinds(m, 'face')];
 }
 
+/** A board that is a divider (milestone 44): one drawn with the Divider tool, or a template's spaces. */
+export const isDividerBoard = (d: Design, id: string): boolean => !!d.panels[id]?.divider;
+
+/** A board a tray makes for one of its ends (a carton's tuck top, a hinged lid's top): `<tray>/…`, set on the box's own card. */
+const isTrayPart = (d: Design, id: string): boolean => Object.keys(d.trays ?? {}).some((t) => id.startsWith(`${t}/`));
+
 /**
- * The group a joint belongs to in a design (milestone 135): as `jointGroup`, except that a board grown off a board
- * that is itself grown (a lid's hinge off a wall, a carton's tuck top) is not *wall to base*: its lid's own controls
- * set it (REPORT.md §10.1 #6: *Wall to base → Glue* turned a tuck top's fold into a glue flap).
+ * The group a joint belongs to in a design:
+ * - a divider's joints (into the base, the walls and the dividers it ends on) are *Dividers* (the owner, 5 December),
+ *   so all of a box's dividers change at once and *Wall to base* leaves them alone; their half-laps stay in no list;
+ * - on a board grown off a grown board (milestone 135), a fold is a lid's or a flap's hinge (a carton's tuck top, a
+ *   hinged lid, a mailer's lid, a gable's roof, a plywood living hinge), and a tray's own end part is set on the box's
+ *   card: those are in no list (REPORT.md §10.1 #6: *Wall to base → Glue* turned a tuck top's fold into a glue flap);
+ * - any other joint there (a top, a lid, a roof or a wall joined to a grown board with fingers, tabs or glue) is
+ *   *wall to base*, as the grow card made it. It used to be in no list at all, so no design-wide change reached it
+ *   (the owner, 5 December: "when changing joint type in a custom or altered preset some of the joints won't change").
  */
 export function groupOf(d: Design, c: Connection): JointGroup | null {
   const g = jointGroup(c);
+  if (!g) return null;
+  if (isDividerBoard(d, c.a.panelId) || isDividerBoard(d, c.b.panelId)) return 'divider';
   if (g !== 'base' || !c.grown) return g;
   const onGrown = Object.values(d.connections).some((x) => x.grown && x.b.panelId === c.a.panelId);
-  return onGrown ? null : 'base';
+  if (!onGrown) return 'base';
+  return c.kind === 'fold' || c.pref === 'fold' || isTrayPart(d, c.b.panelId) ? null : 'base';
 }
 
 /** Connections in a group. */
@@ -168,6 +192,17 @@ export function groupMix(d: Design, group: JointGroup): { kind: ConnectionKind; 
   return [...n].map(([kind, k]) => ({ kind, n: k })).sort((a, b) => b.n - a.n);
 }
 
+/**
+ * The design's choice for the list a joint is in, among `allowed` (the choices of `kind`, a material kind): a
+ * divider's joint without a *Dividers* choice takes the *Wall to base* one, as every divider did before dividers had
+ * a list of their own. Undefined: no choice that fits, or a joint in no list.
+ */
+export function choiceFor(d: Design, c: Connection, allowed: ConnectionKind[], kind?: MaterialKind): ConnectionKind | undefined {
+  const g = groupOf(d, c);
+  if (!g) return undefined;
+  return designKind(d, g, allowed, kind) ?? (g === 'divider' ? designKind(d, 'base', allowed, kind) : undefined);
+}
+
 /** The design's default kind for a group (the choices of `kind`, a material kind; default the working material's), if set and among `allowed`. */
 export function designKind(d: Design, group: JointGroup, allowed: ConnectionKind[], kind?: MaterialKind): ConnectionKind | undefined {
   const k = jointsOf(d, kind)?.[group];
@@ -184,6 +219,11 @@ export function groupShown(d: Design, group: JointGroup): ConnectionKind | undef
   if (mix.length > 1) return undefined;
   if (mix.length === 1) return mix[0].kind;
   const kinds = groupKinds(d, group);
+  // no divider yet: the kind the next one will take
+  if (group === 'divider') {
+    const next = dividerKind(d);
+    if (kinds.includes(next)) return next;
+  }
   return designKind(d, group, kinds) ?? kinds[0];
 }
 
@@ -202,12 +242,16 @@ export function standsOnFace(d: Design, c: Pick<Connection, 'grown' | 'offset'> 
 /** The order joints are tried where an edge meets a face: tabs and slots, a glue flap, then a slide fit (no joint) last. */
 export const FACE_ORDER: ConnectionKind[] = ['tabslot', 'glue', 'slide'];
 
-/** Kinds for a new divider (an edge standing on a face at 90°), the design's choice first when allowed. */
+/**
+ * Kinds for a new divider (an edge standing on a face at 90°): the design's *Dividers* choice, else its *Wall to base*
+ * choice where a divider can take it (as every divider did before dividers had a list of their own, so older designs
+ * make the same dividers), else tabs and slots, a glue flap, a slide fit.
+ */
 export function dividerKind(d: Design, baseId?: string): ConnectionKind {
   const m = baseId ? matOf(d, baseId) : d.material;
   const face = seamKinds(m, 'face');
   const ok = connectionsFor(m, 90).filter((k) => face.includes(k));
-  return designKind(d, 'base', ok, m.kind) ?? FACE_ORDER.find((k) => ok.includes(k)) ?? ok[0] ?? 'butt';
+  return designKind(d, 'divider', face, m.kind) ?? designKind(d, 'base', ok, m.kind) ?? FACE_ORDER.find((k) => ok.includes(k)) ?? ok[0] ?? 'butt';
 }
 
 /** A new tray's joints: the design's choices where a tray allows them, else the material's. */

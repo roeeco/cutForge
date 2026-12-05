@@ -1,9 +1,14 @@
 // A placed panel's card (milestone 29): what it is on (*On panel 3, inner
 // face*), Flat or Standing, Flip side for a standing one (milestone 42), and
 // Construction for any panel's net.
+import { useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
-import { flipPlacedSide, normDeg, rotatePlaced, setConstruction, setDividerOffset, setPlacedPose, solve } from '../model/ops';
+import { flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, solve, type JointChange } from '../model/ops';
+import { groupKinds, groupMix, groupShown } from '../model/jointDefaults';
+import { shown as featureShown, useFeature } from '../easy/features';
+import { jointResultText } from './jointNote';
+import type { ConnectionKind } from '../model/types';
 import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/dividers';
 import { Icon } from './icons';
 import { faceOut, isConstruction } from '../model/place';
@@ -66,6 +71,7 @@ export function DividerSection({ panelId }: { panelId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
+  const fJoints = featureShown(useFeature('settings.joints'));
   const p = d.panels[panelId];
   const row = dividerRow(d, panelId);
   const ends = dividerEnds(d, panelId);
@@ -114,7 +120,54 @@ export function DividerSection({ panelId }: { panelId: string }) {
             {t('div.slanted')}
           </p>
         )}
+      {fJoints && <DividerJoints />}
       <p className="note">{t('div.note')}</p>
     </div>
+  );
+}
+
+/**
+ * *Joints of every divider* (the owner, 5 December 2026: "all divisions attached with a glue flap, without redefining
+ * each division's joint"): the settings card's *Dividers* list, on the card a divider is chosen with. Every divider's
+ * joints take the kind where they can, and new dividers take it too; the walls keep theirs.
+ */
+function DividerJoints() {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const [result, setResult] = useState<({ design: unknown } & JointChange) | null>(null);
+  const kinds = groupKinds(d, 'divider');
+  const cur = groupShown(d, 'divider');
+  if (kinds.length < 2 && cur !== undefined) return null;
+  const short_ = (k: ConnectionKind) => t(`conn.short.${k}` as 'conn.short.fold');
+  const choose = (kind: ConnectionKind) => {
+    let r: JointChange = { changed: 0, kept: 0, held: 0, dividers: 0, other: 0 };
+    apply((x) => void (r = setAllJoints(x, 'divider', kind)));
+    // the note belongs to the design as it now is: any later edit clears it
+    setResult({ design: useStore.getState().design, ...r });
+  };
+  return (
+    <>
+      <div className="field" title={t('div.jointsHelp')}>
+        <label htmlFor="div-joints">{t('div.joints')}</label>
+        <select id="div-joints" value={cur ?? ''} onChange={(e) => e.target.value && choose(e.target.value as ConnectionKind)} data-testid="div-joints" data-mixed={cur === undefined || undefined}>
+          {cur === undefined && (
+            <option value="" disabled>
+              {t('settings.mixed', { mix: groupMix(d, 'divider').map((x) => `${x.n} ${short_(x.kind)}`).join(', ') })}
+            </option>
+          )}
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {t(`conn.${k}` as 'conn.fold')}
+            </option>
+          ))}
+        </select>
+      </div>
+      {result && result.design === d && (
+        <p className="note" data-testid="div-joints-result" data-changed={result.changed} data-kept={result.kept} data-held={result.held}>
+          {jointResultText(t, result)}
+        </p>
+      )}
+    </>
   );
 }

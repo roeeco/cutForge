@@ -9,6 +9,7 @@ import { NumField } from './NumField';
 import { setAllJoints, setDefaultFlap } from '../model/ops';
 import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, type JointGroup } from '../model/jointDefaults';
 import type { JointChange } from '../model/ops';
+import { jointResultText } from './jointNote';
 import { autoFlap } from '../model/seams';
 import type { ConnectionKind } from '../model/types';
 import { fmtNum } from '../i18n';
@@ -134,15 +135,7 @@ export function DesignSettings() {
         })()}
         {result?.group === group && result.design === d && (
           <p className="note" data-testid={`joints-${group}-result`} data-changed={result.changed} data-kept={result.kept} data-held={result.held} data-dividers={result.dividers} data-other={result.other}>
-            {[
-              result.changed === 1 ? t('settings.changedOne') : t('settings.changed', { n: result.changed }),
-              result.dividers ? t('settings.dividersN', { n: result.dividers }) : '',
-              result.kept ? t('settings.keptN', { k: result.kept }) : '',
-              result.held ? t('settings.heldN', { h: result.held }) : '',
-              result.other ? t('settings.otherN', { o: result.other }) : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            {jointResultText(t, result)}
           </p>
         )}
       </>
@@ -151,6 +144,8 @@ export function DesignSettings() {
   // Quick build (milestone 37): the app chooses joints and snapping; the material is shown, not changed
   const fJoints = shown(fj), fSnap = shown(fs), fMaterial = shown(fm), matRO = fm === 'readonly';
   const fSizes = shown(fSz);
+  // the dividers' own list (the owner, 5 December 2026): shown once the design has a divider, or a choice for them
+  const hasDividers = d.order.some((id) => d.panels[id]?.divider) || !!jointsOf(d)?.divider;
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
   const folded = d.order.length > 0 && !prefs.settingsOpen;
@@ -185,7 +180,7 @@ export function DesignSettings() {
         section(
         'joints',
         t('settings.joints'),
-        `${short_(groupShown(d, 'base'))} · ${short_(groupShown(d, 'corner'))}`,
+        [groupShown(d, 'base'), groupShown(d, 'corner'), ...(hasDividers ? [groupShown(d, 'divider')] : [])].map(short_).join(' · '),
         <>
           {fNoGlue && paper && groupKinds(d, 'corner').includes('lock') && (
             // one switch for slit locks at every corner (LIDS_LINES_PROJECTS_PLAN.md §10.2)
@@ -201,6 +196,7 @@ export function DesignSettings() {
           )}
           {list('base', t('settings.jointsBase'))}
           {list('corner', t('settings.jointsCorner'))}
+          {hasDividers && list('divider', t('settings.jointsDivider'))}
           {paper && (
             <NumField
               label={t('settings.flap')}

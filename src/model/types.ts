@@ -689,7 +689,11 @@ export type ShapeSketch = { plane: 'floor' | 'upright'; v: 2 } & SketchGraph;
 export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean };
 export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued';
 
-export type DesignJoints = { base?: ConnectionKind; corner?: ConnectionKind; flap?: number };
+/**
+ * A material's design-wide joint choices: `base` (*Wall to base*), `corner` (*Corners*), `divider` (*Dividers*: a
+ * divider's foot and ends; unset, dividers take the `base` choice, as they did before they had a list), `flap`.
+ */
+export type DesignJoints = { base?: ConnectionKind; corner?: ConnectionKind; divider?: ConnectionKind; flap?: number };
 /**
  * The design-wide joint choices, one set per material kind (milestone 26): a
  * switch to card and back to plywood restores the plywood choices, and card

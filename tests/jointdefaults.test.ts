@@ -125,10 +125,16 @@ describe('new joints take the design defaults', () => {
     expect(dividerKind(d)).toBe('butt');
     const div = addDivider(d, base, 0, 40, 35)!;
     expect(baseJointOf(d, div)!.kind).toBe('butt');
-    // fingers cannot stand on a face: dividers keep tabs and slots
+    // the dividers have their own list (5 December 2026): Wall to base leaves the divider and the next one as they are
+    setAllJoints(d, 'base', 'finger');
+    expect(dividerKind(d)).toBe('butt');
+    expect(baseJointOf(d, div)!.kind).toBe('butt');
+  });
+
+  it('with no divider yet, fingers cannot stand on a face: a new divider keeps tabs and slots', () => {
+    const { d } = box(PLY, 100, 60, 40);
     setAllJoints(d, 'base', 'finger');
     expect(dividerKind(d)).toBe('tabslot');
-    expect(baseJointOf(d, div)!.kind).toBe('butt');
   });
 
   it("a tray's own corner joint wins; a new tray starts from the design's", () => {

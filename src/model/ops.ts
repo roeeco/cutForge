@@ -20,7 +20,7 @@ import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, designKind, dividerKind, FACE_ORDER, groupConnections, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
@@ -307,8 +307,7 @@ function solveOnce(d: Design) {
     // a made model's seam keeps the kind it was made with (milestone 123)
     if (!c.grown && !c.wing && c.kind !== 'closure' && !c.bandEnd && !c.seam) {
       const ok = pairKinds(d, c);
-      const g = jointGroup(c);
-      fitKind(c, ok, g ? designKind(d, g, ok, ownerMaterial(d, c).kind) : undefined);
+      fitKind(c, ok, choiceFor(d, c, ok, ownerMaterial(d, c).kind));
       // a tray corner made a fold so a wall lies flat beside its neighbour
       if (c.trayId || c.hingeOf) fixKind(d, c);
     }
@@ -915,8 +914,10 @@ export function connectSeam(d: Design, seam: OpenSeam, kind?: ConnectionKind, au
   const ta = trayOf(d, seam.a.panelId), tb = trayOf(d, seam.b.panelId);
   const tray = ta && tb && ta.id === tb.id && ta.baseId !== seam.a.panelId && ta.baseId !== seam.b.panelId ? ta : undefined;
   if (!kind && tray && seam.type === 'corner') kind = tray.cornerKind;
-  // otherwise the design's choice for corners or for edges on a face
-  if (!kind && seam.type !== 'cross') kind = designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, matOf(d, seam.a.panelId).kind);
+  // otherwise the design's choice for dividers (a divider's ends and its foot), for corners or for edges on a face
+  const mk = matOf(d, seam.a.panelId).kind;
+  const divider = isDividerBoard(d, seam.a.panelId) || isDividerBoard(d, seam.b.panelId);
+  if (!kind && seam.type !== 'cross') kind = (divider ? designKind(d, 'divider', kinds, mk) : undefined) ?? designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, mk);
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
   const cid = newId('c');
   // fingers: `a` must be the earlier panel, which owns the corners
@@ -2288,7 +2289,7 @@ export function editMaterial(d: Design, id: string, patch: Partial<MaterialProfi
 /** Apply the current material's stored joint choices to every joint (after a change of material kind). */
 export function applyJointChoices(d: Design) {
   const j = jointsOf(d);
-  for (const g of ['base', 'corner'] as const) {
+  for (const g of ['base', 'corner', 'divider'] as const) {
     const k = j?.[g];
     // a joint the student set by hand keeps its kind (milestone 135, REPORT.md §10.1 #7)
     if (k) setAllJoints(d, g, k, { keepPicked: true });
@@ -2360,23 +2361,35 @@ function applyKind(d: Design, c: Connection, kind: ConnectionKind, keepOffset = 
 
 /**
  * What a design-wide joint change did (milestone 135), counted after the design is solved, so it is what the boards
- * now have: `changed` joints took the kind (`dividers` of them are dividers' joints, which *Wall to base* also sets);
- * `kept` could not take it (angle, seam type); `held` took it and were set back by the box itself (a wall made to
- * fold flat beside its neighbour, an open carton); `other` are on boards of another material, which keep that
- * material's choices.
+ * now have: `changed` joints took the kind; `kept` could not take it (angle, seam type); `held` took it and were set
+ * back by the box itself (a wall made to fold flat beside its neighbour, an open carton); `other` are on boards of
+ * another material, which keep that material's choices. `dividers` (*Wall to base* only, since 5 December 2026):
+ * dividers' joints of another kind, left as they are because the dividers have their own list.
  */
 export type JointChange = { changed: number; kept: number; held: number; dividers: number; other: number };
 
 /**
- * Design-wide joint kind for a group (*Wall to base* or *Corners*): every
- * joint of the group that may take `kind` takes it, including joints set by
- * hand (the choice is for all of them, so a hand pick is cleared); trays take
- * it for their walls or corners where a tray allows it; and it becomes the
+ * Design-wide joint kind for a group (*Wall to base*, *Corners* or *Dividers*):
+ * every joint of the group that may take `kind` takes it, including joints set
+ * by hand (the choice is for all of them, so a hand pick is cleared); trays
+ * take it for their walls or corners where a tray allows it; and it becomes the
  * default for new joints of the group. `keepPicked` (a change of material
  * re-applying the stored choices) leaves joints set by hand as they are.
+ *
+ * The dividers have their own list (the owner, 5 December 2026): *Wall to base*
+ * leaves their joints as they are and says how many it left (`dividers`). The
+ * first time it does, a design without a *Dividers* choice keeps its dividers'
+ * one kind as that choice, so a divider added later matches the others instead
+ * of following the walls (a new divider without a choice takes *Wall to base*'s).
  */
 export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind, o: { keepPicked?: boolean } = {}): JointChange {
-  let kept = 0, other = 0;
+  let kept = 0, other = 0, dividers = 0;
+  if (group === 'base') {
+    const own = ownGroupJoints(d, 'divider');
+    dividers = own.filter((c) => c.kind !== kind).length;
+    const one = [...new Set(own.map((c) => c.kind))];
+    if (!o.keepPicked && !jointsOf(d)?.divider && one.length === 1 && one[0] !== kind) patchJoints(d, { divider: one[0] });
+  }
   // the joints asked to change, by the boards they join (the solve may make a joint again under a new id)
   const asked = new Map<string, ConnectionKind>();
   for (const c of groupConnections(d, group)) {
@@ -2403,14 +2416,11 @@ export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind,
   patchJoints(d, { [group]: kind });
   solve(d);
   const now = new Map(Object.values(d.connections).map((c) => [pairKey(c.a.panelId, c.b.panelId), c]));
-  let changed = 0, held = 0, dividers = 0;
+  let changed = 0, held = 0;
   for (const [k, was] of asked) {
     const c = now.get(k);
     if (c?.kind !== kind) held++;
-    else if (was !== kind) {
-      changed++;
-      if (d.panels[c.a.panelId]?.divider || d.panels[c.b.panelId]?.divider) dividers++;
-    }
+    else if (was !== kind) changed++;
   }
   return { changed, kept, held, dividers, other };
 }
