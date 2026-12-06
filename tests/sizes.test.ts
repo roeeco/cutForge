@@ -6,6 +6,7 @@ import { applySize, sizesWhy } from '../src/model/sizes';
 import { boxLid, setBoxLid } from '../src/easy/lid';
 import { sealOf } from '../src/model/closures';
 import { validate } from '../src/model/validate';
+import { NOTE_KEYS } from '../src/easy/notes';
 import { trayRing } from '../src/model/cartons';
 import { flatLidsOf } from '../src/model/lid';
 import { prepareExport } from '../src/export/prepare';
@@ -51,7 +52,8 @@ describe('sizes', () => {
       expect(win.cy).toBeCloseTo(F.h / 2, 6);
       expect(hole.cx).toBeCloseTo(12, 6);
       expect(hole.cy).toBeCloseTo(12, 6);
-      expect(validate(x).map((i) => i.key)).toEqual([]);
+      // (the lid's tuck shows through the window behind it: a note, not a stop)
+      expect(validate(x).filter((i) => !NOTE_KEYS.has(i.key)).map((i) => i.key)).toEqual([]);
       expect(prepareExport(x, 'nominal').sheets.length).toBeGreaterThan(0);
       expect(x.sizes).toBeUndefined();
     }

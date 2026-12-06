@@ -266,6 +266,12 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    drawn across any style's box makes none except where it cannot clear (the tuck-end cartons and the roll-end mailer,
    front to back). A divider drawn through a hexagonal box's corners lays its glue flap on the corner's (named, as
    before, with *Fix*).
+   Two corrections after the first run of the whole suite: a closing flap behind a window (`val.dustCovers`) is a note,
+   not something that stops the cut (it shows through the window, but nothing holds it there and the box still cuts
+   and closes; pacxio does not check it either), and the window carton's window is centred in what its front shows
+   below the lid's tuck. A carton's top and bottom end flaps are no longer compared with each other: both are in the
+   base's coordinates, each flap a layer of its own, so on a 20 mm carton of 4 mm board the two stacks met on paper,
+   and the size search, which takes its smallest size as good, gave every slotted carton on corr-4 20 mm tall.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double
    walls, hang hole, window, stacks, flat-packs. Strength is said in words of the structure (double walls, a locking
    bottom, corner locks); no load figure is claimed (pacxio computes none either). *Done, measured rather than

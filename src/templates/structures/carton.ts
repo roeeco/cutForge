@@ -7,7 +7,8 @@ import { CRASH_LOCK_OFFERED } from '../../model/cartons';
 import type { Design, MaterialProfile, TrayBottom, TrayTop } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
-import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure } from '../../model/ops';
+import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure, solve } from '../../model/ops';
+import { closingFlaps } from '../../model/foldChecks';
 import { trayRing } from '../../model/cartons';
 import { topLidId } from '../../model/cartons';
 import { HANGER, sleeveNotch, TEAR } from '../../model/cartonRules';
@@ -142,8 +143,13 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
   if (fw && p.window && p.window !== 'none') {
-    const s = Math.min(fw.w * 0.45, fw.h * 0.3);
-    holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, fw.h / 2, s, s);
+    // in the middle of what the front shows once closed: under the lid's tuck that comes down behind it (a window over
+    // the tuck shows the flap, not what the box holds)
+    solve(d);
+    const tuck = closingFlaps(d).filter((f) => f.panel === fw.id && f.kind !== 'end');
+    const clear = Math.min(fw.h, ...tuck.map((f) => Math.min(...f.poly.map((q) => q.y))));
+    const s = Math.min(fw.w * 0.45, fw.h * 0.3, clear * 0.6);
+    holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, Math.min(fw.h, clear) / 2, s, s);
   }
   // a sleeve's thumb notch (after pacxio): a circle on the top edge's middle, cut into the outline as a half-round
   if (p.pull === 'front' || p.pull === 'both') {

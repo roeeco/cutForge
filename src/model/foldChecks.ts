@@ -176,6 +176,9 @@ export function foldIssues(d: Design): FoldIssue[] {
     for (let j = i + 1; j < closing.length; j++) {
       const a = closing[i], b = closing[j];
       if (a.panel !== b.panel || Math.min(a.z1, b.z1) <= Math.max(a.z0, b.z0) + 1e-6) continue;
+      // a carton's top end and its bottom end are both in its base's coordinates, each flap a layer of its own: the
+      // two stacks meet only on paper (a 20 mm carton on 4 mm board), never in the box
+      if (a.kind === 'end' && b.kind === 'end' && a.conn !== b.conn) continue;
       const o = overlap(a.poly, b.poly);
       if (o > AREA && o >= STACK.share * Math.min(polyArea(a.poly), polyArea(b.poly)) && overlapWidth(a.poly, b.poly) > STACK.wide(tOf(d, a.panel)) + 1e-6) out.push({ key: 'val.dustCollide', flap: a, other: b });
     }
