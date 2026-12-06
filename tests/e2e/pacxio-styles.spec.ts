@@ -440,3 +440,28 @@ for (const lang of ['en', 'he'] as const)
     await expect.poll(async () => (await design(page)).template.params.profile).toBe('u');
     expect(errors).toEqual([]);
   });
+
+// pacxio's divider (a card divider kit): the grid insert on card, strips crossing in half-height slots
+const GRID = { en: 'a grid insert', he: 'רשת חוצצים' };
+for (const lang of ['en', 'he'] as const)
+  test(`on card, the grid insert is a divider kit: strips crossing in half-height slots (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-gridInsert').click();
+    await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'gridInsert');
+    await expect(page.getByTestId('sen-structure')).toContainText(GRID[lang]);
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template.id).toBe('gridInsert');
+    const { nx, ny, height } = d.template.params;
+    const laps = Object.values(d.connections).filter((c: any) => c.kind === 'halflap') as any[];
+    expect(laps).toHaveLength((nx - 1) * (ny - 1));
+    for (const c of laps) for (const e of c.geom.edges) for (const n of e.notches) {
+      expect(n.depth).toBeCloseTo(height / 2, 6);
+      expect(n.s1 - n.s0).toBeCloseTo(0.5 + 0.1, 6);
+    }
+    expect(errors).toEqual([]);
+  });

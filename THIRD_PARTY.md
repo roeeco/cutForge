@@ -40,7 +40,8 @@ flaps from `CrashBottom` and `auto_dims` in `src/pacxio/styles/components/lockbo
 values in `src/pacxio/styles/crashlock.py` (`src/model/cartonRules.ts`, `crashDims`; drawn in `src/model/cartons.ts`);
 the belly band and the sleeve's thumb notch from `src/pacxio/styles/sleeve.py` (`sleeveNotch`, `isBellyBand`); the insert platform's least sizes, leg height and locating holes' margin and grid from
 `src/pacxio/styles/insert_card.py` (`src/model/cartonRules.ts`, `INSERT`, `insertHoles`; built in
-`src/templates/structures/insert.ts`).
+`src/templates/structures/insert.ts`); the card divider kit (the grid insert on card and corrugated) after
+`src/pacxio/styles/divider.py`.
 
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).

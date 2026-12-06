@@ -43,7 +43,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
-| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`; `organiser`, `gridInsert` (plywood) | *done:* the insert platform; **missing**: card divider kit, counter display, cards |
+| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated); **missing**: counter display, cards |
 
 Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
 
@@ -170,7 +170,15 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       depend on its value (`clause`): *with 3 × 2 rectangular holes, 27 × 17 mm* or *with 2 × 1 round holes, 30 mm
       across*. Different from pacxio: offered on corrugated too, as the other inserts are (pacxio's is for carton
       board only); legs from 10, the insert's own least (pacxio's from 5); no rounded corners on rectangular holes and
-      no pitch of one's own (the holes spread evenly);
+      no pitch of one's own (the holes spread evenly). *Done (the card divider kit):* pacxio's `divider` (two sets of
+      strips crossing in half-height slots, one set slotted from the top, the other from the bottom) is the grid
+      insert, now offered on card and on corrugated of any thickness as well as on plywood and 4 mm board. Its spaces
+      were found uneven on the way (the strips across stood a board too far forward, the front row of spaces a board
+      short) and are equal now. Different from pacxio: a slot is the board and the material's clearance wide (the
+      clearance is calibrated on the cutter; pacxio's 0.3 is a die-cutting start value); the strips stand so the spaces
+      between them are equal (pacxio centres its slots at equal divisions of the length, its end spaces half a board
+      wider); up to the sentence's most spaces each way, each at least 5 (pacxio's 2 to 8 rows and columns, a bridge of
+      at least 3 by each slot); no quantities of one strip to cut, as every strip is laid out;
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double

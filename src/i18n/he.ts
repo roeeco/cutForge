@@ -2454,7 +2454,7 @@ export const he: Record<MsgKey, string> = {
   'sen.why.lipRoom': "אין מקום לשפה בגובה הזה בין המדפים",
   'card.gridInsert': "רשת חוצצים",
   'sen.gridInsert': "רשת חוצצים",
-  'sen.gridInsert.desc': "לוחות שננעצים זה בזה לרשת של תאים, בלי קופסה: נכנסת לקופסה שכבר יש לכם",
+  'sen.gridInsert.desc': "חלקים שננעצים זה בזה לרשת של תאים, בלי קופסה: נכנסת לקופסה שכבר יש לכם",
   'sen.s.gridInsert': "אני רוצה להכין {structure} ברוחב {width}, בעומק {depth} ובגובה {height} מ״מ, עם {nx} × {ny} תאים",
   'card.shelf': "מדף",
   'sen.shelf': "מדף",

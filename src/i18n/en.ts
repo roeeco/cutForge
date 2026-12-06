@@ -2471,7 +2471,7 @@ export const en = {
   'sen.why.lipRoom': "No room for a lip that tall between the shelves",
   'card.gridInsert': "Grid insert",
   'sen.gridInsert': "a grid insert",
-  'sen.gridInsert.desc': "Boards that slot together into a grid of spaces, with no box: it drops into one you have",
+  'sen.gridInsert.desc': "Pieces that slot together into a grid of spaces, with no box: it drops into one you have",
   'sen.s.gridInsert': "I'd like to make {structure} that is {width} wide, {depth} deep and {height} mm tall, with {nx} × {ny} spaces",
   'card.shelf': "Shelf",
   'sen.shelf': "a shelf",
