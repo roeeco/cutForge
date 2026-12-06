@@ -10,7 +10,7 @@ import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params,
 import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure } from '../../model/ops';
 import { trayRing } from '../../model/cartons';
 import { topLidId } from '../../model/cartons';
-import { HANGER, TEAR } from '../../model/cartonRules';
+import { HANGER, sleeveNotch, TEAR } from '../../model/cartonRules';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { holeRecipe } from '../../easy/recipes';
 import { cleanAll, cleanWith, frontWall, mainTray, nameRoles } from './box';
@@ -58,6 +58,18 @@ const window: ParamDef = {
   affects: ['walls'],
 };
 const defOf = (p: Params): TemplateDef => ('top' in p ? carton : sleeve);
+
+/**
+ * After pacxio's sleeve (`styles/sleeve.py`, its `pull`): a half-round thumb notch in the middle of the front's top edge,
+ * or the front's and the back's (`sleeveNotch`), to push out what the sleeve holds.
+ */
+const pull: ParamDef = {
+  key: 'pull', label: 'sen.pull', type: 'choice', default: 'none', addon: { off: 'none' },
+  options: [{ value: 'none', label: 'sen.pull.none' }, { value: 'front', label: 'sen.pull.front' }, { value: 'both', label: 'sen.pull.both' }],
+  allowed: (v, p, m) => v === 'none' || cleanWith(sleeve, m, p, 'pull', v),
+  why: () => 'sen.why.engine',
+  affects: ['walls'],
+};
 
 /** The sizes' ends: as large as one sheet takes, found by building (as the box's). */
 function sizeLimits(def: TemplateDef) {
@@ -132,6 +144,16 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
   if (fw && p.window && p.window !== 'none') {
     const s = Math.min(fw.w * 0.45, fw.h * 0.3);
     holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, fw.h / 2, s, s);
+  }
+  // a sleeve's thumb notch (after pacxio): a circle on the top edge's middle, cut into the outline as a half-round
+  if (p.pull === 'front' || p.pull === 'both') {
+    const ring = trayRing(d, d.trays[tray]);
+    const walls = [front, p.pull === 'both' ? ring.find((r) => r.edge === 'e2')?.wall : null];
+    for (const id of walls) {
+      const P = id ? d.panels[id] : null;
+      const r = P ? sleeveNotch(P.w, P.h) : null;
+      if (P && r) holeRecipe(d, P.id, 'circle', P.w / 2, P.h, 2 * r, 2 * r);
+    }
   }
   nameRoles(d, role);
 }
@@ -231,7 +253,7 @@ export const sleeve: TemplateDef = {
   materials: ['card', 'corrugated'],
   canMake: (m) => folds(m, 4),
   fallback: () => 'box',
-  params: [...sizeParams(60), window],
+  params: [...sizeParams(60), pull, window],
   generate: (d, p, role) => generateTube(d, p, {}, role),
   sentence: { main: 'sen.s.sleeve' },
 };

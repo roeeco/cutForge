@@ -12,6 +12,8 @@ import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
 import { stacks } from '../model/stack';
 import { hasRollEnds } from '../model/rollEnd';
+import { isBellyBand } from '../model/cartonRules';
+import { boxSize } from '../model/boxSize';
 import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
@@ -36,6 +38,8 @@ export type PresetRecord = {
   lid?: string;
   /** How a box's walls meet at its corners (milestone 154): the tray's corner joint (`gusset`, `glue`, `finger`, …). */
   corner?: string;
+  /** PACXIO_PORT_PLAN.md §3.7: a sleeve at most half as long along its tube as its smaller side (pacxio's belly band). */
+  band?: boolean;
   /** PACXIO_PORT_PLAN.md §3.3.4: the box's side walls rolled (folded over at the top, locked into the base: pacxio's `fefco_0427`). */
   rolled?: boolean;
   /** PACXIO_PORT_PLAN.md §3.3.4: how a hinged lid over rolled side walls closes (`ClosureStyle`: `roll`, `tuck`, `lock`, `tear`, …). */
@@ -739,6 +743,9 @@ export function recordOf(d: Design): PresetRecord {
       rec.top = endOf(d, t, 'top');
       rec.bottom = endOf(d, t, 'bottom');
       if (t.hanger && t.top === 'tuck') rec.hanger = true;
+      // a sleeve short along its tube: a belly band (after pacxio)
+      const s = !rec.top && !rec.bottom ? boxSize(d, t.id, 'inside') : null;
+      if (s && isBellyBand(s.w, s.d, s.h)) rec.band = true;
     } else {
       const lid = boxLid(d, t.id);
       rec.lid = lid.kind;

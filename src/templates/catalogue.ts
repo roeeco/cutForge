@@ -166,7 +166,14 @@ export const CATALOGUE: Card[] = [
       { id: 'fol', structure: 'carton', style: 'fol', match: { body: 'tube', top: 'full', bottom: 'full' } },
     ],
   },
-  { id: 'sleeve', title: 'card.sleeve', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'sleeve', structure: 'sleeve', match: { body: 'tube', top: null, bottom: null } }] },
+  {
+    id: 'sleeve', title: 'card.sleeve', group: 'cartons', status: 'stable', challenges: [],
+    variants: [
+      { id: 'sleeve', structure: 'sleeve', own: { height: 60 }, match: { body: 'tube', top: null, bottom: null } },
+      // after pacxio's belly_band: the sleeve, short along its tube
+      { id: 'bellyBand', structure: 'sleeve', style: 'bellyBand', match: { body: 'tube', top: null, bottom: null, band: true } },
+    ],
+  },
   // milestone 157 (beta): one wrap, its lid tucked in behind the front
   { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [
     { id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } },

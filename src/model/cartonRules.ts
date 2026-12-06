@@ -260,3 +260,16 @@ export function crashDims(kind: string, reach: number, wb: number, ws: number, t
   const ok = wb >= ws - 1e-6 && clear < half / 2 && corner < half - clear && major >= half + 3 && major <= 2 * half - clear - 3 && step <= 0.5 * (major - half) + 1e-9 && tooth >= 5 && half * (1 - taper) - 2 * t - 1 >= 1;
   return ok ? { relief, major, step, inset, half, clear, corner, taper, tooth } : null;
 }
+
+/**
+ * A sleeve's thumb notch (pacxio's `styles/sleeve.py`, its `notch_r`): a half-round notch in the middle of a wall's edge
+ * at one opening, radius min(12, a quarter of the wall's width, 0.3 of the sleeve's length), to push out what it holds;
+ * null where pacxio's limit (less than 0.4 of the width and half the length) is not met.
+ */
+export function sleeveNotch(wallW: number, length: number): number | null {
+  const r = Math.min(12, 0.25 * wallW, 0.3 * length);
+  return r > 0 && r < Math.min(0.4 * wallW, 0.5 * length) ? r : null;
+}
+
+/** A sleeve this short along its tube is a belly band (pacxio's `belly_band`, its sleeve): at most half its smaller side. */
+export const isBellyBand = (w: number, d: number, h: number) => h <= 0.5 * Math.min(w, d) + 1e-6;

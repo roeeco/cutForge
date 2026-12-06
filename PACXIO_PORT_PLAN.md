@@ -42,7 +42,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners), `rolledTwoPiece` | *done:* both trays rolled, no glue (FEFCO 0330) |
 | `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
-| `sleeve`, `belly_band` | `openSleeve` | belly band |
+| `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
 | `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `organiser`, `gridInsert` (plywood) | **missing**: insert platform, card divider kit, counter display, cards |
 
 Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
@@ -155,7 +155,12 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       (pacxio's formula leaves it shallower on corrugated boxes under about 36 deep, which splits the web); the side
       flaps stand clear of the walls' board at both ends; a box too small for pacxio's limits keeps milestone C3's
       half-depth flaps with a glue triangle;
-   7. belly band, insert platform, card divider kit, counter display, flat cards.
+   7. belly band, insert platform, card divider kit, counter display, flat cards. *Done (the belly band):* pacxio's
+      `belly_band` is its sleeve, short along the tube; here the style `bellyBand` (*a belly band*, a variant of the
+      sleeve's card, starting 25 long) is told apart by its sizes, not a word: a sleeve at most half as long along its
+      tube as its smaller side (a style's `fits`, the record's `band`). The sleeve's new word *thumb notch* (pacxio's
+      `pull`): a half-round in the middle of the front's top edge, or the front's and the back's, min(12, a quarter of
+      the wall, 0.3 of the length).
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double

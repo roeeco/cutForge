@@ -374,3 +374,34 @@ for (const lang of ['en', 'he'] as const)
     await expect(page.getByTestId('yield')).toContainText(lang === 'en' ? '5 glue joints' : '5 חיבורי הדבקה');
     expect(errors).toEqual([]);
   });
+
+// pacxio's belly band: its sleeve short along the tube, named by its sizes; the sleeve's thumb notch (pacxio's pull)
+const BAND = { en: 'belly band', he: 'רצועת עטיפה' };
+for (const lang of ['en', 'he'] as const)
+  test(`a short sleeve names the belly band; thumb notches in its front and back; the row goes back to a sleeve (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:bellyBand').click();
+    await expect(page.getByTestId('sen-structure')).toContainText(BAND[lang]);
+    if (!(await page.getByTestId('sen-pull').isVisible())) {
+      await page.getByTestId('sen-more').click();
+      await page.getByTestId('sen-more-opt-pull').click();
+    }
+    await expect(page.getByTestId('sen-pull')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-pull').click();
+    await page.getByTestId('sen-pull-opt-both').click();
+    await expect(page.getByTestId('sen-pull')).toContainText(lang === 'en' ? 'thumb notches in the front and back' : 'חריצים לאגודל');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'sleeve', params: { height: 25, pull: 'both' } });
+    const notched = Object.values(d.panels).filter((p: any) => p.details.some((x: any) => x.shape === 'circle' && Math.abs(x.cy - p.h) < 1e-6));
+    expect(notched).toHaveLength(2);
+    // the card's row: back to a sleeve, 60 long
+    await expect(page.getByTestId('variant-bellyBand')).toBeVisible();
+    await page.getByTestId('variant-sleeve').click();
+    await expect.poll(async () => (await design(page)).template.params.height).toBe(60);
+    expect(errors).toEqual([]);
+  });

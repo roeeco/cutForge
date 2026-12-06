@@ -4,6 +4,7 @@
 // words match one. Nothing new is stored: the style is worked out from the
 // words every time. The welcome screen's card grid lists the same styles.
 import { CRASH_LOCK_OFFERED } from '../model/cartons';
+import { isBellyBand } from '../model/cartonRules';
 import type { MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import type { Params, TemplateDef } from './types';
@@ -27,6 +28,11 @@ export type StyleDef = {
   status: 'planned' | 'beta' | 'stable';
   /** Milestone 155: the sizes it starts at (a pen cup is tall and narrow), applied when it is chosen. */
   sizes?: Params;
+  /**
+   * A style no word tells apart, only its sizes (pacxio's belly band is its sleeve, short along the tube): whether these
+   * words are it. Such a style is not an alias of its structure, and is more specific than one fixing no word.
+   */
+  fits?: (p: Params) => boolean;
 };
 
 /**
@@ -122,6 +128,8 @@ export const STYLES: StyleDef[] = [
   { id: 'presFolder', structure: 'folder', words: {}, group: 'flat', uses: ['stationery'], status: 'stable' },
   { id: 'giftCardHolder', structure: 'cardHolder', words: {}, group: 'flat', uses: ['gift', 'cards'], status: 'stable' },
   { id: 'openSleeve', structure: 'sleeve', words: {}, group: 'cartons', uses: ['cosmetics'], code: 'ECMA D10', status: 'stable' },
+  // after pacxio's belly_band (its sleeve, short along the tube: a band around a box); no trade code
+  { id: 'bellyBand', structure: 'sleeve', words: {}, fits: (p) => isBellyBand(Number(p.width), Number(p.depth), Number(p.height)), sizes: { height: 25 }, group: 'cartons', uses: ['gift', 'retail'], status: 'stable' },
   // milestone 178 (BOXES_PLYWOOD_PLAN.md §3.2; plywood): a scoop tray with a ramp at each end (SmallPartsTray two-sided),
   // a sliding-lid box with spaces under its lid (CompartmentBox), a magazine file with a height per corner (UnevenHeightBox)
   { id: 'scoopBoth', structure: 'scoopTray', words: { scoops: 'both' }, group: 'boxes', uses: ['stationery'], status: 'beta' },
@@ -146,9 +154,10 @@ const same = (a: unknown, b: unknown) => String(a) === String(b);
 
 /** The style these words are, or null (the sentence then shows the plain structure word). */
 export function styleOf(structure: string, p: Params): StyleDef | null {
-  const hits = STYLES.filter((s) => shown(s) && s.structure === structure && Object.entries(s.words).every(([k, v]) => same(p[k], v)));
-  // the most specific: the one fixing the most words (list order breaks ties)
-  return hits.sort((a, b) => Object.keys(b.words).length - Object.keys(a.words).length)[0] ?? null;
+  const hits = STYLES.filter((s) => shown(s) && s.structure === structure && Object.entries(s.words).every(([k, v]) => same(p[k], v)) && (!s.fits || s.fits(p)));
+  // the most specific: the one fixing the most words, then one its sizes tell apart (list order breaks ties)
+  const n = (s: StyleDef) => Object.keys(s.words).length + (s.fits ? 0.5 : 0);
+  return hits.sort((a, b) => n(b) - n(a))[0] ?? null;
 }
 
 /**
@@ -198,4 +207,4 @@ export const GROUPS: (StyleGroup | 'more')[] = ['boxes', 'cartons', 'shipping', 
 /** Where each structure sits in the first word's list (a structure not named here goes last). */
 export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons' };
 /** A style whose words are all its structure's own (no word fixed): the structure's entry stands for it. */
-export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0;
+export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0 && !s.fits;
