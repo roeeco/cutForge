@@ -12,8 +12,9 @@ import { autoStyle, boxLid, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWh
 import { Segmented } from './NumField';
 import { shown, useFeature } from '../easy/features';
 import { PictureChoice, type PictureOption } from './Pictures';
-import type { MsgKey } from '../i18n';
-import type { Tray } from '../model/types';
+import { fmtNum, type MsgKey } from '../i18n';
+import type { Design, Tray } from '../model/types';
+import { boxSize } from '../model/boxSize';
 import { endSpec } from '../model/cartons';
 import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 
@@ -36,6 +37,8 @@ export function LidSection({ panelId }: { panelId: string }) {
   const adv = shown(useFeature('lid.advanced'));
   const [dropped, setDropped] = useState(0);
   const [failed, setFailed] = useState<LidChoice | null>(null);
+  // a lid that made the walls taller to keep the inside (6 December 2026: Hinged raised the box 40 → 43, unsaid)
+  const [grew, setGrew] = useState<{ design: Design; by: number; h: number; inside: number } | null>(null);
   const trayId = useMemo(() => boxOfPanel(d, panelId), [d, panelId]);
   const tray = trayId ? d.trays[trayId] : undefined;
   const choices: LidChoice[] = adv ? ['none', 'liftoff', 'hinged', 'arched', 'fixed'] : ['none', 'liftoff', 'hinged'];
@@ -69,6 +72,10 @@ export function LidSection({ panelId }: { panelId: string }) {
     apply((x) => void (r = setBoxLid(x, tray.id, c)));
     const report = () => {
       setDropped(r.dropped);
+      const now = useStore.getState().design;
+      const h0 = before.trays[tray.id]?.height, h1 = now.trays[tray.id]?.height;
+      const inside = now.trays[tray.id] ? boxSize(now, tray.id, 'inside')?.h : undefined;
+      setGrew(r.ok && h0 !== undefined && h1 !== undefined && inside !== undefined && Math.abs(h1 - h0) > 0.05 ? { design: now, by: h1 - h0, h: h1, inside } : null);
       // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
       setFailed(r.ok ? null : c);
     };
@@ -141,8 +148,9 @@ export function LidSection({ panelId }: { panelId: string }) {
           onChange={(r) => apply((x) => setCapRim(x, tray.id, r as CapRim))}
         />
       )}
-      {(lid.kind === 'liftoff' || lid.kind === 'hinged') && (
-        // milestone 82: padlock hasps through a Flat lid; greyed with why elsewhere
+      {plywood && (lid.kind === 'liftoff' || lid.kind === 'hinged') && (
+        // milestone 82: padlock hasps through a Flat lid; greyed with why elsewhere (on plywood only: on card and
+        // corrugated it could never be used, 6 December 2026)
         <div className="field" data-testid="lid-locks">
           <Segmented
             label={t('lid.locks')}
@@ -164,6 +172,11 @@ export function LidSection({ panelId }: { panelId: string }) {
             {t(lid.kind === 'liftoff' ? (shut ? 'lid.takeOff' : 'lid.putOn') : shut ? 'lid.open' : 'lid.close')}
           </button>
         </div>
+      )}
+      {grew && grew.design === d && (
+        <p className="note" role="status" data-testid="lid-grew">
+          {t(grew.by > 0 ? 'lid.grew' : 'lid.shrank', { by: fmtNum(Math.abs(grew.by), 1), h: fmtNum(grew.h, 1), inside: fmtNum(grew.inside, 1) })}
+        </p>
       )}
       {dropped > 0 && (
         <p className="note warn-text" data-testid="lid-dropped">

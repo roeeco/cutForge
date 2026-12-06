@@ -18,7 +18,7 @@ import type { ConnectionKind } from '../model/types';
 
 export const ENDING_PICS: Record<Ending, PicName> = { none: 'endNone', plain: 'flapPlain', tuck: 'flapTuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang', foldover: 'foldOver' };
 
-/** The words for a joint where two edges meet: a glue flap is the lip. */
+/** The words for a joint where two edges meet (a glue flap is called one here too, as on the box card; it was *Lip*). */
 export const jointWord = (k: ConnectionKind): MsgKey => (k === LIP ? 'endings.lip' : (`conn.${k}` as MsgKey));
 
 export function EndingsSection({ panelId }: { panelId: string }) {

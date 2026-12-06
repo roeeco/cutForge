@@ -7,11 +7,11 @@
 import polygonClipping from 'polygon-clipping';
 import type { Design, Frame, P2 } from './types';
 import { sketchRing } from './edges';
-import { isOutlineShape } from './outline';
+import { isOutlineShape, ownOutline } from './outline';
 import { detailInstances, shapeContours } from './geometry';
 import { flattenContour } from '../geom/vec';
 import { constructionSet } from './place';
-import { tOf } from './materials';
+import { matOf, minWeb, tOf } from './materials';
 import { matDir, toWorld } from './frame';
 import { v3dot, v3sub } from '../geom/v3';
 import { partRoles } from './names';
@@ -253,7 +253,8 @@ export function dividerHits(d: Design, only?: string): FoldIssue[] {
   for (const id of dividers) {
     const D = d.panels[id];
     const t = tOf(d, id);
-    const ring = sketchRing(D).map((e) => e.a);
+    // the outline as it is cut: a groove cut for a flap is out of its way (6 December 2026)
+    const ring = ownOutline(D).rings[0].map((e) => e.a);
     const pts: P2[] = [];
     ring.forEach((a, k) => {
       const b = ring[(k + 1) % ring.length];
@@ -315,4 +316,89 @@ export function dividerHits(d: Design, only?: string): FoldIssue[] {
     }
   }
   return out;
+}
+
+/** The id a groove cut in a divider for a flap starts with (`grooveUnderFlaps` makes and remakes them). */
+export const GROOVE = 'groove:';
+
+/**
+ * Where the flaps that come in as the box closes would be in a divider's way, as grooves down from its top edge, in the
+ * divider's own coordinates: `x0`..`x1` along it and down to `y` (DIVIDER_CLEAR off the flap all round). The owner,
+ * 6 December 2026: a flap in the divider's way lowered the whole divider; a groove for the flap keeps it as tall as the
+ * walls let it be. A flap that comes up from the floor (a groove would leave under 5 mm) is left for the check to name.
+ * Its board's face is sampled every half millimetre, on its two faces and its middle, without its grooves.
+ */
+export function flapGrooves(d: Design, id: string): { x0: number; x1: number; y: number }[] {
+  const D = d.panels[id];
+  if (!D) return [];
+  const flaps = closingFlapFrames(d);
+  if (!flaps.length) return [];
+  const t = tOf(d, id);
+  const ring = sketchRing(D).map((e) => e.a);
+  const xs = ring.map((q) => q.x), ys = ring.map((q) => q.y);
+  const xLo = Math.min(...xs), xHi = Math.max(...xs), yLo = Math.min(...ys), yHi = Math.max(...ys);
+  const host = D.place?.host;
+  const cols = Math.max(1, Math.round((xHi - xLo) / STEP));
+  // the lowest point of each column in some flap
+  const low: number[] = new Array(cols + 1).fill(Infinity);
+  for (const fl of flaps) {
+    const { frame, ...f } = fl;
+    if (f.owner === id || f.panel === id || (host && f.panel === host)) continue;
+    const n = matDir(frame);
+    const col = (x: number) => Math.max(0, Math.min(cols, Math.round(((x - xLo) / (xHi - xLo || 1)) * cols)));
+    // where its face crosses the middle of the flap's slab (a slab thinner than the sampling falls between the columns,
+    // as `dividerHits` finds it): up its height
+    const zm = (f.z0 + f.z1) / 2;
+    const fzAt = (x: number, y: number, z: number) => v3dot(v3sub(toWorld(D.frame, x, y, z), frame.o), n);
+    for (const z of [0, t / 2, t]) {
+      const c0 = fzAt(0, 0, z), ax = fzAt(1, 0, z) - c0, ay = fzAt(0, 1, z) - c0;
+      if (Math.abs(ax) < 1e-6) continue;
+      for (let y = yLo; y <= yHi + 1e-9; y += STEP) {
+        const x = (zm - c0 - ay * y) / ax;
+        if (x < xLo - 1e-6 || x > xHi + 1e-6 || !insidePoly({ x: Math.min(xHi - 1e-6, Math.max(xLo + 1e-6, x)), y }, ring)) continue;
+        const w = v3sub(toWorld(D.frame, x, y, z), frame.o);
+        if (!insidePoly({ x: v3dot(w, frame.u), y: v3dot(w, frame.v) }, f.poly)) continue;
+        const i = col(x);
+        low[i] = Math.min(low[i], y);
+      }
+    }
+    for (let i = 0; i <= cols; i++) {
+      const x = xLo + ((xHi - xLo) * i) / cols;
+      for (let y = yLo; y <= yHi + 1e-9 && y < low[i]; y += STEP) {
+        if (!insidePoly({ x, y }, ring)) continue;
+        for (const z of [0, t / 2, t]) {
+          const w = v3sub(toWorld(D.frame, x, y, z), frame.o);
+          const fz = v3dot(w, n);
+          if (fz < f.z0 + TOUCH || fz > f.z1 - TOUCH) continue;
+          if (!insidePoly({ x: v3dot(w, frame.u), y: v3dot(w, frame.v) }, f.poly)) continue;
+          low[i] = Math.min(low[i], y);
+          break;
+        }
+      }
+    }
+  }
+  const out: { x0: number; x1: number; y: number }[] = [];
+  for (let i = 0; i <= cols; i++) {
+    if (low[i] === Infinity) continue;
+    let j = i, y = low[i];
+    while (j + 1 <= cols && low[j + 1] < Infinity) y = Math.min(y, low[++j]);
+    const x0 = xLo + ((xHi - xLo) * i) / cols, x1 = xLo + ((xHi - xLo) * j) / cols;
+    // a sampled column may miss the flap by a step either side, and its bottom by one
+    const g = { x0: Math.max(xLo, x0 - STEP - DIVIDER_CLEAR), x1: Math.min(xHi, x1 + STEP + DIVIDER_CLEAR), y: Math.floor((y - STEP - DIVIDER_CLEAR) * 10) / 10 };
+    if (g.y - yLo >= 5) out.push(g);
+    i = j;
+  }
+  // no sliver of board thinner than a web: a groove that nearly reaches an end runs off it, two nearly meeting are one
+  const web = minWeb(matOf(d, id));
+  const merged: typeof out = [];
+  for (const g of out) {
+    const last = merged[merged.length - 1];
+    if (last && g.x0 - last.x1 < web) Object.assign(last, { x1: g.x1, y: Math.min(last.y, g.y) });
+    else merged.push({ ...g });
+  }
+  for (const g of merged) {
+    if (g.x0 - xLo < web) g.x0 = xLo - 1;
+    if (xHi - g.x1 < web) g.x1 = xHi + 1;
+  }
+  return merged;
 }

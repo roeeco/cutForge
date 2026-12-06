@@ -188,7 +188,8 @@ export function DesignSettings() {
           {list('base', t('settings.jointsBase'))}
           {list('corner', t('settings.jointsCorner'))}
           {hasDividers && list('divider', t('settings.jointsDivider'))}
-          {paper && (
+          {/* no glue flaps to size while *No glue* is on (6 December 2026: it took a value that changed nothing) */}
+          {paper && !noGlueOn(d) && (
             <NumField
               label={t('settings.flap')}
               value={jointsOf(d)?.flap ?? autoFlap(m)}
@@ -199,7 +200,7 @@ export function DesignSettings() {
               testId="settings-flap"
             />
           )}
-          {paper && jointsOf(d)?.flap !== undefined && (
+          {paper && !noGlueOn(d) && jointsOf(d)?.flap !== undefined && (
             <button className="link" onClick={() => apply((x) => setDefaultFlap(x, null))} data-testid="settings-flap-auto">
               {t('settings.flapAuto', { n: fmtNum(autoFlap(m), 1) })}
             </button>

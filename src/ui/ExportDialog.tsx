@@ -6,6 +6,7 @@ import { applySize } from '../model/sizes';
 import type { Paper } from '../export/spec';
 import type { Design } from '../model/types';
 import { issueSelection, useStore, useT } from '../store/store';
+import { useEscape } from '../store/hooks';
 import { prepareExport, type KerfMode } from '../export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
@@ -28,6 +29,7 @@ export function ExportDialog() {
   const t = useT();
   const d = useStore((s) => s.design);
   const close = () => useStore.getState().set({ exportOpen: false });
+  useEscape(close);
   const [format, setFormat] = useState<'svg' | 'dxf'>('svg');
   const [split, setSplit] = useState(false);
   const [mode, setMode] = useState<KerfMode>('nominal');

@@ -125,8 +125,25 @@ function madeDivider(make: (d: Design) => string | null): string | null {
   return id;
 }
 
+/** A dialog that covers the design is open: its keys are its own (6 December 2026: Delete behind *Download for laser* deleted the base). */
+const dialogOpen = () => typeof document !== 'undefined' && !!document.querySelector('[aria-modal="true"]');
+
+/** Close a dialog with Esc (the app's keys stand aside while it is open). */
+export function useEscape(close: () => void) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [close]);
+}
+
 /** The app's keys (exported for tests, milestone 105). */
 export function handleKey(e: KeyboardEvent) {
+  if (dialogOpen()) return;
   {
     {
       const s = useStore.getState();

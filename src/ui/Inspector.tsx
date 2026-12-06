@@ -287,7 +287,13 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             const f = boxTray ? statedField(d, boxTray, 'd') : null;
             // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
             // Workshop brief, 5 December 2026: its first board is typed as Width and Depth)
-            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : 'insp.height';
+            // a box's wall is its board's height, the box's height outside less the base (6 December 2026: "40 mm high"
+            // on the box and 39.5 on its wall read as two answers to one question)
+            const wallOf = (() => {
+              const tr = trayOf(d, id);
+              return !!tr && tr.baseId !== id && !p.divider && !tr.lidOf;
+            })();
+            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
             return f ? (
               <NumField label={t(f.label ?? lbl)} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-h" />
             ) : (

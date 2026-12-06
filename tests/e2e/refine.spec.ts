@@ -298,8 +298,8 @@ for (const mat of ['ply-3', 'corr-4'] as const) {
       const cs = Object.values(d.connections).filter((c: any) => !c.grown && [c.a.panelId, c.b.panelId].includes(nd) && [c.a.panelId, c.b.panelId].includes(w)) as any[];
       expect(cs.length, `joined to ${w}`).toBe(1);
       expect(cs[0].broken).toBe(false);
-      // an edge on a face: tabs and slots first, on every material
-      expect(cs[0].kind).toBe('tabslot');
+      // an edge on a face: tabs and slots on plywood; card and corrugated glue it with a flap (the owner, 6 December)
+      expect(cs[0].kind).toBe(mat === 'ply-3' ? 'tabslot' : 'glue');
     }
     // centred: halfway along the walls (110 deep)
     // milestone 44: where its slab starts, in from the front edge (it runs along it)

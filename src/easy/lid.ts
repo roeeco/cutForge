@@ -294,7 +294,9 @@ export function lidWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | n
   if (choice === 'none') return null;
   const carton = t.base === 'open';
   if (carton && choice !== 'hinged') return 'lid.why.carton';
-  if (choice === 'arched' && t.top) return 'lid.why.arch';
+  // (a top that is the box's own lid, *Hinged*, is taken off first: it is no reason; 6 December 2026, it was greyed
+  // here with the arch's size reason, false on a box of any size)
+  if (choice === 'arched' && t.top && boxLid(d, trayId).kind !== 'hinged') return 'lid.why.arch';
   // a hinged lid is a flat board folded off the back wall: over rounded corners it covers only part of the opening
   // (milestone 138, REPORT.md C1; gated until curved walls are structural, QA_FIX_PLAN.md S6)
   const B = d.panels[t.baseId];

@@ -134,8 +134,10 @@ export function TraySection({ panelId }: { panelId: string }) {
           {t('tray.boltNote', { n: Object.values(d.connections).filter((c) => c.trayId === tray.id).reduce((n, c) => n + boltCount(c), 0) })}
         </p>
       )}
+      {/* why the corners have no Fold: under the list it explains (in Quick build the list is hidden, and so is this),
+          worded for whatever holds them (6 December 2026: "Glue one side" showed on corners with tabs and slots) */}
+      {tray.wallKind === 'fold' && !cornerKinds.includes('fold') && <p className="note muted" data-testid="tray-crease-loop">{t('tray.creaseLoop')}</p>}
       </Gate>
-      {tray.wallKind === 'fold' && <p className="note">{t('tray.creaseLoop')}</p>}
       <TrayCorners tray={tray} />
       <TrayEnds tray={tray} />
       <CartonBottom tray={tray} />

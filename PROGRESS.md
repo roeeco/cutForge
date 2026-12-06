@@ -2862,6 +2862,44 @@ Verified
   `tests/e2e/box-joint-lists.spec.ts` (Tabs and slots on a hand-built card box: "4 joints are Tabs and slots now.";
   the hexagon's gusset greyed with why), `tests/e2e/close-fixed.spec.ts`.
 
+## 6 December (the owner's report): interface bugs and confusing limits ✅
+
+The owner: "currently there are many interface bugs and operational limitations that makes this platform confusing".
+A walk through the app (both languages) found these, now fixed:
+
+- Keys behind a dialog: Delete or Backspace with the export or submit dialog open deleted the selected board; Esc did
+  not close either dialog (`useEscape`, and the workspace keys skip while a modal is open).
+- The lid card: *Arched* greyed with a reason that did not apply to a hinged lid; the padlock option showed on card
+  and corrugated, where it cannot be cut; a lid choice that changed the box's height did so in silence (now a note
+  says by how much, inside or outside); "Best fit would make …" read as a heading with no subject.
+- The tray card: the crease-loop note showed on boxes without folded corners and outside its section; *Height* said
+  neither inside nor outside (now "Box height, outside", and the walls-all-around entry says the same).
+- The settings card showed a glue flap width and *Auto* on a design with no glued joint.
+- *Grow* showed *Walls all around* enabled on a base that already had them (now pressed and disabled).
+- The inspector called a tray wall's height *Height* where the box's height is meant elsewhere (now *Board height*).
+- A carton whose top is its tuck lid says so on the corners card; *Lip* in endings is called *Glue flap*, as
+  everywhere else; Hebrew *settings.flap* names the glue flap.
+
+Verified: `tests/e2e/dialog-keys.spec.ts` (new), `follow-lid`, `grow-entry`, `lids`, `lid-shots`, `dielines`; the
+full e2e run (301 passed; the 6 failures were specs that assumed tabs on corrugated and card, updated, and three
+shape-kernel specs that fail only in a copy of the tree and pass on it).
+
+## 6 December (the owner): a divider under a closing flap gets a groove ✅
+
+The owner: "also fix the auto divider height algorythm - currently if a lid flap is in the way of the divider, the
+engine limits the divider's height, but it just make a groove for the flap instead".
+
+- A divider made by the Divider tool, + Divider, a recipe, a paste or a switch of packaging style keeps the height it
+  was given; each flap that folds in over it cuts a groove from its top edge (`flapGrooves`, `grooveUnderFlaps`). The
+  export check's *Fix* for `val.flapHitsDivider` grooves first and lowers only where a groove does not fit. The
+  messages say so in both languages. The old ceiling (`flapCeiling`, `underFlaps` in `src/model/flapRoom.ts`) is gone.
+
+Verified
+- Unit: `tests/closingFlaps.test.ts` (a hinged tray on 4 mm board: full height, grooves under 12 mm deep across the
+  top; the mailer's two grooves run off both ends; a pasted divider grooved; *Fix* grooves and keeps the height),
+  `tests/dielines.test.ts` (dividers carried to the hinged tray and the mailer keep their height, grooved),
+  `tests/afterEdit.test.ts`. Full suite: 2522 passed; goldens unchanged.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

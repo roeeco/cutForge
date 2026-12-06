@@ -44,7 +44,10 @@ export function GrowEntry({ panelId }: { panelId: string }) {
   const ex = useStore((s) => s.extrude);
   const btn = useRef<HTMLButtonElement>(null);
   const edges = growableEdges(d, panelId);
-  const walls = canExtrude(d, panelId) && !(ex && ex.baseId === panelId);
+  // while its card is open the button stays where it is, pressed (6 December 2026: it vanished on the first click of a
+  // double click, and the second landed on *Cut a hole* moving up under the pointer)
+  const opened = !!ex && ex.baseId === panelId;
+  const walls = canExtrude(d, panelId) || opened;
   useEffect(() => {
     if (!pick && focusAfter === 'addFromEdge') {
       focusAfter = null;
@@ -61,7 +64,7 @@ export function GrowEntry({ panelId }: { panelId: string }) {
         </button>
       )}
       {walls && (
-        <button onClick={() => useStore.getState().set({ extrude: { baseId: panelId, height: 40 }, edgePick: null })} data-testid="extrude">
+        <button onClick={() => !opened && useStore.getState().set({ extrude: { baseId: panelId, height: 40 }, edgePick: null })} aria-pressed={opened} disabled={opened} data-testid="extrude">
           <Icon name="box" size={16} /> {t('tray.addAround')}
         </button>
       )}

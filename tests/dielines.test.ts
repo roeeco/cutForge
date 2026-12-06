@@ -250,17 +250,18 @@ describe('using one', () => {
     const B = d.panels[d.trays[mainTray(d)!].baseId];
     return dividersOn(d, B.id).map((id) => {
       const P = d.panels[id];
-      return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
+      return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, grooves: P.details.filter((x) => x.id.startsWith('groove:')).length, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
     });
   };
-  it("the dividers come along: the same lines from the base's middle, as tall (under the new lid's flaps), the student's shapes on them", () => {
+  it("the dividers come along: the same lines from the base's middle, as tall (grooved for the new lid's flaps), the student's shapes on them", () => {
     const { d } = divided(CARD, 'liftoff');
     const before = lines(d);
     expect(before.length).toBe(2);
     const issues = validate(d).map((x) => x.key);
     // the hinged tray's lid tucks in inside the front wall, where the first one ends; the mailer's also has ears inside
-    // the side walls, where the second one ends: those go just under them; the lift-off lid has no flaps
-    const lowered: Record<string, boolean[]> = { hingedTray: [true, false], trayLid: [false, false], tuckMailer: [true, true] };
+    // the side walls, where the second one ends: those are grooved for them, as tall (6 December 2026: they were made
+    // lower); the lift-off lid has no flaps
+    const grooved: Record<string, boolean[]> = { hingedTray: [true, false], trayLid: [false, false], tuckMailer: [true, true] };
     for (const id of ['hingedTray', 'trayLid', 'tuckMailer']) {
       const s = styleById(id)!;
       const r = swapForDieline(d, s.structure, paramsFor(s, readBox(d)!)!)!;
@@ -271,8 +272,8 @@ describe('using one', () => {
         expect(x.x, id).toBeCloseTo(before[i].x, 6);
         expect(x.y, id).toBeCloseTo(before[i].y, 6);
         expect(x.rot, id).toBeCloseTo(before[i].rot, 6);
-        if (lowered[id][i]) expect(x.h, `${id} ${i}`).toBeLessThan(before[i].h - 5);
-        else expect(x.h, `${id} ${i}`).toBeCloseTo(before[i].h, 6);
+        expect(x.h, `${id} ${i}`).toBeCloseTo(before[i].h, 6);
+        expect(x.grooves > 0, `${id} ${i}`).toBe(grooved[id][i]);
         expect(x.holes.length, id).toBe(before[i].holes.length);
         x.holes.forEach((q, k) => {
           expect(q[0], id).toBeCloseTo(before[i].holes[k][0], 6);

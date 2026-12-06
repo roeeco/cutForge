@@ -25,7 +25,7 @@ import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMater
 import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
-import { flapClashes } from './foldChecks';
+import { flapClashes, GROOVE } from './foldChecks';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
 import { patternWhy } from './bendPatterns';
@@ -40,7 +40,7 @@ import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
-import { underFlaps } from './flapRoom';
+import { grooveUnderFlaps } from './settleDivider';
 
 /** Deep copy that also works on immer drafts (structuredClone cannot clone a draft). */
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -1152,6 +1152,8 @@ export function addDividerRec(d: Design, baseId: string, rec: DividerRec, height
   solve(d);
   connectSeams(d, id);
   dividerFallBack(d, id, nets);
+  // a groove for each flap that comes in as the box closes in its way (6 December 2026: it was made lower instead)
+  if (grooveUnderFlaps(d, id)) solve(d);
   return id;
 }
 
@@ -1238,7 +1240,8 @@ export function planDividerBetween(d: Design, a: FacePick, b: FacePick): Between
   const sp = dividerSpan(d, base.id, rec, t, 1, before);
   if (!sp || !sp.ends.every((e) => e.board === A.id || e.board === B.id)) return { ok: false, reason: 'notFacing' };
   // under the flaps that come in as the box closes
-  return { ok: true, baseId: base.id, rec, height: underFlaps(d, base.id, { o: rec.at, dir: sp.dir, t0: sp.t0, t1: sp.t1 }, t, height, MIN_PANEL) };
+  // as tall as the walls let it be: grooved for the flaps that come in as the box closes once it is made (addDividerRec)
+  return { ok: true, baseId: base.id, rec, height };
 }
 
 /**
@@ -1365,6 +1368,9 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else scaleSketch(p, Math.max(MIN_PANEL, w), p.h);
   }
   if (h !== undefined) {
+    // a divider's grooves for flaps run down from its top edge: they go up and down with it (6 December 2026)
+    const was = p.h;
+    const grooves = p.details.filter((x) => x.id.startsWith(GROOVE));
     const pc = parentConnection(d, panelId);
     const tray = pc?.trayId ? d.trays?.[pc.trayId] : undefined;
     // push-pull on a tray wall changes the whole tray, unless the wall has its own height
@@ -1372,6 +1378,7 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else if (pc) p.h = Math.max(MIN_PANEL, h);
     else if (p.sketch.kind === 'poly' && p.sketch.round) remakeRound(p, p.sketch.round.shape === 'circle' ? Math.max(MIN_PANEL, h) : p.w, Math.max(MIN_PANEL, h));
     else scaleSketch(p, p.w, Math.max(MIN_PANEL, h));
+    for (const g of grooves) g.cy += p.h - was;
   }
   solve(d);
 }

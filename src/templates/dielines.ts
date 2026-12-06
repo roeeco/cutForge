@@ -17,6 +17,7 @@ import { trayRing } from '../model/cartons';
 import { boxLid } from '../easy/lid';
 import { validate } from '../model/validate';
 import { settleUnderFlaps } from '../model/settleDivider';
+import { GROOVE } from '../model/foldChecks';
 import { NOTE_KEYS } from '../easy/notes';
 import { joints } from '../model/split';
 import { pack, pieceCopies } from '../model/pack';
@@ -85,7 +86,8 @@ function dividersOf(d: Design, tray: string, fresh: Design | null): DividerCarry
       side: P.place?.side ?? 1,
       ...(P.material ? { material: P.material } : {}),
       w: P.w,
-      shapes: mine(d, id, fresh),
+      // (not its grooves for the old box's flaps: the new box's are cut afresh)
+      shapes: mine(d, id, fresh).filter((x) => !x.id.startsWith(GROOVE)),
     };
   });
 }

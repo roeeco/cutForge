@@ -278,22 +278,23 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   });
   await expect(page.getByTestId('inspector-design')).toBeVisible();
   // wall to base is every grown wall and every edge on a face (DECISIONS.md, joint groups): the four folds, and the 70°
-  // wall's two ends standing on the side walls' faces, which are tabs and slots (an edge on a face gets them first).
+  // wall's two ends standing on the side walls' faces, which card glues with flaps (the owner, 6 December).
   // The list shows what they are (milestone 135): mixed
   const list = page.getByTestId('joints-base');
   await expect(list).toHaveAttribute('data-mixed', 'true');
   await expect(list).toHaveValue('');
-  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Tabs)');
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Glue flap)');
   // tabs and slots fit the three square walls, not the one at 70°
   await list.selectOption('tabslot');
   // the side walls now stand in from the base's edge and the 70° wall stays joined to them (below): nothing runs into
   // anything, so the change is made as asked, with no note
   await expect(page.getByTestId('edit-note')).toHaveCount(0);
   const res = page.getByTestId('joints-base-result');
-  await expect(res).toHaveAttribute('data-changed', '3');
-  // kept: the wall at 70° (its two edge-on-face seams are tabs and slots already, so neither changed nor kept)
+  // changed: the three square walls and the 70° wall's two glued edge-on-face seams
+  await expect(res).toHaveAttribute('data-changed', '5');
+  // kept: the wall at 70° itself
   await expect(res).toHaveAttribute('data-kept', '1');
-  await expect(res).toContainText('3');
+  await expect(res).toContainText('5');
   // the 70° wall stays joined to the side walls, which now stand in: its two seams stay, cut back to their faces
   await expect(list).toHaveAttribute('data-mixed', 'true');
   await expect(list.locator('option[value=""]')).toHaveText('Mixed (5 Tabs, 1 Fold)');
@@ -307,7 +308,7 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   d = await design(page);
   expect(Object.values(d.connections).filter((c: any) => c.grown && c.kind === 'fold')).toHaveLength(4);
   expect(d.joints).toBeUndefined();
-  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Tabs)');
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Glue flap)');
   // the glue flap width default
   await setNum(page, 'settings-flap', '14');
   expect((await design(page)).joints.card.flap).toBe(14);
