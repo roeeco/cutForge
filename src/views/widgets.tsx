@@ -28,7 +28,8 @@ export const OverlayContext = createContext<React.RefObject<HTMLDivElement | nul
  */
 export type KeepInStage = { ref: React.RefObject<HTMLElement | null>; place: 'center' | 'above' | 'below' };
 
-type Free = { x0: number; x1: number; y1: number; left: number; top: number };
+/** `floors`: the bottom chrome, each over its own span (the dock and the parts list sit in the corners, the hint in the middle). */
+type Free = { x0: number; x1: number; y1: number; left: number; top: number; floors: { l: number; r: number; t: number }[] };
 const freeCache: { t: number; el: HTMLCanvasElement | null; r: Free | null } = { t: -1, el: null, r: null };
 /**
  * The part of the 3D stage that the rail, the contextual card and the bottom
@@ -47,14 +48,24 @@ export function freeStage(canvas: HTMLCanvasElement): Free {
     if ((b.left + b.right) / 2 - c.left < c.width / 2) x0 = Math.max(x0, b.right - c.left);
     else x1 = Math.min(x1, b.left - c.left);
   }
-  for (const el of document.querySelectorAll('.view-dock, .stage-bottom')) {
+  const floors: Free['floors'] = [];
+  for (const el of document.querySelectorAll('.view-dock, .stage-bottom, .stage-corner > *')) {
     const b = el.getBoundingClientRect();
-    if (b.width && b.top < c.bottom) y1 = Math.min(y1, b.top - c.top);
+    if (!b.width || b.top >= c.bottom) continue;
+    floors.push({ l: b.left - c.left, r: b.right - c.left, t: b.top - c.top });
+    if (!el.matches('.stage-corner > *')) y1 = Math.min(y1, b.top - c.top);
   }
   freeCache.t = now;
   freeCache.el = canvas;
-  freeCache.r = { x0, x1, y1, left: c.left, top: c.top };
+  freeCache.r = { x0, x1, y1, left: c.left, top: c.top, floors };
   return freeCache.r;
+}
+
+/** The top of the bottom chrome under the span l..r (canvas pixels): the stage's bottom where none is under it. */
+function floorUnder(f: Free, l: number, r: number, bottom: number): number {
+  let y = bottom;
+  for (const q of f.floors) if (q.l < r && q.r > l) y = Math.min(y, q.t);
+  return y;
 }
 
 const projV = new THREE.Vector3();
@@ -94,7 +105,9 @@ export function StageHtml({ keepInStage, hideUnderChrome, ...props }: ComponentP
                 r = l + br.width;
                 b = y + br.bottom - f.top - last.current[1];
               }
-              const out: [number, number] = l < f.x0 || r > f.x1 || b > f.y1 ? [-10000, -10000] : [x, y];
+              // under the bottom chrome only where it is under the label: the dock with the view cube is tall, but in its
+              // corner, and a dimension below the board in the middle is not under it
+              const out: [number, number] = l < f.x0 || r > f.x1 || b > floorUnder(f, l, r, size.height) ? [-10000, -10000] : [x, y];
               last.current = out;
               return out;
             }
@@ -241,6 +254,12 @@ const arrowShape = (k: number) => {
 const ARROW = arrowShape(0);
 const ARROW_RIM = arrowShape(2.6);
 const ARROW_HALO = new THREE.CircleGeometry(26, 24).translate(0, 22, 0);
+/**
+ * Where a press takes the arrow, beside the arrow itself: back over the edge it stands on (its foot is a couple of
+ * pixels past the edge's middle, and the edge is drawn with the board's thickness), so a press on the edge at its
+ * middle takes the arrow (milestone 15), not the board behind it.
+ */
+const ARROW_GRAB = new THREE.CircleGeometry(12, 16);
 
 /** A push-pull arrow being dragged: Shift down (no snapping), and the millimetres a screen pixel covers at the arrow. */
 export type PushDrag = { shift: boolean; mmPerPx: number };
@@ -349,6 +368,7 @@ export function PushPull(props: {
           userData={{ noAO: true, testId: props.testId }}
         >
           {/* the arrow on a white rim, and a soft halo while hovered */}
+          <mesh geometry={ARROW_GRAB} visible={false} raycast={priorityRaycast} />
           <mesh geometry={ARROW_HALO} renderOrder={18} raycast={priorityRaycast}>
             <meshBasicMaterial color="white" opacity={hover ? 0.5 : 0} side={THREE.DoubleSide} {...onTop} />
           </mesh>

@@ -2,7 +2,7 @@
 // face*), Flat or Standing, Flip side for a standing one (milestone 42), and
 // Construction for any panel's net.
 import { useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { NumField, Segmented } from './NumField';
 import { dividerCrossing, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
 import { TURN_MAX } from '../model/turn';
@@ -215,9 +215,12 @@ function DividerJoints() {
   const short_ = (k: ConnectionKind) => t(`conn.short.${k}` as 'conn.short.fold');
   const choose = (kind: ConnectionKind) => {
     let r: JointChange = { changed: 0, kept: 0, held: 0, dividers: 0, other: 0 };
+    const before = useStore.getState().design;
     apply((x) => void (r = setAllJoints(x, 'divider', kind)));
     // the note belongs to the design as it now is: any later edit clears it
-    setResult({ design: useStore.getState().design, ...r });
+    const report = () => setResult({ design: useStore.getState().design, ...r });
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
   };
   return (
     <>

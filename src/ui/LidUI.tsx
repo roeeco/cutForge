@@ -4,7 +4,7 @@
 // has one). One that cannot be made here is greyed; tapping it says why. And a
 // carton's *Bottom* as pictures, where its lists are hidden (Quick build).
 import { useMemo, useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { setLidHasps, setTrayEnds } from '../model/ops';
 import { HASP_HOLES } from '../model/lid';
 import { matOf } from '../model/materials';
@@ -67,10 +67,16 @@ export function LidSection({ panelId }: { panelId: string }) {
   const choose = (c: LidChoice | 'fixed' | 'follow') => {
     if (c === 'fixed' || c === 'follow') return;
     let r = { ok: true, dropped: 0 };
+    const before = useStore.getState().design;
     apply((x) => void (r = setBoxLid(x, tray.id, c)));
-    setDropped(r.dropped);
-    // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
-    setFailed(r.ok ? null : c);
+    const report = () => {
+      setDropped(r.dropped);
+      // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
+      setFailed(r.ok ? null : c);
+    };
+    // refused (it would have broken the box): said once it is made
+    if (refusedOn(before)) return setDropped(0), setFailed(null), whenKept(before, report);
+    report();
   };
   const haveBest = !!best && hasBestLid(d, tray.id, best);
   const goBest = () => {

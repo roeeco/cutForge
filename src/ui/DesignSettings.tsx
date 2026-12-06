@@ -4,10 +4,10 @@
 // collapsible (milestone 27), each header summing up what is set, so the card
 // fits a short stage; which are open is kept per viewer with the view options.
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useStore, useT, type SettingsSection } from '../store/store';
+import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
 import { setAllJoints, setDefaultFlap } from '../model/ops';
-import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, type JointGroup } from '../model/jointDefaults';
+import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, noGlueOn, type JointGroup } from '../model/jointDefaults';
 import type { JointChange } from '../model/ops';
 import { jointResultText } from './jointNote';
 import { autoFlap } from '../model/seams';
@@ -94,9 +94,13 @@ export function DesignSettings() {
   const paper = m.kind !== 'plywood';
   const choose = (group: JointGroup, kind: ConnectionKind) => {
     let r: JointChange = { changed: 0, kept: 0, held: 0, dividers: 0, other: 0 };
+    const before = useStore.getState().design;
     apply((x) => void (r = setAllJoints(x, group, kind)));
     // the note belongs to this design as it now is: any later edit clears it (milestone 135)
-    setResult({ group, design: useStore.getState().design, ...r });
+    const report = () => setResult({ group, design: useStore.getState().design, ...r });
+    // refused (it would have broken the box): the edit's note says why, and this says what it did only once it is made
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
   };
   // what a group's joints are, for the list: one kind, or *Mixed (3 Tabs, 1 Fingers)* (milestone 135)
   const mixLabel = (group: JointGroup) => groupMix(d, group).map((x) => `${x.n} ${short_(x.kind)}`).join(', ');
@@ -187,7 +191,7 @@ export function DesignSettings() {
             <label className="check" title={t('settings.noGlueHelp')}>
               <input
                 type="checkbox"
-                checked={groupShown(d, 'corner') === 'lock'}
+                checked={noGlueOn(d)}
                 onChange={(e) => choose('corner', e.target.checked ? 'lock' : (groupKinds(d, 'corner').find((k) => k !== 'lock') ?? 'glue'))}
                 data-testid="settings-no-glue"
               />

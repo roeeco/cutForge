@@ -82,7 +82,9 @@ test('milestone 21: the gizmo pad and arrows land in the same place in 1, 5 and 
     ['y', V],
   ] as const) {
     const grab = { x: c.x + A.x * 26, y: c.y + A.y * 26 };
-    const to = { x: grab.x + A.x * 20 * A.pxPerMm + (m === 'x' ? V.x : U.x) * 30, y: grab.y + A.y * 20 * A.pxPerMm + (m === 'x' ? V.y : U.y) * 30 };
+    // 20 mm along the arrow and 30 px across it, square to it on screen (in perspective the other axis is not, and a
+    // wobble along it would also move the pointer along this one)
+    const to = { x: grab.x + A.x * 20 * A.pxPerMm - A.y * 30, y: grab.y + A.y * 20 * A.pxPerMm + A.x * 30 };
     const got: { x: number; y: number }[] = [];
     for (const steps of [1, 5, 30]) {
       await dragSteps(page, grab, to, steps);
@@ -265,10 +267,20 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
     return out;
   });
   await expect(page.getByTestId('inspector-design')).toBeVisible();
-  // wall to base: tabs and slots fit the three square walls, not the one at 70°
-  await expect(page.getByTestId('joints-base')).toHaveValue('fold');
+  // wall to base: the list shows what the joints are (milestone 135): four folds, and the wall at 70°'s two
+  // edge-on-face seams with the side walls, tabs and slots already (an edge on a face gets them first): Mixed
+  await expect(page.getByTestId('joints-base')).toHaveAttribute('data-mixed', 'true');
+  // tabs and slots fit the three square walls, not the one at 70°
   await page.getByTestId('joints-base').selectOption('tabslot');
+  // standing on the base's face, the side walls run into the wall at 70°: refused, said, and nothing said as made …
+  const note = page.getByTestId('edit-note');
+  await expect(note).toHaveAttribute('data-kind', 'refused');
+  await expect(note).toContainText('run into each other');
   const res = page.getByTestId('joints-base-result');
+  await expect(res).toHaveCount(0);
+  expect(Object.values((await design(page)).connections).filter((c: any) => c.grown && c.kind === 'tabslot')).toHaveLength(0);
+  // … until it is made all the same: then the card says what changed
+  await page.getByTestId('edit-keep').click();
   await expect(res).toHaveAttribute('data-changed', '3');
   // kept: the wall at 70° (its two edge-on-face seams with the side walls are tabs and slots already: an edge on a face gets them first)
   await expect(res).toHaveAttribute('data-kept', '1');

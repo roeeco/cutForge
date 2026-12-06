@@ -2,7 +2,7 @@
 // keeps in step with every edit, the stage's floating labels stay clear of
 // the cards, and the contextual card's controls keep their room.
 import { test, expect, type Page } from '@playwright/test';
-import { boardTool, startTemplate } from './util';
+import { answerDialog, boardTool, startTemplate } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -118,6 +118,8 @@ test('the contextual card keeps its controls inside it and apart', async ({ page
     });
     return [a, b, c].join(',');
   }, front);
+  // Workshop: the first change by hand of a template's design asks whether to keep it (23 November 2026)
+  expect(await answerDialog(page)).toContain('Change this design by hand?');
   const ids = shape.split(',');
   const states: [string, unknown][] = [
     ['nothing', null],
@@ -131,7 +133,8 @@ test('the contextual card keeps its controls inside it and apart', async ({ page
   ];
   for (const [name, s] of states) {
     await sel(s);
-    await expect(page.locator('.card-dock .card')).toBeVisible();
+    // the contextual card, with *How the part is shown* below it since milestone 140 (both are checked)
+    await expect(page.locator('.card-dock .card').first()).toBeVisible();
     expect(await cramped(page, '.card-dock .card'), name).toEqual([]);
   }
   // the joints list open

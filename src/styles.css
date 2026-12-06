@@ -1076,6 +1076,8 @@ section[data-folded='true'] .settings-fold .kicker { margin: 0; }
 .sub-toggle .count { font-weight: 600; opacity: 0.7; }
 /* the view settings open just above the view buttons, over the cube's slot (milestone 78) */
 .view-dock > .popover { bottom: 56px; }
+/* while they are open, over the card too: a tall card (an edge's grow card) reaches down beside them */
+.view-dock:has(> .popover) { z-index: 8; }
 
 /* milestone 86: the library on the start screen, and the other-tab notice */
 .library { margin: 4px 0 18px; }
@@ -1202,6 +1204,12 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 @media (max-width: 1180px) {
   .g-word-btn span { display: none; }
   .g-steps button { padding: 4px 12px; }
+}
+/* a tablet upright (768 wide): the level switch and the three steps a little narrower, so the menu stays on the bar */
+@media (max-width: 820px) {
+  .topbar.g-topbar { padding-inline: 6px; }
+  .topbar.g-topbar .mode-seg button { padding-inline: 5px; }
+  .g-steps button { padding: 4px 7px; }
 }
 
 /* ---- Guided's gallery (milestone 106) ---- */
@@ -1679,5 +1687,6 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .pin-action .link { font-size: 12.5px; }
 /* the next gesture over a board: the stage's hint, in the voice of the action */
 .view-hint.next-gesture { color: var(--ink); font-weight: 500; border-color: var(--accent-bright); }
-.part-tools { margin-block-start: 2px; }
+/* as far below the grow row as its buttons are apart (the rows' margins collapse) */
+.part-tools { margin-block-start: 6px; }
 .part-tools button { min-height: 32px; font-size: 13px; }

@@ -227,6 +227,17 @@ export function groupShown(d: Design, group: JointGroup): ConnectionKind | undef
   return designKind(d, group, kinds) ?? kinds[0];
 }
 
+/**
+ * *No glue* (one switch for slit locks at every corner) is on when no corner is glued and at least one locks with
+ * slits. A carton's corners that fold stay folds when it is chosen (the box keeps them), so the corners are then
+ * mixed, and the switch is still on.
+ */
+export function noGlueOn(d: Design): boolean {
+  const mix = groupMix(d, 'corner');
+  if (!mix.length) return groupShown(d, 'corner') === 'lock';
+  return mix.some((x) => x.kind === 'lock') && !mix.some((x) => x.kind === 'glue');
+}
+
 /** Glue flap width for a joint: its own, else the design's, else the material's. */
 export function flapWidth(d: Design, c: Pick<Connection, 'flap'> & Partial<Pick<Connection, 'grown' | 'a' | 'b'>>): number {
   const m = c.a && c.b ? ownerMaterial(d, c as Connection) : d.material;

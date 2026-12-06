@@ -51,7 +51,21 @@ export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape'
   if (i.pair) return { kind: 'panel', id: i.pair[0], ids: [i.pair[0], i.pair[1]] };
   return { kind: 'panel', id: i.target.id };
 }
-/** Ids of the selected panels (empty when none). */
+/**
+ * Whether the edit just made on `before` was refused (it would have broken the box, src/easy/afterEdit.ts): the design
+ * is as it was and the note says why. A card that reports what an edit did says nothing then.
+ */
+export function refusedOn(before: Design): boolean {
+  const s = useStore.getState();
+  return s.design === before && s.editNote?.kind === 'refused' && s.editNote.base === before;
+}
+
+/** A refused edit's card says what it did if *Do it anyway* makes it after all. */
+export function whenKept(before: Design, then: () => void) {
+  const n = useStore.getState().editNote;
+  if (n?.kind === 'refused' && n.base === before) useStore.setState({ editNote: { ...n, onKept: then } });
+}
+
 /** The boards the 3D view leaves out while the parts list shows only some (Workshop M4): never a selected one, nor one added since. */
 export function isolationHides(s: Pick<State, 'isolated' | 'selection'>): string[] {
   const iso = s.isolated;
@@ -60,6 +74,7 @@ export function isolationHides(s: Pick<State, 'isolated' | 'selection'>): string
   return iso.of.filter((id) => !iso.ids.includes(id) && !sel.includes(id));
 }
 
+/** Ids of the selected panels (empty when none). */
 export function selectedPanelIds(s: Selection): string[] {
   return s?.kind === 'panel' ? (s.ids?.length ? s.ids : [s.id]) : [];
 }
@@ -207,7 +222,8 @@ function handOff(before: Design, after: Design): Design {
   return out;
 }
 
-export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[] };
+/** `onKept`: a refused edit's card, told when *Do it anyway* makes it (it then says what the edit did). */
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; onKept?: () => void };
 
 /**
  * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
@@ -785,6 +801,7 @@ export const useStore = create<State>()((set, get) => ({
     if (get().design !== n.base) return set({ editNote: null });
     const next = handOff(n.base, n.keep);
     set({ editNote: null, design: next, past: [...get().past, n.base].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+    n.onKept?.();
   },
   keepAsBoards: () => {
     const n = get().editNote;

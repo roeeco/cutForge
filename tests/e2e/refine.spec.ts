@@ -357,6 +357,9 @@ test('milestone 19: adaptive grow — height snap, partial width, gable under a 
     return out;
   });
   const [front, , back] = ids.walls;
+  // walls all around a board make it a box (the owner's notes, 6 December 2026); here they stay boards of their own
+  await page.getByTestId('edit-unbox').click();
+  expect(Object.keys((await design(page)).trays ?? {})).toEqual([]);
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(300);
 

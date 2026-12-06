@@ -377,6 +377,15 @@ export const PolygonTool = forwardRef<PolyToolHandle, { setControls: (on: boolea
 });
 
 /**
+ * The plane a dragged outline point moves in: through the point itself, where its handle is drawn. (Through the spot
+ * the press hit on the handle's sphere, a little above the point, the point landed a few mm from the pointer when the
+ * board is seen at a slant, and missed the corner it was let go on.)
+ */
+function dragPlane(p: Panel, mat: THREE.Matrix4, at: P2, z: number): THREE.Plane {
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(p.frame)), new THREE.Vector3(at.x, at.y, z).applyMatrix4(mat));
+}
+
+/**
  * Where a dragged outline vertex lands: on a corner or edge within reach
  * (own outline, or panels in or standing on this plane), in line with its own
  * other points, else on the grid. Alt (or smart snapping off) skips the
@@ -489,7 +498,7 @@ export function OutlineHandles({ p, m, t, faint = false }: { p: Panel; m: THREE.
     const st = useStore.getState();
     st.set({ selVertex: i });
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(p.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = dragPlane(p, mat, s.pts[i], z);
     const frame = p.frame;
     const tg = outlineTargets(st.txnBase ?? st.design, p.id, s.pts[i]);
     const move = (ev: PointerEvent) => {
@@ -573,7 +582,7 @@ function WallHandles({ p, mat, z, k, faint = false }: { p: Panel; mat: THREE.Mat
     const st = useStore.getState();
     st.set({ selVertex: id });
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(p.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = dragPlane(p, mat, from, z);
     const frame = p.frame;
     const tg = outlineTargets(st.txnBase ?? st.design, p.id, from);
     const move = (ev: PointerEvent) => {
