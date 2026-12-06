@@ -1105,3 +1105,13 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - Only a top-level primitive that is not turned can be stood on: its top is its height above its origin, worked out without the kernel.
 - The two ways to make the form are shown from a dry run of Make on a copy (`dryMake`): the design is never changed by looking. They are shown on the workbench's card while nothing is selected, and a press there is the top bar's button.
 - Quick build has the workbench (*Build from shapes*), with Select and Shapes on its rail; Sketch, Radius and the protractor are Workshop's (`sculpt.tools`). Guided keeps its two ready shapes.
+
+## One top bar and three steps (ONE_FRAME_PLAN.md U6, 6 December 2026)
+
+- Every level has the same top bar; Guided's own bar, its ⋯ and its stage stepper are gone. Guided keeps its words on undo and redo, and has no Ready badge.
+- The steps are *Shape · Details · Cut* at every level (the plan's question 2). Shape and Cut keep the 3D and Plan tabs' test ids (`view-3d`, `view-2d`); Details is `step-details`.
+- Outside Guided the step is the view's: the cut plan is Cut; the 3D view is Details on a made shapes design in its made stage, or after Details was chosen, and Shape otherwise. In Guided the step is the student's, and its Cut step may show the thing in 3D.
+- On a shapes design Details is the made model: entering it makes the form only when it was never made or the shapes changed since, as the kind it was made as (else Fold it when the board folds), so nothing is asked.
+- The level shows as three segments where the window is at least 1300 px wide, and as one button with a menu below that, so the bar never scrolls sideways.
+- The add bar (`addbar`) is the labelled way to the step's tools beside the rails, which stay as they are in this milestone. Guided fills its own add bar from its steps' sheets. The Make buttons moved from the top bar to the Shape step's add bar; the Make card keeps its own way to the other kind.
+- A level change folds the thing up again and clears Guided's space and note; nothing a level owned follows into another.

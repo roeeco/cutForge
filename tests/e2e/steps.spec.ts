@@ -1,0 +1,92 @@
+// ONE_FRAME_PLAN.md U6: one top bar and three steps. The level as three segments where they fit, Shape · Details · Cut
+// at every level, and the labelled add bar under the 3D view.
+import { test, expect, type Page } from '@playwright/test';
+import { QUICK_STATE } from './util';
+
+const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
+const state = (page: Page) => S<{ step: string; view: string; tool: string; stage: string; outcome?: string }>(page, () => {
+  const s = (window as any).__cutforge.store.getState();
+  return { step: s.step, view: s.view, tool: s.tool, stage: s.sculpt.stage, outcome: s.design.outcome };
+});
+
+test.use({ storageState: QUICK_STATE });
+
+test('a board design: the level as segments, the three steps, and the add bar of each step', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto('/');
+  await page.getByTestId('mat-ply-3').click();
+  await page.getByTestId('start-sentence').click();
+  await expect(page.getByTestId('view3d')).toBeVisible();
+  await expect(page.getByTestId('mode-toggle')).toHaveAttribute('data-kind', 'segments');
+  await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('view-3d')).toHaveAttribute('aria-selected', 'true');
+  // Shape: the boards' tools, each a word
+  const bar = page.getByTestId('add-bar');
+  await expect(bar).toBeVisible();
+  for (const id of ['add-board', 'add-wall', 'add-lid', 'add-divider']) await expect(bar.getByTestId(id)).toBeVisible();
+  await bar.getByTestId('add-board').click();
+  expect(await state(page)).toMatchObject({ tool: 'panel' });
+  await expect(bar.getByTestId('add-board')).toHaveAttribute('aria-pressed', 'true');
+  // pressed again: back to Select
+  await bar.getByTestId('add-board').click();
+  expect(await state(page)).toMatchObject({ tool: 'select' });
+  // Details: the details' tools; no undo step for the step
+  const past = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+  await page.getByTestId('step-details').click();
+  expect(await state(page)).toMatchObject({ step: 'details', view: '3d' });
+  for (const id of ['add-window', 'add-text', 'add-sticker']) await expect(bar.getByTestId(id)).toBeVisible();
+  await bar.getByTestId('add-text').click();
+  expect(await state(page)).toMatchObject({ tool: 'text' });
+  await page.keyboard.press('Escape');
+  // Cut: the plan, no add bar
+  await page.getByTestId('view-2d').click();
+  expect(await state(page)).toMatchObject({ step: 'cut', view: '2d' });
+  await expect(page.getByTestId('add-bar')).toHaveCount(0);
+  await page.getByTestId('view-3d').click();
+  expect(await state(page)).toMatchObject({ step: 'shape', view: '3d' });
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past);
+  // a narrower window: the level in its menu
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await expect(page.getByTestId('mode-toggle')).toHaveAttribute('data-kind', 'menu');
+  await page.getByTestId('mode-toggle').click();
+  await page.getByTestId('mode-workshop').click();
+  await expect(page.getByTestId('step-tabs')).toBeVisible();
+  await expect(page.getByTestId('add-bar')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a shapes design: Details waits for a shape, makes it, and Shape goes back to the shapes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId('step-details')).toBeDisabled();
+  const bar = page.getByTestId('add-bar');
+  for (const id of ['add-shape', 'add-hole', 'add-open-side', 'add-make-lid', 'make-fold', 'make-boards']) await expect(bar.getByTestId(id)).toBeVisible();
+  await expect(bar.getByTestId('make-fold')).toBeDisabled();
+  await bar.getByTestId('add-shape').click();
+  await page.getByTestId('shape-tile-box').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('step-details')).toBeEnabled();
+  // Open a side: the shape selected, its sides to pick
+  await bar.getByTestId('add-open-side').click();
+  await expect(page.getByTestId('sculpt-hint')).toBeVisible();
+  // Details makes it (Fold it, as the board folds)
+  await page.getByTestId('step-details').click();
+  await expect.poll(async () => (await state(page)).outcome, { timeout: 30_000 }).toBe('fold');
+  expect(await state(page)).toMatchObject({ step: 'details', stage: 'make' });
+  await expect(bar.getByTestId('add-window')).toBeVisible();
+  // Shape: back to the shapes; Details again: the made model, without a new Make
+  await page.getByTestId('view-3d').click();
+  expect(await state(page)).toMatchObject({ step: 'shape', stage: 'shape' });
+  const past = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+  await page.getByTestId('step-details').click();
+  expect(await state(page)).toMatchObject({ step: 'details', stage: 'make' });
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past);
+  expect(errors).toEqual([]);
+});

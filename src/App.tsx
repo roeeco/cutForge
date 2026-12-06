@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { preloadable } from './ui/preloadable';
 import { useStore, useT } from './store/store';
 import { useAutosave, useKeyboard } from './store/hooks';
+import { StepAddBar } from './ui/StepAddBar';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector } from './ui/Inspector';
@@ -148,6 +149,7 @@ export function App() {
             )}
           </main>
           <Toolbar />
+          <StepAddBar />
           <Inspector />
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
           <div className="stage-corner">

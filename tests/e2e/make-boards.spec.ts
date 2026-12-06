@@ -50,7 +50,7 @@ test('a house from shapes, Build from boards, one click: seven boards with fitte
   const svg = await S<string>(page, () => (window as any).__cutforge.svg());
   expect(partsInSvg(svg)).toBe(pieces);
   // back to the shape: nothing lost
-  await page.getByTestId('stage-shape').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('sculpt-view')).toBeVisible();
   expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(7);
   expect(errors).toEqual([]);

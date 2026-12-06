@@ -1,7 +1,7 @@
 // Review screenshots for Quick build (milestones 37–41), skipped unless SHOTS=1:
 //   SHOTS=1 npx playwright test -c pw-app.config.ts quick-shots
 import { test, type Page } from '@playwright/test';
-import { QUICK_STATE, startTemplate } from './util';
+import { QUICK_STATE, startTemplate, pickLevel } from './util';
 const OUT = 'docs/quick-shots';
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shot = (page: Page, lang: string, name: string) => page.screenshot({ path: `${OUT}/${lang}-${name}.png` });
@@ -168,8 +168,7 @@ for (const lang of ['en', 'he']) {
     await page.getByTestId('fit-view').click();
     await page.waitForTimeout(500);
     await shot(page, lang, '41-quick');
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-workshop').click();
+    await pickLevel(page, 'workshop');
     await page.waitForTimeout(400);
     await shot(page, lang, '41-workshop');
   });

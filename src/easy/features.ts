@@ -106,6 +106,8 @@ export const FEATURES = {
   'start.shapes': 'show',
   /** The workbench's Sketch and Radius tools and the protractor (ONE_FRAME_PLAN.md U5): Quick build's rail is Select and Shapes. */
   'sculpt.tools': 'hide',
+  /** The add bar under the 3D view (ONE_FRAME_PLAN.md U6): the step's tools, each a word, beside the rail. Guided fills its own bar. */
+  addbar: 'show',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
   'plan.nets': 'hide',
   /** Building in *Nets*: the ghost, its height handle and ✓, the flap and board handles (114). */
@@ -216,6 +218,7 @@ export const GUIDED = {
   'drawer.grades': 'hide',
   'start.shapes': 'hide',
   'sculpt.tools': 'hide',
+  addbar: 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
   match: 'hide',

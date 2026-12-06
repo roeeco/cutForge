@@ -23,7 +23,7 @@ import { reassemble } from '../../model/reassemble';
 import { solidPoly, SOLID_LIMITS } from '../../model/solids';
 import { ObjectPic } from '../pictures';
 import { SideSheet } from '../SideSheet';
-import { AddBar } from '../AddBar';
+import { AddBar } from '../../ui/AddBar';
 import { guidedApply } from '../apply';
 import { Demo, DemoButton, useDemo } from '../Demo';
 

@@ -718,7 +718,9 @@ export function SculptView3D() {
   const overlay = useRef<HTMLDivElement>(null);
   const picking = useStore((s) => !!s.sculpt.picking);
   const prot = useStore((s) => s.sculpt.protractor);
-  const hint = prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? 'sculpt.hint.shapes' : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (`sculpt.hint.${xform}` as const) : 'sculpt.hint.select';
+  // *Open a side* pressed (U6): the selected shape's sides are picked on the stage
+  const sideHint = useStore((s) => !!s.sculpt.sideHint && selectedShapeIds(s.selection).length === 1 && s.selection?.kind === 'shape' && s.selection.id === s.sculpt.sideHint);
+  const hint = sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? 'sculpt.hint.shapes' : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (`sculpt.hint.${xform}` as const) : 'sculpt.hint.select';
   return (
     <div className="view3d sculpt-view" dir="ltr" data-testid="sculpt-view">
       <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>

@@ -2,7 +2,7 @@
 // five actions and no joint controls; Workshop is today's editor; parts made
 // with Workshop tools show read-only in Quick build.
 import { test, expect, type Page } from '@playwright/test';
-import { drawBoard, QUICK_STATE } from './util';
+import { drawBoard, QUICK_STATE, pickLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
@@ -284,8 +284,7 @@ test.describe('Workshop to Quick build', () => {
     await page.getByTestId('panel-w').fill('92');
     await page.getByTestId('panel-w').press('Enter');
     await expect.poll(() => S<number>(page, (id: string) => (window as any).__cutforge.store.getState().design.panels[id].w, p)).toBe(92);
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-quick').click();
+    await pickLevel(page, 'quick');
     await expect(page.getByTestId('ready-badge')).toHaveAttribute('data-n', '1');
     await expect(page.getByTestId('ready-badge')).toHaveText('1 thing to fix');
     await page.getByTestId('ready-badge').click();
@@ -381,8 +380,7 @@ test.describe('a new browser', () => {
     await page.getByTestId('start-go').click();
     await expect(page.getByTestId('mode-workshop')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('tool-divider')).toBeVisible();
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-quick').click();
+    await pickLevel(page, 'quick');
     await expect(page.getByTestId('quick-rail')).toBeVisible();
   });
 });

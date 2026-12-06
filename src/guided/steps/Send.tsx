@@ -20,7 +20,7 @@ import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
 import { Icon } from '../../ui/icons';
 import { SideSheet } from '../SideSheet';
-import { AddBar } from '../AddBar';
+import { AddBar } from '../../ui/AddBar';
 import { guidedApply } from '../apply';
 import { shown, useFeature } from '../../easy/features';
 

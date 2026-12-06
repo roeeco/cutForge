@@ -112,7 +112,7 @@ test('Build from shapes opens the workbench on the 3D stage with Select, from th
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-view')).toBeVisible();
   expect(await state()).toMatchObject({ view: '3d', tool: 'select', kind: 'waffle', sel: null });
-  await expect(page.getByTestId('stage-shape')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('view-3d')).toHaveAttribute('aria-selected', 'true');
   expect(errors).toEqual([]);
 });
 

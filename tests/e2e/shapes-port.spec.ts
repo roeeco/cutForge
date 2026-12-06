@@ -14,7 +14,7 @@ test('shapes: a box with a cylinder hole, combined; the two Make buttons wait fo
   await page.goto('/');
   await page.getByTestId('mat-card-0.5').click();
   await page.getByTestId('tpl-shapes').click();
-  await expect(page.getByTestId('stage-stepper')).toBeVisible();
+  await expect(page.getByTestId('step-tabs')).toBeVisible();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   // nothing yet: the two buttons are greyed
   await expect(page.getByTestId('make-fold')).toBeDisabled();
@@ -88,7 +88,7 @@ test('open a side on the shape: click its top, Open this side, Fold it leaves it
   expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(5);
   await expect(page.getByTestId('make-open-side')).toHaveText(/Top/);
   // back on the shape: Close on its card, and the Make button makes it again, closed
-  await page.getByTestId('stage-shape').click();
+  await page.getByTestId('view-3d').click();
   await S(page, (sid: string) => (window as any).__cutforge.store.getState().select({ kind: 'shape', id: sid, ids: [sid] }), id);
   await page.getByTestId('open-side-close').click();
   expect(await faces()).toBeNull();

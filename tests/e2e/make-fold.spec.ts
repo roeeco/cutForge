@@ -47,7 +47,7 @@ test('a house from shapes, Fold it, one click: it exports as card with no proble
   const svg = await S<string>(page, () => (window as any).__cutforge.svg());
   expect(partsInSvg(svg)).toBe(pieces);
   // back to the shape: nothing lost
-  await page.getByTestId('stage-shape').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('sculpt-view')).toBeVisible();
   expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(7);
   expect(errors).toEqual([]);
@@ -79,14 +79,14 @@ test('the shapes changed: Fold it again makes the model again, and Update from s
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   expect((await made(page)).top).toBe(60);
   // back to the shape: 20 mm taller
-  await page.getByTestId('stage-shape').click();
+  await page.getByTestId('view-3d').click();
   await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void ((Object.values(d.sculpt.shapes)[0] as any).size[1] = 80)));
   // the Make card says so first, with the update at its head
   await page.getByTestId('make-fold').click();
   await expect.poll(async () => (await made(page)).top, { timeout: 20_000 }).toBe(80);
   await expect(page.getByTestId('make-changed-shape')).toHaveCount(0);
   // changed again, shown without a remake (the outcome's stage): the update is the card's first control
-  await page.getByTestId('stage-shape').click();
+  await page.getByTestId('view-3d').click();
   await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void ((Object.values(d.sculpt.shapes)[0] as any).size[1] = 90)));
   await S(page, () => (window as any).__cutforge.store.getState().setSculpt({ stage: 'make' }));
   await expect(page.getByTestId('make-changed-shape')).toBeVisible();

@@ -4,8 +4,8 @@
 // (ONE_FRAME_PLAN.md decision 10).
 import { registerOutcomeUi } from '../sculpt/outcomes';
 import { MakeCard } from './MakeCard';
-import { makeAsked } from './run';
+import { makeAsked, makeWithLid } from './run';
 
 const Nothing = () => null;
-registerOutcomeUi({ id: 'fold', nameKey: 'make.fold', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('fold') });
-registerOutcomeUi({ id: 'boards', nameKey: 'make.boards', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('boards') });
+registerOutcomeUi({ id: 'fold', nameKey: 'make.fold', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('fold'), makeLid: () => void makeWithLid('fold') });
+registerOutcomeUi({ id: 'boards', nameKey: 'make.boards', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('boards'), makeLid: () => void makeWithLid('boards') });

@@ -260,6 +260,16 @@ function checked(before: Design, after: Design): Design | null {
   return c.design;
 }
 
+/**
+ * The step a view shows (U6): the Cut plan is *Cut*; back on the 3D view from it, a shapes design's made model is
+ * *Details* and anything else *Shape*; otherwise the step stays.
+ */
+function stepFor(v: View, s: Pick<State, 'step' | 'design' | 'sculpt'>): Step {
+  if (v === '2d') return 'cut';
+  if (v !== '3d' || s.step !== 'cut') return s.step;
+  return isSculpture(s.design) && s.design.outcome && s.sculpt.stage === 'make' ? 'details' : 'shape';
+}
+
 function guarded(d: Design, base: Design) {
   // shapes standing on shapes follow them, in the same edit (ONE_FRAME_PLAN.md U5)
   if (isSculpture(d) && d.sculpt) restack(d.sculpt);
@@ -373,7 +383,11 @@ function initialPrefs(): ViewPrefs {
 }
 
 /** Guided's three steps (milestone 105): view state, not saved and not in the history. */
-export type GuidedStep = 'build' | 'decorate' | 'send';
+/**
+ * The three steps (ONE_FRAME_PLAN.md U6), at every level: *Shape* (what it is: boards, walls, a lid, or the shapes'
+ * workbench), *Details* (windows, text, stickers, flaps; a shapes design's made model), *Cut* (the Cut plan).
+ */
+export type Step = 'shape' | 'details' | 'cut';
 
 /** The first-use tour (milestone 43): the step shown, and the design when it was entered (what the step compares with). Not saved. */
 export type TourState = { step: number; entry: Design };
@@ -414,6 +428,8 @@ export type SculptUi = {
   picking?: boolean;
   /** The protractor (milestone 132): picking its faces, the first face's normal, and the reading. */
   protractor?: { n1?: V3; read?: { deg: number; kind: ConnectionKind } } | null;
+  /** *Open a side* pressed (U6): while this shape is the one selected, the stage's hint says how to open a side. */
+  sideHint?: string | null;
 };
 
 type State = {
@@ -509,10 +525,13 @@ type State = {
   /** Copy on the cut plan the student last clicked or moved (for rotate). */
   sheetCopy: string | null;
   viewPrefs: ViewPrefs;
-  /** Guided's step (milestone 105). */
-  guidedStep: GuidedStep;
-  /** Change Guided's step: the selection clears and the face-on view closes. */
-  setGuidedStep: (s: GuidedStep) => void;
+  /** The step (ONE_FRAME_PLAN.md U6; Guided's since milestone 105): Cut is the Cut plan, the others the 3D view. */
+  step: Step;
+  /**
+   * Change the step: *Cut* turns on the Cut plan, the others the 3D view, folded up; the face-on view closes. In Guided
+   * the selection and the tool clear too (Guided's own).
+   */
+  setStep: (s: Step) => void;
   /** Guided's selected space (milestone 107): its index in the box's spaces; view state. */
   guidedSpace: number | null;
   /** Guided's short note on the stage (a size stopped at the sheet, a split refused), and when it was set. */
@@ -799,7 +818,7 @@ export const useStore = create<State>()((set, get) => ({
   cancelSketch: () => set({ sketch: null, view: get().view === 'sketch' ? '3d' : get().view }),
   steps: null,
   // a stage change closes the assembly steps view and the sketch view
-  setSculpt: (p) => set({ sculpt: { ...get().sculpt, ...p }, ...(p.stage ? { steps: null } : {}), ...(p.stage && get().sketch ? { sketch: null, view: get().view === 'sketch' ? '3d' : get().view } : {}) }),
+  setSculpt: (p) => set({ sculpt: { ...get().sculpt, ...p }, ...(p.stage ? { steps: null } : {}), ...(p.stage && get().view !== '2d' && get().viewPrefs.mode !== 'guided' ? { step: p.stage === 'make' ? ('details' as Step) : ('shape' as Step) } : {}), ...(p.stage && get().sketch ? { sketch: null, view: get().view === 'sketch' ? '3d' : get().view } : {}) }),
   past: [],
   future: [],
   txnBase: null,
@@ -862,14 +881,15 @@ export const useStore = create<State>()((set, get) => ({
   exportOpen: false,
   sheetCopy: null,
   viewPrefs: initialPrefs(),
-  guidedStep: 'build',
+  step: 'shape',
   guidedSpace: null,
   guidedNote: null,
-  setGuidedStep: (g) => {
+  setStep: (g) => {
     if (get().view === 'solo') get().closeSolo();
-    // Send shows the sheet (milestone 109); Build and Decorate the thing, folded up
-    set({ view: g === 'send' ? '2d' : '3d', foldT: 1, assemble: null });
-    set({ guidedStep: g, guidedSpace: null, selection: null, edit2d: null, sel2d: null, editOutline: null, selVertex: null, tool: 'select' });
+    // Cut shows the sheet (milestone 109); Shape and Details the thing, folded up
+    get().setView(g === 'cut' ? '2d' : '3d');
+    set({ step: g, foldT: 1, assemble: null });
+    if (get().viewPrefs.mode === 'guided') set({ guidedSpace: null, selection: null, edit2d: null, sel2d: null, editOutline: null, selVertex: null, tool: 'select' });
   },
   drawerOpen: false,
   hoverPart: null,
@@ -1075,7 +1095,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
@@ -1108,7 +1128,7 @@ export const useStore = create<State>()((set, get) => ({
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },
-  setView: (v) => set({ view: v, exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
+  setView: (v) => set({ view: v, ...(get().viewPrefs.mode === 'guided' ? {} : { step: stepFor(v, get()) }), exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
   openSolo: (panelId) => {
     const cur = get().view;
     set({ view: 'solo', soloPanel: panelId, prevView: cur === 'solo' || cur === 'sketch' ? get().prevView : cur, tool: ONLY_3D.has(get().tool) ? 'select' : get().tool });

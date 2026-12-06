@@ -134,6 +134,8 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .proj { display: flex; align-items: center; gap: 2px; position: relative; }
 /* the name gives way (down to 56 px) before anything at the bar's end is pushed off it (exploratory test report, 12) */
 .proj { min-width: 0; flex-shrink: 1; }
+/* (U6) never narrower than the shortest name and its menu button */
+.topbar > .proj { min-width: calc(56px + 34px); }
 .design-name {
   min-width: 56px; flex-shrink: 1;
   width: 190px; border-color: transparent; background: transparent; font-weight: 500; font-size: 15px; padding-inline: 8px;
@@ -1184,15 +1186,7 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 
 /* ---- Guided (milestone 105): its top bar, side sheet, add bar and view buttons. Hit targets are 44 px. ---- */
 .g-topbar { gap: 10px; }
-.g-topbar .g-home { min-height: 44px; min-width: 44px; padding: 0 6px; color: var(--accent); }
-.g-topbar .g-name { max-width: 220px; min-height: 44px; font-weight: 600; }
-.g-steps button { min-height: 44px; padding: 4px 18px; font-size: 15px; }
-.g-steps .g-step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-sunk); font-size: 12px; font-weight: 600; margin-inline-end: 4px; }
-.g-steps button.on .g-step-n { background: var(--accent); color: var(--accent-ink); }
-.g-word-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; }
-.g-menu-wrap { position: relative; }
-.g-menu { inset-inline-start: auto; inset-inline-end: 0; min-width: 240px; }
-.g-menu button { min-height: 44px; }
+.g-topbar .step-tabs button, .g-topbar .level-seg button, .g-topbar .undo-pair button { min-height: 44px; }
 .g-sheet { position: absolute; top: 16px; inset-inline-end: 16px; z-index: 5; width: 260px; padding: 14px 16px; max-height: calc(100% - 32px); overflow-y: auto; }
 .g-sheet h3 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
 .g-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
@@ -1202,15 +1196,10 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .g-addbar > button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 88px; min-height: 64px; }
 .g-views { position: absolute; bottom: 16px; inset-inline-end: 16px; z-index: 5; display: flex; gap: 4px; padding: 6px; }
 .g-view-btn { min-width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; }
-@media (max-width: 1180px) {
-  .g-word-btn span { display: none; }
-  .g-steps button { padding: 4px 12px; }
-}
 /* a tablet upright (768 wide): the level switch and the three steps a little narrower, so the menu stays on the bar */
 @media (max-width: 820px) {
   .topbar.g-topbar { padding-inline: 6px; }
   .topbar.g-topbar .mode-seg button { padding-inline: 5px; }
-  .g-steps button { padding: 4px 7px; }
 }
 
 /* ---- Guided's gallery (milestone 106) ---- */
@@ -1297,7 +1286,7 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .g-big { min-height: 52px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .g-send-more { justify-content: space-between; flex-wrap: wrap; }
 .g-send-more .link, .g-print { min-height: 44px; }
-.g-steps button { position: relative; }
+.step-tabs button { position: relative; }
 .g-dot { position: absolute; top: 6px; inset-inline-end: 8px; width: 9px; height: 9px; border-radius: 50%; }
 .g-dot.warn { background: #e0a21b; }
 .g-dot.ok { display: none; }
@@ -1333,36 +1322,6 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 
 
 /* ---- the shape stage (milestone 120, from claude/guided-mode) ---- */
-/* the stage stepper and both view tabs: the ⋯ menu takes over sooner (milestone 55: no sideways scroll at 1024 px) */
-@media (max-width: 1480px) {
-  .topbar:has(.stage-seg) { gap: 6px; padding: 0 10px; }
-  .topbar:has(.stage-seg) .tablet-hide { display: none !important; }
-  .topbar:has(.stage-seg) .tablet-only { display: inline-flex; }
-  .topbar:has(.stage-seg) .dl-btn .full { display: none; }
-  .topbar:has(.stage-seg) .dl-btn .short { display: inline; }
-  .topbar:has(.stage-seg) .sep { display: none; }
-  .topbar:has(.stage-seg) .design-name { width: 96px; }
-}
-/* the shape stage's second stage carries the stepper, the level, both view tabs and the Ready badge: the badge shows
-   its mark and number, and the view tabs their short words, so the end of the bar (undo, Download, ⋯) stays on screen
-   (exploratory test report, finding 12) */
-@media (max-width: 1480px) {
-  .topbar:has(.stage-seg):has(.ready-wrap) .ready-badge { font-size: 0; padding-inline: 10px; }
-  .topbar:has(.stage-seg):has(.ready-wrap) .ready-badge.ok::after { content: '✓'; font-size: 15px; }
-  .topbar:has(.stage-seg):has(.ready-wrap) .ready-badge.warn::after { content: '! ' attr(data-n); font-size: 13px; font-weight: 600; }
-  .topbar:has(.stage-seg):has(.ready-wrap) .view-seg button { padding-inline: 12px; }
-  .topbar:has(.stage-seg):has(.ready-wrap) .view-seg .full { display: none; }
-  .topbar:has(.stage-seg):has(.ready-wrap) .view-seg .short { display: inline; }
-}
-@media (max-width: 1100px) {
-  .topbar:has(.stage-seg) .brand { display: none; }
-  /* the view tabs' short words: 3D, Plan (exploratory test report, 12: Workshop's stage 2 ran 28 px past a 946 px window) */
-  .topbar:has(.stage-seg) .view-seg button { padding-inline: 12px; }
-  .topbar:has(.stage-seg) .view-seg .full { display: none; }
-  .topbar:has(.stage-seg) .view-seg .short { display: inline; }
-  .topbar:has(.stage-seg) .mat-pill > svg { display: none; }
-}
-.stage-seg button { white-space: nowrap; }
 .shape-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 8px; }
 .shape-tile { display: grid; justify-items: center; gap: 2px; min-height: 0; padding: 4px 2px; font-size: 11px; border-radius: var(--r-md); }
 .shape-tile img { width: 100%; max-width: 64px; aspect-ratio: 4 / 3; object-fit: contain; }
@@ -1470,9 +1429,30 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .combine-box .note { margin: 0 0 8px; color: var(--ink); }
 .combine-box .note:last-child { margin: 8px 0 0; color: var(--ink-muted); }
 .combine-box button { width: 100%; justify-content: center; }
-.stage-seg .soon { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
 /* ONE_FRAME_PLAN.md U1, T3: the board a Make switches to, said on its button */
-.stage-seg .switch-to { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
+.g-addbar .switch-to { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
+
+/* ---- ONE_FRAME_PLAN.md U6: one top bar, three steps, one add bar ---- */
+.step-tabs button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.step-tabs .step-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; background: var(--line); color: var(--ink-muted); }
+.step-tabs button.on .step-n { background: var(--accent); color: white; }
+.level-seg button { white-space: nowrap; }
+.topbar .undo-pair .word { margin-inline-start: 4px; font-size: 13px; }
+.topbar .undo-pair button:has(.word) { width: auto; padding-inline: 8px; }
+/* the add bar beside the rails: smaller than Guided's, and the stage's own bottom centre (the hint, the fold slider)
+   stands above it */
+.step-addbar { padding: 6px; gap: 4px; max-width: calc(100% - 32px); }
+.step-addbar > button { min-width: 64px; min-height: 52px; padding: 4px 8px; font-size: 12px; }
+.step-addbar > button > span:not(.switch-to) { white-space: nowrap; }
+.step-addbar .addbar-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
+.main:has(.step-addbar) .stage-bottom, .main:has(.step-addbar) .viewport .view-hint { bottom: 88px; }
+@media (max-width: 1180px) {
+  .step-addbar > button { min-width: 52px; }
+}
+@media (max-width: 1100px) {
+  .step-tabs button { padding-inline: 10px; }
+  .topbar .undo-pair .word { display: none; }
+}
 
 /* milestone 140: the level switch stays in the bar at every width; it gets smaller instead of moving into ⋯ */
 @media (max-width: 1480px) {
@@ -1708,3 +1688,25 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .make-outcome .mo-pic img { width: 100%; height: 100%; object-fit: contain; }
 .make-outcome strong { font-size: 13px; }
 .make-outcome small { color: var(--ink-muted); font-size: 12px; line-height: 1.3; }
+/* U6: the level's three segments, the three steps and the Ready badge in one bar: the sheet meter keeps its ring and
+   the steps their numbers, so the name and the bar's end (undo, Download, ⋯) stay on it */
+@media (max-width: 1600px) {
+  .topbar:has(.ready-wrap) .sheet-meter .meter-text { display: none; }
+  .topbar:has(.ready-wrap) .sheet-meter svg { display: inline; }
+  .topbar:has(.level-seg) .step-tabs button { padding-inline: 10px; }
+}
+@media (max-width: 1440px) {
+  .topbar:has(.level-seg):has(.ready-wrap) .tablet-hide { display: none !important; }
+  .topbar:has(.level-seg):has(.ready-wrap) .tablet-only { display: inline-flex; }
+}
+@media (max-width: 1380px) {
+  .topbar:has(.ready-wrap) .step-tabs .step-n { display: none; }
+  .topbar:has(.ready-wrap) .step-tabs button { padding-inline: 10px; }
+}
+@media (max-width: 1100px) {
+  .topbar:has(.ready-wrap) .brand, .topbar:has(.ready-wrap) > .sep { display: none; }
+}
+@media (max-width: 900px) {
+  .topbar .step-tabs .step-n { display: none; }
+  .topbar .step-tabs button { padding-inline: 10px; }
+}

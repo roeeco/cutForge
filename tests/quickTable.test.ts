@@ -96,6 +96,8 @@ describe('the feature table (rule 3)', () => {
   it('what Quick build shows (a change here is a change for every student)', () => {
     const by = (s: string) => Object.entries(FEATURES).filter(([, v]) => v === s).map(([k]) => k).sort();
     expect(by('show')).toEqual([
+      // ONE_FRAME_PLAN.md U6: the add bar, at every level (Guided's is its own)
+      'addbar',
       'align',
       'arrays',
       'copies',

@@ -7,7 +7,7 @@ import { useStore, useT } from '../../store/store';
 import { onKernel } from '../kernel';
 import { onOutcomes, outcomeUi, PLANNED_OUTCOMES, type OutcomeId } from '../outcomes';
 import { dryMake, previewKey, type OutcomePreview } from '../../make/preview';
-import { HELP, NAME, pressOutcome } from '../../ui/ShapeStageBar';
+import { HELP, NAME, pressOutcome } from '../../ui/MakeButtons';
 import type { MsgKey } from '../../i18n';
 
 /** How long the shapes stay as they are before the dry runs start (a drag or typing settles first). */

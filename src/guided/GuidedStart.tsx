@@ -38,7 +38,7 @@ export function startThing(th: Thing, m: MaterialProfile, name: string) {
   const d = th.start(m);
   if (!d.name) d.name = name;
   st.replaceDesign(d, false);
-  useStore.setState({ guidedStep: 'build', view: '3d' });
+  useStore.setState({ step: 'shape', view: '3d' });
 }
 
 function Card({ th, m }: { th: Thing; m: MaterialProfile }) {

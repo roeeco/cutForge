@@ -108,3 +108,10 @@ export async function answerDialog(page: import('@playwright/test').Page, o: { t
   await page.getByTestId(o.ok === false ? 'app-dialog-cancel' : 'app-dialog-ok').click();
   return msg;
 }
+
+/** Choose a level from the top bar (ONE_FRAME_PLAN.md U6): its three segments on a wide window, else its menu. */
+export async function pickLevel(page: Page, mode: 'guided' | 'quick' | 'workshop') {
+  const toggle = page.getByTestId('mode-toggle');
+  if ((await toggle.getAttribute('data-kind')) === 'menu') await toggle.click();
+  await page.getByTestId(`mode-${mode}`).click();
+}

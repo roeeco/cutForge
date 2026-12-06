@@ -185,6 +185,20 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
 }
 
 /**
+ * *Make a lid* (ONE_FRAME_PLAN.md U6, the Shape step's add bar): the form made with a lid by a cut a third of its height
+ * deep (as the Make card's lid offers), asking first when the board must change. Resolves to false when there is
+ * nothing to make.
+ */
+export async function makeWithLid(as: 'fold' | 'boards'): Promise<boolean> {
+  const d = useStore.getState().design;
+  const { P } = polyFor(d, { as, facets: d.make?.facets });
+  if (!P || !Object.keys(P.faces).length) return false;
+  const b = polyBounds(P);
+  const lid = Math.max(2, Math.round((b.max[1] - b.min[1]) / 3));
+  return makeAsked(as, { lid });
+}
+
+/**
  * A Make from a button (U1, T3; decision 10): when the design's material cannot make it, the student is asked first
  * whether to switch to the board it needs, never switched silently.
  */

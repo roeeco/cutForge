@@ -2925,6 +2925,72 @@ board and Make.
 - The welcome screen in Quick build now has three ways in beside the sentence; on a short window the third is below
   the fold.
 
+## U6 One top bar and three steps (`ONE_FRAME_PLAN.md` §5 U6) ✅
+
+What a student sees:
+- **One top bar at every level.** Guided, Quick build and Workshop have the same bar: home, the design's name and its
+  menu, the material, the level, the three steps, undo and redo, Download and ⋯. Guided's own bar is gone; in Guided
+  undo and redo also carry their words, and there is no Ready badge (its Cut step says it).
+- **The level as three segments**, *Guided · Quick build · Workshop*, on a window at least 1300 px wide; on a narrower
+  one it is the button with the three in a menu, as before. A class that locks the level hides it.
+- **Three steps: Shape · Details · Cut**, numbered, at every level. Shape and Cut are where the 3D and Plan tabs were
+  (and keep their test ids). Outside Guided the step follows the view: the cut plan is Cut, and the 3D view is Shape or
+  Details. In Guided they are its three steps (Build, Decorate, Send renamed), and Cut keeps its amber dot while
+  something needs fixing.
+- **On a shapes design** Shape is the workbench and Details the made model. Details is greyed until there is a shape.
+  Pressing it makes the form the way it was made before (else *Fold it* when the board folds, *Build from boards* when
+  not), or shows the made model as it is when the shapes have not changed. Shape goes back to the shapes. The stage
+  stepper (*1 Shape · 2 Make*) is gone.
+- **One labelled add bar** at the bottom of the 3D view in Quick build and Workshop, each button an icon over a word,
+  beside the rail (which stays as it was):
+  - Shape, on boards: **Board**, **Wall**, **Lid** (the box's Lid section, or the grow that closes it when there is no
+    box yet), **Divider**.
+  - Shape, on a shapes design: **Shape**, **Hole**, **Open a side** (the shape selected, its sides to pick on the
+    stage), **Make a lid** (a third of the shape's height cut off as a lid, and made), then **Fold it** and **Build
+    from boards** (the top bar's Make buttons, moved here).
+  - Details: **Window**, **Text**, **Sticker**, and **Flap** on card when Flaps are shown (it adds a flap on the free
+    edge selected).
+  - A tool pressed again goes back to Select. The stage's hint and fold slider stand above the bar. Cut has none.
+- **A level change leaves nothing behind:** the thing is folded up again, and Guided's space and note are cleared.
+
+How it is kept: the store's `step` (`'shape' | 'details' | 'cut'`) replaces Guided's own; `setStep` turns the view,
+and outside Guided `setView` and the shape stage turn the step. `src/ui/steps.ts` (`goStep`, `stepOpen`) is what a tab
+does; `StepTabs`, `LevelSwitch`, `StepAddBar`, `MakeButtons` and the shared `AddBar` are in `src/ui/`. Nothing is
+saved in the file.
+
+**Verified**
+- `tests/steps.test.ts` (new): the three steps and their ids; the step follows the view outside Guided and a step
+  changed adds no undo step; a new design starts on Shape; a shapes design's Details waits for a shape, makes it as
+  Fold it on card, shows the made model again with no new Make, and makes it again as the same kind when the shapes
+  changed; a level change folds the thing up, Guided starts on Shape and keeps its Cut step while its Cut shows the
+  thing in 3D, and the step follows the view back in Quick build and Workshop.
+- `tests/guidedmode.test.ts`: Guided's step is the store's `step`.
+- `tests/quickTable.test.ts`: the add bar (`addbar`) is shown in Quick build and hidden in Guided.
+- `tests/e2e/steps.spec.ts` (new): the level as segments at 1440 px and as a menu at 1200 px; the steps and the add
+  bar of each on a board design (a tool pressed twice goes back to Select, no undo step for a step, no add bar on Cut);
+  on a shapes design Details greyed until a shape, *Open a side* selects it with the hint, Details makes it as Fold it,
+  Shape goes back and Details again adds no undo step.
+- Browser specs changed for the new ids in the same change: topbar, guided, guided-fence, guided-diamond, classroom,
+  quick, quick-shots, start-sentence, make-fold, make-boards, shapes-port (a `pickLevel` helper picks a level from the
+  segments or the menu).
+- `tests/guidedwords.test.ts`: Guided may use the shared top bar; it still never mounts the other levels' cards or rails.
+- Typecheck; `npm test`: 2531 passed, plus 4 that timed out at 5 s while the browser specs ran beside them and pass on
+  their own (boxLid, counterDisplay, variants); goldens unchanged. Browser: topbar, guided, guided-fence,
+  guided-diamond, steps, shapes-port, make-fold, make-boards, quick, classroom (with the local worker) and a sweep of
+  boards, walls, dividers, divider-tool, editing, gizmo, flaps, lids, grow-entry, shapes, flow, tour, sentence-card,
+  parts-nav, stage-frame, endings and foldover pass. start-sentence's *every structure* test fails before and after
+  this change: it looks for `sen-structure`, which the sentence no longer has.
+- Looked at in English and Hebrew at 1440, 1300, 1280, 1180 and 1024 px wide: the bar fits with nothing pushed off it.
+
+**Limitations**
+- The rails stay as they were: the add bar is a second, labelled way to the same tools. Cards by depth (U7) and the
+  one finish (U10) come later.
+- *Lid* on a board design opens the box's Lid section; it does not add a lid by itself.
+- *Make a lid* always cuts a third of the shape's height; the depth is then set on the Make card.
+- *Flap* acts on the edge selected; with none it is greyed with a line saying so.
+- On a window narrower than about 1380 px with the Ready badge, the steps lose their numbers, and the sheet meter shows
+  its picture without its words.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

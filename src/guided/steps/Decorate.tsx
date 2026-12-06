@@ -15,7 +15,7 @@ import { PictureChoice } from '../../ui/Pictures';
 import { Icon } from '../../ui/icons';
 import { fmtNum, type MsgKey } from '../../i18n';
 import { SideSheet } from '../SideSheet';
-import { AddBar } from '../AddBar';
+import { AddBar } from '../../ui/AddBar';
 import { guidedApply, guidedCommit } from '../apply';
 import { addName, addSticker, addWindow, canDecorate, type Made, type WindowShape } from '../decorate';
 import { boxTrayOf } from '../box';

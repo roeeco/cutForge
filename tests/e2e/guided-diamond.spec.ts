@@ -25,9 +25,9 @@ test('Guided: Diamond from the gallery to the file', async ({ page }) => {
   await page.getByTestId('g-solid-n').fill('10');
   await expect.poll(faces).toBe(21);
   // no workplane, no Make button, no Make card
-  for (const id of ['make-fold', 'make-card', 'stage-stepper']) await expect(page.getByTestId(id)).toHaveCount(0);
+  for (const id of ['make-fold', 'make-card', 'add-bar']) await expect(page.getByTestId(id)).toHaveCount(0);
   // Send: the file
-  await page.getByTestId('g-step-send').click();
+  await page.getByTestId('view-2d').click();
   const download = page.waitForEvent('download');
   await page.getByTestId('g-download').click();
   const file = await download;
