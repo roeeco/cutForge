@@ -184,6 +184,12 @@ export const PACKSHOT_NO: Record<string, number> = {
   'ecma-a55-40-03-03': 192,
   'ecma-a60-40-00-01': 193,
   'ecma-a60-40-00-03': 194,
+  'fefco-0817': 195,
+  'fefco-0803': 196,
+  'fefco-0826': 197,
+  'fefco-0802': 198,
+  'fefco-0423': 199,
+  'fefco-0425.1': 200,
 };
 
 const files = import.meta.glob('../assets/packshots/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;

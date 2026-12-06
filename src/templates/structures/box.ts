@@ -16,7 +16,8 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
-import { setHeaderCard, setRollEnds } from '../../model/rollEnd';
+import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
+import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
 import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
@@ -309,7 +310,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   out.push({
     key: 'cornerLock', label: 'sen.cornerLock', type: 'choice', default: 'glue', addon: { off: 'glue' },
     options: [{ value: 'glue', label: 'sen.cornerLock.glue' }, { value: 'lock', label: 'sen.cornerLock.lock' }],
-    when: (p, m) => m.kind === 'card' && p.shape !== 'round' && p.double !== 'sides',
+    when: (p, m) => m.kind === 'card' && p.shape !== 'round' && (p.double ?? 'none') === 'none',
     allowed: (v, p, m) => v === 'glue' || (m.kind === 'card' && p.shape !== 'round' && cleanWith(def(), m, p, 'cornerLock', v)),
     why: () => 'sen.why.engine',
     affects: ['walls'],
@@ -319,9 +320,10 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   // corrugated, a box of four straight walls; the locking corners give way to it)
   out.push({
     key: 'double', label: 'sen.double', type: 'choice', default: 'none', addon: { off: 'none' },
-    options: [{ value: 'none', label: 'sen.double.none' }, { value: 'sides', label: 'sen.double.sides' }],
+    // (the owner's list, L9: the front and back rolled instead, FEFCO 0423; or all four walls, after 0425; an open tray only)
+    options: (['none', 'sides', 'ends', 'all'] as const).map((v) => ({ value: v, label: `sen.double.${v}` as MsgKey })),
     when: (p, m) => rollable(p, m),
-    allowed: (v, p, m) => v === 'none' || (rollable(p, m) && cleanWith(def(), m, p, 'double', v)),
+    allowed: (v, p, m) => v === 'none' || (rollable(p, m) && (v === 'sides' || (p.lid ?? 'none') === 'none') && cleanWith(def(), m, p, 'double', v)),
     why: () => 'sen.why.engine',
     affects: ['walls', 'lid'],
   });
@@ -337,6 +339,21 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     affects: ['walls'],
   });
   out.push({ key: 'headerH', label: 'sen.headerH', type: 'number', unit: 'mm', min: HEADER.min, max: 300, default: 80, when: (p, m) => headed(p, m) && p.header === 'card' });
+  // display trays (STANDARD_LIBRARY_PLAN.md L9, after pacxio's extend_display and _front_double; FEFCO 0802, 0803, 0817,
+  // 0826): a low front with the side walls sloping down to it, which walls carry the glued corner flaps, and a back
+  // rolled into two layers; on an open box of four straight walls, single side walls, glued corners
+  const shown = (p: Params, m: MaterialProfile) => rollable(p, m) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock';
+  const display = (key: string, off: string, values: string[]): ParamDef => ({
+    key, label: `sen.${key}` as MsgKey, type: 'choice', default: off, addon: { off },
+    options: values.map((v) => ({ value: v, label: `sen.${key}.${v}` as MsgKey })),
+    when: shown,
+    allowed: (v, p, m) => v === off || (shown(p, m) && cleanWith(def(), m, p, key, v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  out.push(display('display', 'none', ['none', 'low']));
+  out.push(display('flapsOn', 'auto', ['auto', 'long', 'end']));
+  out.push(display('backWall', 'single', ['single', 'double']));
   // after pacxio's mailers (PACXIO_PORT_PLAN.md §3.3.4): how a hinged lid over rolled side walls closes, the roll-end
   // cover's tuck with locking ears (fefco_0427), an inner tuck (mailer_tuck), two lock tabs through the front
   // (mailer_front_lock) or a tear strip and a sticky seal (mailer_tear_seal)
@@ -521,11 +538,24 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     addEuroRails(d, tray);
   }
   // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
-  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
+  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && (p.double ?? 'none') === 'none') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
+  // (their liners stop clear of the sides' liners), an open tray only
+  if ((p.double === 'ends' || p.double === 'all') && rollable(p, d.material) && (p.lid ?? 'none') === 'none') {
+    setRollEnds(d, tray, p.double === 'ends');
+    if (p.double === 'all') rollFrontBack(d, tray);
+  }
   // and its back carried up into a header card (after pacxio's counter display)
   if (p.header === 'card' && p.double === 'sides' && rollable(p, d.material) && (p.lid ?? 'none') === 'none') setHeaderCard(d, tray, Number(p.headerH));
+  // a display tray's walls (after pacxio's extend_display): the low front first (it joins the corners again), then which
+  // walls carry the corner flaps, then the back rolled double
+  if (rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock') {
+    if (p.display === 'low') setLowFront(d, tray);
+    if (p.flapsOn === 'long' || p.flapsOn === 'end') setFlapsOn(d, tray, p.flapsOn);
+    if (p.backWall === 'double') setDoubleBack(d, tray);
+  }
   // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
   // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
   if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);

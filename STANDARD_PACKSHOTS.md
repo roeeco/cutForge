@@ -232,3 +232,19 @@ Closure 40 is a side tuck: a lid off one wall whose two small wings tuck down in
 | 194 | ECMA A60.40.00.03 | Side-tuck top off the front, auto-lock bottom | Card carton, side-tuck lid on top hinged at the front, half open: a small wing at each end of the lid that tucks down inside the side walls, no dust flaps; tilted to show the crash-lock bottom. |
 
 Packages that are listed on both boards (050–068) show one board in their picture: the one named in its prompt.
+
+## FEFCO display trays (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 195 | FEFCO 0817 | Display tray | Open kraft corrugated display tray: a low front wall, the two end walls sloping up from the front to a tall back wall, glued corner flaps on the front and back walls. |
+| 196 | FEFCO 0803 | Display tray with a double back | Open kraft corrugated display tray: a low front wall, end walls sloping up to a tall back wall that is rolled over at its top into two layers. |
+| 197 | FEFCO 0826 | Display tray | Open kraft corrugated display tray: a low front wall, end walls sloping up to a tall back wall; the end walls' corner flaps glued inside the front and back. |
+| 198 | FEFCO 0802 | Display tray with a double back | Open kraft corrugated display tray: a low front, sloping end walls, and a tall back wall rolled over at its top into two layers. |
+
+## FEFCO rolled trays (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 199 | FEFCO 0423 | Tray with a double front and back | Open kraft corrugated tray: the long front and back walls rolled over at the top into two layers, the short end walls single. |
+| 200 | FEFCO 0425.1 | Tray double on all four walls | Open kraft corrugated tray: all four walls rolled over at the top into thick two-layer walls. |

@@ -143,6 +143,31 @@ function strips(): StdEntry[] {
   });
 }
 
+/**
+ * The owner's list (6 December), L9's display trays (FEFCO 08, pacxio's `extend_display` rows): the front 0.4 of the
+ * height, the end walls' tops sloping down to it, the corners glued with flaps on the long walls (0817, 0803) or on
+ * the end walls (0802, 0826), the back rolled double (0802, 0803). On the tray's words; the back's word is fixed both
+ * ways, so each design is one code.
+ */
+function displayTrays(): StdEntry[] {
+  const rows: [string, 'long' | 'end', 'single' | 'double'][] = [['0817', 'long', 'single'], ['0803', 'long', 'double'], ['0826', 'end', 'single'], ['0802', 'end', 'double']];
+  return rows.map(([code, on, back]) => ({
+    id: F(code),
+    code: `FEFCO ${code}`,
+    catalogue: 'FEFCO' as const,
+    family: 'display' as const,
+    structure: 'tray',
+    words: { display: 'low', flapsOn: on, backWall: back },
+    sizes: { width: 200, depth: 120, height: 70 },
+    kinds: [C],
+    name: (back === 'double' ? 'std.displayTray.double' : 'std.displayTray') as MsgKey,
+    desc: 'std.displayTray.desc',
+    vars: { flaps: `std.displayTray.${on}` as MsgKey },
+    // glued corners: it is glued up and does not ship flat (measured)
+    traits: { corrugated: back === 'double' ? ['doubleWalls'] : [] },
+  }));
+}
+
 /** An entry's name or description in a language: its key, with its parts put in (`StdEntry.vars`; text as it is kept
  * left to right, so *W · L · W · L* reads the same in Hebrew). */
 export function stdText(t: (key: MsgKey, vars?: Record<string, string | number>) => string, key: MsgKey, vars?: Record<string, StdVar>): string {
@@ -182,6 +207,12 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0427', 'mailer', 'rollEndMailer', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   fefco('0501', 'drawerSleeve', 'openSleeve', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
+  // the owner's list (L9's display trays): a low front, the end walls sloping down to it, after pacxio's extend_display
+  ...displayTrays(),
+  // the owner's list: the open tray rolled double on its front and back (0423, 0422 turned round) or on all four walls,
+  // the outer walls carrying the corner ears (0425.1)
+  { id: F('0423'), code: 'FEFCO 0423', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'ends' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.ends', desc: 'std.rolled.ends.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
+  { id: F('0425.1'), code: 'FEFCO 0425.1', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'all' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.all', desc: 'std.rolled.all.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
   // L7: the cross divider (two boards, one slot each) on the grid insert, and the strips as rows of a table
   { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },
   ...strips(),

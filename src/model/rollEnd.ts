@@ -58,6 +58,23 @@ export function setRollEnds(d: Design, trayId: string, ends = false): boolean {
 }
 
 /**
+ * A tray whose side walls are rolled (`setRollEnds`) rolled on its front and back too (after pacxio's 0425, all four
+ * walls double): each folded over at its top, its liner locked into the base with tabs, stopping clear of the side
+ * walls' liners (`linerRect`). The front's and back's corner flaps stay in the sides' pockets.
+ */
+export function rollFrontBack(d: Design, trayId: string): boolean {
+  const ends = rollSides(d, trayId, true);
+  if (!ends) return false;
+  for (const s of ends) {
+    const id = d.panels[s].foldOvers?.find((f) => f.edge === 'e2')?.id ?? addFoldOver(d, s, 'e2');
+    if (!id) return false;
+    updateFoldOver(d, s, id, { lock: 'tabs', depth: null });
+  }
+  solve(d);
+  return true;
+}
+
+/**
  * After pacxio's counter display: a tray's back carried up `h` past its other walls into a header card, folded over at
  * its top and down its inner face to the base, locked there with tabs (a fold-over): the header two layers thick, its
  * face the same on both sides. The side walls' rims stop short of it (`linerRect`).

@@ -81,6 +81,12 @@ lid's less 1.5 boards (`SIDE_TUCK_CLEAR_T`), its far corner rounded at most 5 (`
 flap off the wall opposite set in by the clearance and a board, tapered 10° (`INNER_TAPER_DEG`) and at least 10 wide at
 its tip (`INNER_MIN_TOP_MM`); the wing stands clear of the side wall's top edge by the clearance where pacxio slits its
 root (`src/model/cartonRules.ts`, `SIDE_TUCK`, `sideTuckDims`; drawn in `src/model/cartons.ts`).
+The display trays (the owner's list; FEFCO 0802, 0803, 0817, 0826) after `src/pacxio/engine/tray_rims.py`,
+`extend_display` and `_low_front_corners`: the front 0.4 of the height (`LOW_FRONT_RATIO`), the end walls' tops sloping
+from the back's height down to it, the corner flaps on the long walls or the end walls (`corner_on`), and the back
+rolled double after `_front_double` (`src/model/displayTray.ts`); the rows checked against `fefco.py`'s `TRAYS`. The
+trays rolled on their front and back (0423) or on all four walls with only the outer walls carrying ears (0425.1)
+after the same table's recipes, on CutForge's own rolled walls (`src/model/rollEnd.ts`, `rollFrontBack`).
 
 pacxio's licence, as in its repository:
 
