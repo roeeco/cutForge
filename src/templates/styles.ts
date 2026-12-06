@@ -101,7 +101,11 @@ export const STYLES: StyleDef[] = [
   { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
   // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427, its code there): the roll-end mailer, a box whose side walls are
   // rolled and whose hinged lid locks with ears in their pockets; no glue
-  { id: 'rollEndMailer', structure: 'box', words: { lid: 'hinged', double: 'sides' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], code: 'FEFCO 0427', codeChecked: true, status: 'stable' },
+  { id: 'rollEndMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'roll' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], code: 'FEFCO 0427', codeChecked: true, status: 'stable' },
+  // pacxio's other mailers on the same rolled body (mailer_tuck, mailer_front_lock, mailer_tear_seal; no trade code)
+  { id: 'tuckMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tuck' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], status: 'stable' },
+  { id: 'lockMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'lock' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], status: 'stable' },
+  { id: 'tearMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tear' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping'], status: 'stable' },
   { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0200', codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
   { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', codeChecked: true, status: 'stable' },

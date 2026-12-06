@@ -19,7 +19,7 @@
 // them, so the rim is that much wider. A board standing on the wall's face where the liner covers it (a divider's end)
 // meets the liner: its joint goes through both layers and the pocket (seams.ts, `linerCover`), and its slots go on
 // through the liner (`linerHoles`).
-import type { ConnGeom, Connection, Design, FoldOver, P2, Panel } from './types';
+import type { ClosureStyle, ConnGeom, Connection, Design, FoldOver, P2, Panel } from './types';
 import { edgeNeighbours, FACE, findEdge, segDir, segInward, segLength, type EdgeSeg } from './edges';
 import { edgeLength, edgeWorld, matDir, toLocal, toWorld } from './frame';
 import { matOf, minWeb, tOf } from './materials';
@@ -46,16 +46,27 @@ export function pocketOf(d: Design, p: Panel): number {
   for (const c of Object.values(d.connections)) if (c.b.panelId === p.id && onInnerFace(d, p, c)) pk = Math.max(pk, tOf(d, c.a.panelId));
   // and behind them the ear of a roll-closing lid's tuck (pacxio's fefco_0427: the roll holds two layers)
   const lid = rollLidOver(d, p);
-  return pk + (lid ? tOf(d, lid) : 0);
+  return pk + (lid && rollStyleOf(d, lid) === 'roll' ? tOf(d, lid) : 0);
 }
 
 /** Is a wall rolled: its top edge folded over down to the base (pacxio's `fefco_0427` side walls)? */
 export const rolledTop = (p: Panel | undefined) => !!p?.foldOvers?.some((f) => f.edge === 'e2' && f.depth === null);
 
 /**
- * The lid that closes the roll-end way over this side wall (pacxio's `fefco_0427` cover: its tuck's ear goes into the
- * wall's pocket), or null: a lid whose closure covers two rolled side walls, of card or corrugated, its style the roll
- * (the default there).
+ * The closure styles of a lid that lies between two rolled side walls, its dust flaps down inside the rolls: pacxio's
+ * `fefco_0427` cover (`roll`), and its other mailer closures over the same tray (`mailer_tuck`, `mailer_front_lock`,
+ * `mailer_tear_seal`).
+ */
+export const BETWEEN_ROLLS: readonly ClosureStyle[] = ['roll', 'tuck', 'lock', 'tear'];
+
+/** A roll lid's closure style as set (a lid over rolled walls closes the roll-end way unless it says otherwise; the style
+ * it falls back to where a set one does not fit is one of these too: `closureStyleOf`). */
+export const rollStyleOf = (d: Design, lid: string): ClosureStyle => d.closures?.[lid]?.style ?? 'roll';
+
+/**
+ * The lid that lies between the rolls over this side wall (pacxio's mailers: `BETWEEN_ROLLS`), or null: a box's own
+ * hinged lid whose closure covers two rolled side walls, of card or corrugated, its style one of those (the roll the
+ * default there).
  */
 export function rollLidOver(d: Design, p: Panel): string | null {
   for (const c of Object.values(d.connections)) {
@@ -63,14 +74,18 @@ export function rollLidOver(d: Design, p: Panel): string | null {
     const sides = c.covers.slice(1);
     if (sides.length !== 2 || !sides.every((id) => rolledTop(d.panels[id]))) continue;
     const lid = c.a.panelId, k = matOf(d, lid).kind;
-    if ((k === 'card' || k === 'corrugated') && (d.closures?.[lid]?.style ?? 'roll') === 'roll') return lid;
+    // the box's own hinged lid (a tray's top: `cartons.topLidId`), which is narrowed to lie between them
+    if (!lid.endsWith('/top') || d.trays?.[lid.slice(0, -4)]?.top !== 'tuck') continue;
+    if ((k === 'card' || k === 'corrugated') && BETWEEN_ROLLS.includes(rollStyleOf(d, lid))) return lid;
   }
   return null;
 }
 
-/** The wall a roll-closing lid's tuck goes in behind (its closure's front), when this side wall is under it. */
+/** The wall a roll-closing lid's tuck goes in behind (its closure's front), when this side wall is under it (the
+ * `fefco_0427` cover only: its tuck reaches past the lid into the pockets). */
 function rollFront(d: Design, p: Panel): { front: string; t: number } | null {
-  const lid = rollLidOver(d, p);
+  const l = rollLidOver(d, p);
+  const lid = l && rollStyleOf(d, l) === 'roll' ? l : null;
   const c = lid ? d.connections[`close:${lid}`] : undefined;
   return lid && c?.covers?.[0] ? { front: c.covers[0], t: tOf(d, lid) } : null;
 }

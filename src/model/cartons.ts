@@ -11,7 +11,7 @@ import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
-import { reachFor } from './closures';
+import { lidReach, reachFor } from './closures';
 import { autoFlap } from './seams';
 import { linerRect, rollLidOver } from './foldover';
 
@@ -317,7 +317,11 @@ export function reconcileTearStrips(d: Design) {
   }
 }
 
-/** A tray's tuck lid reaches the front wall's inside face (once frames are placed). */
+/**
+ * A tray's tuck lid reaches the front wall's inside face (once frames are placed); one that closes with a front lock or
+ * a tear-off seal (pacxio's mailers), past its outside face (`lidReach`), resting on the front: the front a board lower
+ * than the other walls (pacxio's `hf = hr − t`; its height is the tray's again at every solve).
+ */
 export function fitTopLids(d: Design) {
   for (const t of Object.values(d.trays ?? {})) {
     if (t.top !== 'tuck') continue;
@@ -325,7 +329,10 @@ export function fitTopLids(d: Design) {
     const c = d.connections[`${topLidId(t)}/c`];
     if (!L || !c) continue;
     const r = reachFor(d, L, c.a.panelId, c.id);
-    if (r) L.h = Math.max(5, r.yIn);
+    if (!r) continue;
+    L.h = Math.max(5, lidReach(d, L.id, r));
+    const F = d.panels[r.front];
+    if (F && !F.customHeight && L.h > r.yOut + 1e-6) F.h = Math.max(5, F.h - tOf(d, L.id));
   }
 }
 

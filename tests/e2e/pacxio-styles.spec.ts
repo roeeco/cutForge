@@ -241,3 +241,53 @@ for (const lang of ['en', 'he'] as const)
     if (await page.getByTestId('closure-style').isVisible()) await expect(page.getByTestId('closure-style')).toHaveValue('roll');
     expect(errors).toEqual([]);
   });
+
+// pacxio's other mailers on the rolled tray (mailer_front_lock, mailer_tear_seal): the closure word names each
+const MAILERS = {
+  lock: { en: 'front-lock mailer', he: 'קופסת משלוח עם נעילה קדמית', style: 'lockMailer' },
+  tear: { en: 'tear-strip mailer', he: 'קופסת משלוח עם רצועת קריעה', style: 'tearMailer' },
+} as const;
+for (const lang of ['en', 'he'] as const)
+  for (const close of ['lock', 'tear'] as const)
+    test(`a rolled mailer whose lid closes with ${close === 'lock' ? 'two lock tabs through the front' : 'a tear strip and a sticky seal'} is named (${lang})`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await fresh(page, lang);
+      await page.getByTestId('mat-corr-1.6').click();
+      await page.getByTestId('sen-structure').click();
+      await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
+      for (const [k, v] of [['lid', 'hinged'], ['double', 'sides'], ['close', close]]) {
+        if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
+          await page.getByTestId('sen-more').click();
+          await page.getByTestId(`sen-more-opt-${k}`).click();
+        }
+        await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
+        await page.getByTestId(`sen-${k}`).click();
+        await page.getByTestId(`sen-${k}-opt-${v}`).click();
+      }
+      await expect(page.getByTestId('sen-structure')).toContainText(MAILERS[close][lang]);
+      await page.getByTestId('sen-structure').click();
+      await expect(page.getByTestId('sen-structure-list').getByTestId(`sen-structure-opt-style:${MAILERS[close].style}`)).toContainText(MAILERS[close][lang]);
+      await page.keyboard.press('Escape');
+      await page.getByTestId('start-sentence').click();
+      const d = await design(page);
+      expect(d.template).toMatchObject({ id: 'box', params: { lid: 'hinged', double: 'sides', close } });
+      const lid = Object.keys(d.panels).find((id) => id.endsWith('/top'))!;
+      const g = d.connections[`close:${lid}`].geom;
+      // the front lock: its apron, two tabs and two dust flaps, two slots in the front; the seal: one flap, two dust
+      // flaps, two perforations and the adhesive strip
+      if (close === 'lock') {
+        expect(g.adds.length).toBe(5);
+        expect(g.holes.length).toBe(2);
+      } else {
+        expect(g.adds.length).toBe(3);
+        expect(g.lines.length).toBeGreaterThan(10);
+        expect(g.glueAt.length).toBe(1);
+      }
+      await page.screenshot({ path: test.info().outputPath(`mailer-${close}-${lang}.png`) });
+      // the lid's card: its closure, the style chosen
+      await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), lid);
+      await expect(page.getByTestId('closure-section')).toBeVisible();
+      if (await page.getByTestId('closure-style').isVisible()) await expect(page.getByTestId('closure-style')).toHaveValue(close);
+      expect(errors).toEqual([]);
+    });

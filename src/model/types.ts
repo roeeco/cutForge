@@ -715,7 +715,7 @@ export type ShapeSketch = { plane: 'floor' | 'upright'; v: 2 } & SketchGraph;
  * the side walls (tuck and tab).
  */
 export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean };
-export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'roll';
+export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'roll' | 'lock' | 'tear';
 
 /**
  * A material's design-wide joint choices: `base` (*Wall to base*), `corner` (*Corners*), `divider` (*Dividers*: a

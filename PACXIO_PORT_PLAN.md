@@ -37,6 +37,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `fefco_0203` | `fol` | — |
 | `crashlock_rsc` (0711) | — | **missing** on corrugated |
 | `fefco_0427` mailer | `mailer` (glued wrap), `rollEndMailer` | *done:* rolled double side walls, lugs, held ears, tuck with locking ears |
+| `mailer_tuck`, `mailer_front_lock`, `mailer_tear_seal` | none | *done:* `tuckMailer`, `lockMailer`, `tearMailer` (the box word *closure*) |
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners) | **missing glue-free** ear-corner trays |
 | `drawer` | `drawerBox` | clearance 1.0, notch rule |
@@ -100,8 +101,24 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       `rolled`. The old advice that a fold-over's clearance is under 0.75t is retired (the slots are now wide
       enough). Different from pacxio: the tuck goes inside the front (pacxio wraps it outside), the dust flaps'
       corners are cut square (pacxio rounds them, r = min(15, H/4)), the lug slots are in the base set back for a
-      web (pacxio cuts them on the crease). *Still to do:* the front-lock and tear-seal closures (`mailer_closures.py`)
-      and pacxio's `mailer_tuck`;
+      web (pacxio cuts them on the crease). *Done (its other closures):* a new box word, *closure* (shown with a hinged
+      lid over rolled side walls), picks pacxio's other mailers on the same tray, each a style and a catalogue variant
+      of the mailer card, recognised by the record's `close`: the *inner-tuck mailer* (`mailer_tuck`: a tuck
+      min(25, 0.55 of the inside height) deep, 2 in from the lid's ends, corners min(4, half of it), the lid's dust
+      flaps min(25, half the inside height) with corners min(4, half of that)); the *front-lock mailer*
+      (`mailer_front_lock`: the lid past the front by its board and 0.5, an apron min(20, 0.32 of the inside height)
+      outside the front, two tabs off its foot 0.44 of the lid apart, a neck max(10, min(24, 0.1 of the lid)) wide and
+      2t + 2.3 long, a head wider by t + 2.6, through rounded slots in the front t + 0.8 high and the neck + t + 1.6
+      wide); the *tear-strip mailer* (`mailer_tear_seal`: the lid past the front by its board, a connecting flap
+      min(12, 0.18 of the inside height), a 6 mm tear strip between two perforations of 3 mm cuts and 2 mm bridges, its
+      half-round pull tab 10 past the lid's end, a 12 mm pad with an 8 mm adhesive strip on its back). The lid that
+      closes past the front rests on it: the front a board lower (pacxio's `hf = hr − t`). pacxio's checks decide
+      where these two fit (an inside 30 high for the lock, 35 for the seal, and the slots the front's least web under
+      its top); where they no longer fit the lid tucks in, and the word does not offer them. Only the box's own hinged
+      lid closes these ways (a lid grown in Workshop is offered the others). The roll-end cover's dust flaps now have
+      pacxio's rounded corners (min(15, a quarter of the inside height)). Different from pacxio: all four also on card
+      (pacxio makes them on corrugated only); the tear strip's perforations are not drawn in 3D; the adhesive strip
+      is named *glue* on the cut plan;
    5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
    7. belly band, insert platform, card divider kit, counter display, flat cards.

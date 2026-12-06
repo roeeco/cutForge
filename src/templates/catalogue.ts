@@ -163,8 +163,12 @@ export const CATALOGUE: Card[] = [
   // milestone 157 (beta): one wrap, its lid tucked in behind the front
   { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [
     { id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } },
-    // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427): rolled side walls and a cover that locks with ears, no glue
-    { id: 'rollEnd', structure: 'box', style: 'rollEndMailer', match: { body: 'cross', lid: 'hinged', rolled: true } },
+    // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427): rolled side walls and a cover that locks with ears, no glue; and
+    // pacxio's other mailers on the same body: an inner tuck, a front lock, a tear-off seal
+    { id: 'rollEnd', structure: 'box', style: 'rollEndMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'roll' } },
+    { id: 'rollTuck', structure: 'box', style: 'tuckMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'tuck' } },
+    { id: 'rollLock', structure: 'box', style: 'lockMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'lock' } },
+    { id: 'rollTear', structure: 'box', style: 'tearMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'tear' } },
   ] },
   // flat pieces
   {

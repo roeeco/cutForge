@@ -4,7 +4,8 @@
 // of milestone 93 (`setBoxSize`). Every list asks the engine (`lidWhy`,
 // `roundedMin`, `MIN_COMPARTMENT`) so a word is offered only where it can be
 // made.
-import type { Design, MaterialProfile } from '../../model/types';
+import type { ClosureStyle, Design, MaterialProfile } from '../../model/types';
+import { closureOf, closureStyleOf, sealOf } from '../../model/closures';
 import type { MsgKey } from '../../i18n';
 import { cornersWord } from './corners';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
@@ -16,7 +17,7 @@ import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
 import { setRollEnds } from '../../model/rollEnd';
-import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers } from '../../model/lid';
 import { dividersOn } from '../../model/dividers';
@@ -86,6 +87,14 @@ export function cleanWith(def: TemplateDef, m: MaterialProfile, p: Params, key: 
       // milestone 176: *pins*, a lid hinged on pins
       // milestone 184: *screwed*, a top on corner blocks (the engine's drop-in lid, resting on them)
       ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
+    }
+    // how a mailer's lid closes (after pacxio's mailers): only where that closure fits (it would fall back to the tuck);
+    // the default, the roll-end cover, is every box's (`cleanAll` asks through the last word)
+    if (ok && key === 'close' && v !== 'roll') {
+      const tr = mainTray(d);
+      const l = tr ? boxLid(d, tr) : null;
+      const s = l?.kind === 'hinged' ? sealOf(d, l.lid) : null;
+      ok = !!s && closureStyleOf(d, s, closureOf(d, s.lid)) === v;
     }
     // a carton's tear strip (after pacxio) only where its walls have room for it
     if (ok && key === 'tear' && v !== 'none') {
@@ -311,6 +320,18 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     why: () => 'sen.why.engine',
     affects: ['walls'],
   });
+  // after pacxio's mailers (PACXIO_PORT_PLAN.md §3.3.4): how a hinged lid over rolled side walls closes, the roll-end
+  // cover's tuck with locking ears (fefco_0427), an inner tuck (mailer_tuck), two lock tabs through the front
+  // (mailer_front_lock) or a tear strip and a sticky seal (mailer_tear_seal)
+  if (o.lid)
+    out.push({
+      key: 'close', label: 'sen.close', type: 'choice', default: 'roll', addon: { off: 'roll' },
+      options: (['roll', 'tuck', 'lock', 'tear'] as const).map((v) => ({ value: v, label: `sen.close.${v}` as MsgKey })),
+      when: (p, m) => rollable(p, m) && p.double === 'sides' && p.lid === 'hinged',
+      allowed: (v, p, m) => v === 'roll' || (rollable(p, m) && p.double === 'sides' && p.lid === 'hinged' && cleanWith(def(), m, p, 'close', v)),
+      why: (v) => (v === 'lock' || v === 'tear' ? 'sen.why.close' : 'sen.why.engine'),
+      affects: ['lid'],
+    });
   return out;
 }
 
@@ -462,6 +483,11 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
   // rolled side walls (after pacxio's fefco_0427): the box's own, not a lid's
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // and how its hinged lid closes over them (after pacxio's mailers); the roll-end cover's tuck is the default there
+  if (kindLid && p.lid === 'hinged' && p.double === 'sides' && rollable(p, d.material) && p.close && p.close !== 'roll') {
+    const l = boxLid(d, tray);
+    if (l.kind === 'hinged') setClosure(d, l.lid, { style: p.close as ClosureStyle });
+  }
   nameRoles(d, role);
 }
 

@@ -12,14 +12,14 @@ import { findEdge, segInward } from '../src/model/edges';
 import { pieceCopies } from '../src/model/pack';
 import { annotations } from '../src/export/annotate';
 import { buildPieces } from '../src/model/pieces';
-import { closureOf, closureStyles, sealOf } from '../src/model/closures';
+import { closureOf, closureStyleOf, closureStyles, lockOf, sealOf, tearOf } from '../src/model/closures';
 import { linerRect, pocketOf } from '../src/model/foldover';
-import { rollCover } from '../src/model/cartonRules';
+import { frontLock, mailerTuck, perfCuts, rollCover, tearSeal } from '../src/model/cartonRules';
 import { matDir, toWorld } from '../src/model/frame';
 import { v3dot, v3sub } from '../src/geom/v3';
 import { segLength } from '../src/model/edges';
 import { setClosure } from '../src/model/ops';
-import { recognise } from '../src/templates/catalogue';
+import { recognise, siblingsOf } from '../src/templates/catalogue';
 import { STYLES, styleListed } from '../src/templates/styles';
 
 const [CARD, CORR16] = MATERIALS;
@@ -174,5 +174,138 @@ describe("the roll-end mailer's cover (pacxio's fefco_0427)", () => {
     expect(styleListed(st, CARD, defaults(box), templateById)).toBe(true);
     expect(styleListed(st, CORR16, defaults(box), templateById)).toBe(true);
     expect(styleListed(st, MATERIALS.find((x) => x.kind === 'plywood')!, defaults(box), templateById)).toBe(false);
+  });
+});
+
+describe("pacxio's other mailers on the rolled tray (mailer_tuck, mailer_front_lock, mailer_tear_seal)", () => {
+  it("their sizes, pacxio's", () => {
+    const mt = mailerTuck(45);
+    expect(mt.tuck).toBeCloseTo(24.75);
+    expect(mt.dust).toBeCloseTo(22.5);
+    expect(mt.r).toBe(4);
+    const k = frontLock(1.6, 45, 110, 150)!;
+    expect(k.apron).toBeCloseTo(14.4);
+    expect(k.neck).toBeCloseTo(15);
+    expect(k.length).toBe(20);
+    expect(k.neckLen).toBeCloseTo(5.5);
+    expect(k.hook).toBeCloseTo(2.1);
+    expect(k.slotH).toBeCloseTo(2.4);
+    expect(k.slotW).toBeCloseTo(18.2);
+    expect(k.head).toBeGreaterThanOrEqual(k.slotW + 1 - 1e-9);
+    expect(frontLock(1.6, 25, 110, 150)).toBe(null);
+    const ts = tearSeal(45, 46.6, 1.6, 150)!;
+    expect(ts.header).toBeCloseTo(8.1);
+    expect(ts.seal).toBe(12);
+    expect(tearSeal(30, 31.6, 1.6, 150)).toBe(null);
+    expect(perfCuts(0, 20)).toEqual([[2, 5], [7, 10], [12, 15]]);
+  });
+  it('offered over rolled side walls only', () => {
+    expect(closureStyles('corrugated', true)).toEqual(expect.arrayContaining(['lock', 'tear']));
+    expect(closureStyles('card', true)).toEqual(expect.arrayContaining(['lock', 'tear']));
+    expect(closureStyles('corrugated')).not.toContain('lock');
+    expect(closureStyles('card')).not.toContain('tear');
+  });
+  const mailer = (m: typeof CARD, close: string, height = 45) => {
+    const d = generate(box, m, { ...defaults(box), lid: 'hinged', double: 'sides', close, width: 160, depth: 110, height });
+    const lid = Object.keys(d.panels).find((id) => id.endsWith('/top'))!;
+    const s = sealOf(d, lid)!;
+    return { d, lid, s, g: d.connections[`close:${lid}`].geom!, L: d.panels[lid], F: d.panels[s.front], W: d.panels[s.wall] };
+  };
+  for (const m of [CORR16, CARD]) {
+    const t = m.thickness;
+    it(`on ${m.id}: the inner tuck, between the rolls, 2 in from the lid's ends, its dust flaps inside the rolls`, () => {
+      const { d, s, g, L, W, F } = mailer(m, 'tuck');
+      expect(closureStyleOf(d, s, closureOf(d, L.id))).toBe('tuck');
+      expect(L.w).toBeLessThan(W.w - 4 * t);
+      expect(L.h).toBeCloseTo(s.yIn, 6);
+      expect(F.h).toBeCloseTo(W.h, 6);
+      expect(g.adds.length).toBe(3);
+      const tuck = g.adds[0].poly;
+      expect(Math.min(...tuck.map((q) => q.x))).toBeCloseTo(2, 6);
+      expect(Math.max(...tuck.map((q) => q.x))).toBeCloseTo(L.w - 2, 6);
+      expect(Math.max(...tuck.map((q) => q.y)) - L.h).toBeCloseTo(mailerTuck(W.h - t).tuck, 6);
+      expect(g.flaps3d.filter((f) => f.planeOf).length).toBe(2);
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      expect(recognise(d)?.v.style).toBe('tuckMailer');
+    });
+    it(`on ${m.id}: the front lock, an apron outside the front and two tabs through slots in it`, () => {
+      const { d, s, g, L, W, F } = mailer(m, 'lock');
+      const k = lockOf(d, s)!;
+      expect(closureStyleOf(d, s, closureOf(d, L.id))).toBe('lock');
+      // past the front by the apron's board and pacxio's gap; the front a board lower, the lid resting on it
+      expect(L.h).toBeCloseTo(s.yOut + t + 0.5, 6);
+      expect(F.h).toBeCloseTo(W.h - t, 6);
+      // the apron, its two tabs and the two dust flaps
+      expect(g.adds.length).toBe(5);
+      expect(Math.max(...g.adds[0].poly.map((q) => q.y)) - L.h).toBeCloseTo(k.apron, 6);
+      // the slots in the front, rounded, as wide and high as pacxio's, under the front's top by its least web
+      const holes = g.holes.filter((h) => h.panelId === F.id);
+      expect(holes.length).toBe(2);
+      for (const h of holes) {
+        const xs = h.poly.map((q) => q.x), ys = h.poly.map((q) => q.y);
+        expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(k.slotW, 3);
+        expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(k.slotH, 3);
+        expect(F.h - Math.max(...ys)).toBeGreaterThan(1);
+      }
+      // in 3D the tabs lie level with the lid, a slot's height down the front, through it
+      const tabs = g.flaps3d.filter((f) => f.planeOf === L.id);
+      expect(tabs.length).toBe(2);
+      for (const f of tabs) {
+        expect(f.z1).toBeCloseTo(k.apron, 6);
+        const ys = f.poly.map((q) => q.y);
+        expect(Math.min(...ys)).toBeLessThan(s.yIn);
+        expect(Math.max(...ys)).toBeGreaterThan(s.yOut);
+      }
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      expect(recognise(d)?.v.style).toBe('lockMailer');
+    });
+    it(`on ${m.id}: the tear-off seal, a flap, a perforated strip and a sticky pad outside the front`, () => {
+      const { d, s, g, L, W, F } = mailer(m, 'tear');
+      const k = tearOf(d, s)!;
+      expect(closureStyleOf(d, s, closureOf(d, L.id))).toBe('tear');
+      expect(L.h).toBeCloseTo(s.yOut + t, 6);
+      expect(F.h).toBeCloseTo(W.h - t, 6);
+      expect(g.adds.length).toBe(3);
+      const seal = g.adds[0].poly;
+      expect(Math.max(...seal.map((q) => q.y)) - L.h).toBeCloseTo(k.header + k.tear + k.seal, 6);
+      // its pull tab past the lid's end
+      expect(Math.min(...seal.map((q) => q.x))).toBeCloseTo(-k.pull, 3);
+      // two perforations across the lid, pacxio's cuts and bridges; the adhesive strip named on the pad
+      expect(g.lines!.length).toBe(2 * perfCuts(0, L.w).length);
+      expect(new Set(g.lines!.map((l) => +l.a.y.toFixed(6)))).toEqual(new Set([+(L.h + k.header).toFixed(6), +(L.h + k.header + k.tear).toFixed(6)]));
+      expect(g.glueAt!.length).toBe(1);
+      // in 3D it hangs outside the front
+      const out = g.flaps3d.find((f) => f.panelId === F.id && !f.planeOf)!;
+      expect(out.z1).toBeLessThanOrEqual(1e-6);
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      expect(recognise(d)?.v.style).toBe('tearMailer');
+    });
+  }
+  it("a box too low for the front lock or the tear-off seal: the word does not offer it, the lid tucks in", () => {
+    const { d, s, L, F, W } = mailer(CORR16, 'lock', 25);
+    expect(closureStyleOf(d, s, closureOf(d, L.id))).toBe('tuck');
+    expect(L.h).toBeCloseTo(s.yIn, 6);
+    expect(F.h).toBeCloseTo(W.h, 6);
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+    const close = box.params.find((p) => p.key === 'close')!;
+    const p = { ...defaults(box), lid: 'hinged', double: 'sides', height: 25 };
+    expect(close.allowed!('lock', p, CORR16)).toBe(false);
+    expect(close.allowed!('tear', p, CORR16)).toBe(false);
+    expect(close.allowed!('tuck', p, CORR16)).toBe(true);
+    expect(close.allowed!('lock', { ...p, height: 45 }, CORR16)).toBe(true);
+  });
+  it('the four mailers side by side in the variant row, whichever is picked', () => {
+    for (const close of ['roll', 'tuck', 'lock', 'tear']) {
+      const d = generate(box, CORR16, { ...defaults(box), lid: 'hinged', double: 'sides', close });
+      expect(siblingsOf(d).map((s) => s.v.id)).toEqual(['rollEnd', 'rollTuck', 'rollLock', 'rollTear']);
+    }
+  });
+  it('listed styles on card and corrugated, not on plywood', () => {
+    for (const id of ['tuckMailer', 'lockMailer', 'tearMailer']) {
+      const st = STYLES.find((x) => x.id === id)!;
+      expect(styleListed(st, CARD, defaults(box), templateById)).toBe(true);
+      expect(styleListed(st, CORR16, defaults(box), templateById)).toBe(true);
+      expect(styleListed(st, MATERIALS.find((x) => x.kind === 'plywood')!, defaults(box), templateById)).toBe(false);
+    }
   });
 });

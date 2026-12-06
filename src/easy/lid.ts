@@ -337,7 +337,9 @@ export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pic
     // one that opens comes first
     return { tray: tr, options: why ? ['liftoff', 'hinged', 'fixed'] : ['hinged', 'liftoff', 'fixed'], why: why ? { hinged: why } : {} };
   }
-  return { tray: tr, options: [...closureStyles(kind, hasRollEnds(d, tr)).map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
+  // (a grown lid is no box's own hinged lid: the roll-end cover, the front lock and the tear-off seal are that lid's)
+  const styles = closureStyles(kind, hasRollEnds(d, tr)).filter((s) => s !== 'roll' && s !== 'lock' && s !== 'tear');
+  return { tray: tr, options: [...styles.map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
 }
 
 /** Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. */

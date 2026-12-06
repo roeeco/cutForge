@@ -7,18 +7,19 @@
 // on the walls). It replaces the joints the editor would otherwise make
 // between the lid and those walls. Pulled short, the lid stops sealing and
 // the joint goes; its settings stay, and come back with it.
-import { dustDepth, ROLL, rollCover, tuckLength, tuckRadius } from './cartonRules';
+import { dustDepth, frontLock, MAILER, mailerTuck, perfCuts, ROLL, rollCover, tearSeal, tuckLength, tuckRadius } from './cartonRules';
 import { flatLidGeom } from './lid';
 import { pinLidCovers } from './pinHinge';
 import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
-import { matOf, tOf } from './materials';
+import { matOf, minWeb, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3sub, v3norm } from '../geom/v3';
 import { autoFlap } from './seams';
 import { bandOf } from './bands';
 import { endGeom, endHinge, hangerId, reconcileEnds, topLidId, trayRing } from './cartons';
-import { linedDepth, linerRect, rolledTop, type LinerRect } from './foldover';
+import { BETWEEN_ROLLS, linedDepth, linerRect, rolledTop, rollLidOver, type LinerRect } from './foldover';
+import { arcPoints, fillets } from '../geom/fillet';
 
 /** The closure joint of a lid. */
 export const closureId = (lid: string) => `close:${lid}`;
@@ -28,10 +29,81 @@ export const closureId = (lid: string) => `close:${lid}`;
  * the roll-end way first (pacxio's `fefco_0427` cover).
  */
 export function closureStyles(kind: MaterialKind, rolled = false): ClosureStyle[] {
-  const roll: ClosureStyle[] = rolled ? ['roll'] : [];
-  if (kind === 'card') return [...roll, 'tuck', 'tuckLock', 'tab', 'rest', 'glued'];
-  if (kind === 'corrugated') return [...roll, 'tab', 'tuck', 'rest', 'glued'];
+  // over rolled side walls also pacxio's other mailer closures: the front lock and the tear-off seal (and its inner
+  // tuck: the tuck there is a mailer's, the lid between the rolls)
+  if (kind === 'card') return rolled ? ['roll', 'tuck', 'lock', 'tear', 'tuckLock', 'tab', 'rest', 'glued'] : ['tuck', 'tuckLock', 'tab', 'rest', 'glued'];
+  if (kind === 'corrugated') return rolled ? ['roll', 'lock', 'tear', 'tuck', 'tab', 'rest', 'glued'] : ['tab', 'tuck', 'rest', 'glued'];
   return ['rest'];
+}
+
+/**
+ * The sizes pacxio's mailer closures take over a seal's rolled side walls: board `t` (the lid's), the inside height
+ * `hi` (the back wall's height less a board), the inside depth `wi` (back to front), the wall's height and the lid's width
+ * between the rolls (`lidW`: their inner layers less a dust flap and the clearance each side). Null where the walls
+ * are not rolled or not placed.
+ */
+function mailerSizes(d: Design, s: Seal) {
+  const L = d.panels[s.lid], F = d.panels[s.front], W = d.panels[s.wall];
+  if (!L || !F || !W || !sealRolled(d, s)) return null;
+  const mL = matOf(d, s.lid), t = mL.thickness, clr = Math.max(mL.clearance, matOf(d, F.id).clearance);
+  const faces = s.sides.map((x) => {
+    const S = d.panels[x.panelId];
+    const f = S.foldOvers?.find((k) => k.edge === 'e2' && k.depth === null);
+    const lr = f && linerRect(d, S, f);
+    return lr ? toLocal(L.frame, v3add(S.frame.o, v3mul(matDir(S.frame), lr.z0 + tOf(d, S.id)))).x : NaN;
+  });
+  if (faces.some((x) => !Number.isFinite(x))) return null;
+  const lidW = Math.abs(faces[1] - faces[0]) - 2 * (t + clr);
+  // (the back wall's height: a front lock's or a tear-off seal's front is a board lower, the lid resting on it)
+  return { t, hi: W.h - t, wi: s.yIn - tOf(d, W.id), wallH: W.h, lidW };
+}
+
+/** A seal's front lock (pacxio's `mailer_front_lock`), or null where it does not fit or the walls are not rolled. */
+export function lockOf(d: Design, s: Seal) {
+  const m = mailerSizes(d, s);
+  // the slots leave the front's least web of board above them
+  return m ? frontLock(m.t, m.hi, m.wi, m.lidW, minWeb(matOf(d, s.front))) : null;
+}
+
+/** A seal's tear-off seal (pacxio's `mailer_tear_seal`), or null where it does not fit or the walls are not rolled. */
+export function tearOf(d: Design, s: Seal) {
+  const m = mailerSizes(d, s);
+  return m ? tearSeal(m.hi, m.wallH, m.t, m.lidW) : null;
+}
+
+/** Is a lid a box's own hinged lid (a tray's top, `topLidId`): the one sized and placed for its closure? */
+const boxTopLid = (d: Design, id: string) => Object.values(d.trays ?? {}).some((t) => t.top === 'tuck' && topLidId(t) === id);
+
+/**
+ * Does a closure style fit this seal? The roll-end cover, the front lock and the tear-off seal only on a box's own
+ * hinged lid (it is narrowed between the rolls, and reaches past the front for the last two), those two where pacxio's
+ * checks pass; every other style does.
+ */
+export function styleFits(d: Design, s: Seal, style: ClosureStyle): boolean {
+  if ((style === 'roll' || style === 'lock' || style === 'tear') && !boxTopLid(d, s.lid)) return false;
+  if (style === 'lock') return !!lockOf(d, s);
+  if (style === 'tear') return !!tearOf(d, s);
+  return true;
+}
+
+/**
+ * The style a lid closes with: its own where its material and walls offer it and it fits, else (a front lock or a
+ * tear-off seal that no longer fits) the mailer's inner tuck, else the first offered.
+ */
+export function closureStyleOf(d: Design, s: Seal, cl: Closure): ClosureStyle {
+  const styles = closureStyles(matOf(d, s.lid in d.panels ? s.lid : s.wall).kind, sealRolled(d, s));
+  if (!styles.includes(cl.style)) return styles[0];
+  return styleFits(d, s, cl.style) ? cl.style : 'tuck';
+}
+
+/**
+ * How deep a sealing lid reaches from its hinge: to the front's inside face, or (a front lock, a tear-off seal) past
+ * its outside face by its own board, the apron's or the strip's (and the front lock's gap: pacxio's `front_clearance`).
+ */
+export function lidReach(d: Design, lidId: string, r: Seal): number {
+  const cl = d.closures?.[lidId];
+  const st = cl && (cl.style === 'lock' || cl.style === 'tear') ? closureStyleOf(d, r, cl) : null;
+  return st === 'lock' || st === 'tear' ? r.yOut + tOf(d, lidId) + (st === 'lock' ? MAILER.frontGap : 0) : r.yIn;
 }
 
 /** Are both of a seal's side walls rolled (folded over at the top, down to the base: pacxio's `fefco_0427`)? */
@@ -48,8 +120,11 @@ export type Seal = { lid: string; hinge: string; wall: string; front: string; yI
 /** The lid a panel would be, folded off `parent`'s edge with `frame` and depth `h`: does it seal? (Also for a ghost not yet in the design.) */
 export function sealFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, parentId: string, hingeId: string): Seal | null {
   const r = reachFor(d, L, parentId, hingeId);
-  // its far edge reaches the front wall: from a little short of its inside face to its outside face
-  return r && L.h >= r.yIn - 3 && L.h <= r.yOut + 1 ? r : null;
+  // its far edge reaches the front wall: from a little short of its inside face to its outside face (a front lock's
+  // or a tear-off seal's lid past it, by its apron's board and a gap)
+  const st = d.closures?.[L.id]?.style;
+  const past = st === 'lock' || st === 'tear' ? tOf(d, L.id in d.panels ? L.id : parentId) + MAILER.frontGap + 1 : 0;
+  return r && L.h >= r.yIn - 3 && L.h <= r.yOut + 1 + past ? r : null;
 }
 
 /** The wall a lid folded off `parent` faces across the box, and the walls under its sides, whatever its depth (null when there is none). */
@@ -253,8 +328,7 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
   const cl = closureOf(d, s.lid);
   const mL = matOf(d, L.id), tL = mL.thickness, tF = tOf(d, F.id), clr = Math.max(mL.clearance, matOf(d, F.id).clearance);
   const rolled = sealRolled(d, s);
-  const styles = closureStyles(mL.kind, rolled);
-  const style = styles.includes(cl.style) ? cl.style : styles[0];
+  const style = closureStyleOf(d, s, cl);
   const eF = findEdge(F, 'e2');
   // rolled side walls (pacxio's fefco_0427): their inner layers, as the lid's x of the layer's inner face (`face`) and
   // of the pocket's inner layer, just in front of it (`ear`, where a roll tuck's ear goes); left first
@@ -277,12 +351,16 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
     const p = toLocal(F.frame, top);
     return { x: p.x, y: (eF ? eF.a.y : F.h) - q };
   };
+  // a lid between the rolls (pacxio's mailers): its dust flaps go down inside them, and a tuck is the inner tuck
+  // mailer's (`mailer_tuck`: min(25, 0.55 of the inside height) deep, 2 in from the lid's ends, corners min(4, half))
+  const between = rolls.length === 2 && BETWEEN_ROLLS.includes(style) && rolls.every((r) => rollLidOver(d, r.S) === L.id);
   if (style === 'tuck' || style === 'tuckLock' || style === 'tab' || style === 'glued') {
-    const len = style === 'glued' ? autoFlap(mL) : lipLength(cl, L.h, F.h);
+    const len = style === 'glued' ? autoFlap(mL) : between ? cl.lip ?? mailerTuck(d.panels[s.wall].h - tL).tuck : lipLength(cl, L.h, F.h);
     // between rolled side walls' inner layers, where they are
-    const s0 = Math.max(tL + 0.5, rolls.length === 2 ? rolls[0].face + clr : -Infinity), s1 = Math.min(L.w - tL - 0.5, rolls.length === 2 ? rolls[1].face - clr : Infinity);
+    const s0 = between ? MAILER.tuckInset : Math.max(tL + 0.5, rolls.length === 2 ? rolls[0].face + clr : -Infinity);
+    const s1 = between ? L.w - MAILER.tuckInset : Math.min(L.w - tL - 0.5, rolls.length === 2 ? rolls[1].face - clr : Infinity);
     if (s1 - s0 > 4) {
-      const lip = roundedTab(s0, s1, L.h, L.h + len, style === 'glued' ? 1 : tuckRadius(len));
+      const lip = roundedTab(s0, s1, L.h, L.h + len, style === 'glued' ? 1 : between ? Math.min(MAILER.radius, len / 2) : tuckRadius(len));
       g.adds.push({ panelId: L.id, poly: lip });
       g.scores.push({ panelId: L.id, a: { x: s0, y: L.h }, b: { x: s1, y: L.h } });
       // folded down inside the front wall, hinged on the lid's far edge so it rides with the lid (an opened lid
@@ -311,8 +389,12 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
       }
     }
   }
-  // the roll-end cover (pacxio's fefco_0427)
+  // the roll-end cover (pacxio's fefco_0427), the front lock and the tear-off seal (its `mailer_closures`)
   if (style === 'roll' && rolls.length === 2) rollCoverGeom(d, g, s, cl, rolls, down);
+  if (style === 'lock' && between) frontLockGeom(d, g, s);
+  if (style === 'tear' && between) tearSealGeom(d, g, s);
+  // and the lid's dust flaps, down inside the rolls
+  if (between && cl.dust !== false) rollDustFlaps(d, g, s, style, rolls);
   // dust flaps on the side walls (tuck, tab), folded in under the lid; not on a rolled wall (its top is the roll)
   if ((style === 'tuck' || style === 'tuckLock' || style === 'tab') && cl.dust !== false) {
     const W = d.panels[s.wall];
@@ -442,19 +524,41 @@ function rollCoverGeom(d: Design, g: ConnGeom, s: Seal, cl: Closure, rolls: Roll
       const zc = v3dot(v3sub(world[0], S.frame.o), mS);
       g.flaps3d.push({ panelId: F.id, poly: world.map((w) => toLocal(S.frame, w)), z0: zc - tL / 2, z1: zc + tL / 2, ...onLid, frame: { o: [...S.frame.o], u: [...S.frame.u], v: [...S.frame.v], side: S.frame.side }, planeOf: S.id });
     }
-  // the lid's dust flaps on its ends, folded down inside the rolls: clear of the back wall and of the tuck
-  const dep = cover.flap, tg = Math.tan((ROLL.lidFlapTaper * Math.PI) / 180);
-  const y0 = tW + clr + 1, y1 = yF - tL - clr - 1;
+}
+
+/** A polygon with the corners at `at` rounded to radius r (pacxio's `_rounded`; the arcs within 0.02 of a circle). */
+function roundAt(poly: P2[], at: number[], r: number): P2[] {
+  if (!(r > 0)) return poly;
+  const fs = fillets(poly.map((q, i) => (at.includes(i) ? { ...q, curve: 'round', r } : q)), 0);
+  return poly.flatMap((q, i) => (fs[i] ? arcPoints(fs[i]!) : [q]));
+}
+
+/**
+ * A lid's dust flaps on its two ends, folded down inside the rolls (pacxio's mailers): along the lid from clear of the
+ * back wall to clear of a tuck behind the front, their ends tapered 20°, their free corners rounded. As deep as the
+ * roll-end cover's (`rollCover`, corners min(15, a quarter of the inside height)) or the other mailers' (`mailerTuck`:
+ * min(25, half the inside height), corners min(4, half of that)).
+ */
+function rollDustFlaps(d: Design, g: ConnGeom, s: Seal, style: ClosureStyle, rolls: Roll[]) {
+  const L = d.panels[s.lid], F = d.panels[s.front], W = d.panels[s.wall];
+  const mL = matOf(d, L.id), tL = mL.thickness, tW = tOf(d, W.id);
+  const clr = Math.max(mL.clearance, matOf(d, F.id).clearance);
+  const hi = W.h - tL, mt = mailerTuck(hi);
+  const dep = style === 'roll' ? rollCover(F.h, tL, s.yIn - tW, d.closures?.[L.id]?.lip).flap : mt.dust;
+  const tg = Math.tan(((style === 'roll' ? ROLL.lidFlapTaper : MAILER.dustTaper) * Math.PI) / 180);
+  // clear of the back wall and of a tuck (a lid past the front stops there too: its flaps stay in the box)
+  const y0 = tW + clr + 1, y1 = s.yIn - tL - clr - 1;
   const deep = Math.min(dep, (y1 - y0 - 5) / (2 * tg));
-  if (cl.dust === false || deep < ROLL.lidFlapMin) return;
+  if (deep < (style === 'roll' ? ROLL.lidFlapMin : 5)) return;
+  const rr = style === 'roll' ? Math.min(ROLL.lidFlapR, ROLL.lidFlapRRatio * hi) : Math.min(MAILER.radius, deep / 2);
   const mLd = matDir(L.frame);
   for (const [xe, sg, r] of [[0, -1, rolls[0]], [L.w, 1, rolls[1]]] as const) {
-    const flap = ccw([
+    const flap = ccw(roundAt([
       { x: xe, y: y0 },
       { x: xe, y: y1 },
       { x: xe + sg * deep, y: y1 - deep * tg },
       { x: xe + sg * deep, y: y0 + deep * tg },
-    ]);
+    ], [2, 3], rr));
     g.adds.push({ panelId: L.id, poly: flap });
     g.scores.push({ panelId: L.id, a: { x: xe, y: y0 }, b: { x: xe, y: y1 } });
     const S = r.S, mS = matDir(S.frame);
@@ -464,4 +568,91 @@ function rollCoverGeom(d: Design, g: ConnGeom, s: Seal, cl: Closure, rolls: Roll
     const hinge = endHinge(L, { a: { x: xe, y: y0 }, b: { x: xe, y: y1 } }, 1, world, tL, v3mul(L.frame.u, sg));
     g.flaps3d.push({ panelId: S.id, poly: world.map((w) => toLocal(S.frame, w)), z0: zEnd - tL, z1: zEnd, ...hinge, frame: { o: [...S.frame.o], u: [...S.frame.u], v: [...S.frame.v], side: S.frame.side }, planeOf: S.id, opensWith: L.id });
   }
+}
+
+/**
+ * A lid that reaches past the front (a front lock's, a tear-off seal's): a flap off its far edge hanging down outside
+ * the front, as a slab in the front's coordinates (`at`: a point of the flap laid flat, `q` down from the lid's top),
+ * its two faces' depths there, and its hinge on the lid (it rides with the lid, as a tuck does).
+ */
+function outsideFront(d: Design, s: Seal) {
+  const L = d.panels[s.lid], F = d.panels[s.front];
+  const tL = tOf(d, L.id), mF = matDir(F.frame);
+  const world = (q: P2) => toWorld(L.frame, q.x, L.h, q.y - L.h);
+  const zF = (y: number) => v3dot(v3sub(toWorld(L.frame, 0, y, 0), F.frame.o), mF);
+  const z = [zF(L.h), zF(L.h - tL)].sort((a, b) => a - b);
+  const flap = (poly: P2[]): Flap3d => {
+    const w = poly.map(world);
+    const h = endHinge(L, { a: { x: 0, y: L.h }, b: { x: L.w, y: L.h } }, 1, w, tL);
+    return { panelId: F.id, poly: w.map((p) => toLocal(F.frame, p)), z0: z[0], z1: z[1], ...h, frame: { o: [...F.frame.o], u: [...F.frame.u], v: [...F.frame.v], side: F.frame.side }, opensWith: L.id };
+  };
+  return { L, F, tL, flap };
+}
+
+/**
+ * The front lock (pacxio's `mailer_front_lock`, `cartonRules.frontLock`): the lid reaches past the front by its board
+ * and a gap (`lidReach`); an apron off its far edge hangs down outside the front, and two tabs off the apron's foot fold
+ * in through slots in the front (rounded, as wide as a tab's neck and a board and two allowances, a board and an
+ * allowance high), their heads, wider than the slots, catching behind it.
+ */
+function frontLockGeom(d: Design, g: ConnGeom, s: Seal) {
+  const k = lockOf(d, s);
+  if (!k) return;
+  const { L, F, tL, flap } = outsideFront(d, s);
+  const yE = L.h, y0 = yE + k.apron;
+  const apron = ccw([{ x: 0, y: yE }, { x: L.w, y: yE }, { x: L.w, y: y0 }, { x: 0, y: y0 }]);
+  g.adds.push({ panelId: L.id, poly: apron });
+  g.scores.push({ panelId: L.id, a: { x: 0, y: yE }, b: { x: L.w, y: yE } });
+  const onLid = flap(apron);
+  g.flaps3d.push(onLid);
+  const { owner, hinge, angle } = onLid;
+  const n = k.neck / 2, h = k.head / 2, b = k.bevel;
+  for (const cx of [L.w / 2 - k.spacing / 2, L.w / 2 + k.spacing / 2]) {
+    const tab = ccw([
+      { x: cx + n, y: y0 - 0.01 },
+      { x: cx + n, y: y0 + k.neckLen },
+      { x: cx + h, y: y0 + k.neckLen },
+      { x: cx + h, y: y0 + k.length - b },
+      { x: cx + h - b, y: y0 + k.length },
+      { x: cx - h + b, y: y0 + k.length },
+      { x: cx - h, y: y0 + k.length - b },
+      { x: cx - h, y: y0 + k.neckLen },
+      { x: cx - n, y: y0 + k.neckLen },
+      { x: cx - n, y: y0 - 0.01 },
+    ]);
+    g.adds.push({ panelId: L.id, poly: tab });
+    g.scores.push({ panelId: L.id, a: { x: cx - n, y: y0 }, b: { x: cx + n, y: y0 } });
+    // folded in from the apron's foot: level with the lid, through the front (riding with the lid)
+    g.flaps3d.push({ panelId: F.id, owner, hinge, angle, poly: tab.map((q) => ({ x: q.x, y: yE - Math.max(0, q.y - y0) })), z0: k.apron - tL, z1: k.apron, frame: { o: [...L.frame.o], u: [...L.frame.u], v: [...L.frame.v], side: L.frame.side }, planeOf: L.id, opensWith: L.id });
+    // its slot in the front, where the tab goes through
+    const c = toLocal(F.frame, toWorld(L.frame, cx, (s.yIn + s.yOut) / 2, k.apron - tL / 2));
+    const w = k.slotW / 2, hh = k.slotH / 2;
+    g.holes.push({ panelId: F.id, poly: roundAt([{ x: c.x - w, y: c.y - hh }, { x: c.x + w, y: c.y - hh }, { x: c.x + w, y: c.y + hh }, { x: c.x - w, y: c.y + hh }], [0, 1, 2, 3], hh) });
+  }
+}
+
+/**
+ * The tear-off seal (pacxio's `mailer_tear_seal`, `cartonRules.tearSeal`): the lid reaches past the front by its board;
+ * off its far edge hang, outside the front, a connecting flap, a tear strip between two perforations (its pull tab past
+ * the lid's left end, half-round) and a pad whose adhesive strip, on its back, sticks it to the front. Tearing the strip
+ * off opens the box.
+ */
+function tearSealGeom(d: Design, g: ConnGeom, s: Seal) {
+  const k = tearOf(d, s);
+  if (!k) return;
+  const { L, flap } = outsideFront(d, s);
+  const yE = L.h, y1 = yE + k.header, y2 = y1 + k.tear, y3 = y2 + k.seal;
+  const r = k.tear / 2, cx = -k.pull + r, cy = (y1 + y2) / 2;
+  const pull = Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI / 2 + (Math.PI * i) / 12;
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
+  const poly = ccw([{ x: 0, y: yE }, { x: L.w, y: yE }, { x: L.w, y: y3 }, { x: 0, y: y3 }, { x: 0, y: y2 }, ...pull, { x: 0, y: y1 }]);
+  g.adds.push({ panelId: L.id, poly });
+  g.scores.push({ panelId: L.id, a: { x: 0, y: yE }, b: { x: L.w, y: yE } });
+  g.flaps3d.push(flap(poly));
+  // the two perforations, cuts and bridges across the lid's width
+  for (const y of [y1, y2]) for (const [a, b] of perfCuts(0, L.w)) (g.lines ??= []).push({ panelId: L.id, a: { x: a, y }, b: { x: b, y } });
+  // the adhesive strip, on the pad's back
+  (g.glueAt ??= []).push({ panelId: L.id, at: { x: L.w / 2, y: y2 + MAILER.adhesiveMargin + MAILER.adhesive / 2 } });
 }

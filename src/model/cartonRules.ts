@@ -120,7 +120,7 @@ export function lockTongue(base: number, t: number) {
  * the lugs on the inner side walls through slots in the base max(5, t + 2) across, here also at least 1.75t (a fold-over
  * tab's clearance of 0.75t), and on card max(1, 2t + 0.5) as a locking corner's slot.
  */
-export const ROLL = { earRatio: 0.4, earMin: 15, earClear: 2, slotMin: 5, slotExtra: 2, shoulder: 1, chamfer: 2.5, tuckEar: 0.89, tuckEarMin: 10, lidFlap: 0.8, lidFlapMin: 10, lidFlapTaper: 20 } as const;
+export const ROLL = { earRatio: 0.4, earMin: 15, earClear: 2, slotMin: 5, slotExtra: 2, shoulder: 1, chamfer: 2.5, tuckEar: 0.89, tuckEarMin: 10, lidFlap: 0.8, lidFlapMin: 10, lidFlapTaper: 20, lidFlapR: 15, lidFlapRRatio: 0.25 } as const;
 
 /**
  * The roll-end mailer's cover (pacxio's `fefco_0427`): a tuck as deep as the front wall, its wider parts 1 from the
@@ -143,3 +143,65 @@ export const earDepth = (wi: number) => Math.max(Math.min(ROLL.earMin, 0.5 * wi 
 
 /** How wide across a fold-over's lock tab goes through the base: pacxio's lug slot. */
 export const lugSlot = (kind: string, t: number) => (kind === 'corrugated' ? Math.max(ROLL.slotMin, t + ROLL.slotExtra, 1.75 * t) : Math.max(1, 2 * t + 0.5, 1.75 * t));
+
+/**
+ * pacxio's other mailer closures over the rolled tray (`mailer_tuck.py`, `mailer_closures.py`; engineering starting
+ * values, as pacxio says): an inner tuck, a front lock (an apron outside the front, two tabs through slots in it) and
+ * a tear-off seal (a connecting flap, a perforated strip and a pad stuck to the front).
+ */
+export const MAILER = {
+  tuckMax: 25, tuckRatio: 0.55, tuckInset: 2, radius: 4, dustMax: 25, dustRatio: 0.5, dustTaper: 20,
+  frontGap: 0.5, apronMax: 20, apronRatio: 0.32, neckMin: 10, neckMax: 24, neckRatio: 0.1, tabMax: 20, tabRatio: 0.2,
+  lockClear: 0.8, hookMin: 1, spacing: 0.44, bevel: 1, edge: 1, headMin: 3, tabGap: 6, lockMinH: 30,
+  headerMax: 12, headerRatio: 0.18, headerMin: 4, tear: 6, adhesive: 8, adhesiveMargin: 2, adhesiveInset: 8, adhesiveMinL: 20, pull: 10, perfCut: 3, perfBridge: 2, tearMinH: 35,
+} as const;
+
+/** The inner tuck mailer's tuck and the lid's dust flaps for an inside height `hi` (pacxio's `mailer_tuck`). */
+export function mailerTuck(hi: number) {
+  const tuck = Math.min(MAILER.tuckMax, MAILER.tuckRatio * hi), dust = Math.min(MAILER.dustMax, MAILER.dustRatio * hi);
+  return { tuck, r: Math.min(MAILER.radius, tuck / 2), dust, dustR: Math.min(MAILER.radius, dust / 2) };
+}
+
+/**
+ * The front lock (pacxio's `mailer_front_lock`, `LockDims`) for board `t`, an inside height `hi`, an inside depth `wi`
+ * (front to back) and a lid `lidW` wide: the apron outside the front, two tabs off its foot (a neck through the front's
+ * slot, a head wider than it behind the front), their centres `spacing` apart, and the slots. Null where pacxio's checks
+ * fail (an inside under 30 high, a tab too short for its neck and head, the heads too close or too near the lid's ends),
+ * or where the slots would leave less than `web` of board above them (pacxio: 1).
+ */
+export function frontLock(t: number, hi: number, wi: number, lidW: number, web: number = MAILER.edge) {
+  const M = MAILER;
+  const apron = Math.min(M.apronMax, M.apronRatio * hi);
+  const offset = t + M.frontGap;
+  const neck = Math.max(M.neckMin, Math.min(M.neckMax, M.neckRatio * lidW));
+  const length = Math.min(M.tabMax, M.tabRatio * wi);
+  const neckLen = offset + t + M.lockClear + M.edge;
+  const hook = (t + 2 * M.lockClear + M.hookMin) / 2;
+  const spacing = M.spacing * lidW;
+  const head = neck + 2 * hook;
+  const slotH = t + M.lockClear, slotW = neck + slotH + M.lockClear;
+  const bevel = Math.min(M.bevel, hook, (length - neckLen) / 2);
+  // (the slots: under the front's top, the tab a board below the lid's top and its apron's board in)
+  const ok = hi >= M.lockMinH && apron - 1.5 * t - slotH / 2 >= Math.max(M.edge, web) - 1e-9 && neck <= 40 && neckLen + M.headMin <= length && length <= wi - M.edge && head + M.tabGap <= spacing && spacing <= lidW - head - M.tabGap;
+  return ok ? { apron, offset, neck, length, neckLen, hook, spacing, head, slotH, slotW, bevel } : null;
+}
+
+/**
+ * The tear-off seal (pacxio's `mailer_tear_seal`) for an inside height `hi`, a wall `wallH` high of board `t` and a
+ * lid `lidW` wide: the connecting flap, the strip between two perforations, the pad with its adhesive strip, the pull
+ * tab past the lid's end. Null where pacxio's checks fail (an inside under 35 high, the three past the front's height,
+ * the adhesive strip under 20 long, a lid too narrow for three perforation cuts).
+ */
+export function tearSeal(hi: number, wallH: number, t: number, lidW: number) {
+  const M = MAILER;
+  const header = Math.min(M.headerMax, M.headerRatio * hi), seal = M.adhesive + 2 * M.adhesiveMargin;
+  const ok = hi >= M.tearMinH && header >= M.headerMin && header + M.tear + seal <= wallH - t - M.edge && 2 * M.adhesiveInset + M.adhesiveMinL <= lidW && lidW >= 3 * (M.perfCut + M.perfBridge);
+  return ok ? { header, tear: M.tear, seal, pull: M.pull } : null;
+}
+
+/** A perforation from x0 to x1 (pacxio's `_perf`): cuts `cut` long, `bridge` of board between them and at both ends. */
+export function perfCuts(x0: number, x1: number, cut: number = MAILER.perfCut, bridge: number = MAILER.perfBridge): [number, number][] {
+  const out: [number, number][] = [];
+  for (let x = x0 + bridge; x + cut <= x1 - bridge + 1e-9; x += cut + bridge) out.push([x, x + cut]);
+  return out;
+}

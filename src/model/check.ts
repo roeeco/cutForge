@@ -470,7 +470,7 @@ export function checkDesign(raw: unknown): asserts raw is Design {
     else
       for (const k of Object.keys(d.closures)) {
         const c = d.closures[k];
-        if (!isObj(c) || !['tuck', 'tuckLock', 'tab', 'rest', 'glued', 'roll'].includes(c.style)) delete d.closures[k];
+        if (!isObj(c) || !['tuck', 'tuckLock', 'tab', 'rest', 'glued', 'roll', 'lock', 'tear'].includes(c.style)) delete d.closures[k];
         else {
           if (c.lip !== undefined && c.lip !== null && !(Number.isFinite(c.lip) && c.lip > 0 && c.lip < 1000)) delete c.lip;
           if (c.thumb !== undefined && typeof c.thumb !== 'boolean') delete c.thumb;
