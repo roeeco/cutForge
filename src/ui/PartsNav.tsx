@@ -15,6 +15,7 @@ import { stageColors } from '../views/palette';
 import { shown, useFeature } from '../easy/features';
 import type { Design } from '../model/types';
 import { Icon } from './icons';
+import { StdCode } from './StdCode';
 
 type Row = { id: string; name: string; color: string; q: number; root: string; mates: number; group: string | null };
 type Where = '3d' | 'sheets' | 'nets';
@@ -149,6 +150,7 @@ export function PartsNav() {
           <Icon name="chevDown" />
         </span>
       </button>
+      {open && <StdCode className="parts-std" />}
       {isoBar}
       {open && (
         <div className="parts-body">

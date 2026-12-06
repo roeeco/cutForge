@@ -1734,3 +1734,6 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .std-refused { margin: 0; color: var(--danger); font-size: 13.5px; }
 .std-open { align-self: stretch; }
 @media (max-width: 900px) { .std-body { grid-template-columns: 1fr; } .std-panel { position: static; } }
+/* STANDARD_LIBRARY_PLAN.md L4: the code that stays with the design */
+.std-line { margin: 0 0 8px; font-size: 13px; color: var(--ink-muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.parts-std { margin: 4px 12px 6px; }

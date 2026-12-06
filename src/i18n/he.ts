@@ -1698,6 +1698,7 @@ export const he: Record<MsgKey, string> = {
   'std.noCode': "בלי קוד מקצועי",
   'std.board': "לוח",
   'std.open': "פתיחה בסדנה",
+  'std.basedOn': "מבוסס על {code}",
   'style.steHanger': "תחיבה ישרה לתלייה",
   'style.steHanger.word': "קרטון עם תחיבה ישרה לתלייה",
   'style.steHanger.desc': "שתי התחיבות מהחזית, מתחת ללשונית תלייה עם חריץ אירו",

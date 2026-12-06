@@ -7,7 +7,7 @@ import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import { buildStyle, candidateStyles, leftBehind, measure, offer, ownVariant, readBox, replaceWith, swapForDieline, type Advantage, type Built, type Candidate, type Drawback } from '../templates/dielines';
 import { mainTray } from '../templates/structures/box';
-import { styleName } from '../templates/styles';
+import { styleCode, styleName } from '../templates/styles';
 import { variantPicture } from './TemplateUI';
 import { panelLabel } from '../model/names';
 import type { MsgKey } from '../i18n';
@@ -102,7 +102,17 @@ export function DielineOffer({ trayId, title }: { trayId: string; title: string 
                   return src ? <img src={src} alt="" width={96} height={64} /> : <span className="pic-blank" />;
                 })()}
                 <div className="dieline-text">
-                  <strong>{t(styleName(c.style))}</strong>
+                  <strong>
+                    {t(styleName(c.style))}
+                    {styleCode(c.style, d.material.kind) && (
+                      <>
+                        {' '}
+                        <span className="std-code" dir="ltr" data-testid={`dieline-code-${id}`}>
+                          {styleCode(c.style, d.material.kind)}
+                        </span>
+                      </>
+                    )}
+                  </strong>
                   <p className="note" data-testid={`dieline-adv-${id}`}>
                     {c.advantages.map((a) => advText(t, a)).join(' · ')}
                   </p>

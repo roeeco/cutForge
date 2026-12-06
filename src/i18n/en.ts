@@ -1715,6 +1715,7 @@ export const en = {
   'std.noCode': "no trade code",
   'std.board': "Board",
   'std.open': "Open in Workshop",
+  'std.basedOn': "Based on {code}",
   'style.steHanger': "Hanging straight tuck end",
   'style.steHanger.word': "a hanging straight tuck carton",
   'style.steHanger.desc': "Both tucks off the front, under a hang tab with a euro slot",

@@ -11,6 +11,8 @@ import { siblingsOf, variantOfWords } from '../templates/catalogue';
 import { styleById, styleName } from '../templates/styles';
 import { builtFor } from '../templates/structures/box';
 import { designPicture } from '../views/picture';
+import { standardOf } from '../standards/name';
+import { StdCode } from './StdCode';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -24,7 +26,9 @@ export function templateSummary(t: Translate, d: Design): string | null {
   if (!tpl || !d.template) return null;
   const sizes = tpl.params.filter((p) => p.type === 'number' && (!p.only || p.only.includes(d.material.kind))).slice(0, 3);
   const nums = sizes.map((p) => String(Math.round(Number(d.template!.params[p.key] ?? p.default) * 10) / 10));
-  return [t(tpl.name), nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
+  // a standard package says its name and code while its words are still that package (STANDARD_LIBRARY_PLAN.md L4)
+  const std = standardOf(d);
+  return [std ? t(std.name) : t(tpl.name), std?.code ?? '', nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
 }
 
 /** The template's sizes; `bare`: without its own heading (inside the settings card's collapsible section). */
@@ -81,6 +85,7 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
   };
   return (
     <div data-testid="template-section">
+      <StdCode />
       {siblings.length > 0 && (
         <div className="field pictures-field">
           <span className="label">{t('tpl.variant')}</span>
