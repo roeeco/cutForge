@@ -6,7 +6,7 @@ import { issueVars } from '../model/names';
 import { issueSelection, useStore, useT } from '../store/store';
 import { validate, type Issue } from '../model/validate';
 import { sheetUse } from './sheet';
-import { blocking, canFix, canKeySplit, fixIssue, keySplit } from './fix';
+import { blocking, canFix, canKeySplit, keySplit } from './fix';
 import { setMode } from './mode';
 
 /**
@@ -22,7 +22,8 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
   const use = useMemo(() => (d.order.length ? sheetUse(d) : null), [d]);
   const blockers = issues.filter(blocking), notes = issues.filter((i) => !blocking(i));
   const ok = blockers.length === 0;
-  const fix = (i: Issue) => useStore.getState().apply((x) => void fixIssue(x, i));
+  const fix = (i: Issue) => useStore.getState().fix(i);
+  const fixable = blockers.filter(canFix).length;
   const show = (i: Issue) => {
     useStore.getState().select(issueSelection(i));
     setOpen(false);
@@ -49,6 +50,13 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
         <div className="ready-pop card" role="dialog" aria-label={t('ready.title')} data-testid="ready-pop">
           <h4>{t('ready.title')}</h4>
           {ok && <p className="note">{t('ready.allGood')}</p>}
+          {fixable > 1 && (
+            <p className="row">
+              <button className="primary" onClick={() => useStore.getState().fixAll()} data-testid="ready-fix-all">
+                {t('ready.fixAll', { n: fixable })}
+              </button>
+            </p>
+          )}
           <ul>
             {blockers.map((i, k) => (
               <li key={k} data-testid="ready-issue" data-key={i.key}>

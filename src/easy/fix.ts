@@ -5,7 +5,8 @@ import type { Design } from '../model/types';
 import type { Issue } from '../model/validate';
 import { findDetail, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
 import { bandOf, foldRadius } from '../model/bands';
-import { cornerOf } from '../model/wings';
+import { cornerOf, endPass } from '../model/wings';
+import { forgetRoles } from '../model/names';
 import { matOf, tOf } from '../model/materials';
 import { findEdge } from '../model/edges';
 import { FLAP_MIN_FAR, flapFarWidth } from '../model/edgeFeatures';
@@ -61,11 +62,30 @@ function shrinkToSheet(d: Design, rootId: string): boolean {
   return fits().ok;
 }
 
-/** Put a copy's contents in place of a draft's, key by key (an immer draft cannot be reassigned). */
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Put a copy's contents in place of a draft's (an immer draft cannot be reassigned): only what differs, and in a
+ * record of boards, joints, pieces … only the entries that differ, so the rest keeps its identity (the template's
+ * material, by which a hand edit is told from a setting; the views' and the caches' memos).
+ */
 function replaceWith(d: Design, src: Design) {
   const t = d as unknown as Record<string, unknown>, f = src as unknown as Record<string, unknown>;
   for (const k of Object.keys(t)) if (!(k in f)) delete t[k];
-  for (const k of Object.keys(f)) t[k] = f[k];
+  for (const k of Object.keys(f)) {
+    const a = t[k], b = f[k];
+    if (same(a, b)) continue;
+    if (!isRecord(a) || !isRecord(b)) {
+      t[k] = b;
+      continue;
+    }
+    for (const x of Object.keys(a)) if (!(x in b)) delete a[x];
+    for (const x of Object.keys(b)) if (!same(a[x], b[x])) a[x] = b[x];
+  }
+  // what was worked out for the design it was is not the copy's
+  endPass(d);
+  forgetRoles(d);
 }
 
 /**
@@ -128,8 +148,46 @@ export function keySplit(d: Design, i: Issue): boolean {
   return !still;
 }
 
-/** Apply the fix for an issue to the design (in place); false when there is none or it did not work. */
+/** An issue, as the same issue again after an edit: its key, its target and the boards it is between. */
+export const issueSig = (i: Issue) => `${i.key}|${i.target.kind}:${i.target.id}|${[...(i.pair ?? [])].sort().join(',')}`;
+
+/**
+ * Apply the fix for an issue to the design (in place), tried on a copy first (the owner's ask: fortify the repair):
+ * made only when the issue is gone and nothing new stops the cut; else false, and the design as it was.
+ */
 export function fixIssue(d: Design, i: Issue): boolean {
+  const base = JSON.parse(JSON.stringify(d)) as Design;
+  const had = new Set(validate(base).filter(blocking).map(issueSig));
+  const work = JSON.parse(JSON.stringify(base)) as Design;
+  if (!applyFix(work, i)) return false;
+  const after = validate(work).filter(blocking).map(issueSig);
+  if (after.includes(issueSig(i)) || after.some((x) => !had.has(x))) return false;
+  replaceWith(d, work);
+  return true;
+}
+
+/** Sheet fixes last: the others change the pieces they pack. */
+const SHEET_KEYS = new Set(['val.offSheet', 'val.piecesOverlap', 'val.tooBigGrain']);
+
+/**
+ * *Fix all*: each problem that has a fix, fixed in turn (the sheet's last), each as `fixIssue` makes it; those it
+ * could not fix are left. What was fixed.
+ */
+export function fixAll(d: Design): Issue[] {
+  const done: Issue[] = [];
+  const tried = new Set<string>();
+  for (let n = 0; n < 40; n++) {
+    const open = validate(d).filter((x) => blocking(x) && canFix(x) && !tried.has(issueSig(x)));
+    const i = open.find((x) => !SHEET_KEYS.has(x.key)) ?? open[0];
+    if (!i) break;
+    tried.add(issueSig(i));
+    if (fixIssue(d, i)) done.push(i);
+  }
+  return done;
+}
+
+/** The fix itself, in place; false when there is none or it did not work. */
+function applyFix(d: Design, i: Issue): boolean {
   switch (i.key) {
     case 'val.holeOutside':
     case 'val.tooThin':

@@ -5,6 +5,8 @@ import type { Edit2D } from '../sketch/edit2d';
 import { designKind } from '../model/jointDefaults';
 import { create } from 'zustand';
 import { quickGuard, type GuardNote } from '../easy/guard';
+import { checkEdit, problemsOf } from '../easy/afterEdit';
+import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
 import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
@@ -194,6 +196,24 @@ function handOff(before: Design, after: Design): Design {
     });
   });
   return out;
+}
+
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number };
+
+/**
+ * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
+ * would break the box (its note says so, and keeps it for *Do it anyway*). A sculpture before Make, and an empty
+ * design, are not checked.
+ */
+function checked(before: Design, after: Design): Design | null {
+  if (!after.order.length || (isSculpture(after) && !after.outcome)) return after;
+  const c = checkEdit(before, after);
+  if (c.broke.length) {
+    useStore.setState({ editNote: { kind: 'refused', issues: c.broke, at: Date.now(), base: before, keep: c.design } });
+    return null;
+  }
+  if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
+  return c.design;
 }
 
 function guarded(d: Design, base: Design) {
@@ -394,6 +414,20 @@ type State = {
   quickLast: Partial<Record<string, Tool>>;
   /** Quick build's guardrails (milestone 39): what the last edit was kept from, for the tooltip. */
   guardNote: (GuardNote & { at: number }) | null;
+  /**
+   * What the last edit did to the box, as it was made (src/easy/afterEdit.ts): `mended`, what it broke and was put
+   * right as part of it; `refused`, an edit not made, as it would break the box (`keep`: it, made, for *Do it anyway*,
+   * while the design is still `base`); `fixFailed`, a *Fix* that could not be made without another problem; `fixed`,
+   * what *Fix all* fixed (`left`: how many it could not).
+   */
+  editNote: EditNote | null;
+  dismissEditNote: () => void;
+  /** *Do it anyway*: the refused edit, made. */
+  keepEdit: () => void;
+  /** *Fix* one problem (as one undo step); false, and a note, when it could not be done. */
+  fix: (i: Issue) => boolean;
+  /** *Fix all*: every problem with a fix, in turn, as one undo step. */
+  fixAll: () => void;
   /** Quick build's Box (milestone 38): the footprint, a regular footprint's sides, and the last height used. */
   boxFoot: 'rect' | 'regular' | 'rounded' | 'round';
   boxSides: number;
@@ -712,6 +746,26 @@ export const useStore = create<State>()((set, get) => ({
   setLidShut: (trayId, shut) => set({ lidShut: { ...get().lidShut, [trayId]: shut } }),
   quickLast: {},
   guardNote: null,
+  editNote: null,
+  dismissEditNote: () => set({ editNote: null }),
+  keepEdit: () => {
+    const n = get().editNote;
+    if (n?.kind !== 'refused' || !n.keep || !n.base) return set({ editNote: null });
+    if (get().design !== n.base) return set({ editNote: null });
+    const next = handOff(n.base, n.keep);
+    set({ editNote: null, design: next, past: [...get().past, n.base].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+  },
+  fix: (i) => {
+    let ok = false;
+    get().apply((x) => void (ok = fixIssue(x as Design, i)));
+    if (!ok) set({ editNote: { kind: 'fixFailed', issues: [i], at: Date.now() } });
+    return ok;
+  },
+  fixAll: () => {
+    let done: Issue[] = [];
+    get().apply((x) => void (done = fixAllIn(x as Design)));
+    set({ editNote: { kind: 'fixed', issues: done, at: Date.now(), left: problemsOf(get().design).length } });
+  },
   boxFoot: 'rect',
   boxSides: 6,
   boxCorner: 15,
@@ -873,7 +927,10 @@ export const useStore = create<State>()((set, get) => ({
     // shapes can change outlines, and outlines move walls and joints
     const settled = settle(edited, (d) => guarded(d, cur));
     if (settled === cur) return;
-    const next = handOff(cur, settled);
+    // what the edit broke: mended as part of it, or the edit not made (src/easy/afterEdit.ts)
+    const made = checked(cur, settled);
+    if (!made) return;
+    const next = handOff(cur, made);
     set({ design: next, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
   },
   preview: (fn) => {
@@ -887,7 +944,10 @@ export const useStore = create<State>()((set, get) => ({
     const { txnBase, design, past } = get();
     if (!txnBase) return;
     if (design === txnBase) return set({ txnBase: null });
-    set({ txnBase: null, design: handOff(txnBase, design), past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [] });
+    // a drag let go: what it broke, as for any edit
+    const made = checked(txnBase, design);
+    if (!made) return set({ txnBase: null, design: txnBase, selection: validSelection(txnBase, get().selection) });
+    set({ txnBase: null, design: handOff(txnBase, made), past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [] });
   },
   cancel: () => {
     const { txnBase } = get();

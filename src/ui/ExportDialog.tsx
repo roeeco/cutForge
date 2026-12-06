@@ -13,7 +13,7 @@ import { validate } from '../model/validate';
 import { pieceCopies } from '../model/pack';
 import { issueVars, panelLabel } from '../model/names';
 import { annotationContours, annotations } from '../export/annotate';
-import { canFix, canKeySplit, fixIssue, keySplit } from '../easy/fix';
+import { canFix, canKeySplit, keySplit } from '../easy/fix';
 import { shown, useFeature } from '../easy/features';
 import { downloadText, safeName } from './download';
 import { fmtNum } from '../i18n';
@@ -229,6 +229,11 @@ export function ExportDialog() {
         {issues.length > 0 && check && (
           <div className="issues" data-testid="export-issues">
             <strong>{t('export.problems')}</strong>
+            {issues.filter(canFix).length > 1 && (
+              <button className="fix-btn" onClick={() => useStore.getState().fixAll()} data-testid="export-fix-all">
+                {t('ready.fixAll', { n: issues.filter(canFix).length })}
+              </button>
+            )}
             <ul>
               {issues.map((i, k) => (
                 <li key={k}>
@@ -243,7 +248,7 @@ export function ExportDialog() {
                   </button>
                   {canFix(i) && (
                     // the same one-click fixes as Quick build's badge (milestone 39)
-                    <button className="fix-btn" onClick={() => useStore.getState().apply((x) => void fixIssue(x, i))} data-testid="export-fix">
+                    <button className="fix-btn" onClick={() => useStore.getState().fix(i)} data-testid="export-fix">
                       {t('ready.fix')}
                     </button>
                   )}

@@ -101,6 +101,8 @@ export function panelLabel(d: Design, id: string, t: T): string {
 export type PartRole = 'base' | 'lid' | 'tuck' | 'divider' | 'body';
 const ROLE_KEY: T = (key) => key;
 const roleCache = new WeakMap<Design, Map<string, PartRole>>();
+/** Forget a design's roles: it was changed by other means (a fix worked out on a copy put in its place). */
+export const forgetRoles = (d: Design) => void roleCache.delete(d);
 
 /** Every board's role in a design (worked out once for each design). */
 export function partRoles(d: Design): Map<string, PartRole> {

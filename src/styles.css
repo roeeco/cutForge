@@ -731,6 +731,13 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 .sticker-grid button.on { outline: 2px solid var(--accent, #1a9c8c); }
 /* Ready to cut badge and sheet meter (milestone 39) */
 .ready-wrap { position: relative; display: flex; align-items: center; gap: 8px; }
+/* what the last edit did to the box (src/ui/EditNote.tsx), under the badge */
+.ready-anchor { position: relative; display: flex; align-items: center; }
+.edit-note { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 31; width: 340px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+.edit-note.refused { border-color: #e8b860; background: #fffaf0; }
+.edit-note.mended, .edit-note.fixed { border-color: #8fd1a8; }
+.edit-note .row { display: flex; gap: 8px; justify-content: flex-end; }
+.edit-note .link { text-align: start; padding: 0; }
 .ready-badge { border-radius: 999px; padding: 4px 12px; min-height: 0; font-weight: 600; white-space: nowrap; }
 .ready-badge.ok { background: #dff3e6; color: #17603a; border: 1px solid #8fd1a8; }
 .ready-badge.warn { background: #fff1d6; color: #7a4b00; border: 1px solid #e8b860; }
