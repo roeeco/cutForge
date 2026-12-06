@@ -329,6 +329,8 @@ export type ViewPrefs = {
   planMode?: 'sheets' | 'nets';
   /** The folded preview beside the Net view (absent: shown, milestone 113). */
   netPreview?: boolean;
+  /** The flat pieces' tile in the 3D stage's corner (ONE_FRAME_PLAN.md U9); on unless turned off. */
+  netTile?: boolean;
   /** The welcome screen's step 2 as the sentence (absent) or as cards of named styles (milestone C1). */
   startView?: 'sentence' | 'cards';
   /** A board's *Edges* list is open (milestone 78; closed by default). */

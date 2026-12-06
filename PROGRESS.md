@@ -3118,6 +3118,45 @@ in `PartTools`.
 - The facts show a size only for a design with one box; a design of loose boards shows its pieces and sheets alone.
 - `outline`, `tray.wallIt` and `align` are still hidden in Guided only because Guided never mounts the part's card.
 
+## U9 The flat pieces beside the model (`ONE_FRAME_PLAN.md` §6 U9) ✅
+
+What a student sees:
+- **Flat pieces**, a small tile at the foot of the 3D stage on the tool rail's side (left in English, right in Hebrew),
+  at every level: every piece of the design drawn flat, as it will be cut (a card box's net as one piece with its
+  folds dashed; a plywood box's five boards in rows). Copies of a piece are drawn once.
+- **One selection.** A board selected on the stage lights its piece in the tile (in a net of several boards, that
+  board's own part of it). Pressing a piece in the tile selects the board under the pointer and turns the model to
+  it; neither adds an undo step.
+- **Expand** (the corner button) goes to the Cut step.
+- **Under 1200 px wide** the tile is a *Flat pieces* button that swaps the pieces in for the model, with *Show the
+  model* to swap back (as the Net view's preview does).
+- **A view setting turns it off:** *Flat pieces beside the model* in the stage's view settings, kept per browser. It is
+  on by default at all three levels (the plan's question 5).
+- In Workshop it sits above the *Parts* button and steps aside while the parts list is open.
+
+How it is kept: `src/views/NetTile.tsx` (`tileLayout`, `boardAt`, `useNetTile`, `NetTile`): an SVG of the pieces'
+outlines, holes and score lines, drawn again only when the design (deferred) or the selection changes, never per frame;
+no second WebGL canvas. Feature `net.tile` (show in every column); `viewPrefs.netTile` (absent: on). `useWide` moved to
+`src/views/useWide.ts` for the Net view and the tile.
+
+**Verified**
+- `tests/netTile.test.ts` (new): no tile without a piece; every piece once, side by side, inside the layout; copies
+  once; a plywood box in more than one row and fewer than five; in a card net, the middle of each board names that
+  board; the feature at every level; the view setting; the words in both languages.
+- `tests/quickTable.test.ts`: `net.tile` in Quick build's and Guided's lists.
+- `tests/e2e/net-tile.spec.ts` (new): a plywood box's five pieces; the stage's selection lit in the tile; a piece
+  pressed selects its board with no undo step; Expand to Cut; the view setting off and on; Guided's tile, a card net as
+  one piece with the selected board lit inside it; at 1024 px the swap button and back.
+- Typecheck; `npm test` (2566 passed); goldens unchanged. Browser: the whole suite, run (results below).
+- Looked at in English (plywood, Quick build, Workshop, Guided) and Hebrew (card) at 1366 × 768, and at 1024 × 768
+  swapped.
+
+**Limitations**
+- The fold slider folds the model only: the tile always shows the pieces flat, as they are cut (the plan's item 3 asked
+  for the slider to drive both).
+- Guided has no view settings, so the tile cannot be turned off there.
+- A shapes design shows the tile only once it is made into boards.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

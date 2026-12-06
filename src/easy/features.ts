@@ -165,6 +165,8 @@ export const FEATURES = {
   'plan.legend': 'show',
   /** The parts list at the stage's bottom corner (Workshop M4): every board by name, Focus, *Show only these*, *Show on sheet*. */
   'parts.nav': 'hide',
+  /** The flat pieces' tile in the 3D stage's corner (ONE_FRAME_PLAN.md U9): on at every level unless a view setting turns it off. */
+  'net.tile': 'show',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -251,6 +253,7 @@ export const GUIDED = {
   'solo.guard': 'show',
   'plan.legend': 'hide',
   'parts.nav': 'hide',
+  'net.tile': 'show',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**

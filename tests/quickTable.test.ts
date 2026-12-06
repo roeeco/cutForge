@@ -108,6 +108,8 @@ describe('the feature table (rule 3)', () => {
       'joints.noGlue',
       'keys.clipboard',
       'lid',
+      // U9: the flat pieces beside the model
+      'net.tile',
       'outline',
       // U7: a board's actions on its card
       'part.actions',
@@ -172,10 +174,11 @@ describe('the feature table (rule 3)', () => {
   it('what Guided shows (milestone 105; a change here is a change for every beginner)', () => {
     const by = (v: string) => Object.entries(GUIDED).filter(([, x]) => x === v).map(([k]) => k).sort();
     expect(Object.keys(GUIDED).sort()).toEqual(Object.keys(FEATURES).sort());
-    expect(by('show')).toEqual(['cutplan', 'export.spec', 'joints.noGlue', 'lid', 'saveBoard', 'settings.joints', 'solo.guard']);
+    // ONE_FRAME_PLAN.md U9: the flat pieces beside the model at every level (question 5 in its §9)
+    expect(by('show')).toEqual(['cutplan', 'export.spec', 'joints.noGlue', 'lid', 'net.tile', 'saveBoard', 'settings.joints', 'solo.guard']);
     expect(by('readonly')).toEqual([]);
     expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'hinge', 'joints', 'lid.advanced', 'size.as', 'split', 'tray.corners', 'tray.joints']);
     // everything else, every Workshop-only control and every stage handle Guided replaces, is hidden
-    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 18);
+    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 19);
   });
 });

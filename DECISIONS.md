@@ -1136,3 +1136,11 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - The nothing-selected card leads with the design's facts (what it is, its size in the design's own intent when it has one box, its pieces and sheets). Only the template's sizes start open; Joints no longer opens by the stage's height.
 - Guided's *More about this box* is a `Section` that renders one level deeper (Quick build's column, through `ModeOverride`): the facts, then its own corner lists.
 - `gizmo`, `arrays`, `copies`, `foldSlider`, `viewSettings` and `cutplan` are asked for where their parts are mounted, together with the stage's own rows; only `outline`, `tray.wallIt` and `align` still rely on Guided not mounting the part's card.
+
+## The flat pieces beside the model (ONE_FRAME_PLAN.md U9, 6 December 2026)
+
+- The tile is an SVG of the pieces, not a second `Plan2D` or canvas: it is read only, drawn on change, and costs no frame time on a Chromebook. It draws every piece once, in the row width that lets them be drawn largest in the tile.
+- It is on at every level by default (`net.tile`, the plan's question 5) and turned off per browser by a view setting (`viewPrefs.netTile: false`).
+- Its corner is the tool rail's side of the stage's foot, so it never meets the view dock; in Workshop it sits above the *Parts* button and is hidden while the parts list is open.
+- Pressing a piece selects the board under the pointer (the piece's own board outside any of them) and frames it on the stage (`showParts`, a view change, no undo step). *Expand* is the Cut step.
+- The fold slider does not fold the tile: it shows the pieces as they are cut.

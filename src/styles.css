@@ -1727,3 +1727,25 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .design-facts .facts-what { font-weight: 600; display: flex; flex-wrap: wrap; gap: 0 8px; }
 .design-facts .facts-size { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted, #64748b); }
 .design-facts .facts-cut { color: var(--muted, #64748b); font-variant-numeric: tabular-nums; }
+
+/* ONE_FRAME_PLAN.md U9: the flat pieces beside the model, at the rail's side of the stage's foot */
+.net-tile { position: absolute; bottom: 16px; width: 220px; z-index: 4; background: var(--card-bg, #fff); border-radius: 14px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12); padding: 6px 8px 8px; }
+.net-tile.left { left: 16px; }
+.net-tile.right { right: 16px; }
+.net-tile svg { display: block; width: 100%; height: 120px; }
+.net-tile.swapped { top: 76px; bottom: 96px; left: 16px; right: 16px; width: auto; z-index: 30; display: flex; flex-direction: column; }
+.net-tile.swapped svg { flex: 1; height: auto; min-height: 0; }
+.net-tile-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #64748b); }
+.net-tile-title { flex: 1; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.net-tile-head .icon-btn { width: 26px; height: 26px; min-height: 0; padding: 0; }
+.tile-piece { cursor: pointer; }
+.tile-piece path { stroke: #475569; stroke-width: 1; fill-opacity: 0.8; }
+.tile-piece:hover path { stroke: var(--accent, #0f766e); }
+.tile-piece.sel path { stroke: var(--accent, #0f766e); stroke-width: 2; fill-opacity: 1; }
+.tile-piece .tile-hole { fill: var(--card-bg, #fff); fill-opacity: 1; }
+.tile-piece .tile-score { fill: none; stroke-dasharray: 3 2; stroke-width: 0.8; }
+.tile-board { fill: var(--accent, #0f766e); fill-opacity: 0.25; stroke: var(--accent, #0f766e); stroke-width: 1.5; pointer-events: none; }
+.net-tile-swap { position: absolute; bottom: 16px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; }
+.net-tile-swap.left { left: 16px; }
+.net-tile-swap.right { right: 16px; }
+.net-tile.above-parts:not(.swapped), .net-tile-swap.above-parts { bottom: 72px; }

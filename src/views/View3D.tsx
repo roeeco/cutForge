@@ -72,6 +72,7 @@ import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } fr
 import { placePart, placePartBoard } from '../ui/partActions';
 import { closeChoice, closeChoices, heightMarks, wallClosesBox } from '../easy/lid';
 import { closeLabel } from '../ui/EdgeBar';
+import { NetTile, useNetTile } from './NetTile';
 import { isBoxBase, quickWallHeight } from '../easy/recipes';
 import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
@@ -3207,6 +3208,7 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
   const t = useT();
   const prefs = useStore((s) => s.viewPrefs);
   const setPrefs = useStore((s) => s.setPrefs);
+  const tileOk = shown(useFeature('net.tile'));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: PointerEvent) => !ref.current?.parentElement?.contains(e.target as Node) && onClose();
@@ -3225,6 +3227,12 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
       <label className="check">
         <input type="checkbox" checked={prefs.dims} onChange={(e) => setPrefs({ dims: e.target.checked })} data-testid="pref-dims" /> {t('viewset.dims')}
       </label>
+      {tileOk && (
+        // ONE_FRAME_PLAN.md U9: the flat pieces beside the model, on unless turned off here
+        <label className="check">
+          <input type="checkbox" checked={prefs.netTile !== false} onChange={(e) => setPrefs({ netTile: e.target.checked ? undefined : false })} data-testid="pref-net-tile" /> {t('viewset.netTile')}
+        </label>
+      )}
       <Segmented
         label={t('viewset.quality')}
         value={prefs.quality}
@@ -3272,6 +3280,7 @@ export function View3D({ layer, preview }: { layer?: ReactNode; preview?: boolea
 function Stage3D({ layer }: { layer?: ReactNode }) {
   const t = useT();
   const inPreview = useContext(StagePreview);
+  const tile = useNetTile();
   const fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings')), fFoldBar = shown(useFeature('stage.foldBar')) && shown(useFeature('foldSlider')), fHint = shown(useFeature('stage.hint'));
   // Quick build calls the joints view "How it's built" (milestone 37)
   const jointsKey = shown(useFeature('joints')) ? 'view.joints' : 'quick.howBuilt';
@@ -3431,6 +3440,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
       </div>
       {first === 'idle' && <FirstBoardCard />}
       {!inPreview && <PolygonToolCard />}
+      {!inPreview && tile && <NetTile />}
       <span hidden data-testid="quality" data-quality={quality} />
     </div>
   );
