@@ -580,6 +580,14 @@ the coverage table lists 166 of the 417 codes in scope (all 130 ECMA, 36 FEFCO) 
 **Then the rest of L8–L10** as the coverage table counts it. **Packshots:** a numbered prompt for every package (1–203) in
 `STANDARD_PACKSHOTS.md`; the pictures are not made.
 
+**Since (7 December, continuing the list):**
+
+- **0416, 0403** (packshots 204, 205): two new words of the open box, *top flaps* (two half-width lid flaps on the long
+  walls, their dust ears folded inside the end walls; `src/model/topFlaps.ts`) and *open corners* (butt joints: the
+  walls only meet). 0416 is the end walls carrying the glued corner flaps plus the top flaps; 0403 the end walls rolled
+  and locked into the base, open corners and the top flaps. As built, 0403's inner end walls lock into the base with
+  tabs where pacxio presses their foot flat (`end_foot`).
+
 ## 7. Not in this plan
 
 Pouches and labels. The 25 book families dielinegenerator plans and does not draw (§1.5). Curved walls and the

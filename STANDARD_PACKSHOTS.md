@@ -249,6 +249,13 @@ Packages that are listed on both boards (050–068) show one board in their pict
 | 199 | FEFCO 0423 | Tray with a double front and back | Open kraft corrugated tray: the long front and back walls rolled over at the top into two layers, the short end walls single. |
 | 200 | FEFCO 0425.1 | Tray double on all four walls | Open kraft corrugated tray: all four walls rolled over at the top into thick two-layer walls. |
 
+## FEFCO trays with half lids (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 204 | FEFCO 0416 | Tray with two half lids | Kraft corrugated tray, two half-width lid flaps hinged on the long walls, one closed and one standing open, small trapezoid ears at their ends folded down inside the end walls. |
+| 205 | FEFCO 0403 | Tray with rolled ends and two half lids | Kraft corrugated tray, the short end walls rolled over into thick two-layer walls, the corners open, two half-width lid flaps on the long walls meeting in the middle. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |

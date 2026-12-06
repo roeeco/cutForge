@@ -212,6 +212,10 @@ export const STD_ENTRIES: StdEntry[] = [
   // the owner's list: the open tray rolled double on its front and back (0423, 0422 turned round) or on all four walls,
   // the outer walls carrying the corner ears (0425.1)
   { id: F('0423'), code: 'FEFCO 0423', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'ends' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.ends', desc: 'std.rolled.ends.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
+  // the owner's list: two half-width lid flaps on the long walls, their dust ears inside the end walls; on a tray whose
+  // end walls carry the corner flaps (0416), or whose end walls are rolled and whose corners are open (0403)
+  { id: F('0416'), code: 'FEFCO 0416', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', flapsOn: 'end', topFlaps: 'half' }, sizes: { height: 45 }, kinds: [C], name: 'std.topFlaps', desc: 'std.topFlaps.desc', traits: { corrugated: [] } },
+  { id: F('0403'), code: 'FEFCO 0403', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'sides', cornerJoin: 'open', topFlaps: 'half' }, sizes: { height: 45 }, kinds: [C], name: 'std.topFlaps.rolled', desc: 'std.topFlaps.rolled.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
   { id: F('0425.1'), code: 'FEFCO 0425.1', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'all' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.all', desc: 'std.rolled.all.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
   // L7: the cross divider (two boards, one slot each) on the grid insert, and the strips as rows of a table
   { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },

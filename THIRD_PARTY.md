@@ -87,6 +87,10 @@ from the back's height down to it, the corner flaps on the long walls or the end
 rolled double after `_front_double` (`src/model/displayTray.ts`); the rows checked against `fefco.py`'s `TRAYS`. The
 trays rolled on their front and back (0423) or on all four walls with only the outer walls carrying ears (0425.1)
 after the same table's recipes, on CutForge's own rolled walls (`src/model/rollEnd.ts`, `rollFrontBack`).
+The trays with two half lids (the owner's list; FEFCO 0416, 0403) after `TRAYS`' recipes with `lid: {kind: flaps,
+flap: long}`: two half-width flaps on the long walls' tops meeting in the middle, their dust ears folded inside the end
+walls (`src/model/topFlaps.ts`); 0403's open corners (`corners: open`) as walls that only meet edge to edge. The flaps'
+sizes are CutForge's own (half the inside across, a board and a clearance short of the end walls).
 
 pacxio's licence, as in its repository:
 
