@@ -3289,6 +3289,11 @@ export const en = {
   'val.flapCovers': "Once folded, the glue flap from {other} lies over a hole in {panel}. Fix narrows the flap; or move the hole clear of it.",
   'val.flapPast': "The glue flap from {other} reaches {by} mm past {panel}, where it shows outside the box. Fix narrows the flap.",
   'val.flapsCollide': "The glue flaps from {a} and {b} lie on each other on {panel}. Fix narrows them to the room between.",
+  'val.dustCovers': "When the box closes, the flap from {other} lies over a hole in {panel}. Move the hole clear of it.",
+  'val.dustPast': "When the box closes, the flap from {other} reaches {by} mm past {panel}, where it shows outside the box.",
+  'val.dustCollide': "When the box closes, the flaps from {a} and {b} run into each other at {panel}.",
+  'val.flapHitsDivider': "When the box closes, the flap from {other} hits {panel}. Fix makes {panel} {by} mm lower.",
+  'val.flapHitsDividerEnd': "When the box closes, the flap from {other} has no room past {panel}: move it, or end it short of that flap.",
 } as const;
 
 export type MsgKey = keyof typeof en;

@@ -132,14 +132,18 @@ export function validate(d: Design): Issue[] {
 
 /**
  * What folding shows (PACXIO_PORT_PLAN.md §3 step 4, `foldChecks.ts`): a glue flap over a hole in the board it is glued
- * to, one reaching past that board, and two lying on each other. Each names the boards, as the student sees them.
+ * to, one reaching past that board, and two lying on each other; the same of the flaps that come in as the box closes,
+ * and a divider in their way. Each names the boards, as the student sees them.
  */
 function foldCheckIssues(d: Design): Issue[] {
   const name = (id: string) => d.panels[id]?.name ?? '?';
   return foldIssues(d).map((i): Issue => {
     const f = i.flap;
-    if (i.key === 'val.flapCovers') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner) }, target: { kind: 'detail', id: i.detail }, pair: [f.owner, f.panel] };
-    if (i.key === 'val.flapPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
+    if (i.key === 'val.flapCovers' || i.key === 'val.dustCovers') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner) }, target: { kind: 'detail', id: i.detail }, pair: [f.owner, f.panel] };
+    if (i.key === 'val.flapPast' || i.key === 'val.dustPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
+    // a closing flap and the divider in its way: the divider is the issue's board
+    if (i.key === 'val.flapHitsDivider') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
+    if (i.key === 'val.flapHitsDividerEnd') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner) }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
     return { key: i.key, vars: { panel: name(f.panel), a: name(f.owner), b: name(i.other.owner) }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, i.other.owner] };
   });
 }

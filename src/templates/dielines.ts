@@ -16,6 +16,7 @@ import { boxSize } from '../model/boxSize';
 import { trayRing } from '../model/cartons';
 import { boxLid } from '../easy/lid';
 import { validate } from '../model/validate';
+import { settleUnderFlaps } from '../model/settleDivider';
 import { NOTE_KEYS } from '../easy/notes';
 import { joints } from '../model/split';
 import { pack, pieceCopies } from '../model/pack';
@@ -112,6 +113,8 @@ function placeDividers(d: Design, xs: DividerCarry[]): { placed: { from: Divider
     placed.push({ from: x, id });
   }
   if (placed.some((p) => p.from.material)) solve(d);
+  // under the flaps that come in as the new style closes (a mailer's lid tucks in where the old box had none)
+  for (const p of placed) settleUnderFlaps(d, p.id);
   return { placed, left };
 }
 

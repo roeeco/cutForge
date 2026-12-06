@@ -246,8 +246,26 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    glued to each side (the front's, the back's, the lid's) laid half of each on the next, now each at most a third
    of the edge it is glued along, so they meet in mitres. Different from the plan: no check of an end that does not close, nor
    of a slot nothing goes into: ends and slots are built by their joints, closed and with their tabs, and nothing a
-   student changes opens one (a joint that no longer meets is `val.broken`); flaps folded into another board's plane
-   (a dust flap under its lid) are not checked yet.
+   student changes opens one (a joint that no longer meets is `val.broken`).
+   *Then the flaps that come in as the box closes* (`closingFlaps`, `src/model/foldChecks.ts`; `src/model/flapRoom.ts`):
+   dust flaps under a lid, a mailer's ears inside its side walls, a lid's tuck inside the front wall, a carton's end
+   flaps. Each is checked as a glue flap is: over a hole in the board it lies on (`val.dustCovers`), past that board
+   (`val.dustPast`; not a tuck, whose pull tab may reach past on purpose) and running into another in the same plane
+   (`val.dustCollide`); these name what to do and have no *Fix* (the flap's size is the style's). And against the
+   dividers: a divider's outline, sampled every half millimetre on both faces and its middle, in a flap's slab or
+   through it (taller than the box) where the flap's outline is, is named on the divider with the board the flap
+   comes from (`val.flapHitsDivider`); *Fix* makes the divider just lower (half a millimetre under the flap). A flap
+   along its way down (a tuck inside the wall it ends at) is cleared by ending the divider under the flap's lowest
+   point, as a lower divider keeps its foot where it is; where that would leave under 5 mm (a carton's bottom tuck
+   comes up inside the front wall from the floor; a roll-end mailer's front tuck lines the whole wall) it is
+   `val.flapHitsDividerEnd`, with no *Fix*: move it, or end it short. The flaps closing the floor it stands on are
+   under it by design and not counted. Preemptive, so the check rarely has to speak: the Divider tool, and + Divider
+   between two walls, start a divider under those flaps along its line (`flapCeiling`; what the ghost shows is what is
+   made), and a pasted divider, or one carried to another packaging style, settles under them
+   (`src/model/settleDivider.ts`). No style at two sizes in four materials, nor any template, makes one; a divider
+   drawn across any style's box makes none except where it cannot clear (the tuck-end cartons and the roll-end mailer,
+   front to back). A divider drawn through a hexagonal box's corners lays its glue flap on the corner's (named, as
+   before, with *Fix*).
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double
    walls, hang hole, window, stacks, flat-packs. Strength is said in words of the structure (double walls, a locking
    bottom, corner locks); no load figure is claimed (pacxio computes none either). *Done, measured rather than

@@ -14,6 +14,7 @@ import type { Design, DividerRec, P2 } from '../model/types';
 import { dividerGrid, dividerRow, dividersOn, isDivider, MIN_COMPARTMENT, rowAt, setDividerPos, spacedOffsets } from '../model/dividers';
 import { addDividerRec, deletePanel, MIN_PANEL, parentConnection, solve } from '../model/ops';
 import { tOf } from '../model/materials';
+import { settleUnderFlaps } from '../model/settleDivider';
 import { panelEdges } from '../model/edges';
 import { dividerLine, isBoxBase, planDividerLine } from './recipes';
 
@@ -132,6 +133,13 @@ function middleOf(d: Design, baseId: string): P2 {
  * its middle, turned as it was. Its id, or null where it does not fit.
  */
 export function pasteDivider(d: Design, clip: DividerClip, baseId: string | null): string | null {
+  const id = pasteInto(d, clip, baseId);
+  // under the flaps that come in as that box closes
+  if (id) settleUnderFlaps(d, id);
+  return id;
+}
+
+function pasteInto(d: Design, clip: DividerClip, baseId: string | null): string | null {
   const host = baseId ?? clip.host;
   if (!d.panels[host]) return null;
   if (host === clip.host) {

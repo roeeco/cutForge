@@ -38,6 +38,7 @@ import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
+import { underFlaps } from './flapRoom';
 
 /** Deep copy that also works on immer drafts (structuredClone cannot clone a draft). */
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -1181,7 +1182,8 @@ export function planDividerBetween(d: Design, a: FacePick, b: FacePick): Between
   const before = new Set(d.order.filter((x) => isDivider(d.panels[x]) && d.panels[x].place?.host === base.id));
   const sp = dividerSpan(d, base.id, rec, t, 1, before);
   if (!sp || !sp.ends.every((e) => e.board === A.id || e.board === B.id)) return { ok: false, reason: 'notFacing' };
-  return { ok: true, baseId: base.id, rec, height };
+  // under the flaps that come in as the box closes
+  return { ok: true, baseId: base.id, rec, height: underFlaps(d, base.id, { o: rec.at, dir: sp.dir, t0: sp.t0, t1: sp.t1 }, t, height, MIN_PANEL) };
 }
 
 /**

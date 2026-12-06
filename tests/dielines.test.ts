@@ -10,6 +10,7 @@ import { styleById } from '../src/templates/styles';
 import { addDetail, addDividerLine, addRootPanel, addTray, createDesign, solve } from '../src/model/ops';
 import { dividersOn } from '../src/model/dividers';
 import { validate } from '../src/model/validate';
+import { foldIssues } from '../src/model/foldChecks';
 import { setBoxSize, boxSize } from '../src/model/boxSize';
 import { setBoxLid } from '../src/easy/lid';
 import { trayRing } from '../src/model/cartons';
@@ -205,21 +206,26 @@ describe('using one', () => {
       return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
     });
   };
-  it("the dividers come along: the same lines from the base's middle, as tall, the student's shapes on them", () => {
+  it("the dividers come along: the same lines from the base's middle, as tall (under the new lid's flaps), the student's shapes on them", () => {
     const { d } = divided(CARD, 'liftoff');
     const before = lines(d);
     expect(before.length).toBe(2);
     const issues = validate(d).map((x) => x.key);
+    // the hinged tray's lid tucks in inside the front wall, where the first one ends; the mailer's also has ears inside
+    // the side walls, where the second one ends: those go just under them; the lift-off lid has no flaps
+    const lowered: Record<string, boolean[]> = { hingedTray: [true, false], trayLid: [false, false], tuckMailer: [true, true] };
     for (const id of ['hingedTray', 'trayLid', 'tuckMailer']) {
       const s = styleById(id)!;
       const r = swapForDieline(d, s.structure, paramsFor(s, readBox(d)!)!)!;
       const after = lines(r.design);
       expect(after.length, id).toBe(2);
+      expect(foldIssues(r.design).filter((x) => x.key.startsWith('val.flapHits')), id).toEqual([]);
       after.forEach((x, i) => {
         expect(x.x, id).toBeCloseTo(before[i].x, 6);
         expect(x.y, id).toBeCloseTo(before[i].y, 6);
         expect(x.rot, id).toBeCloseTo(before[i].rot, 6);
-        expect(x.h, id).toBeCloseTo(before[i].h, 6);
+        if (lowered[id][i]) expect(x.h, `${id} ${i}`).toBeLessThan(before[i].h - 5);
+        else expect(x.h, `${id} ${i}`).toBeCloseTo(before[i].h, 6);
         expect(x.holes.length, id).toBe(before[i].holes.length);
         x.holes.forEach((q, k) => {
           expect(q[0], id).toBeCloseTo(before[i].holes[k][0], 6);

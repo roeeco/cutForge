@@ -102,7 +102,7 @@ import { NOTE_KEYS } from './notes';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -185,6 +185,8 @@ export function fixIssue(d: Design, i: Issue): boolean {
     case 'val.flapPast':
     case 'val.flapsCollide':
       return fixFold(d, i);
+    case 'val.flapHitsDivider':
+      return fixDividerHit(d, i);
   }
   return false;
 }
@@ -194,10 +196,29 @@ function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
   const [p, q] = i.pair ?? ['', ''];
   return foldIssues(d).find((x) => {
     if (x.key !== i.key) return false;
-    if (x.key === 'val.flapCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
-    if (x.key === 'val.flapPast') return x.flap.panel === i.target.id && x.flap.owner === p;
+    if (x.key === 'val.flapCovers' || x.key === 'val.dustCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
+    if (x.key === 'val.flapPast' || x.key === 'val.dustPast') return x.flap.panel === i.target.id && x.flap.owner === p;
+    if (x.key === 'val.flapHitsDivider' || x.key === 'val.flapHitsDividerEnd') return x.divider === i.target.id && x.flap.owner === p;
     return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
   });
+}
+
+/**
+ * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): the divider made as much
+ * lower as the check said, and a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the
+ * divider is as tall as it was.
+ */
+function fixDividerHit(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x || x.key !== 'val.flapHitsDivider') return false;
+  const D = d.panels[x.divider];
+  const was = D.h;
+  setPanelSize(d, x.divider, undefined, Math.round((was - x.by) * 10) / 10);
+  solve(d);
+  if (!foldIssueOf(d, i)) return true;
+  setPanelSize(d, x.divider, undefined, was);
+  solve(d);
+  return false;
 }
 
 /**
