@@ -14,12 +14,8 @@ import { FEATURES, GUIDED, SECTIONS } from '../src/easy/features';
 const GUIDED_BY_SHELL: Record<string, string> = {
   outline: 'Inspector (Edit outline): not mounted in Guided',
   'tray.wallIt': 'Inspector (Wall it): not mounted in Guided',
-  arrays: 'Inspector (Copies in a row): not mounted in Guided',
   align: 'Inspector (Align): not mounted in Guided',
-  copies: 'Inspector (Copies to cut): not mounted in Guided',
-  gizmo: 'the stage gizmos: stage.floorGizmo, stage.placedGizmo, stage.shapeGizmo',
-  foldSlider: 'the fold bar: stage.foldBar',
-  viewSettings: 'the dock: stage.dock',
+  // ONE_FRAME_PLAN.md U7: gizmo, arrays, copies, foldSlider, viewSettings and cutplan have real gates now
 };
 
 /** The two columns that are not Workshop's (milestone 105: Guided has its own). */
@@ -42,6 +38,8 @@ function sections(): { f: string; id: string | null; line: string }[] {
       const id = /data-testid=(?:"([^"]+)"|\{`([^`]+)`\})/.exec(m[1]);
       out.push({ f, id: id ? (id[1] ?? id[2]) : null, line: m[0] });
     }
+    // the one folding section (ONE_FRAME_PLAN.md U7): `<Section … testId="…">`
+    for (const m of src.matchAll(/<Section\b[\s\S]*?\btestId=(?:"([^"]+)"|\{`([^`]+)`\})/g)) out.push({ f, id: m[1] ?? m[2], line: m[0].split('\n')[0] });
   }
   return out;
 }
@@ -111,6 +109,8 @@ describe('the feature table (rule 3)', () => {
       'keys.clipboard',
       'lid',
       'outline',
+      // U7: a board's actions on its card
+      'part.actions',
       'plan.edit',
       'plan.legend',
       'saveBoard',

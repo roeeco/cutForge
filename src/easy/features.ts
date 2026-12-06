@@ -108,6 +108,8 @@ export const FEATURES = {
   'sculpt.tools': 'hide',
   /** The Cut step's card (ONE_FRAME_PLAN.md U10): ready to cut, or each problem with Show and its fix, then Download. Guided's Cut sheet lists them its own way. */
   'cut.card': 'show',
+  /** A board's card: its actions as labelled buttons, up to four (ONE_FRAME_PLAN.md U7: Open this side, Cut a window, Add text, Add a divider; Sketch on this face in Workshop). */
+  'part.actions': 'show',
   /** The add bar under the 3D view (ONE_FRAME_PLAN.md U6): the step's tools, each a word, beside the rail. Guided fills its own bar. */
   addbar: 'show',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
@@ -221,6 +223,7 @@ export const GUIDED = {
   'start.shapes': 'hide',
   'sculpt.tools': 'hide',
   addbar: 'hide',
+  'part.actions': 'hide',
   'cut.card': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
@@ -310,8 +313,6 @@ export const SECTIONS: Record<string, Feature | null> = {
   'sketch-tool-help': null,
   // a sketch on a board's face (Workshop): what Finish makes
   'sketch-board-makes': null,
-  // milestone 130: a made board's face left open (Workshop only: made models come from Shapes)
-  'made-face-section': null,
   // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (by 'start.shapes')
   'open-sides': null,
   // ONE_FRAME_PLAN.md U5: the two ways to make the form, each with its picture and one line (by 'start.shapes')

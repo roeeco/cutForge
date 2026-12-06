@@ -1,9 +1,8 @@
-// The card when nothing is selected (milestone 24): the template's sizes (if
-// any), then design-wide joint kinds, the material's fit values and snapping.
-// View options stay in View settings. Joints, material and snapping are
-// collapsible (milestone 27), each header summing up what is set, so the card
-// fits a short stage; which are open is kept per viewer with the view options.
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// The card when nothing is selected (milestone 24): the design's own facts (ONE_FRAME_PLAN.md U7), the template's
+// sizes (if any), then design-wide joint kinds, the material's fit values and snapping. View options stay in View
+// settings. Each section folds (milestone 27), its header summing up what is set; all but the template's sizes start
+// folded, and which are open is kept per viewer with the view options.
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
 import { setAllJoints, setDefaultFlap } from '../model/ops';
@@ -17,6 +16,8 @@ import { TemplateSection, templateSummary } from './TemplateUI';
 import { PresetEditor, presetSummary } from './PresetEditor';
 import { useMaterialEdit } from './MaterialDrawer';
 import { Icon } from './icons';
+import { Section } from './Section';
+import { DesignFacts } from './DesignFacts';
 import { sizedBox, sizesWhy } from '../model/sizes';
 import { angledTrays } from '../model/trays';
 import { templateById } from '../templates/registry';
@@ -24,8 +25,6 @@ import type { Tray } from '../model/types';
 import { shown, useFeature, useMode } from '../easy/features';
 
 const SECTIONS: SettingsSection[] = ['template', 'joints', 'material', 'snapping', 'sizes'];
-/** Below this stage height (px) the sections start closed. */
-const SHORT_STAGE = 700;
 
 export function DesignSettings() {
   const fSz = useFeature('sizes');
@@ -38,50 +37,20 @@ export function DesignSettings() {
   const setPrefs = useStore((s) => s.setPrefs);
   const setM = useMaterialEdit();
   const [result, setResult] = useState<({ group: JointGroup; design: unknown } & JointChange) | null>(null);
-  // Until the viewer opens or closes one, the template's sizes start open, and Joints too as long as
-  // the card fits without scrolling (a short stage, under SHORT_STAGE px, starts with it closed).
-  // A long template keeps its sizes open even when the card then scrolls: they are what it is for.
+  // ONE_FRAME_PLAN.md U7: the design's facts first, then every section folded until the viewer opens it; only the
+  // template's sizes start open, since they are what that card is for
   const ref = useRef<HTMLElement>(null);
-  const [auto, setAuto] = useState<SettingsSection[]>(['template', 'joints']);
-  const saved = prefs.sections;
-  const check = () => {
-    const stage = ref.current?.closest('.card-dock')?.parentElement;
-    const card = ref.current?.closest('.inspector');
-    if (!stage || !card || !stage.clientHeight) return;
-    if (stage.clientHeight < SHORT_STAGE || card.scrollHeight > card.clientHeight + 1) setAuto((a) => (a.includes('joints') ? ['template'] : a));
-  };
-  // a new design or template: start again from the defaults
-  const key = `${d.id}|${d.template?.id ?? ''}`;
-  useLayoutEffect(() => setAuto(['template', 'joints']), [key]);
-  useLayoutEffect(() => {
-    if (saved) return;
-    check();
-    // the stage settles after the start screen: check again when it changes size (not when the content
-    // grows, which would close Joints while it is being used)
-    const stage = ref.current?.closest('.card-dock')?.parentElement;
-    if (!stage || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(check);
-    ro.observe(stage);
-    return () => ro.disconnect();
-  }, [saved, key, auto.length]);
-  const isOpen = (k: SettingsSection) => saved?.[k] ?? auto.includes(k);
+  // the viewer's own choice for any of these sections (other cards keep theirs in the same place)
+  const saved = SECTIONS.some((k) => prefs.sections?.[k] !== undefined) ? prefs.sections : undefined;
+  const isOpen = (k: SettingsSection) => saved?.[k] ?? k === 'template';
   const toggle = (k: SettingsSection) => {
     const all = Object.fromEntries(SECTIONS.map((x) => [x, isOpen(x)])) as Record<SettingsSection, boolean>;
-    setPrefs({ sections: { ...all, [k]: !all[k] } });
+    setPrefs({ sections: { ...prefs.sections, ...all, [k]: !all[k] } });
   };
   const section = (k: SettingsSection, title: string, summary: string, body: ReactNode) => (
-    <div className="subsection" data-testid={`settings-${k}`}>
-      <button className="collapse-head settings-head" aria-expanded={isOpen(k)} onClick={() => toggle(k)} data-testid={`settings-head-${k}`}>
-        <span className="chev">
-          <Icon name="chevRight" size={14} />
-        </span>
-        <span className="head-title">{title}</span>
-        <span className="head-sum" dir="auto" data-testid={`settings-sum-${k}`}>
-          {summary}
-        </span>
-      </button>
-      {isOpen(k) && <div className="section-body">{body}</div>}
-    </div>
+    <Section id={k} open={isOpen(k)} onToggle={() => toggle(k)} title={title} summary={summary} testId={`settings-${k}`} headTestId={`settings-head-${k}`} sumTestId={`settings-sum-${k}`}>
+      <div className="section-body">{body}</div>
+    </Section>
   );
   const tplSum = templateSummary(t, d);
   // milestone 158: a record editor in Workshop only (Quick build keeps to the template's own words)
@@ -171,6 +140,7 @@ export function DesignSettings() {
     return (
       <section ref={ref} data-testid="inspector-design" data-folded="true">
         {head}
+        <DesignFacts />
       </section>
     );
   return (
@@ -183,6 +153,7 @@ export function DesignSettings() {
           <h3>{t('settings.title')}</h3>
         </>
       )}
+      <DesignFacts />
       {tplSum !== null && section('template', t('tpl.title'), tplSum, <TemplateSection bare />)}
       {/* milestone 158: the box or carton as a record, its slots as choices, saved as a preset of its own (Workshop) */}
       {presetSum !== null && section('preset', t('custom.title'), presetSum, <PresetEditor />)}

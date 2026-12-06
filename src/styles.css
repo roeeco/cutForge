@@ -230,14 +230,14 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .collapse-head[aria-expanded='true'] .chev { transform: rotate(90deg); }
 [dir='rtl'] .collapse-head .chev { transform: scaleX(-1); }
 [dir='rtl'] .collapse-head[aria-expanded='true'] .chev { transform: rotate(90deg); }
-.settings-head { min-width: 0; flex-wrap: wrap; row-gap: 1px; }
-.settings-head .head-title { flex: 1; }
-.settings-head .head-sum {
+.section-head { min-width: 0; flex-wrap: wrap; row-gap: 1px; }
+.section-head .head-title { flex: 1; }
+.section-head .head-sum {
   flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: 20px;
   font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-faint);
 }
-.settings-head[aria-expanded='true'] .head-sum { display: none; }
-.settings-head + .section-body { margin-block-start: 8px; }
+.section-head[aria-expanded='true'] .head-sum { display: none; }
+.section-head + .section-body { margin-block-start: 8px; }
 .edge-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .edge-buttons button { font-size: 12px; padding: 4px 6px; }
 .card-actions { display: flex; gap: 6px; margin-block-start: 12px; flex-wrap: wrap; }
@@ -1720,3 +1720,10 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .export-options { display: flex; flex-direction: column; gap: 4px; }
 .cut-card h3.cut-ok { color: var(--ok); }
 .cut-card h3.cut-warn { color: #8a5a00; }
+
+/* ONE_FRAME_PLAN.md U7: the design's facts, first on the card when nothing is selected */
+.design-facts { margin: 6px 0 8px; font-size: 13px; line-height: 1.35; }
+.design-facts p { margin: 0; }
+.design-facts .facts-what { font-weight: 600; display: flex; flex-wrap: wrap; gap: 0 8px; }
+.design-facts .facts-size { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted, #64748b); }
+.design-facts .facts-cut { color: var(--muted, #64748b); font-variant-numeric: tabular-nums; }

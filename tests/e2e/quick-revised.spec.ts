@@ -4,7 +4,7 @@
 // across a box's top never makes a finger-jointed lid; a carton's card shows
 // Lid and Bottom and no other list; nothing Quick build hides is on screen.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE, exportOptions } from './util';
+import { QUICK_STATE, exportOptions, openSettings } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => (window as any).__cutforge.store.getState().design);
@@ -116,6 +116,7 @@ for (const lang of ['en', 'he'])
     await nothingHidden(page);
     // No glue: one switch in the settings card
     await S(page, () => (window as any).__cutforge.store.getState().select(null));
+    await openSettings(page, 'joints');
     await page.getByTestId('settings-no-glue').check();
     const g = await design(page);
     expect((Object.values(g.connections) as any[]).filter((c) => c.trayId && !c.grown && c.kind === 'glue')).toEqual([]);

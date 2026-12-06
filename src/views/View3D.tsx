@@ -193,9 +193,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   // milestone 114: where Nets builds in the flat, its ✓ is there and the preview has none (never two)
   const netBuild = shown(useFeature('net.build'));
   const previewGhost = inPreviewStage && !netBuild;
-  const fFloorGizmo = shown(useFeature('stage.floorGizmo')), fPlacedGizmo = shown(useFeature('stage.placedGizmo'));
+  // ONE_FRAME_PLAN.md U7: the stage's own rows and the level's row both say yes (Guided's column hides the gizmos)
+  const fGizmo = shown(useFeature('gizmo'));
+  const fFloorGizmo = fGizmo && shown(useFeature('stage.floorGizmo')), fPlacedGizmo = fGizmo && shown(useFeature('stage.placedGizmo'));
   const fDividerButton = shown(useFeature('stage.dividerButton')), fDividerSlide = shown(useFeature('stage.dividerSlide'));
-  const fShapeGizmo = shown(useFeature('stage.shapeGizmo')), fPan = shown(useFeature('stage.pan')), fDock = shown(useFeature('stage.dock'));
+  const fShapeGizmo = fGizmo && shown(useFeature('stage.shapeGizmo')), fPan = shown(useFeature('stage.pan')), fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings'));
   const [faceHover, setFaceHover] = useState<{ panelId: string; face: 1 | -1 } | null>(null);
   // the tour can leave panels off the stage for a step (the lid while drawing inside the box, milestone 43)
   const tourHidden = useStore((s) => {
@@ -3270,7 +3272,7 @@ export function View3D({ layer, preview }: { layer?: ReactNode; preview?: boolea
 function Stage3D({ layer }: { layer?: ReactNode }) {
   const t = useT();
   const inPreview = useContext(StagePreview);
-  const fDock = shown(useFeature('stage.dock')), fFoldBar = shown(useFeature('stage.foldBar')), fHint = shown(useFeature('stage.hint'));
+  const fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings')), fFoldBar = shown(useFeature('stage.foldBar')) && shown(useFeature('foldSlider')), fHint = shown(useFeature('stage.hint'));
   // Quick build calls the joints view "How it's built" (milestone 37)
   const jointsKey = shown(useFeature('joints')) ? 'view.joints' : 'quick.howBuilt';
   const fOutlineMode = useFeature('outline.mode');

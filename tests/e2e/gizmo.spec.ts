@@ -1,6 +1,6 @@
 // Gizmo, joints, flaps and settings (milestones 21–24).
 import { test, expect, type Page } from '@playwright/test';
-import { setNum } from './util';
+import { openSettings, setNum } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState())));
@@ -277,6 +277,7 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
     return out;
   });
   await expect(page.getByTestId('inspector-design')).toBeVisible();
+  await openSettings(page, 'joints');
   // wall to base is every grown wall and every edge on a face (DECISIONS.md, joint groups): the four folds, and the 70°
   // wall's two ends standing on the side walls' faces, which are tabs and slots (an edge on a face gets them first).
   // The list shows what they are (milestone 135): mixed

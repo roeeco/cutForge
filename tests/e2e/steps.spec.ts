@@ -25,7 +25,7 @@ test('a board design: the level as segments, the three steps, and the add bar of
   // Shape: the boards' tools, each a word
   const bar = page.getByTestId('add-bar');
   await expect(bar).toBeVisible();
-  for (const id of ['add-board', 'add-wall', 'add-lid', 'add-divider']) await expect(bar.getByTestId(id)).toBeVisible();
+  for (const id of ['add-board', 'add-wall', 'add-lid', 'add-divider-tool']) await expect(bar.getByTestId(id)).toBeVisible();
   await bar.getByTestId('add-board').click();
   expect(await state(page)).toMatchObject({ tool: 'panel' });
   await expect(bar.getByTestId('add-board')).toHaveAttribute('aria-pressed', 'true');

@@ -1128,3 +1128,11 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - Every way in from the welcome screen (`startWay`) ends on the Shape step in 3D with the Select tool on and nothing left from the design before (`enterBlank`, which now sets the step too).
 - *Draw your first board* is the empty stage's first action in Quick build as well as Workshop; Guided builds its own.
 - The sentence's first action is its box with the sizes open on the card (`sizesFirst`, not saved), whatever the card's folded setting was; folding it by hand or opening another design ends that.
+
+## Cards that open by depth (ONE_FRAME_PLAN.md U7, 6 December 2026)
+
+- Every folding section of a card is one `Section`, whose open state is kept per viewer in `viewPrefs.sections` by the section's id (the design's settings keep their own keys there as before). A card may decide its section's state itself (the settings card, a joint's pill opening the joints).
+- A board's card offers at most four labelled actions (`part.actions`, Quick build and Workshop), in the order *Open this side*, *Cut a window*, *Add text*, *Add a divider*, *Sketch on this face*; the first four that apply are shown. *Open this side* moved there from its own section.
+- The nothing-selected card leads with the design's facts (what it is, its size in the design's own intent when it has one box, its pieces and sheets). Only the template's sizes start open; Joints no longer opens by the stage's height.
+- Guided's *More about this box* is a `Section` that renders one level deeper (Quick build's column, through `ModeOverride`): the facts, then its own corner lists.
+- `gizmo`, `arrays`, `copies`, `foldSlider`, `viewSettings` and `cutplan` are asked for where their parts are mounted, together with the stage's own rows; only `outline`, `tray.wallIt` and `align` still rely on Guided not mounting the part's card.

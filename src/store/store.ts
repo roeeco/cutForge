@@ -306,7 +306,7 @@ export type ViewPrefs = {
   /** The shape stage's camera frames what is selected (on unless set to false). */
   follow?: boolean;
   /** Open sections of the settings card, as last left by this viewer; absent: the defaults (see DesignSettings). */
-  sections?: Partial<Record<SettingsSection, boolean>>;
+  sections?: Partial<Record<SettingsSection | string, boolean>>;
   /** Guided, Quick build or Workshop (milestones 37, 105): a viewer preference, never part of the design. */
   mode?: Mode;
   /** Guided can be chosen from the level switch (milestone 105; set once by `?guided` until Guided is the way in). */

@@ -121,3 +121,11 @@ export async function exportOptions(page: Page) {
   const more = page.getByTestId('export-more');
   if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
 }
+
+/** Open a section of the nothing-selected card (ONE_FRAME_PLAN.md U7: all but the template's sizes start folded). */
+export async function openSettings(page: Page, k: 'joints' | 'material' | 'snapping' | 'template' | 'sizes') {
+  const toggle = page.getByTestId('settings-toggle');
+  if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const head = page.getByTestId(`settings-head-${k}`);
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+}

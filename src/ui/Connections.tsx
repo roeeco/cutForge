@@ -6,6 +6,7 @@ import { NumField, Segmented, Stepper } from './NumField';
 import { AngleDial, hingeText } from './AngleDial';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { Icon } from './icons';
+import { Section } from './Section';
 import { edgeLabel, panelLabel } from '../model/names';
 import { FACE } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
@@ -355,31 +356,23 @@ export function JointsAdvanced({ panelId }: { panelId: string }) {
           </button>
         </div>
       )}
-      <div className="subsection" data-testid="joints-section">
-        <button
-          className="collapse-head"
-          aria-expanded={expanded}
-          onClick={() => {
-            if (expanded) {
-              setShown(false);
-              if (pillOpened) useStore.getState().set({ openJoint: null });
-            } else setShown(true);
-          }}
-          data-testid="joints-advanced"
-        >
-          <span className="chev">
-            <Icon name="chevRight" size={14} />
-          </span>
-          <span className="head-title">{t('insp.joints')}</span>
-          {n > 0 && <span className="head-count">{n}</span>}
-        </button>
-        {expanded && (
-          <>
-            <PanelConnections panelId={panelId} />
-            <OpenSeams panelId={panelId} />
-          </>
-        )}
-      </div>
+      <Section
+        id="partJoints"
+        testId="joints-section"
+        headTestId="joints-advanced"
+        title={t('insp.joints')}
+        count={n}
+        open={expanded}
+        onToggle={() => {
+          if (expanded) {
+            setShown(false);
+            if (pillOpened) useStore.getState().set({ openJoint: null });
+          } else setShown(true);
+        }}
+      >
+        <PanelConnections panelId={panelId} />
+        <OpenSeams panelId={panelId} />
+      </Section>
     </>
   );
 }

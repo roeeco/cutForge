@@ -14,6 +14,7 @@ import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
+import { Section } from './Section';
 import { CutCard } from '../easy/CutCard';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
 import { ClearSizes, JointsAdvanced, PanelHinge } from './Connections';
@@ -46,7 +47,6 @@ import { InsideSection } from '../easy/InsideUI';
 import { ModeOverride, shown, useFeature, useMode } from '../easy/features';
 import { setMode, workshopOnly } from '../easy/mode';
 import { LazySculptCard } from '../sculpt/ui/lazy';
-import { MadeFaceSection } from '../make/MadeFace';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxBaseOf } from '../model/trays';
@@ -223,7 +223,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           <NumField label={t('insp.x')} value={dt.cx} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cx: v }))} testId="detail-x" />
           <NumField label={t('insp.y')} value={dt.cy} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cy: v }))} testId="detail-y" />
           <p className="note">{t('insp.coordsNote')}</p>
-          <ArraySection dt={dt} />
+          <Gate f="arrays">
+            <ArraySection dt={dt} />
+          </Gate>
         </section>
       );
     }
@@ -330,8 +332,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <PointCurve panelId={id} />
             </Gate>
           )}
-          {/* milestone 130: a board made from a shape's face */}
-          <MadeFaceSection panelId={id} />
           <TraySection panelId={id} />
           <LidSection panelId={id} />
           <LinesSection panelId={id} />
@@ -361,14 +361,17 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </div>
           )}
           {/* the editor review (21 November): what a part rarely needs, folded under one header (remembered per browser) */}
-          <div className="subsection part-more" data-folds={foldRare} data-testid="part-more">
-            {foldRare && (
-              <button className="sub-toggle" aria-expanded={!!partMore} onClick={() => useStore.getState().setPrefs({ partMore: !partMore })} data-testid="part-more-toggle">
-                <Icon name={partMore ? 'chevDown' : 'chevRight'} size={14} /> {t('insp.partMore')}
-              </button>
-            )}
-            {(partMore || !foldRare) && (
+          <Section
+            id="partMore"
+            className="subsection part-more"
+            testId="part-more"
+            headTestId="part-more-toggle"
+            title={t('insp.partMore')}
+            legacy={partMore}
+            fixed={!foldRare}
+          >
               <>
+                <Gate f="copies">
                 <Stepper
                   label={t('insp.quantity')}
                   value={d.pieces[quantityRoot(d, pieceKeyOf(d, id))]?.quantity ?? 1}
@@ -378,6 +381,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   onCommit={(v) => apply((x) => void (x.pieces[quantityRoot(x, pieceKeyOf(x, id))] = { quantity: Math.round(v) }))}
                   testId="panel-qty"
                 />
+                </Gate>
                 <Gate f="boardMaterial">
                   <BoardMaterial ids={[id]} />
                 </Gate>
@@ -395,8 +399,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   <JointsAdvanced panelId={id} />
                 </Gate>
               </>
-            )}
-          </div>
+          </Section>
         </section>
       );
     }

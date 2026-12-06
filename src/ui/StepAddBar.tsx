@@ -109,7 +109,7 @@ export function StepAddBar() {
         <Btn icon="panel" label={t('tool.panel')} on={is('panel') && pose === 'flat'} onClick={() => toggle(is('panel') && pose === 'flat', () => (st().setBoardPose('flat'), st().setTool('panel')))} testId="add-board" />
         <Btn icon="wall" label={t('add.wall')} title={t('quick.wallHelp')} on={is('wall')} onClick={() => toggle(is('wall'), () => startAction('wall'))} testId="add-wall" />
         <Btn icon="closure" label={t('add.lid')} title={t('add.lidHelp')} onClick={addLid} testId="add-lid" />
-        <Btn icon="divider" label={t('quick.divider')} on={is('divider')} onClick={() => toggle(is('divider'), () => startAction('divider'))} testId="add-divider" />
+        <Btn icon="divider" label={t('quick.divider')} on={is('divider')} onClick={() => toggle(is('divider'), () => startAction('divider'))} testId="add-divider-tool" />
       </>
     );
   } else {

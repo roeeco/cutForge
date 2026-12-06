@@ -3070,6 +3070,54 @@ is folded or another design opens.
 - Quick build's blank stage also keeps its rail's own tip (*Start with a box…*) beside the card.
 - A mission's box opens its sizes the same way; the mission's card is unchanged.
 
+## U7 Cards that open by depth (`ONE_FRAME_PLAN.md` §6 U7) ✅
+
+What a student sees:
+- **Every folding section works the same.** The design's settings, a part's *More for this part*, its joints, a
+  board's endings and Guided's *More about this box* have one header: a chevron, the title, a short summary or a count.
+  Each remembers whether it was open, per browser, by its own name.
+- **A board's card, top to bottom:** its name, its size, then up to four labelled actions: *Open this side* (a board
+  made from a shape's face; it was a section of its own), *Cut a window* (was *Cut a hole*), *Add text*, *Add a
+  divider* on a box's base, and *Sketch on this face* in Workshop, never more than four. *Add from an edge* stays the
+  row above. Then the folded sections.
+- **Nothing selected: the design's facts first.** Two short lines under the title: what it is (the template's name,
+  *Your own design*, or *A model from shapes*) with its size (one box: in the design's own *Sizes are*), then *5 pieces
+  on 1 sheet · 18% used*. Then the template's sizes (open), and *Joints*, *Material and fit*, *Snapping* and *Sizes*
+  folded. Joints used to start open on a tall stage; it now starts folded at every height.
+- **More… at every level.** Quick build's *More* opens a part's card one level deeper (as before); Guided's *More about
+  this box* now opens one level deeper too, in place: the box's facts as Quick build's card shows them, then its corner
+  lists.
+- **Guided obeys its own column.** The gizmos, the view dock, the fold bar, row copies and the copies stepper are asked
+  for where they are mounted (`gizmo`, `viewSettings`, `foldSlider`, `arrays`, `copies`), and the Cut tab asks for
+  `cutplan`, so a shared part mounted in Guided stays hidden there without relying on Guided not mounting it.
+- Fixed on the way (U6): the Shape step's add bar's Divider button had the stage's *+ Divider* test id (`add-divider`),
+  so clicking *+ Divider* between two walls could press the add bar instead. It is `add-divider-tool` now.
+
+How it is kept: `src/ui/Section.tsx` (`Section`, `useSectionOpen`, `setSectionOpen`; open state in
+`viewPrefs.sections`, an older setting read until the section is used); `src/ui/DesignFacts.tsx` (`designFacts`);
+`part.actions` in the feature table (Quick build and Workshop; Guided hides it); `MadeFace.tsx` is gone, its button is
+in `PartTools`.
+
+**Verified**
+- `tests/cards.test.ts` (new): every card uses `Section`; open state kept by id; at most four actions and their
+  feature row; the facts of an empty design, a board of one's own and a template box (its size as typed); every
+  settings section but the template folded, the facts first; the words in both languages; Guided's *More* one level
+  deeper; the shared parts' real gates.
+- `tests/quickTable.test.ts`: `part.actions` in Quick build's list; `Section` test ids found by the sections scanner;
+  only `outline`, `tray.wallIt` and `align` are still hidden in Guided by the shell.
+- Typecheck; `npm test` (2558 passed); goldens unchanged. Browser: boards, closures, editing, endings, finish,
+  gizmo, guided, guided-diamond, guided-fence, joints, lids, make-boards, make-fold, parts-nav, quick, quick-revised,
+  refine, settings, shapes-port, steps, tour and workshop-m3 pass (settings, gizmo, quick-revised and gizmo-shots open
+  *Joints* first, through `openSettings`).
+- Looked at in English and Hebrew at 1366 × 768: the nothing-selected card on the sentence's box, the base's card with
+  its actions, and Guided's *More about this box* open.
+
+**Limitations**
+- Guided's *More about this box* keeps its own corner lists (through Guided's guarded apply); it does not mount Quick
+  build's settings card, whose Material and Snapping Guided keeps elsewhere.
+- The facts show a size only for a design with one box; a design of loose boards shows its pieces and sheets alone.
+- `outline`, `tray.wallIt` and `align` are still hidden in Guided only because Guided never mounts the part's card.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
