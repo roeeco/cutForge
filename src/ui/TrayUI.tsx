@@ -17,7 +17,7 @@ import { fmtNum } from '../i18n';
 import { useMemo } from 'react';
 import type { Design, Tray, TrayFix } from '../model/types';
 import { shortEdges, trayOf, MIN_EDGE } from '../model/trays';
-import { isCurveKey, panelEdges, segLength } from '../model/edges';
+import { FACE, isCurveKey, panelEdges, segLength } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
 import { boltCount, seamKinds, tabLocks } from '../model/seams';
 import { edgeLabel } from '../model/names';
@@ -34,6 +34,9 @@ import { mainTray } from '../templates/structures/box';
 export function canExtrude(d: ReturnType<typeof useStore.getState>['design'], id: string): boolean {
   // a panel standing on a face (milestone 28) is a wall, not a base
   if (!d.panels[id] || parentConnection(d, id) || trayOf(d, id) || d.panels[id].place?.pose === 'standing') return false;
+  // a board made from a shape's face (ONE_FRAME_PLAN.md U1, T7): a wall of a closed model offered *Extrude walls*; only
+  // one whose outline is free all round is a base walls can stand on
+  if (d.panels[id].src && Object.values(d.connections).some((c) => (c.a.panelId === id && c.a.edge !== FACE) || (c.b.panelId === id && c.b.edge !== FACE))) return false;
   return !Object.values(d.connections).some((c) => c.grown && c.a.panelId === id && !(c.offset > 0));
 }
 

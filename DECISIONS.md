@@ -1070,3 +1070,13 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - **Said before it is made:** a fix that changes the design is made on a copy and the copy compared (`previewFix`): a board's new size or height, a corner's radius, a shape moved or engraved, flaps made plain, a glue flap's new width, a bend's radius or pattern, pieces allowed to turn. The first three sentences are shown and the rest counted; that pieces placed by hand will be placed again is always said, counted from the placements the fix actually resets. A fix that cannot be made without another problem says so, and its button is not offered. Worked out for the first eight problems (each is a copy and a check), again only when the problems change.
 - **Fix all** says the same of everything it will change.
 - **The cut plan's two kinds of saving** are captioned apart: *Arrange cut pieces:* (Nest; the design does not change) and *Change folds to use less material:* (Save material; the pieces change). *Use less board*, which does both, stays as it was.
+
+## Trust on the shapes route (ONE_FRAME_PLAN.md U1, 6 December 2026)
+
+- A Make never changes the material without saying so: a Make button the design's material cannot make names the board it switches to, and its press asks first, naming both (`src/make/ask.ts`).
+- A Make button on shapes that changed since they were made makes them again; it never only shows the old model.
+- A remake keeps the open sides and the lid across Fold it and Build from boards, and never counts Make's own hems as the student's work (`MADE_HEM`).
+- A board grown by hand off a made board is carried by its parent's face key and edge, and joined again; one that cannot be is listed once (`Lost.boards`).
+- A grow starts no taller than the board it grows from (`reachFrom`); the last height typed is the next start, up to that.
+- Only a made board free all round can extrude walls.
+- A lid by a cut that does not fit is said on the Make card with the deepest that would; the shape is never made lidless in silence.

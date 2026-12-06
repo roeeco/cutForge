@@ -21,9 +21,26 @@ import { pieceRoot, placementPiece } from './keys';
 import { v3dot, v3len, v3norm, v3sub } from '../geom/v3';
 import type { MsgKey } from '../i18n';
 
-export type MakeIssue = { kind: 'poly'; issue: PolyIssue } | { kind: 'unfold'; issue: UnfoldIssue } | { kind: 'corner'; edge: EdgeKey; dihedral: number } | { kind: 'empty' } | { kind: 'noLast' } | { kind: 'holeWall'; n: number } | { kind: 'overlap'; edges: EdgeKey[] };
-/** What a remake could not keep (milestone 129): hand-added work on faces and choices on edges that no longer exist. */
-export type Lost = { faces: FaceKey[]; edges: EdgeKey[] };
+export type MakeIssue =
+  | { kind: 'poly'; issue: PolyIssue }
+  | { kind: 'unfold'; issue: UnfoldIssue }
+  | { kind: 'corner'; edge: EdgeKey; dihedral: number }
+  | { kind: 'empty' }
+  | { kind: 'noLast' }
+  | { kind: 'holeWall'; n: number }
+  | { kind: 'overlap'; edges: EdgeKey[] }
+  // a lid by a cut that does not fit the shape (ONE_FRAME_PLAN.md U1, T8): the deepest that would, and one to offer
+  | { kind: 'lid'; max: number; fit: number };
+/**
+ * What a remake could not keep (milestone 129): hand-added work on faces and choices on edges that no longer exist; and
+ * boards grown by hand off a made board whose face is gone (U1, T9), left where they were, unjoined.
+ */
+export type Lost = { faces: FaceKey[]; edges: EdgeKey[]; boards: string[] };
+/** How many things a remake could not keep, as the Make card counts them. */
+export const lostCount = (l: Lost) => l.faces.length + l.edges.length + (l.boards?.length ?? 0);
+
+/** The hem Make itself puts round a lid by a cut's rim on card (an edge flap with this id prefix): Make's, not the student's. */
+export const MADE_HEM = 'hem-';
 export type MakeResult = { unfolding?: Unfolding; issues: MakeIssue[]; changed?: number; lost?: Lost };
 
 /** What the student added to a made model, by key, to carry across a remake. */
@@ -34,21 +51,29 @@ type Carry = {
   joints: Record<EdgeKey, ConnectionKind>;
   opts: Record<EdgeKey, Partial<Pick<Connection, 'fingers' | 'tabs' | 'crease' | 'flap' | 'tabLen' | 'lockDepth'>>>;
   cuts: Record<EdgeKey, 'fold' | 'cut'>;
+  /** Boards grown by hand off a made board (U1, T9): their joint to it, by the face it was made from. */
+  grown: { face: FaceKey; c: Connection }[];
 };
 
 /** Gather what the student did on the last made model (milestone 129, §4.5 step 3). */
 function gather(d: Design): Carry {
-  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {} };
+  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {}, grown: [] };
   for (const id of d.order) {
     const p = d.panels[id];
     if (!p?.src) continue;
-    if (p.details.length || p.lines?.length || p.edgeFlaps?.length || p.foldOvers?.length)
+    // the hems Make put round a lid's rim are made again with the lid, or go with it: not the student's (U1, T5:
+    // ticking and unticking *A lid by a cut* said 4 changes could not be kept)
+    const flaps = p.edgeFlaps?.filter((f) => !f.id.startsWith(MADE_HEM));
+    if (p.details.length || p.lines?.length || flaps?.length || p.foldOvers?.length)
     {
-      c.details[p.src.face] = JSON.parse(JSON.stringify({ details: p.details, lines: p.lines, edgeFlaps: p.edgeFlaps, foldOvers: p.foldOvers }));
+      c.details[p.src.face] = JSON.parse(JSON.stringify({ details: p.details, lines: p.lines, edgeFlaps: flaps?.length ? flaps : undefined, foldOvers: p.foldOvers }));
       c.normals[p.src.face] = normalOf(p);
     }
   }
   for (const x of Object.values(d.connections)) {
+    // a board grown by hand off a made board: its joint is taken away with the made board, and put back on the board
+    // made from the same face (U1, T9)
+    if (x.grown && d.panels[x.a.panelId]?.src && d.panels[x.b.panelId] && !d.panels[x.b.panelId].src) c.grown.push({ face: d.panels[x.a.panelId].src!.face, c: JSON.parse(JSON.stringify(x)) });
     if (!x.src) continue;
     if (x.picked) c.joints[x.src] = x.kind;
     // a seam kind the student picked keeps its edge cut, whatever net a remake finds
@@ -190,13 +215,13 @@ export function reassemble(d: Design, P: Polyhedron, spec0: MakeSpec, unfolding?
   if (!Object.keys(spec.edges!).length) delete spec.edges;
   const r = build(d, P, spec, unfolding);
   r.lost = applyCarry(d, P, carry, spec);
-  if (r.lost.faces.length || r.lost.edges.length) solve(d);
+  if (lostCount(r.lost)) solve(d);
   return r;
 }
 
 /** Put the carried work back on the boards and joints that still exist; the rest is lost and listed. */
 function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Lost {
-  const lost: Lost = { faces: [], edges: [] };
+  const lost: Lost = { faces: [], edges: [], boards: [] };
   const byFace = new Map(d.order.filter((id) => d.panels[id]?.src).map((id) => [d.panels[id].src!.face, d.panels[id]]));
   const taken = new Set<string>();
   for (const [face, w] of Object.entries(carry.details)) {
@@ -227,8 +252,22 @@ function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Los
     taken.add(p.id);
     p.details = w.details;
     if (w.lines) p.lines = w.lines;
-    if (w.edgeFlaps) p.edgeFlaps = w.edgeFlaps;
+    // the student's flaps beside the hems a lid by a cut made again
+    if (w.edgeFlaps) p.edgeFlaps = [...(p.edgeFlaps ?? []).filter((f) => f.id.startsWith(MADE_HEM) && !w.edgeFlaps!.some((x) => x.edge === f.edge)), ...w.edgeFlaps];
     if (w.foldOvers) p.foldOvers = w.foldOvers;
+  }
+  // boards grown off a made board, joined again to the board of the same face where it still has that edge free; one
+  // whose face or edge is gone is left where it was and listed once
+  for (const { face, c } of carry.grown) {
+    const p = byFace.get(face);
+    const child = d.panels[c.b.panelId];
+    if (!child) continue;
+    const joined = p && Object.values(d.connections).some((x) => (x.a.panelId === p.id && x.a.edge === c.a.edge) || (x.b.panelId === p.id && x.b.edge === c.a.edge));
+    if (!p || !findEdge(p, c.a.edge) || joined) {
+      if (!lost.boards.includes(child.id)) lost.boards.push(child.id);
+      continue;
+    }
+    d.connections[c.id] = { ...c, a: { ...c.a, panelId: p.id } };
   }
   const byEdge = new Map(Object.values(d.connections).filter((c) => c.src).map((c) => [c.src!, c]));
   for (const [edge, o] of Object.entries(carry.opts)) {
@@ -242,7 +281,7 @@ function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Los
       if (spec.joints) delete spec.joints[k];
       if (spec.edges) delete spec.edges[k];
     }
-  if (Object.keys(carry.details).length) solve(d);
+  if (Object.keys(carry.details).length || carry.grown.length) solve(d);
   return lost;
 }
 
@@ -349,7 +388,7 @@ function layFold(d: Design, P: Polyhedron, spec: MakeSpec, u: Unfolding, mat: Ma
       const p = d.panels[boardId(rim)];
       const ref = e.a === rim ? e.ea : e.eb;
       if (!p || ref.ring !== 0) continue;
-      (p.edgeFlaps ??= []).push({ id: `hem-${ref.i}`, edge: `e${ref.i}`, len: Math.min(10, Math.max(6, e.len / 6)), angle: 180, dir: 'in' });
+      (p.edgeFlaps ??= []).push({ id: `${MADE_HEM}${ref.i}`, edge: `e${ref.i}`, len: Math.min(10, Math.max(6, e.len / 6)), angle: 180, dir: 'in' });
     }
 
 }

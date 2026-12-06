@@ -47,6 +47,18 @@ export function segInward(s: EdgeSeg): P2 {
   const d = segDir(s);
   return { x: z(-d.y), y: z(d.x) };
 }
+/**
+ * How far a board reaches back from one of its edges: its height seen from that edge (mm). A grow off the edge starts
+ * no taller than this (ONE_FRAME_PLAN.md U1, T6: a roof slope 7 mm tall offered a 60 mm board).
+ */
+export function reachFrom(p: Edged, key: EdgeArg): number {
+  const e = findEdge(p, key);
+  if (!e) return 0;
+  const n = segInward(e);
+  let r = 0;
+  for (const s of panelEdges(p)) r = Math.max(r, (s.a.x - e.a.x) * n.x + (s.a.y - e.a.y) * n.y, (s.b.x - e.a.x) * n.x + (s.b.y - e.a.y) * n.y);
+  return r;
+}
 /** Point at distance `s` along the edge and `depth` inward from it. */
 export function segPoint(e: EdgeSeg, s: number, depth: number): P2 {
   const d = segDir(e), i = segInward(e);

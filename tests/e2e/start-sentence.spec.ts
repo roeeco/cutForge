@@ -91,6 +91,31 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   expect(errors).toEqual([]);
 });
 
+// ONE_FRAME_PLAN.md U1, T1: Build from shapes opened on an empty Cut plan when the design before it was left there. It
+// opens its workbench on the 3D stage with the Select tool, as Start blank opens the boards' stage.
+test('Build from shapes opens the workbench on the 3D stage with Select, from the cut plan with a tool in use', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const state = () => page.evaluate(() => { const s = (window as any).__cutforge.store.getState(); return { view: s.view, tool: s.tool, kind: s.design.kind ?? null, sel: s.selection }; });
+  await fresh(page);
+  await page.getByTestId('mat-ply-3').click();
+  await page.getByTestId('start-go').click();
+  await page.evaluate(() => {
+    const cf = (window as any).__cutforge;
+    cf.store.getState().apply((d: any) => cf.ops.addRootPanel(d, -50, 30, 100, 60));
+  });
+  await page.getByTestId('view-2d').click();
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setTool('rect'));
+  await page.getByTestId('project-menu').click();
+  await page.getByTestId('new-design').click();
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-view')).toBeVisible();
+  expect(await state()).toMatchObject({ view: '3d', tool: 'select', kind: 'waffle', sel: null });
+  await expect(page.getByTestId('stage-shape')).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
+});
+
 // milestone 185: one test per board (about seventy structures since milestones 171–184, each started on a fresh page)
 for (const m of MATS)
 test(`every structure the sentence lists starts, in every material that lists it (${m})`, async ({ page }) => {

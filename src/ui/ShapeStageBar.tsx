@@ -6,13 +6,18 @@ import { useEffect, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { onOutcomes, outcomeUi, PLANNED_OUTCOMES, type OutcomeId } from '../sculpt/outcomes';
 import type { MsgKey } from '../i18n';
+import { shapesChanged } from '../make/can';
+import { switchLabel } from '../make/ask';
 
 const NAME: Record<string, MsgKey> = { fold: 'make.fold', boards: 'make.boards' };
 const HELP: Record<string, MsgKey> = { fold: 'make.foldHelp', boards: 'make.boardsHelp' };
 
 export function ShapeStageBar() {
   const t = useT();
+  const lang = useStore((s) => s.lang);
+  const material = useStore((s) => s.design.material);
   const stage = useStore((s) => s.sculpt.stage);
+  const changed = useStore((s) => shapesChanged(s.design));
   const outcome = useStore((s) => s.design.outcome ?? null);
   const empty = useStore((s) => !s.design.sculpt?.order.length);
   const sketching = useStore((s) => s.view === 'sketch' && !!s.sketch);
@@ -22,7 +27,8 @@ export function ShapeStageBar() {
   const st = useStore.getState;
   const toShape = () => (st().setSculpt({ stage: 'shape' }), st().setView('3d'), st().select(null));
   const press = (id: OutcomeId) => {
-    if (outcome === id) return (st().setSculpt({ stage: 'make' }), st().select(null));
+    // the made model as it is, unless the shapes changed since: then it is made again (U1, T2: the old model was shown)
+    if (outcome === id && !shapesChanged(st().design)) return (st().setSculpt({ stage: 'make' }), st().select(null));
     outcomeUi(id)?.make?.();
   };
   return (
@@ -45,6 +51,8 @@ export function ShapeStageBar() {
             data-testid={`make-${id}`}
           >
             {t(NAME[id])}
+            {/* the board it switches to, when the design's cannot make it (U1, T3); the press asks first */}
+            {ready && !(outcome === id && !changed) && <small className="switch-to" data-testid={`make-${id}-switch`}>{switchLabel(lang, id as 'fold' | 'boards', material)}</small>}
             {!ready && <small className="soon"> · {t('make.comingNext')}</small>}
           </button>
         );

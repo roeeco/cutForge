@@ -95,3 +95,91 @@ describe('a lid by a cut', () => {
     expect(Object.keys(d.connections)).toHaveLength(16);
   });
 });
+
+// ONE_FRAME_PLAN.md U1: trust fixes on the shapes route
+describe('a remake keeps what the student did (U1)', () => {
+  const withLid = (d: Design, depth = 20) => {
+    const P0 = shapePolyhedron(k, d.sculpt!);
+    const b = polyBounds(P0);
+    const parts = splitPolyhedra(k, d.sculpt!, b.max[1] - depth)!;
+    return mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -(b.max[1] - depth), 0]));
+  };
+
+  it('T5: a lid by a cut ticked and unticked, nothing else changed, loses nothing', () => {
+    for (const m of [MATERIALS[0], MATERIALS[3]]) {
+      const { d } = cube(60, m);
+      const as = m.kind === 'plywood' ? 'boards' : 'fold';
+      reassemble(d, shapePolyhedron(k, d.sculpt!), { as });
+      reassemble(d, withLid(d), { as, open: ['cut', 'lid/cut'], lid: 20 });
+      const r = reassemble(d, shapePolyhedron(k, d.sculpt!), { as });
+      expect(r.lost).toEqual({ faces: [], edges: [], boards: [] });
+      expect(d.order).toHaveLength(6);
+    }
+  });
+
+  it("T5: a lid's hems are Make's own, but the student's own flap on the lid is still counted when the lid goes", () => {
+    const { d } = cube();
+    reassemble(d, withLid(d), { as: 'fold', open: ['cut', 'lid/cut'], lid: 20 });
+    const lidWall = d.order.find((id) => id.startsWith('f:lid/') && d.panels[id].edgeFlaps?.length)!;
+    d.panels[lidWall].details.push({ id: 'mine', kind: 'circle', cx: 10, cy: 8, d: 4, op: 'cut' } as never);
+    const r = reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'fold' });
+    expect(r.lost!.faces).toEqual([d.order.length ? lidWall.slice(2) : '']);
+  });
+
+  /** An open box from a cube in plywood, a board grown by hand off its front wall's free top edge. */
+  const grownOff = async () => {
+    const { growPanel, parentConnection } = await import('../src/model/ops');
+    const { panelEdges } = await import('../src/model/edges');
+    const { d, id } = cube(60, MATERIALS[3]);
+    reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'boards', open: [`${id}:top`] });
+    const front = d.order.find((x) => d.panels[x].src?.face === `${id}:+z`)!;
+    const used = (key: string) => Object.values(d.connections).some((c) => (c.a.panelId === front && c.a.edge === key) || (c.b.panelId === front && c.b.edge === key));
+    const free = panelEdges(d.panels[front]).map((e) => e.key).find((key) => !used(key))!;
+    const g = growPanel(d, front, free, { height: 30, angle: 90, dir: 'up', kind: 'finger' })!;
+    expect(parentConnection(d, g.panelId)?.a.panelId).toBe(front);
+    return { d, id, front, child: g.panelId, parentConnection };
+  };
+
+  it('T9: a board grown by hand off a made board is joined to it again after a remake', async () => {
+    const { d, id, front, child, parentConnection } = await grownOff();
+    // made 20 mm taller: the front wall is made again under the same key, and the board follows its top edge
+    d.sculpt!.shapes[id].size![1] = 80;
+    const r = reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'boards', open: [`${id}:top`] });
+    expect(d.panels[child]).toBeTruthy();
+    expect(parentConnection(d, child)?.a.panelId).toBe(front);
+    expect(r.lost!.boards).toEqual([]);
+    // it lies on the new top edge (it stood at 60 before)
+    expect(Math.max(...ys(d, child))).toBeGreaterThan(76);
+  });
+
+  it('T9: one whose parent face is gone is listed once, and left where it was', async () => {
+    const { d, id, child, parentConnection } = await grownOff();
+    const r = reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'boards', open: [`${id}:top`, `${id}:+z`] });
+    expect(d.panels[child]).toBeTruthy();
+    expect(parentConnection(d, child)).toBeUndefined();
+    expect(r.lost!.boards).toEqual([child]);
+  });
+});
+
+describe('a lid that does not fit, and a closed model’s walls (U1, T7 and T8)', () => {
+  it('a lid deeper than the shape is tall says so, with the deepest that would fit and one to offer', async () => {
+    const { polyFor } = await import('../src/make/run');
+    const { d } = cube();
+    expect(polyFor(d, { as: 'fold', lid: 20 }).lidMiss).toBeUndefined();
+    const r = polyFor(d, { as: 'fold', lid: 80 });
+    expect(r.lidMiss).toEqual({ max: 58, fit: 20 });
+    // the whole shape is still made
+    expect(Object.keys(r.P!.faces)).toHaveLength(6);
+  });
+
+  it('a wall of a closed made model offers no Extrude walls; a free board does', async () => {
+    const { canExtrude } = await import('../src/ui/TrayUI');
+    const { d } = cube(60, MATERIALS[3]);
+    reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'boards' });
+    expect(d.order.filter((id) => canExtrude(d, id))).toEqual([]);
+    const free = createWaffleDesign(MATERIALS[3]);
+    const { addRootPanel } = await import('../src/model/ops');
+    const id = addRootPanel(free, -50, 30, 100, 60)!;
+    expect(canExtrude(free, id)).toBe(true);
+  });
+});

@@ -24,6 +24,7 @@ import { detailBBox } from '../model/geometry';
 import { snapBox, snapContext } from '../model/snap';
 import { translate, type Lang, type MsgKey } from '../i18n';
 import { fromHinge } from '../model/hinge';
+import { reachFrom } from '../model/edges';
 import { isSculpture, type Heights } from '../sculpt/ops';
 import type { SketchPlane } from '../sculpt/sketch';
 import { draftOf, finishBlock, planeFrame, shapeFrame, writeSketch } from '../sculpt/session';
@@ -183,6 +184,11 @@ export type GrowOptions = {
   follow?: boolean | null;
   /** How that lid closes at the far wall (absent: the first this box has room for). */
   followLock?: FollowLock;
+  /**
+   * The height the student last set (U1, T6): a grow off a board lower than it starts at the board's own height, and
+   * the next one off a taller board at this again. Absent: `height`.
+   */
+  last?: number;
 };
 
 /** What a grow that closes a box makes (milestone 77): a lid of the *Lid* section, the board with its joint (*Fixed*), or a fold with this closure. */
@@ -194,6 +200,17 @@ export type Pending = { kind: 'shape' | 'panel' | 'sculpt'; ids: string[]; panel
 /** The design autosave writes (milestone 92): while a draft waits for ✓, the design from before it, so a reload never keeps an unconfirmed draft. */
 export function designToSave(s: { design: Design; pending: Pending | null }): Design {
   return s.pending ? s.pending.base : s.design;
+}
+
+/**
+ * A grow's first height off a newly picked edge (U1, T6): the height the student last set, but no taller than the board
+ * reaches back from that edge (never under 5 mm, the grow card's least).
+ */
+function growStart(d: Design, panelId: string, edge: string, g: GrowOptions): Pick<GrowOptions, 'height' | 'last'> {
+  const last = g.last ?? g.height;
+  const p = d.panels[panelId];
+  const reach = p ? Math.round(reachFrom(p, edge) * 10) / 10 : 0;
+  return { height: reach > 0 ? Math.max(5, Math.min(last, reach)) : last, last };
 }
 
 /** Quick build grows at 90° on the whole edge, adapting, with the design's joint (feature 'grow.advanced' is 'auto', milestone 37). */
@@ -1057,7 +1074,7 @@ export const useStore = create<State>()((set, get) => ({
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
-    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed
@@ -1115,7 +1132,8 @@ export const useStore = create<State>()((set, get) => ({
     }
     set({ lang: l });
   },
-  setGrow: (g) => set({ grow: { ...get().grow, ...g } }),
+  // a height set here is the student's: the next grow off a taller board starts at it again (U1, T6)
+  setGrow: (g) => set({ grow: { ...get().grow, ...g, ...(g.height !== undefined ? { last: g.height } : {}) } }),
   set: (p) => set(p),
   setPrefs: (p) => {
     const next = { ...get().viewPrefs, ...p };

@@ -2488,6 +2488,15 @@ export const he: Record<MsgKey, string> = {
   'make.closeAll': "לסגור את כולן",
   'make.lid': "מכסה בחיתוך",
   'make.lidDepth': "מכסה, מלמעלה",
+  // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route
+  'make.inMaterial': "ב־{mat}",
+  'make.switchFold': "קיפול צריך נייר או קרטון גלי שמתקפלים. להחליף את החומר של העיצוב מ־{from} ל־{to}?",
+  'make.switchBoards': "בנייה מלוחות צריכה דיקט או קרטון גלי. להחליף את החומר של העיצוב מ־{from} ל־{to}?",
+  'make.switchGo': "להחליף ל־{to}",
+  'make.shapeChanged': "הצורות השתנו מאז שזה הוכן.",
+  'make.p.lid': "המכסה לא נכנס: מכסה בחיתוך יכול להיות עמוק עד {max} מ״מ בצורה הזו",
+  'make.fix.lidFit': "לעשות אותו {n} מ״מ",
+  'make.fix.noLid': "בלי מכסה",
   // milestone 131: assembly
   'spec.seams': "תפרים, לפי הסדר: {list}",
   'make.step.glue': "דבק",

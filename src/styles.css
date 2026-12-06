@@ -1470,6 +1470,8 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .combine-box .note:last-child { margin: 8px 0 0; color: var(--ink-muted); }
 .combine-box button { width: 100%; justify-content: center; }
 .stage-seg .soon { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
+/* ONE_FRAME_PLAN.md U1, T3: the board a Make switches to, said on its button */
+.stage-seg .switch-to { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
 
 /* milestone 140: the level switch stays in the bar at every width; it gets smaller instead of moving into ⋯ */
 @media (max-width: 1480px) {

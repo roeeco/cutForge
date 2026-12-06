@@ -9,8 +9,9 @@ import type { Design, MakeSpec } from '../model/types';
 import { Segmented, NumField } from '../ui/NumField';
 import { Icon } from '../ui/icons';
 import { buildPieces } from '../model/pieces';
-import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
-import { detach, rechooseJoints, type MakeIssue } from '../model/reassemble';
+import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeAsked, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
+import { detach, lostCount, rechooseJoints, type MakeIssue } from '../model/reassemble';
+import { switchLabel } from './ask';
 import { MATERIALS } from '../model/materials';
 import { StepsSection } from './Steps';
 import { kernelNow } from '../sculpt/kernel';
@@ -30,6 +31,7 @@ function useMatName(): string {
 /** One problem and its fix buttons. */
 function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const d = useStore((s) => s.design);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
   const fewer = () => {
@@ -37,11 +39,19 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
     return redo({ facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.max(4, f - 4) } });
   };
   let text = '';
-  const fixes: { key: MsgKey; run: () => void }[] = [];
+  // `label`: the button's words when they are not its key's alone (a switch of board said in it, a number)
+  const fixes: { key: MsgKey; run: () => void; label?: string }[] = [];
+  // Fold it from a board that does not fold says which board it switches to, and asks (U1, T3)
+  const foldInstead = { key: 'make.fix.fold' as MsgKey, run: () => void makeAsked('fold', {}), label: t('make.fix.fold') + switchLabel(lang, 'fold', d.material) };
   if (issue.kind === 'empty') text = t('make.p.empty');
-  else if (issue.kind === 'noLast') {
+  else if (issue.kind === 'lid') {
+    // U1, T8: a lid by a cut deeper than the shape is made with no lid; said, with a depth that fits
+    text = t('make.p.lid', { max: issue.max });
+    if (issue.fit >= 2) fixes.push({ key: 'make.fix.lidFit', run: () => redo({ lid: issue.fit }), label: t('make.fix.lidFit', { n: issue.fit }) });
+    fixes.push({ key: 'make.fix.noLid', run: () => redo({ lid: undefined }) });
+  } else if (issue.kind === 'noLast') {
     text = t('make.p.noLast');
-    fixes.push({ key: 'make.fix.fold', run: () => void makeNow('fold', {}) });
+    fixes.push(foldInstead);
   } else if (issue.kind === 'holeWall') text = t('make.p.holeWall', { n: issue.n });
   else if (issue.kind === 'overlap') {
     text = t('make.p.overlap');
@@ -50,7 +60,7 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
   else if (issue.kind === 'corner') {
     text = t('make.p.corner', { deg: Math.round(issue.dihedral) });
     if (d.material.kind === 'corrugated') fixes.push({ key: 'make.fix.glue', run: () => redo({ joints: { ...(spec.joints ?? {}), [issue.edge]: 'glue' } }) });
-    fixes.push({ key: 'make.fix.fold', run: () => void makeNow('fold', {}) });
+    fixes.push(foldInstead);
     fixes.push({ key: 'make.fix.fewer', run: fewer });
   } else if (issue.kind === 'unfold') {
     const u = issue.issue;
@@ -80,7 +90,7 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
         <span className="row-buttons">
           {fixes.map((f) => (
             <button key={f.key} className="link" onClick={f.run} data-testid={`make-fix-${f.key.split('.').pop()}`}>
-              {t(f.key)}
+              {f.label ?? t(f.key)}
             </button>
           ))}
         </span>
@@ -107,6 +117,7 @@ function scaleShapes(k: number) {
 
 export function MakeCard() {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const d = useStore((s) => s.design);
   const spec = d.make;
   const made = useMake();
@@ -154,6 +165,15 @@ export function MakeCard() {
       <div className="card-head">
         <h3>{t(spec.as === 'fold' ? 'make.foldedTitle' : 'make.boardsTitle')}</h3>
       </div>
+      {changedShape && (
+        // U1, T2: the shapes changed since this was made; the update is the card's first thing, never below the fold
+        <div className="combine-box" data-testid="make-changed-shape">
+          <p className="note">{t('make.shapeChanged')}</p>
+          <button className="primary" onClick={() => void makeNow(spec.as, {})} data-testid="make-update">
+            {t('make.update')}
+          </button>
+        </div>
+      )}
       <button className="mat-pill" onClick={() => useStore.getState().set({ drawerOpen: true })} data-testid="make-material">
         <span className={`swatch ${d.material.kind}`} />
         <span className="mat-name">{matName}</span>
@@ -163,7 +183,9 @@ export function MakeCard() {
       {wrongMaterial && (
         <div className="combine-box" data-testid="make-wrong-material">
           <p className="note">{t(spec.as === 'fold' ? 'make.noFold' : 'make.noBoards')}</p>
-          <button onClick={() => void makeNow(spec.as === 'fold' ? 'boards' : 'fold', {})}>{t(spec.as === 'fold' ? 'make.boards' : 'make.fold')}</button>
+          <button onClick={() => void makeAsked(spec.as === 'fold' ? 'boards' : 'fold', {})} data-testid="make-other-kind">
+            {t(spec.as === 'fold' ? 'make.boards' : 'make.fold') + switchLabel(lang, spec.as === 'fold' ? 'boards' : 'fold', d.material)}
+          </button>
         </div>
       )}
       <p className="note" data-testid="make-summary">
@@ -250,14 +272,10 @@ export function MakeCard() {
       {lost && (
         // milestone 129: what a remake could not keep, said once
         <p className="note warn" data-testid="make-lost">
-          {t('make.lost', { n: lost.faces.length + lost.edges.length })}
+          {t('make.lost', { n: lostCount(lost) })}
         </p>
       )}
-      {changedShape ? (
-        <button className="primary" onClick={() => void makeNow(spec.as, {})} data-testid="make-update">
-          {t('make.update')}
-        </button>
-      ) : (
+      {!changedShape && (
         <button onClick={() => void makeNow(spec.as, {})} data-testid="make-again">
           {t('make.again')}
         </button>

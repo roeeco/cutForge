@@ -583,9 +583,13 @@ function FitRig({ signal }: { signal: number }) {
   return null;
 }
 
-/** Re-renders the canvas when the kernel arrives (frameloop is on demand); records the camera for an upright plane. */
+/**
+ * Re-renders the canvas when the kernel arrives (frameloop is on demand); records the camera for an upright plane. The
+ * floor grid is drawn from the start, before the kernel has loaded (ONE_FRAME_PLAN.md U1, T10: the empty workbench had
+ * no grid until something else made it draw): a frame each time the canvas element is sized.
+ */
 function Invalidate() {
-  const { invalidate, camera, controls } = useThree() as unknown as { invalidate: () => void; camera: THREE.Camera; controls: { target: THREE.Vector3 } | null };
+  const { invalidate, camera, controls, gl } = useThree() as unknown as { invalidate: () => void; camera: THREE.Camera; controls: { target: THREE.Vector3 } | null; gl: THREE.WebGLRenderer };
   useFrame(() => {
     stageCamera.pos = [camera.position.x, camera.position.y, camera.position.z];
     if (controls) stageCamera.target = [controls.target.x, controls.target.y, controls.target.z];
@@ -593,6 +597,13 @@ function Invalidate() {
   const d = useStore((s) => s.design);
   const ready = useStore((s) => s.sculpt.ready);
   useEffect(() => invalidate(), [d, ready]);
+  useEffect(() => {
+    // the first frames are drawn while the canvas still has its default size; sizing it clears what they drew
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => invalidate());
+    ro.observe(gl.domElement);
+    return () => ro.disconnect();
+  }, [gl]);
   return null;
 }
 

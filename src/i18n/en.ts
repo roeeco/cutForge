@@ -2505,6 +2505,15 @@ export const en = {
   'make.closeAll': "Close them all",
   'make.lid': "A lid by a cut",
   'make.lidDepth': "Lid, from the top",
+  // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route
+  'make.inMaterial': "in {mat}",
+  'make.switchFold': "Fold it needs card or corrugated board that folds. Switch this design from {from} to {to}?",
+  'make.switchBoards': "Build from boards needs plywood or corrugated board. Switch this design from {from} to {to}?",
+  'make.switchGo': "Switch to {to}",
+  'make.shapeChanged': "The shapes changed since this was made.",
+  'make.p.lid': "The lid does not fit: a lid by a cut can be up to {max} mm deep on this shape",
+  'make.fix.lidFit': "Make it {n} mm",
+  'make.fix.noLid': "No lid",
   // milestone 131: assembly
   'spec.seams': "Seams, in order: {list}",
   'make.step.glue': "glue",

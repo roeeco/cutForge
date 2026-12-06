@@ -52,3 +52,64 @@ test('a house from shapes, Fold it, one click: it exports as card with no proble
   expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(7);
   expect(errors).toEqual([]);
 });
+
+/** A card shapes design with one box made into a fold (the stage bar's Fold it). */
+async function madeBox(page: Page, mat = 'card-0.5') {
+  await page.goto('/');
+  await page.getByTestId(`mat-${mat}`).click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  await S(page, async () => {
+    const { addShape, primitiveShape } = await import('/src/sculpt/ops.ts' as string);
+    (window as any).__cutforge.store.getState().apply((d: any) => addShape(d, primitiveShape('box', { x: 0, z: 0, w: 70, d: 50 }, 60)));
+  });
+}
+const made = (page: Page) => S<{ outcome: string; mat: string; top: number }>(page, () => {
+  const d = (window as any).__cutforge.store.getState().design;
+  const ys = d.order.flatMap((id: string) => { const p = d.panels[id]; const { o, v } = p.frame; return [o[1], o[1] + v[1] * p.h]; });
+  return { outcome: d.outcome, mat: d.material.id, top: Math.round(Math.max(...ys)) };
+});
+
+// ONE_FRAME_PLAN.md U1, T2: after the shapes change, Fold it showed the old model; the update was at the card's foot
+test('the shapes changed: Fold it again makes the model again, and Update from shape heads the Make card', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await madeBox(page);
+  await page.getByTestId('make-fold').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  expect((await made(page)).top).toBe(60);
+  // back to the shape: 20 mm taller
+  await page.getByTestId('stage-shape').click();
+  await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void ((Object.values(d.sculpt.shapes)[0] as any).size[1] = 80)));
+  // the Make card says so first, with the update at its head
+  await page.getByTestId('make-fold').click();
+  await expect.poll(async () => (await made(page)).top, { timeout: 20_000 }).toBe(80);
+  await expect(page.getByTestId('make-changed-shape')).toHaveCount(0);
+  // changed again, shown without a remake (the outcome's stage): the update is the card's first control
+  await page.getByTestId('stage-shape').click();
+  await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void ((Object.values(d.sculpt.shapes)[0] as any).size[1] = 90)));
+  await S(page, () => (window as any).__cutforge.store.getState().setSculpt({ stage: 'make' }));
+  await expect(page.getByTestId('make-changed-shape')).toBeVisible();
+  const first = await page.getByTestId('make-card').locator('button').first().getAttribute('data-testid');
+  expect(first).toBe('make-update');
+  await page.getByTestId('make-update').click();
+  await expect.poll(async () => (await made(page)).top, { timeout: 20_000 }).toBe(90);
+  expect(errors).toEqual([]);
+});
+
+// ONE_FRAME_PLAN.md U1, T3 (decision 10): Build from boards on card changed the material to plywood without saying so
+test('Build from boards on a card design says the board it switches to, and asks first', async ({ page }) => {
+  await madeBox(page);
+  await expect(page.getByTestId('make-boards-switch')).toHaveText(' · in Plywood 3 mm');
+  await expect(page.getByTestId('make-fold-switch')).toHaveText('');
+  await page.getByTestId('make-boards').click();
+  await expect(page.getByTestId('app-dialog')).toContainText('Switch this design from Thick paper / card to Plywood 3 mm?');
+  await page.getByTestId('app-dialog-cancel').click();
+  expect(await S(page, () => (window as any).__cutforge.store.getState().design.material.id)).toBe('card-0.5');
+  expect(await S(page, () => (window as any).__cutforge.store.getState().design.outcome ?? null)).toBe(null);
+  await page.getByTestId('make-boards').click();
+  await page.getByTestId('app-dialog-ok').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  expect(await made(page)).toMatchObject({ outcome: 'boards', mat: 'ply-3' });
+});
+

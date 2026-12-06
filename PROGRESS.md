@@ -2759,6 +2759,49 @@ Verified
 - Typecheck; `npm test` (2138 passed). `tests/e2e/gizmo.spec.ts`: 9 passed with the spec as fixed on
   `claude/compassionate-dirac-gqsrz8` (on this branch's spec, the same three tests fail with and without this fix).
 
+## U1 Trust fixes on the shapes route (`ONE_FRAME_PLAN.md` §5 U1, T1–T10) ✅
+
+What a student sees:
+- **Build from shapes** opens the workbench on the 3D stage with *Select*, even when the design before was left on the
+  Cut plan with a tool in use (T1).
+- After the shapes change, **Fold it** or **Build from boards** makes the model again instead of only showing the old
+  one; the Make card says *The shapes changed since this was made* and puts **Update from shape** first (T2).
+- A Make button the design's material cannot make says which board it switches to (*Build from boards · in Plywood
+  3 mm*), and pressing it asks first, naming both boards. The Make card's *Fold it instead* and *Make it in …* buttons
+  do the same (T3).
+- Switching between Fold it and Build from boards keeps the open sides and the lid (T4). Turning the lid off and on no
+  longer reports the lid's own flaps as lost work (T5).
+- **Grow** starts no taller than the board it grows from (a 7 mm roof slope offers 7 mm, not the last 60 mm); a height
+  typed in is the next grow's starting height, up to that board's size (T6).
+- A wall of a closed made model no longer offers *Extrude walls*; only a board free all round does (T7).
+- A lid by a cut deeper than the shape is tall says so on the Make card, with the deepest lid that fits, a button to
+  make it a third of the height (or as deep as fits), and *No lid* (T8).
+- A board grown by hand off a made board is joined to the same face's board again after a remake; one whose face is
+  gone (opened, or no longer a board) is listed once as lost (T9).
+- The empty workbench shows its grid from the start (T10).
+
+**Verified**
+- `tests/openings.test.ts`: a lid on and off loses nothing; a student's detail on a lid wall is still counted; a grown
+  board is rejoined after the box is made taller, and listed when its face is opened; a lid deeper than the shape gives
+  `{ max: 58, fit: 20 }` on a 60 mm cube; no wall of a closed plywood cube can extrude, a free board can.
+- `tests/store.test.ts`: a grow on a 100 × 7 board starts at 7 on its long edges and 60 on its short ones; a typed 45 is
+  kept.
+- `tests/e2e/make-fold.spec.ts`: shapes changed, Fold it remakes (top at 80, then 90 through *Update from shape* at the
+  top of the card); Build from boards on card shows *· in Plywood 3 mm*, Cancel keeps the card, OK makes plywood boards.
+- `tests/e2e/start-sentence.spec.ts`: Build from shapes from the Cut plan with the rectangle tool opens 3D, Select,
+  nothing selected.
+- `tests/e2e/grow-entry.spec.ts` and `tests/quickrecipes.test.ts` now type or set the lid's depth after the edge is
+  picked (the carried 85 mm was the T6 bug). `tests/linked.test.ts` expects the lost list's new `boards` field.
+- Typecheck; `npm test` (2498 passed, the two tests above fixed after); goldens unchanged. Browser: boards, walls,
+  grow-entry, endings, flaps, lids, closures, follow-lid, trays, workshop-m3, shapes-port, make-boards specs pass.
+
+**Limitations**
+- T10 was a race (the canvas was drawn once at its first size, then resized with no new frame); it is fixed by drawing
+  again on every resize, and could not be reproduced on demand before the fix.
+- A grown board whose face is still there but whose edge changed (a face cut into two by a new shape) is listed as lost
+  rather than moved to the nearest edge.
+- The lid's *fit* is a third of the shape's height; it does not look at where the shape is narrowest.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

@@ -6,11 +6,12 @@ import { useStore } from '../store/store';
 import type { Design, MakeSpec, MaterialProfile } from '../model/types';
 import { kernelNow } from '../sculpt/kernel';
 import { autoFacets, DEFAULT_FACETS, shapePolyhedron, splitPolyhedra, type Facets } from '../sculpt/polyhedron';
-import { reassemble, unfoldFlaps, unfoldSpecOf, type Lost, type MakeIssue } from '../model/reassemble';
+import { lostCount, reassemble, unfoldFlaps, unfoldSpecOf, type Lost, type MakeIssue } from '../model/reassemble';
 import { solidKey } from '../sculpt/build';
 import { unfold, type Unfolding, type UnfoldSpec } from '../model/unfold';
-import { MATERIALS, CARD_FOLD_MAX } from '../model/materials';
 import { setMaterial } from '../model/ops';
+import { canMake, materialFor, shapesChanged } from './can';
+import { okToSwitch } from './ask';
 import { mergePoly, movePoly, polyBounds, type Polyhedron } from '../model/polyhedron';
 import { create } from 'zustand';
 import { playAssembly } from '../easy/assemble';
@@ -23,23 +24,13 @@ import { playAssembly } from '../easy/assemble';
  */
 export const useMake = create<{ issues: MakeIssue[]; busy: boolean; changed: number | null; changedFor?: unknown; lost: Lost | null; issuesFor?: unknown }>(() => ({ issues: [], busy: false, changed: null, lost: null }));
 
-/** The shapes changed since they were made: *Update from shape* (milestone 129). */
-export const shapesChanged = (d: Design) => !!d.make && !!d.sculpt && d.make.shapeKey !== undefined && d.make.shapeKey !== solidKey(d.sculpt);
+// the light parts (no kernel): what a Make asks of its material, and shapes changed since they were made (can.ts)
+export { canMake, materialFor, shapesChanged };
 
 /** The material each design was last made with (not saved: a reload takes the material it opens with). */
 export const madeWith = new Map<string, string>();
 export const matKey = (d: Pick<Design, 'material'>) => `${d.material.id}:${d.material.thickness}`;
 
-/** Can this material make it? Fold it: card that folds, or corrugated; boards: plywood or corrugated. */
-export function canMake(as: 'fold' | 'boards', m: Pick<MaterialProfile, 'kind' | 'thickness'>): boolean {
-  if (as === 'fold') return (m.kind === 'card' && m.thickness <= CARD_FOLD_MAX + 1e-9) || m.kind === 'corrugated';
-  return m.kind === 'plywood' || m.kind === 'corrugated';
-}
-/** The material a one-click Make uses: the design's when it can, else card or plywood 3 mm. */
-export function materialFor(as: 'fold' | 'boards', m: MaterialProfile): MaterialProfile | null {
-  if (canMake(as, m)) return null;
-  return as === 'fold' ? MATERIALS[0] : MATERIALS[3];
-}
 
 /**
  * Faces around a curve for this Make: the number set on the Make card for every curve, else
@@ -65,18 +56,30 @@ export function facetCounts(d: Design, spec: Pick<MakeSpec, 'as' | 'facets'>, m:
 
 /** The face graph of the design's shapes for a Make spec (null before the kernel loads). With a lid by a cut, the box and the lid beside it, both open at the cut. */
 export function polyOf(d: Design, spec: Pick<MakeSpec, 'as' | 'facets' | 'lid'>): Polyhedron | null {
+  return polyFor(d, spec).P;
+}
+
+/**
+ * `polyOf`, and a lid by a cut that does not fit (U1, T8: the whole shape was made with no lid, and nothing said so):
+ * the deepest lid that would (`max`, mm) and one to offer (`fit`, a third of the shape's height, as deep as fits).
+ */
+export function polyFor(d: Design, spec: Pick<MakeSpec, 'as' | 'facets' | 'lid'>): { P: Polyhedron | null; lidMiss?: { max: number; fit: number } } {
   const k = kernelNow();
-  if (!k || !d.sculpt) return null;
+  if (!k || !d.sculpt) return { P: null };
   const f = facetsFor(spec, d.material);
   const whole = shapePolyhedron(k, d.sculpt, f.n, f.byShape);
-  if (!spec.lid) return whole;
+  if (!spec.lid || !Object.keys(whole.faces).length) return { P: whole };
   const b = polyBounds(whole);
   const cut = b.max[1] - spec.lid;
-  if (!(cut > b.min[1] + 1)) return whole;
+  const h = b.max[1] - b.min[1];
+  // the cut stays over 1 mm above the bottom; whole millimetres, under that
+  const max = Math.max(0, Math.ceil(h - 1) - 1);
+  const miss = { max, fit: Math.max(Math.min(2, max), Math.min(max, Math.round(h / 3))) };
+  if (!(cut > b.min[1] + 1)) return { P: whole, lidMiss: miss };
   const parts = splitPolyhedra(k, d.sculpt, cut, f.n, f.byShape);
-  if (!parts) return whole;
+  if (!parts) return { P: whole, lidMiss: miss };
   // the lid set down beside the box, 20 mm clear (ROADMAP.md §2 decision 1), its cut on the floor
-  return mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -cut, 0]));
+  return { P: mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -cut, 0])) };
 }
 /** The faces a lid by a cut leaves open. */
 export const LID_OPEN = ['cut', 'lid/cut'];
@@ -132,8 +135,11 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   const d0 = st.design;
   if (!d0.sculpt?.order.length || !kernelNow()) return false;
   const prev = d0.make?.as === as ? d0.make : undefined;
+  // what belongs to the shape, not to one kind of Make, comes along when the kind changes (U1, T4: faces left open
+  // were closed again by a change from Fold it to Build from boards): its openings and its lid by a cut
+  const kept: Partial<MakeSpec> = d0.make && !prev ? { ...(d0.make.open ? { open: d0.make.open } : {}), ...(d0.make.lid ? { lid: d0.make.lid } : {}) } : {};
   // the shapes' key when made (milestone 129): Update from shape shows when it changes
-  const spec: MakeSpec = { ...(prev ?? {}), ...over, as, shapeKey: solidKey(d0.sculpt) };
+  const spec: MakeSpec = { ...(prev ?? kept), ...over, as, shapeKey: solidKey(d0.sculpt) };
   // a lid by a cut leaves both cut faces open
   const open = new Set([...(spec.open ?? []).filter((k) => !LID_OPEN.includes(k)), ...(spec.lid ? LID_OPEN : [])]);
   if (open.size) spec.open = [...open];
@@ -141,7 +147,7 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   // the material: the design's when it can make this, else card or plywood 3 mm (decision 0)
   const swap = materialFor(as, d0.material);
   const d1: Design = swap ? { ...JSON.parse(JSON.stringify(d0)), material: { ...swap } } : d0;
-  const P = polyOf(d1, spec);
+  const { P, lidMiss } = polyFor(d1, spec);
   if (!P || !Object.keys(P.faces).length) return false;
   useMake.setState({ busy: true });
   const u = await unfoldFor(d1, P, spec);
@@ -155,7 +161,9 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
     issues = r.issues;
     lost = r.lost;
   });
-  useMake.setState({ lost: lost && (lost.faces.length || lost.edges.length) ? lost : null });
+  // a lid by a cut that does not fit: said, with a depth that would (the shape is made whole meanwhile)
+  if (lidMiss) issues = [{ kind: 'lid', ...lidMiss }, ...issues];
+  useMake.setState({ lost: lost && lostCount(lost) ? lost : null });
   madeWith.set(useStore.getState().design.id, matKey(useStore.getState().design));
   useMake.setState({ busy: false, issues, changed: null, issuesFor: useStore.getState().design.make });
   useStore.getState().setSculpt({ stage: 'make' });
@@ -165,4 +173,13 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   // folds fold up; boards come in one after another, the one that closes last last (milestone 40's animation)
   if (opts.play !== false) as === 'fold' ? playFold() : playAssembly();
   return true;
+}
+
+/**
+ * A Make from a button (U1, T3; decision 10): when the design's material cannot make it, the student is asked first
+ * whether to switch to the board it needs, never switched silently.
+ */
+export async function makeAsked(as: 'fold' | 'boards', over: Partial<MakeSpec> = {}, opts: { play?: boolean } = {}): Promise<boolean> {
+  if (useMake.getState().busy || !(await okToSwitch(as))) return false;
+  return makeNow(as, over, opts);
 }
