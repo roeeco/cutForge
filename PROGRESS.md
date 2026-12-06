@@ -2991,6 +2991,47 @@ saved in the file.
 - On a window narrower than about 1380 px with the Ready badge, the steps lose their numbers, and the sheet meter shows
   its picture without its words.
 
+## U10 One finish (`ONE_FRAME_PLAN.md` §5 U10) ✅
+
+What a student sees:
+- **One Ready badge at every level, always.** *Ready to cut ✓* or *n things to fix*, with the sheet meter, in the top
+  bar in Guided, Quick build and Workshop. Workshop showed it only while something stopped the cut; Guided had none.
+  Guided's amber dot on the Cut tab reads the same state, so the two never disagree. From the badge, a problem with no
+  fix offers *Fix it in Workshop* only in Quick build.
+- **The Cut step's card.** On the Cut plan with nothing selected, the card says first whether the design is ready: *Ready
+  to cut ✓* with one line, or *n things to fix* with each problem named by its parts, what it does, **Show on sheet** or
+  **Show in 3D**, and its one-click fix where there is one (the badge's own rows). **Download for laser** follows, then
+  the design's settings as before.
+- **The download opens on the problems and Download.** The export dialog shows the sheets and pieces, the problems (now
+  at every level; Workshop also lists what is only good to know), then one line, **More options**, saying what is
+  chosen (*SVG · kerf set on the laser (0.15 mm)*). Format, files per sheet, kerf, sizes, the whole project, names and
+  sizes on the file, the printed plan and the kerf notes are folded under it. It stays open once opened.
+
+How it is kept: `src/easy/ready.ts` (`readyOf`, `useReady`) is the one place that decides; the badge, the Cut tab's
+dot and the Cut card (`src/easy/CutCard.tsx`) read it. *More options* open is a view setting (`viewPrefs.exportMore`);
+nothing is saved in the file.
+
+**Verified**
+- `tests/finish.test.ts` (new): nothing to cut is empty with no badge; a board too big for its sheet stops the cut and
+  Fix all makes it ready; a board that fits is ready; the top bar has one badge for every level and the Cut tab's dot
+  reads the same state; the Cut card is Quick build's and Workshop's (`cut.card`); the new words in both languages; the
+  export dialog's problems come before *More options*, and every option is inside it.
+- `tests/quickTable.test.ts`: `cut.card` shown in Quick build, hidden in Guided.
+- `tests/e2e/finish.spec.ts` (new): in Workshop the badge shows when all is well, a board too big turns it to one thing
+  to fix; the Cut card names it, shows it and fixes it, and the badge agrees; Download from the card opens the dialog
+  with Download and the options folded, the line follows the format chosen, and it stays open the next time. In Guided
+  the same badge, the Cut tab's dot agreeing with it, and no way to Workshop from it.
+- Browser specs that set an export option open *More options* first (a helper, `exportOptions`): flow, library, sizes,
+  slice, spec, quick-revised.
+- Typecheck; `npm test` (2543 passed); goldens unchanged. Browser: finish, topbar, flow, library, sizes, slice, spec,
+  quick-revised, boards, issue-rows, closures, wings, quick, guided and steps pass.
+- Looked at in English and Hebrew at 1440 px: the Cut card with one problem, and the export dialog folded.
+
+**Limitations**
+- Guided's Cut (Send) sheet keeps its own list of what to fix; the Cut card is Quick build's and Workshop's.
+- The problems a size of the design has are listed under *More options*, where the sizes are chosen.
+- The badge takes room in Guided's bar; on a window narrower than about 1380 px the steps lose their numbers there too.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

@@ -1,4 +1,4 @@
-import { answerDialog } from './util';
+import { answerDialog, exportOptions } from './util';
 // Milestone 86 (LIDS_LINES_PROJECTS_PLAN.md §7.1, §8): designs kept in the browser, and two tabs on one design.
 import { test, expect, type Page } from '@playwright/test';
 
@@ -96,6 +96,7 @@ test('two designs moved into a project: grouped in the library; the download off
   await expect(page.getByTestId('lib-project-Game kit').locator('.lib-card')).toHaveCount(2);
   await page.getByTestId('lib-back').click();
   await page.getByTestId('export-open').or(page.getByRole('button', { name: /Download for laser/ })).first().click();
+  await exportOptions(page);
   await expect(page.getByTestId('export-scope')).toBeVisible();
   await page.getByTestId('export-scope-project').check();
   const download = page.waitForEvent('download');

@@ -106,6 +106,8 @@ export const FEATURES = {
   'start.shapes': 'show',
   /** The workbench's Sketch and Radius tools and the protractor (ONE_FRAME_PLAN.md U5): Quick build's rail is Select and Shapes. */
   'sculpt.tools': 'hide',
+  /** The Cut step's card (ONE_FRAME_PLAN.md U10): ready to cut, or each problem with Show and its fix, then Download. Guided's Cut sheet lists them its own way. */
+  'cut.card': 'show',
   /** The add bar under the 3D view (ONE_FRAME_PLAN.md U6): the step's tools, each a word, beside the rail. Guided fills its own bar. */
   addbar: 'show',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
@@ -219,6 +221,7 @@ export const GUIDED = {
   'start.shapes': 'hide',
   'sculpt.tools': 'hide',
   addbar: 'hide',
+  'cut.card': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
   match: 'hide',

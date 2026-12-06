@@ -341,6 +341,8 @@ export type ViewPrefs = {
   settingsOpen?: boolean;
   /** The parts list is open (Workshop M4; folded to its header by default). */
   partsOpen?: boolean;
+  /** The export dialog's *More options* is open (ONE_FRAME_PLAN.md U10; folded by default). */
+  exportMore?: boolean;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';

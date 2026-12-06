@@ -1115,3 +1115,10 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - The level shows as three segments where the window is at least 1300 px wide, and as one button with a menu below that, so the bar never scrolls sideways.
 - The add bar (`addbar`) is the labelled way to the step's tools beside the rails, which stay as they are in this milestone. Guided fills its own add bar from its steps' sheets. The Make buttons moved from the top bar to the Shape step's add bar; the Make card keeps its own way to the other kind.
 - A level change folds the thing up again and clears Guided's space and note; nothing a level owned follows into another.
+
+## One finish (ONE_FRAME_PLAN.md U10, 6 December 2026)
+
+- Whether a design is ready to cut is worked out in one place (`readyOf`); the badge, Guided's dot on the Cut tab and the Cut card all read it.
+- The Ready badge is in the top bar at every level, always (Workshop's problems-only badge and Guided's missing one are gone). *Fix it in Workshop* is offered only from Quick build.
+- The Cut step's card (`cut.card`) leads with the ready state and the problems, with the badge's rows, then Download; the design's settings follow. Guided keeps its own Cut sheet.
+- The export dialog lists the problems at every level (the notes only in Workshop, with `exportCheck`), and folds every option under *More options*, which states the format and the kerf and stays open once opened (`viewPrefs.exportMore`).

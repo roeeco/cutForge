@@ -1,29 +1,27 @@
-import { projectDesigns, projectOf, storeDesign } from "../store/persist";
-import { profileById } from "../model/boards";
-import { openProjectFile } from "./openFile";
-import { migrateDesign } from "../model/serialize";
-import { useEffect, useRef, useState } from "react";
-import { SubmitDialog } from "./SubmitDialog";
-import { useStore, useT } from "../store/store";
-import { duplicateDesign, createDesign } from "../model/ops";
-import { serializeProject, serializeProjectGroup } from "../model/serialize";
-import { downloadText, safeName } from "./download";
-import { Icon, Logo } from "./icons";
-import { ReadyBadge } from "../easy/ReadyBadge";
-import { EditNote } from "./EditNote";
-import { shown, useFeature } from "../easy/features";
-import { TOUR_OFFERED, startTourConfirmed } from "../tour/TourNudge";
-import { SketchTopBar } from "./SketchTopBar";
-import { StepTabs } from "./StepTabs";
-import { LevelSwitch } from "./LevelSwitch";
+import { projectDesigns, projectOf, storeDesign } from '../store/persist';
+import { profileById } from '../model/boards';
+import { openProjectFile } from './openFile';
+import { migrateDesign } from '../model/serialize';
+import { useEffect, useRef, useState } from 'react';
+import { SubmitDialog } from './SubmitDialog';
+import { useStore, useT } from '../store/store';
+import { duplicateDesign, createDesign } from '../model/ops';
+import { serializeProject, serializeProjectGroup } from '../model/serialize';
+import { downloadText, safeName } from './download';
+import { Icon, Logo } from './icons';
+import { ReadyBadge } from '../easy/ReadyBadge';
+import { EditNote } from './EditNote';
+import { useFeature } from '../easy/features';
+import { TOUR_OFFERED, startTourConfirmed } from '../tour/TourNudge';
+import { SketchTopBar } from './SketchTopBar';
+import { StepTabs } from './StepTabs';
+import { LevelSwitch } from './LevelSwitch';
 
 export function TopBar() {
-  const mode = useStore((x) => x.viewPrefs.mode ?? "workshop");
-  const guided = mode === "guided";
-  // Quick build's Ready to cut badge replaces the export check (milestone 39)
-  const badge = !shown(useFeature("exportCheck"));
+  const mode = useStore((x) => x.viewPrefs.mode ?? 'workshop');
+  const guided = mode === 'guided';
   // the material pill opens the drawer, which Guided keeps closed (its board is chosen with the thing)
-  const drawer = useFeature("drawer") !== "hide";
+  const drawer = useFeature('drawer') !== 'hide';
   const t = useT();
   const s = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -35,29 +33,27 @@ export function TopBar() {
   const moreRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!more) return;
-    const close = (e: PointerEvent) =>
-      !moreRef.current?.contains(e.target as Node) && setMore(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMore(false);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", key);
+    const close = (e: PointerEvent) => !moreRef.current?.contains(e.target as Node) && setMore(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMore(false);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', key);
     return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', key);
     };
   }, [more]);
   const d = s.design;
-  const sketching = s.view === "sketch" && !!s.sketch;
+  const sketching = s.view === 'sketch' && !!s.sketch;
   const builtIn = profileById(d.material.id);
   useEffect(() => {
     if (!menu) return;
-    const close = (e: PointerEvent) =>
-      !menuRef.current?.contains(e.target as Node) && setMenu(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", key);
+    const close = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', key);
     return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', key);
     };
   }, [menu]);
   const open = (f: File) => openProjectFile(f, t);
@@ -65,61 +61,31 @@ export function TopBar() {
     setMenu(false);
     fn();
   };
-  const saveIcon =
-    s.saveState === "failed" || s.saveState === "paused"
-      ? "alert"
-      : s.saveState === "saving"
-        ? "saving"
-        : "saved";
-  const saveText =
-    s.saveState === "saving"
-      ? t("top.saving")
-      : s.saveState === "failed"
-        ? t("top.saveFailed")
-        : s.saveState === "paused"
-          ? t("top.savePaused")
-          : t("top.saved");
+  const saveIcon = s.saveState === 'failed' || s.saveState === 'paused' ? 'alert' : s.saveState === 'saving' ? 'saving' : 'saved';
+  const saveText = s.saveState === 'saving' ? t('top.saving') : s.saveState === 'failed' ? t('top.saveFailed') : s.saveState === 'paused' ? t('top.savePaused') : t('top.saved');
   return (
     // one bar at every level (ONE_FRAME_PLAN.md U6): logo, name, material, level, steps, badge, undo and redo, Download
-    <header
-      className={guided ? "topbar g-topbar" : "topbar"}
-      inert={s.needsMaterial || undefined}
-      data-testid={guided ? "g-topbar" : "topbar"}
-    >
+    <header className={guided ? 'topbar g-topbar' : 'topbar'} inert={s.needsMaterial || undefined} data-testid={guided ? 'g-topbar' : 'topbar'}>
       {/* the logo takes you to the welcome screen, as in Guided; the open design stays open and saved */}
-      <button
-        className="ghost brand brand-home"
-        onClick={() => useStore.setState({ needsMaterial: true })}
-        title={t("g.home")}
-        aria-label={t("g.home")}
-        data-testid="brand-home"
-      >
+      <button className="ghost brand brand-home" onClick={() => useStore.setState({ needsMaterial: true })} title={t('g.home')} aria-label={t('g.home')} data-testid="brand-home">
         <Logo />
       </button>
       <span className="sep" />
       <div className="proj" ref={menuRef}>
         <input
           className="design-name"
-          aria-label={t("top.designName")}
-          placeholder={t("top.untitled")}
+          aria-label={t('top.designName')}
+          placeholder={t('top.untitled')}
           value={d.name}
           onChange={(e) => s.preview((dd) => void (dd.name = e.target.value))}
           onBlur={() => s.commit()}
           onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === 'Enter') e.currentTarget.blur();
             e.stopPropagation();
           }}
           dir="auto"
         />
-        <button
-          className="ghost icon-btn"
-          aria-haspopup="menu"
-          aria-expanded={menu}
-          aria-label={t("top.projectMenu")}
-          title={t("top.projectMenu")}
-          onClick={() => setMenu((m) => !m)}
-          data-testid="project-menu"
-        >
+        <button className="ghost icon-btn" aria-haspopup="menu" aria-expanded={menu} aria-label={t('top.projectMenu')} title={t('top.projectMenu')} onClick={() => setMenu((m) => !m)} data-testid="project-menu">
           <Icon name="chevDown" />
         </button>
         {menu && (
@@ -128,94 +94,55 @@ export function TopBar() {
               role="menuitem"
               onClick={item(() => {
                 // the open design stays in the library (milestone 86): nothing to confirm
-                useStore
-                  .getState()
-                  .replaceDesign(createDesign(d.material), true);
+                useStore.getState().replaceDesign(createDesign(d.material), true);
               })}
               data-testid="new-design"
             >
-              <Icon name="file" /> {t("top.new")}
+              <Icon name="file" /> {t('top.new')}
             </button>
-            <button
-              role="menuitem"
-              onClick={item(() => useStore.setState({ needsMaterial: true }))}
-              data-testid="menu-designs"
-            >
-              <Icon name="open" /> {t("lib.menu")}
+            <button role="menuitem" onClick={item(() => useStore.setState({ needsMaterial: true }))} data-testid="menu-designs">
+              <Icon name="open" /> {t('lib.menu')}
             </button>
             <button
               role="menuitem"
               onClick={item(async () => {
-                const c = duplicateDesign(d, t("lib.copySuffix"));
+                const c = duplicateDesign(d, t('lib.copySuffix'));
                 await storeDesign(c).catch(() => undefined);
                 useStore.getState().replaceDesign(c, false);
               })}
               data-testid="menu-duplicate"
             >
-              <Icon name="copy" /> {t("lib.duplicate")}
+              <Icon name="copy" /> {t('lib.duplicate')}
             </button>
             {/* the first-use tour (milestone 43): the same confirm as New design guards the current work */}
-            {TOUR_OFFERED && !(s.viewPrefs.modeLocked && mode === "quick") && (
-              <button
-                role="menuitem"
-                onClick={item(() => startTourConfirmed())}
-                data-testid="menu-tour"
-              >
-                <Icon name="play" /> {t("top.tour")}
+            {TOUR_OFFERED && !(s.viewPrefs.modeLocked && mode === 'quick') && (
+              <button role="menuitem" onClick={item(() => startTourConfirmed())} data-testid="menu-tour">
+                <Icon name="play" /> {t('top.tour')}
               </button>
             )}
-            <button
-              role="menuitem"
-              onClick={item(() => fileRef.current?.click())}
-            >
-              <Icon name="open" /> {t("top.openProject")}
+            <button role="menuitem" onClick={item(() => fileRef.current?.click())}>
+              <Icon name="open" /> {t('top.openProject')}
             </button>
-            <button
-              role="menuitem"
-              onClick={item(() =>
-                downloadText(
-                  `${safeName(d.name)}.cutforge.json`,
-                  serializeProject(d),
-                  "application/json",
-                ),
-              )}
-              data-testid="save-project"
-            >
-              <Icon name="save" /> {t("top.saveProject")}
+            <button role="menuitem" onClick={item(() => downloadText(`${safeName(d.name)}.cutforge.json`, serializeProject(d), 'application/json'))} data-testid="save-project">
+              <Icon name="save" /> {t('top.saveProject')}
             </button>
             <button
               role="menuitem"
               onClick={item(async () => {
                 // the design's whole project in one file (milestone 87); a design in no project is saved alone
                 const pj = await projectOf(d.id).catch(() => null);
-                if (!pj)
-                  return downloadText(
-                    `${safeName(d.name)}.cutforge.json`,
-                    serializeProject(d),
-                    "application/json",
-                  );
+                if (!pj) return downloadText(`${safeName(d.name)}.cutforge.json`, serializeProject(d), 'application/json');
                 const raws = await projectDesigns(pj.id);
-                const designs = raws
-                  .map((r) => migrateDesign(r))
-                  .map((x) => (x.id === d.id ? d : x));
-                downloadText(
-                  `${safeName(pj.name)}.cutforge.json`,
-                  serializeProjectGroup(pj.name, designs),
-                  "application/json",
-                );
+                const designs = raws.map((r) => migrateDesign(r)).map((x) => (x.id === d.id ? d : x));
+                downloadText(`${safeName(pj.name)}.cutforge.json`, serializeProjectGroup(pj.name, designs), 'application/json');
               })}
               data-testid="save-whole-project"
             >
-              <Icon name="save" /> {t("proj.saveWhole")}
+              <Icon name="save" /> {t('proj.saveWhole')}
             </button>
             <hr />
-            <button
-              role="menuitem"
-              className="muted"
-              onClick={item(() => (location.hash = "#/teacher"))}
-              data-testid="open-teacher"
-            >
-              <Icon name="teacher" /> {t("teach.open")}
+            <button role="menuitem" className="muted" onClick={item(() => (location.hash = '#/teacher'))} data-testid="open-teacher">
+              <Icon name="teacher" /> {t('teach.open')}
             </button>
           </div>
         )}
@@ -228,24 +155,14 @@ export function TopBar() {
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) open(f);
-            e.target.value = "";
+            e.target.value = '';
           }}
         />
       </div>
       {drawer && (
-        <button
-          className="mat-pill"
-          onClick={() => s.set({ drawerOpen: true })}
-          aria-label={t("drawer.open")}
-          title={t("drawer.open")}
-          data-testid="material-pill"
-        >
+        <button className="mat-pill" onClick={() => s.set({ drawerOpen: true })} aria-label={t('drawer.open')} title={t('drawer.open')} data-testid="material-pill">
           <span className={`swatch ${d.material.kind}`} />
-          <span className="mat-name">
-            {builtIn
-              ? t(builtIn.nameKey as "mat.ply3")
-              : t("mat.customNamed", { mm: d.material.thickness })}
-          </span>
+          <span className="mat-name">{builtIn ? t(builtIn.nameKey as 'mat.ply3') : t('mat.customNamed', { mm: d.material.thickness })}</span>
           <Icon name="chevDown" size={16} />
         </button>
       )}
@@ -255,95 +172,44 @@ export function TopBar() {
       {sketching ? <SketchTopBar /> : <StepTabs />}
       <div className="spacer" />
       <span className="ready-anchor">
-        {guided ? null : badge ? (
-          <ReadyBadge />
-        ) : (
-          mode === "workshop" && <ReadyBadge problemsOnly />
-        )}
+        {/* one finish (ONE_FRAME_PLAN.md U10): the same badge at every level, always */}
+        <ReadyBadge />
         <EditNote />
       </span>
       {!sketching && (
         <span className="undo-pair">
-          <button
-            className="ghost icon-btn"
-            onClick={s.undo}
-            disabled={!s.past.length}
-            title="Ctrl+Z"
-            aria-label={t("top.undo")}
-            data-testid="undo"
-          >
+          <button className="ghost icon-btn" onClick={s.undo} disabled={!s.past.length} title="Ctrl+Z" aria-label={t('top.undo')} data-testid="undo">
             <Icon name="undo" />
-            {guided && <span className="word">{t("g.undo")}</span>}
+            {guided && <span className="word">{t('g.undo')}</span>}
           </button>
-          <button
-            className="ghost icon-btn"
-            onClick={s.redo}
-            disabled={!s.future.length}
-            title="Ctrl+Shift+Z"
-            aria-label={t("top.redo")}
-            data-testid="redo"
-          >
+          <button className="ghost icon-btn" onClick={s.redo} disabled={!s.future.length} title="Ctrl+Shift+Z" aria-label={t('top.redo')} data-testid="redo">
             <Icon name="redo" />
-            {guided && <span className="word">{t("g.redo")}</span>}
+            {guided && <span className="word">{t('g.redo')}</span>}
           </button>
         </span>
       )}
-      <span
-        className={`save-state ${s.saveState}`}
-        role="status"
-        title={saveText}
-        aria-label={saveText}
-        data-testid="save-state"
-      >
-        {s.saveState !== "idle" && <Icon name={saveIcon} />}
-        <span className="sr-only">
-          {s.saveState !== "idle" ? saveText : ""}
-        </span>
+      <span className={`save-state ${s.saveState}`} role="status" title={saveText} aria-label={saveText} data-testid="save-state">
+        {s.saveState !== 'idle' && <Icon name={saveIcon} />}
+        <span className="sr-only">{s.saveState !== 'idle' ? saveText : ''}</span>
       </span>
-      <button
-        className="primary dl-btn"
-        onClick={() => s.set({ exportOpen: true })}
-        title={t("top.download")}
-        aria-label={t("top.download")}
-        data-testid="open-export"
-      >
-        <span className="full">{t("top.download")}</span>
-        <span className="short">{t("top.downloadShort")}</span>
+      <button className="primary dl-btn" onClick={() => s.set({ exportOpen: true })} title={t('top.download')} aria-label={t('top.download')} data-testid="open-export">
+        <span className="full">{t('top.download')}</span>
+        <span className="short">{t('top.downloadShort')}</span>
       </button>
       {submitOpen && <SubmitDialog onClose={() => setSubmitOpen(false)} />}
       {/* Submit and the language: in ⋯ at every width (the editor review, 20 November) */}
       <div className="more-wrap" ref={moreRef}>
-        <button
-          className="ghost icon-btn"
-          aria-haspopup="menu"
-          aria-expanded={more}
-          aria-label={t("top.more")}
-          title={t("top.more")}
-          onClick={() => setMore((m) => !m)}
-          data-testid="top-more"
-        >
+        <button className="ghost icon-btn" aria-haspopup="menu" aria-expanded={more} aria-label={t('top.more')} title={t('top.more')} onClick={() => setMore((m) => !m)} data-testid="top-more">
           <Icon name="more" />
         </button>
         {more && (
           <div className="menu more-menu" role="menu">
-            <button
-              role="menuitem"
-              onClick={() => (setMore(false), setSubmitOpen(true))}
-              data-testid="open-submit"
-            >
-              <Icon name="send" /> {t("sub.button")}
+            <button role="menuitem" onClick={() => (setMore(false), setSubmitOpen(true))} data-testid="open-submit">
+              <Icon name="send" /> {t('sub.button')}
             </button>
             <hr />
-            <button
-              role="menuitem"
-              onClick={() => (
-                setMore(false),
-                s.setLang(s.lang === "en" ? "he" : "en")
-              )}
-              lang={s.lang === "en" ? "he" : "en"}
-              data-testid="more-lang"
-            >
-              {t("lang.toggle")}
+            <button role="menuitem" onClick={() => (setMore(false), s.setLang(s.lang === 'en' ? 'he' : 'en'))} lang={s.lang === 'en' ? 'he' : 'en'} data-testid="more-lang">
+              {t('lang.toggle')}
             </button>
           </div>
         )}

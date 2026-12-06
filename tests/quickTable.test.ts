@@ -101,6 +101,8 @@ describe('the feature table (rule 3)', () => {
       'align',
       'arrays',
       'copies',
+      // U10: the Cut step's card
+      'cut.card',
       'cutplan',
       'export.spec',
       'foldSlider',

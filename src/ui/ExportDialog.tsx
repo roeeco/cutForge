@@ -16,6 +16,8 @@ import { annotationContours, annotations } from '../export/annotate';
 import { blocking } from '../easy/fix';
 import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
+import { useNoFix } from '../easy/ReadyBadge';
+import { Icon } from './icons';
 import { downloadText, safeName } from './download';
 import { fmtNum } from '../i18n';
 import type { Prepared } from '../export/prepare';
@@ -39,7 +41,12 @@ export function ExportDialog() {
     [d, mode, t, annotate, annF],
   );
   const issues = useMemo(() => validate(d), [d]);
+  // the problems at every level (U10); Workshop's export check also lists what is only good to know
   const check = shown(useFeature('exportCheck'));
+  const listed = check ? issues : issues.filter(blocking);
+  const noFix = useNoFix();
+  const more = useStore((s) => !!s.viewPrefs.exportMore);
+  const setMore = (v: boolean) => useStore.getState().setPrefs({ exportMore: v });
   // Quick build: nominal, the kerf set on the laser (LIDS_LINES_PROJECTS_PLAN.md §10.6)
   const kerfChoice = shown(useFeature('export.kerf'));
   // what is cut, counted as the cut plan counts it (it summed every board's copies: a five-board net was "5 pieces")
@@ -128,92 +135,6 @@ export function ExportDialog() {
             {t('export.perMaterial', { list: files.map((f) => `${f.base}.${format}`).join(', ') })}
           </p>
         )}
-        <fieldset>
-          <legend>{t('export.format')}</legend>
-          <label>
-            <input type="radio" name="fmt" checked={format === 'svg'} onChange={() => setFormat('svg')} data-testid="fmt-svg" /> {t('export.svg')}
-          </label>
-          <label>
-            <input type="radio" name="fmt" checked={format === 'dxf'} onChange={() => setFormat('dxf')} data-testid="fmt-dxf" /> {t('export.dxf')}
-          </label>
-        </fieldset>
-        {prepared.sheets.length > 1 && (
-          <fieldset>
-            <legend>{t('export.files')}</legend>
-            <label>
-              <input type="radio" name="split" checked={!split} onChange={() => setSplit(false)} /> {t('export.oneFile')}
-            </label>
-            <label>
-              <input type="radio" name="split" checked={split} onChange={() => setSplit(true)} /> {t('export.perSheet')}
-            </label>
-          </fieldset>
-        )}
-        {kerfChoice && (
-        <fieldset data-testid="kerf-choice">
-          <legend>{t('export.kerfMode')}</legend>
-          <label>
-            <input type="radio" name="kerf" checked={mode === 'nominal'} onChange={() => setMode('nominal')} data-testid="kerf-nominal" /> {t('export.nominal')}
-          </label>
-          <label>
-            <input type="radio" name="kerf" checked={mode === 'compensated'} onChange={() => setMode('compensated')} data-testid="kerf-compensated" /> {t('export.compensated')}
-          </label>
-        </fieldset>
-        )}
-        {sizes.length > 0 && (
-          <fieldset data-testid="export-sizes">
-            <legend>{t('sizes.export')}</legend>
-            <label>
-              <input type="checkbox" checked={sizeOn.master !== false} onChange={(e) => setSizeOn({ ...sizeOn, master: e.target.checked })} data-testid="export-size-master" /> {t('sizes.master')}
-            </label>
-            {sizes.map((sz) => (
-              <label key={sz.id}>
-                <input type="checkbox" checked={!!sizeOn[sz.id]} onChange={(e) => setSizeOn({ ...sizeOn, [sz.id]: e.target.checked })} data-testid={`export-size-${sz.name}`} /> {sz.name}
-              </label>
-            ))}
-            {sizeIssues.map((x, i) => (
-              <p key={i} className="note warn-text" data-testid="export-size-issue">
-                {t('sizes.issue', { size: x.size, msg: x.text })}
-              </p>
-            ))}
-          </fieldset>
-        )}
-        {project && (
-          <fieldset data-testid="export-scope">
-            <legend>{t('proj.scope')}</legend>
-            <label>
-              <input type="radio" name="scope" checked={scope === 'design'} onChange={() => setScope('design')} data-testid="export-scope-design" /> {t('proj.thisDesign')}
-            </label>
-            <label>
-              <input type="radio" name="scope" checked={scope === 'project'} onChange={() => setScope('project')} data-testid="export-scope-project" /> {t('proj.whole', { name: project.name, n: project.designs.length })}
-            </label>
-          </fieldset>
-        )}
-        {annF && (
-          <label className="check" data-testid="export-annotate-row">
-            <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} data-testid="export-annotate" /> {t('export.annotate')}
-          </label>
-        )}
-        {specF && (
-          // milestone 90: a printed plan of each kind of piece, at a stated scale (Save as PDF from the print view)
-          <div className="field spec-row" data-testid="export-spec-row">
-            <select value={paper} onChange={(e) => setPaper(e.target.value as Paper)} aria-label={t('spec.paper')} data-testid="export-spec-paper">
-              {(['A4', 'A3'] as const).map((x) => (
-                <option key={x} value={x}>
-                  {t(`spec.${x}`)}
-                </option>
-              ))}
-            </select>
-            <button onClick={printSpec} data-testid="export-spec">
-              {t('spec.print')}
-            </button>
-          </div>
-        )}
-        <div className="kerf-box" data-testid="kerf-box">
-          <strong>{!kerfChoice ? t('export.kerfQuick', { k: fmtNum(d.material.kerf, 2) }) : mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { h: fmtNum(d.material.kerf / 2, 3) })}</strong>
-          {mode === 'nominal' && <p className="note">{t('export.kerfNote')}</p>}
-          <p className="note">{t('export.layers')}</p>
-          <p className="note">{t('export.offline')}</p>
-        </div>
         {blocked && (
           <div className="issues" data-testid="export-blocked">
             <ul>
@@ -227,12 +148,109 @@ export function ExportDialog() {
             </ul>
           </div>
         )}
-        {issues.length > 0 && check && (
+        {listed.length > 0 && (
           // the same rows as the ready badge (Workshop M5): the boards named, what it does, Show on sheet / in 3D, a fix
           // named by what it does and what it will change
           <div className="issues" data-testid="export-issues">
             {issues.some(blocking) && <strong>{t('export.problems')}</strong>}
-            <IssueRows d={d} issues={issues} prefix="export" onShow={close} />
+            <IssueRows d={d} issues={listed} prefix="export" onShow={close} fallback={noFix && ((i) => (noFix(i), close()))} />
+          </div>
+        )}
+        {/* U10: format, files, kerf, sizes, names and the printed plan, folded under one line saying what is chosen */}
+        <button className="settings-fold export-more" aria-expanded={more} onClick={() => setMore(!more)} data-testid="export-more">
+          <span className="settings-title">
+            {t('export.more')} <Icon name={more ? 'chevDown' : 'chevRight'} size={16} />
+          </span>
+          <span className="sub">{format.toUpperCase()} · {!kerfChoice || mode === 'nominal' ? t('export.kerfShort', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfCompShort')}</span>
+        </button>
+        {more && (
+          <div className="export-options" data-testid="export-options">
+            <fieldset>
+              <legend>{t('export.format')}</legend>
+              <label>
+                <input type="radio" name="fmt" checked={format === 'svg'} onChange={() => setFormat('svg')} data-testid="fmt-svg" /> {t('export.svg')}
+              </label>
+              <label>
+                <input type="radio" name="fmt" checked={format === 'dxf'} onChange={() => setFormat('dxf')} data-testid="fmt-dxf" /> {t('export.dxf')}
+              </label>
+            </fieldset>
+            {prepared.sheets.length > 1 && (
+              <fieldset>
+                <legend>{t('export.files')}</legend>
+                <label>
+                  <input type="radio" name="split" checked={!split} onChange={() => setSplit(false)} /> {t('export.oneFile')}
+                </label>
+                <label>
+                  <input type="radio" name="split" checked={split} onChange={() => setSplit(true)} /> {t('export.perSheet')}
+                </label>
+              </fieldset>
+            )}
+            {kerfChoice && (
+            <fieldset data-testid="kerf-choice">
+              <legend>{t('export.kerfMode')}</legend>
+              <label>
+                <input type="radio" name="kerf" checked={mode === 'nominal'} onChange={() => setMode('nominal')} data-testid="kerf-nominal" /> {t('export.nominal')}
+              </label>
+              <label>
+                <input type="radio" name="kerf" checked={mode === 'compensated'} onChange={() => setMode('compensated')} data-testid="kerf-compensated" /> {t('export.compensated')}
+              </label>
+            </fieldset>
+            )}
+            {sizes.length > 0 && (
+              <fieldset data-testid="export-sizes">
+                <legend>{t('sizes.export')}</legend>
+                <label>
+                  <input type="checkbox" checked={sizeOn.master !== false} onChange={(e) => setSizeOn({ ...sizeOn, master: e.target.checked })} data-testid="export-size-master" /> {t('sizes.master')}
+                </label>
+                {sizes.map((sz) => (
+                  <label key={sz.id}>
+                    <input type="checkbox" checked={!!sizeOn[sz.id]} onChange={(e) => setSizeOn({ ...sizeOn, [sz.id]: e.target.checked })} data-testid={`export-size-${sz.name}`} /> {sz.name}
+                  </label>
+                ))}
+                {sizeIssues.map((x, i) => (
+                  <p key={i} className="note warn-text" data-testid="export-size-issue">
+                    {t('sizes.issue', { size: x.size, msg: x.text })}
+                  </p>
+                ))}
+              </fieldset>
+            )}
+            {project && (
+              <fieldset data-testid="export-scope">
+                <legend>{t('proj.scope')}</legend>
+                <label>
+                  <input type="radio" name="scope" checked={scope === 'design'} onChange={() => setScope('design')} data-testid="export-scope-design" /> {t('proj.thisDesign')}
+                </label>
+                <label>
+                  <input type="radio" name="scope" checked={scope === 'project'} onChange={() => setScope('project')} data-testid="export-scope-project" /> {t('proj.whole', { name: project.name, n: project.designs.length })}
+                </label>
+              </fieldset>
+            )}
+            {annF && (
+              <label className="check" data-testid="export-annotate-row">
+                <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} data-testid="export-annotate" /> {t('export.annotate')}
+              </label>
+            )}
+            {specF && (
+              // milestone 90: a printed plan of each kind of piece, at a stated scale (Save as PDF from the print view)
+              <div className="field spec-row" data-testid="export-spec-row">
+                <select value={paper} onChange={(e) => setPaper(e.target.value as Paper)} aria-label={t('spec.paper')} data-testid="export-spec-paper">
+                  {(['A4', 'A3'] as const).map((x) => (
+                    <option key={x} value={x}>
+                      {t(`spec.${x}`)}
+                    </option>
+                  ))}
+                </select>
+                <button onClick={printSpec} data-testid="export-spec">
+                  {t('spec.print')}
+                </button>
+          </div>
+        )}
+        <div className="kerf-box" data-testid="kerf-box">
+          <strong>{!kerfChoice ? t('export.kerfQuick', { k: fmtNum(d.material.kerf, 2) }) : mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { h: fmtNum(d.material.kerf / 2, 3) })}</strong>
+          {mode === 'nominal' && <p className="note">{t('export.kerfNote')}</p>}
+          <p className="note">{t('export.layers')}</p>
+          <p className="note">{t('export.offline')}</p>
+        </div>
           </div>
         )}
         <div className="modal-actions">

@@ -1710,3 +1710,13 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
   .topbar .step-tabs .step-n { display: none; }
   .topbar .step-tabs button { padding-inline: 10px; }
 }
+/* U10: one finish. The Cut step's card, and the export dialog's options folded under one line */
+.cut-card { margin-block-end: 12px; padding-block-end: 12px; border-block-end: 1px solid var(--line); }
+.cut-card h3 { margin: 2px 0 6px; }
+.cut-card .cut-go { width: 100%; justify-content: center; margin-block-start: 10px; }
+.export-more { margin: 12px 0 4px; padding: 8px 0; border-block-start: 1px solid var(--line); }
+.export-more .settings-title { font-size: 15px; }
+.export-more .sub { font-size: 13px; color: var(--ink-muted); }
+.export-options { display: flex; flex-direction: column; gap: 4px; }
+.cut-card h3.cut-ok { color: var(--ok); }
+.cut-card h3.cut-warn { color: #8a5a00; }

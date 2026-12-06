@@ -115,3 +115,9 @@ export async function pickLevel(page: Page, mode: 'guided' | 'quick' | 'workshop
   if ((await toggle.getAttribute('data-kind')) === 'menu') await toggle.click();
   await page.getByTestId(`mode-${mode}`).click();
 }
+
+/** Open the export dialog's *More options* (ONE_FRAME_PLAN.md U10: format, kerf, sizes and names are folded there). */
+export async function exportOptions(page: Page) {
+  const more = page.getByTestId('export-more');
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}

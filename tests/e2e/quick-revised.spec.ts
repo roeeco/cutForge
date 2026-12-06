@@ -4,7 +4,7 @@
 // across a box's top never makes a finger-jointed lid; a carton's card shows
 // Lid and Bottom and no other list; nothing Quick build hides is on screen.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, exportOptions } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => (window as any).__cutforge.store.getState().design);
@@ -128,6 +128,7 @@ for (const lang of ['en', 'he'])
     await page.getByTestId('less-close').click();
     // the download: nominal, and where the kerf is set
     await page.getByTestId('open-export').click();
+    await exportOptions(page);
     await expect(page.getByTestId('kerf-choice')).toHaveCount(0);
     await expect(page.getByTestId('kerf-box')).toContainText('0.1');
     expect(errors).toEqual([]);

@@ -1,17 +1,12 @@
 // The step tabs (ONE_FRAME_PLAN.md U6): *Shape · Details · Cut* at every level, in the top bar. Shape and Cut keep the
 // two view tabs' test ids. In Guided the Cut tab carries the dot that says whether anything needs fixing (milestone 109).
-import { useDeferredValue, useMemo } from 'react';
 import { useStore, useT } from '../store/store';
-import { validateOrNull } from '../model/validate';
-import { blocking } from '../easy/fix';
+import { useReady } from '../easy/ready';
 import { goStep, STEP_ID, STEPS, stepOpen } from './steps';
 
-/** Guided's dot on Cut: amber while something needs fixing. */
+/** Guided's dot on Cut: amber while something needs fixing (the badge's own state, U10). */
 function CutDot() {
-  const live = useStore((s) => s.design);
-  const deferred = useDeferredValue(live);
-  // a design that cannot be checked shows the editor's recovery card, and the bar stays (BUGFIX_PLAN B4)
-  const toFix = useMemo(() => deferred.order.length > 0 && !!validateOrNull(deferred)?.some(blocking), [deferred]);
+  const toFix = !useReady().ok;
   return <span className={`g-dot ${toFix ? 'warn' : 'ok'}`} aria-hidden data-testid="step-cut-dot" data-warn={toFix} />;
 }
 

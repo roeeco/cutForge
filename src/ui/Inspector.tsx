@@ -14,6 +14,7 @@ import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
+import { CutCard } from '../easy/CutCard';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
 import { ClearSizes, JointsAdvanced, PanelHinge } from './Connections';
 import { BendSection } from './BendUI';
@@ -116,6 +117,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const view = useStore((s) => s.view);
+  const step = useStore((s) => s.step);
   const netsStored = useStore((s) => s.viewPrefs.planMode === 'nets');
   const netsShown = shown(useFeature('plan.nets'));
   const planNets = netsStored && netsShown;
@@ -399,7 +401,16 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       );
     }
   } else if (!sel) {
-    body = <DesignSettings />;
+    // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
+    body =
+      step === 'cut' && view === '2d' ? (
+        <>
+          <CutCard />
+          <DesignSettings />
+        </>
+      ) : (
+        <DesignSettings />
+      );
   }
 
   if (!body) return null;
