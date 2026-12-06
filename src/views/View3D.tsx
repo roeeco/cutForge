@@ -2978,8 +2978,8 @@ function designBox(d: Design): THREE.Box3 {
 }
 
 /**
- * The stage's free strip across (px from the canvas's left): right of the tool rail and left of the card, where
- * they cover it (milestone 139). The whole canvas when nothing does.
+ * The stage's free strip across (px from the canvas's left): right of the tool rail and the Shapes card and left
+ * of the card, where they cover it (milestone 139). The whole canvas when nothing does.
  */
 function freeStageX(width: number): { left: number; right: number } {
   const cv = document.querySelector('main.viewport canvas') ?? document.querySelector('main canvas');
@@ -2999,6 +2999,8 @@ function freeStageX(width: number): { left: number; right: number } {
   keep('.rail', 0);
   keep('.card-dock', 80);
   keep('.parts-nav.open', 120);
+  // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
+  keep('.shape-card', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
 }
 
