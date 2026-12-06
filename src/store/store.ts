@@ -6,6 +6,7 @@ import { designKind } from '../model/jointDefaults';
 import { create } from 'zustand';
 import { quickGuard, type GuardNote } from '../easy/guard';
 import { checkEdit, problemsOf } from '../easy/afterEdit';
+import { releaseBox } from '../model/adoptBox';
 import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
@@ -198,7 +199,7 @@ function handOff(before: Design, after: Design): Design {
   return out;
 }
 
-export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number };
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[] };
 
 /**
  * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
@@ -212,7 +213,9 @@ function checked(before: Design, after: Design): Design | null {
     useStore.setState({ editNote: { kind: 'refused', issues: c.broke, at: Date.now(), base: before, keep: c.design } });
     return null;
   }
-  if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
+  // walls all around a board made one box (src/model/adoptBox.ts): said, with what was mended with it
+  if (c.boxed.length) useStore.setState({ editNote: { kind: 'boxed', issues: c.mended, at: Date.now(), trays: c.boxed } });
+  else if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
   return c.design;
 }
 
@@ -418,12 +421,15 @@ type State = {
    * What the last edit did to the box, as it was made (src/easy/afterEdit.ts): `mended`, what it broke and was put
    * right as part of it; `refused`, an edit not made, as it would break the box (`keep`: it, made, for *Do it anyway*,
    * while the design is still `base`); `fixFailed`, a *Fix* that could not be made without another problem; `fixed`,
-   * what *Fix all* fixed (`left`: how many it could not).
+   * what *Fix all* fixed (`left`: how many it could not); `boxed`, walls all around a board made one box (`trays`),
+   * with what was mended as part of the same edit.
    */
   editNote: EditNote | null;
   dismissEditNote: () => void;
   /** *Do it anyway*: the refused edit, made. */
   keepEdit: () => void;
+  /** *Keep as separate boards*: the boxes the last edit made from walls all around a board taken away again (one undo step). */
+  keepAsBoards: () => void;
   /** *Fix* one problem (as one undo step); false, and a note, when it could not be done. */
   fix: (i: Issue) => boolean;
   /** *Fix all*: every problem with a fix, in turn, as one undo step. */
@@ -754,6 +760,14 @@ export const useStore = create<State>()((set, get) => ({
     if (get().design !== n.base) return set({ editNote: null });
     const next = handOff(n.base, n.keep);
     set({ editNote: null, design: next, past: [...get().past, n.base].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+  },
+  keepAsBoards: () => {
+    const n = get().editNote;
+    set({ editNote: null });
+    if (n?.kind !== 'boxed' || !n.trays?.length) return;
+    get().apply((x) => {
+      for (const t of n.trays!) releaseBox(x as Design, t);
+    });
   },
   fix: (i) => {
     let ok = false;

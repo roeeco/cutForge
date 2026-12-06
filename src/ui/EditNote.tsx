@@ -1,14 +1,16 @@
 // What the last edit did to the box, said as it is made (src/easy/afterEdit.ts): an edit not made because it would
 // break the box (with *Do it anyway*), what was changed with it so the box still goes together (with *Undo*), a *Fix*
-// that could not be made, and what *Fix all* did. Beside the ready badge; the passing notes go by themselves.
+// that could not be made, what *Fix all* did, and walls all around a board made one box (with *Keep as separate
+// boards*). Beside the ready badge; the passing notes go by themselves.
 import { useEffect } from 'react';
-import { issueVars } from '../model/names';
+import { issueVars, panelLabel } from '../model/names';
 import { issueSelection, useStore, useT } from '../store/store';
 import type { MsgKey } from '../i18n';
 import type { Issue } from '../model/validate';
 
-/** How long a note that needs no answer stays (ms). */
+/** How long a note that needs no answer stays (ms); one that says what the edit made of the boards, longer. */
 const PASSING = 7000;
+const BOXED = 15000;
 
 export function EditNote() {
   const t = useT();
@@ -20,7 +22,7 @@ export function EditNote() {
   useEffect(() => {
     if (!note || note.kind === 'refused') return;
     const at = note.at;
-    const id = setTimeout(() => st().editNote?.at === at && st().dismissEditNote(), PASSING);
+    const id = setTimeout(() => st().editNote?.at === at && st().dismissEditNote(), note.kind === 'boxed' ? BOXED : PASSING);
     return () => clearTimeout(id);
   }, [note, st]);
   if (!note || stale) return null;
@@ -28,6 +30,8 @@ export function EditNote() {
   const first = note.issues[0];
   const more = note.issues.length - 1;
   const show = (i: Issue) => st().select(issueSelection(i));
+  // the box's base: its card has the box's height, joints and lid
+  const boxBase = note.kind === 'boxed' ? note.trays?.map((x) => design.trays?.[x]?.baseId).find((x) => x && design.panels[x]) : undefined;
   return (
     <div className={`edit-note card ${note.kind}`} role="status" aria-live="polite" data-testid="edit-note" data-kind={note.kind} data-key={first?.key ?? ''}>
       {note.kind === 'refused' && (
@@ -42,6 +46,28 @@ export function EditNote() {
               {t('edit.keep')}
             </button>
             <button className="primary" onClick={() => st().dismissEditNote()} data-testid="edit-ok">
+              {t('edit.ok')}
+            </button>
+          </span>
+        </>
+      )}
+      {note.kind === 'boxed' && boxBase && (
+        <>
+          <strong dir="auto">{t('edit.boxed', { name: panelLabel(design, boxBase, t) })}</strong>
+          <span dir="auto">{t('edit.boxedWhy', { name: panelLabel(design, boxBase, t) })}</span>
+          {note.issues.map((i, k) => (
+            <span key={k} dir="auto">
+              {say(i, 'mend.')}
+            </span>
+          ))}
+          <span className="row">
+            <button onClick={() => st().select({ kind: 'panel', id: boxBase })} data-testid="edit-show-box">
+              {t('edit.showBox')}
+            </button>
+            <button onClick={() => st().keepAsBoards()} data-testid="edit-unbox">
+              {t('edit.unbox')}
+            </button>
+            <button className="primary" onClick={() => st().dismissEditNote()}>
               {t('edit.ok')}
             </button>
           </span>
