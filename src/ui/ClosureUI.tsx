@@ -11,6 +11,8 @@ import { setClosure } from '../model/ops';
 import { panelLabel } from '../model/names';
 import type { ClosureStyle } from '../model/types';
 import { shown, useFeature } from '../easy/features';
+import { PictureChoice, type PicName } from './Pictures';
+import { v3cross } from '../geom/v3';
 
 export function ClosureSection({ panelId }: { panelId: string }) {
   const t = useT();
@@ -33,7 +35,14 @@ export function ClosureSection({ panelId }: { panelId: string }) {
   const frontH = d.panels[seal.front]?.h;
   const tL = matOf(d, panelId).thickness;
   // a roll-end cover's tuck is as deep as the front (pacxio's fefco_0427); a mailer's inner tuck its own (mailer_tuck)
-  const lip = style === 'roll' && frontH ? rollCover(frontH, tL, L.h, cl.lip).tuck : between && frontH ? (cl.lip ?? mailerTuck(frontH - tL).tuck) : lipLength(cl, L.h, frontH);
+  const lip = style === 'roll' && frontH ? rollCover(frontH, tL, L.h, cl.lip).tuck : between && frontH ? (cl.lip ?? mailerTuck(frontH - tL).tuck) : lipLength(cl, seal.lipOn ? L.w : L.h, frontH);
+  // its closing edge (DIELINE_DNA_PLAN.md D4 item 2): the far edge, or a side with a wall under it, named by that wall
+  const edges = lipped && seal.lipSides?.length ? (['e2', ...seal.lipSides] as const) : [];
+  const into = (e: 'e2' | 'e1' | 'e3') =>
+    e === (seal.lipOn ?? 'e2') ? seal.front : !seal.lipOn ? seal.sides.find((x) => x.under === e)?.panelId : e === 'e2' ? seal.sides[0]?.panelId : seal.rests?.[0];
+  // seen from above and in front, the hinge at the back: the lid's e1 side is on the right when its frame turns down
+  const right = v3cross(L.frame.u, L.frame.v)[1] < 0 ? 'e1' : 'e3';
+  const pic = (e: 'e2' | 'e1' | 'e3'): PicName => (e === 'e2' ? 'lipFar' : e === right ? 'lipRight' : 'lipLeft');
   return (
     <div className="subsection closure" data-testid="closure-section">
       <h4>{t('closure.title')}</h4>
@@ -53,6 +62,20 @@ export function ClosureSection({ panelId }: { panelId: string }) {
         </div>
       )}
       <p className="note">{t(between && style === 'tuck' ? 'closure.tuckRolled.help' : `closure.${style}.help`)}</p>
+      {adv && edges.length > 1 && (
+        <PictureChoice
+          label={t('closure.lipOn')}
+          value={seal.lipOn ?? 'e2'}
+          options={edges.map((e) => {
+            const w = into(e);
+            return { value: e, label: w ? t('closure.lipOn.into', { wall: panelLabel(d, w, t) }) : t(e === right ? 'closure.lipOn.right' : 'closure.lipOn.left'), pic: pic(e), testId: `closure-lipon-${e}` };
+          })}
+          onChange={(e) => apply((x) => setClosure(x, panelId, { lipOn: e }))}
+          testId="closure-lipon"
+        >
+          <p className="note">{t('closure.lipOn.help')}</p>
+        </PictureChoice>
+      )}
       {adv && lipped && style !== 'glued' && (
         <NumField label={t('closure.lip')} value={lip} unit={t('unit.mm')} min={6} max={style === 'roll' ? 300 : 60} onCommit={(v) => apply((x) => setClosure(x, panelId, { lip: v }))} testId="closure-lip" />
       )}

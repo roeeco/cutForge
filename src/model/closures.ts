@@ -10,8 +10,8 @@
 import { dustDepth, frontLock, MAILER, mailerTuck, perfCuts, ROLL, rollCover, tearSeal, tuckLength, tuckRadius } from './cartonRules';
 import { flatLidGeom } from './lid';
 import { pinLidCovers } from './pinHinge';
-import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel } from './types';
-import { findEdge, segLength } from './edges';
+import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel, V3 } from './types';
+import { findEdge, panelEdges, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, minWeb, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3sub, v3norm } from '../geom/v3';
@@ -115,7 +115,37 @@ export const sealRolled = (d: Design, s: Seal) => s.sides.length === 2 && s.side
  * its outside), and the walls under its sides (with the lid edge each one is
  * under). Null when it is not a lid folded off a tray wall's top over its box.
  */
-export type Seal = { lid: string; hinge: string; wall: string; front: string; yIn: number; yOut: number; sides: { panelId: string; under: 'e1' | 'e3' }[] };
+export type Seal = {
+  lid: string;
+  hinge: string;
+  wall: string;
+  front: string;
+  yIn: number;
+  yOut: number;
+  sides: { panelId: string; under: 'e1' | 'e2' | 'e3'; edge?: string }[];
+  /** A box with no tray (DIELINE_DNA_PLAN.md D4): the front wall's edge under the lid (absent: its top, `e2`). */
+  frontEdge?: string;
+  /**
+   * D4 item 2: the lid's edge its lip is on when it is a side (`Closure.lipOn`): `front` is then the wall under that
+   * side, `sides` the wall across from the hinge (under `e2`), and `rests` the wall under the other side, which the lid
+   * only rests on. `yIn` and `yOut` stay the far wall's: the lid still reaches across the box.
+   */
+  lipOn?: 'e1' | 'e3';
+  rests?: string[];
+  /** The lid's sides with a wall under them, where its lip could go instead (D4 item 2; none on rolled walls). */
+  lipSides?: ('e1' | 'e3')[];
+};
+
+/** The walls a seal covers (its lid makes no other joint with them). */
+export const sealCovers = (s: Seal) => [s.front, ...s.sides.map((x) => x.panelId), ...(s.rests ?? [])];
+
+/** A seal with its lip moved to a side of the lid (D4 item 2); null when no wall is under that side. */
+function lipOnSide(s: Seal, on: 'e1' | 'e3'): Seal | null {
+  const side = s.sides.find((x) => x.under === on);
+  if (!side) return null;
+  const other = s.sides.filter((x) => x !== side).map((x) => x.panelId);
+  return { ...s, front: side.panelId, frontEdge: side.edge, lipOn: on, sides: [{ panelId: s.front, under: 'e2', ...(s.frontEdge ? { edge: s.frontEdge } : {}) }], rests: other };
+}
 
 /** The lid a panel would be, folded off `parent`'s edge with `frame` and depth `h`: does it seal? (Also for a ghost not yet in the design.) */
 export function sealFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, parentId: string, hingeId: string): Seal | null {
@@ -131,15 +161,21 @@ export function sealFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, p
 export function reachFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, parentId: string, hingeId: string): Seal | null {
   const W = d.panels[parentId];
   if (!W) return null;
-  const tray = Object.values(d.trays ?? {}).find((t) => Object.values(d.connections).some((c) => c.grown && c.trayId === t.id && c.b.panelId === parentId));
-  if (!tray) return null;
-  const walls = Object.values(d.connections).filter((c) => c.grown && c.trayId === tray.id && c.b.panelId !== parentId).map((c) => c.b.panelId);
+  const box = boxOf(d, parentId);
+  if (!box || (!box.tray && !lidOk(d, L))) return null;
   const u = L.frame.u, v = L.frame.v;
-  let front: Seal['front'] | null = null, yIn = 0, yOut = 0;
+  let front: Seal['front'] | null = null, yIn = 0, yOut = 0, frontEdge: string | undefined;
   const sides: Seal['sides'] = [];
-  for (const id of walls) {
+  // a box with no tray: a lid closes on the boards that were there before it (a wall grown after the lid is no wall
+  // of its box, and a box's own wall never closes on its lid); a preview, not in the design yet, on any of them
+  const at = d.order.indexOf(L.id);
+  const older = box.tray || at < 0 ? null : new Set(d.order.slice(0, at));
+  for (const id of box.walls) {
     const X = d.panels[id];
-    if (!X) continue;
+    if (!X || id === L.id || (older && !older.has(id))) continue;
+    // a box with no tray: a board standing square to the lid, its top just under it (its edge there)
+    const top = box.tray ? null : topUnder(d, X, L);
+    if (!box.tray && !top) continue;
     const n = v3norm(v3cross(X.frame.u, X.frame.v));
     const tX = tOf(d, id);
     const along = (dir: typeof u) => Math.abs(v3dot(n, dir));
@@ -154,6 +190,7 @@ export function reachFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, 
         front = id;
         yIn = lo;
         yOut = hi;
+        frontEdge = top ?? undefined;
       }
     } else if (along(u) > 0.99) {
       // a wall facing the lid's width, at one of its sides
@@ -161,12 +198,76 @@ export function reachFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, 
       const lo = Math.min(...xs), hi = Math.max(...xs), t = tOf(d, L.id in d.panels ? L.id : parentId);
       // (a rolled wall: also a lid between the rolls, its end past the roll's inner layer and a dust flap: fefco_0427)
       const tol = 2 * t + 1 + (rolledTop(X) ? linedDepth(d, X) + t + 1 : 0);
-      if (Math.abs(lo) < tol || Math.abs(hi) < tol) sides.push({ panelId: id, under: 'e3' });
-      else if (Math.abs(lo - L.w) < tol || Math.abs(hi - L.w) < tol) sides.push({ panelId: id, under: 'e1' });
+      const edge = top ? { edge: top } : {};
+      if (Math.abs(lo) < tol || Math.abs(hi) < tol) sides.push({ panelId: id, under: 'e3', ...edge });
+      else if (Math.abs(lo - L.w) < tol || Math.abs(hi - L.w) < tol) sides.push({ panelId: id, under: 'e1', ...edge });
     }
   }
   if (!front) return null;
-  return { lid: L.id, hinge: hingeId, wall: parentId, front, yIn, yOut, sides };
+  const seal: Seal = { lid: L.id, hinge: hingeId, wall: parentId, front, yIn, yOut, sides, ...(frontEdge ? { frontEdge } : {}) };
+  // the lip on a side (D4 item 2), where a wall is under it; else on the far edge
+  // (not on a box with rolled walls: its lid closes between the rolls)
+  const lipSides = sides.some((x) => rolledTop(d.panels[x.panelId])) ? [] : (['e1', 'e3'] as const).filter((e) => sides.some((x) => x.under === e));
+  if (!lipSides.length) return seal;
+  const on = d.closures?.[L.id]?.lipOn;
+  const out = { ...seal, lipSides };
+  return on === 'e1' || on === 'e3' ? lipOnSide(out, on) ?? out : out;
+}
+
+/**
+ * The box a wall belongs to (DIELINE_DNA_PLAN.md D4, ONE_FRAME_PLAN.md U3): the one answer the closures and the lid
+ * generator share.
+ *  - A tray wall's box is its tray and the tray's other walls.
+ *  - A board grown off a base that grows off nothing (a ring of standing boards on one base, grown one by one): the
+ *    base and the other boards grown off it.
+ *  - A made model's board (`src`): the model's other boards.
+ * Null otherwise (a board grown off a lid, an arch's next board: no box of their own).
+ */
+export function boxOf(d: Design, wallId: string): { tray: string | null; walls: string[] } | null {
+  const W = d.panels[wallId];
+  if (!W) return null;
+  const conns = Object.values(d.connections);
+  const tray = Object.values(d.trays ?? {}).find((t) => conns.some((c) => c.grown && c.trayId === t.id && c.b.panelId === wallId));
+  if (tray) return { tray: tray.id, walls: conns.filter((c) => c.grown && c.trayId === tray.id && c.b.panelId !== wallId).map((c) => c.b.panelId) };
+  const usable = (id: string) => !!d.panels[id] && !d.panels[id].construction && !d.panels[id].divider;
+  if (W.src) {
+    const walls = d.order.filter((id) => id !== wallId && d.panels[id]?.src && usable(id));
+    return walls.length ? { tray: null, walls } : null;
+  }
+  const up = conns.find((c) => c.grown && c.b.panelId === wallId);
+  const base = up && d.panels[up.a.panelId];
+  if (!up || !base || base.src || conns.some((c) => c.grown && c.b.panelId === base.id) || Object.values(d.trays ?? {}).some((t) => t.baseId === base.id)) return null;
+  const walls = [base.id, ...conns.filter((c) => c.grown && c.a.panelId === base.id && c.b.panelId !== wallId).map((c) => c.b.panelId)].filter(usable);
+  return walls.length > 1 ? { tray: null, walls } : null;
+}
+
+/** A lid a box with no tray can have: one grown by hand, or a made model's face made a lid (U3); no other made board. */
+const lidOk = (d: Design, L: Pick<Panel, 'id'>) => {
+  const p = d.panels[L.id];
+  return !p?.src || !!d.make?.lids?.[p.src.face];
+};
+
+/**
+ * A board's edge just under a lid (a box with no tray, D4): the edge of `X` whose both ends lie between the lid's top
+ * face (less 1 mm) and 1 mm under its underside, straight across the board's own frame or up it (a made board may be
+ * drawn turned), and reaching under the lid. Null when it has none.
+ */
+function topUnder(d: Design, X: Panel, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>): string | null {
+  const tL = tOf(d, L.id in d.panels ? L.id : X.id);
+  const m = matDir(L.frame);
+  for (const e of panelEdges(X)) {
+    // (across the board's frame or up it: a made board may be drawn turned)
+    if ((Math.abs(e.a.y - e.b.y) > 0.01 && Math.abs(e.a.x - e.b.x) > 0.01) || segLength(e) < 1) continue;
+    const ends = [e.a, e.b].map((q) => toWorld(X.frame, q.x, q.y, 0));
+    const depth = ends.map((w) => v3dot(v3sub(w, L.frame.o), m));
+    if (!depth.every((z) => z > -1 && z < tL + 1)) continue;
+    // under the lid, not beside it: some of it within the lid's outline
+    const at = ends.map((w) => toLocal(L.frame, w));
+    const xs = at.map((q) => q.x), ys = at.map((q) => q.y);
+    if (Math.max(...xs) < -1 || Math.min(...xs) > L.w + 1 || Math.max(...ys) < -1) continue;
+    return e.key;
+  }
+  return null;
 }
 
 /** The seal of a lid in the design: a panel folded off a tray wall's top edge (null otherwise). */
@@ -207,10 +308,14 @@ export function reconcileClosures(d: Design) {
   for (const [id, s] of want) {
     const ex = d.connections[id];
     if (ex) {
-      ex.covers = [s.front, ...s.sides.map((x) => x.panelId)];
+      ex.covers = sealCovers(s);
+      // (its lip moved to a side or back, D4 item 2: the lid's edge and the wall it goes down inside)
+      const edge = s.lipOn ?? 'e2';
+      if (ex.a.edge !== edge) ex.a = { ...ex.a, edge };
+      if (ex.b.panelId !== s.front) ex.b = { ...ex.b, panelId: s.front };
       continue;
     }
-    d.connections[id] = { id, kind: 'closure', a: { panelId: s.lid, edge: 'e2' }, b: { panelId: s.front, edge: 'face' }, grown: false, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: true, covers: [s.front, ...s.sides.map((x) => x.panelId)] };
+    d.connections[id] = { id, kind: 'closure', a: { panelId: s.lid, edge: s.lipOn ?? 'e2' }, b: { panelId: s.front, edge: 'face' }, grown: false, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: true, covers: sealCovers(s) };
   }
 }
 
@@ -311,8 +416,10 @@ function roundedTab(x0: number, x1: number, y0: number, y1: number, r: number): 
  * turns with the lid about the lid's far edge (`owner` the lid), so an opened lid carries it and the fold view lays
  * it out in line with the lid; it opens with the lid on the stage (`opensWith`).
  */
-function lipHinge(L: Panel, s0: number, s1: number, F: Panel, folded: P2[], tF: number, tL: number): Pick<Flap3d, 'owner' | 'hinge' | 'angle' | 'frame' | 'opensWith'> {
-  const h = endHinge(L, { a: { x: s0, y: L.h }, b: { x: s1, y: L.h } }, 1, folded.map((q) => toWorld(F.frame, q.x, q.y, tF + tL / 2)), tL);
+function lipHinge(L: Panel, s0: number, s1: number, F: Panel, folded: P2[], tF: number, tL: number, side?: { a: P2; b: P2; outDir: V3 }): Pick<Flap3d, 'owner' | 'hinge' | 'angle' | 'frame' | 'opensWith'> {
+  // (`side`: a lip on a side of the lid, D4 item 2: its fold line and the way out past it)
+  const seg = side ?? { a: { x: s0, y: L.h }, b: { x: s1, y: L.h } };
+  const h = endHinge(L, seg, 1, folded.map((q) => toWorld(F.frame, q.x, q.y, tF + tL / 2)), tL, side?.outDir);
   return { ...h, frame: { o: [...F.frame.o], u: [...F.frame.u], v: [...F.frame.v], side: F.frame.side }, opensWith: L.id };
 }
 
@@ -329,7 +436,13 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
   const mL = matOf(d, L.id), tL = mL.thickness, tF = tOf(d, F.id), clr = Math.max(mL.clearance, matOf(d, F.id).clearance);
   const rolled = sealRolled(d, s);
   const style = closureStyleOf(d, s, cl);
-  const eF = findEdge(F, 'e2');
+  const eF = findEdge(F, s.frontEdge ?? 'e2');
+  // which way the front wall's edge under the lid faces in its own frame: up (+1, a tray wall's top) or down (a made
+  // board drawn the other way up, D4)
+  // (…or up it, a made board drawn turned: then seen a quarter turned, `vF`)
+  const vF = s.frontEdge && eF ? edgeView(F, eF) : null;
+  const outF = vF ? vF.out : 1;
+  const turnF = vF?.turned ? vF : null;
   // rolled side walls (pacxio's fefco_0427): their inner layers, as the lid's x of the layer's inner face (`face`) and
   // of the pocket's inner layer, just in front of it (`ear`, where a roll tuck's ear goes); left first
   const xOf = (S: Panel, z: number) => toLocal(L.frame, v3add(S.frame.o, v3mul(matDir(S.frame), z))).x;
@@ -344,48 +457,59 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
         .filter((r): r is NonNullable<typeof r> => !!r)
         .sort((a, b) => a.face - b.face)
     : [];
-  // where the lid's far edge is over the front wall, in the front wall's coordinates
+  // the lip's edge of the lid (D4 item 2): its far edge (e2), else a side. The lip is worked out along that edge, x
+  // along it and y out past it from `base`, then `at` puts it on the lid (e2: as it is; e1, e3: turned a quarter,
+  // which keeps its winding)
+  const on = s.lipOn;
+  const base = on ? 0 : L.h, span = on ? L.h : L.w, across = on ? L.w : L.h;
+  const at = (q: P2): P2 => (on === 'e1' ? { x: L.w + (q.y - base), y: L.h - q.x } : on === 'e3' ? { x: -(q.y - base), y: q.x } : q);
+  const sideOut = on ? { outDir: v3mul(L.frame.u, on === 'e1' ? 1 : -1) } : null;
+  // where the lid's lip edge is over the front wall, in the front wall's coordinates
   const down = (x: number, q: number) => {
-    // a point on the lid's far edge, then q down along the front wall's inside face
-    const top = toWorld(L.frame, x, L.h, 0);
+    // a point on the lid's lip edge, then q down along the front wall's inside face
+    const e = at({ x, y: base });
+    const top = toWorld(L.frame, e.x, e.y, 0);
     const p = toLocal(F.frame, top);
-    return { x: p.x, y: (eF ? eF.a.y : F.h) - q };
+    if (!turnF) return { x: p.x, y: (eF ? eF.a.y : F.h) - outF * q };
+    return turnF.toP({ x: turnF.view(p).x, y: turnF.view(eF!.a).y - outF * q });
   };
   // a lid between the rolls (pacxio's mailers): its dust flaps go down inside them, and a tuck is the inner tuck
   // mailer's (`mailer_tuck`: min(25, 0.55 of the inside height) deep, 2 in from the lid's ends, corners min(4, half))
   const between = rolls.length === 2 && BETWEEN_ROLLS.includes(style) && rolls.every((r) => rollLidOver(d, r.S) === L.id);
   if (style === 'tuck' || style === 'tuckLock' || style === 'tab' || style === 'glued') {
-    const len = style === 'glued' ? autoFlap(mL) : between ? cl.lip ?? mailerTuck(d.panels[s.wall].h - tL).tuck : lipLength(cl, L.h, F.h);
+    const len = style === 'glued' ? autoFlap(mL) : between ? cl.lip ?? mailerTuck(d.panels[s.wall].h - tL).tuck : lipLength(cl, across, F.h);
     // between rolled side walls' inner layers, where they are
     const s0 = between ? MAILER.tuckInset : Math.max(tL + 0.5, rolls.length === 2 ? rolls[0].face + clr : -Infinity);
-    const s1 = between ? L.w - MAILER.tuckInset : Math.min(L.w - tL - 0.5, rolls.length === 2 ? rolls[1].face - clr : Infinity);
+    const s1 = between ? L.w - MAILER.tuckInset : Math.min(span - tL - 0.5, rolls.length === 2 ? rolls[1].face - clr : Infinity);
     if (s1 - s0 > 4) {
-      const lip = roundedTab(s0, s1, L.h, L.h + len, style === 'glued' ? 1 : between ? Math.min(MAILER.radius, len / 2) : tuckRadius(len));
-      g.adds.push({ panelId: L.id, poly: lip });
-      g.scores.push({ panelId: L.id, a: { x: s0, y: L.h }, b: { x: s1, y: L.h } });
+      const lip = roundedTab(s0, s1, base, base + len, style === 'glued' ? 1 : between ? Math.min(MAILER.radius, len / 2) : tuckRadius(len));
+      g.adds.push({ panelId: L.id, poly: on ? lip.map(at) : lip });
+      g.scores.push({ panelId: L.id, a: at({ x: s0, y: base }), b: at({ x: s1, y: base }) });
       // folded down inside the front wall, hinged on the lid's far edge so it rides with the lid (an opened lid
       // shows its lip; the fold view unfolds it in line with the lid)
-      const lipIn = lip.map((q) => down(q.x, q.y - L.h));
-      const onLid = lipHinge(L, s0, s1, F, lipIn, tF, tL);
+      const lipIn = lip.map((q) => down(q.x, q.y - base));
+      const onLid = lipHinge(L, s0, s1, F, lipIn, tF, tL, sideOut ? { a: at({ x: s0, y: base }), b: at({ x: s1, y: base }), ...sideOut } : undefined);
       g.flaps3d.push({ panelId: F.id, poly: lipIn, z0: tF, z1: tF + tL, ...onLid });
       if (style === 'tuckLock') {
         // slits at the ends of the lip's fold, into the lid: they catch the dust flaps' shoulders
         g.lines = [
-          { panelId: L.id, a: { x: s0, y: L.h }, b: { x: s0, y: L.h - 4 } },
-          { panelId: L.id, a: { x: s1, y: L.h }, b: { x: s1, y: L.h - 4 } },
+          { panelId: L.id, a: at({ x: s0, y: base }), b: at({ x: s0, y: base - 4 }) },
+          { panelId: L.id, a: at({ x: s1, y: base }), b: at({ x: s1, y: base - 4 }) },
         ];
       }
       if (style === 'tab') {
         // a tongue on the lip's end, through a slot in the front wall where the lip ends
         const tw = Math.min(25, 0.3 * (s1 - s0)), tl = tF + 4;
         const mid = (s0 + s1) / 2;
-        const tongue = roundedTab(mid - tw / 2, mid + tw / 2, L.h + len - 0.01, L.h + len + tl, 2);
-        g.adds.push({ panelId: L.id, poly: tongue });
+        const tongue = roundedTab(mid - tw / 2, mid + tw / 2, base + len - 0.01, base + len + tl, 2);
+        g.adds.push({ panelId: L.id, poly: on ? tongue.map(at) : tongue });
         // in 3D it folds down with the lip, its end through the slot (it was cut but never drawn)
-        g.flaps3d.push({ panelId: F.id, poly: tongue.map((q) => down(q.x, q.y - L.h)), z0: tF, z1: tF + tL, ...onLid });
-        const at = down(mid, len);
+        g.flaps3d.push({ panelId: F.id, poly: tongue.map((q) => down(q.x, q.y - base)), z0: tF, z1: tF + tL, ...onLid });
+        const slot = down(mid, len);
         const sw = tw + clr, sh = tL + clr;
-        g.holes.push({ panelId: F.id, poly: [{ x: at.x - sw / 2, y: at.y - sh / 2 }, { x: at.x + sw / 2, y: at.y - sh / 2 }, { x: at.x + sw / 2, y: at.y + sh / 2 }, { x: at.x - sw / 2, y: at.y + sh / 2 }] });
+        const sv = turnF ? turnF.view(slot) : slot;
+        const rect = [{ x: sv.x - sw / 2, y: sv.y - sh / 2 }, { x: sv.x + sw / 2, y: sv.y - sh / 2 }, { x: sv.x + sw / 2, y: sv.y + sh / 2 }, { x: sv.x - sw / 2, y: sv.y + sh / 2 }];
+        g.holes.push({ panelId: F.id, poly: turnF ? rect.map(turnF.toP) : rect });
       }
     }
   }
@@ -400,59 +524,97 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
     const W = d.panels[s.wall];
     for (const side of s.sides) {
       const S = d.panels[side.panelId];
-      const e = S && findEdge(S, 'e2');
-      if (!S || !e || rolledTop(S)) continue;
+      const e0 = S && findEdge(S, side.edge ?? 'e2');
+      if (!S || !e0 || rolledTop(S)) continue;
+      // which way that edge faces in the wall's own frame (D4: a made board may be drawn the other way up, or turned:
+      // then it is worked out a quarter turned, `T` turning it back)
+      const V = side.edge ? edgeView(S, e0) : null;
+      if (side.edge && !V) continue;
+      const out = V ? V.out : 1;
+      const T = (q: P2) => (V?.turned ? V.toP(q) : q);
+      const e = V?.turned ? { ...e0, a: V.view(e0.a), b: V.view(e0.b) } : e0;
       const tS = tOf(d, S.id);
       const len = segLength(e);
-      // which end of its top edge is at the hinge wall
-      const nearW = (x: number) => Math.abs(v3dot(v3sub(toWorld(S.frame, x, S.h, 0), W.frame.o), v3norm(v3cross(W.frame.u, W.frame.v))));
-      const hingeAtZero = nearW(0) < nearW(len);
+      // which end of its top edge is at the hinge wall (a lip on a side, D4 item 2: the end away from the lip's wall)
+      const yTop = side.edge ? e.a.y : S.h;
+      const P = on ? F : W;
+      const nearW = (x: number) => {
+        const q = T({ x, y: yTop });
+        return Math.abs(v3dot(v3sub(toWorld(S.frame, q.x, q.y, 0), P.frame.o), v3norm(v3cross(P.frame.u, P.frame.v))));
+      };
+      // (where the edge starts along the wall: 0 for a tray wall's top)
+      const x0 = side.edge ? Math.min(e.a.x, e.b.x) : 0;
+      const hingeAtZero = on ? nearW(x0) > nearW(x0 + len) : nearW(x0) < nearW(x0 + len);
       // pacxio's dust flap: 0.4 of the box's width, no deeper than the box (`cartonRules.ts`), clear of the other side's
-      const depth = Math.min(L.w / 2 - tS - 1, dustDepth(L.w, L.h));
+      const depth = Math.min(span / 2 - tS - 1, dustDepth(span, across));
       // clear of the hinge: of a band's curve when the lid's hinge has one (the side wall's corner is cut back for it)
-      const hb = bandOf(d, d.connections[s.hinge]);
+      const hb = on ? null : bandOf(d, d.connections[s.hinge]);
       const relief = hb ? hb.Ro + 1 : tL + 1, lipRelief = tL + clr + 1;
-      const xh = hingeAtZero ? relief : len - relief, xf = hingeAtZero ? len - lipRelief : lipRelief;
+      const xh = x0 + (hingeAtZero ? relief : len - relief), xf = x0 + (hingeAtZero ? len - lipRelief : lipRelief);
       const dir = Math.sign(xf - xh);
       const taperH = depth * Math.tan((15 * Math.PI) / 180), taperF = depth * Math.tan((8 * Math.PI) / 180);
       const y0 = e.a.y;
       const poly: P2[] = [
         { x: xh, y: y0 },
         { x: xf, y: y0 },
-        ...(style === 'tuckLock' ? [{ x: xf, y: y0 + 3 }, { x: xf - dir * 3, y: y0 + 3 }] : []),
-        { x: xf - dir * taperF, y: y0 + depth },
-        { x: xh + dir * taperH, y: y0 + depth },
+        ...(style === 'tuckLock' ? [{ x: xf, y: y0 + out * 3 }, { x: xf - dir * 3, y: y0 + out * 3 }] : []),
+        { x: xf - dir * taperF, y: y0 + out * depth },
+        { x: xh + dir * taperH, y: y0 + out * depth },
       ];
-      const ring = dir > 0 ? poly : [...poly].reverse();
-      g.adds.push({ panelId: S.id, poly: ring });
-      g.scores.push({ panelId: S.id, a: { x: Math.min(xh, xf), y: y0 }, b: { x: Math.max(xh, xf), y: y0 } });
+      const ring = dir * out > 0 ? poly : [...poly].reverse();
+      g.adds.push({ panelId: S.id, poly: V?.turned ? ring.map(T) : ring });
+      g.scores.push({ panelId: S.id, a: T({ x: Math.min(xh, xf), y: y0 }), b: T({ x: Math.max(xh, xf), y: y0 }) });
       // in 3D: in under the lid, from the side wall's top edge towards the box's middle
       const mS = matDir(S.frame);
       const under = (q: P2) => {
-        const w = toWorld(S.frame, q.x, y0, tS / 2);
-        const p = [w[0] + mS[0] * (q.y - y0), w[1] + mS[1] * (q.y - y0), w[2] + mS[2] * (q.y - y0)] as typeof w;
+        const at = T({ x: q.x, y: y0 });
+        const w = toWorld(S.frame, at.x, at.y, tS / 2);
+        const k = out * (q.y - y0);
+        const p = [w[0] + mS[0] * k, w[1] + mS[1] * k, w[2] + mS[2] * k] as typeof w;
         return toLocal(L.frame, p);
       };
       // in the lid's plane but riding on its side wall (milestone 76: an opened lid leaves it where it is)
       // hinged on the side wall's top edge: it unfolds in line with the wall in the fold view, and stands open on the
       // stage while the lid is open (milestone 160)
       const folded = ring.map(under);
-      const hinge = endHinge(S, { a: { x: Math.min(xh, xf), y: y0 }, b: { x: Math.max(xh, xf), y: y0 } }, 1, folded.map((q) => toWorld(L.frame, q.x, q.y, tL + tS / 2)), tS);
+      // (turned: the way out past the edge, in the world)
+      const o1 = T({ x: 0, y: out }), o0 = T({ x: 0, y: 0 });
+      const outDir = V?.turned ? v3add(v3mul(S.frame.u, o1.x - o0.x), v3mul(S.frame.v, o1.y - o0.y)) : undefined;
+      const hinge = endHinge(S, { a: T({ x: Math.min(xh, xf), y: y0 }), b: T({ x: Math.max(xh, xf), y: y0 }) }, out, folded.map((q) => toWorld(L.frame, q.x, q.y, tL + tS / 2)), tS, outDir);
       g.flaps3d.push({ panelId: S.id, owner: S.id, planeOf: L.id, frame: { o: [...L.frame.o], u: [...L.frame.u], v: [...L.frame.v], side: L.frame.side }, poly: folded, z0: tL, z1: tL + tS, ...hinge, opensWith: L.id });
     }
   }
   // a thumb notch in the front wall's top, at its middle
   if (cl.thumb && eF && (style === 'tuck' || style === 'tuckLock' || style === 'tab' || style === 'roll')) {
-    const r = Math.min(9, F.h / 3, segLength(eF) / 4);
-    const mid = (eF.a.x + eF.b.x) / 2, y = eF.a.y;
+    const ev = turnF ? { a: turnF.view(eF.a), b: turnF.view(eF.b) } : eF;
+    const r = Math.min(9, (turnF ? turnF.h : F.h) / 3, segLength(eF) / 4);
+    const mid = (ev.a.x + ev.b.x) / 2, y = ev.a.y;
     const pts: P2[] = [];
     for (let i = 0; i <= 16; i++) {
       const a = Math.PI + (Math.PI * i) / 16;
-      pts.push({ x: mid + r * Math.cos(a), y: y + r * Math.sin(a) });
+      pts.push({ x: mid + r * Math.cos(a), y: y + outF * r * Math.sin(a) });
     }
-    g.cuts = [...(g.cuts ?? []), { panelId: F.id, poly: [{ x: mid - r - 0.01, y: y + 1 }, ...pts, { x: mid + r + 0.01, y: y + 1 }] }];
+    const notch = [{ x: mid - r - 0.01, y: y + outF }, ...pts, { x: mid + r + 0.01, y: y + outF }];
+    const ring = outF > 0 ? notch : notch.reverse();
+    g.cuts = [...(g.cuts ?? []), { panelId: F.id, poly: turnF ? ring.map(turnF.toP) : ring }];
   }
   return g;
+}
+
+/**
+ * A board's straight edge seen as a top edge (D4): across the board's own frame as it is, up it a quarter turned
+ * (`view`; `toP` turns back). `out`: which way the edge faces in that view, up (+1) or down (-1); `h`: the board's
+ * height across it. Null for a slanted edge.
+ */
+type EdgeView = { view: (q: P2) => P2; toP: (q: P2) => P2; out: 1 | -1; h: number; turned: boolean };
+function edgeView(P: Panel, e: { a: P2; b: P2 }): EdgeView | null {
+  const flat = Math.abs(e.a.y - e.b.y) < 0.01;
+  if (!flat && Math.abs(e.a.x - e.b.x) > 0.01) return null;
+  const view = flat ? (q: P2) => q : (q: P2) => ({ x: q.y, y: -q.x });
+  const toP = flat ? (q: P2) => q : (q: P2) => ({ x: -q.y, y: q.x });
+  const ys = panelEdges(P).flatMap((x) => [view(x.a).y, view(x.b).y]);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  return { view, toP, out: view(e.a).y >= (lo + hi) / 2 ? 1 : -1, h: hi - lo, turned: !flat };
 }
 
 /** A polygon counter-clockwise (positive area). */

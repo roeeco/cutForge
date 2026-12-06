@@ -82,6 +82,8 @@ CASES.push({ name: 'pattern-ply-diamond-compensated', make: () => bandLidBox(MAT
 // milestone 67: closures
 CASES.push({ name: 'closure-card-tuck-lock', make: () => closedBox(MATERIALS[0], 'tuckLock', true) });
 CASES.push({ name: 'closure-corr-tab', make: () => closedBox(MATERIALS[1]) });
+// DIELINE_DNA_PLAN.md D4 item 2: the lip on a side of the lid
+CASES.push({ name: 'closure-card-side-lip', make: () => closedBox(MATERIALS[0], 'tuckLock', true, 'e1') });
 // milestone 68: glue-free joints and cartons
 CASES.push({ name: 'lock-card-tray', make: lockTray });
 CASES.push({ name: 'carton-card-tuck-snap', make: () => cartonDesign(MATERIALS[0], 'tuck', 'snap') });

@@ -13,7 +13,8 @@ import { shapePolyhedron } from '../polyhedron';
 import { solidKey } from '../build';
 import { facetsFor } from '../../make/run';
 import { canMake } from '../../make/can';
-import { isHoleRef, isOpenKey, openRefs, refsOf, setFacesOpen, shapeOfRef, type FaceRef } from '../../make/faces';
+import { isHoleRef, isOpenKey, lidOfKey, lidRefs, openRefs, refsOf, setFaceLid, setFacesOpen, shapeOfRef, type FaceRef } from '../../make/faces';
+import { faceIsRect } from '../../model/reassemble';
 import { faceNames } from '../../model/names';
 import { StageHtml } from '../../views/widgets';
 import { useStore, useT } from '../../store/store';
@@ -101,14 +102,47 @@ function FaceFill({ f }: { f: PFace }) {
   );
 }
 
-/** The sides left open, drawn as outlines over a shadowed fill; and the side under the pointer of the selected shape. */
+/** A face's neighbours across its outline's edges: each the face key, the edge's ends and the part a hinge names. */
+export function faceNeighbours(P: Polyhedron, key: string): { key: string; ref: FaceRef; p: V3; q: V3 }[] {
+  const out: { key: string; ref: FaceRef; p: V3; q: V3 }[] = [];
+  for (const e of Object.values(P.edges)) {
+    if (e.ea.ring !== 0 || e.eb.ring !== 0 || (e.a !== key && e.b !== key)) continue;
+    const other = e.a === key ? e.b : e.a;
+    if (out.some((x) => x.key === other)) continue;
+    const f = P.faces[other];
+    out.push({ key: other, ref: refOf(f, shapeOfRef(refsOf(key)[0])), p: e.p, q: e.q });
+  }
+  return out;
+}
+
+/** The side a lid hinges on unless the student picks one (U3): the one facing back, as a box's lid does. */
+export function backNeighbour(P: Polyhedron, key: string): FaceRef | null {
+  const n = faceNeighbours(P, key);
+  return n.length ? n.reduce((a, b) => (-P.faces[b.key].n[2] > -P.faces[a.key].n[2] ? b : a)).ref : null;
+}
+
+/**
+ * The sides left open, drawn as outlines over a shadowed fill; the sides made lids, outlined with their hinge drawn
+ * solid (U3); and the side under the pointer of the selected shape.
+ */
 export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
   const P = stagePoly(d);
   if (!P) return null;
   const open = d.faces ? Object.values(P.faces).filter((f) => isOpenKey(d, f.key)) : [];
+  const lids = d.faces ? Object.values(P.faces).flatMap((f) => {
+    const l = lidOfKey(d, f.key);
+    const h = l && faceNeighbours(P, f.key).find((x) => refsOf(x.key).includes(l.lid.hinge));
+    return l ? [{ f, hinge: h ?? null }] : [];
+  }) : [];
   const h = hover ? P.faces[hover] : undefined;
   return (
     <group data-testid="open-faces">
+      {lids.map(({ f, hinge }) => (
+        <group key={`lid:${f.key}`}>
+          <Line points={outline(f, 0.5)} color="#c77d12" lineWidth={2} dashed dashSize={3} gapSize={3} raycast={() => null} />
+          {hinge && <Line points={[hinge.p, hinge.q]} color="#0f5d59" lineWidth={5} raycast={() => null} depthTest={false} renderOrder={8} />}
+        </group>
+      ))}
       {open.map((f) => (
         <group key={f.key}>
           <FaceFill f={f} />
@@ -120,15 +154,23 @@ export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
   );
 }
 
-/** The card a click on a side opens: Open this side, or Close this side; greyed on a hole. */
+/**
+ * The card a click on a side opens: Open this side (or Close this side), and Make this a lid (U3), which then asks
+ * which side it hinges on (the back first) or takes the lid away; greyed, with the reason, on a hole or a side that is no
+ * rectangle.
+ */
 export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () => void }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const box = useRef<HTMLDivElement>(null);
   const P = stagePoly(d);
   const f = P?.faces[pick.key];
-  const name = useMemo(() => (P && f ? faceNames(Object.values(P.faces).map((x) => ({ id: x.key, face: x.key, n: x.n }))).get(f.key) : undefined), [P, f]);
+  const names = useMemo(() => (P ? faceNames(Object.values(P.faces).map((x) => ({ id: x.key, face: x.key, n: x.n }))) : null), [P]);
+  const name = f ? names?.get(f.key) : undefined;
   const open = isOpenKey(d, pick.key);
+  const lid = lidOfKey(d, pick.key);
+  const nbrs = useMemo(() => (P && f ? faceNeighbours(P, f.key) : []), [P, f]);
+  const rect = !!f && faceIsRect(f);
   useEffect(() => {
     const key = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
     window.addEventListener('keydown', key);
@@ -139,14 +181,47 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
     useStore.getState().apply((x) => void setFacesOpen(x as Design, open ? refsOf(pick.key) : [pick.ref], !open));
     onClose();
   };
+  // a lid, hinged on the back unless picked (one undo step each); the card stays to pick the hinge
+  const makeLid = (hinge: FaceRef | null) => useStore.getState().apply((x) => void setFaceLid(x as Design, lid?.ref ?? pick.ref, hinge, lid?.lid.closure));
+  const lidWhy = pick.hole ? null : !rect ? t('face.lidShape') : null;
   return (
     <StageHtml position={pick.at} zIndexRange={[70, 60]} keepInStage={{ ref: box, place: 'above' }}>
-      <div ref={box} className="ghost-bar face-card" dir="auto" data-testid="face-card" data-face={pick.key} onPointerDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="ghost-bar face-card" dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
         {name && <span className="face-name">{name(t)}</span>}
-        <button className="primary" disabled={pick.hole} onClick={toggle} data-testid={open ? 'face-close' : 'face-open'}>
-          {t(open ? 'face.close' : 'face.open')}
-        </button>
+        {lid ? (
+          <>
+            <span className="note" id="face-hinge-label">
+              {t('face.lidOn')}
+            </span>
+            <div className="face-hinges" role="radiogroup" aria-labelledby="face-hinge-label" data-testid="face-hinges">
+              {nbrs.map((n, i) => (
+                <button key={n.key} role="radio" aria-checked={refsOf(n.key).includes(lid.lid.hinge)} className={refsOf(n.key).includes(lid.lid.hinge) ? 'on' : ''} onClick={() => makeLid(n.ref)} data-testid={`face-hinge-${i}`} data-face={n.key}>
+                  {names?.get(n.key)?.(t) ?? n.key}
+                </button>
+              ))}
+            </div>
+            <button className="link" onClick={() => makeLid(null)} data-testid="face-lid-off">
+              {t('face.lidOff')}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="primary" disabled={pick.hole} onClick={toggle} data-testid={open ? 'face-close' : 'face-open'}>
+              {t(open ? 'face.close' : 'face.open')}
+            </button>
+            {!open && (
+              <button disabled={pick.hole || !rect || !nbrs.length} title={lidWhy ?? undefined} onClick={() => P && f && makeLid(backNeighbour(P, f.key))} data-testid="face-lid">
+                {t('face.makeLid')}
+              </button>
+            )}
+          </>
+        )}
         {pick.hole && <span className="note">{t('face.hole')}</span>}
+        {!pick.hole && !lid && !open && lidWhy && (
+          <span className="note" data-testid="face-lid-why">
+            {lidWhy}
+          </span>
+        )}
         <button className="cancel" onClick={onClose} aria-label={t('ghost.cancel')} title={t('ghost.cancel')} data-testid="face-card-x">
           <Icon name="close" size={16} />
         </button>
@@ -160,26 +235,56 @@ export function OpenSidesList({ id }: { id: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const mine = openRefs(d).filter((r) => shapeOfRef(r) === id && !isHoleRef(r));
-  const P = mine.length ? stagePoly(d) : null;
+  // its sides made lids (U3), each with the side it hinges on
+  const lids = lidRefs(d).filter((r) => shapeOfRef(r) === id);
+  const P = mine.length || lids.length ? stagePoly(d) : null;
   const names = useMemo(() => (P ? faceNames(Object.values(P.faces).map((x) => ({ id: x.key, face: x.key, n: x.n }))) : null), [P]);
-  if (!mine.length) return <p className="note" data-testid="open-sides-help">{t('face.openHelp')}</p>;
+  if (!mine.length && !lids.length) return <p className="note" data-testid="open-sides-help">{t('face.openHelp')}</p>;
   const keyOf = (r: FaceRef) => (P ? Object.keys(P.faces).find((k) => refsOf(k).includes(r)) : undefined);
+  const nameOf = (r: FaceRef) => {
+    const k = keyOf(r);
+    return (k && names?.get(k)?.(t)) ?? t('make.openSide');
+  };
   return (
-    <div className="subsection" data-testid="open-sides">
-      <h4>{t('face.openSides')}</h4>
-      <ul className="make-open-list">
-        {mine.map((r) => {
-          const k = keyOf(r);
-          return (
-            <li key={r} data-testid="open-side" data-face={r}>
-              <span dir="auto">{(k && names?.get(k)?.(t)) ?? t('make.openSide')}</span>
-              <button className="link" onClick={() => useStore.getState().apply((x) => void setFacesOpen(x as Design, k ? refsOf(k) : [r], false))} data-testid="open-side-close">
-                {t('make.closeSide')}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <>
+      {mine.length > 0 && (
+        <div className="subsection" data-testid="open-sides">
+          <h4>{t('face.openSides')}</h4>
+          <ul className="make-open-list">
+            {mine.map((r) => {
+              const k = keyOf(r);
+              return (
+                <li key={r} data-testid="open-side" data-face={r}>
+                  <span dir="auto">{nameOf(r)}</span>
+                  <button className="link" onClick={() => useStore.getState().apply((x) => void setFacesOpen(x as Design, k ? refsOf(k) : [r], false))} data-testid="open-side-close">
+                    {t('make.closeSide')}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {lids.length > 0 && (
+        <div className="subsection" data-testid="lid-sides">
+          <h4>{t('face.lids')}</h4>
+          <ul className="make-open-list">
+            {lids.map((r) => {
+              const l = d.faces![r];
+              return (
+                <li key={r} data-testid="lid-side" data-face={r}>
+                  <span dir="auto">
+                    {nameOf(r)} · {t('face.lidHinged', { side: l.state === 'lid' ? nameOf(l.hinge) : '' })}
+                  </span>
+                  <button className="link" onClick={() => useStore.getState().apply((x) => void setFaceLid(x as Design, r, null))} data-testid="lid-side-off">
+                    {t('face.lidOff')}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }

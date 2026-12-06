@@ -10,7 +10,7 @@ import { followChain, followLidOf, reachFor, sealFor } from './closures';
 import { matOf } from './materials';
 import { isCurveKey, isRectSketch, panelEdges, rectEdgeIndex, segLength } from './edges';
 import type { MsgKey } from '../i18n';
-import { frameNormal } from './frame';
+import { frameNormal, toWorld } from './frame';
 import { keyParts } from './polyhedron';
 import type { V3 } from './types';
 
@@ -284,7 +284,19 @@ function sideOf(x: number, z: number): number {
 export function madeNames(d: Design): Map<string, Named> {
   let m = madeCache.get(d);
   if (m) return m;
-  m = faceNames(d.order.filter((id) => d.panels[id]?.src).map((id) => ({ id, face: d.panels[id].src!.face, n: outward(d.panels[id]) })));
+  const ids = d.order.filter((id) => d.panels[id]?.src);
+  // a face made a lid (U3) is grown off its hinge, its material lying either way: away from the model's middle
+  const lids = new Set(Object.keys(d.make?.lids ?? {}));
+  const mid = (p: Panel) => toWorld(p.frame, p.w / 2, p.h / 2, 0);
+  const all = ids.map((id) => mid(d.panels[id]));
+  const c = [0, 1, 2].map((i) => all.reduce((s, q) => s + q[i], 0) / Math.max(1, all.length)) as V3;
+  const out = (p: Panel): V3 => {
+    const n = outward(p);
+    if (!lids.has(p.src!.face)) return n;
+    const q = mid(p);
+    return n[0] * (q[0] - c[0]) + n[1] * (q[1] - c[1]) + n[2] * (q[2] - c[2]) < 0 ? (n.map((x) => -x) as V3) : n;
+  };
+  m = faceNames(ids.map((id) => ({ id, face: d.panels[id].src!.face, n: out(d.panels[id]), ...(lids.has(d.panels[id].src!.face) ? { lid: true } : {}) })));
   madeCache.set(d, m);
   return m;
 }
@@ -293,12 +305,13 @@ export function madeNames(d: Design): Map<string, Named> {
  * Names for faces of a made model or of the shapes' face graph (ONE_FRAME_PLAN.md U2: the sides left open, which have
  * no board), each by its face key and outward normal, as `madeNames` names boards.
  */
-export function faceNames(items: { id: string; face: string; n: V3 }[]): Map<string, Named> {
+export function faceNames(items: { id: string; face: string; n: V3; /** a face made a lid (U3): a top is *Lid* */ lid?: boolean }[]): Map<string, Named> {
   const m = new Map<string, Named>();
   type Entry = { id: string; lid: boolean; n: V3; fixed?: { key: MsgKey; vars?: Record<string, string> }; family?: string; hole?: boolean };
   const entries: Entry[] = [];
-  for (const { id, face, n } of items) {
-    const { lid, parts } = faceParts(face);
+  for (const { id, face, n, lid: made } of items) {
+    const { lid: cut, parts } = faceParts(face);
+    const lid = cut || !!made;
     const e: Entry = { id, lid, n };
     const shape = parts[0]?.shape ?? '';
     if (parts.every((x) => x.hole)) (e.family = `hole:${shape}`), (e.hole = true);

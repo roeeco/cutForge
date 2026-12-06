@@ -139,3 +139,63 @@ test('a folded box: named boards, flaps to glue, and the reason for each step’
   await expect(page.getByTestId('make-step-now')).toContainText(/^Step 2|^2/);
   expect(errors).toEqual([]);
 });
+
+// ONE_FRAME_PLAN.md U3: a box's top made a lid on the shape (its card), hinged on the back, then on the side picked;
+// Fold it makes the lid folded off that side, closed with a tuck; it downloads as one piece with no problems
+test('a box’s top made a lid: hinged on the back, then the side picked; Fold it closes it with a tuck, one piece', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  const id: string = await S(page, async () => {
+    const { addShape, primitiveShape } = await import('/src/sculpt/ops.ts' as string);
+    const st = (window as any).__cutforge.store.getState();
+    let sid = '';
+    st.apply((d: any) => void (sid = addShape(d, primitiveShape('box', { x: 0, z: 0, w: 70, d: 50 }, 50))));
+    st.select({ kind: 'shape', id: sid, ids: [sid] });
+    return sid;
+  });
+  await page.getByTestId('fit-view').click();
+  await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
+  await page.mouse.click(at.x, at.y);
+  const card = page.getByTestId('face-card');
+  await expect(card).toContainText('Top');
+  const past = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+  await page.getByTestId('face-lid').click();
+  // hinged on the back, as a box's lid is; one undo step
+  const faces = () => S<Record<string, any> | null>(page, () => (window as any).__cutforge.store.getState().design.faces ?? null);
+  expect(await faces()).toEqual({ [`${id}:top`]: { state: 'lid', hinge: `${id}:-z` } });
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past + 1);
+  await expect(page.getByTestId('face-hinges').getByRole('radio', { checked: true })).toHaveAttribute('data-face', `${id}:-z`);
+  // another side picked, then the back again
+  await page.getByTestId('face-hinges').locator(`[data-face="${id}:+x"]`).click();
+  expect((await faces())![`${id}:top`].hinge).toBe(`${id}:+x`);
+  await page.getByTestId('face-hinges').locator(`[data-face="${id}:-z"]`).click();
+  await page.getByTestId('face-card-x').click();
+  // the shape's card lists it
+  await expect(page.getByTestId('lid-side')).toContainText('Top');
+  // Fold it: six boards, the lid folded off the back wall and closed with a tuck
+  await page.getByTestId('make-fold').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('make-problem')).toHaveCount(0);
+  const r = await S<{ n: number; style: string | null; covers: number }>(page, (sid: string) => {
+    const d = (window as any).__cutforge.store.getState().design;
+    const lid = d.order.find((x: string) => d.panels[x].src?.face === `${sid}:top`);
+    const c = lid && d.connections[`close:${lid}`];
+    return { n: d.order.length, style: c ? (d.closures?.[lid]?.style ?? 'tuck') : null, covers: c?.covers?.length ?? 0 };
+  }, id);
+  expect(r).toEqual({ n: 6, style: 'tuck', covers: 3 });
+  // shown open on the stage, as a box's folded lid is; Close shows it shut (no undo step)
+  const steps = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+  await expect(page.getByTestId('made-lid-pose')).toHaveText('Close');
+  await page.getByTestId('made-lid-pose').click();
+  await expect(page.getByTestId('made-lid-pose')).toHaveText('Open');
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(steps);
+  const svg = await S<string>(page, () => (window as any).__cutforge.svg());
+  expect(partsInSvg(svg)).toBe(1);
+  expect((await faces())![`${id}:top`]).toEqual({ state: 'lid', hinge: `${id}:-z` });
+  expect(errors).toEqual([]);
+});

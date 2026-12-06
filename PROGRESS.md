@@ -3147,7 +3147,12 @@ no second WebGL canvas. Feature `net.tile` (show in every column); `viewPrefs.ne
 - `tests/e2e/net-tile.spec.ts` (new): a plywood box's five pieces; the stage's selection lit in the tile; a piece
   pressed selects its board with no undo step; Expand to Cut; the view setting off and on; Guided's tile, a card net as
   one piece with the selected board lit inside it; at 1024 px the swap button and back.
-- Typecheck; `npm test` (2566 passed); goldens unchanged. Browser: the whole suite, run (results below).
+- Typecheck; `npm test` (2566 passed); goldens unchanged. Browser, with U8, on 9bdf66c: 25 specs, 196 tests (the
+  classroom specs, which need a production build, and the stale *every structure the sentence lists* left out): 184
+  passed and 8 skipped, after the 8 that failed under four workers were run again with two. 4 still fail, none from
+  U8 or U9: `nets-build`'s height drag, where the Nets *Add board* bar covers the handle (since 24ad6be, before this
+  plan); and three downloads (`offline`, `text-pack` twice) whose specs did not open U10's *More options* (the specs
+  are fixed with U3).
 - Looked at in English (plywood, Quick build, Workshop, Guided) and Hebrew (card) at 1366 × 768, and at 1024 × 768
   swapped.
 
@@ -3190,13 +3195,79 @@ build and Workshop, hidden in Guided). The joint drawings are `JointPictures` in
   and Lid previews with no undo step, More… to the card, the flap row with the tuck chosen, its More… and Back); a
   plywood box with no Flap, whose Lid ✓ makes the lid and ends the menu; Quick build's three pictures with the lid
   marked, and none in Guided; a joint's card with its drawings, one of which changes the joint.
-- Typecheck; `npm test` (COUNT passed); goldens unchanged. Browser: BROWSER.
+- Typecheck; `npm test` (2576 passed; `styles.test` timed out once under load and passed on its own); goldens
+  unchanged. Browser: `edge-menu` (4 passed), and the whole suite with U9 (see U9).
 - Looked at in English and Hebrew (card and plywood, Quick build and Workshop) at 1366 × 768.
 
 **Limitations**
 - Guided has no edge menu, even on a box it has made: its own steps still say what to add.
 - A joined edge's question is in the joint's card, not on the stage.
 - The menu is not shown while the model is folded or its joints are shown, or in a preview of the stage.
+
+## U3 A face that is a lid (`ONE_FRAME_PLAN.md` §5 U3, with `DIELINE_DNA_PLAN.md` D4 items 1–2) ✅
+
+What a student sees:
+- **Make this a lid**, on a shape's face card (next to *Open this side*): the face becomes a lid, hinged on its back
+  edge. The card then lists the face's neighbours, the back one chosen; tapping another moves the hinge there. *Not a
+  lid* puts the face back. A face that is a hole or not a rectangle is greyed, and says why when tapped.
+- On the shape stage a lid face is drawn dashed amber, its hinge edge drawn thick. The shape's card lists it under
+  *Lids* (with the side it hinges on), beside the sides left open.
+- **Fold it** (card, corrugated) makes the lid a board folded off its hinge, its other edges free, closed by the
+  closure its material starts with: a tuck flap and two dust flaps on card, a tab lock on corrugated. It stays one
+  piece. **Build from boards** (plywood) makes it a board on a living-hinge fold, resting on the walls.
+- The made box is shown with its lid **open**, as a box's folded lid is; *Close* on the Make card shows it shut (no
+  undo step). Selecting the lid shows it shut too.
+- The made lid is called **Lid**, and its card has the closure as on a tray's lid (style, lip, dust flaps, thumb
+  notch).
+- **Closing edge** (Workshop, on the lid's closure, D4 item 2): pictures of *Into Front wall*, *Into Left wall*, *Into
+  Right wall*. A side moves the lip there; the wall across from the hinge then gets the one dust flap. Offered
+  wherever a wall stands under the lid's side, on a tray's lid too; not between rolled walls.
+- **A lid on any box** (D4 item 1): walls grown one by one off a base, with no tray, close with a grown lid as a
+  tray's walls do (the Grow card offers *Tuck flap*).
+- A face kept as a lid survives *Update from shape*: Make makes it again with the same hinge and closure.
+
+How it is kept: `Design.faces` gains `{ state: 'lid', hinge, closure? }` (`src/make/faces.ts`: `setFaceLid`,
+`lidOfKey`, `lidsFor`); `MakeSpec.lids` is what Make was asked for. `reassemble`'s `growLids` grows each lid off its
+hinge board with the existing `growPanel` and `setClosure`, after the net is laid; `unfoldSpecOf` cuts the lid face
+loose (`lidEdges`). What a box is, for a lid, is `boxOf` in `src/model/closures.ts` (a tray; the boards grown off a
+base; a made model's boards); `reachFor` then finds the walls under a lid without a tray (`topUnder`), and
+`closureGeom` works on a wall's edge whichever way the wall is drawn (`edgeView`). `Closure.lipOn` and the seal's
+`lipSides`, `rests` and `sealCovers` carry the closing edge. On the stage, `madeLids` and `openWrapOnStage` in
+`src/views/pose.ts`.
+
+**Verified**
+- `tests/openings.test.ts`: a card box's top as a lid hinged on the back: one piece, tuck and two dust flaps, no
+  issues; corrugated's tab, plywood's resting lid, a closure picked is used; a roof slope hinged on the ridge, and a
+  gable that is not a rectangle left open with its reason; kept across a remake; boxes of five sizes, whichever way
+  their walls are drawn, find both side walls, and the lid is named *Lid*.
+- `tests/closures.test.ts`: `boxOf` (a tray; a base and its walls; none for a lid or a base alone); card walls grown
+  one by one with no tray seal with a tuck and two dust flaps, one piece, clean; pulled short it stops sealing; the lip
+  on either side of a tray's lid and of a hand-built box's: into that wall, one dust flap on the far wall, covers all
+  three walls, clean, one piece, stable, round-trips; back on the far edge, byte for byte as before.
+- `tests/growCloses.test.ts`: on card and corrugated walls grown one by one with no tray, the Grow card offers the
+  closure styles only (a tuck first on card), and ✓ makes a lid that closes the box with that style, with no issues.
+- Golden `closure-card-side-lip` (new: a tuck with slit locks and a thumb notch on the lid's side); every other
+  golden unchanged.
+- `tests/e2e/make-fold.spec.ts`: a box's top made a lid, the hinge moved and back, listed on the shape's card; Fold it
+  gives six boards, a tuck covering three walls, one piece in the file, and *Close* with no undo step.
+  `tests/e2e/closures.spec.ts`: the closing edge's three pictures, a side chosen, one undo step back, and the far
+  edge again as it was.
+- `tests/e2e/offline.spec.ts`, `tests/e2e/text-pack.spec.ts`: their downloads open U10's *More options* before
+  choosing a format (they timed out since U10).
+- Typecheck; `npm test` (2588 passed); goldens unchanged except the new one. Browser: `make-fold`, `closures`,
+  `shapes-port`, `lids`, `edge-menu`, `make-boards`, `finish`, `flow`, `slice`, `offline`, `text-pack` (29 passed);
+  `boards`, `box-adopt`, `carton-ends-why`, `endings`, `flaps`, `grow-cleanup`, `grow-entry`, `guided`,
+  `guided-diamond`, `joints`, `net-tile`, `nets`, `pacxio-styles`, `quick`, `quick-revised` (100 passed).
+- Looked at in English and Hebrew at 1366 × 768: the face card, the shape's card, the made box open and closed, the
+  lid's card with its closing edge, a side lip.
+
+**Limitations**
+- Only a rectangular face can be a lid. The plan's other flat faces (a hinged flap with plain or tuck endings) are
+  not built: they are greyed with the reason.
+- The hinge is picked from a list of the face's neighbours on its card, not by tapping the face's edges on the stage.
+- *A lid by a cut* on boards has no locating lip yet (U3 item 5).
+- D4 item 4 (a warning for a lid that does not reach its box, `val.lidLoose`) is not built.
+- The closure's help still says *front wall* when the lip is on a side.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

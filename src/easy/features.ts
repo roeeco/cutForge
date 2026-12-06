@@ -321,6 +321,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'sketch-board-makes': null,
   // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (by 'start.shapes')
   'open-sides': null,
+  // ONE_FRAME_PLAN.md U3: the faces made lids, beside the sides left open (by 'start.shapes')
+  'lid-sides': null,
   // ONE_FRAME_PLAN.md U5: the two ways to make the form, each with its picture and one line (by 'start.shapes')
   'make-outcomes': null,
   // milestone 132: the shape stage's line-up and mirror

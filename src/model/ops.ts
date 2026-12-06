@@ -2760,6 +2760,8 @@ export function setClosure(d: Design, lidId: string, patch: Partial<Closure>) {
   const cur = d.closures[lidId] ?? closureOf(d, lidId);
   const next: Closure = { ...cur, ...patch };
   if (patch.lip === null) delete next.lip;
+  // (the lip back on the far edge: as if never moved)
+  if (next.lipOn === 'e2') delete next.lipOn;
   d.closures[lidId] = next;
   solve(d);
   autoConnect(d);

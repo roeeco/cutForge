@@ -614,8 +614,11 @@ export type Design = {
   faces?: Record<string, FaceChoice>;
 };
 
-/** A face's choice (ONE_FRAME_PLAN.md U2): left open. */
-export type FaceChoice = { state: 'open' };
+/**
+ * A face's choice: left open (ONE_FRAME_PLAN.md U2), or made a lid (U3) folded off its neighbour across `hinge` (that
+ * neighbour's `FaceRef`), closed with `closure` (absent: its board's first style that can be made).
+ */
+export type FaceChoice = { state: 'open' } | { state: 'lid'; hinge: string; closure?: ClosureStyle };
 
 /** How a sculpture is made (SHAPES_TO_DIELINES_PLAN.md §4.5). Keys are the face graph's (`FaceKey`, `EdgeKey`). */
 export type MakeSpec = {
@@ -636,6 +639,11 @@ export type MakeSpec = {
   solid?: { kind: 'pyramid' | 'diamond'; w: number; h: number; n: number };
   /** Milestone 130: a lid by a cut, this far below the top (mm); the lid is made beside the box, both open at the cut. */
   lid?: number;
+  /**
+   * ONE_FRAME_PLAN.md U3: faces made lids, by face key: each a board folded off the face across `hinge` (a face key),
+   * its other edges free, closed by the closures. The unfolder lays the face with that edge a fold and the others cut.
+   */
+  lids?: Record<string, { hinge: string; closure?: ClosureStyle }>;
   /** Milestone 129: the shapes' key when this was made (*Update from shape* shows when it differs). */
   shapeKey?: string;
 };
@@ -728,7 +736,11 @@ export type ShapeSketch = { plane: 'floor' | 'upright'; v: 2 } & SketchGraph;
  * `thumb`: a half-round notch in the front wall's top; `dust`: dust flaps on
  * the side walls (tuck and tab).
  */
-export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean };
+/**
+ * A lid's closure settings. `lipOn` (DIELINE_DNA_PLAN.md D4 item 2): the lid's edge its lip is on, the far edge (`e2`,
+ * absent) or a side (`e1`, `e3`); the dust flaps go on the walls under the edges beside it that are not the hinge.
+ */
+export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean; lipOn?: 'e1' | 'e2' | 'e3' };
 export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'roll' | 'lock' | 'tear';
 
 /**

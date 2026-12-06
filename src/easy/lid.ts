@@ -12,7 +12,7 @@ import type { CloseAs } from '../store/store';
 import { ARCH_STRIP, addArchedLid, addDropinLid, addFlatLid, addLayeredLid, addLid, parentConnection, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
 import { knucklesOf, pinLidBoards } from '../model/pinHinge';
-import { archLids, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
+import { archLids, boxOf, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
 import { topLidId, trayRing } from '../model/cartons';
 import { hasRollEnds } from '../model/rollEnd';
@@ -330,8 +330,14 @@ export function boxOfWallTop(d: Design, wallId: string, edge: string): string | 
  * close a box. Whatever the ghost's joint: the box is closed by where the
  * board reaches, not by how it is joined.
  */
-export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pick<Panel, 'id' | 'w' | 'h' | 'frame'> | null): { tray: string; options: CloseAs[]; why: Partial<Record<CloseAs, MsgKey>> } | null {
+export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pick<Panel, 'id' | 'w' | 'h' | 'frame'> | null): { tray: string | null; options: CloseAs[]; why: Partial<Record<CloseAs, MsgKey>> } | null {
   const tr = ghost ? boxOfWallTop(d, wallId, edge) : null;
+  // a box with no tray (DIELINE_DNA_PLAN.md D4: walls grown one by one, a made model's boards round an open face): the
+  // fold with each closure style its board offers; a lid that lifts off, and plywood's *Fixed*, need a tray
+  if (!tr && ghost && !boxOf(d, wallId)?.tray && sealFor(d, ghost, wallId, 'ghost')) {
+    const styles = closureStyles(matOf(d, wallId).kind).filter((s) => s !== 'roll' && s !== 'lock' && s !== 'tear');
+    return { tray: null, options: styles.map((s) => `style:${s}` as CloseAs), why: {} };
+  }
   if (!tr || !sealFor(d, ghost!, wallId, 'ghost')) return null;
   const t = d.trays[tr];
   if (t.base === 'open') return { tray: tr, options: ['hinged'], why: {} };
@@ -347,8 +353,8 @@ export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pic
 }
 
 /** Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. */
-export function closeAsRecipe(d: Design, tray: string, choice: CloseAs, grow: () => string | null): string | null {
-  if (choice === 'liftoff' || choice === 'hinged') {
+export function closeAsRecipe(d: Design, tray: string | null, choice: CloseAs, grow: () => string | null): string | null {
+  if (tray && (choice === 'liftoff' || choice === 'hinged')) {
     setBoxLid(d, tray, choice);
     const lid = boxLid(d, tray);
     return lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' ? lid.lid : null;

@@ -75,7 +75,7 @@ export function doGrow(panelId: string, edge: string, own?: ConnectionKind): str
  * one undo step: the box's lid (lifts off, hinged), or the board grown with its
  * joint (*Fixed*), or folded with that closure style. Selects what was made.
  */
-export function closeAsGo(panelId: string, edge: string, tray: string, choice: CloseAs): string | null {
+export function closeAsGo(panelId: string, edge: string, tray: string | null, choice: CloseAs): string | null {
   const st = useStore.getState();
   const grow = st.grow;
   let id: string | null = null;

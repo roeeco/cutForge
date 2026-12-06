@@ -1,6 +1,6 @@
 // A shape's faces left open, before or after Make (ONE_FRAME_PLAN.md U2). Light, with no kernel: the shape stage, the
 // Make card and a board's card all read and write `Design.faces` through these.
-import type { Design, FaceChoice } from '../model/types';
+import type { ClosureStyle, Design, FaceChoice } from '../model/types';
 import { keyParts } from '../model/polyhedron';
 
 /** `<shapeId>:<role>`; a lid by a cut's faces `lid/<shapeId>:<role>`; a hole's `hole:<shapeId>:<role>`. */
@@ -46,14 +46,61 @@ export function setFacesOpen(d: Design, refs: FaceRef[], open: boolean) {
 }
 
 /**
- * The open faces changed since the model was made (a side opened or closed on the shape): a Make button makes it
- * again, as for changed shapes.
+ * The open faces or the lids changed since the model was made (a side opened, closed or made a lid on the shape): a
+ * Make button makes it again, as for changed shapes.
  */
 export function facesChanged(d: Design): boolean {
   if (!d.make) return false;
   const made = new Set(Object.keys(facesFromKeys(d.make.open ?? []) ?? {}));
   const now = openRefs(d);
-  return now.length !== made.size || now.some((r) => !made.has(r));
+  if (now.length !== made.size || now.some((r) => !made.has(r))) return true;
+  // the lids: each made one still a lid, on the same hinge and closure; and no other face made one since
+  const covered = new Set<string>();
+  for (const [k, l] of Object.entries(d.make.lids ?? {})) {
+    const now = lidOfKey(d, k);
+    if (!now || !refsOf(l.hinge).includes(now.lid.hinge) || (now.lid.closure ?? '') !== (l.closure ?? '')) return true;
+    for (const r of refsOf(k)) covered.add(r);
+  }
+  return lidRefs(d).some((r) => !covered.has(r));
+}
+
+/** A face made a lid (ONE_FRAME_PLAN.md U3). */
+export type LidChoice = Extract<FaceChoice, { state: 'lid' }>;
+
+/** The faces made lids. */
+export const lidRefs = (d: Pick<Design, 'faces'>): FaceRef[] => Object.keys(d.faces ?? {}).filter((r) => d.faces![r]?.state === 'lid');
+
+/** A made face's lid choice (when one of its parts is made a lid), with that part. */
+export function lidOfKey(d: Pick<Design, 'faces'>, key: string): { ref: FaceRef; lid: LidChoice } | null {
+  for (const r of refsOf(key)) {
+    const c = d.faces?.[r];
+    if (c?.state === 'lid') return { ref: r, lid: c };
+  }
+  return null;
+}
+
+/** Make a face a lid hinged across `hinge` (a neighbour's `FaceRef`), or take it back (`hinge` null: closed again). */
+export function setFaceLid(d: Design, ref: FaceRef, hinge: FaceRef | null, closure?: ClosureStyle) {
+  const f = { ...(d.faces ?? {}) };
+  if (hinge && !isHoleRef(ref)) f[ref] = closure ? { state: 'lid', hinge, closure } : { state: 'lid', hinge };
+  else delete f[ref];
+  if (Object.keys(f).length) d.faces = f;
+  else delete d.faces;
+}
+
+/**
+ * The lids for a Make (`MakeSpec.lids`), from the design's faces: each made face (one of `keys`) with a part made a lid,
+ * hinged on the made face holding its hinge's part. A lid whose hinge is not on this model is left out.
+ */
+export function lidsFor(faces: Design['faces'], keys: string[]): Record<string, { hinge: string; closure?: ClosureStyle }> | undefined {
+  const out: Record<string, { hinge: string; closure?: ClosureStyle }> = {};
+  for (const k of keys) {
+    const l = lidOfKey({ faces }, k);
+    if (!l || refsOf(k).some((r) => faces?.[r]?.state === 'open')) continue;
+    const h = keys.find((x) => x !== k && refsOf(x).includes(l.lid.hinge));
+    if (h) out[k] = l.lid.closure ? { hinge: h, closure: l.lid.closure } : { hinge: h };
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** An older file's open faces (`make.open` only), read into `faces`. */

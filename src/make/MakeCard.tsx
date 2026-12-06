@@ -18,6 +18,8 @@ import { faceNames } from '../model/names';
 import { kernelNow } from '../sculpt/kernel';
 import { DEFAULT_FACETS } from '../sculpt/polyhedron';
 import { askConfirm } from '../ui/AppDialog';
+import { refsOf, setFacesOpen } from './faces';
+import { madeLids, madeShutKey } from '../views/pose';
 
 
 
@@ -80,6 +82,11 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
     text = t('make.p.noLast');
     fixes.push(foldInstead);
   } else if (issue.kind === 'holeWall') text = t('make.p.holeWall', { n: issue.n });
+  else if (issue.kind === 'lidFace') {
+    // U3: a face made a lid that could not be is left open; said, with a way to leave it open on purpose
+    text = t(issue.why === 'shape' ? 'make.p.lidShape' : 'make.p.lidHinge');
+    fixes.push({ key: 'make.fix.lidOpen', run: () => (useStore.getState().apply((x) => void setFacesOpen(x as Design, refsOf(issue.face), true)), redo({})) });
+  }
   else if (issue.kind === 'overlap') {
     text = t('make.p.overlap');
     fixes.push({ key: 'make.fix.cutThere', run: () => redo({ edges: { ...(spec.edges ?? {}), ...Object.fromEntries(issue.edges.map((e) => [e, 'cut' as const])) } }) });
@@ -286,6 +293,7 @@ export function MakeCard() {
         <input type="checkbox" checked={!!spec.lid} onChange={(e) => redo({ lid: e.target.checked ? 20 : undefined })} data-testid="make-lid" /> {t('make.lid')}
       </label>
       {!!spec.lid && <NumField label={t('make.lidDepth')} value={spec.lid} unit={t('unit.mm')} min={2} onCommit={(v) => redo({ lid: v })} testId="make-lid-depth" />}
+      <MadeLidPose />
       {busy && <p className="note">{t('make.working')}</p>}
       {/* milestone 131: the seams in the order they close */}
       <StepsSection />
@@ -329,5 +337,23 @@ export function MakeCard() {
         {t('make.detach')}
       </button>
     </section>
+  );
+}
+
+/** A made model's lids (ONE_FRAME_PLAN.md U3) are shown open, as a box's folded lid is: *Close* shows them shut (view only). */
+function MadeLidPose() {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const lidShut = useStore((s) => s.lidShut);
+  const lids = useMemo(() => madeLids(d), [d]);
+  if (!lids.length) return null;
+  const shut = lids.every((x) => lidShut[madeShutKey(x.lid)]);
+  return (
+    <div className="field lid-pose">
+      <span className="note">{t(shut ? 'lid.closed' : 'lid.shownOpen')}</span>
+      <button className="pill" aria-pressed={shut} onClick={() => lids.forEach((x) => useStore.getState().setLidShut(madeShutKey(x.lid), !shut))} data-testid="made-lid-pose">
+        {t(shut ? 'lid.open' : 'lid.close')}
+      </button>
+    </div>
   );
 }

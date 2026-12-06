@@ -12,7 +12,7 @@ import { unfold, type Unfolding, type UnfoldSpec } from '../model/unfold';
 import { setMaterial } from '../model/ops';
 import { canMake, materialFor, shapesChanged } from './can';
 import { okToSwitch } from './ask';
-import { facesFromKeys, isOpenKey, LID_OPEN } from './faces';
+import { facesFromKeys, isOpenKey, lidOfKey, lidsFor, LID_OPEN } from './faces';
 import { mergePoly, movePoly, polyBounds, type Polyhedron } from '../model/polyhedron';
 import { create } from 'zustand';
 import { playAssembly } from '../easy/assemble';
@@ -89,7 +89,7 @@ export { LID_OPEN };
 const WORKER_FACES = 40;
 
 function unfoldSpec(d: Design, P: Polyhedron, spec: MakeSpec): { spec: Omit<UnfoldSpec, 'flap'>; flaps: Record<string, number> } {
-  return { spec: unfoldSpecOf(d, d.material, spec), flaps: unfoldFlaps(P, d.material, spec) };
+  return { spec: unfoldSpecOf(d, d.material, spec, P), flaps: unfoldFlaps(P, d.material, spec) };
 }
 
 /** Unfold off the main thread when the form is large and Workers exist; else here. */
@@ -154,6 +154,10 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   const open = new Set([...Object.keys(P.faces).filter((k) => !LID_OPEN.includes(k) && isOpenKey({ faces }, k)), ...(spec.lid ? LID_OPEN : [])]);
   if (open.size) spec.open = [...open];
   else delete spec.open;
+  // the faces made lids (ONE_FRAME_PLAN.md U3), each hinged on the made face holding its hinge
+  const lids = lidsFor(faces, Object.keys(P.faces).filter((k) => !open.has(k)));
+  if (lids) spec.lids = lids;
+  else delete spec.lids;
   useMake.setState({ busy: true });
   const u = await unfoldFor(d1, P, spec);
   // another design opened while it worked: this Make is not for it
@@ -162,9 +166,13 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   let lost: Lost | undefined;
   st.apply((d) => {
     if (swap) setMaterial(d as Design, swap);
-    // the faces as made: the open ones that are on this model (one undo step with the Make)
-    const f = facesFromKeys(spec.open ?? []);
-    if (f) (d as Design).faces = f;
+    // the faces as made: the open ones and the lids that are on this model (one undo step with the Make)
+    const f = { ...(facesFromKeys(spec.open ?? []) ?? {}) };
+    for (const k of Object.keys(spec.lids ?? {})) {
+      const l = lidOfKey({ faces }, k);
+      if (l) f[l.ref] = l.lid;
+    }
+    if (Object.keys(f).length) (d as Design).faces = f;
     else delete (d as Design).faces;
     const r = reassemble(d as Design, P, spec, u);
     issues = r.issues;

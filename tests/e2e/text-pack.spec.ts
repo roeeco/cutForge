@@ -1,6 +1,6 @@
 // Milestone 4: text, SVG import, quantity and packing with manual placement,
 // pre-export validation, kerf modes.
-import { setNum, drawBoard, shapeTool, answerDialog } from './util';
+import { setNum, drawBoard, shapeTool, answerDialog, exportOptions } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -20,6 +20,7 @@ async function start(page: Page, w: number, h: number) {
 
 async function download(page: Page, fmt: 'svg' | 'dxf', kerf: 'nominal' | 'compensated' = 'nominal') {
   await page.getByTestId('open-export').click();
+  await exportOptions(page);
   await page.getByTestId(`fmt-${fmt}`).check();
   await page.getByTestId(`kerf-${kerf}`).check();
   const dl = page.waitForEvent('download');
