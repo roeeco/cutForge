@@ -651,6 +651,18 @@ function lowerUnder(d: Design, trayId: string, depth: number) {
  * base's front edge, joined to every wall it meets with the walls' own joint. It does not open (`boxLid`: *fixed*).
  */
 export function addClosedTop(d: Design, trayId: string): string | null {
+  // the box keeps its inside (boxes.py audit, 6 December 2026): the top lies inside the walls' tops, so they rise a board
+  const h = boxSize(d, trayId, 'inside')?.h;
+  const id = growClosedTop(d, trayId);
+  const now = boxSize(d, trayId, 'inside')?.h;
+  if (id && h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) {
+    setBoxSize(d, trayId, { h }, 'inside');
+    solve(d);
+  }
+  return id;
+}
+
+function growClosedTop(d: Design, trayId: string): string | null {
   const t = d.trays[trayId];
   const back = trayRing(d, t).find((r) => r.edge === 'e2')?.wall;
   const B = d.panels[t.baseId];

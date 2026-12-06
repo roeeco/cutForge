@@ -769,6 +769,11 @@ export type Tray = {
    * corner (the back left): a tube. Absent: a base that is cut.
    */
   base?: 'open';
+  /**
+   * A plywood drawer's sleeve (boxes.py audit, 6 December 2026): a box lying on its back, its cut base the back the
+   * drawer stops on, open at the front. Absent on a card or corrugated sleeve, which is a tube (`base: 'open'`).
+   */
+  sleeve?: true;
   /** Milestone 68: how the top closes: a tuck lid folded off the back wall (`tuck`), or four flaps (`seal`); C2: a regular slotted container's flaps (`rsc`); absent: open. */
   top?: TrayTop;
   /**

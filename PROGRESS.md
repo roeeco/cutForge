@@ -2941,6 +2941,13 @@ Verified
 - Greyed with why on card and corrugated, on a box that is not four straight walls, and on a box too low for the knuckle above the walls' joint with the base.
 - Tests: `tests/chestHinge.test.ts`; `tests/e2e/lids.spec.ts` (the Hinge choice, and back).
 
+## 6 December (boxes.py audit): inside heights, sliding fits, the drawer's back, the scoops' ramps ✅
+- A closed top and a top screwed on corner blocks keep the box's inside as stated (they lie inside the walls' tops; the box said 80 inside was 77 on 3 mm).
+- Plywood parts that slide (a cap's rim, a drawer in its sleeve) have a sliding fit of 0.15 of the board, at least 0.3 mm, not the joints' 0.1.
+- A plywood drawer's sleeve has a back fingered to its walls, so the drawer stops on it; card and corrugated sleeves stay open tubes.
+- The scoop tray's and the scoop organiser's ramps no longer stand above the wall they start from.
+- Tests: `tests/boxesAudit.test.ts`; `tests/lids.test.ts` and `tests/c2.test.ts` updated to the sliding fit. No golden changed.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

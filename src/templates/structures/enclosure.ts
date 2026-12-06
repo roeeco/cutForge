@@ -9,13 +9,12 @@
 //   rail   Eurorack rails: a level strip along the front and back walls' tops, held in slots, a hole every HP
 //          (5.08 mm) on the modules' lines (122.5 mm apart)
 import type { Design, P2, Panel, Tray, V3 } from '../../model/types';
-import { addDetail, addFreePanel, connectSeam, connectSeams, laminateBoards, solve } from '../../model/ops';
+import { addDetail, addDropinLid, addFreePanel, connectSeam, connectSeams, laminateBoards, setTrayHeight, solve } from '../../model/ops';
 import { findOpenSeams } from '../../model/seams';
 import { trayRing } from '../../model/cartons';
 import { dropinOnFrame, fingerId, flatLidsOf } from '../../model/lid';
 import { toLocal, toWorld } from '../../model/frame';
 import { tOf } from '../../model/materials';
-import { setBoxLid } from '../../easy/lid';
 
 /** The screws a top is held by (boxes.py's sizes): a pilot hole in the blocks and a clearance hole in the top (mm). */
 export const SCREW = { pilot: 2, clear: 3 };
@@ -91,6 +90,13 @@ export const blockRoom = (t: number, inside: { w: number; d: number; h: number }
  * tops; its finger hole is left out (it is lifted off once the screws are out). Returns the top, or null.
  */
 export function addScrewTop(d: Design, trayId: string): string | null {
+  // the top lies inside the walls' tops, so the walls rise a board first to keep the box's inside (boxes.py audit,
+  // 6 December 2026: the box said 80 inside was 77), and the blocks go under the top where the walls then stand
+  const tr0 = d.trays?.[trayId];
+  const wall = tr0 && trayRing(d, tr0)[0]?.wall;
+  if (!tr0 || !wall) return null;
+  setTrayHeight(d, trayId, tr0.height + tOf(d, wall));
+  solve(d);
   const ins = insideBox(d, trayId);
   const tr = d.trays?.[trayId];
   if (!ins || !tr) return null;
@@ -133,7 +139,8 @@ export function addScrewTop(d: Design, trayId: string): string | null {
     addDetail(d, id, 'circle', 'cut', q.x, q.y, SCREW.pilot, SCREW.pilot);
   }
   solve(d);
-  setBoxLid(d, trayId, 'liftoff', 'dropin');
+  // the engine's drop-in lid, put in directly: `setBoxLid` would raise the walls again to keep the inside
+  addDropinLid(d, trayId);
   solve(d);
   const top = flatLidsOf(d, trayId)[0];
   if (!top) return null;

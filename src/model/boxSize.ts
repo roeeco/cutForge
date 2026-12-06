@@ -15,6 +15,9 @@
 import type { Design, Tray } from './types';
 import { tOf } from './materials';
 import { setPanelSize, setTrayHeight } from './ops';
+import { trayRing } from './cartons';
+import { sealFor } from './closures';
+import { cornerBlocks } from './lid';
 
 export type SizeAs = 'outside' | 'inside' | 'crease';
 export type BoxDims = { w: number; d: number; h: number };
@@ -49,8 +52,25 @@ function walls(d: Design, tray: Tray): { w: number; d: number; under: number; ov
   const tb = tOf(d, tray.baseId);
   // a cut base lies under the walls' inside; an open base (a tube) has its bottom flaps there, a sleeve nothing
   const under = tray.base === 'open' ? (tray.bottom ? t0 : 0) : tb;
-  const over = tray.top ? t0 : 0;
+  const over = tray.top || topInside(d, tray) ? t0 : 0;
   return { w, d: dd, under, over };
+}
+
+/**
+ * Does a board close the box inside its walls' tops (boxes.py audit, 6 December 2026): a top screwed on corner blocks
+ * (a drop-in lid resting on them, flush with the walls) or a top grown square off a wall's top edge and joined to it
+ * (a closed top). Each lies under the walls' top edges, as a cut base lies over their bottom ones, so the inside is a
+ * board lower. A drop-in lid with no blocks rests on the dividers, lower down: the inside is the box's.
+ */
+function topInside(d: Design, tray: Tray): boolean {
+  if (d.order.some((id) => d.panels[id]?.lidOf?.tray === tray.id && d.panels[id].lidOf!.kind === 'dropin') && cornerBlocks(d, tray).length) return true;
+  const ring = new Set(trayRing(d, tray).map((r) => r.wall));
+  for (const c of Object.values(d.connections)) {
+    if (!c.grown || c.kind === 'fold' || !ring.has(c.a.panelId) || c.a.edge.split('#')[0] !== 'e2' || Math.abs(c.angle - 90) > 1e-6) continue;
+    const L = d.panels[c.b.panelId];
+    if (L && !L.divider && sealFor(d, L, c.a.panelId, c.id)) return true;
+  }
+  return false;
 }
 
 /** A box's sizes in an intent (default: the design's). */

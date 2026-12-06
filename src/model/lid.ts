@@ -9,7 +9,7 @@ import { placeFrame } from './place';
 import { toLocal, toWorld } from './frame';
 import { findEdge as edgeOf } from './edges';
 import { matDir } from './frame';
-import { matOf, tOf } from './materials';
+import { matOf, slideFit, tOf } from './materials';
 import { roundPts } from './round';
 import { pocketOf, rolledTop } from './foldover';
 import { trayLidFit } from './cartonRules';
@@ -17,10 +17,10 @@ import { trayLidFit } from './cartonRules';
 /** A new lid's rim (mm, its outer height less its top). */
 export const LID_RIM = 12;
 
-/** How far a lid's outline stands out from its box's: the box wall's thickness and the fit clearance. */
+/** How far a lid's outline stands out from its box's: the box wall's thickness and the play it slides on with. */
 export function lidGap(d: Design, box: Tray): number {
   const m = matOf(d, box.baseId);
-  return m.thickness + m.clearance;
+  return m.thickness + slideFit(m);
 }
 
 /** A polygon outline grown outward by g: each straight edge moved out by g, rounded corners' radii grown by g (an offset of an arc is an arc). */

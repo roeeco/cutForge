@@ -57,6 +57,16 @@ export function gluesByDefault(m: Pick<MaterialProfile, 'kind' | 'thickness'>): 
   return m.kind === 'card' || m.kind === 'corrugated';
 }
 
+/**
+ * The play a part that slides on another needs each side (mm; boxes.py audit, 6 December 2026): a cap's rim over its
+ * box, a drawer in its sleeve. Plywood's clearance (0.1 on 3 mm) is a joint's press fit, and a laser-cut plywood part
+ * that slides needs more: 0.15 of the board, at least 0.3 (0.45 on 3 mm, 0.9 on 6). Card and corrugated keep their own
+ * clearance: they give. A starting value for the test cut, as every fit is.
+ */
+export function slideFit(m: Pick<MaterialProfile, 'kind' | 'thickness' | 'clearance'>): number {
+  return m.kind === 'plywood' ? Math.max(m.clearance, 0.3, 0.15 * m.thickness) : m.clearance;
+}
+
 /** Smallest safe web of material between a cut and an edge (mm). */
 export function minWeb(m: MaterialProfile): number {
   return m.kind === 'plywood' ? 2 : m.kind === 'corrugated' ? 3 : 1.5;

@@ -1,7 +1,7 @@
 // Milestone C2 (SENTENCE_STYLES_PLAN.md): a straight tuck end, the regular slotted container and the drawer box.
 import { describe, expect, it } from 'vitest';
 import '../src/templates/registry';
-import { MATERIALS } from '../src/model/materials';
+import { MATERIALS, slideFit } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
 import { drawerShell, mainTray } from '../src/templates/structures/box';
 import { defaults, generate, templateById } from '../src/templates/registry';
@@ -115,7 +115,7 @@ describe('C2', () => {
   });
 
   // milestone 162: plywood makes a drawer, its sleeve four boards fingered at the corners
-  it('plywood makes a drawer whose sleeve is boards fingered at their corners, with nothing folded', () => {
+  it('plywood makes a drawer whose sleeve is boards fingered at their corners, with nothing folded, the sliding fit round the drawer', () => {
     const def = templateById('drawer')!;
     const ply = MATERIALS.find((m) => m.id === 'ply-3')!;
     expect(templateById('drawer')!.canMake!(ply)).toBe(true);
@@ -126,6 +126,6 @@ describe('C2', () => {
     for (const c of corners) expect(c.kind).toBe('finger');
     expect(Object.values(d.connections).some((c) => c.kind === 'fold')).toBe(false);
     expect(validate(d).filter((x) => !NOTE_KEYS.has(x.key))).toEqual([]);
-    expect(boxSize(d, shell, 'inside')!.w).toBeCloseTo(boxSize(d, mainTray(d)!, 'outside')!.w + 2 * ply.clearance, 6);
+    expect(boxSize(d, shell, 'inside')!.w).toBeCloseTo(boxSize(d, mainTray(d)!, 'outside')!.w + 2 * slideFit(ply), 6);
   });
 });

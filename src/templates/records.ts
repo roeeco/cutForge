@@ -774,7 +774,7 @@ export function recordOf(d: Design): PresetRecord {
       if (seal) rec.close = closureStyleOf(d, seal, closureOf(d, seal.lid));
       rec.spaces = dividersOn(d, t.baseId).length > 0;
     }
-    rec.relation = ts.length === 2 && ts.some((x) => x !== t && x.base === 'open' && !x.top && !x.bottom) ? 'drawer' : null;
+    rec.relation = ts.length === 2 && ts.some((x) => x !== t && ((x.base === 'open' && !x.top && !x.bottom) || x.sleeve)) ? 'drawer' : null;
     if (slits) rec.slits = true;
     if (hasWindow(d, t)) rec.window = true;
     // milestone 174: a roll-top box's rounded side walls and the shell its door runs on are its own, not a slope or a plate
