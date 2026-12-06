@@ -30,7 +30,7 @@ describe('the library filter', () => {
     expect(got).toContain('tuckMailer');
   });
   it('the catalogue row: FEFCO, ECMA, no code', () => {
-    expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(30);
+    expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(130);
     expect(ids({ ...NO_FILTER, catalogues: ['FEFCO'] }).length).toBe(45);
     expect(ids({ ...NO_FILTER, catalogues: ['none'] }).length).toBe(19);
   });
@@ -46,13 +46,13 @@ describe('the library filter', () => {
     const n = (c: StdFacets, row: keyof StdFacets, v: string) => c[row].find((x) => x.value === v)?.n;
     const all = facetCounts(STD_ORDER, NO_FILTER, words);
     expect(all.catalogues.map((x) => x.value)).toEqual(['FEFCO', 'ECMA', 'none']);
-    expect(n(all, 'catalogues', 'ECMA')).toBe(30);
+    expect(n(all, 'catalogues', 'ECMA')).toBe(130);
     expect(all.families.map((x) => x.value)).toContain('mailer');
     // ECMA cartons are on card only: with ECMA ticked, corrugated and the shipping boxes leave nothing
     const f = toggle(NO_FILTER, 'catalogues', 'ECMA');
     const c = facetCounts(STD_ORDER, f, words);
     expect(n(c, 'kinds', 'corrugated')).toBe(0);
-    expect(n(c, 'kinds', 'card')).toBe(30);
+    expect(n(c, 'kinds', 'card')).toBe(130);
     expect(n(c, 'families', 'shipping')).toBe(0);
     expect(n(c, 'traits', 'doubleWalls')).toBe(0);
     // a count is what that option alone in its group leaves: FEFCO still counts its own with ECMA ticked

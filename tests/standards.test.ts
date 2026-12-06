@@ -49,12 +49,12 @@ describe('the entries', () => {
     expect(by).toEqual({ '01': 11, '02': 36, '03': 25, '04': 86, '05': 10, '06': 11, '07': 42, '08': 49, '09': 55, A: 130 });
   });
 
-  it('the coverage table: 75 of 455 (30 ECMA after L5, 45 FEFCO after L7)', () => {
+  it('the coverage table: 175 of 455 (all 130 ECMA after L6, 45 FEFCO after L7)', () => {
     const c = coverage();
-    expect([c.listed, c.total]).toEqual([75, 455]);
-    expect(c.ecma).toEqual({ listed: 30, total: 130 });
+    expect([c.listed, c.total]).toEqual([175, 455]);
+    expect(c.ecma).toEqual({ listed: 130, total: 130 });
     expect(c.fefco).toEqual({ listed: 45, total: 325 });
-    expect(STD_ENTRIES.length).toBe(94);
+    expect(STD_ENTRIES.length).toBe(194);
   });
 });
 

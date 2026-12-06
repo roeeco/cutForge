@@ -72,6 +72,15 @@ as data (the size the creases run along, the panels' widths as expressions in L,
 with `_sheet`'s lip and pacxio's narrow strip v = min(0.5·H, 30) (`V_RATIO`, `V_CAP_MM`); the builder that folds a row
 (`src/templates/structures/foldedStrip.ts`) and the gap a liner's seam is left are CutForge's own. FEFCO 0930, the cross
 divider, is the grid insert at two spaces each way, checked against `SETS`.
+ECMA's closures 10 and 11 (L6) after `src/pacxio/engine/slotted.py`, `flap_depths`: 10 (`full_long`) the long flaps
+right across over slotted end flaps, 11 (`reduced`) one flap right across glued over flaps 0.4 of the inside depth
+(`REDUCED_W_RATIO`), only the reduced end glued (`GLUED_KINDS`), the wall numbered by the flap outside (`ecma.py`)
+(`src/model/cartons.ts`, `END_STYLES`; `src/model/cartonRules.ts`, `REDUCED`). ECMA's side tuck, 40, after
+`src/pacxio/engine/side_tuck.py`: a lid off one wall with a wing at each end as wide as a tuck is long, its length the
+lid's less 1.5 boards (`SIDE_TUCK_CLEAR_T`), its far corner rounded at most 5 (`SIDE_TUCK_RADIUS_MAX_MM`), and an inner
+flap off the wall opposite set in by the clearance and a board, tapered 10° (`INNER_TAPER_DEG`) and at least 10 wide at
+its tip (`INNER_MIN_TOP_MM`); the wing stands clear of the side wall's top edge by the clearance where pacxio slits its
+root (`src/model/cartonRules.ts`, `SIDE_TUCK`, `sideTuckDims`; drawn in `src/model/cartons.ts`).
 
 pacxio's licence, as in its repository:
 

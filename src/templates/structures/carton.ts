@@ -183,14 +183,14 @@ export const carton: TemplateDef = {
     ...sizeParams(100),
     {
       key: 'top', label: 'sen.top', type: 'choice', default: 'tuck',
-      options: [{ value: 'tuck', label: 'sen.top.tuck' }, { value: 'seal', label: 'sen.top.seal' }, { value: 'rsc', label: 'sen.top.rsc' }, { value: 'overlap', label: 'sen.top.overlap' }, { value: 'full', label: 'sen.top.full' }, { value: 'gable', label: 'sen.top.gable' }, { value: 'open', label: 'sen.top.open' }],
+      options: [{ value: 'tuck', label: 'sen.top.tuck' }, { value: 'seal', label: 'sen.top.seal' }, { value: 'rsc', label: 'sen.top.rsc' }, { value: 'overlap', label: 'sen.top.overlap' }, { value: 'full', label: 'sen.top.full' }, { value: 'fullLong', label: 'sen.top.fullLong' }, { value: 'reduced', label: 'sen.top.reduced' }, { value: 'sideTuck', label: 'sen.top.sideTuck' }, { value: 'gable', label: 'sen.top.gable' }, { value: 'open', label: 'sen.top.open' }],
       allowed: (v, p, m) => (v !== 'open' || p.bottom !== 'open') && endOk(v, m) && cleanWith(carton, m, p, 'top', v),
       why: () => 'sen.why.engine',
       affects: ['lid'],
     },
     {
       key: 'bottom', label: 'sen.bottom', type: 'choice', default: 'snap',
-      options: [{ value: 'snap', label: 'sen.bottom.snap' }, { value: 'tuck', label: 'sen.bottom.tuck' }, { value: 'seal', label: 'sen.bottom.seal' }, { value: 'rsc', label: 'sen.bottom.rsc' }, { value: 'overlap', label: 'sen.bottom.overlap' }, { value: 'full', label: 'sen.bottom.full' }, { value: 'crash', label: 'sen.bottom.crash' }, { value: 'open', label: 'sen.bottom.open' }],
+      options: [{ value: 'snap', label: 'sen.bottom.snap' }, { value: 'tuck', label: 'sen.bottom.tuck' }, { value: 'seal', label: 'sen.bottom.seal' }, { value: 'rsc', label: 'sen.bottom.rsc' }, { value: 'overlap', label: 'sen.bottom.overlap' }, { value: 'full', label: 'sen.bottom.full' }, { value: 'fullLong', label: 'sen.bottom.fullLong' }, { value: 'reduced', label: 'sen.bottom.reduced' }, { value: 'sideTuck', label: 'sen.bottom.sideTuck' }, { value: 'crash', label: 'sen.bottom.crash' }, { value: 'open', label: 'sen.bottom.open' }],
       // L5: an open bottom (ECMA's 01) under a top that closes; open at both ends is a sleeve
       allowed: (v, p, m) => (v !== 'open' || p.top !== 'open') && endOk(v, m) && cleanWith(carton, m, p, 'bottom', v),
       why: () => 'sen.why.engine',
@@ -209,10 +209,11 @@ export const carton: TemplateDef = {
       // L5: the bottom's tuck or snap-lock tongue off the back (ECMA's wall 01), where the straight tuck's word does not say it
       key: 'bottomFrom', label: 'sen.bottomFrom', type: 'choice', default: 'front', addon: { off: 'front' },
       options: [{ value: 'front', label: 'sen.bottomFrom.front' }, { value: 'back', label: 'sen.bottomFrom.back' }],
-      when: (p) => p.bottom === 'snap' || (p.bottom === 'tuck' && p.top !== 'tuck'),
+      // (L6: and which of the bottom's flaps is outside, ECMA's 10 and 11)
+      when: (p) => p.bottom === 'snap' || (p.bottom === 'tuck' && p.top !== 'tuck') || p.bottom === 'fullLong' || p.bottom === 'reduced' || p.bottom === 'sideTuck',
       allowed: (v, p, m) => v === 'front' || cleanWith(carton, m, p, 'bottomFrom', v),
       why: () => 'sen.why.engine',
-      clause: (_v, p) => (p.bottom === 'snap' ? 'sen.add.bottomFrom.snap' : 'sen.add.bottomFrom'),
+      clause: (_v, p) => (p.bottom === 'snap' ? 'sen.add.bottomFrom.snap' : p.bottom === 'fullLong' || p.bottom === 'reduced' ? 'sen.add.bottomFrom.flaps' : p.bottom === 'sideTuck' ? 'sen.add.bottomFrom.lid' : 'sen.add.bottomFrom'),
       affects: ['base'],
     },
     {
@@ -240,10 +241,11 @@ export const carton: TemplateDef = {
       // the front and the lid off the back
       key: 'topFrom', label: 'sen.topFrom', type: 'choice', default: 'back', addon: { off: 'back' },
       options: [{ value: 'back', label: 'sen.topFrom.back' }, { value: 'front', label: 'sen.topFrom.front' }],
-      when: (p) => p.top === 'tuck',
+      // (L6: and which of the top's flaps is outside, ECMA's 10 and 11: the back's unless turned)
+      when: (p) => p.top === 'tuck' || p.top === 'fullLong' || p.top === 'reduced' || p.top === 'sideTuck',
       allowed: (v, p, m) => v === 'back' || cleanWith(carton, m, p, 'topFrom', v),
       why: () => 'sen.why.engine',
-      clause: (_v, p) => (p.hanger === 'euro' || p.hanger === 'round' ? 'sen.add.topFrom.hanger' : 'sen.add.topFrom'),
+      clause: (_v, p) => (p.top === 'fullLong' || p.top === 'reduced' ? 'sen.add.topFrom.flaps' : p.top === 'sideTuck' ? 'sen.add.topFrom' : p.hanger === 'euro' || p.hanger === 'round' ? 'sen.add.topFrom.hanger' : 'sen.add.topFrom'),
       affects: ['lid'],
     },
     {

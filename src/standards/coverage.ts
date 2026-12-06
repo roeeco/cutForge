@@ -36,9 +36,8 @@ export function coverage(): Coverage {
  */
 export function notYet(r: PacxioRow): { milestone: string; why: string } {
   if (r.catalogue === 'ECMA') {
-    const [b, t] = [r.code.slice(1, 3), r.code.slice(4, 6)];
-    if (['10', '11', '40'].includes(b) || ['10', '11', '40'].includes(t)) return { milestone: 'L6', why: 'a closure CutForge lacks (10 four overlapping flaps, 11 reduced flaps, 40 side tuck)' };
-    return { milestone: 'L5', why: 'closures the engine has, on another wall or with the bottom open' };
+    // L6: every class A code is built (the carton's words, `ecmaWords`); one not listed is a slip
+    return { milestone: '?', why: "a class A code the carton's words should say" };
   }
   const n = Number(r.code.slice(0, 4));
   switch (r.table) {

@@ -59,7 +59,7 @@ describe('ends per wall (milestone 149)', () => {
         for (const role of ['front', 'back', 'left', 'right'] as const) setEndFlap(d, t.id, end, role, spec[role]);
         expect(endStyleOf(endSpec(tray(d), end)!), name).toBeNull();
         expect(blocking(d), `${name} on ${m.id}`).toEqual([]);
-        expect(flapsOn(d, end), name).toBe(Object.values(spec).filter((f) => f.kind !== 'none').length);
+        expect(flapsOn(d, end), name).toBe((['front', 'back', 'left', 'right'] as const).filter((r) => spec[r].kind !== 'none').length);
       }
   });
 

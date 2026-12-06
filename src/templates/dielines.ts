@@ -133,9 +133,9 @@ export function traitsOf(d: Design): Trait[] {
   const r = recordOf(d);
   const out = new Set<Trait>();
   const noGlue = !glued(d);
-  // closes again: a tuck, a lid that lifts off or is hinged (not one torn open), a drawer
+  // closes again: a tuck (L6: or a side tuck), a lid that lifts off or is hinged (not one torn open), a drawer
   const lid = r.lid ?? 'none';
-  if (r.top === 'tuck' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
+  if (r.top === 'tuck' || r.top === 'sideTuck' || r.top === 'sideTuckBack' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
   if (noGlue) out.add('noGlue');
   if (r.bottom === 'snap' || r.bottom === 'snapBack' || r.bottom === 'crash') out.add('lockingBottom');
   if (r.rolled || Object.values(d.panels).some((p) => (p.foldOvers?.length ?? 0) > 0)) out.add('doubleWalls');

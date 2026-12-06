@@ -73,26 +73,31 @@ const STYLED_ECMA = ['A20.20.03.01', 'A20.20.01.01', 'A20.21.01.01', 'A20.21.03.
 
 /**
  * STANDARD_LIBRARY_PLAN.md L5: the class A codes the carton's words make (bottoms 01, 20, 55 and 60 under tops 01, 20
- * and 21, on either wall), each named from its two ends (*Tuck top off the front, snap-lock bottom, tongue at the
+ * and 21, on either wall; L6: and 10, 11 and 40 at either end: every class A code), each named from its two ends (*Tuck top off the front, snap-lock bottom, tongue at the
  * back*). Their traits follow from the ends (a tuck top closes again, a snap-lock or auto-lock bottom locks, a hang tab
  * hangs; card glues its seam), as `traitsOf` measures them (a test checks).
  */
 function ecmaGrammar(): StdEntry[] {
   const out: StdEntry[] = [];
-  const tops: [string, string][] = [['01', '00'], ['20', '01'], ['20', '03'], ['21', '01'], ['21', '03']];
-  const bottoms: [string, string][] = [['01', '00'], ['20', '01'], ['20', '03'], ['55', '01'], ['55', '03'], ['60', '00']];
+  // (L6: and the four overlapping flaps, 10, reduced flaps, 11, and the side tuck, 40, at either end on either wall)
+  const tops: [string, string][] = [['01', '00'], ['10', '01'], ['10', '03'], ['11', '01'], ['11', '03'], ['20', '01'], ['20', '03'], ['21', '01'], ['21', '03'], ['40', '01'], ['40', '03']];
+  const bottoms: [string, string][] = [['01', '00'], ['10', '01'], ['10', '03'], ['11', '01'], ['11', '03'], ['20', '01'], ['20', '03'], ['40', '01'], ['40', '03'], ['55', '01'], ['55', '03'], ['60', '00']];
+  // pacxio's index has no reduced end over a reduced end with both on the same wall
+  const unlisted = ['A11.11.01.01', 'A11.11.03.03'];
   for (const [b, bw] of bottoms)
     for (const [t, tw] of tops) {
       const code = `A${b}.${t}.${bw}.${tw}`;
       const words = ecmaWords(code);
-      if (!words || STYLED_ECMA.includes(code)) continue;
+      if (!words || STYLED_ECMA.includes(code) || unlisted.includes(code)) continue;
       const locks = b === '55' || b === '60';
-      const traits: Trait[] = [...(t !== '01' ? (['reclosable'] as const) : []), ...(locks ? (['lockingBottom'] as const) : []), ...(t === '21' ? (['hangs'] as const) : []), 'flatPacks'];
+      // a tuck at either end is a tuck carton; flaps at both ends (or one end open) a carton with sealed ends
+      const family: StdFamily = locks ? 'lockBottom' : ['20', '21', '40'].includes(t) || b === '20' || b === '40' ? 'tuck' : 'seal';
+      const traits: Trait[] = [...(t === '20' || t === '21' || t === '40' ? (['reclosable'] as const) : []), ...(locks ? (['lockingBottom'] as const) : []), ...(t === '21' ? (['hangs'] as const) : []), 'flatPacks'];
       out.push({
         id: E(code),
         code: `ECMA ${code}`,
         catalogue: 'ECMA',
-        family: locks ? 'lockBottom' : 'tuck',
+        family,
         structure: 'carton',
         words,
         kinds: [K],

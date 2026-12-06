@@ -815,24 +815,33 @@ export type Tray = {
 };
 
 /** How a carton's top closes (milestones 68, C2). */
-export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap';
+export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap' | FlapEnd;
+/**
+ * STANDARD_LIBRARY_PLAN.md L6, ECMA's two other flap closures: `fullLong` (10) the front and back flaps right across,
+ * the side flaps slotted, the front's outside; `reduced` (11, glued) the front's right across over reduced flaps; each
+ * `…Back` with the back's outside instead (the wall the code numbers); `sideTuck` (40) a lid off the front whose wings
+ * tuck down inside the side walls, over an inner flap off the back, no dust flaps (`sideTuckBack`: the lid off the back).
+ */
+export type FlapEnd = 'fullLong' | 'fullLongBack' | 'reduced' | 'reducedBack' | 'sideTuck' | 'sideTuckBack';
+export const FLAP_ENDS: FlapEnd[] = ['fullLong', 'fullLongBack', 'reduced', 'reducedBack', 'sideTuck', 'sideTuckBack'];
 
 /**
  * Milestone 149 (DIELINE_GENERATOR_ANALYSIS.md §3.2): an end of a tube closed by flaps is one flap per wall, each of
  * a kind. `half` meets the flap opposite in the middle; `rsc` is half the box's smaller side deep; `full` reaches
  * right across (FEFCO 0203); `dust` is a side flap under a tuck; `tuck` reaches across with a lip that turns up inside
  * the wall opposite; `lock`, `hook` and `tongue` are the snap-lock's back, sides and front; `crash` is an automatic
- * bottom's front or back flap with its glue triangle; `none` leaves the wall's end bare. `gap` is how far short of the
- * middle a `half` side flap stops (mm).
+ * bottom's front or back flap with its glue triangle; `reduced` (L6, ECMA 11) is 0.4 of the depth deep, glued under a
+ * `full` one; `sideTuck` (ECMA 40) reaches across with a wing at each end tucking down inside the side wall, over an
+ * `inner` flap, tapered, off the wall opposite; `none` leaves the wall's end bare. `gap` is how far short of the middle a `half` side flap stops (mm).
  */
-export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
+export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash' | 'reduced' | 'sideTuck' | 'inner';
 export type EndFlap = { kind: EndFlapKind; gap?: number };
 /** An end's flaps by wall: the front (the base's first edge), the back, and the sides on the left and right seen from the front. */
-export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap };
+export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap; /** L6: the back's flap folds last, outside the front's (absent: the front's is outside). */ outside?: 'back' };
 /** How a carton's open base closes (milestones 68, C2). */
-export type TrayBottom = 'seal' | 'snap' | 'snapBack' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
-export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc', 'full', 'overlap'];
-export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', 'tuckBack', 'rsc', 'crash', 'full', 'overlap'];
+export type TrayBottom = 'seal' | 'snap' | 'snapBack' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap' | FlapEnd;
+export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc', 'full', 'overlap', ...FLAP_ENDS];
+export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', 'tuckBack', 'rsc', 'crash', 'full', 'overlap', ...FLAP_ENDS];
 
 /** How a tray wall was changed so its net lies flat: its glue flap trimmed, hinged off its neighbour, or cut as its own piece. */
 export type TrayFix = 'trim' | 'hinge' | 'own';

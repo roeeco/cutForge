@@ -55,6 +55,20 @@ function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
       return { closure: '55', wall: '01' };
     case 'crash':
       return { closure: '60', wall: '00' };
+    // L6: four flaps overlapping (10) and reduced flaps (11), numbered by the wall whose flap is outside
+    case 'fullLong':
+      return { closure: '10', wall: '03' };
+    case 'fullLongBack':
+      return { closure: '10', wall: '01' };
+    case 'reduced':
+      return { closure: '11', wall: '03' };
+    case 'reducedBack':
+      return { closure: '11', wall: '01' };
+    // a side tuck (40), numbered by the wall its lid hangs on
+    case 'sideTuck':
+      return { closure: '40', wall: '03' };
+    case 'sideTuckBack':
+      return { closure: '40', wall: '01' };
     default:
       return null;
   }

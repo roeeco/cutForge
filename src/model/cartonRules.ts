@@ -26,6 +26,31 @@ export const slottedFlap = (smaller: number, t: number) => Math.max(8, 0.5 * sma
 export const slottedSlot = (t: number) => Math.max(3, 2 * t);
 
 /**
+ * ECMA 11's reduced flaps (L6, pacxio's `slotted.py` `flap_depths`, `REDUCED_W_RATIO`): 0.4 of the box's depth (its
+ * inside, front to back), glued under the one flap that reaches right across; the side flaps no deeper than a slotted
+ * flap.
+ */
+export const REDUCED = { ratio: 0.4 };
+export const reducedFlap = (depth: number) => REDUCED.ratio * depth;
+
+/**
+ * ECMA 40's side tuck (L6, pacxio's `engine/side_tuck.py`, starting values there): a lid across the depth with a wing
+ * at each end, as wide as a tuck is long (`tuckLength`; no wider than the side wall less 1 or the height less 2), its
+ * length the lid's less a clearance of 1.5 boards (at least 1), its far outer corner rounded (5, or a third of the
+ * wing); the inner flap off the opposite wall set in by the clearance and a board at each side, as deep as a wing is
+ * long, its sides tapered 10° (less where the box is narrow, so 10 mm is left at its tip).
+ */
+export const SIDE_TUCK = { clearT: 1.5, radius: 5, taperDeg: 10, innerTip: 10 };
+export function sideTuckDims(width: number, depth: number, height: number, t: number) {
+  const clear = Math.max(1, SIDE_TUCK.clearT * t);
+  const wing = Math.max(5, Math.min(tuckLength(width, height), depth - 1, height - 2));
+  const len = depth - clear, inset = clear + t;
+  const room = width - 2 * inset - SIDE_TUCK.innerTip;
+  const taper = Math.max(0, Math.min(len * Math.tan((SIDE_TUCK.taperDeg * Math.PI) / 180), room / 2));
+  return { clear, wing, len, radius: Math.min(SIDE_TUCK.radius, wing / 3), inset, taper };
+}
+
+/**
  * An overlap slotted container's flaps (FEFCO 0202, pacxio's `styles/slotted_variants.py`): all the same depth, the outer
  * pair overlapping by 20 mm across the smaller side (by less on a small box: never more than half of it), plus half a
  * thickness.
