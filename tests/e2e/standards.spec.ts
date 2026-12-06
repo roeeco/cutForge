@@ -28,8 +28,10 @@ for (const lang of ['en', 'he'] as const) {
     await expect(page.locator('[data-testid^="std-card-"]')).toHaveCount(12);
     await page.getByTestId('std-chip-traits-noGlue').click();
     await page.getByTestId('std-chip-kinds-corrugated').click();
-    // ECMA (card only) cannot be picked with corrugated
-    await expect(page.getByTestId('std-chip-catalogues-ECMA')).toHaveCount(0);
+    // ECMA (card only) cannot be ticked with corrugated: greyed with its count at 0, kept in its place
+    await expect(page.getByTestId('std-chip-catalogues-ECMA')).toBeDisabled();
+    // the filters ticked, as tags to remove
+    await expect(page.locator('[data-testid^="std-tag-"]')).toHaveCount(2);
     await page.getByTestId('std-card-fefco-0427').click();
     await expect(page.getByTestId('std-detail')).toHaveAttribute('data-entry', 'fefco-0427');
     await expect(page.getByTestId('std-detail-code')).toHaveText('FEFCO 0427');
@@ -59,6 +61,9 @@ test('a size the board cannot make is refused with its range; search finds a cod
   await page.getByTestId('std-card-ecma-a20-20-03-01').click();
   await typeSize(page, 'width', 900);
   await expect(page.getByTestId('std-refused')).toBeVisible();
+  // Escape closes the package's sheet
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('std-panel')).toHaveCount(0);
   // the back link returns to the ways in
   await page.getByTestId('std-back').click();
   await expect(page.getByTestId('start-standards')).toBeVisible();

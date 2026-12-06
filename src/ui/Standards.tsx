@@ -1,14 +1,16 @@
 // The library of standard packages (STANDARD_LIBRARY_PLAN.md §2, L3): a fourth way in on the welcome screen
-// (Workshop). A search and three rows of chips over the cards, the common ones first; a card opens its panel with the
-// board, the sizes and *Open in Workshop*. The package opens as a normal design.
-import { useEffect, useMemo, useState } from 'react';
+// (Workshop). Laid out after pacxio's structure library: the families as picture tiles, a sidebar of boxes to tick with
+// how many each leaves (greyed at 0, never hidden), one bar with the search and the count, the ticked filters as tags to
+// remove, and the cards, the common ones first. A card opens a sheet with the board, the sizes and *Open in Workshop*.
+// The package opens as a normal design.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { MaterialKind, MaterialProfile } from '../model/types';
 import { designPicture } from '../views/picture';
 import { STD_ORDER, stdText, traitsFor, type StdCatalogue, type StdEntry, type StdFamily } from '../standards/entries';
 import { boardsFor, buildStd, resolveStd, setSize, sizeRange, sizeWords } from '../standards/build';
-import { chipsShown, filterStd, NO_FILTER, toggle, type StdFilter, type StdRow } from '../standards/filter';
+import { facetCounts, filterStd, NO_FILTER, picked as pickedOf, toggle, type StdFilter, type StdRow } from '../standards/filter';
 import { generate } from '../templates/registry';
 import type { Params } from '../templates/types';
 import type { Trait } from '../templates/dielines';
@@ -101,33 +103,40 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const words = (e: StdEntry) => `${stdText(t, e.name, e.vars)} ${stdText(t, e.desc, e.vars)} ${t(famKey(e.family))}`;
   const list = useMemo(() => filterStd(STD_ORDER, f, words), [f, t]);
-  const chips = useMemo(() => chipsShown(STD_ORDER, f, words), [f, t]);
+  const facets = useMemo(() => facetCounts(STD_ORDER, f, words), [f, t]);
   const shownCards = more ? list : list.slice(0, STD_FIRST);
   const picked = pick ? STD_ORDER.find((e) => e.id === pick) ?? null : null;
+  const change = (next: StdFilter) => {
+    setF(next);
+    setMore(false);
+  };
+  const label = (row: StdRow, v: string) => t(row === 'families' ? famKey(v as StdFamily) : row === 'traits' ? traitKey(v as Trait) : row === 'catalogues' ? catKey(v as StdCatalogue) : kindKey(v as MaterialKind));
+  const on = (row: StdRow, v: string) => (f[row] as string[]).includes(v);
+  const ticked = pickedOf(f);
 
-  const row = <R extends StdRow>(r: R, title: MsgKey, values: StdFilter[R][number][], label: (v: StdFilter[R][number]) => string) =>
-    values.length > 0 && (
-      <div className="std-row" role="group" aria-label={t(title)} data-testid={`std-row-${r}`}>
-        <span className="std-row-title">{t(title)}</span>
-        <div className="std-chips">
-          {values.map((v) => (
-            <button
-              key={String(v)}
-              type="button"
-              className="std-chip"
-              aria-pressed={(f[r] as unknown[]).includes(v)}
-              onClick={() => {
-                setF(toggle(f, r, v));
-                setMore(false);
-              }}
-              data-testid={`std-chip-${r}-${v}`}
-            >
-              {label(v)}
-            </button>
-          ))}
-        </div>
+  /** A group of boxes to tick in the sidebar: its title, *Clear* while something in it is ticked, each option and its count. */
+  const group = <R extends Exclude<StdRow, 'families'>>(row: R, title: MsgKey) => (
+    <div className="std-group" role="group" aria-labelledby={`std-g-${row}`} data-testid={`std-row-${row}`}>
+      <div className="std-group-head">
+        <span id={`std-g-${row}`}>{t(title)}</span>
+        {f[row].length > 0 && (
+          <button type="button" className="std-clear" onClick={() => change({ ...f, [row]: [] })} data-testid={`std-clear-${row}`}>
+            {t('std.clear')}
+          </button>
+        )}
       </div>
-    );
+      {(facets[row] as { value: string; n: number }[]).map(({ value, n }) => {
+        const checked = on(row, value);
+        return (
+          <label key={value} className={`std-opt${!checked && n === 0 ? ' none' : ''}`}>
+            <input type="checkbox" checked={checked} disabled={!checked && n === 0} onChange={() => change(toggle(f, row, value as StdFilter[R][number]))} data-testid={`std-chip-${row}-${value}`} />
+            <span className="std-opt-name">{label(row, value)}</span>
+            <span className="std-opt-n">{n}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
 
   return (
     <section className="std" aria-labelledby="std-title" data-testid="standards">
@@ -141,32 +150,58 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
         <h2 id="std-title" className="cs-way-title">
           {t('std.title')}
         </h2>
-        <input
-          type="search"
-          className="std-search"
-          placeholder={t('std.search')}
-          aria-label={t('std.search')}
-          value={f.q}
-          onChange={(ev) => {
-            setF({ ...f, q: ev.target.value });
-            setMore(false);
-          }}
-          data-testid="std-search"
-        />
       </div>
-      <div className="std-rows">
-        {row('families', 'std.row.families', chips.families, (v) => t(famKey(v as StdFamily)))}
-        {row('traits', 'std.row.traits', chips.traits, (v) => t(traitKey(v as Trait)))}
-        <div className="std-row-pair">
-          {row('catalogues', 'std.row.catalogue', chips.catalogues, (v) => t(catKey(v as StdCatalogue)))}
-          {row('kinds', 'std.row.board', chips.kinds, (v) => t(kindKey(v as MaterialKind)))}
-        </div>
-      </div>
-      <div className="std-body">
-        <div className="std-list">
-          <p className="std-count" data-testid="std-count">
-            {t('std.count', { n: list.length })}
-          </p>
+      <div className="std-layout">
+        <aside className="std-side" aria-label={t('std.filters')}>
+          {group('kinds', 'std.row.board')}
+          {group('traits', 'std.row.traits')}
+          {group('catalogues', 'std.row.catalogue')}
+        </aside>
+        <div className="std-main">
+          <div className="std-fams" role="group" aria-label={t('std.row.families')} data-testid="std-row-families">
+            {facets.families.map(({ value, n }) => {
+              const checked = on('families', value);
+              return (
+                <button key={value} type="button" className="std-fam" aria-pressed={checked} disabled={!checked && n === 0} onClick={() => change(toggle(f, 'families', value))} data-testid={`std-chip-families-${value}`}>
+                  <span className="art" aria-hidden>
+                    <FamilyPicture family={value} />
+                  </span>
+                  <span className="std-fam-name">{t(famKey(value))}</span>
+                  <span className="std-opt-n">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="std-bar">
+            <span className="std-search-wrap">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                className="std-search"
+                placeholder={t('std.search')}
+                aria-label={t('std.search')}
+                value={f.q}
+                onChange={(ev) => change({ ...f, q: ev.target.value })}
+                data-testid="std-search"
+              />
+            </span>
+            <span className="std-count" data-testid="std-count" aria-live="polite">
+              {list.length === STD_ORDER.length ? t('std.count', { n: list.length }) : t('std.countOf', { n: list.length, total: STD_ORDER.length })}
+            </span>
+          </div>
+          {ticked.length > 0 && (
+            <div className="std-ticked" data-testid="std-ticked">
+              {ticked.map((x) => (
+                <button key={`${x.row}:${x.value}`} type="button" className="std-tag" aria-label={t('std.remove', { what: label(x.row, x.value) })} onClick={() => change(toggle(f, x.row, x.value as never))} data-testid={`std-tag-${x.row}-${x.value}`}>
+                  {label(x.row, x.value)}
+                  <Icon name="close" size={12} />
+                </button>
+              ))}
+              <button type="button" className="link std-clear-all" onClick={() => change({ ...NO_FILTER, q: f.q })} data-testid="std-clear-all">
+                {t('std.clearAll')}
+              </button>
+            </div>
+          )}
           {list.length === 0 ? (
             <p className="note" data-testid="std-empty">
               {t('std.empty')}
@@ -177,12 +212,16 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
                 const m = boardOf(e, f.kinds);
                 return (
                   <button key={e.id} type="button" className="std-card" aria-pressed={e.id === pick} onClick={() => setPick(e.id)} data-testid={`std-card-${e.id}`}>
+                    <span className={e.code ? 'std-code' : 'std-code none'} dir="ltr">
+                      {e.code ?? t('std.noCode')}
+                    </span>
                     <span className="art" aria-hidden>
-                      {m && <StdPicture e={e} m={m} w={220} h={150} />}
+                      {m && <StdPicture e={e} m={m} w={260} h={160} />}
                     </span>
                     <span className="cap">
-                      <span className={e.code ? 'std-code' : 'std-code none'} dir="ltr">
-                        {e.code ?? t('std.noCode')}
+                      <span className="std-kicker">
+                        <span>{t(famKey(e.family))}</span>
+                        <span>{e.kinds.map((k) => t(kindKey(k))).join(' · ')}</span>
                       </span>
                       <strong>{stdText(t, e.name, e.vars)}</strong>
                       <small>{stdText(t, e.desc, e.vars)}</small>
@@ -198,11 +237,39 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
             </button>
           )}
         </div>
-        <aside className="std-panel" aria-live="polite" data-testid="std-panel">
-          {picked ? <StdPanel key={picked.id} e={picked} kinds={f.kinds} m={props.m} /> : <p className="note">{t('std.pick')}</p>}
-        </aside>
       </div>
+      {picked && <StdSheet key={picked.id} e={picked} kinds={f.kinds} m={props.m} onClose={() => setPick(null)} />}
     </section>
+  );
+}
+
+/** A family's tile picture: its first package (the common ones first), on the first board that makes it. */
+function FamilyPicture({ family }: { family: StdFamily }) {
+  const e = STD_ORDER.find((x) => x.family === family);
+  const m = e ? boardsFor(e)[0] : undefined;
+  return e && m ? <StdPicture e={e} m={m} w={120} h={80} /> : null;
+}
+
+/** The picked package in a sheet over the cards, at the page's end side; Escape or the scrim closes it. */
+function StdSheet(props: { e: StdEntry; kinds: MaterialKind[]; m: MaterialProfile; onClose: () => void }) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    const key = (ev: KeyboardEvent) => ev.key === 'Escape' && props.onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [props.onClose]);
+  return (
+    <>
+      <div className="std-scrim" onClick={props.onClose} aria-hidden />
+      <div className="std-sheet" role="dialog" aria-modal="true" aria-label={stdText(t, props.e.name, props.e.vars)} tabIndex={-1} ref={ref} data-testid="std-panel">
+        <button type="button" className="icon-btn std-sheet-close" aria-label={t('std.close')} onClick={props.onClose} data-testid="std-close">
+          <Icon name="close" size={18} />
+        </button>
+        <StdPanel e={props.e} kinds={props.kinds} m={props.m} />
+      </div>
+    </>
   );
 }
 

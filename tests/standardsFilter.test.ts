@@ -2,7 +2,7 @@
 // hidden, a search by code with or without its dots.
 import { describe, expect, it } from 'vitest';
 import { STD_ORDER, traitsFor } from '../src/standards/entries';
-import { chipsShown, filterStd, matchesQuery, NO_FILTER, toggle } from '../src/standards/filter';
+import { facetCounts, filterStd, matchesQuery, NO_FILTER, picked, toggle, type StdFacets } from '../src/standards/filter';
 import { en } from '../src/i18n/en';
 
 const words = (e: (typeof STD_ORDER)[number]) => `${en[e.name as keyof typeof en]} ${en[e.desc as keyof typeof en]}`;
@@ -42,20 +42,21 @@ describe('the library filter', () => {
     expect(ids({ ...NO_FILTER, q: 'mailer' })).toContain('tuckMailer');
     expect(ids({ ...NO_FILTER, q: 'zzzz' })).toEqual([]);
   });
-  it('a chip that would leave nothing is hidden; one picked stays', () => {
-    const all = chipsShown(STD_ORDER, NO_FILTER, words);
-    expect(all.catalogues).toEqual(['FEFCO', 'ECMA', 'none']);
-    expect(all.families).toContain('mailer');
-    // ECMA cartons are on card only: with ECMA picked, the corrugated chip and the shipping boxes go
+  it('each option says how many it leaves; one that would leave nothing says 0 (greyed, not hidden)', () => {
+    const n = (c: StdFacets, row: keyof StdFacets, v: string) => c[row].find((x) => x.value === v)?.n;
+    const all = facetCounts(STD_ORDER, NO_FILTER, words);
+    expect(all.catalogues.map((x) => x.value)).toEqual(['FEFCO', 'ECMA', 'none']);
+    expect(n(all, 'catalogues', 'ECMA')).toBe(30);
+    expect(all.families.map((x) => x.value)).toContain('mailer');
+    // ECMA cartons are on card only: with ECMA ticked, corrugated and the shipping boxes leave nothing
     const f = toggle(NO_FILTER, 'catalogues', 'ECMA');
-    const c = chipsShown(STD_ORDER, f, words);
-    expect(c.kinds).toEqual(['card']);
-    expect(c.families).not.toContain('shipping');
-    expect(c.catalogues).toContain('ECMA');
-    expect(c.traits).not.toContain('doubleWalls');
-    // picked, it stays even when it would leave nothing with the other rows
-    const g = { ...f, kinds: ['corrugated' as const] };
-    expect(filterStd(STD_ORDER, g, words)).toEqual([]);
-    expect(chipsShown(STD_ORDER, g, words).kinds).toContain('corrugated');
+    const c = facetCounts(STD_ORDER, f, words);
+    expect(n(c, 'kinds', 'corrugated')).toBe(0);
+    expect(n(c, 'kinds', 'card')).toBe(30);
+    expect(n(c, 'families', 'shipping')).toBe(0);
+    expect(n(c, 'traits', 'doubleWalls')).toBe(0);
+    // a count is what that option alone in its group leaves: FEFCO still counts its own with ECMA ticked
+    expect(n(c, 'catalogues', 'FEFCO')).toBe(19);
+    expect(picked({ ...f, kinds: ['card'] })).toEqual([{ row: 'kinds', value: 'card' }, { row: 'catalogues', value: 'ECMA' }]);
   });
 });

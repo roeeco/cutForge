@@ -1,6 +1,7 @@
 // The library's filter (STANDARD_LIBRARY_PLAN.md §2, L3): a search (a code, with or without its dots, or a word of the
-// name or line) and three rows of chips. Chips in one row are *or*, rows are *and*; a chip that would leave nothing is
-// hidden. Pure: the screen gives it each entry's words in the interface's language.
+// name or line), the families as tiles and three groups of boxes to tick (after pacxio's structure library). Options in
+// one group are *or*, groups are *and*; each option says how many it would leave, and one that would leave nothing is
+// greyed (kept in its place, so the lists never jump). Pure: the screen gives it each entry's words in the language.
 import type { MaterialKind } from '../model/types';
 import { TRAITS, type Trait } from '../templates/dielines';
 import { STD_FAMILIES, traitsFor, type StdCatalogue, type StdEntry, type StdFamily } from './entries';
@@ -59,17 +60,24 @@ export function toggle<R extends StdRow>(f: StdFilter, row: R, value: StdFilter[
   return { ...f, [row]: next };
 }
 
+export type StdFacets = { [R in StdRow]: { value: StdFilter[R][number]; n: number }[] };
+
 /**
- * The chips of each row worth showing: those picked, and those that would leave something (the chip alone in its row, the
- * other rows as they are). The *What is it?* row lists only the families that have something in them at all.
+ * Each option of each group and how many packages it leaves: those of its value with the other groups as they are (as
+ * if it were the only one ticked in its group). The families listed are those that have something in them at all.
  */
-export function chipsShown(entries: StdEntry[], f: StdFilter, words: (e: StdEntry) => string): { families: StdFamily[]; traits: Trait[]; catalogues: StdCatalogue[]; kinds: MaterialKind[] } {
-  const keep = <R extends StdRow>(row: R, all: StdFilter[R][number][]) =>
-    all.filter((v) => (f[row] as unknown[]).includes(v) || filterStd(entries, { ...f, [row]: [v] } as StdFilter, words).length > 0);
+export function facetCounts(entries: StdEntry[], f: StdFilter, words: (e: StdEntry) => string): StdFacets {
+  const count = <R extends StdRow>(row: R, all: StdFilter[R][number][]) => all.map((value) => ({ value, n: filterStd(entries, { ...f, [row]: [value] } as StdFilter, words).length }));
   return {
-    families: keep('families', STD_FAMILIES.filter((x) => entries.some((e) => e.family === x))),
-    traits: keep('traits', TRAITS),
-    catalogues: keep('catalogues', CATALOGUES),
-    kinds: keep('kinds', KINDS),
-  };
+    families: count('families', STD_FAMILIES.filter((x) => entries.some((e) => e.family === x))),
+    traits: count('traits', TRAITS),
+    catalogues: count('catalogues', CATALOGUES),
+    kinds: count('kinds', KINDS),
+  } as StdFacets;
 }
+
+/** The options ticked, group by group, in the groups' order (the row of filters above the cards, each with ×). */
+export function picked(f: StdFilter): { row: StdRow; value: string }[] {
+  return ROWS_SHOWN.flatMap((row) => (f[row] as string[]).map((value) => ({ row, value })));
+}
+const ROWS_SHOWN: StdRow[] = ['families', 'kinds', 'traits', 'catalogues'];
