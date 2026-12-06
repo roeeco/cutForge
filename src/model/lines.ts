@@ -164,7 +164,7 @@ export function lineContours(d: Design, p: Panel, tf: (q: P2) => P2): TaggedCont
     const ref = { panelId: p.id, detailId: ln.id };
     const parts = clippedLine(p, ln);
     // a line its board does not clip is written whole, its arcs as arcs; a clipped one as its pieces, flattened
-    const whole = parts.length === 1 && parts[0].length === linePolyline(ln).length && ln.pts.some((q) => q.bulge);
+    const whole = (ln.type === 'crease' || ln.type === 'guide' || ln.type === 'cut') && parts.length === 1 && parts[0].length === linePolyline(ln).length && ln.pts.some((q) => q.bulge);
     const open = (pl: P2[]): Seg[] => (whole ? arcSegs(ln, tf) : pl.slice(1).map((q, i) => L(tf(pl[i]), tf(q))));
     for (const pl of parts) {
       if (ln.type === 'crease') out.push({ op: 'score', role: 'line', contour: { closed: false, segs: open(pl) }, ref });
