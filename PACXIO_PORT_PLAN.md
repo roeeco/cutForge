@@ -43,7 +43,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
-| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `organiser`, `gridInsert` (plywood) | **missing**: insert platform, card divider kit, counter display, cards |
+| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`; `organiser`, `gridInsert` (plywood) | *done:* the insert platform; **missing**: card divider kit, counter display, cards |
 
 Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
 
@@ -160,7 +160,17 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       sleeve's card, starting 25 long) is told apart by its sizes, not a word: a sleeve at most half as long along its
       tube as its smaller side (a style's `fits`, the record's `band`). The sleeve's new word *thumb notch* (pacxio's
       `pull`): a half-round in the middle of the front's top edge, or the front's and the back's, min(12, a quarter of
-      the wall, 0.3 of the length).
+      the wall, 0.3 of the length). *Done (the insert platform):* pacxio's `insert_card` is the insert's new profile
+      *as a platform on two legs* (the style `insertPlatform`, a variant of the inserts' card): the U liner the other
+      way up, its legs folded down to stand on (the record's folds `-90,-90`), with *locating holes*, round or
+      rectangular, in 1 to 8 columns and rows, evenly spaced and kept 3 from the creases and from one another
+      (`INSERT`, `insertHoles`). pacxio's limits are the words' limits: at least 30 each way, legs no taller than half
+      the smaller side, as many columns and rows as leave room for a 5 mm hole, holes no larger than fit (a round one
+      both ways); a word that no longer fits is brought down when an earlier one changes. A word's clause can now
+      depend on its value (`clause`): *with 3 × 2 rectangular holes, 27 × 17 mm* or *with 2 × 1 round holes, 30 mm
+      across*. Different from pacxio: offered on corrugated too, as the other inserts are (pacxio's is for carton
+      board only); legs from 10, the insert's own least (pacxio's from 5); no rounded corners on rectangular holes and
+      no pitch of one's own (the holes spread evenly);
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double

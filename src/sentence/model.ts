@@ -48,7 +48,7 @@ export function clausesOf(def: TemplateDef, m: MaterialProfile, p: Params): Clau
     if (d.key === 'sides') out.push({ key: 'sides', text: 'sen.add.sides', removable: false });
     else if (d.key === 'spacesBy') {
       if (v !== 'none') out.push({ key: 'spacesBy', text: v === 'size' ? 'sen.add.spaces.size' : 'sen.add.spaces.count', removable: true });
-    } else if (d.addon && v !== d.addon.off) out.push({ key: d.key, text: `sen.add.${d.key}` as MsgKey, removable: true });
+    } else if (d.addon && v !== d.addon.off) out.push({ key: d.key, text: d.clause ? d.clause(v, p) : (`sen.add.${d.key}` as MsgKey), removable: true });
     void main;
   }
   return out;

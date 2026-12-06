@@ -286,6 +286,8 @@ export const CATALOGUE: Card[] = [
       { id: 'zProfile', structure: 'insert', style: 'zProfile', match: { body: 'folded', strip: true, folds: '+90,-90' } },
       { id: 'angleGuard', structure: 'insert', style: 'angleGuard', match: { body: 'folded', strip: true, folds: '+90' } },
       { id: 'accordionPad', structure: 'insert', style: 'accordionPad', match: { body: 'folded', strip: true, accordion: true } },
+      // after pacxio's insert_card: the U the other way up, standing on its legs
+      { id: 'insertPlatform', structure: 'insert', style: 'insertPlatform', match: { body: 'folded', strip: true, folds: '-90,-90' } },
     ],
   },
   // milestone 177 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.7): boxes on stacking feet

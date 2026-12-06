@@ -273,3 +273,18 @@ export function sleeveNotch(wallW: number, length: number): number | null {
 
 /** A sleeve this short along its tube is a belly band (pacxio's `belly_band`, its sleeve): at most half its smaller side. */
 export const isBellyBand = (w: number, d: number, h: number) => h <= 0.5 * Math.min(w, d) + 1e-6;
+
+/**
+ * An insert platform's locating holes (pacxio's `styles/insert_card.py`): `cols` × `rows` holes `w` × `h` (round: `w`
+ * across) centred on a platform `L` × `W`, spaced evenly (L / (cols + 1) and W / (rows + 1)), each at least `margin` (3)
+ * from the platform's creases and edges and from the next hole. The largest hole size along each way that fits:
+ * `maxW`, `maxH`; the centres, in the platform's coordinates from its corner.
+ */
+export const INSERT = { margin: 3, legMin: 5, platformMin: 30, holeMin: 5 } as const;
+export function insertHoles(L: number, W: number, cols: number, rows: number) {
+  const px = L / (cols + 1), py = W / (rows + 1), mg = INSERT.margin;
+  const maxW = cols >= 2 ? px - mg : L - 2 * mg, maxH = rows >= 2 ? py - mg : W - 2 * mg;
+  const at: { x: number; y: number }[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) at.push({ x: L / 2 + (c - (cols - 1) / 2) * px, y: W / 2 + (r - (rows - 1) / 2) * py });
+  return { maxW, maxH, at };
+}

@@ -405,3 +405,38 @@ for (const lang of ['en', 'he'] as const)
     await expect.poll(async () => (await design(page)).template.params.height).toBe(60);
     expect(errors).toEqual([]);
   });
+
+// pacxio's insert_card: the insert platform, a U turned over on its legs, with locating holes in columns and rows
+const PLATFORM = { en: 'insert platform', he: 'משטח פנימי' };
+const PLATFORM_NAME = { en: 'Insert platform', he: 'משטח פנימי על רגליים' };
+for (const lang of ['en', 'he'] as const)
+  test(`the insert platform stands on its legs with rectangular locating holes; the row turns it back into a U liner (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    // listed under *an insert*, its profile a word
+    await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: PLATFORM_NAME[lang] }).click();
+    await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'insert');
+    await page.getByTestId('sen-profile').click();
+    await page.getByTestId('sen-profile-opt-platform').click();
+    await expect(page.getByTestId('sen-structure')).toContainText(PLATFORM[lang]);
+    await page.getByTestId('sen-more').click();
+    await page.getByTestId('sen-more-opt-holes').click();
+    await expect(page.getByTestId('sen-holes')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-holes').click();
+    await page.getByTestId('sen-holes-opt-rect').click();
+    await expect(page.getByTestId('sen-holes')).toContainText(lang === 'en' ? 'rectangular holes' : 'חורים מלבניים');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'insert', params: { profile: 'platform', holes: 'rect', cols: 2, rows: 1 } });
+    const holes = Object.values(d.panels).flatMap((p: any) => p.details.filter((x: any) => x.shape === 'rect'));
+    expect(holes).toHaveLength(2);
+    expect(holes.every((x: any) => x.w === 30 && x.h === 20)).toBe(true);
+    // the card's row: the U liner, its legs folded up
+    await expect(page.getByTestId('variant-insertPlatform')).toBeVisible();
+    await page.getByTestId('variant-uLiner').click();
+    await expect.poll(async () => (await design(page)).template.params.profile).toBe('u');
+    expect(errors).toEqual([]);
+  });
