@@ -75,6 +75,7 @@ export function extrasByPanel(d: Design, only?: string): Map<string, PanelExtras
   // edge features (milestone 111): fold-overs (rim and liner on their wall, lock slots in the base), then flaps
   for (const h of edgeFeatures(d, only)) {
     for (const q of h.out.holes) if (want(q.panelId)) at(q.panelId).holes.push(q.poly);
+    for (const q of h.out.cuts ?? []) if (want(q.panelId)) at(q.panelId).cuts.push(q.poly);
     if (!want(h.panelId)) continue;
     const x = at(h.panelId);
     for (const a of h.out.adds) x.adds.push(a);

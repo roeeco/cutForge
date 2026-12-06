@@ -43,7 +43,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
-| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated); **missing**: counter display, cards |
+| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`, `counterDisplay`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated), the counter display; **missing**: cards |
 
 Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
 
@@ -178,7 +178,23 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       clearance is calibrated on the cutter; pacxio's 0.3 is a die-cutting start value); the strips stand so the spaces
       between them are equal (pacxio centres its slots at equal divisions of the length, its end spaces half a board
       wider); up to the sentence's most spaces each way, each at least 5 (pacxio's 2 to 8 rows and columns, a bridge of
-      at least 3 by each slot); no quantities of one strip to cut, as every strip is laid out;
+      at least 3 by each slot); no quantities of one strip to cut, as every strip is laid out. *Done (the counter
+      display):* pacxio's `counter_display` is the box with no lid and rolled side walls, two new words and a new
+      finger cut: *a header card*, the back carried up past the box (*with a header card 60 mm tall above the back*),
+      folded over at its top and down its inner face to the base, locked there with tabs as the rolled sides are
+      (`setHeaderCard`; the record's `header`), and *a scoop cut out of the front*, a trapezoid 0.35 of the front deep
+      with 45° sides, 0.6 of the front wide at the bottom but 10 clear beside each slope, at least 20 wide and leaving
+      15 of wall under it (`frontScoop`). The style `counterDisplay` (its own card) starts 120 × 80 × 50 with a 60 mm
+      header. The side walls' rims stop where their liners do at the back, clear of the header and its liner
+      (`linerRect`'s `r0`, `r1`: an end where the neighbouring wall stands up past the rim); a plain rolled tray keeps
+      them the whole length. On the way: a fold-over's foot-flap notch is now taken from the piece, not left a hole,
+      so a wall cut as its own piece (the header's back on card) keeps it inside its outline. Different from pacxio:
+      no 60 mm least length, depth and height (the box's own limits); the header from 20 to three times the inside
+      depth (pacxio's 20 to three times the depth, by default the depth) or what fits on one sheet, folded over down to
+      the base; the side rims the rolled tray's (pacxio's 3t + 0.5, an ear held in each); not on 4 mm corrugated (the
+      header's fold-over runs across the flutes), and on thin corrugated a header that would split the net is refused,
+      so its limit there is lower; on card, where the back is cut as its own piece, it is glued to its sides with a
+      flap;
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double

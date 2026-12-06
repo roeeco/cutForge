@@ -3,7 +3,7 @@
 // slots, and the front's and the back's ears (their corner flaps) held between a side wall's two layers: no glue. The
 // front and the back carry every corner's flap, 0.4 of the inside width deep.
 import { trayRing } from './cartons';
-import { earDepth } from './cartonRules';
+import { earDepth, HEADER } from './cartonRules';
 import { FACE } from './edges';
 import { tOf } from './materials';
 import { addFoldOver, setTrayKinds, solve, updateFoldOver } from './ops';
@@ -55,4 +55,34 @@ export function setRollEnds(d: Design, trayId: string, ends = false): boolean {
     updateFoldOver(d, s, id, { lock: 'tabs', depth: null });
   }
   return true;
+}
+
+/**
+ * After pacxio's counter display: a tray's back carried up `h` past its other walls into a header card, folded over at
+ * its top and down its inner face to the base, locked there with tabs (a fold-over): the header two layers thick, its
+ * face the same on both sides. The side walls' rims stop short of it (`linerRect`).
+ */
+export function setHeaderCard(d: Design, trayId: string, h: number): boolean {
+  const t = d.trays?.[trayId];
+  const back = t ? trayRing(d, t).find((r) => r.edge === 'e2')?.wall : undefined;
+  const P = back ? d.panels[back] : undefined;
+  if (!back || !P) return false;
+  P.customHeight = true;
+  P.h += h;
+  solve(d);
+  const id = P.foldOvers?.find((f) => f.edge === 'e2')?.id ?? addFoldOver(d, back, 'e2');
+  if (!id) return false;
+  updateFoldOver(d, back, id, { lock: 'tabs', depth: null });
+  return true;
+}
+
+/** Does a tray's back stand up past its side walls as a header card, folded over down to the base (`setHeaderCard`)? */
+export function hasHeaderCard(d: Design, trayId: string): boolean {
+  const t = d.trays?.[trayId];
+  if (!t) return false;
+  const ring = trayRing(d, t);
+  const at = (e: string) => d.panels[ring.find((r) => r.edge === e)?.wall ?? ''];
+  const B = at('e2'), S = at('e1');
+  if (!B || !S || !B.foldOvers?.some((f) => f.lock === 'tabs' && f.depth === null && f.edge === 'e2')) return false;
+  return B.h > S.h + HEADER.min / 2;
 }

@@ -150,38 +150,53 @@ export function lockTabs(d: Design, L: number, count: number | null, panelId?: s
  * behind it its own liner and pocket where it has a fold-over; at an end where this wall folds a corner flap onto the
  * other, that flap too (it lies on the other's inner face, beside this liner's end).
  */
-function linerEnds(d: Design, p: Panel, e: EdgeSeg): [number, number] {
+function linerEnds(d: Design, p: Panel, e: EdgeSeg): { ends: [number, number]; rises: [boolean, boolean] } {
   const nb = edgeNeighbours(p, e.key);
-  if (!nb) return [0, 0];
+  if (!nb) return { ends: [0, 0], rises: [false, false] };
   const tP = tOf(d, p.id);
-  const at = (side: EdgeSeg) => {
+  const inw = segInward(e);
+  // a neighbour standing up past this edge by more than the rim's own thickness (a counter display's back, carried up
+  // into its header card): the rim would run into it
+  const rises = (N: Panel) =>
+    [[0, 0], [N.w, 0], [0, N.h], [N.w, N.h]].some(([x, y]) => {
+      const q = toLocal(p.frame, toWorld(N.frame, x, y, 0));
+      return -((q.x - e.a.x) * inw.x + (q.y - e.a.y) * inw.y) > tP + 1e-6;
+    });
+  const at = (side: EdgeSeg): [number, boolean] => {
     const c = Object.values(d.connections).find((x) => !x.grown && ((x.a.panelId === p.id && findEdge(p, x.a.edge)?.key === side.key) || (x.b.panelId === p.id && x.b.edge !== FACE && findEdge(p, x.b.edge)?.key === side.key)));
-    if (!c) return 0;
+    if (!c) return [0, false];
     const N = d.panels[c.a.panelId === p.id ? c.b.panelId : c.a.panelId];
-    if (!N) return tP;
+    if (!N) return [tP, false];
     const tN = tOf(d, N.id);
     const own = c.a.panelId === p.id && isCornerFlap(c) ? tN + tP : 0;
     // a roll-closing lid's tuck comes down inside the front wall, in front of this liner's end (fefco_0427)
     const tuck = rf && rf.front === N.id ? rf.t + matOf(d, p.id).clearance : 0;
-    return Math.max(own, tN + tuck + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0));
+    return [Math.max(own, tN + tuck + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0)), rises(N)];
   };
   const rf = rollFront(d, p);
   // the edge before this one ends at its start, the one after starts at its end
-  return [at(nb[0]), at(nb[1])];
+  const a = at(nb[0]), b = at(nb[1]);
+  return { ends: [a[0], b[0]], rises: [a[1], b[1]] };
 }
 
 /**
  * A fold-over's liner as it lies folded on the wall's inner face, in the wall's coordinates: x0..x1 along the edge,
  * q0..q1 in from it, its back face z0 deep (behind the wall, z 0..t, and the pocket), its front face z0 + t.
  */
-export type LinerRect = { e: EdgeSeg; x0: number; x1: number; q0: number; q1: number; z0: number };
+export type LinerRect = { e: EdgeSeg; x0: number; x1: number; q0: number; q1: number; z0: number; r0: number; r1: number };
 
+/**
+ * `r0..r1`: the rim's stretch along the edge, the whole edge except at an end where the neighbouring wall stands up
+ * past it (pacxio's counter display: the side rims stop short of the back carried up into the header card): there it
+ * stops where the liner does, clear of that wall and its own liner.
+ */
 export function linerRect(d: Design, p: Panel, f: FoldOver): LinerRect | null {
   const e = findEdge(p, f.edge);
   if (!e) return null;
   const { t, liner, pocket } = foldOverDims(d, p, f);
-  const [cs, ce] = linerEnds(d, p, e);
-  return { e, x0: cs, x1: segLength(e) - ce, q0: t, q1: t + liner, z0: t + pocket };
+  const { ends: [cs, ce], rises } = linerEnds(d, p, e);
+  const L = segLength(e);
+  return { e, x0: cs, x1: L - ce, q0: t, q1: t + liner, z0: t + pocket, r0: rises[0] ? cs : 0, r1: rises[1] ? L - ce : L };
 }
 
 /** How much deeper a wall is for a liner down to its foot: the pocket and the liner (0 for none, or only a hem). */
@@ -257,7 +272,7 @@ export type FoldOverGeom = ConnGeom & {
 export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | null {
   const lr = linerRect(d, p, f);
   if (!lr) return null;
-  const { e, x0: cs, z0 } = lr;
+  const { e, x0: cs, z0, r0, r1 } = lr;
   const { t, rim, liner, lockDepth, foot } = foldOverDims(d, p, f);
   const c = matOf(d, p.id).clearance;
   const L = segLength(e);
@@ -267,10 +282,10 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
   const at = (s: number, o: number): P2 => ({ x: e.a.x + dir.x * s - inw.x * o, y: e.a.y + dir.y * s - inw.y * o });
   const g: FoldOverGeom = { edges: [], holes: [], adds: [], scores: [], flaps3d: [], linerHoles: [], linerLines: [], liner: lr, tabs: [] };
   // rim strip, then the liner (narrower where neighbours meet it)
-  g.adds.push({ panelId: p.id, poly: [at(0, 0), at(L, 0), at(L, rim), at(0, rim)] });
+  g.adds.push({ panelId: p.id, poly: [at(r0, 0), at(r1, 0), at(r1, rim), at(r0, rim)] });
   g.adds.push({ panelId: p.id, poly: [at(cs, rim), at(L - ce, rim), at(L - ce, rim + liner), at(cs, rim + liner)] });
   // each crease in the middle of its corner: half a thickness past the wall's top and before the liner's (the rim is 2t, plus any fold allowance and the pocket)
-  g.scores.push({ panelId: p.id, a: at(0, t / 2), b: at(L, t / 2), toward: 1 }, { panelId: p.id, a: at(0, rim - t / 2), b: at(L, rim - t / 2), toward: 1 });
+  g.scores.push({ panelId: p.id, a: at(r0, t / 2), b: at(r1, t / 2), toward: 1 }, { panelId: p.id, a: at(r0, rim - t / 2), b: at(r1, rim - t / 2), toward: 1 });
   // a point of the wall as folded (on the liner) to its place on the flat liner (folding maps inward q to outward
   // rim + q − t); null where the liner does not reach it (`tol` over its sides: < 0 for strictly inside)
   const flat = (q: P2, tol: number): P2 | null => {
@@ -362,7 +377,9 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
         const a0 = Math.min(along(s0), along(s1)) - c / 2, a1 = Math.max(along(s0), along(s1)) + c / 2;
         const u0 = z0 - t - c / 2, u1 = z0 + c / 2;
         const pt = (s: number, u: number): P2 => ({ x: e0.a.x + d0.x * s - i0.x * u, y: e0.a.y + d0.y * s - i0.y * u });
-        g.holes.push({ panelId: p.id, poly: [pt(a0, u0), pt(a1, u0), pt(a1, u1), pt(a0, u1)] });
+        // taken from the piece, the wall and its flap together: it lies in the flap, and with no pocket across the
+        // crease at its root (a counter display's back cut as its own piece), which the wall's outline alone calls an edge
+        (g.cuts ??= []).push({ panelId: p.id, poly: [pt(a0, u0), pt(a1, u0), pt(a1, u1), pt(a0, u1)] });
       }
     }
   }

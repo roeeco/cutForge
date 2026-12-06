@@ -288,3 +288,18 @@ export function insertHoles(L: number, W: number, cols: number, rows: number) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) at.push({ x: L / 2 + (c - (cols - 1) / 2) * px, y: W / 2 + (r - (rows - 1) / 2) * py });
   return { maxW, maxH, at };
 }
+
+/**
+ * pacxio's counter display (`counter_display.py`): a header card from 20 to three times the box's depth tall above it
+ * (the back carried up, folded over at its top and down its inner face to the base).
+ */
+export const HEADER = { min: 20, perDepth: 3 } as const;
+
+/**
+ * pacxio's counter display: the front's scoop, 0.35 of the wall deep, its sides at 45°, 0.6 of the front wide at the
+ * bottom but leaving 10 beside each slope; null where that is narrower than 20 or leaves less than 15 of wall under it.
+ */
+export function frontScoop(w: number, h: number): { depth: number; bottom: number } | null {
+  const depth = 0.35 * h, bottom = Math.min(0.6 * w, w - 2 * depth - 20);
+  return bottom >= 20 && depth <= h - 15 ? { depth, bottom } : null;
+}

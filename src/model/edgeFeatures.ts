@@ -19,6 +19,8 @@ export type EdgeFeatureOut = {
   adds: P2[][];
   scores: { a: P2; b: P2; toward?: 1 | -1 }[];
   holes: { panelId: string; poly: P2[] }[];
+  /** Material taken from the piece the board is cut in, flaps and all (a lock tab's notch through its foot flap's root). */
+  cuts?: { panelId: string; poly: P2[] }[];
   linerHoles: P2[][];
   /** Open cut lines in the flat liner (a slit lock's slits, continued): on its own board. */
   linerLines?: { a: P2; b: P2 }[];
@@ -282,7 +284,7 @@ function foldOverHit(panelId: string, f: FoldOver, g: ReturnType<typeof allFoldO
     kind: 'foldover',
     key: f.id,
     edge: f.edge,
-    out: { adds: g.adds.map((a) => a.poly), scores: g.scores, holes: g.holes, linerHoles: g.linerHoles, linerLines: g.linerLines, hinged: [] },
+    out: { adds: g.adds.map((a) => a.poly), scores: g.scores, holes: g.holes, cuts: g.cuts ?? [], linerHoles: g.linerHoles, linerLines: g.linerLines, hinged: [] },
   };
 }
 

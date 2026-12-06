@@ -11,7 +11,7 @@ import { dividersOn } from '../model/dividers';
 import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
 import { stacks } from '../model/stack';
-import { hasRollEnds } from '../model/rollEnd';
+import { hasHeaderCard, hasRollEnds } from '../model/rollEnd';
 import { isBellyBand } from '../model/cartonRules';
 import { boxSize } from '../model/boxSize';
 import { closureOf, closureStyleOf, sealOf } from '../model/closures';
@@ -42,6 +42,8 @@ export type PresetRecord = {
   band?: boolean;
   /** PACXIO_PORT_PLAN.md §3.3.4: the box's side walls rolled (folded over at the top, locked into the base: pacxio's `fefco_0427`). */
   rolled?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.7: a rolled tray's back carried up past it into a header card (pacxio's counter display). */
+  header?: boolean;
   /** PACXIO_PORT_PLAN.md §3.3.4: how a hinged lid over rolled side walls closes (`ClosureStyle`: `roll`, `tuck`, `lock`, `tear`, …). */
   close?: string;
   /** Another part it is sized from: a drawer's sleeve. */
@@ -760,6 +762,8 @@ export function recordOf(d: Design): PresetRecord {
       if (hasRollEnds(d, t.id) && (!cap || hasRollEnds(d, cap.id))) rec.rolled = true;
       // or a drawer's front and back (after pacxio's drawer)
       if (hasRollEnds(d, t.id, true)) rec.rolled = true;
+      // and its back carried up into a header card (after pacxio's counter display)
+      if (rec.rolled && hasHeaderCard(d, t.id)) rec.header = true;
       const seal = rec.rolled && lid.kind === 'hinged' ? sealOf(d, lid.lid) : null;
       if (seal) rec.close = closureStyleOf(d, seal, closureOf(d, seal.lid));
       rec.spaces = dividersOn(d, t.baseId).length > 0;
@@ -844,7 +848,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

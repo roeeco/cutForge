@@ -154,6 +154,8 @@ export const CATALOGUE: Card[] = [
       { id: 'snapHanger', structure: 'carton', style: 'snapHanger', match: { body: 'tube', top: 'tuck', bottom: 'snap', hanger: true } },
     ],
   },
+  // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display): a tray with rolled side walls, its back carried up into a header card
+  { id: 'counterDisplay', title: 'card.counterDisplay', word: 'card.counterDisplay.word', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'counterDisplay', structure: 'box', style: 'counterDisplay', match: { body: 'cross', lid: 'none', rolled: true, header: true } }] },
   { id: 'gableBox', title: 'card.gableBox', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'gable', structure: 'carton', style: 'gable', match: { body: 'tube', top: 'roof' } }] },
   {
     id: 'flappedBox', title: 'card.flappedBox', word: 'card.flappedBox.word', group: 'cartons', status: 'stable', view: { bottomOpen: 1.35 }, challenges: [],

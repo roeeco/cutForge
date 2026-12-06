@@ -16,11 +16,11 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
-import { setRollEnds } from '../../model/rollEnd';
-import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { setHeaderCard, setRollEnds } from '../../model/rollEnd';
+import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
-import { rollMinWall, trayLidNotch } from '../../model/cartonRules';
+import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
 import { tOf } from '../../model/materials';
 import { largestOk } from '../../sentence/resolve';
@@ -254,8 +254,11 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   if (o.addons.includes('finger'))
     out.push({
       key: 'finger', label: 'sen.finger', type: 'choice', default: 'none', addon: { off: 'none' },
-      options: [{ value: 'none', label: 'sen.finger.none' }, { value: 'notch', label: 'sen.finger.notch' }],
-      allowed: (v, p, m) => v === 'none' || ((p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 25 && engine('finger')(v, p, m)),
+      // a scoop (after pacxio's counter display): a wide cut-out of the front's top, its sides at 45°, a straight box's
+      options: [{ value: 'none', label: 'sen.finger.none' }, { value: 'notch', label: 'sen.finger.notch' }, { value: 'scoop', label: 'sen.finger.scoop' }],
+      allowed: (v, p, m) =>
+        v === 'none' ||
+        ((p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 25 && (v !== 'scoop' || (p.shape === 'rect' && !!frontScoop(Number(p.width), Number(p.height)))) && engine('finger')(v, p, m)),
       why: () => 'sen.why.window',
       affects: ['walls'],
     });
@@ -322,6 +325,18 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     why: () => 'sen.why.engine',
     affects: ['walls', 'lid'],
   });
+  // after pacxio's counter_display (PACXIO_PORT_PLAN.md §3.7): the back carried up past the box into a header card,
+  // folded over at its top and down its inner face to the base, locked there with tabs; over rolled side walls, no lid
+  const headed = (p: Params, m: MaterialProfile) => rollable(p, m) && p.double === 'sides' && (p.lid ?? 'none') === 'none';
+  out.push({
+    key: 'header', label: 'sen.header', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.header.none' }, { value: 'card', label: 'sen.header.card' }],
+    when: headed,
+    allowed: (v, p, m) => v === 'none' || (headed(p, m) && cleanWith(def(), m, p, 'header', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  out.push({ key: 'headerH', label: 'sen.headerH', type: 'number', unit: 'mm', min: HEADER.min, max: 300, default: 80, when: (p, m) => headed(p, m) && p.header === 'card' });
   // after pacxio's mailers (PACXIO_PORT_PLAN.md §3.3.4): how a hinged lid over rolled side walls closes, the roll-end
   // cover's tuck with locking ears (fefco_0427), an inner tuck (mailer_tuck), two lock tabs through the front
   // (mailer_front_lock) or a tear strip and a sticky seal (mailer_tear_seal)
@@ -363,6 +378,18 @@ function boxLimits(def: TemplateDef) {
     Object.defineProperty(out, 'width', { enumerable: true, get: () => sheetMax('width', Math.floor(big - k * (ins?.walls.w ?? 0))) });
     Object.defineProperty(out, 'depth', { enumerable: true, get: () => sheetMax('depth', Math.floor(big - k * (ins?.walls.d ?? 0))) });
     Object.defineProperty(out, 'height', { enumerable: true, get: () => sheetMax('height', Math.floor(Math.min(300, big / 2))) });
+    // a header card (pacxio's counter display): at most three times the box's depth, and no taller than its back, folded
+    // over down to the base, fits on a sheet
+    if (p.header === 'card')
+      Object.defineProperty(out, 'headerH', {
+        enumerable: true,
+        get: (): Limit => {
+          const most = Math.floor(HEADER.perDepth * (ins?.d ?? Number(p.depth)));
+          const ck = JSON.stringify([def.id, m, { ...p, headerH: null }, 'headerH']);
+          const v = largestOk(ck, HEADER.min, most, (x) => cleanWith(def, m, { ...p, headerH: x }, 'headerH', x), 9, 0.5);
+          return v < most - 0.5 ? { max: Math.max(HEADER.min, v), why: 'sen.why.sheet' } : { max: most, why: 'sen.why.headerTall' };
+        },
+      });
     if (ins) {
       out.nx = { max: mostSpaces(ins.w, ins.t), why: 'sen.why.spaceSmall' };
       out.ny = { max: mostSpaces(ins.d, ins.t), why: 'sen.why.spaceSmall' };
@@ -437,6 +464,12 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, fw.h * 0.42, s, s);
   }
   if (fw && p.finger === 'notch') holeRecipe(d, fw.id, 'circle', fw.w / 2, fw.h, 20, 20);
+  // pacxio's counter display's scoop: a trapezoid cut down from the front's top edge (reaching past it, so it is a notch)
+  const scoop = fw && p.finger === 'scoop' ? frontScoop(fw.w, fw.h) : null;
+  if (fw && scoop) {
+    const cx = fw.w / 2, h = fw.h, b = scoop.bottom / 2, dp = scoop.depth, e = 1;
+    addPolygonShape(d, fw.id, [{ x: cx - b - dp - e, y: h + e }, { x: cx - b, y: h - dp }, { x: cx + b, y: h - dp }, { x: cx + b + dp + e, y: h + e }], 'cut');
+  }
   if (p.handles === 'grips') addGrips(d, tray);
   if (p.handles === 'slots') {
     const t = d.trays[tray];
@@ -485,6 +518,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // and its back carried up into a header card (after pacxio's counter display)
+  if (p.header === 'card' && p.double === 'sides' && rollable(p, d.material) && (p.lid ?? 'none') === 'none') setHeaderCard(d, tray, Number(p.headerH));
   // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
   // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
   if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);

@@ -465,3 +465,35 @@ for (const lang of ['en', 'he'] as const)
     }
     expect(errors).toEqual([]);
   });
+
+const COUNTER = { en: 'counter display box', he: 'קופסת תצוגה לדלפק' };
+const SCOOP = { en: 'a scoop cut out of the front', he: 'מגרעת רחבה בדופן הקדמית' };
+const HEADER_CARD = { en: 'a header card', he: 'כרטיס כותרת' };
+for (const lang of ['en', 'he'] as const)
+  test(`the counter display: rolled sides, a scooped front, the back carried up into a header card folded down to the base (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-corr-1.6').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: COUNTER[lang] }).first().click();
+    await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'box');
+    await expect(page.getByTestId('sen-structure')).toContainText(COUNTER[lang]);
+    await expect(page.getByTestId('sen-finger')).toContainText(SCOOP[lang]);
+    await expect(page.getByTestId('sen-header')).toContainText(HEADER_CARD[lang]);
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'box', params: { lid: 'none', double: 'sides', header: 'card', finger: 'scoop' } });
+    // the back, folded over down to the base and locked with tabs as the rolled sides are, standing the header's
+    // height above them
+    const folded = (Object.values(d.panels) as any[]).filter((p) => p.foldOvers?.some((f: any) => f.lock === 'tabs' && f.depth === null)).sort((a, b) => b.h - a.h);
+    // the sides rolled, and the back
+    expect(folded).toHaveLength(3);
+    const [back, ...sides] = folded;
+    for (const s of sides) expect(back.h).toBeCloseTo(s.h + d.template.params.headerH, 6);
+    // the front's scoop
+    const cuts = Object.values(d.panels).flatMap((p: any) => p.details.filter((x: any) => x.op === 'cut')) as any[];
+    expect(cuts).toHaveLength(1);
+    expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
+    expect(errors).toEqual([]);
+  });

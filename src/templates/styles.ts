@@ -116,6 +116,9 @@ export const STYLES: StyleDef[] = [
   { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
   // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427, its code there): the roll-end mailer, a box whose side walls are
   // rolled and whose hinged lid locks with ears in their pockets; no glue
+  // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display, no trade code): rolled side walls, the back carried up into a
+  // header card folded down inside it to the base, and a scoop in the front (on by default, not what names it)
+  { id: 'counterDisplay', structure: 'box', words: { lid: 'none', double: 'sides', header: 'card' }, sizes: { width: 120, depth: 80, height: 50, headerH: 60, finger: 'scoop' }, group: 'cartons', uses: ['retail'], status: 'stable' },
   { id: 'rollEndMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'roll' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], code: 'FEFCO 0427', codeChecked: true, status: 'stable' },
   // pacxio's other mailers on the same rolled body (mailer_tuck, mailer_front_lock, mailer_tear_seal; no trade code)
   { id: 'tuckMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tuck' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], status: 'stable' },

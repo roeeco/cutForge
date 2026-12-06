@@ -6,14 +6,14 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Design, P2, Panel } from '../model/types';
 import type { FoldOverGeom } from '../model/foldover';
-import { segDir, segInward, segLength } from '../model/edges';
+import { segDir, segInward } from '../model/edges';
 import { flapGeometry, frameMatrix } from './three-geom';
 import { boardColors } from './palette';
 import { tOf } from '../model/materials';
 
 export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Panel; g: FoldOverGeom; m: THREE.Matrix4; foldT: number; index: number }) {
   const t = tOf(d, p.id);
-  const { e, x0, x1, q0, q1, z0 } = g.liner;
+  const { e, x0, x1, q0, q1, z0, r0, r1 } = g.liner;
   const dir = segDir(e), inw = segInward(e);
   const at = (s: number, q: number): P2 => ({ x: e.a.x + dir.x * s + inw.x * q, y: e.a.y + dir.y * s + inw.y * q });
   const parts = useMemo(() => {
@@ -39,13 +39,14 @@ export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Pan
     return new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, th)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
   }, [e, inw.x, inw.y, side, t, r, foldT]);
   const linerMatrix = useMemo(() => base.clone().multiply(swing), [base, swing]);
-  // the rim: a rounded bead along the edge, over the wall, the pocket and the liner (radius t with no pocket)
-  const L = segLength(e);
+  // the rim: a rounded bead along the edge (its stretch r0..r1: short of a neighbour standing up past it), over the
+  // wall, the pocket and the liner (radius t with no pocket)
+  const L = r1 - r0, m0 = (r0 + r1) / 2;
   const rim = useMemo(() => {
-    const mid = new THREE.Vector3(e.a.x + dir.x * (L / 2) + inw.x * r, e.a.y + dir.y * (L / 2) + inw.y * r, side * r);
+    const mid = new THREE.Vector3(e.a.x + dir.x * m0 + inw.x * r, e.a.y + dir.y * m0 + inw.y * r, side * r);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dir.x, dir.y, 0));
     return { mid, q };
-  }, [e, L, dir.x, dir.y, inw.x, inw.y, side, r]);
+  }, [e, m0, dir.x, dir.y, inw.x, inw.y, side, r]);
   return (
     <>
       <group matrixAutoUpdate={false} matrix={base} userData={{ noAO: true }}>

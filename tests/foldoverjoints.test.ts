@@ -193,10 +193,11 @@ describe('a wall glued to its base: the liner ends on the wall’s own foot flap
     expect(fo.g.tabs.length).toBeGreaterThan(0);
     // the lock tab reaches the flap's thickness further
     expect(fo.g.tabs[0].depth).toBeCloseTo(t + t + Math.max(4, 1.5 * t), 9);
-    // a slot in the foot flap (on the wall's own board, below its bottom edge), one per tab
+    // a slot in the foot flap (on the wall's own board, below its bottom edge), one per tab: taken from the piece, the
+    // wall and its flap together, not a hole in the wall
     const e0 = findEdge(p, 'e0')!;
     const inw = segInward(e0);
-    const below = fo.g.holes.filter((h) => h.panelId === w && h.poly.some((q) => (q.x - e0.a.x) * inw.x + (q.y - e0.a.y) * inw.y < -t / 2));
+    const below = (fo.g.cuts ?? []).filter((h) => h.panelId === w && h.poly.some((q) => (q.x - e0.a.x) * inw.x + (q.y - e0.a.y) * inw.y < -t / 2));
     expect(below.length).toBe(fo.g.tabs.length);
   });
 });
