@@ -70,7 +70,8 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    back's flaps (depth + 10) / 2, overlapping by 10 and glued there (the glue band marked on the back's), the sides'
    min(half the depth, half the inside width less 1), every flap relieved 1; flaps given wall by wall as *half* keep
    their old shape. The reasons: the joint card says why its flap is as wide as it is (`flapWhy`), when the rule set
-   it. The golden designs of the card cartons, the drawer and the corrugated sealed carton changed on purpose and were
+   it; the box card's ends say how the chosen end's flaps are sized (the tuck and its dust flaps, four flaps sealed,
+   shipping, overlapping and full-overlap flaps, the snap-lock bottom), under the end's list. The golden designs of the card cartons, the drawer and the corrugated sealed carton changed on purpose and were
    looked at once. Deviations: the crash-lock end of a card carton's glue flap is cut back 5 like the tuck end (pacxio
    rounds it, 20 high); no stitched or taped joint; no word for the overlap or the glue band.
 3. **Missing structures**, most useful first for a class:

@@ -13,6 +13,7 @@ import { panelLabel } from '../model/names';
 import { connKindKey } from './connLabel';
 import type { ConnectionKind, Tray, TrayBottom, TrayTop } from '../model/types';
 import { shown, useFeature } from '../easy/features';
+import type { MsgKey } from '../i18n';
 
 export function TrayCorners({ tray }: { tray: Tray }) {
   const t = useT();
@@ -69,6 +70,10 @@ export function TrayCorners({ tray }: { tray: Tray }) {
   );
 }
 
+/** Why an end's flaps are as deep as they are (the rule that sized them), or nothing for an open end. */
+const ENDS_WHY: Partial<Record<TrayTop | TrayBottom, MsgKey>> = { tuck: 'carton.why.tuck', tuckBack: 'carton.why.tuck', seal: 'carton.why.seal', rsc: 'carton.why.rsc', overlap: 'carton.why.overlap', full: 'carton.why.full', snap: 'carton.why.snap' };
+const endWhy = (e: TrayTop | TrayBottom | 'open' | undefined): MsgKey | undefined => (e && e !== 'open' ? ENDS_WHY[e] : undefined);
+
 /** A tray as a carton (milestone 68): its base cut or open (a tube), how its top and an open bottom close. */
 export function TrayEnds({ tray }: { tray: Tray }) {
   const t = useT();
@@ -115,6 +120,12 @@ export function TrayEnds({ tray }: { tray: Tray }) {
           </select>
         </div>
       )}
+      {/* how the chosen ends' flaps are sized (PACXIO_PORT_PLAN.md §3 step 2: each rule with its reason on the card) */}
+      {[...new Set([tray.top, tray.base === 'open' ? tray.bottom : undefined].map(endWhy).filter((k): k is MsgKey => !!k))].map((k) => (
+        <p key={k} className="note" data-testid="tray-ends-why">
+          {t(k)}
+        </p>
+      ))}
       {tray.top === 'tuck' && tray.base === 'open' && (
         <div className="field">
           <label htmlFor={`th-${tray.id}`}>{t('carton.hanger')}</label>
