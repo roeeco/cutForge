@@ -182,6 +182,41 @@ test('Rich quality draws the stage in its own colour, not tone-mapped grey', asy
   for (const px of [simple, rich]) for (const [i, v] of [238, 241, 245].entries()) expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(6);
 });
 
+test('Rich quality draws the floor grid as Simple does: every fine line, in its own colour', async ({ page }) => {
+  await organiser(page);
+  // the open floor below and left of the box: how many pixels a grid line darkens, and how many are tinted
+  const floor = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('.view3d canvas') as HTMLCanvasElement;
+      const k = document.createElement('canvas');
+      k.width = c.width;
+      k.height = c.height;
+      const g = k.getContext('2d')!;
+      g.drawImage(c, 0, 0);
+      const x0 = Math.round(c.width * 0.05), y0 = Math.round(c.height * 0.8);
+      const d = g.getImageData(x0, y0, Math.round(c.width * 0.3), Math.round(c.height * 0.15)).data;
+      let lines = 0, tinted = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, gg, b] = [d[i], d[i + 1], d[i + 2]];
+        if (r + gg + b < 238 + 241 + 245 - 12) lines++;
+        if (Math.max(r, gg, b) - Math.min(r, gg, b) > 24) tinted++;
+      }
+      return { lines, tinted };
+    });
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ quality: 'simple' }));
+  await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'simple');
+  await page.waitForTimeout(300);
+  const simple = await floor();
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ quality: 'rich' }));
+  await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'rich');
+  await page.waitForTimeout(800);
+  const rich = await floor();
+  expect(simple.lines).toBeGreaterThan(200);
+  // drawn through the composite, the fine lines faded and broke up into coloured specks
+  expect(rich.lines).toBeGreaterThan(simple.lines * 0.8);
+  expect(rich.tinted).toBe(0);
+});
+
 test('stage controls stay clear of the card when zoomed in; labels under it hide', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const d = await organiser(page);

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -743,21 +743,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       <hemisphereLight args={['#ffffff', '#cfd6e0', 1.35]} />
       <directionalLight position={[300, 600, 400]} intensity={1.5} />
       <directionalLight position={[-400, 250, -300]} intensity={0.45} />
-      <Grid
-        position={[0, -0.08, 0]}
-        args={[2, 2]}
-        cellSize={10}
-        cellThickness={0.6}
-        cellColor={STAGE.gridMinor}
-        sectionSize={50}
-        sectionThickness={1}
-        sectionColor={STAGE.gridMajor}
-        fadeDistance={2600}
-        fadeStrength={1.4}
-        infiniteGrid
-        raycast={() => null}
-        userData={{ noAO: true }}
-      />
+      {quality !== 'rich' && <FloorGrid />}
       {/* no contact shadow (BUGFIX_PLAN U2): drei's one-frame capture drew it away from the boxes */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -948,9 +934,36 @@ export function untoneMapped(target: THREE.Color, toneMapping: THREE.ToneMapping
   return new THREE.Color(x[0], x[1], x[2]);
 }
 
+/** The floor grid. Rich quality draws it after its composite (see AOEffects), Simple quality with the scene. */
+function FloorGrid() {
+  return (
+    <Grid
+      position={[0, -0.08, 0]}
+      args={[2, 2]}
+      cellSize={10}
+      cellThickness={0.6}
+      cellColor={STAGE.gridMinor}
+      sectionSize={50}
+      sectionThickness={1}
+      sectionColor={STAGE.gridMajor}
+      fadeDistance={2600}
+      fadeStrength={1.4}
+      infiniteGrid
+      raycast={() => null}
+      userData={{ noAO: true }}
+    />
+  );
+}
+
 /** Ambient occlusion (Rich quality): GTAO over the scene, widgets and lines left out. */
 function AOEffects() {
   const { gl, scene, camera, size, invalidate } = useThree();
+  // the floor grid's own scene: drawn through the composite (a half-float target without antialiasing) its
+  // thin lines broke up into specks and faded, through a cut-out most of all; drawn straight to the screen
+  // after it, behind what stands on the floor, it looks as it does in Simple quality
+  const gridScene = useMemo(() => new THREE.Scene(), []);
+  const depthOnly = useMemo(() => new THREE.MeshBasicMaterial({ colorWrite: false }), []);
+  useEffect(() => () => depthOnly.dispose(), [depthOnly]);
   const composer = useMemo(() => {
     const c = new EffectComposer(gl);
     c.addPass(new RenderPass(scene, camera));
@@ -999,8 +1012,31 @@ function AOEffects() {
     if (bg instanceof THREE.Color) bg.copy(stageBg);
     composer.render();
     if (bg instanceof THREE.Color && keep) bg.copy(keep);
+    // the grid, against the depth of the solid parts (what Simple quality draws before it): see-through
+    // helpers, lines and on-top widgets do not hide it there either
+    const auto = gl.autoClear;
+    gl.autoClear = false;
+    gl.clearDepth();
+    const hidden: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      const mm = Array.isArray(m) ? m[0] : m;
+      if (o.visible && (o.userData.noAO || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (mm && (mm.transparent || !mm.depthWrite || !mm.depthTest)))) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    });
+    const back = scene.background;
+    scene.background = null;
+    scene.overrideMaterial = depthOnly;
+    gl.render(scene, camera);
+    scene.overrideMaterial = null;
+    scene.background = back;
+    hidden.forEach((o) => (o.visible = true));
+    gl.render(gridScene, camera);
+    gl.autoClear = auto;
   }, 1);
-  return null;
+  return createPortal(<FloorGrid />, gridScene);
 }
 
 export function PanelObject(props: {
