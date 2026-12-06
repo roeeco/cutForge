@@ -147,13 +147,17 @@ const isTrayPart = (d: Design, id: string): boolean => Object.keys(d.trays ?? {}
  *   card: those are in no list (REPORT.md §10.1 #6: *Wall to base → Glue* turned a tuck top's fold into a glue flap);
  * - any other joint there (a top, a lid, a roof or a wall joined to a grown board with fingers, tabs or glue) is
  *   *wall to base*, as the grow card made it. It used to be in no list at all, so no design-wide change reached it
- *   (the owner, 5 December: "when changing joint type in a custom or altered preset some of the joints won't change").
+ *   (the owner, 5 December: "when changing joint type in a custom or altered preset some of the joints won't change");
+ * - a plywood living hinge grown off a base is in no list either: it is chosen joint by joint (milestone 63), so
+ *   *Wall to base → Fingers* must not turn a flex door's hinge into fingers. A card or corrugated fold off a base (a
+ *   tray wall folded up) stays in *wall to base*: there a fold is the ordinary wall joint.
  */
 export function groupOf(d: Design, c: Connection): JointGroup | null {
   const g = jointGroup(c);
   if (!g) return null;
   if (isDividerBoard(d, c.a.panelId) || isDividerBoard(d, c.b.panelId)) return 'divider';
   if (g !== 'base' || !c.grown) return g;
+  if ((c.kind === 'fold' || c.pref === 'fold') && ownerMaterial(d, c).kind === 'plywood') return null;
   const onGrown = Object.values(d.connections).some((x) => x.grown && x.b.panelId === c.a.panelId);
   if (!onGrown) return 'base';
   return c.kind === 'fold' || c.pref === 'fold' || isTrayPart(d, c.b.panelId) ? null : 'base';
