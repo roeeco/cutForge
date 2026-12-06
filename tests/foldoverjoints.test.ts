@@ -2,7 +2,7 @@
 // flaps and dividers". A wall's liner now holds its neighbours' corner flaps in a pocket behind it (the rim one flap
 // thicker), gives way to its own flap at the other wall's face, and ends on the wall's own glue flap at its foot; a
 // divider (any board standing on the wall's face) meets the liner: cut back to its face, its tabs through both layers
-// and the pocket with slots in the liner too, a glue flap on the liner, a slit lock's slits through both.
+// and the pocket with slots in the liner too, a glue flap on the liner, a slit lock's slots (card, after pacxio) through both.
 import { describe, expect, it } from 'vitest';
 import * as ops from '../src/model/ops';
 import { allFoldOvers, foldOverDims, pocketOf } from '../src/model/foldover';
@@ -128,7 +128,7 @@ describe('a divider meets the liner', () => {
     }
   });
 
-  it('a glue flap lies on the liner’s face; a slit lock’s slits go through the wall and the liner', () => {
+  it('a glue flap lies on the liner’s face; a slit lock’s slots go through the wall and the liner', () => {
     const { d, walls, div } = lined(CARD);
     const w = walls.find((x) => joint(d, div, x))!;
     const c = joint(d, div, w);
@@ -144,11 +144,12 @@ describe('a divider meets the liner', () => {
     ops.setConnection(d, c.id, { kind: 'lock' });
     settle(d);
     const lock = connectionGeom(d, d.connections[c.id])!;
-    expect(lock.lines?.length).toBeGreaterThan(0);
-    expect(lock.linesOnLiner?.length).toBe(lock.lines?.length);
-    expect(foldOf(d, w).g.linerLines.length).toBe(lock.lines!.length);
-    // in the wall's cut lines: its own slits and the liner's
-    expect(panelExtras(d, d.panels[w]).lines.length).toBe(2 * lock.lines!.length);
+    // on card, slots 2t + 0.5 wide (after pacxio's tray_lock), not slits: in the wall and on through its liner
+    const slots = lock.holes.filter((h) => h.panelId === w);
+    expect(slots.length).toBeGreaterThan(0);
+    expect(lock.lines ?? []).toEqual([]);
+    expect(lock.throughLiner?.length).toBe(slots.length);
+    expect(foldOf(d, w).g.linerHoles.length).toBeGreaterThanOrEqual(slots.length);
   });
 
   it('under a hem only its top is cut back past the liner; below it, it meets the wall', () => {

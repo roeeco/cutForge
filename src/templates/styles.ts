@@ -39,6 +39,9 @@ export type StyleDef = {
 export const STYLES: StyleDef[] = [
   // boxes and trays
   { id: 'openTray', structure: 'tray', words: {}, group: 'boxes', uses: ['food', 'gift'], code: 'ECMA C10', status: 'stable' },
+  // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): a card tray whose corners lock, no glue (pacxio names no trade
+  // code); an open box, as a tray is (`tray.sameAs`), 30 tall as the tray
+  { id: 'lockTray', structure: 'box', words: { lid: 'none', cornerLock: 'lock' }, sizes: { height: 30 }, group: 'boxes', uses: ['food', 'gift'], status: 'stable' },
   { id: 'hingedTray', structure: 'box', words: { lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: 'ECMA C30', status: 'stable' },
   { id: 'hexBox', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: 'ECMA E50', status: 'stable' },
   { id: 'hexLid', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'liftoff' }, group: 'boxes', uses: ['gift'], status: 'stable' },
@@ -160,7 +163,14 @@ export function styleListed(s: StyleDef, m: MaterialProfile, params: Params, byI
   const hit = listedCache.get(key);
   if (hit !== undefined) return hit;
   const r = chooseStyle(s, m, params, byId);
-  const ok = !!r && styleOf(r.id, r.params)?.id === s.id;
+  // and every word it names in the sentence on this material (a hidden word keeps its value but is not made: a card
+  // tray's locking corners on corrugated)
+  const def = r ? byId(r.id) : undefined;
+  const shownHere = (k: string) => {
+    const w = def?.params.find((x) => x.key === k);
+    return !w?.when || w.when(r!.params, m);
+  };
+  const ok = !!r && styleOf(r.id, r.params)?.id === s.id && Object.keys(s.words).every(shownHere);
   if (listedCache.size > 400) listedCache.clear();
   listedCache.set(key, ok);
   return ok;

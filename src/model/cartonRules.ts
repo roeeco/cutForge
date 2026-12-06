@@ -95,3 +95,21 @@ export function perfRuns(x0: number, x1: number, cut: number = TEAR.cut, bridge:
   for (let x = x0 + bridge; x + cut <= x1 - bridge + 1e-9; x += cut + bridge) out.push([x, x + cut]);
   return out;
 }
+
+/**
+ * A card tray's locking corners (pacxio's `tray_lock`, `styles/regular_tray.py`): each corner flap 20 deep, or 0.3 of
+ * the wall it lies on (here never under the card's glue flap, 10), starting 1 in from each end of the corner and
+ * chamfered 2 at its far corners; at its far edge an arrow tongue 8 long, its neck min(10, 0.35 of the flap's base less
+ * twice the relief), shoulders 1.5 wide at 0.6 of its length; through a slot in the wall it lies on, at the flap's far
+ * edge, the neck + 0.6 long and max(1, 2t + 0.5) wide.
+ */
+export const LOCK = { depth: 20, ratio: 0.3, least: 10, relief: 1, bevel: 2, len: 8, hook: 1.5, at: 0.6, neck: 10, neckRatio: 0.35, clearance: 0.6 } as const;
+
+/** A locking corner flap's depth on a wall `across` wide (along the flap). */
+export const lockFlapDepth = (across: number) => Math.min(LOCK.depth, Math.max(LOCK.least, LOCK.ratio * across));
+
+/** A locking corner's tongue on a flap whose base is `base` long, of board `t` thick, and the slot it goes through. */
+export function lockTongue(base: number, t: number) {
+  const neck = Math.max(0, Math.min(LOCK.neck, LOCK.neckRatio * (base - 2 * LOCK.relief)));
+  return { neck, len: LOCK.len, hook: LOCK.hook, at: LOCK.at, slotW: Math.max(1, 2 * t + 0.5), slotL: neck + LOCK.clearance };
+}

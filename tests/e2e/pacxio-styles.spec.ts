@@ -158,3 +158,34 @@ for (const lang of ['en', 'he'] as const)
     for (const w of walls) expect(tears(w)).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+// PACXIO_PORT_PLAN.md §3.3.3: the four-corner locking tray (pacxio's tray_lock), from the start sentence on card
+const LOCKING = { en: 'locking tray', he: 'מגש עם פינות ננעלות' };
+for (const lang of ['en', 'he'] as const)
+  test(`corners that lock name the locking tray: every corner a tongue through a slot, no glue (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
+    await page.getByTestId('sen-more').click();
+    await page.getByTestId('sen-more-opt-cornerLock').click();
+    await expect(page.getByTestId('sen-cornerLock')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-cornerLock').click();
+    await page.getByTestId('sen-cornerLock-opt-lock').click();
+    await expect(page.getByTestId('sen-structure')).toContainText(LOCKING[lang]);
+    // and listed as a first word of its own
+    await page.getByTestId('sen-structure').click();
+    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:lockTray')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'box', params: { lid: 'none', cornerLock: 'lock' } });
+    const corners = Object.values(d.connections).filter((c: any) => !c.grown && c.trayId);
+    expect(corners.length).toBe(4);
+    expect(corners.map((c: any) => c.kind)).toEqual(['lock', 'lock', 'lock', 'lock']);
+    for (const c of corners as any[]) expect(c.geom.holes.length).toBeGreaterThanOrEqual(1);
+    await page.screenshot({ path: test.info().outputPath(`lock-tray-${lang}.png`) });
+    expect(errors).toEqual([]);
+  });

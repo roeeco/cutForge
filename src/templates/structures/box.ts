@@ -15,7 +15,7 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
-import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setPanelSize, solve } from '../../model/ops';
+import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers } from '../../model/lid';
 import { dividersOn } from '../../model/dividers';
@@ -289,6 +289,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): on card, corner flaps that lock with arrow tongues through
+  // slots in the walls beside them, no glue; a box of straight walls only (a round one's corners are bands)
+  out.push({
+    key: 'cornerLock', label: 'sen.cornerLock', type: 'choice', default: 'glue', addon: { off: 'glue' },
+    options: [{ value: 'glue', label: 'sen.cornerLock.glue' }, { value: 'lock', label: 'sen.cornerLock.lock' }],
+    when: (p, m) => m.kind === 'card' && p.shape !== 'round',
+    allowed: (v, p, m) => v === 'glue' || (m.kind === 'card' && p.shape !== 'round' && cleanWith(def(), m, p, 'cornerLock', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
   return out;
 }
 
@@ -436,6 +446,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     lowerUnder(d, tray, 2 * tOf(d, d.trays[tray].baseId));
     addEuroRails(d, tray);
   }
+  // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
+  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
   nameRoles(d, role);
 }
 

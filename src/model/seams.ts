@@ -21,7 +21,7 @@ import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
 import { linerCover } from './foldover';
 import { tearBand } from './cartons';
-import { perfRuns } from './cartonRules';
+import { LOCK, lockFlapDepth, lockTongue, perfRuns } from './cartonRules';
 
 const TOL = 0.02; // mm, for "meets" tests
 const PERP = 0.02; // |cos| below this counts as perpendicular
@@ -662,10 +662,22 @@ function linerParts(runs: [number, number][], s0: number, s1: number): [number, 
   return out.map((p) => [p.a, p.b]);
 }
 
+/** The glue flaps a slit lock is laid out on (`connectionGeomOne`): on card, shaped and sized as pacxio's locking corners. */
+const LOCK_FLAPS = new WeakSet<Connection>();
+
+/** A board's extent across one of its edges (its width for an upright edge, its height for a level one). */
+function acrossEdge(P: Panel, key: string): number {
+  const e = findEdge(P, key);
+  if (!e) return Math.min(P.w, P.h);
+  return Math.abs(e.b.y - e.a.y) >= Math.abs(e.b.x - e.a.x) ? P.w : P.h;
+}
+
 function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): ConnGeom | null {
   // a slit lock (milestone 68): the glue flap, with tongues through slits instead of glue
   if (c.kind === 'lock') {
-    const glue = connectionGeomOne(d, { ...c, kind: 'glue' }, rng);
+    const flap: Connection = { ...c, kind: 'glue' };
+    LOCK_FLAPS.add(flap);
+    const glue = connectionGeomOne(d, flap, rng);
     return glue ? slitLock(d, c, glue) : null;
   }
   // a made model's seam (milestone 123): a fold or a glue flap at any angle
@@ -855,8 +867,11 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   }
 
   if (c.kind === 'glue') {
-    const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? autoFlap(mO));
-    const taper = Math.min(fh, len / 3);
+    // a card lock's flap (pacxio's tray_lock): 20 deep or 0.3 of the wall it lies on, nearly square (in 1 at each end
+    // of the corner and chamfered 2), so its far edge is long enough for the tongue's shoulders
+    const lockCard = LOCK_FLAPS.has(c) && mO.kind === 'card';
+    const fh = c.flap ?? d.joints?.[mO.kind]?.flap ?? (lockCard ? lockFlapDepth(acrossEdge(R, c.a.panelId === receiver ? c.a.edge : c.b.edge)) : autoFlap(mO));
+    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(fh, len / 3);
     if (fit.d1 > 1e-9) g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
     const p = (s: number, u: number) => edgePoint(O, edge, s, fit.d1 - u);
     const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
@@ -1492,26 +1507,28 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
     // a flap on a fold-over's liner (5 December 2026): its tongues go through the liner, the pocket and the wall
     const layers = f.z0 > 1e-9 ? f.z0 : mR.thickness;
     const onLiner = f.z0 > mR.thickness + 1e-6;
-    const neck = Math.min(card ? 10 : 14, 0.35 * L), barb = card ? 2 : 3, depth = card ? 5 : layers + 4;
+    // on card, pacxio's tray_lock: an arrow tongue 8 long, shoulders 1.5 at 0.6 of it, its neck from the flap's base, through a slot
+    const k = lockTongue(Math.hypot(n3.x - n0.x, n3.y - n0.y), mO.thickness);
+    const neck = card ? Math.min(k.neck, L - 2 * k.hook - 1) : Math.min(14, 0.35 * L), barb = card ? k.hook : 3, depth = card ? k.len : layers + 4;
+    if (neck < 3) return;
     const at = (f0: number, along: number, out: number) => ({ x: A1.x + ux * (f0 * L + along) + ox * out, y: A1.y + uy * (f0 * L + along) + oy * out });
     const FL = Math.hypot(F2.x - F1.x, F2.y - F1.y) || 1;
     const fx = (F2.x - F1.x) / FL, fy = (F2.y - F1.y) / FL;
     // the flap as cut onto the flap as folded: its tongues fold with it (they were cut but never drawn in 3D)
     const fold = affine2(n0, A1, n3, f.poly[0], F1, f.poly[3]);
     for (const f0 of L >= 60 ? [0.25, 0.75] : [0.5]) {
-      const tongue = [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * 0.45), at(f0, neck * 0.35, depth), at(f0, -neck * 0.35, depth), at(f0, -neck / 2 - barb, depth * 0.45)];
+      const tongue = card
+        ? [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * k.at), at(f0, neck / 2, depth), at(f0, -neck / 2, depth), at(f0, -neck / 2 - barb, depth * k.at)]
+        : [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * 0.45), at(f0, neck * 0.35, depth), at(f0, -neck * 0.35, depth), at(f0, -neck / 2 - barb, depth * 0.45)];
       g.adds.push({ panelId: a.panelId, poly: tongue });
       if (fold) g.flaps3d.push({ ...f, poly: tongue.map(fold) });
       // where the folded flap's far edge lies on the other panel
       const cx = F1.x + (F2.x - F1.x) * f0, cy = F1.y + (F2.y - F1.y) * f0;
-      const half = (neck + mR.clearance) / 2;
-      if (card) {
-        const slit = { panelId: f.panelId, a: { x: cx - fx * half, y: cy - fy * half }, b: { x: cx + fx * half, y: cy + fy * half } };
-        g.lines!.push(slit);
-        if (onLiner) g.linesOnLiner!.push(slit);
-      } else {
-        const w = (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
-        const slot = { panelId: f.panelId, poly: [-1, 1, 1, -1].map((k, j) => ({ x: cx + fx * half * k + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * k + ny * w * (j < 2 ? -1 : 1) })) };
+      const half = card ? (neck + LOCK.clearance) / 2 : (neck + mR.clearance) / 2;
+      {
+        // a slot as thick as the tongue goes through (pacxio's 2t + 0.5 on card)
+        const w = card ? k.slotW / 2 : (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
+        const slot = { panelId: f.panelId, poly: [-1, 1, 1, -1].map((q, j) => ({ x: cx + fx * half * q + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * q + ny * w * (j < 2 ? -1 : 1) })) };
         g.holes.push(slot);
         if (onLiner) g.throughLiner!.push(slot);
       }

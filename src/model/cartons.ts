@@ -200,10 +200,10 @@ export function reconcileHangers(d: Design) {
   }
 }
 
-/** A tray's glue seam: the glue joint between two of its walls (the manufacturer's joint), if it is glued. */
+/** A tray's glue seam: the glue (or slit-lock) joint between two of its walls (the manufacturer's joint), if it has one. */
 export function glueSeam(d: Design, t: Tray): Connection | undefined {
   const walls = new Set(trayRing(d, t).map((r) => r.wall));
-  return Object.values(d.connections).find((c) => c.kind === 'glue' && walls.has(c.a.panelId) && walls.has(c.b.panelId));
+  return Object.values(d.connections).find((c) => (c.kind === 'glue' || c.kind === 'lock') && walls.has(c.a.panelId) && walls.has(c.b.panelId));
 }
 
 /**

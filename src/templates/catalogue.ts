@@ -68,6 +68,8 @@ export const CATALOGUE: Card[] = [
     variants: [
       { id: 'box', structure: 'box', own: { height: 45 }, match: { body: 'cross', lid: 'none' }, guided: { id: 'box', title: 'g.thing.box', blurb: 'g.thing.box.blurb', words: BOX_G } },
       { id: 'tray', structure: 'tray', own: { height: 30 }, match: { body: 'cross', lid: 'none' } },
+      // after pacxio's tray_lock: corner flaps that lock with tongues through slots (card)
+      { id: 'lockTray', structure: 'box', style: 'lockTray', match: { body: 'cross', lid: 'none', corner: 'lock' } },
       // milestone 177 (beta, plywood; boxes.py's Crate): handle slots and stacking feet
       { id: 'crate', structure: 'box', style: 'crate', match: { body: 'cross', lid: 'none', stack: true } },
     ],

@@ -109,7 +109,7 @@ describe('seam folds', () => {
     }
   });
 
-  it('slit locks on cut seams at any angle: tongues fold with their flap, slits on the other board', async () => {
+  it('slit locks on cut seams at any angle: tongues fold with their flap, slots on the other board', async () => {
     const { createDesign, solve } = await import('../src/model/ops');
     const { addSeamNet } = await import('../src/model/seamNet');
     const { bfsFolds } = await import('./solids');
@@ -124,7 +124,8 @@ describe('seam folds', () => {
         const tongues = c.geom!.adds.filter((a) => a.poly.length === 6);
         expect(tongues.length).toBeGreaterThan(0);
         expect(c.geom!.flaps3d.filter((f) => f.poly.length === 6).length).toBe(tongues.length);
-        expect((c.geom!.lines ?? []).length).toBe(tongues.length);
+        // a slot for each (on card 2t + 0.5 wide, after pacxio's tray_lock)
+        expect(c.geom!.holes.length).toBe(tongues.length);
       }
     }
   });

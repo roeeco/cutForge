@@ -40,7 +40,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners) | **missing glue-free** ear-corner trays |
 | `drawer` | `drawerBox` | clearance 1.0, notch rule |
-| `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, —, `hingedTray` | **missing**: four-corner locking tray (no glue) |
+| `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve` | belly band |
 | `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `organiser`, `gridInsert` (plywood) | **missing**: insert platform, card divider kit, counter display, cards |
 
@@ -79,7 +79,14 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       `tear:` kept by `solve`; the carton word *a tear strip*, the tray card's *Tear strip*, *Strip width* and *Strip
       centre*, a note when the walls are too short. On corrugated the carton's seam is tabs in slots (no glue flap), so
       only the walls are perforated;
-   3. the four-corner locking tray (no glue);
+   3. the four-corner locking tray (no glue); *done:* the box and tray word *corners that lock with tongues, no glue*
+      (card, straight walls) sets every tray's corners to the slit lock, now on pacxio's `tray_lock` proportions on
+      card: each corner flap 20 deep or 0.3 of the wall it lies on (never under the card's glue flap, 10), 1 in from
+      each end and chamfered 2; an arrow tongue 8 long, its neck min(10, 0.35 of the flap's base less 2), shoulders
+      1.5 at 0.6 of it; a slot (not a slit) the neck + 0.6 long and max(1, 2t + 0.5) wide where the flap's far edge
+      lies (one tongue, two on a flap 60 or longer, as before). The style `lockTray` (*a locking tray*, no trade code:
+      pacxio names none), recognised by the record's `corner: 'lock'`. A style is now listed only where every word it
+      names shows on that material;
    4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;
    5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
