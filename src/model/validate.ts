@@ -103,10 +103,21 @@ export function validate(d: Design): Issue[] {
       if (k) issues.push({ key: k, vars: k === 'val.tooThin' ? { panel: p.name, min } : { panel: p.name }, target: { kind: 'detail', id: dt.id } });
     }
     const outline = panelOutline(p, notches);
+    // with what joints add in the board's own plane (an integrated hinge's knuckle round its disc's hole)
+    const flat = Object.values(d.connections).flatMap((c) => c.geom?.adds ?? []).filter((a) => a.flat && a.panelId === p.id);
+    let outlines = [outline];
+    if (flat.length) {
+      const ring = (pts: P2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
+      try {
+        outlines = polygonClipping.union([[ring(outline)]], ...flat.map((a) => [[ring(a.poly)]] as [number, number][][][])).map((poly) => poly[0].slice(0, -1).map(([x, y]) => ({ x, y })));
+      } catch {
+        outlines = [outline];
+      }
+    }
     for (const h of panelExtras(d, p).holes) {
       // a slot must lie inside the manufactured outline with at least a web of material around it
-      const inside = h.every((q) => pointInPolygon(q, outline));
-      if (!inside || webTo(h, outline) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
+      const o = outlines.find((r) => h.every((q) => pointInPolygon(q, r)));
+      if (!o || webTo(h, o) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
     }
   }
   issues.push(...foldOverIssues(d));

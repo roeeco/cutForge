@@ -6,9 +6,9 @@
 // sampled on a grid too, so parallel panels lying in each other are found.
 import type { Design, P2, Panel, V3 } from './types';
 import { frameNormal, matDir, toLocal, toWorld } from './frame';
-import { panelRings } from './outline';
+import { holeCuts, ownOutline, panelRings } from './outline';
 import { removedByCut, throughRegions } from './through';
-import { pointInPolygon, segDistPoint } from '../geom/vec';
+import { flattenContour, pointInPolygon, segDistPoint } from '../geom/vec';
 import { v3dot, v3len, v3sub } from '../geom/v3';
 import { tOf } from './materials';
 import { constructionSet } from './place';
@@ -49,7 +49,10 @@ function slab(d: Design, p: Panel): Slab {
         }
       }
   // what joints cut away (a band's corner and the boards past it, where they cross a wall) is not there either
-  return { p, t, rings, cuts: [...throughRegions(d, p.id), ...(d.panels[p.id] ? panelExtras(d, d.panels[p.id]).cuts : [])], min, max };
+  // nor are its holes (its own, and the slots its joints cut in it): a board in a hole is not in the board
+  const x = d.panels[p.id] ? panelExtras(d, d.panels[p.id]) : null;
+  const shapes = holeCuts(p).flatMap((h) => h.contours.map((c) => flattenContour(c, 0.05)));
+  return { p, t, rings, cuts: [...throughRegions(d, p.id), ...ownOutline(p).holes, ...shapes, ...(x ? [...x.cuts, ...x.holes] : [])], min, max };
 }
 
 /** Signed distance from a world point to a slab (negative inside: the depth inside). */

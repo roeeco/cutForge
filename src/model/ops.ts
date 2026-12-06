@@ -13,6 +13,7 @@ import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec,
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
+import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
@@ -348,6 +349,8 @@ function solveOnce(d: Design) {
   reconcileFlatLids(d, (t) => trayRing(d, t).map((r) => r.wall));
   // milestone 176: pin-hinged lids on their boxes, their knuckles on the hinge line
   reconcilePinLids(d);
+  // an integrated hinge's discs in their knuckles (6 December 2026)
+  reconcileChestDiscs(d);
   reconcileClosures(d);
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
@@ -378,6 +381,8 @@ function solveOnce(d: Design) {
   }
   // a carton's tear strip on its walls (after pacxio), once its glue seam's kind is known (the band keeps clear of its flap)
   reconcileTearStrips(d);
+  // an integrated hinge's knuckles, pins and clearances, on the joints just worked out
+  applyChestHinges(d, (id) => parentConnection(d, id) ?? null);
   applyTrims(d);
 }
 
@@ -693,6 +698,40 @@ export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles
   for (const id of ks) connectSeams(d, id);
   solve(d);
   return lid;
+}
+
+/**
+ * A lid on an integrated hinge (the owner, 6 December 2026; src/model/chestHinge.ts, after boxes.py's
+ * IntegratedHingeBox): a shallow tray of the box's own outline, `h` mm tall, standing on its walls, hinged on knuckles
+ * at the side walls' back top corners, with a disc in each. Plywood, a walled rectangle. Returns the lid tray's id, or
+ * null when the box already has a lid or is not such a box.
+ */
+export function addChestLid(d: Design, trayId: string, h?: number): string | null {
+  const box = d.trays?.[trayId];
+  if (!box || box.lidOf || lidOn(d, trayId) || !d.panels[box.baseId] || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  if (matOf(d, box.baseId).kind !== 'plywood' || !chestFrame(d, trayId)) return null;
+  const B = d.panels[box.baseId];
+  const t = tOf(d, B.id);
+  const id = addRootPanel(d, 0, 0, B.w, B.h);
+  if (B.material) d.panels[id].material = B.material;
+  // made beside the box, as a cap is, so its walls join only each other and its top; then put on the box
+  placeLid(d, d.panels[id], box);
+  const mc = matOf(d, B.id).clearance;
+  const tid = addTray(d, id, Math.max(chestMinLid(t, mc), h ?? chestLidHeight(t, mc)));
+  if (!tid) return null;
+  d.trays[tid].lidOf = trayId;
+  d.trays[tid].chest = { open: CHEST_OPEN };
+  // the discs, one in each side wall's knuckle, with the slot the lid's pin sits in (placed by `solve`)
+  for (const side of ['left', 'right'] as const) {
+    const did = addFreePanel(d, { frame: { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] }, side: 1, outer: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }] });
+    if (!did) continue;
+    const D = d.panels[did];
+    if (B.material) D.material = B.material;
+    D.disc = { lid: tid, side };
+    D.details.push({ id: `${did}:slot`, shape: 'rect', op: 'cut', cx: 5, cy: 5, w: 1, h: 1 });
+  }
+  solve(d);
+  return tid;
 }
 
 /**

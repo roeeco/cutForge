@@ -9,14 +9,15 @@
 // modes and Quick build's Wall / lid use these, so a lid is made one way.
 import type { ClosureStyle, ConnectionKind, Design, Detail, FollowLock, Panel } from '../model/types';
 import type { CloseAs } from '../store/store';
-import { ARCH_STRIP, addArchedLid, addDropinLid, addFlatLid, addLayeredLid, addLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
+import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addFlatLid, addLayeredLid, addLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
 import { knucklesOf, pinLidBoards } from '../model/pinHinge';
+import { chestFrame, chestSizes, chestTurning } from '../model/chestHinge';
 import { archLids, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
 import { backAndFront, topLidId, trayRing } from '../model/cartons';
 import { hasRollEnds } from '../model/rollEnd';
-import { bendOf, connectionsFor, gluesByDefault, matOf } from '../model/materials';
+import { bendOf, connectionsFor, gluesByDefault, matOf, minWeb } from '../model/materials';
 import { designKind } from '../model/jointDefaults';
 import { ghostPanel } from '../model/adapt';
 import { validate } from '../model/validate';
@@ -33,7 +34,7 @@ export type BoxLid =
   /** A lid of its own that lifts off: in milestone 73 the cap (a shallow tray over the box). */
   | { kind: 'liftoff'; style: LidStyle; tray?: string; top: string }
   /** Folded off the back wall's top: a tuck or tab lid on card and corrugated, a living hinge on plywood; or (milestone 176) a plywood lid hinged on pins. */
-  | { kind: 'hinged'; lid: string; living: boolean; pins?: true }
+  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string }
   | { kind: 'arched'; lid: string; flap: string }
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
   | { kind: 'fixed'; lid: string }
@@ -86,6 +87,8 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return { kind: 'none' };
   const cap = lidOn(d, trayId);
+  // an integrated hinge (6 December 2026): a lid tray of the box's outline standing on its walls, hinged at the back
+  if (cap?.chest && d.panels[cap.baseId]) return { kind: 'hinged', lid: cap.baseId, living: false, chest: cap.id };
   if (cap && d.panels[cap.baseId]) return { kind: 'liftoff', style: 'cap', tray: cap.id, top: cap.baseId };
   const flat = flatLidsOf(d, trayId)[0];
   if (flat) return { kind: 'liftoff', style: flat.lidOf!.kind, top: flat.id };
@@ -118,6 +121,7 @@ export function lidParts(d: Design, lid: BoxLid): string[] {
   if (lid.kind === 'none' || lid.kind === 'flaps') return [];
   if (lid.kind === 'liftoff') return [lid.top, ...grownOff(d, lid.top), ...placedOn(d, lid.top)];
   // milestone 176: a pin-hinged lid and its hinges' knuckles, the lid's and the box's
+  if (lid.kind === 'hinged' && lid.chest) return [...new Set([...(d.trays[lid.chest] ? chestTurning(d, d.trays[lid.chest]) : [lid.lid]), ...grownOff(d, lid.lid), ...placedOn(d, lid.lid)])];
   if (lid.kind === 'hinged' && lid.pins) return [...new Set([...pinLidBoards(d, lid.lid), ...knucklesOf(d, lid.lid).map((p) => p.id), ...placedOn(d, lid.lid)])];
   if (lid.kind === 'follow') return [...new Set([...followChain(d, lid.lid), ...placedOn(d, lid.lid)])];
   return [lid.lid, ...grownOff(d, lid.lid)];
@@ -161,10 +165,13 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
   }
   else if (lid.kind === 'flaps') setTrayEnds(d, trayId, { top: 'open' });
   else if (lid.kind !== 'none') {
+    // (its boards found while its tray is still there: an integrated hinge's are its tray's)
+    const parts = lidParts(d, lid);
     if (lid.kind === 'liftoff' && lid.tray) delete d.trays[lid.tray];
+    if (lid.kind === 'hinged' && lid.chest) delete d.trays[lid.chest];
     // a lid that follows the walls gives back what it changed: its hinge wall's height, the slot for its tab
     const fol = lid.kind === 'follow' ? { rec: d.panels[lid.lid].followLid!, hinge: parentConnection(d, lid.lid)?.a.panelId } : null;
-    for (const id of lidParts(d, lid)) removePanelRecord(d, id);
+    for (const id of parts) removePanelRecord(d, id);
     if (fol) followLidGone(d, fol.rec, fol.hinge);
     solve(d);
   }
@@ -177,23 +184,23 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
  * its top go onto the new lid's top where they were (by their place above the
  * box), and those that do not fit are dropped and counted.
  */
-export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
+export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle, hinge?: HingeStyle): { ok: boolean; dropped: number } {
   // a box keeps its inside whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made it 3 mm lower inside,
   // with no note): its walls stay as tall and the lid goes on top, also on a box whose card shows its outside (a box
   // made by hand: its walls lost the lid's thickness, 0.5 mm on card, 4 on thick corrugated)
   // (only its height: a lid changes nothing across, and re-stating a width loses an outline's rounded corners)
   const h = boxSize(d, trayId, 'inside')?.h;
-  const out = setBoxLidAs(d, trayId, choice, style);
+  const out = setBoxLidAs(d, trayId, choice, style, hinge);
   const now = d.trays?.[trayId] ? boxSize(d, trayId, 'inside')?.h : undefined;
   if (h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) setBoxSize(d, trayId, { h }, 'inside');
   return out;
 }
 
-function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
+function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidStyle, hinge?: HingeStyle): { ok: boolean; dropped: number } {
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return { ok: false, dropped: 0 };
   const cur = boxLid(d, trayId);
-  if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style))) return { ok: true, dropped: 0 };
+  if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style)) && (choice !== 'hinged' || !hinge || hingeStyleOf(cur) === hinge)) return { ok: true, dropped: 0 };
   // a carton closes with its tuck top or not at all
   if (t.base === 'open' && choice !== 'hinged' && choice !== 'none') return { ok: false, dropped: 0 };
   const carried = removeLid(d, trayId, cur);
@@ -204,6 +211,7 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     else if (st === 'dropin') addDropinLid(d, trayId);
     else addLid(d, trayId);
   }
+  else if (choice === 'hinged' && hinge === 'chest') addChestLid(d, trayId);
   else if (choice === 'hinged') setTrayEnds(d, trayId, { top: 'tuck' });
   else if (choice === 'arched') addArchedLid(d, trayId);
   else if (choice === 'fixed') addFixedTop(d, trayId);
@@ -225,7 +233,44 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     P.details.push({ ...dt, cx: q.x, cy: q.y });
   }
   if (carried.length) solve(d);
-  return { ok: now.kind === choice, dropped };
+  return { ok: now.kind === choice && (choice !== 'hinged' || !hinge || hingeStyleOf(now) === hinge), dropped };
+}
+
+/**
+ * How a plywood box's hinged lid turns (the owner, 6 December 2026): on a living hinge folded off the back wall, or on
+ * the integrated hinge (boxes.py's IntegratedHingeBox: knuckles in the side walls, a lid of the box's outline standing
+ * on the walls; no living hinge and nothing bought).
+ */
+export type HingeStyle = 'living' | 'chest';
+export const HINGE_STYLES: HingeStyle[] = ['living', 'chest'];
+
+/** The hinge a box's lid turns on, when it is a plywood hinged lid of one of these kinds. */
+export function hingeStyleOf(lid: BoxLid): HingeStyle | null {
+  if (lid.kind !== 'hinged' || lid.pins) return null;
+  return lid.chest ? 'chest' : lid.living ? 'living' : null;
+}
+
+/** Why a hinge cannot be had on this box (null when it can). */
+export function hingeStyleWhy(d: Design, trayId: string, h: HingeStyle): MsgKey | null {
+  const t = d.trays?.[trayId];
+  if (!t || t.lidOf) return 'lid.why.none';
+  if (matOf(d, t.baseId).kind !== 'plywood') return 'lid.why.chestPly';
+  if (h === 'living') return hingeStyleOf(boxLid(d, trayId)) === 'chest' ? null : lidWhy(d, trayId, 'hinged');
+  if (!chestFrame(d, trayId)) return 'lid.why.chestShape';
+  // the knuckle's corner and the walls' joint with the base below it
+  const m = matOf(d, t.baseId);
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  if (t.height < z.R + 3 * m.thickness - 1e-6) return 'lid.why.chestLow';
+  return null;
+}
+
+/** The numbers the integrated hinge's reasons name: the least box height. */
+export function hingeWhyVars(d: Design, trayId: string): Record<string, number> {
+  const t = d.trays?.[trayId];
+  if (!t) return {};
+  const m = matOf(d, t.baseId);
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  return { h: Math.ceil(z.R + 3 * m.thickness) };
 }
 
 /**

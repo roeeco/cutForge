@@ -10,6 +10,7 @@
 import { dustDepth, frontLock, MAILER, mailerTuck, perfCuts, ROLL, rollCover, tearSeal, tuckLength, tuckRadius } from './cartonRules';
 import { flatLidGeom } from './lid';
 import { pinLidCovers } from './pinHinge';
+import { chestCovers } from './chestHinge';
 import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -230,6 +231,8 @@ export function closureCovers(d: Design): Set<string> {
   }
   // a lid hinged on pins (milestone 176) rests on every wall of its box, held by its knuckles
   for (const [lid, w] of pinLidCovers(d)) add(lid, w);
+  // an integrated hinge (6 December 2026): the lid's walls on the box's, its pins in the discs, the discs in the knuckles
+  for (const [a, b] of chestCovers(d)) add(a, b);
   // a lid that follows the walls (5 December 2026): each of its boards lies on, or locks into, the walls of its box
   for (const [b, w] of followCovers(d)) add(b, w);
   // a hanger carton's tuck lid closes under its header (after pacxio): it rests against it

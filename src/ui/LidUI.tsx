@@ -8,7 +8,7 @@ import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { setLidHasps, setTrayEnds } from '../model/ops';
 import { HASP_HOLES } from '../model/lid';
 import { matOf } from '../model/materials';
-import { autoStyle, boxLid, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWhy, lidWhy, lidWhyVars, LID_STYLES, setBoxLid, setCapRim, type BoxLid, type CapRim, type LidChoice, type LidStyle } from '../easy/lid';
+import { autoStyle, boxLid, HINGE_STYLES, hingeStyleOf, hingeStyleWhy, hingeWhyVars, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWhy, lidWhy, lidWhyVars, LID_STYLES, setBoxLid, setCapRim, type BoxLid, type CapRim, type HingeStyle, type LidChoice, type LidStyle } from '../easy/lid';
 import { Segmented } from './NumField';
 import { shown, useFeature } from '../easy/features';
 import { PictureChoice, type PictureOption } from './Pictures';
@@ -21,6 +21,7 @@ import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 /** The help line under the *Lid* row: what the box's lid is. */
 function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'liftoff') return lid.style === 'flat' ? 'lid.help.flat' : lid.style === 'dropin' ? 'lid.help.dropin' : 'lid.help.cap';
+  if (lid.kind === 'hinged' && lid.chest) return 'lid.help.chest';
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
   if (lid.kind === 'fixed') return 'lid.help.fixed';
@@ -96,6 +97,9 @@ export function LidSection({ panelId }: { panelId: string }) {
     if (ok && best.make === 'follow' && lidId) useStore.getState().select({ kind: 'panel', id: lidId });
   };
   const locks = locksWhy(d, tray.id);
+  // a plywood hinged lid's hinge (living or integrated), and why the other cannot be had
+  const hinge = plywood && !carton ? hingeStyleOf(lid) : null;
+  const hingeWhys = hinge ? (Object.fromEntries(HINGE_STYLES.map((h) => [h, hingeStyleWhy(d, tray.id, h)])) as Partial<Record<HingeStyle, MsgKey | null>>) : {};
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
   const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
@@ -139,6 +143,28 @@ export function LidSection({ panelId }: { panelId: string }) {
           onChange={(st) => apply((x) => void setBoxLid(x, tray.id, 'liftoff', st))}
           testId="lid-style"
         />
+      )}
+      {hinge && (
+        // the owner, 6 December 2026: a plywood hinged lid turns on a living hinge or on the integrated hinge (boxes.py's
+        // IntegratedHingeBox); one that cannot be had on this box is greyed with why
+        <div className="field" data-testid="lid-hinge">
+          <Segmented
+            label={t('lid.hinge')}
+            value={hinge}
+            options={HINGE_STYLES.map((h) => ({ value: h, label: t(`lid.hinge.${h}`), testId: `lid-hinge-${h}`, disabled: h !== hinge && !!hingeWhys[h], title: h !== hinge && hingeWhys[h] ? t(hingeWhys[h]!, hingeWhyVars(d, tray.id)) : undefined }))}
+            onChange={(h) => {
+              let r = { ok: true, dropped: 0 };
+              apply((x) => void (r = setBoxLid(x, tray.id, 'hinged', undefined, h as HingeStyle)));
+              setDropped(r.dropped);
+              setFailed(r.ok ? null : 'hinged');
+            }}
+          />
+          {HINGE_STYLES.filter((h) => h !== hinge && hingeWhys[h]).map((h) => (
+            <p key={h} className="note" data-testid={`lid-hinge-why-${h}`}>
+              {t(hingeWhys[h]!, hingeWhyVars(d, tray.id))}
+            </p>
+          ))}
+        </div>
       )}
       {lid.kind === 'liftoff' && lid.style === 'cap' && adv && (
         <Segmented

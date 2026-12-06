@@ -2935,6 +2935,12 @@ Verified
 - Plywood bands develop at their inner radius (`flatK`), as boxes.py's flex boxes do: a hinged lid's flat length is 2.4 mm shorter on 3 mm, so the lid's notch lands over the wall's tab once bent.
 - Tests: `tests/bands.test.ts` (columns open at alternate edges). Plywood band goldens updated on purpose.
 
+## 6 December (the owner): an integrated hinge, after boxes.py's IntegratedHingeBox ✅
+- A plywood box's hinged lid can turn on an *Integrated hinge* instead of a living hinge (Hinge, under Hinged on the box's Lid section; the box sentence's *a lid on an integrated hinge*; the *Integrated-hinge box* preset under Hinged box). The lid is a shallow box of the same size standing on the walls; a knuckle at the top back corner of each side wall holds a disc, and pins on the lid's back wall sit in the discs' slots. No living hinge, nothing to buy, two extra pieces (the discs).
+- The lid opens past upright touching nothing (`tests/chestHinge.test.ts` turns it in 5° steps to its open angle and checks every board it is not joined to); shut, it stands on the walls.
+- Greyed with why on card and corrugated, on a box that is not four straight walls, and on a box too low for the knuckle above the walls' joint with the base.
+- Tests: `tests/chestHinge.test.ts`; `tests/e2e/lids.spec.ts` (the Hinge choice, and back).
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

@@ -97,6 +97,39 @@ test('a cap lies beside the box and Put on shows it in place; a hinged lid is sh
   expect(errors).toEqual([]);
 });
 
+// the owner, 6 December 2026 (boxes.py's IntegratedHingeBox): a plywood hinged lid turns on a living hinge or on the
+// integrated hinge, a shallow lid box on knuckles and discs; a box too low for the knuckle greys it with why
+test('Hinged on plywood: Living hinge or Integrated hinge, and back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { tray } = await box(page, 'ply-3');
+  await page.getByTestId('lid-hinged').click();
+  await expect(page.getByTestId('lid-hinge-living')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('lid-hinge-chest').click();
+  await expect(page.getByTestId('lid-hinge-chest')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('lid-help')).toContainText('knuckle');
+  let d = await design(page);
+  const lt: any = Object.values(d.trays).find((t: any) => t.lidOf === tray);
+  expect(lt.chest).toBeTruthy();
+  expect(Object.values(d.panels).filter((p: any) => p.disc)).toHaveLength(2);
+  await expect(page.getByTestId('lid-pose')).toHaveText('Close');
+  await page.getByTestId('lid-pose').click();
+  await expect(page.getByTestId('lid-pose')).toHaveText('Open');
+  await page.screenshot({ path: test.info().outputPath('chest-shut.png') });
+  await page.getByTestId('lid-hinge-living').click();
+  d = await design(page);
+  expect(Object.values(d.trays).some((t: any) => t.chest)).toBe(false);
+  expect(Object.values(d.panels).some((p: any) => p.disc)).toBe(false);
+  // too low for the knuckle: greyed, with why
+  await S(page, (id: string) => {
+    const { store, ops } = (window as any).__cutforge;
+    store.getState().apply((x: any) => ops.setTrayHeight(x, id, 12));
+  }, tray);
+  await expect(page.getByTestId('lid-hinge-chest')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('lid-hinge-why-chest')).toContainText('mm');
+  expect(errors).toEqual([]);
+});
+
 // milestone 79 (LIDS_LINES_PROJECTS_PLAN.md §3.2): the kind of lid that lifts off, Automatic, why not, a cap's rim
 test('Lifts off on plywood makes a Flat lid; Cap and its rim', async ({ page }) => {
   const errors: string[] = [];
