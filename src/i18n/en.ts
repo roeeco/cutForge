@@ -496,6 +496,7 @@ export const en = {
   'start.title': 'What are you making?',
   'start.step': 'Step {n}:',
   'start.material': 'Choose a material',
+  'start.mode': 'How you work',
   'start.template': 'Choose a template',
   'start.blankDesc': 'Start from an empty grid and draw your own panels.',
   'start.go': 'Start',

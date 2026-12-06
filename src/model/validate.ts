@@ -541,16 +541,25 @@ function sheetIssues(d: Design): Issue[] {
  */
 /** Contacts shorter than this (mm) are reported as too short to join (a corner grazing another panel). */
 const SHORT_CONTACT = 10;
+/** How far a rigid lid may sit in a wall it covers before it is reported as running into it (mm): a clearance's worth. */
+const RIGID_OVERLAP = 0.2;
 
 function contactIssues(d: Design, already: Issue[]): Issue[] {
   const name = (id: string) => d.panels[id]?.name ?? '?';
   // a lid's closure joins it to every wall it covers (milestone 67)
-  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...closureCovers(d)]);
+  const covered = closureCovers(d);
+  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered]);
   const named = new Set(already.filter((i) => i.pair).map((i) => pairKey(i.pair![0], i.pair![1])));
   const unjoined = new Set(d.noAutoSeams ?? []);
   const out: Issue[] = [];
   for (const c of panelContacts(d)) {
     const k = pairKey(c.a, c.b);
+    // a lid lies on the walls it covers; a rigid lid that runs into one of them does not close (the owner, 6 December
+    // 2026: a plywood hinged lid ran into its side walls' tops, with no message)
+    if (covered.has(k) && !named.has(k) && c.depth > RIGID_OVERLAP && [c.a, c.b].every((id) => matOf(d, id).kind === 'plywood')) {
+      out.push({ key: 'val.collide', vars: { a: name(c.a), b: name(c.b), angle: Math.round(c.angle), len: Math.round(c.extent) }, target: { kind: 'panel', id: c.a }, pair: [c.a, c.b] });
+      continue;
+    }
     if (joined.has(k) || named.has(k)) continue;
     // faces of a shape folded from card that meet only at a corner of the shape: the card bends there, so they do not
     // run into each other (the owner's report of 20 November: a 4-to-8 loft folded with four "run into each other"

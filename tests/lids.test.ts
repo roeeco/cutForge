@@ -101,7 +101,10 @@ describe('arched lids', () => {
         expect(bands).toHaveLength(2);
         for (const b of bands) expect(b.fits).toBe(true);
         // the end walls are cut where the bands cross them
-        expect(bands.flatMap((b) => bandCrossings(d, b)).map((x) => x.panelId).sort()).toEqual([...a.sides, ...a.sides].sort());
+        const across = bands.flatMap((b) => bandCrossings(d, b));
+        expect(across.map((x) => x.panelId).filter((id) => a.sides.includes(id)).sort()).toEqual([...a.sides, ...a.sides].sort());
+        // a plywood one's front flap is narrowed between them below the arch (6 December 2026: it ran into the end walls)
+        expect(across.filter((x) => x.panelId === a.flap)).toHaveLength(m.kind === 'plywood' ? 2 : 0);
         // no closure: the arch closes with its own flap
         expect(Object.values(d.connections).some((c) => c.kind === 'closure')).toBe(false);
         expect(issues(d)).toEqual([]);

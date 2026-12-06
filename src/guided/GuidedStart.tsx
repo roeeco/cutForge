@@ -13,6 +13,7 @@ import { MaterialArt } from '../ui/MaterialArt';
 import { Icon, Logo } from '../ui/icons';
 import { setMode } from '../easy/mode';
 import { thingsFor, type Thing } from './things';
+import { StartModes } from '../ui/StartModes';
 
 const thumbs = new Map<string, string | null>();
 function thumbOf(th: Thing, m: MaterialProfile): string | null {
@@ -108,6 +109,7 @@ export function GuidedStart() {
           {t('lang.toggle')}
         </button>
       </div>
+      <StartModes />
       <h1 id="g-start-title">{t('g.start.title')}</h1>
 
       {recent.length > 0 && (

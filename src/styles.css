@@ -554,6 +554,9 @@ textarea { width: 100%; resize: vertical; }
 }
 .start-head { display: flex; align-items: center; gap: 10px; }
 .start-head .spacer { flex: 1; }
+/* the level switch on the welcome screens (6 December 2026) */
+.start-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 4px; }
+.start-mode-help { color: var(--ink-muted); font-size: 13px; }
 .start h1 { font-size: clamp(30px, 4.4vw, 52px); font-weight: 700; text-align: center; margin: 12px 0 4px; letter-spacing: -0.02em; }
 .start .lead { text-align: center; color: var(--ink-muted); margin: 0 0 6px; }
 .step-label { text-align: center; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin: 22px 0 12px; }

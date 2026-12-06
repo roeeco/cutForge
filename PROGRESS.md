@@ -2923,6 +2923,13 @@ Verified
   `tests/dielines.test.ts` (dividers carried to the hinged tray and the mailer keep their height, grooved),
   `tests/afterEdit.test.ts`. Full suite: 2522 passed; goldens unchanged.
 
+## 6 December (the owner): a plywood lid lies on its walls; the level on the welcome screen ✅
+- A box's plywood hinged lid rests on the front and side walls, a board lower than the hinge wall, reaching the front's outside face; a friction tab on each side wall's top closes into a notch in the lid (`restTabs`). The 3 mm the lid stood in each side wall is gone.
+- Boards a band crosses are cut clear of the band's straight boards too; an arched lid's front flap is narrowed between the end walls below the arch. The 1.5 mm a plywood arched lid stood in its end walls is gone.
+- The export check reports a plywood lid that runs into a wall it covers (`val.collide`); contacts leave out joint cuts.
+- Welcome screens (Workshop/Quick build's and Guided's) carry the Guided / Quick build / Workshop switch.
+- Tests: `tests/hingedRest.test.ts`, `tests/lids.test.ts` (the arched flap narrowed), `tests/e2e/start-modes.spec.ts`. Plywood goldens with a lid grown off a wall on a radius updated on purpose (`band-ply-*`, `pattern-ply-*`): their side walls are cut a board lower under the lid.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

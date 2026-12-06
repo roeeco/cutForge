@@ -13,6 +13,7 @@ import { v3dot, v3len, v3sub } from '../geom/v3';
 import { tOf } from './materials';
 import { constructionSet } from './place';
 import { stripTrimmed } from './stripTrim';
+import { panelExtras } from './geometry';
 
 /** Samples within this distance of the other slab count as touching (mm). */
 export const TOUCH_EPS = 0.05;
@@ -47,7 +48,8 @@ function slab(d: Design, p: Panel): Slab {
           max[k] = Math.max(max[k], w[k]);
         }
       }
-  return { p, t, rings, cuts: throughRegions(d, p.id), min, max };
+  // what joints cut away (a band's corner and the boards past it, where they cross a wall) is not there either
+  return { p, t, rings, cuts: [...throughRegions(d, p.id), ...(d.panels[p.id] ? panelExtras(d, d.panels[p.id]).cuts : [])], min, max };
 }
 
 /** Signed distance from a world point to a slab (negative inside: the depth inside). */
@@ -74,11 +76,15 @@ function contactOf(A: Slab, B: Slab): Contact | null {
   const inBox = (w: V3) => w[0] >= lo[0] && w[0] <= hi[0] && w[1] >= lo[1] && w[1] <= hi[1] && w[2] >= lo[2] && w[2] <= hi[2];
   const hits: V3[] = [];
   let depth = 0;
+  // a sample in what a cut takes away is not the board's; a cut's own edge, inside the board, is a face of it
+  const inRings = (X: Slab, q: P2) => X.rings.reduce((ins, r) => (pointInPolygon(q, r) ? !ins : ins), false);
+  const cutAway = (X: Slab, q: P2, but?: P2[]) => X.cuts.some((c) => c !== but && pointInPolygon(q, c));
   for (const [X, Y] of [
     [A, B],
     [B, A],
   ] as const)
-    for (const r of X.rings)
+    for (const r of [...X.rings, ...X.cuts]) {
+      const isCut = X.cuts.includes(r);
       for (let i = 0; i < r.length; i++) {
         const a = r[i], b = r[(i + 1) % r.length];
         const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -87,6 +93,7 @@ function contactOf(A: Slab, B: Slab): Contact | null {
         const n = Math.min(20_000, Math.max(1, Math.ceil(len / 1.5)));
         for (let k = 0; k <= n; k++) {
           const x = a.x + ((b.x - a.x) * k) / n, y = a.y + ((b.y - a.y) * k) / n;
+          if (X.cuts.length && (isCut ? !inRings(X, { x, y }) || cutAway(X, { x, y }, r) : cutAway(X, { x, y }))) continue;
           for (const z of [0, X.t / 2, X.t]) {
             const w = toWorld(X.p.frame, x, y, z);
             if (!inBox(w)) continue;
@@ -98,6 +105,7 @@ function contactOf(A: Slab, B: Slab): Contact | null {
           }
         }
       }
+    }
   // both faces, on a 2.5 mm grid over the part of the panel inside the shared box (parallel panels lying in each other)
   for (const [X, Y] of [
     [A, B],
@@ -112,7 +120,7 @@ function contactOf(A: Slab, B: Slab): Contact | null {
       for (let y = y0 + 1.25; y < y1; y += 2.5) {
         let inside = false;
         for (const r of X.rings) if (pointInPolygon({ x, y }, r)) inside = !inside;
-        if (!inside) continue;
+        if (!inside || cutAway(X, { x, y })) continue;
         for (const z of [0, X.t]) {
           const w = toWorld(X.p.frame, x, y, z);
           if (!inBox(w)) continue;

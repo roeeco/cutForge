@@ -498,6 +498,7 @@ export const he: Record<MsgKey, string> = {
   'start.title': 'מה אתם בונים?',
   'start.step': 'שלב {n}:',
   'start.material': 'בחרו חומר',
+  'start.mode': 'איך עובדים',
   'start.template': 'בחרו תבנית',
   'start.blankDesc': 'מתחילים מרשת ריקה ומשרטטים לוחות בעצמכם.',
   'start.go': 'התחלה',
