@@ -3459,6 +3459,29 @@ Verified
 - The scoop tray's and the scoop organiser's ramps no longer stand above the wall they start from.
 - Tests: `tests/boxesAudit.test.ts`; `tests/lids.test.ts` and `tests/c2.test.ts` updated to the sliding fit. No golden changed.
 
+## The one-frame branch merged with main (6 December) ✅
+
+The plan's work (U1 to U11) merged with main's work of 6 December. Where both changed the same code they are kept
+together: `closeChoices` and `closeAsRecipe` in `src/easy/lid.ts` take the wall for a box with no tray (U3) and the
+picked joint (main); `reachFor` in `src/model/closures.ts` keeps the closing edge (U3) and main's lid that rests on its
+walls.
+
+Found in the merge and fixed:
+- The edge's menu (U8) opened under the edge, over a lid's preview grown toward the student: the preview's height arrow
+  could not be dragged. It now opens above the edge where the preview lies below it on screen.
+- Specs: `make-fold` expects main's new card name; `nets-build` sets its 60 mm once the edge is picked, which now starts
+  a grow no taller than the wall (U1, T6).
+
+**Verified**
+- `npm test`: 2635 passed, and `styles.test` (its random walks timed out under the browser suite's load) passed on
+  its own. Typecheck.
+- Browser, the whole suite (less `classroom`, which needs a build): 318 passed. `crash` and `sentence` (he) failed under
+  load and passed on their own; `refine` (milestone 19) now checks the menu's side.
+
+**Limitations**
+- `follow-lid.spec.ts:99` (a plywood Best-fit lid's undo step) and `preset-sheet.spec.ts:11` (a new look-alike pair,
+  the scoop organiser and scoop tray in plywood) fail on main as it was before the merge, and still fail.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
