@@ -1709,7 +1709,7 @@ export const en = {
   'std.kind.card': "Card",
   'std.kind.corrugated': "Corrugated",
   'std.count': "{n} {n|package|packages}",
-  'std.more': "Show {n} more",
+  'std.more': "Show more ({n})",
   'std.empty': "Nothing matches. Take a chip away or clear the search.",
   'std.pick': "Pick a package to set its board and sizes.",
   'std.noCode': "no trade code",
