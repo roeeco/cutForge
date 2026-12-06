@@ -21,6 +21,17 @@ import { endGeom, endHinge, hangerId, reconcileEnds, topLidId, trayRing } from '
 import { BETWEEN_ROLLS, linedDepth, linerRect, rolledTop, rollLidOver, type LinerRect } from './foldover';
 import { arcPoints, fillets } from '../geom/fillet';
 
+/** The id prefix of a resting lid's closure: a lid on its walls held by its own tuck flaps (`restClosure`). */
+export const REST = 'rest:';
+
+/**
+ * The closure of a lid `lid` that rests on the walls `covers`, tucked in by its own flaps: closing onto `far`. It names
+ * the lid's hinge (`e0`, already joined by its fold), so the flaps on its free edges stay free.
+ */
+export function restClosure(lid: string, far: string, covers: string[]): Connection {
+  return { id: REST + lid, kind: 'closure', a: { panelId: lid, edge: 'e0' }, b: { panelId: far, edge: 'face' }, grown: false, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: true, covers };
+}
+
 /** The closure joint of a lid. */
 export const closureId = (lid: string) => `close:${lid}`;
 
@@ -321,6 +332,9 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
   if (c.id.startsWith('end:')) return endGeom(d, c);
   // a Flat lid's tabs and slots (milestone 79)
   if (c.id.startsWith('lidtab:')) return flatLidGeom(d, c);
+  // a lid that rests on the walls it covers, its own tuck flaps inside them (the ring box, STANDARD_LIBRARY_PLAN.md L11):
+  // nothing is cut for it; it only says the lid lies on those walls without a joint
+  if (c.id.startsWith(REST)) return emptyGeom();
   const s = sealOf(d, c.a.panelId);
   if (!s) return null;
   const L = d.panels[s.lid], F = d.panels[s.front];

@@ -255,3 +255,9 @@ Packages that are listed on both boards (050–068) show one board in their pict
 |---|---|---|---|
 | 201 | — | Pillow pack | White card pillow pack lying on its side: two gently bowed faces, each end closed by two curved flaps meeting in a lens shape, a glued seam along one long edge. |
 | 202 | — | Pillow pack with a tongue | White card pillow pack, its ends closed by curved flaps with a thumb notch, a tongue along one long edge tucked through a slit in the other face. |
+
+## Ring boxes (card)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 203 | — | Hexagonal ring box | Small white card six-sided box, its hexagonal lid hinged on one wall and resting just inside the others, three short tuck flaps holding it shut. |

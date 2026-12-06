@@ -126,6 +126,15 @@ dipped by a thumb notch, a cosine bump a third of the crease's depth and at most
 (`src/templates/structures/pillow.ts`, the lens flap in `src/model/edgeFeatures.ts`); no code was copied. The bowed
 pose and the blank's width from the closed sizes are CutForge's own (`src/model/arcFold.ts`).
 
+The hexagonal ring box (STANDARD_LIBRARY_PLAN.md L11) after `ring(p)` in the same file, itself after *Structural
+Package Designs*, p. 299: a hexagonal cap on a strip of three walls, with a belt of the other three walls glued on
+separately; tuck flanges on three of the cap's edges, inset at their ends by the lesser of a third of their depth and
+a fifth of the edge (`edgeWithTab`); the flanges no deeper than a third of the side and half the height. Re-implemented
+on CutForge's own grown boards (`src/templates/structures/ringBox.ts`); no code was copied. Built differently: the
+strip's other cap is the floor, the belt's walls carry the corners' glue flaps, and the lid is not glued but cut
+smaller by a board and a clearance and held shut by its three tucks (a resting closure, `restClosure` in
+`src/model/closures.ts`).
+
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).
 

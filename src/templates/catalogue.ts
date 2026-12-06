@@ -200,6 +200,10 @@ export const CATALOGUE: Card[] = [
     { id: 'pillow', structure: 'pillow', match: { body: 'folded', boards: 2, flaps: 'glue,lens,lens,lens,lens' } },
     { id: 'pillowTongue', structure: 'pillow', style: 'pillowTongue', match: { body: 'folded', boards: 2, flaps: 'lens,lens,lens,lens,tuck', slits: true } },
   ] },
+  // STANDARD_LIBRARY_PLAN.md L11 (beta, card and corrugated): the hexagonal ring box, its lid resting on the walls, tucked in
+  { id: 'ringBox', title: 'card.ringBox', word: 'card.ringBox.word', group: 'boxes', status: 'beta', challenges: [], variants: [
+    { id: 'ringBox', structure: 'ringBox', match: { body: 'folded', boards: 8, flaps: 'tuck,tuck,tuck', wrap: true } },
+  ] },
   // flat pieces
   {
     id: 'envelope', title: 'card.envelope', word: 'card.envelope.word', group: 'flat', status: 'stable', challenges: [],

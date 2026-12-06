@@ -4,6 +4,7 @@
 import { pieceRoot, placementPiece } from '../model/keys';
 import type { Design, Detail, Frame, MaterialProfile, V3 } from '../model/types';
 import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
+import { REST } from '../model/closures';
 import type { Params, TemplateDef, TemplateIssue } from './types';
 import { organiser } from './organiser';
 import { stand } from './stand';
@@ -14,6 +15,7 @@ import { cardHolder, envelope, flatCard, folder } from './structures/flat';
 import { insert } from './structures/insert';
 import { foldedStrip } from './structures/foldedStrip';
 import { pillow } from './structures/pillow';
+import { ringBox } from './structures/ringBox';
 import { diceTower, magazineFile, mailer } from './structures/shaped';
 import { birdHouse, bookend, frontOpen, penHolder, scoopTray, slideBox } from './structures/boardBoxes';
 import { bottleRack, gridInsert, laptopStand, shelf } from './structures/boardSlots';
@@ -38,7 +40,7 @@ import { chest, diceBox } from './structures/boardHinges';
 
 // the card stand in the sentence (milestone 98): a change the engine would not cut clean (a stand bigger than a sheet) is refused
 stand.accepts = (m, p) => (cleanAll(stand, m, p) ? null : 'sen.why.engineSize');
-export const TEMPLATES: TemplateDef[] = [organiser, stand, box, tray, carton, sleeve, drawer, envelope, folder, cardHolder, flatCard, insert, magazineFile, diceTower, mailer, frontOpen, penHolder, scoopTray, birdHouse, laptopStand, gridInsert, shelf, bottleRack, deskSign, slantedShelf, bookend, slideBox, binRack, wallRack, frame, spool, stackBin, sieveStack, chamferBox, coffinBox, tetrominoBox, starBox, uBox, roundPolyBox, roundTrapBox, heartBox, dividerTray, scoopOrganiser, consoleBox, dispenser, castle, gridfinityBase, caddy, recordRack, flyerStand, motorBracket, pegboard, honeycombRack, diceBox, chest, rollTop, flexDoor, gearbox, gameBoard, toolHolder, pliersHolder, wallHooks, pinRow, rollHolder, hopper, wallSteps, drillStand, showcase, louvreBox, canDispenser, bottleStack, jarRack, bookCover, clockFace, foldedStrip, pillow];
+export const TEMPLATES: TemplateDef[] = [organiser, stand, box, tray, carton, sleeve, drawer, envelope, folder, cardHolder, flatCard, insert, magazineFile, diceTower, mailer, frontOpen, penHolder, scoopTray, birdHouse, laptopStand, gridInsert, shelf, bottleRack, deskSign, slantedShelf, bookend, slideBox, binRack, wallRack, frame, spool, stackBin, sieveStack, chamferBox, coffinBox, tetrominoBox, starBox, uBox, roundPolyBox, roundTrapBox, heartBox, dividerTray, scoopOrganiser, consoleBox, dispenser, castle, gridfinityBase, caddy, recordRack, flyerStand, motorBracket, pegboard, honeycombRack, diceBox, chest, rollTop, flexDoor, gearbox, gameBoard, toolHolder, pliersHolder, wallHooks, pinRow, rollHolder, hopper, wallSteps, drillStand, showcase, louvreBox, canDispenser, bottleStack, jarRack, bookCover, clockFace, foldedStrip, pillow, ringBox];
 /** The sentence's structures (milestone 95): templates with a word of their own, never `planned` ones. */
 export const STRUCTURES = (): TemplateDef[] => TEMPLATES.filter((t) => t.word && t.status !== 'planned');
 /** The preset cards of the welcome screen's older grid: templates that are not sentence structures. */
@@ -73,6 +75,8 @@ function renameIds(d: Design, map: Map<string, string>) {
   const trayIds = new Map(trays.map((id, k) => [id, `${PREFIX}tray${k + 1}`]));
   const sub = (x: string) => {
     if (all.has(x)) return all.get(x)!;
+    // a resting lid's closure is kept, not derived: its id follows its lid's (L11)
+    if (x.startsWith(REST) && all.has(x.slice(REST.length))) return REST + all.get(x.slice(REST.length))!;
     for (const [o, n2] of trayIds) if (x.includes(o)) return x.split(o).join(n2);
     return x;
   };

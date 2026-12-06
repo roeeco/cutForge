@@ -375,6 +375,24 @@ with a tuck, a lip outside, a lock, dust flaps or none).
   (the fold) and L13 (the package).
 - **Series 08 after dielinegenerator's drawings** where pacxio simplifies: taken up inside L10, code by code.
 
+**As built (6 December): the ring box.** A template of its own, `ringBox` (`src/templates/structures/ringBox.ts`), on
+a card of its own (*Ring box*, beta) rather than a variant of the hexagonal box's: the hexagonal box is a cross body
+with a hinged lid, this is one folded piece and a belt, so the catalogue tells them apart by their record (eight
+boards, a wrap, three tuck flaps). Library entry `ringBox` (family *hinged*, card and corrugated; packshot 203).
+Differences from dielinegenerator's `ring`:
+
+- **The floor is grown, not a second cap.** The base is a hexagon; the back wall and its two neighbours fold up off
+  it, and the lid is hinged on the back wall's top. The front wall and its two neighbours (the belt) stand on the
+  base's far edges, material side inward, and are glued to the base and, at the two corners, to the row's ends.
+- **The belt carries the corners' glue flaps**, not the row: the row's walls end clean. The belt's outer walls are
+  shorter by the corner's mitre (`side − 2t/√3`) so their ends meet the row's walls' faces.
+- **The lid is not glued.** It is the hexagon less a board and a clearance on its five free sides, drops in between
+  the walls, and three tuck flaps on its far edges (away from the hinge) fold square down inside the belt and hold it
+  shut. It rests on the walls with no joint: a *resting closure* (`restClosure`, id `rest:<lid>`), a closure
+  connection that only lists the walls it covers, so the checks know the lid lies on them.
+- **Corrugated has a smallest side** (`sideMin`: 29 mm on 1.6 mm, 33 mm on 4 mm): below it the glue flaps under the
+  row's outer walls lie over the base's slanting edges in the flat net. Card goes down to 20 mm.
+
 ### L12. A crease along an arc (M)
 
 The owner's choice, 6 December: plan curved creases now, for the pillow pack. This milestone is the fold itself, with

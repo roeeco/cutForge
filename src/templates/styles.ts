@@ -143,6 +143,9 @@ export const STYLES: StyleDef[] = [
   // (the glued one is the structure as it starts: its entry stands for it)
   { id: 'pillowTongue', structure: 'pillow', words: { close: 'tongue' }, group: 'cartons', uses: ['gift', 'retail', 'jewelry'], status: 'beta' },
   { id: 'pillowPack', structure: 'pillow', words: {}, group: 'cartons', uses: ['gift', 'retail', 'jewelry'], status: 'beta' },
+  // STANDARD_LIBRARY_PLAN.md L11 (*Structural Package Designs*, p. 299; the owner's dielinegenerator `ring`): a hexagonal
+  // box, a row of three walls folded up off the base and a belt of three glued on, the lid tucked in (card, corrugated)
+  { id: 'ringBox', structure: 'ringBox', words: {}, group: 'boxes', uses: ['gift', 'jewelry'], status: 'beta' },
   { id: 'tearMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tear' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping'], status: 'stable' },
   { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: { corrugated: 'FEFCO 0200' }, codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
@@ -235,6 +238,6 @@ export const styleWord = (s: StyleDef) => `style.${s.id}.word` as MsgKey;
 export const styleDesc = (s: StyleDef) => `style.${s.id}.desc` as MsgKey;
 export const GROUPS: (StyleGroup | 'more')[] = ['boxes', 'cartons', 'shipping', 'flat', 'more'];
 /** Where each structure sits in the first word's list (a structure not named here goes last). */
-export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', flatCard: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons', pillow: 'cartons' };
+export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', flatCard: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons', pillow: 'cartons', ringBox: 'boxes' };
 /** A style whose words are all its structure's own (no word fixed): the structure's entry stands for it. */
 export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0 && !s.fits;
