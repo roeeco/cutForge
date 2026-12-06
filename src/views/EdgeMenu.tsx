@@ -3,6 +3,8 @@
 // (*Plain · Tuck · Glue · More…*), *More…* opens the edge's card at its full depth. The app's own choice is marked with
 // one line of why. Nothing here is a new operation: it is a faster way to the previews and edits the edge already has.
 import { useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import type { Design, V3 } from '../model/types';
 import { useStore, useT } from '../store/store';
 import { shown, useFeature, useMode } from '../easy/features';
@@ -18,7 +20,11 @@ const FLAP_PIC: Record<Ending, PicName> = { none: 'endNone', plain: 'flapPlain',
 const LID_SLACK = 8;
 const ENDING_WORD = (e: Ending): MsgKey => (e === 'plain' ? 'edgeMenu.plain' : (`endings.ending.${e}` as MsgKey));
 
-export function EdgeMenu({ d, panelId, edge, at }: { d: Design; panelId: string; edge: string; at: V3 }) {
+/**
+ * `at` the edge's middle; `away` the grow preview's far edge, where its height arrow and ✓ stand: the menu opens below
+ * the edge, or above it where the preview lies below it on screen (a lid off a back wall, toward the student).
+ */
+export function EdgeMenu({ d, panelId, edge, at, away }: { d: Design; panelId: string; edge: string; at: V3; away?: V3 | null }) {
   const t = useT();
   const mode = useMode();
   const on = shown(useFeature('edge.menu'));
@@ -27,6 +33,11 @@ export function EdgeMenu({ d, panelId, edge, at }: { d: Design; panelId: string;
   const box = useRef<HTMLDivElement>(null);
   // the flaps' row, and the unusual ones behind its More…
   const [row, setRow] = useState<'top' | 'flaps' | 'flapsMore'>('top');
+  const [above, setAbove] = useState(false);
+  useFrame(({ camera }) => {
+    const up = !!away && new THREE.Vector3(...away).project(camera).y < new THREE.Vector3(...at).project(camera).y - 1e-3;
+    if (up !== above) setAbove(up);
+  });
   const menu = useMemo(() => (on ? edgeMenu(d, panelId, edge, mode) : null), [on, d, panelId, edge, mode]);
   if (!menu) return null;
   const now: EdgeEntry | null =
@@ -36,8 +47,8 @@ export function EdgeMenu({ d, panelId, edge, at }: { d: Design; panelId: string;
   const flapsShown = row === 'flaps' ? [...(f?.first ?? []), 'more' as const] : [...(f?.more ?? []), 'none' as const];
   const chosenWord = menu.chosen === 'flap' && f ? t(ENDING_WORD(f.chosen)) : label(menu.chosen);
   return (
-    <StageHtml position={at} zIndexRange={[65, 55]} keepInStage={{ ref: box, place: 'below' }}>
-      <div ref={box} className="edge-menu card" dir="auto" role="group" aria-label={t('edgeMenu.title')} data-testid="edge-menu" data-chosen={menu.chosen} onPointerDown={(e) => e.stopPropagation()}>
+    <StageHtml position={at} zIndexRange={[65, 55]} keepInStage={{ ref: box, place: above ? 'above' : 'below' }}>
+      <div ref={box} className={`edge-menu card${above ? ' above' : ''}`} dir="auto" role="group" aria-label={t('edgeMenu.title')} data-testid="edge-menu" data-chosen={menu.chosen} data-side={above ? 'above' : 'below'} onPointerDown={(e) => e.stopPropagation()}>
         {row === 'top' ? (
           <PictureChoice
             label={t('edgeMenu.title')}

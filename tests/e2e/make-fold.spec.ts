@@ -103,7 +103,7 @@ test('Build from boards on a card design says the board it switches to, and asks
   await expect(page.getByTestId('make-boards-switch')).toHaveText(' · in Plywood 3 mm');
   await expect(page.getByTestId('make-fold-switch')).toHaveText('');
   await page.getByTestId('make-boards').click();
-  await expect(page.getByTestId('app-dialog')).toContainText('Switch this design from Thick paper / card to Plywood 3 mm?');
+  await expect(page.getByTestId('app-dialog')).toContainText('Switch this design from Card 0.5 mm (thick paper) to Plywood 3 mm?');
   await page.getByTestId('app-dialog-cancel').click();
   expect(await S(page, () => (window as any).__cutforge.store.getState().design.material.id)).toBe('card-0.5');
   expect(await S(page, () => (window as any).__cutforge.store.getState().design.outcome ?? null)).toBe(null);

@@ -3249,7 +3249,8 @@ What a student sees:
 How it is kept: `src/easy/edgeMenu.ts` (`edgeMenu`, `chooseEdge`, `chooseFlap`) works out the pictures and the choice
 from the existing grow preview (`growResult`, `closeChoices`, the height marks) and the existing flap and ending edits
 (`addEdgeFlap`, `setEdgeFlap`, `setEnding`, `boardEnding`); `endingAdvice` in `src/model/endings.ts` is the ending a
-free edge is advised. `src/views/EdgeMenu.tsx` draws it on the stage under the edge. Feature `edge.menu` (show in Quick
+free edge is advised. `src/views/EdgeMenu.tsx` draws it on the stage under the edge, or above it where the grow
+preview lies below the edge on screen (`data-side`). Feature `edge.menu` (show in Quick
 build and Workshop, hidden in Guided). The joint drawings are `JointPictures` in `src/ui/Connections.tsx`.
 
 **Verified**

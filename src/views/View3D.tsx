@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
+import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
 import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
@@ -832,9 +832,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
       {selEdge && !folded && !jointsOn && (fEdges || previewGhost) && <GrowGhost d={design} panelId={selEdge.panelId} edge={selEdge.edge} m={display.xf.get(selEdge.panelId) ?? IDM} />}
-      {/* ONE_FRAME_PLAN.md U8: the edge's one question, on the stage below it */}
+      {/* ONE_FRAME_PLAN.md U8: the edge's one question, on the stage beside it, on the side away from the grow preview */}
       {selEdge && !folded && !jointsOn && fEdges && !inPreviewStage && design.panels[selEdge.panelId] && (
-        <EdgeMenu d={design} panelId={selEdge.panelId} edge={selEdge.edge} at={edgeMid(design, design.panels[selEdge.panelId], selEdge.edge, display.xf.get(selEdge.panelId) ?? IDM)} />
+        <EdgeMenu
+          d={design}
+          panelId={selEdge.panelId}
+          edge={selEdge.edge}
+          at={edgeMid(design, design.panels[selEdge.panelId], selEdge.edge, display.xf.get(selEdge.panelId) ?? IDM)}
+          away={ghostFar(design, selEdge.panelId, selEdge.edge, grow, display.xf.get(selEdge.panelId) ?? IDM)}
+        />
       )}
       {selPanel && design.panels[selPanel] && tool === 'select' && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
@@ -1722,6 +1728,12 @@ const knobAt = (w: number) => Math.min(w * 0.2, 40);
 function edgeMid(d: Design, p: Panel, edge: string, m: THREE.Matrix4): V3 {
   const [a, b] = edgeLocal(p, edge);
   return W(m, p.frame, (a.x + b.x) / 2, (a.y + b.y) / 2, tOf(d, p.id) / 2);
+}
+
+/** The middle of the grow preview's far edge (where its height arrow and ✓ stand), in display space; null: no preview. */
+function ghostFar(d: Design, panelId: string, edge: string, grow: GrowOptions, m: THREE.Matrix4): V3 | null {
+  const g = d.panels[panelId] ? effectiveGrow(d, panelId, edge, grow)?.ghost : null;
+  return g ? W(m, g.frame, g.w / 2, pushPullAnchors(g).height.y, tOf(d, panelId) / 2) : null;
 }
 
 /** Hinge point (at the knob's place along the edge) and its 0° / 90° directions (into the parent, out of its material face), in display space. */

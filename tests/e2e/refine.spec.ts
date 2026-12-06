@@ -367,6 +367,8 @@ test('milestone 19: adaptive grow — height snap, partial width, gable under a 
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'edge', panelId: id, edge: 'e2' }), back);
   await S(page, () => (window as any).__cutforge.store.getState().setGrow({ angle: 90, height: 60 }));
   await page.waitForTimeout(200);
+  // the edge's menu opens above the edge, clear of the lid's preview and its arrow, which lie toward the student
+  await expect(page.getByTestId('edge-menu')).toHaveAttribute('data-side', 'above');
   const at = await worldPt(page, 0, 50, -40 + 60);
   const to = await worldPt(page, 0, 50, -40 + 79.2);
   await drag(page, at, to);

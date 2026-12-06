@@ -1153,6 +1153,7 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - Quick build has *Wall · Lid · Flap*; Workshop adds *More…*, which opens the edge's card at its full depth; Guided has none (`edge.menu` hidden there), as it keeps its own steps.
 - *Flap* is offered only for card and paper on an edge that is not joined; its row is *Plain · Tuck · Glue · More…*, the rest of the endings behind *More…*. The advised ending is a tuck on a grown board's top, glue on its sides, plain elsewhere (`endingAdvice`).
 - A joined edge asks its question in the joint's card: its kinds as at most four drawings above the list of every kind.
+- The menu opens below the edge, or above it where the grow preview's far edge (its height arrow and ✓) lies below the edge on screen, as a lid off a back wall does: it never covers the preview it set (found merging with main, 6 December 2026).
 
 ## A face that is a lid (ONE_FRAME_PLAN.md U3, DIELINE_DNA_PLAN.md D4 items 1–2, 6 December 2026)
 
