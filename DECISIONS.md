@@ -1144,3 +1144,11 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - Its corner is the tool rail's side of the stage's foot, so it never meets the view dock; in Workshop it sits above the *Parts* button and is hidden while the parts list is open.
 - Pressing a piece selects the board under the pointer (the piece's own board outside any of them) and frames it on the stage (`showParts`, a view change, no undo step). *Expand* is the Cut step.
 - The fold slider does not fold the tile: it shows the pieces as they are cut.
+
+## One question on an edge (ONE_FRAME_PLAN.md U8, 6 December 2026)
+
+- The edge's pictures are worked out in one place (`edgeMenu`) from the grow preview and the endings that already exist; each picture is a preview (no undo step) or one existing edit, never a new operation.
+- The app's choice: *Lid* when a board from this edge would close the box, else *Wall* when one can stand up from it, else *Flap*. Its why is one line under the pictures.
+- Quick build has *Wall · Lid · Flap*; Workshop adds *More…*, which opens the edge's card at its full depth; Guided has none (`edge.menu` hidden there), as it keeps its own steps.
+- *Flap* is offered only for card and paper on an edge that is not joined; its row is *Plain · Tuck · Glue · More…*, the rest of the endings behind *More…*. The advised ending is a tuck on a grown board's top, glue on its sides, plain elsewhere (`endingAdvice`).
+- A joined edge asks its question in the joint's card: its kinds as at most four drawings above the list of every kind.

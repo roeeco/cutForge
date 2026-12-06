@@ -3157,6 +3157,47 @@ no second WebGL canvas. Feature `net.tile` (show in every column); `viewPrefs.ne
 - Guided has no view settings, so the tile cannot be turned off there.
 - A shapes design shows the tile only once it is made into boards.
 
+## U8 One question on an edge (`ONE_FRAME_PLAN.md` §6 U8) ✅
+
+What a student sees:
+- **A picked free edge asks one question on the stage**, beside the edge: small pictures of what can grow from it.
+  Workshop shows *Wall · Lid · Flap · More…*; Quick build shows *Wall · Lid · Flap*; Guided shows none.
+- **The app's own choice is marked**, with one line of why under the pictures. A wall's top edge on a box that is open
+  chooses *Lid* ("it closes the box"); an edge with room for a board standing up chooses *Wall*; otherwise *Flap*.
+- **Wall** and **Lid** set the grow preview (upright for a wall, the box's lid for a lid). Nothing is made until the
+  preview's ✓, and choosing a picture adds no undo step. Enter and Esc work as before.
+- **Flap** (card and paper only) opens a second row: *Plain · Tuck · Glue · More…*. The choice for this edge is marked
+  (a tuck for a top, glue for a side, plain otherwise). *More…* shows the unusual endings (dust, hang, fold-over where
+  allowed, no flap). One press is one edit; *Back* returns to the first row. A greyed ending says why.
+- **More…** (Workshop) opens the edge's card at its full depth, as before.
+- **A joined edge's card shows its joint kinds as drawings** (at most four: finger, tabs and slots, edge to edge,
+  slit lock, glue, fold, living hinge on plywood), above the list of every kind. A drawing changes the joint, as the list does.
+
+How it is kept: `src/easy/edgeMenu.ts` (`edgeMenu`, `chooseEdge`, `chooseFlap`) works out the pictures and the choice
+from the existing grow preview (`growResult`, `closeChoices`, the height marks) and the existing flap and ending edits
+(`addEdgeFlap`, `setEdgeFlap`, `setEnding`, `boardEnding`); `endingAdvice` in `src/model/endings.ts` is the ending a
+free edge is advised. `src/views/EdgeMenu.tsx` draws it on the stage under the edge. Feature `edge.menu` (show in Quick
+build and Workshop, hidden in Guided). The joint drawings are `JointPictures` in `src/ui/Connections.tsx`.
+
+**Verified**
+- `tests/edgeMenu.test.ts` (new): a box wall's top on plywood offers Wall, Lid and More…, Lid chosen because it closes
+  the box; card adds Flap, a tuck chosen for a top; a flat board's free edge stands a wall up, with no lid; the pictures
+  by level; a joined edge offers none; Wall and Lid set the grow preview with no undo step and More… opens the card's
+  More; a flap is one edit, taken off with *No flap*; the advised ending for a top, a side and elsewhere; the joint
+  drawings, a living hinge for a fold in plywood; the words in both languages.
+- `tests/quickTable.test.ts`: `edge.menu` in Quick build's list and not Guided's.
+- `tests/e2e/edge-menu.spec.ts` (new): a card box's top edge in Workshop (four pictures, Lid chosen with its why, Wall
+  and Lid previews with no undo step, More… to the card, the flap row with the tuck chosen, its More… and Back); a
+  plywood box with no Flap, whose Lid ✓ makes the lid and ends the menu; Quick build's three pictures with the lid
+  marked, and none in Guided; a joint's card with its drawings, one of which changes the joint.
+- Typecheck; `npm test` (COUNT passed); goldens unchanged. Browser: BROWSER.
+- Looked at in English and Hebrew (card and plywood, Quick build and Workshop) at 1366 × 768.
+
+**Limitations**
+- Guided has no edge menu, even on a box it has made: its own steps still say what to add.
+- A joined edge's question is in the joint's card, not on the stage.
+- The menu is not shown while the model is folded or its joints are shown, or in a preview of the stage.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
