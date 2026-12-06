@@ -8,7 +8,7 @@ import { wingKindsFor } from './wings';
 // material allows for at least one of its joints; the design's choice is the
 // default for new joints of that group where allowed.
 import type { Connection, ConnectionKind, Design, DesignJoints, MaterialKind, MaterialProfile } from './types';
-import { connectionsFor, connectionsForPair, matOf, minWeb } from './materials';
+import { connectionsFor, connectionsForPair, gluesByDefault, matOf, minWeb } from './materials';
 import { autoFlap, gussetFits, seamKinds, seamTypeOf, tubeSeam } from './seams';
 import { trayKinds } from './trays';
 
@@ -128,7 +128,7 @@ function groupDefaults(d: Design, group: JointGroup): ConnectionKind[] {
   const m = d.material;
   if (group === 'corner') return seamKinds(m, 'corner');
   // a divider stands on the base and ends on the walls: edges on a face, in the order a new one tries them
-  if (group === 'divider') return [...FACE_ORDER.filter((k) => seamKinds(m, 'face').includes(k)), ...seamKinds(m, 'face')];
+  if (group === 'divider') return [...faceOrder(m).filter((k) => seamKinds(m, 'face').includes(k)), ...seamKinds(m, 'face')];
   return [...connectionsFor(m, 90), ...seamKinds(m, 'face')];
 }
 
@@ -262,6 +262,10 @@ export function standsOnFace(d: Design, c: Pick<Connection, 'grown' | 'offset'> 
 
 /** The order joints are tried where an edge meets a face: tabs and slots, a glue flap, then a slide fit (no joint) last. */
 export const FACE_ORDER: ConnectionKind[] = ['tabslot', 'glue', 'slide'];
+/** The same on card and corrugated board (`gluesByDefault`): a glue flap first. */
+export const FACE_ORDER_GLUE: ConnectionKind[] = ['glue', 'tabslot', 'slide'];
+/** The order a board of this material tries where an edge meets a face. */
+export const faceOrder = (m: MaterialProfile): ConnectionKind[] => (gluesByDefault(m) ? FACE_ORDER_GLUE : FACE_ORDER);
 
 /**
  * Kinds for a new divider (an edge standing on a face at 90°): the design's *Dividers* choice, else its *Wall to base*
@@ -272,7 +276,7 @@ export function dividerKind(d: Design, baseId?: string): ConnectionKind {
   const m = baseId ? matOf(d, baseId) : d.material;
   const face = seamKinds(m, 'face');
   const ok = connectionsFor(m, 90).filter((k) => face.includes(k));
-  return designKind(d, 'divider', face, m.kind) ?? designKind(d, 'base', ok, m.kind) ?? FACE_ORDER.find((k) => ok.includes(k)) ?? ok[0] ?? 'butt';
+  return designKind(d, 'divider', face, m.kind) ?? designKind(d, 'base', ok, m.kind) ?? faceOrder(m).find((k) => ok.includes(k)) ?? ok[0] ?? 'butt';
 }
 
 /** A new tray's joints: the design's choices where a tray allows them, else the material's. */

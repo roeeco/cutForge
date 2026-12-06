@@ -7,8 +7,10 @@ import { test, expect, type Page } from '@playwright/test';
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 const TEXT = {
-  en: { badge: /^\d+ known packaging (style fits|styles fit)$/, noGlue: 'No glue', locks: 'Corners that lock', used: 'Now: Four-corner locking tray' },
-  he: { badge: /^מתאים ל־\d+ (סגנון אריזה מוכר|סגנונות אריזה מוכרים)$/, noGlue: 'בלי דבק', locks: 'פינות ננעלות', used: 'עכשיו: מגש עם ארבע פינות ננעלות' },
+  // the box's four corners and its divider's two ends are glued (card glues by default); the style keeps the divider
+  // glued, so it has four glued joints fewer, not none
+  en: { badge: /\d+ packaging (style makes|styles make) this box better/, noGlue: '4 fewer glued joints', locks: 'Corners that lock', used: 'Now: Four-corner locking tray', why: 'Better than yours:', yours: 'Yours' },
+  he: { badge: /\d+ (סגנון אריזה משפר|סגנונות אריזה משפרים) את הקופסה הזאת/, noGlue: '4 הדבקות פחות', locks: 'פינות ננעלות', used: 'עכשיו: מגש עם ארבע פינות ננעלות', why: 'טוב יותר משלכם:', yours: 'שלכם' },
 };
 
 for (const lang of ['en', 'he'] as const)
@@ -35,7 +37,13 @@ for (const lang of ['en', 'he'] as const)
     const before = await S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
     const badge = page.getByTestId('dieline-badge');
     await expect(badge).toBeVisible({ timeout: 30_000 });
-    await expect(badge).toHaveText(TEXT[lang].badge);
+    await expect(badge).toContainText(TEXT[lang].badge);
+    // at the top of the box's card (6 December 2026: under the tray's heading, far down the card, it was missed)
+    const top = await S<{ badge: number; tray: number }>(page, () => ({
+      badge: document.querySelector('[data-testid=dieline-badge]')!.getBoundingClientRect().top,
+      tray: document.querySelector('[data-testid=tray-card]')!.getBoundingClientRect().top,
+    }));
+    expect(top.badge).toBeLessThan(top.tray);
     await expect(page.getByTestId('dieline-offer')).toHaveAttribute('data-fresh', 'true');
     await badge.click();
     await expect(page.getByTestId('dieline-list')).toBeVisible();
@@ -44,6 +52,11 @@ for (const lang of ['en', 'he'] as const)
     await expect(item.locator('img')).toBeVisible();
     await expect(page.getByTestId('dieline-adv-lockTray')).toContainText(TEXT[lang].noGlue);
     await expect(page.getByTestId('dieline-adv-lockTray')).toContainText(TEXT[lang].locks);
+    // why it is better, in words and side by side with the box as it is
+    await expect(page.getByTestId('dieline-adv-lockTray')).toContainText(TEXT[lang].why);
+    await expect(page.getByTestId('dieline-cmp-lockTray')).toContainText(TEXT[lang].yours);
+    // the other styles that fit are there too, each with its trade-off
+    await expect(page.getByTestId('dieline-others')).toBeVisible();
     await item.scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath(`dielines-list-${lang}.png`) });
     // used: the design is the style now, its base selected, the note says so

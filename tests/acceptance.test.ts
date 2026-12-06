@@ -33,7 +33,8 @@ function corrHex() {
   const d = createDesign(CORR4);
   const base = addPolygonPanel(d, 0, 0, regularPolygon(6, 70))!;
   const tray = addTray(d, base, 55)!;
-  setTrayKinds(d, tray, { tabLen: 'through' });
+  // tab-and-slot corners asked for: 4 mm board glues by default since 6 December 2026
+  setTrayKinds(d, tray, { cornerKind: 'tabslot', tabLen: 'through' });
   autoConnect(d);
   for (const w of trayWalls(d, tray)) addFoldOver(d, w);
   autoConnect(d);

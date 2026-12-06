@@ -43,6 +43,19 @@ const polyArea = (q: P2[]) => Math.abs(q.reduce((s, p, i) => s + p.x * q[(i + 1)
  */
 export type GluedFlap = { conn: string; owner: string; panel: string; poly: P2[]; z0: number; z1: number; kind?: 'dust' | 'tuck' | 'end'; i?: number };
 
+/**
+ * Where glue flaps lie on a board, in its own coordinates: a hole cut there would be covered (`val.flapCovers`). The
+ * shape guard keeps cut shapes off them, as it keeps them off slots (6 December 2026: a window put in the middle of a
+ * wall landed under a divider's glue flap).
+ */
+export function flapsOn(d: Design, panelId: string): P2[][] {
+  return gluedFlaps(d)
+    .filter((f) => f.panel === panelId && f.kind !== 'end')
+    .map((f) => f.poly);
+}
+/** How much a cut shape may share with a glue flap on its board unnamed (mm²). */
+export const COVERS_AREA = AREA;
+
 /** The glue flaps folded flat onto boards (a lock's too: a glue flap whose tongues go through slits), not those folded into another board's plane. */
 export function gluedFlaps(d: Design): GluedFlap[] {
   const guides = constructionSet(d);
@@ -192,6 +205,34 @@ export function foldIssues(d: Design): FoldIssue[] {
       if (o > AREA && o >= STACK.share * Math.min(polyArea(a.poly), polyArea(b.poly)) && overlapWidth(a.poly, b.poly) > STACK.wide(tOf(d, a.panel)) + 1e-6) out.push({ key: 'val.flapsCollide', flap: a, other: b });
     }
   return out;
+}
+
+/**
+ * Does a joint's glue flap clash where it is folded: reach out past the board it lies on, cover a hole cut there, or lie
+ * on another glue flap there (`foldIssues`' `val.flapPast`, `val.flapCovers` and `val.flapsCollide`, for this joint
+ * alone)? A joint whose glue flap was
+ * the default, not the student's pick, then takes the next kind (`fallBack`, 6 December 2026: with glue flaps the
+ * default on card and corrugated, a dice tower's baffles and a pencil box's dividers laid their flaps on each other).
+ */
+export function flapClashes(d: Design, cid: string): boolean {
+  const flaps = gluedFlaps(d);
+  const mine = flaps.filter((f) => f.conn === cid);
+  for (const f of mine) {
+    const P = d.panels[f.panel];
+    // out past the board it lies on (`val.flapPast`)
+    const board = sketchRing(P).map((e) => e.a);
+    if (outside(f.poly, board) > AREA && reachPast(f, board) > slack(tOf(d, f.panel)) + 1e-6) return true;
+    for (const dt of P.details) {
+      if (dt.op !== 'cut' || isOutlineShape(P, dt.id)) continue;
+      if (detailInstances(dt).some((inst) => shapeContours(inst).some((c) => overlap(f.poly, flattenContour(c, 0.1)) > AREA))) return true;
+    }
+    for (const b of flaps) {
+      if (b.conn === cid || b.panel !== f.panel || Math.min(f.z1, b.z1) <= Math.max(f.z0, b.z0) + 1e-6) continue;
+      const o = overlap(f.poly, b.poly);
+      if (o > AREA && o >= STACK.share * Math.min(polyArea(f.poly), polyArea(b.poly)) && overlapWidth(f.poly, b.poly) > STACK.wide(tOf(d, f.panel)) + 1e-6) return true;
+    }
+  }
+  return false;
 }
 
 /**

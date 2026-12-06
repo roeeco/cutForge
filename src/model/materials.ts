@@ -46,6 +46,17 @@ export function holdsLean(m: MaterialProfile): boolean {
   return m.kind === 'plywood' || (m.kind === 'corrugated' && m.thickness >= 3 - 1e-9);
 }
 
+/**
+ * Does this board take glue flaps by default where it is glued to another: card and corrugated board, every
+ * thickness (the owner, 6 December 2026: "default joint option for cardboard and cardstock should be glue flaps";
+ * 26 November it was card and corrugated under 3 mm, 4 mm board keeping tabs). Its corners, the edges that stand on a
+ * face (dividers, walls cut as their own pieces) and the seams *Fold it* makes start as glue flaps; tabs and slots
+ * stay one choice away. Plywood keeps its fingers.
+ */
+export function gluesByDefault(m: Pick<MaterialProfile, 'kind' | 'thickness'>): boolean {
+  return m.kind === 'card' || m.kind === 'corrugated';
+}
+
 /** Smallest safe web of material between a cut and an edge (mm). */
 export function minWeb(m: MaterialProfile): number {
   return m.kind === 'plywood' ? 2 : m.kind === 'corrugated' ? 3 : 1.5;

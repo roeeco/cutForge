@@ -211,9 +211,9 @@ describe('a tear strip (after pacxio: two perforations around the body, a pull t
           expect(len).toBeCloseTo(TEAR.cut);
         }
       }
-      // on card the glue flap is perforated where it lies under the strip (corrugated's seam is tabs in slots: no flap)
+      // the glue flap is perforated where it lies under the strip (corrugated board glues its seam too since 6 December 2026)
       const seam = glueSeam(d, t);
-      expect(!!seam).toBe(id === 'card-0.5');
+      expect(!!seam).toBe(true);
       if (seam) {
         const ys = [...new Set(seam.geom!.lines!.map((l) => l.a.y))].sort();
         expect(ys).toEqual([band.lo, band.hi].sort());

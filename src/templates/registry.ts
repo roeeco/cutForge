@@ -8,6 +8,7 @@ import type { Params, TemplateDef, TemplateIssue } from './types';
 import { organiser } from './organiser';
 import { stand } from './stand';
 import { box, cleanAll, tray } from './structures/box';
+import { boardJoints, boardLane } from './structures/boards';
 import { carton, sleeve } from './structures/carton';
 import { drawer } from './structures/drawer';
 import { cardHolder, envelope, flatCard, folder } from './structures/flat';
@@ -91,6 +92,7 @@ function renameIds(d: Design, map: Map<string, string>) {
 /** Generate a fresh design for a template (stable ids, panels named by role). */
 export function generate(t: TemplateDef, material: MaterialProfile, params: Params): Design {
   const d = createDesign(material);
+  if (boardLane(t)) boardJoints(d);
   const map = new Map<string, string>();
   t.generate(d, params, (name, id) => map.set(id, PREFIX + name));
   renameIds(d, map);

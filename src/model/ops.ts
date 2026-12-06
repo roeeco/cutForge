@@ -22,9 +22,10 @@ import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
+import { flapClashes } from './foldChecks';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
 import { patternWhy } from './bendPatterns';
@@ -972,6 +973,10 @@ export function connectSeam(d: Design, seam: OpenSeam, kind?: ConnectionKind, au
   const mk = matOf(d, seam.a.panelId).kind;
   const divider = isDividerBoard(d, seam.a.panelId) || isDividerBoard(d, seam.b.panelId);
   if (!kind && seam.type !== 'cross') kind = (divider ? designKind(d, 'divider', kinds, mk) : undefined) ?? designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, mk);
+  // a board leaning in angled slots is held by tabs in its side walls (`leanSupported`), whatever the material's first
+  // kind (6 December 2026: glue flaps first on every corrugated board, 4 mm too)
+  const leaning = [seam.a.panelId, seam.b.panelId].some((id) => parentConnection(d, id)?.kind === 'lean');
+  if (!kind && leaning && kinds.includes('tabslot')) kind = 'tabslot';
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
   const cid = newId('c');
   // fingers: `a` must be the earlier panel, which owns the corners
@@ -1009,17 +1014,20 @@ export function jointWorks(d: Design, c: Connection): boolean {
 const netState = (d: Design) => JSON.stringify(Object.values(d.trays ?? {}).map((t) => [t.id, t.fixes ?? null]));
 
 /**
- * Try the next kind in FACE_ORDER (among `allowed`) while the joint cannot be
- * made, or while it makes a tray's net need changing to lie flat (`nets`: the
- * nets before it was added).
+ * Try the next kind in the face order of the joint's board (`faceOrder`: a glue flap first on card and corrugated,
+ * tabs and slots first otherwise; among `allowed`) while the joint cannot be
+ * made, while it makes a tray's net need changing to lie flat (`nets`: the
+ * nets before it was added), or while its glue flap lands on another or over a
+ * hole (`flapClashes`).
  */
 export function fallBack(d: Design, cid: string, allowed: ConnectionKind[], nets?: string) {
   const c = d.connections[cid];
   if (!c) return;
-  const chain = FACE_ORDER.filter((k) => allowed.includes(k));
+  const chain = faceOrder(ownerMaterial(d, c)).filter((k) => allowed.includes(k));
   let i = chain.indexOf(c.kind);
   if (i < 0) return;
-  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets);
+  // a glue flap that lands on another or over a hole is no fit either (6 December 2026: glue first on card and corrugated)
+  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets) && !(d.connections[cid].kind === 'glue' && flapClashes(d, cid));
   while (!fits() && ++i < chain.length) {
     d.connections[cid].kind = chain[i];
     d.connections[cid].pref = chain[i];
@@ -1158,7 +1166,7 @@ export function addDividerLine(d: Design, baseId: string, a: P2, b: P2, height: 
   return addDividerRec(d, baseId, dividerFromLine(a, b), height);
 }
 
-/** A divider's joint with its base: the next kind along FACE_ORDER while it cannot be made. */
+/** A divider's joint with its base: the next kind along its face order while it cannot be made. */
 function dividerFallBack(d: Design, panelId: string, nets?: string) {
   const baseId = d.panels[panelId]?.place?.host;
   const c = baseJointOf(d, panelId);

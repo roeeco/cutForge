@@ -1,6 +1,6 @@
 // Milestone 14: fold-over (double-wall) reinforcement.
 import { describe, expect, it } from 'vitest';
-import { addDetail, addFoldOver, addRootPanel, addTray, autoConnect, canFoldOver, createDesign, solve, updateFoldOver } from '../src/model/ops';
+import { addDetail, addFoldOver, addRootPanel, addTray, autoConnect, canFoldOver, createDesign, setTrayKinds, solve, updateFoldOver } from '../src/model/ops';
 import { allFoldOvers, foldOverDims } from '../src/model/foldover';
 import { trayWalls } from '../src/model/trays';
 import { buildPieces } from '../src/model/pieces';
@@ -17,6 +17,9 @@ function tray(m = CORR16, H = 60) {
   const d = createDesign(m);
   const base = addRootPanel(d, 0, 0, 150, 100);
   const id = addTray(d, base, H)!;
+  // tab-and-slot corners, as these checks were written for (corrugated glues them by default since 26 November and
+  // 6 December; a glued corner's flap gets a pocket, tests/foldoverjoints.test.ts)
+  setTrayKinds(d, id, { cornerKind: 'tabslot' });
   autoConnect(d);
   const walls = trayWalls(d, id);
   for (const w of walls) addFoldOver(d, w);
@@ -73,6 +76,7 @@ describe('fold-over on a corr-1.6 tray', () => {
     const one = createDesign(CORR16);
     const b = addRootPanel(one, 0, 0, 150, 100);
     const tr = addTray(one, b, 60)!;
+    setTrayKinds(one, tr, { cornerKind: 'tabslot' });
     autoConnect(one);
     addFoldOver(one, trayWalls(one, tr)[0]);
     const fo = allFoldOvers(one)[0];

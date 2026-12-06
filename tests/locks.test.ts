@@ -18,7 +18,8 @@ function tray() {
   const d = createDesign(CORR4);
   const base = addRootPanel(d, 0, 0, 150, 100);
   const id = addTray(d, base, 60)!;
-  setTrayKinds(d, id, { tabLen: 'through' });
+  // tab-and-slot corners asked for: 4 mm board glues by default since 6 December 2026
+  setTrayKinds(d, id, { cornerKind: 'tabslot', tabLen: 'through' });
   autoConnect(d);
   return { d, base, id };
 }

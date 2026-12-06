@@ -2684,6 +2684,74 @@ Forty shapes, simple and awkward booleans, made in one click in card and corruga
 - `tests/makeEngine.test.ts` (+2: a thin cylinder in one piece with one outline on six seeds; an inset through a save and load, and dropped when not a number). `npm test` 2112 passed; typecheck clean; `make-fold`, `make-boards` pass. In the browser: the thin cylinder's net (the tooth beside each cap on the cap's edge, clear of the strip) and its fold.
 - Left: corrugated cylinders and cones at 2 pieces; a corrugated dent's net cuts chips under 2 mm² (old).
 
+## 26 November (the owner's report): a box closed for good, glue flaps on thin board, joints the construction takes ✅
+
+The owner: in Workshop, closing a box without a lid that opens did not work well; 1.6 mm corrugated and card should
+default to glue flaps; and the check that a chosen joint is one the box's construction can make should be stricter.
+
+- **Closing a box for good (*Fixed*), every material.** Found: on card and corrugated, a board grown across a box's
+  top became a folded lid with a closure (*hinged*) whatever joint the grow card had (glue, tabs, butt), and the
+  *Lid* section had no way to close a box for good; on plywood the grow card's *Fixed* left the top overlapping three
+  walls (`val.overlap` ×3) until the next edit joined it. Now *Fixed* is a lid choice like the others in Workshop
+  (`LidChoice`, the *Lid* pictures), made by `addFixedTop` (`easy/lid.ts`): a board off the back wall's top edge with
+  `fixedKind` (the joint picked on the grow card when it does not fold, else the design's *Wall to base* that does not
+  fold, else fingers on plywood, a glue flap on card and 1.6 mm board, tabs on 4 mm board), as deep as the front
+  wall's outside face for that joint, and joined to the three other walls at once. The grow card offers it on card and
+  corrugated too (`closeChoices`), last after the folded lids, or first when the student picked a joint that does not
+  fold; ✓ grows it with that joint, sets its depth to the reach (`fitFixedTop`) and joins it. Refused with a reason on
+  a rounded box (`lid.why.fixedRound`), a carton (it closes with flaps) and where it would leave a problem
+  (`lid.why.fixedProblem`).
+- **Glue flaps by default on card and 1.6 mm board** (`gluesByDefault`, `materials.ts`: card, and corrugated under
+  3 mm): corners (`seamKinds`, `trayKinds`), edges on a face (dividers, `faceOrder`; the fall-back order follows it),
+  walls cut as their own pieces (`ownKind`, `ownGrowKind`) and *Fold it*'s seams (`chooseJoint`; the seam that closes
+  the form last still takes tabs dropped in). 4 mm board keeps tabs and slots first, plywood its fingers. Designs
+  already made keep their joints; a corrugated round box's wall stays its own piece on tabs (milestone 66).
+- **A glue flap on a board leaning on a face is drawn on that face** (`seams.ts`): its 3D flap went along the leaning
+  board's normal, off the face, and short by the lean (`netIn3d` on the scoop organiser's ramps and the honeycomb rack's
+  slats, which glue now). Square joints are drawn as before.
+- **Joint kinds only where the construction takes them** (`easy/jointWhy.ts`; `DesignSettings`, `Connections`): each
+  kind a *Wall to base* / *Corners* list or a joint's card offers is tried on a copy of the design, as a lid is
+  (`lidWhy`): it must be taken by at least one of the joints it is for and leave no new problem in the checks. One that
+  is not is greyed, and a note under the list says why: *the way this box is built keeps its own joints there* (a card
+  carton's three folded corners; 4 mm corrugated magazine file's gussets), or *it would leave a problem* and the check
+  (tabs on a plywood scoop tray: a slot too near an edge; *Edge to edge* on board-built designs: boards overlapping or
+  not joined). Of 948 kinds offered across every template and material, 42 are greyed. The answers are worked out one
+  kind at a time after the card is drawn (`useKindWhys`) and kept per design state, so an edit never waits for them
+  (about 10 ms a kind; the roll-top desk about 250 ms). A joint's card always lists the kind it has (a carton's folded
+  corner showed *Glue flap* before).
+
+**Verified**
+- `tests/closeForGood.test.ts` (6): *Fixed* from the *Lid* section on card, 1.6 and 4 mm board and plywood, one edit,
+  its joint off the back wall, joined to all four walls, no closure, no problem, idempotent, the same after a save; back
+  to *None*; the shapes on a hinged lid's top carried onto it; refused on a rounded box and a carton.
+- `tests/jointWhy.test.ts` (7): which boards glue; corners, edges on a face, trays and dividers glued on card and
+  1.6 mm, tabs on 4 mm, fingers on plywood; a card and a 1.6 mm box with a divider glued throughout and clean; a card
+  carton's folded corners hold every other kind; tabs on a plywood scoop tray greyed for `val.slotEdge`; every kind
+  still offered in every template and material taken by its joints with no new problem.
+- `tests/growCloses.test.ts` (+3): *Fixed* last on card and corrugated, first when glue or tabs were picked; *Fixed*
+  made on card, 1.6 and 4 mm board, joined to four walls; plywood's *Fixed* joined at once.
+- Updated for the new defaults (each kept to what it tests): `trays`, `joints` (4 mm dividers on tabs, 1.6 mm glued),
+  `dividers`, `templates` (organiser), `jointChoice`, `jointdefaults` (an older file's corners set to tabs first),
+  `locktabs` (card's divider ends asked for as tabs), `nest` (the corrugated trays keep the tab corners they were
+  measured with: glued, the deep tray's net no longer nests eight to a sheet). Golden exports regenerated for the nine
+  card and 1.6 mm designs whose output changed (glue flaps for tabs and their slots); none of plywood or 4 mm changed.
+- `npm test`: 2153 passed, 8 skipped, none failed. `npm run typecheck`: clean.
+- E2E (`pw-app.config.ts`): new `close-fixed.spec` (5); `lids`, `closures`, `grow-cleanup`, `settings`, `joints`,
+  `gizmo`, `maintenance`, `dividers`, `trays`, `walls`, `quick`, `quick-revised`, `flaps`, `foldover`, `endings`,
+  `boards`, `make-fold`, `make-boards`, `nets`, `nets-build`, `templates`, `round`, `bands`, `wings`, `editing`,
+  `guided`: 101 passed, 9 failed, all of which fail the same way on the commit before this one (`gizmo.spec:50`,
+  `:252`, `:376`, `maintenance.spec:104`, `quick.spec:13`, `quick-revised.spec:92` en and he, `round.spec:27`,
+  `templates.spec:8`).
+- Looked at in the browser: the grow card on a card box with *Glue flap* picked (*Fixed* first, ✓ closes it), the box's
+  *Lid* pictures with *Fixed*, the plywood scoop tray's joints list with two kinds greyed and why, a card carton's
+  folded corner with every other kind greyed on one line.
+
+**Limitations**
+- The grow card's own *Connection* list is not tried this way (the ghost is not in the design yet).
+- *Fixed* grows off the back wall; on a box with no back wall (a polygon whose edges face no way) it is refused.
+- A kind taken by some of a group's joints and held back by the construction on others stays offered; the note after
+  choosing says how many were held, as before.
+
 ## Milestones 161–163 (edge endings of a grown board, `GROW_ENDINGS_PLAN.md`; their own lane, the numbers overlap the boxes lane above) ✅
 
 What a student sees (Workshop): press ✓ on a grow and the new board's card has **Edge endings** right under its
@@ -2758,6 +2826,41 @@ Verified
   wall standing in keeps its full length. Fails before the fix.
 - Typecheck; `npm test` (2138 passed). `tests/e2e/gizmo.spec.ts`: 9 passed with the spec as fixed on
   `claude/compassionate-dirac-gqsrz8` (on this branch's spec, the same three tests fail with and without this fix).
+
+## 6 December (the owner's report): better packaging styles with reasons, joint lists that say why, glue by default ✅
+
+The owner: "user designs cannot be swapped with more efficient fefco ones (sometimes one option is available). also,
+user needs to know why another option is better. many times joints cannot be changed globally and user doesn't get any
+feedback why the change didn't happen although the option is still there default joint option for cardboard and
+cardstock should be glue flaps but it isn't."
+
+Merged `claude/focused-curie-8xabzb` first (26 November's report: *Fixed* lids, glue flaps on thin board, joint kinds
+greyed with why in the design-wide lists).
+
+- **Why "one option".** The offer skipped every style of the box's own FEFCO/ECMA record (a box glued from five
+  boards is the same record as the tray folded from one piece), showed only styles that keep every trait and lose
+  nothing, and its badge sat in the tray heading far down the card. Now (`offer` in `src/templates/dielines.ts`,
+  `src/ui/DielineOffer.tsx`): a style of the same record is offered when it improves something; the better ones come
+  first and every other style that fits follows with its trade-off (one that loses a trait last, saying what); each
+  says why it is better in words and in a small table beside the box as it is (pieces, board, cutting, glue, tabs,
+  sheets); the banner is the first thing on the base's card, with the style's code.
+- **The box card's own joint lists** (*Wall to base* and *Corners* on the tray card) grey a kind none of the box's
+  joints can take, with why (`trayKindWhy` in `src/easy/jointWhy.ts`, tried on a copy), and after a choice say how many
+  joints took it and why the rest did not (`TrayKindSelect` in `src/ui/TrayUI.tsx`). The design-wide lists had this
+  from the merged branch; the box card's changed nothing in silence (a hexagonal box has no gusset corners).
+- **Glue flaps by default on every card and corrugated board, 4 mm included** (`gluesByDefault`). Where a glue flap
+  would fail a fold check (past its board, over a hole, on another flap) the joint steps to the next kind
+  (`flapClashes` in `fallBack`); a leaning board's seams take tabs (they hold it up); the board-built presets keep tabs
+  (`boardJoints`); a cut shape keeps off glue flaps on its board (the guard's `flapsOn`).
+
+Verified
+- Unit: `tests/dielines.test.ts` (glued boxes on card, 1.6 and 4 mm offered the tray folded from one piece; better
+  first, the rest after; a style that loses a trait last), `tests/jointWhy.test.ts` (the box card's lists on card,
+  1.6 and 4 mm; the hexagon's gusset greyed as held), and the tests that assumed tabs on 4 mm board made to ask for
+  them where tabs are what they check. Full suite: 2522 passed. Goldens regenerated (the 4 mm designs now glued).
+- e2e: `tests/e2e/dielines.spec.ts` (badge above the tray card, why, the comparison table, the other styles),
+  `tests/e2e/box-joint-lists.spec.ts` (Tabs and slots on a hand-built card box: "4 joints are Tabs and slots now.";
+  the hexagon's gusset greyed with why), `tests/e2e/close-fixed.spec.ts`.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

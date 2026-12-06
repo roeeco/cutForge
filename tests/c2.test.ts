@@ -94,14 +94,14 @@ describe('C2', () => {
     expect(i.w - CARD.thickness - o.w).toBeCloseTo(DRAWER_SLEEVE.clearance, 9);
   });
 
-  it('corrugated: its sleeve closed with tabs, nothing inside; 1 of play each way', () => {
+  it('corrugated: its sleeve glued as card\'s is (6 December 2026), the flap inside one side; 1 of play each way', () => {
     const def = templateById('drawer')!;
     for (const m of MATERIALS.filter((x) => x.kind === 'corrugated' && def.canMake!(x))) {
       const d = generate(def, m, defaults(def));
       const shell = drawerShell(d)!;
-      expect(Object.values(d.connections).some((k) => k.trayId === shell && k.kind === 'glue')).toBe(false);
+      expect(Object.values(d.connections).filter((k) => k.trayId === shell && k.kind === 'glue'), m.id).toHaveLength(1);
       const o = boxSize(d, mainTray(d)!, 'outside')!, i = boxSize(d, shell, 'inside')!;
-      expect(i.w).toBeCloseTo(o.w + DRAWER_SLEEVE.clearance, 6);
+      expect(i.w - m.thickness).toBeCloseTo(o.w + DRAWER_SLEEVE.clearance, 6);
       expect(i.d).toBeCloseTo(o.h + DRAWER_SLEEVE.clearance, 6);
       expect(blocking(d), m.id).toEqual([]);
     }

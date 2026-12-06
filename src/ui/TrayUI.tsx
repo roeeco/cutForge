@@ -2,7 +2,10 @@
 // then "Add walls"), the tray section of a base's card (height, joints,
 // open edges with "Wall it"), and the own-height switch on a tray wall.
 import { newTrayKinds } from '../model/jointDefaults';
-import { useStore, useT } from '../store/store';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
+import { trayJoints, trayKindWhy } from '../easy/jointWhy';
+import { useKindWhys } from './useKindWhys';
+import { KindWhyNote } from './KindWhyNote';
 import { statedField } from './BoxSizeUI';
 import { NumField, Segmented, Stepper } from './NumField';
 import { allFoldOvers, foldOverDims } from '../model/foldover';
@@ -14,7 +17,7 @@ import { boxLid } from '../easy/lid';
 import { trayWallOn } from '../model/flatnet';
 import { panelLabel } from '../model/names';
 import { fmtNum } from '../i18n';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Design, Tray, TrayFix } from '../model/types';
 import { shortEdges, trayOf, MIN_EDGE } from '../model/trays';
 import { isCurveKey, panelEdges, segLength } from '../model/edges';
@@ -27,8 +30,6 @@ import { TrayCorners, TrayEnds } from './CornersUI';
 import { CartonBottom } from './LidUI';
 import { shown, useFeature, useMode } from '../easy/features';
 import { extrudeCancel, extrudeGo } from '../easy/actions';
-import { DielineOffer } from './DielineOffer';
-import { mainTray } from '../templates/structures/box';
 
 /** Can this panel be extruded: a root panel with no tray and no wall standing at its edges? */
 export function canExtrude(d: ReturnType<typeof useStore.getState>['design'], id: string): boolean {
@@ -97,18 +98,11 @@ export function TraySection({ panelId }: { panelId: string }) {
   // a kind the tray's joints have is always listed (an open carton's walls stand edge to edge)
   const wallKinds = [...new Set([...connectionsFor(bm, 90).filter((k) => k !== 'butt'), ...wallNow.map(([k]) => k)])];
   const cornerKinds = [...new Set([...seamKinds(bm, 'corner'), ...cornerNow.map(([k]) => k)])];
-  const value = (n: [ConnectionKind, number][], stored: ConnectionKind) => (n.length > 1 ? '' : (n[0]?.[0] ?? stored));
-  const mixed = (n: [ConnectionKind, number][]) =>
-    n.length > 1 && (
-      <option value="" disabled>
-        {t('settings.mixed', { mix: n.map(([k, c]) => `${c} ${t(`conn.short.${k}` as 'conn.short.fold')}`).join(', ') })}
-      </option>
-    );
   const short = shortEdges(d, tray);
   const open = tray.openEdges.filter((k) => panelEdges(d.panels[panelId]).some((e) => e.key === k));
   return (
     <div className="subsection tray-card" data-testid="tray-card">
-      {!tray.lidOf && mainTray(d) === tray.id ? <DielineOffer trayId={tray.id} title={t('tray.title')} /> : <h4>{t('tray.title')}</h4>}
+      <h4>{t('tray.title')}</h4>
       {(() => {
         // the height as the design states it (milestone 93)
         const f = !tray.lidOf ? statedField(d, tray.id, 'h') : null;
@@ -121,28 +115,8 @@ export function TraySection({ panelId }: { panelId: string }) {
       <FlatNote baseId={panelId} height={tray.height} tray={tray} />
       <RoundCorners trayId={tray.id} />
       <Gate f="tray.joints">
-      <div className="field">
-        <label htmlFor="tray-wall-kind">{t('tray.wallJoint')}</label>
-        <select id="tray-wall-kind" value={value(wallNow, tray.wallKind)} onChange={(e) => e.target.value && apply((x) => setTrayKinds(x, tray.id, { wallKind: e.target.value as ConnectionKind }))} data-testid="tray-wall-kind">
-          {mixed(wallNow)}
-          {wallKinds.map((k) => (
-            <option key={k} value={k}>
-              {t(`conn.${k}` as 'conn.fold')}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="tray-corner-kind">{t('tray.cornerJoint')}</label>
-        <select id="tray-corner-kind" value={value(cornerNow, tray.cornerKind)} onChange={(e) => e.target.value && apply((x) => setTrayKinds(x, tray.id, { cornerKind: e.target.value as ConnectionKind }))} data-testid="tray-corner-kind">
-          {mixed(cornerNow)}
-          {cornerKinds.map((k) => (
-            <option key={k} value={k}>
-              {t(`conn.${k}` as 'conn.fold')}
-            </option>
-          ))}
-        </select>
-      </div>
+      <TrayKindSelect tray={tray} which="wallKind" label={t('tray.wallJoint')} kinds={wallKinds} now={wallNow} testId="tray-wall-kind" />
+      <TrayKindSelect tray={tray} which="cornerKind" label={t('tray.cornerJoint')} kinds={cornerKinds} now={cornerNow} testId="tray-corner-kind" />
       {tray.cornerKind === 'tabslot' && (
         <div className="field">
           <label htmlFor={`ttl-${tray.id}`}>{t('conn.tabLen')}</label>
@@ -177,6 +151,62 @@ export function TraySection({ panelId }: { panelId: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One of a box's joint lists on its card (*Wall to base*, *Corners*): every kind its material allows, those the box's
+ * construction does not take greyed with why under the list (tried on a copy, `trayKindWhy`), and after a choice what
+ * it did: how many joints changed, and why the others did not (6 December 2026, the owner: "many times joints cannot
+ * be changed globally and user doesn't get any feedback why the change didn't happen although the option is still
+ * there").
+ */
+function TrayKindSelect({ tray, which, label, kinds, now, testId }: { tray: Tray; which: 'wallKind' | 'cornerKind'; label: string; kinds: ConnectionKind[]; now: [ConnectionKind, number][]; testId: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const [result, setResult] = useState<{ design: Design; kind: ConnectionKind; n: number; total: number; kept: ConnectionKind[] } | null>(null);
+  const whys = useKindWhys(d, kinds, (k) => trayKindWhy(d, tray.id, which, k), `tray|${tray.id}|${which}`);
+  const value = now.length > 1 ? '' : (now[0]?.[0] ?? tray[which]);
+  const name = (k: ConnectionKind) => t(`conn.${k}` as 'conn.fold');
+  const choose = (k: ConnectionKind) => {
+    const before = useStore.getState().design;
+    apply((x) => setTrayKinds(x, tray.id, { [which]: k }));
+    const report = () => {
+      const after = useStore.getState().design;
+      const js = trayJoints(after, tray.id, which);
+      setResult({ design: after, kind: k, n: js.filter((c) => c.kind === k).length, total: js.length, kept: [...new Set(js.filter((c) => c.kind !== k).map((c) => c.kind))] });
+    };
+    // refused (it would have broken the box): the edit's note says why, and this says what it did only once it is made
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
+  };
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={testId}>{label}</label>
+        <select id={testId} value={value} onChange={(e) => e.target.value && choose(e.target.value as ConnectionKind)} data-testid={testId}>
+          {now.length > 1 && (
+            <option value="" disabled>
+              {t('settings.mixed', { mix: now.map(([k, c]) => `${c} ${t(`conn.short.${k}` as 'conn.short.fold')}`).join(', ') })}
+            </option>
+          )}
+          {kinds.map((k) => (
+            <option key={k} value={k} disabled={!!whys[k]} data-testid={`${testId}-${k}`}>
+              {name(k)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <KindWhyNote whys={whys} label={name} testId={`${testId}-why`} />
+      {result && result.design === d && (
+        <p className="note" data-testid={`${testId}-result`} data-changed={result.n} data-total={result.total}>
+          {result.n === result.total
+            ? t(result.n === 1 ? 'tray.kindAllOne' : 'tray.kindAll', { n: result.n, kind: name(result.kind) })
+            : t('tray.kindSome', { n: result.n, total: result.total, kind: name(result.kind), kept: result.kept.map(name).join(', '), rest: result.total - result.n })}
+        </p>
+      )}
+    </>
   );
 }
 

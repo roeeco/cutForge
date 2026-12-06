@@ -48,7 +48,9 @@ import { LazySculptCard } from '../sculpt/ui/lazy';
 import { MadeFaceSection } from '../make/MadeFace';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
-import { boxBaseOf } from '../model/trays';
+import { boxBaseOf, trayOf } from '../model/trays';
+import { mainTray } from '../templates/structures/box';
+import { DielineOffer } from './DielineOffer';
 import { PartFields, partTitle } from './PartUI';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
@@ -259,6 +261,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </div>
           <ActiveTool />
           </div>
+          {/* known packaging styles that fit the box, at the top of its card where they are seen (6 December 2026: under
+              the tray's heading, far down the card, they were missed) */}
+          {(() => {
+            const tr = trayOf(d, id);
+            return tr && tr.baseId === id && !tr.lidOf && mainTray(d) === tr.id ? <DielineOffer trayId={tr.id} /> : null;
+          })()}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {p.divider ? (
             // a divider's length comes from its ends (milestone 44)
