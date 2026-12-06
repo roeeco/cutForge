@@ -21,6 +21,7 @@ import { connKindKey } from './connLabel';
 import { allowedKinds, pairKinds } from '../model/jointDefaults';
 import { shown, useFeature } from '../easy/features';
 import { bandOf } from '../model/bands';
+import { heldBy } from '../model/foldover';
 
 /**
  * The kinds a joint's card offers: what the joint itself can take, by its angle or seam and both boards' materials
@@ -118,6 +119,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
         </>
       )}
       {c.kind === 'glue' && <NumField label={t('conn.flap')} value={flapWidth(d, c)} unit={mm} min={3} max={100} onCommit={(v) => apply((x) => setConnection(x, c.id, { flap: v }))} />}
+      {c.kind === 'glue' && heldBy(d, c) && <p className="note" data-testid="conn-held">{t('conn.held', { wall: panelLabel(d, heldBy(d, c)!, t) })}</p>}
       {c.grown && isChild && (c.kind === 'tabslot' || c.offset > 0) && (
         <NumField label={t('conn.offset')} value={c.offset} unit={mm} min={0} max={2000} onCommit={(v) => apply((x) => setConnection(x, c.id, { offset: v }))} testId="conn-offset" />
       )}

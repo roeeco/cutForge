@@ -113,3 +113,17 @@ export function lockTongue(base: number, t: number) {
   const neck = Math.max(0, Math.min(LOCK.neck, LOCK.neckRatio * (base - 2 * LOCK.relief)));
   return { neck, len: LOCK.len, hook: LOCK.hook, at: LOCK.at, slotW: Math.max(1, 2 * t + 0.5), slotL: neck + LOCK.clearance };
 }
+
+/**
+ * A roll-end mailer's sizes (pacxio's `fefco_0427`, `styles/fefco_0427.py`, its first values): the ears on the front and
+ * back 0.4 of the inside width deep (at least 15, at most half the width less 2, so the two in one side wall miss);
+ * the lugs on the inner side walls through slots in the base max(5, t + 2) across, here also at least 1.75t (a fold-over
+ * tab's clearance of 0.75t), and on card max(1, 2t + 0.5) as a locking corner's slot.
+ */
+export const ROLL = { earRatio: 0.4, earMin: 15, earClear: 2, slotMin: 5, slotExtra: 2 } as const;
+
+/** A roll-end mailer's ear depth for an inside width `wi` (along the side wall). */
+export const earDepth = (wi: number) => Math.max(Math.min(ROLL.earMin, 0.5 * wi - ROLL.earClear), Math.min(0.5 * wi - ROLL.earClear, Math.max(ROLL.earMin, ROLL.earRatio * wi)));
+
+/** How wide across a fold-over's lock tab goes through the base: pacxio's lug slot. */
+export const lugSlot = (kind: string, t: number) => (kind === 'corrugated' ? Math.max(ROLL.slotMin, t + ROLL.slotExtra, 1.75 * t) : Math.max(1, 2 * t + 0.5, 1.75 * t));

@@ -13,6 +13,7 @@ import { fmtNum } from '../i18n';
 import { seamNumbers } from '../model/assembly';
 import { edgeInwardLocal, edgeLocal } from '../model/frame';
 import { findEdge } from '../model/edges';
+import { heldBy } from '../model/foldover';
 
 export type Annotation = { text: string; at: P2; size: number; kind: 'name' | 'size' | 'glue' | 'seam' };
 
@@ -25,9 +26,10 @@ export function annotations(d: Design, c: PieceCopy, name: (panelId: string) => 
     if (!p) continue;
     const size = Math.max(2, Math.min(5, Math.min(p.w, p.h) / 8));
     out.push({ text: name(p.id), at: shift(applyX(n.xf, { x: p.w / 2, y: p.h / 2 })), size, kind: 'name' });
-    // glue flaps cut from this board: the word on each, so the student knows where the glue goes
+    // glue flaps cut from this board: the word on each, so the student knows where the glue goes (not on one a double
+    // wall holds in its pocket: pacxio's fefco_0427 ears)
     for (const conn of Object.values(d.connections)) {
-      if (conn.kind !== 'glue' || !conn.geom) continue;
+      if (conn.kind !== 'glue' || !conn.geom || heldBy(d, conn)) continue;
       for (const a of conn.geom.adds) {
         if (a.panelId !== p.id || a.poly.length < 3) continue;
         const m = a.poly.reduce((s, q) => ({ x: s.x + q.x / a.poly.length, y: s.y + q.y / a.poly.length }), { x: 0, y: 0 });

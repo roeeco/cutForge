@@ -44,9 +44,8 @@ describe('fold-over on a corr-1.6 tray', () => {
   it('makes one net with all walls, rims, liners and lock tabs; the export check is clean', () => {
     const { d, walls } = tray();
     expect(buildPieces(d)).toHaveLength(1);
-    // only the advice that the default clearance is tight for fold-over tabs (c < 0.75t)
-    expect(validate(d).filter((i) => i.key !== 'val.foldClearance')).toEqual([]);
-    expect(validate(d).filter((i) => i.key === 'val.foldClearance')).toHaveLength(4);
+    // the lock tabs' slots are pacxio's lug slots, wide enough across whatever the clearance (fefco_0427)
+    expect(validate(d)).toEqual([]);
     // rim strip 2t + fa with a score at each edge, liner h − t, a score at each tab root
     const t = CORR16.thickness;
     for (const w of walls) {

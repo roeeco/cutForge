@@ -28,6 +28,7 @@ import { holeCuts } from './outline';
 import { flattenContour } from '../geom/vec';
 import { v3add, v3dot, v3mul, v3sub } from '../geom/v3';
 import { memo } from './derived';
+import { lugSlot } from './cartonRules';
 
 const parentConn = (d: Design, id: string) => Object.values(d.connections).find((c) => c.grown && c.b.panelId === id);
 
@@ -42,17 +43,27 @@ export function isCornerFlap(c: Connection): boolean {
  */
 export function pocketOf(d: Design, p: Panel): number {
   let pk = 0;
-  const m = matDir(p.frame), t = tOf(d, p.id);
-  for (const c of Object.values(d.connections)) {
-    if (c.b.panelId !== p.id || !isCornerFlap(c)) continue;
-    const O = d.panels[c.a.panelId];
-    if (!O) continue;
-    // a flap folds onto the face its owner stands at: the inner one, where the liner is
-    const tO = tOf(d, O.id);
-    if (v3dot(v3sub(toWorld(O.frame, O.w / 2, O.h / 2, tO / 2), p.frame.o), m) <= t / 2) continue;
-    pk = Math.max(pk, tO);
-  }
+  for (const c of Object.values(d.connections)) if (c.b.panelId === p.id && onInnerFace(d, p, c)) pk = Math.max(pk, tOf(d, c.a.panelId));
   return pk;
+}
+
+/** Does this corner flap fold onto the wall's inner face, where its liner lies? A flap folds onto the face its owner stands at. */
+function onInnerFace(d: Design, p: Panel, c: Connection): boolean {
+  const O = d.panels[c.a.panelId];
+  if (!O || !isCornerFlap(c)) return false;
+  return v3dot(v3sub(toWorld(O.frame, O.w / 2, O.h / 2, tOf(d, O.id) / 2), p.frame.o), matDir(p.frame)) > tOf(d, p.id) / 2;
+}
+
+/**
+ * The wall whose fold-over holds this glue flap in its pocket, so it needs no glue (pacxio's `fefco_0427` ears, between
+ * the side wall and its inner layer): the flap lies on the wall's inner face, and the wall's top edge is folded over
+ * down to the base and locked there with tabs. Null otherwise.
+ */
+export function heldBy(d: Design, c: Connection): string | null {
+  if (c.kind !== 'glue') return null;
+  const p = d.panels[c.b.panelId];
+  if (!p?.foldOvers?.some((f) => f.lock === 'tabs' && f.depth === null && findEdge(p, f.edge)?.key === 'e2')) return null;
+  return onInnerFace(d, p, c) ? p.id : null;
 }
 
 /** The wall's own glue flap at its foot, folded in onto the base under the liner's end: its thickness (0: none). */
@@ -281,6 +292,13 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
       const be = findEdge(base, pc!.a.edge);
       if (be) {
         const bi = segInward(be);
+        // as wide across as pacxio's lug slot (fefco_0427: max(5, t + 2) on corrugated), so the tab goes in at its fold
+        const across = (q: P2) => (q.x - be.a.x) * bi.x + (q.y - be.a.y) * bi.y;
+        const lo = Math.min(...slot.map(across)), hi = Math.max(...slot.map(across)), want = lugSlot(matOf(d, p.id).kind, t);
+        if (hi - lo < want - 1e-9) {
+          const mid = (lo + hi) / 2, k = want / Math.max(1e-9, hi - lo) - 1;
+          slot = slot.map((q) => ({ x: q.x + bi.x * (across(q) - mid) * k, y: q.y + bi.y * (across(q) - mid) * k }));
+        }
         const dist = Math.min(...slot.map((q) => (q.x - be.a.x) * bi.x + (q.y - be.a.y) * bi.y));
         const need = minWeb(matOf(d, base.id)) - dist;
         if (need > 0) slot = slot.map((q) => ({ x: q.x + bi.x * need, y: q.y + bi.y * need }));

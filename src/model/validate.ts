@@ -337,7 +337,6 @@ function foldOverIssues(d: Design): Issue[] {
       const L = g.liner.x1 - g.liner.x0;
       const w = g.tabs[0] ? g.tabs[0].x1 - g.tabs[0].x0 : 0;
       if (L < 2 * c + 2 + 2 * w) out.push({ key: 'val.foldNarrow', vars, target });
-      if (c < 0.75 * t) out.push({ key: 'val.foldClearance', vars: { ...vars, c, min: Math.round(0.75 * t * 100) / 100 }, target });
     }
     // flute direction on 4 mm board: a fold-over score across the flutes cracks
     if (fm.kind === 'corrugated' && t >= 3.5 && fm.grain !== 'none') {
