@@ -750,6 +750,20 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 .ready-pop li { display: grid; gap: 4px; font-size: 13px; }
 .ready-pop .row { display: flex; gap: 8px; justify-content: flex-end; }
 .issues .fix-btn { margin-inline-start: 8px; min-height: 0; padding: 2px 10px; }
+/* a problem, in the ready badge and the export check alike (Workshop M5): the boards it is about, what it says, what it
+   does, what its fix will change, and Show / Fix */
+ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.issue-row { display: grid; gap: 3px; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-inline-start: 3px solid var(--danger); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.issue-parts { font-weight: 600; font-size: 12px; color: var(--danger); }
+.issue-effect { color: var(--ink-muted); font-size: 12px; }
+.issue-fixes { font-size: 12px; color: var(--ink); background: var(--accent-soft); border-radius: var(--r-sm); padding: 4px 8px; }
+.issue-fixes.none { color: var(--ink-muted); background: var(--surface-sunk); }
+.issue-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 2px; }
+.issue-actions button { min-height: 0; padding: 3px 10px; }
+.issue-fix-all { display: grid; gap: 4px; margin: 6px 0 2px; }
+.issue-fix-all > button { justify-self: start; }
+.issue-notes-head { margin: 10px 0 4px; font-size: 12px; color: var(--ink-muted); }
+.issues .notes { color: var(--ink-muted); }
 .guard-tip { background: #7a4b00; color: white; font-size: 12px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
 .sheet-meter .meter-text { white-space: normal; max-width: 84px; line-height: 1.15; font-size: 11px; }
 .ready-badge { font-size: 13px; padding: 4px 10px; }
@@ -978,6 +992,9 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 /* milestone 69: the cut plan's yield report, Nest and Save material */
 .yield-bar { position: relative; display: flex; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px 3px 3px 10px; box-shadow: var(--shadow-soft); font-size: 13px; color: var(--ink-muted); }
 .yield-bar button { min-height: 30px; height: 30px; padding: 0 10px; }
+/* the cut plan's two kinds of saving, each with its caption (Workshop M5) */
+.yield-group { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+.yield-cap { font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
 .yield-bar button.on { color: var(--ink); font-weight: 600; }
 .save-pop { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 30; width: 320px; padding: 12px 14px; color: var(--ink); }
 .save-pop p { margin: 0 0 10px; }

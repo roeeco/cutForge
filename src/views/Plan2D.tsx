@@ -1124,6 +1124,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                 if (Object.values(st.design.placements).some((p) => p.manual && !p.nested) && !(await askConfirm(t('pack.confirm')))) return;
                 st.apply((dd) => void (dd.placements = {}));
               }}
+              title={t('pack.repackHelp')}
               data-testid="repack"
             >
               <Icon name="repack" /> {t('pack.repack')}

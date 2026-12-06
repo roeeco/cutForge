@@ -71,15 +71,23 @@ export function YieldBar() {
           {t('less.button')}
         </button>
       )}
+      {/* two kinds of saving, told apart (Workshop M5): placing the cut pieces closer changes nothing in the design;
+          cutting along other folds changes the pieces */}
       {fSteps && (
-        <button onClick={doNest} title={t('yield.nestHelp')} data-testid="nest" className={nested ? 'on' : ''}>
-          {t('yield.nest')}
-        </button>
+        <span className="yield-group" data-testid="yield-arrange">
+          <span className="yield-cap">{t('yield.arrange')}</span>
+          <button onClick={doNest} title={t('yield.nestHelp')} data-testid="nest" className={nested ? 'on' : ''}>
+            {t('yield.nest')}
+          </button>
+        </span>
       )}
       {fSteps && splitMode(d) !== 'never' && (
-        <button onClick={() => (setLess(null), look())} title={t('yield.saveHelp')} data-testid="save-material">
-          {t('yield.save')}
-        </button>
+        <span className="yield-group" data-testid="yield-change">
+          <span className="yield-cap">{t('yield.change')}</span>
+          <button onClick={() => (setLess(null), look())} title={t('yield.saveHelp')} data-testid="save-material">
+            {t('yield.save')}
+          </button>
+        </span>
       )}
       {less && (
         <div className="save-pop card" role="dialog" aria-label={t('less.button')} data-testid="less-pop">
