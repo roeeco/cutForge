@@ -52,6 +52,14 @@ export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape'
   return { kind: 'panel', id: i.target.id };
 }
 /** Ids of the selected panels (empty when none). */
+/** The boards the 3D view leaves out while the parts list shows only some (Workshop M4): never a selected one, nor one added since. */
+export function isolationHides(s: Pick<State, 'isolated' | 'selection'>): string[] {
+  const iso = s.isolated;
+  if (!iso) return [];
+  const sel = selectedPanelIds(s.selection);
+  return iso.of.filter((id) => !iso.ids.includes(id) && !sel.includes(id));
+}
+
 export function selectedPanelIds(s: Selection): string[] {
   return s?.kind === 'panel' ? (s.ids?.length ? s.ids : [s.id]) : [];
 }
@@ -286,11 +294,15 @@ export type ViewPrefs = {
   partMore?: boolean;
   /** The settings card is open while there are boards and nothing is selected (milestone 78; it folds to its header by default). */
   settingsOpen?: boolean;
+  /** The parts list is open (Workshop M4; folded to its header by default). */
+  partsOpen?: boolean;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';
 export type SettingsSection = 'template' | 'preset' | 'joints' | 'material' | 'snapping' | 'sizes';
 const PREFS_KEY = 'cutforge.viewPrefs';
+/** Numbers the parts list's framing requests. */
+let frameN = 0;
 /**
  * A browser's view preferences from what it saved (`raw`, or null for a new
  * browser): Workshop unless this browser (or its class) chose another level.
@@ -475,6 +487,19 @@ type State = {
   drawerOpen: boolean;
   /** Part under the pointer (either view), for cross-highlighting. */
   hoverPart: string | null;
+  /**
+   * The parts list's *Show only these* (Workshop M4, 6 December 2026): the boards the 3D view shows on their own, and
+   * every board there was when they were picked (`of`: one added since shows too, and so does one selected). View only:
+   * not in the history, and gone with the design.
+   */
+  isolated: { ids: string[]; of: string[] } | null;
+  /** A request to frame boards in the 3D view (`ids` null: all it shows) or on the cut plan (`copy`: one copy of a piece); `n` tells one request from the next. View only. */
+  frameReq: { ids: string[] | null; n: number } | null;
+  planFocus: { ids: string[]; copy?: string; n: number } | null;
+  /** Show only these boards in 3D (null or none: all of them again), framed. */
+  isolate: (ids: string[] | null) => void;
+  /** Go to the 3D view or the cut plan's sheets and frame these boards there (`copy`: one copy of the piece on the sheets). */
+  showParts: (ids: string[], where: '3d' | 'sheet' | 'here', copy?: string) => void;
   /** Folded nets: 1 = as designed, 0 = flat. View only. */
   foldT: number;
   /** Connection whose joint card is open (seam pill or inspector). */
@@ -810,6 +835,32 @@ export const useStore = create<State>()((set, get) => ({
   },
   drawerOpen: false,
   hoverPart: null,
+  isolated: null,
+  frameReq: null,
+  planFocus: null,
+  isolate: (ids) => {
+    const d = get().design;
+    const keep = (ids ?? []).filter((id) => d.panels[id]);
+    set({ isolated: keep.length ? { ids: keep, of: [...d.order] } : null, frameReq: { ids: keep.length ? keep : null, n: ++frameN } });
+  },
+  showParts: (ids, where, copy) => {
+    const st = get();
+    const keep = ids.filter((id) => st.design.panels[id]);
+    if (!keep.length) return;
+    // a copy of a piece is on the sheets
+    const to = copy || where === 'sheet' ? 'plan' : where === 'here' && st.view === '2d' ? 'plan' : '3d';
+    if (to === '3d') {
+      if (st.view !== '3d') st.setView('3d');
+      // a board shown in 3D while others are hidden joins those shown
+      const iso = get().isolated;
+      if (iso && keep.some((id) => !iso.ids.includes(id))) set({ isolated: { ...iso, ids: [...new Set([...iso.ids, ...keep])] } });
+      set({ frameReq: { ids: keep, n: ++frameN } });
+      return;
+    }
+    if (st.view !== '2d') st.setView('2d');
+    if ((where === 'sheet' || copy) && get().viewPrefs.planMode === 'nets') get().setPrefs({ planMode: undefined });
+    set({ planFocus: { ids: keep, copy, n: ++frameN }, ...(copy ? { sheetCopy: copy } : {}) });
+  },
   foldT: 1,
   openJoint: null,
   polyMode: 'click',
@@ -985,7 +1036,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
@@ -1094,6 +1145,9 @@ export const useStore = create<State>()((set, get) => ({
       openJoint: null,
       sheetCopy: null,
       hoverPart: null,
+      isolated: null,
+      frameReq: null,
+      planFocus: null,
       shapeNote: null,
       guidedSpace: null,
       guidedNote: null,

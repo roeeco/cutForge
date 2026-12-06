@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
+import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
 import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
@@ -77,7 +77,7 @@ import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
 import { bundleSize, contentFit, objectById } from '../easy/objects';
 import { assembleClose, assembleFold, assembleLift, playAssembly } from '../easy/assemble';
-import { openWrapOnStage, shownBox, stageFlapT } from './pose';
+import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
 import { TOUR_STEPS } from '../tour/steps';
@@ -202,7 +202,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const st = s.tour && TOUR_STEPS[s.tour.step];
     return st?.hide ? st.hide(s.design).join(',') : '';
   });
-  const hiddenIds = useMemo(() => new Set(tourHidden ? tourHidden.split(',') : []), [tourHidden]);
+  // the parts list's *Show only these* (Workshop M4): the other boards, their flaps, joints and contents are left out
+  const isoHidden = useStore((s) => isolationHides(s).join(','));
+  const hiddenIds = useMemo(() => new Set([...(tourHidden ? tourHidden.split(',') : []), ...(isoHidden ? isoHidden.split(',') : [])]), [tourHidden, isoHidden]);
   // with the Board tool over the floor: the snapped point under the pointer (milestone 42)
   const [floorHover, setFloorHover] = useState<V3 | null>(null);
   // with the Divider tool: the box under the pointer, and the point on its base (where a click would split) (5 December 2026)
@@ -812,15 +814,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={assemble !== null ? assembleFold(assemble) : foldT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} />
+      <Flaps d={design} xf={display.xf} foldT={assemble !== null ? assembleFold(assemble) : foldT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} hidden={isoHidden} />
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
-      {foldOvers.map((fo) => (
+      {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
         <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={foldT} index={design.order.indexOf(fo.panelId)} />
       ))}
-      {display.bends.map((b) => (
+      {display.bends.filter((b) => !hiddenIds.has(b.panelId)).map((b) => (
         <BendBead key={b.id} b={b} d={design} index={design.order.indexOf(b.panelId)} outlines={prefs.outlines} />
       ))}
-      {display.bands.map((s) => (
+      {display.bands.filter((s) => !hiddenIds.has(s.band.parent)).map((s) => (
         <BandObject key={s.band.id} s={s} d={design} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={design.order.indexOf(s.band.parent)} outlines={prefs.outlines} />
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
@@ -876,7 +878,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         <ShapeGizmo d={design} ids={sel.ids} m={display.xf.get(findDetail(design, sel.id)?.panel.id ?? '') ?? IDM} tolAt={tolAt} />
       )}
       {sel?.kind === 'detail' && sel.ids.length === 1 && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && <ThroughEdit d={design} id={sel.id} tolAt={tolAt} />}
-      {!folded && <ContentsView d={design} xf={display.xf} onDown={(c, e) => {
+      {!folded && <ContentsView d={design} xf={display.xf} hidden={hiddenIds} onDown={(c, e) => {
         if (tool !== 'select' || e.button !== 0) return;
         e.stopPropagation();
         const base = design.panels[c.baseId];
@@ -887,7 +889,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         drag.current = { kind: 'content-move', id: c.id, plane: hf.plane, H: hf.H, start: q, at: { x: c.x, y: c.y } };
       }} />}
       {!folded && quick && <GuardOverlay d={design} panelId={inTxn ? (drawingId ? findDetail(design, drawingId)?.panel.id : sel?.kind === 'detail' ? findDetail(design, sel.id)?.panel.id : undefined) : undefined} xf={display.xf} />}
-      {!folded && (fJoints || prefs.joints) && <SeamPills d={design} focus={prefs.joints ? focus : null} all={prefs.joints} xf={display.xf} openJoint={openJoint} />}
+      {!folded && (fJoints || prefs.joints) && <SeamPills d={design} focus={prefs.joints ? focus : null} all={prefs.joints} xf={display.xf} openJoint={openJoint} hidden={hiddenIds} />}
       {drawRect && (
         <mesh position={[(drawRect.a[0] + drawRect.b[0]) / 2, 0.2, (drawRect.a[2] + drawRect.b[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} userData={{ noAO: true }}>
           <planeGeometry args={[Math.max(0.1, Math.abs(drawRect.b[0] - drawRect.a[0])), Math.max(0.1, Math.abs(drawRect.b[2] - drawRect.a[2]))]} />
@@ -1371,9 +1373,9 @@ function FloorHover({ at }: { at: V3 }) {
  * resting on its box's floor, green when it fits its compartment, amber with
  * the room it still needs when it does not. Drag one to move it.
  */
-function ContentsView({ d, xf, onDown }: { d: Design; xf: Map<string, THREE.Matrix4>; onDown: (c: Content, e: ThreeEvent<PointerEvent>) => void }) {
+function ContentsView({ d, xf, hidden, onDown }: { d: Design; xf: Map<string, THREE.Matrix4>; hidden?: Set<string>; onDown: (c: Content, e: ThreeEvent<PointerEvent>) => void }) {
   const t = useT();
-  const items = (d.contents ?? []).filter((c) => d.panels[c.baseId]);
+  const items = (d.contents ?? []).filter((c) => d.panels[c.baseId] && !hidden?.has(c.baseId));
   if (!items.length) return null;
   return (
     <>
@@ -1540,8 +1542,8 @@ function NetOverlapMarks({ d, xf }: { d: Design; xf: Map<string, THREE.Matrix4> 
   );
 }
 
-export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number }) {
-  const items = useMemo(() => {
+export function Flaps({ d, xf, foldT, shut, selected, closeK, hidden = '' }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number; hidden?: string }) {
+  const all = useMemo(() => {
     const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string; mat: THREE.Material }[] = [];
     const roles = partRoles(d);
     // card's flaps as pacxio's preview colours them: a glue flap lavender, a dust flap pale yellow, a tuck peach
@@ -1567,7 +1569,12 @@ export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf:
       });
     return out;
   }, [d.connections, d.panels, d.order, d.trays, d.material, d.materials, xf, foldT, shut, selected, closeK]);
-  useEffect(() => () => items.forEach((x) => (x.geom.dispose(), x.mat.dispose())), [items]);
+  useEffect(() => () => all.forEach((x) => (x.geom.dispose(), x.mat.dispose())), [all]);
+  // a hidden board's flaps go with it (the parts list's *Show only these*)
+  const items = useMemo(() => {
+    const off = new Set(hidden ? hidden.split(',') : []);
+    return off.size ? all.filter((x) => !off.has(x.owner) && !off.has(x.on)) : all;
+  }, [all, hidden]);
   return (
     <>
       {items.map((x) => (
@@ -2824,10 +2831,10 @@ function seamPoint(d: Design, c: Connection, xf: Map<string, THREE.Matrix4>, at 
 }
 
 /** Joint pills: the focused panel's connections (and broken ones, always). Clicking one opens its settings. */
-function SeamPills({ d, focus, all, xf, openJoint }: { d: Design; focus: string | null; all?: boolean; xf: Map<string, THREE.Matrix4>; openJoint: string | null }) {
+function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus: string | null; all?: boolean; xf: Map<string, THREE.Matrix4>; openJoint: string | null; hidden?: Set<string> }) {
   const t = useT();
   // the joints view: the selected panel's joints only (none while nothing is selected); otherwise the broken ones
-  const list = Object.values(d.connections).filter((c) => (all ? !!focus && (c.a.panelId === focus || c.b.panelId === focus) : c.broken));
+  const list = Object.values(d.connections).filter((c) => (all ? !!focus && (c.a.panelId === focus || c.b.panelId === focus) : c.broken) && !hidden?.has(c.a.panelId) && !hidden?.has(c.b.panelId));
   const [menu, setMenu] = useState<string | null>(null);
   // a click elsewhere, or Esc, closes the menu
   useEffect(() => {
@@ -2979,18 +2986,23 @@ function freeStageX(width: number): { left: number; right: number } {
   const c = cv?.getBoundingClientRect();
   if (!c) return { left: 0, right: width };
   let left = 0, right = width;
-  for (const el of document.querySelectorAll('.rail')) {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.left - c.left < width / 3) left = Math.max(left, r.right - c.left + 8);
-  }
-  for (const el of document.querySelectorAll('.card-dock')) {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.height > 80 && r.left - c.left > width / 2) right = Math.min(right, r.left - c.left - 8);
-  }
+  // the rail, the card and the open parts list (Workshop M4), on whichever side they stand (Hebrew puts the rail on the
+  // right and the card on the left: they were not counted there)
+  const keep = (sel: string, minH: number) => {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.height <= minH) continue;
+      if (r.left + r.width / 2 - c.left < width / 2) left = Math.max(left, r.right - c.left + 8);
+      else right = Math.min(right, r.left - c.left - 8);
+    }
+  };
+  keep('.rail', 0);
+  keep('.card-dock', 80);
+  keep('.parts-nav.open', 120);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
 }
 
-function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal: number; onAutoFit: () => void }) {
+function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; fitSignal: number; onAutoFit: () => void; preview?: boolean }) {
   const { camera, set, size, controls, invalidate } = useThree() as unknown as {
     camera: THREE.Camera & { zoom: number; updateProjectionMatrix(): void };
     set: (s: { camera: THREE.Camera }) => void;
@@ -3031,11 +3043,14 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
       set({ camera: c });
     }
   }, [ortho]);
-  useEffect(() => {
-    if (!fitSignal) return;
+  /** Frame these boards (all the stage shows when none are named). */
+  const frame = (only?: string[]) => {
     // milestone 152: the design as the stage shows it (lids and top flaps open), so nothing is framed out
     const st = useStore.getState();
-    const box = shownBox(st.design, st.lidShut);
+    // while the parts list shows only some boards (Workshop M4), those
+    const hide = isolationHides(st);
+    const ids = only ?? (hide.length ? st.design.order.filter((id) => !hide.includes(id)) : undefined);
+    const box = shownBox(st.design, st.lidShut, ids);
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(200, 0, 200));
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(50, box.getSize(new THREE.Vector3()).length() / 2);
@@ -3044,6 +3059,19 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     // never framed from below the floor or edge-on to it (milestone 139, REPORT.md H7: a view below the floor
     // carried into a new design, where nothing could be drawn)
     if (!(dir.y > 0.15)) dir = new THREE.Vector3(0.55, 0.6, 0.85).normalize();
+    // one standing board focused (Workshop M4): seen on its face from the side the camera was on, a little from above
+    // and aside, not edge-on
+    const n = only?.length === 1 ? shownNormal(st.design, only[0], st.lidShut) : null;
+    if (n && Math.abs(n.y) < 0.9) {
+      n.y = 0;
+      n.normalize();
+      if (n.dot(dir) < 0) n.negate();
+      const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n);
+      if (side.dot(dir) < 0) side.negate();
+      dir = n.addScaledVector(side, 0.35).add(new THREE.Vector3(0, 0.55, 0)).normalize();
+    }
+    // a focused part keeps more room round it than the whole design
+    const pad = only ? 1.25 : 1;
     // the part of the stage the rail and the card leave free (milestone 139: *Fit view* and new parts were framed
     // under the card): the design is framed there, not in the middle of the whole canvas
     const free = freeStageX(size.width);
@@ -3051,12 +3079,12 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     const off = (free.left + free.right) / 2 - size.width / 2;
     const tanV = Math.tan((45 * Math.PI) / 360);
     if (camera instanceof THREE.OrthographicCamera) {
-      camera.zoom = Math.min(W, size.height) / (radius * 2.4);
+      camera.zoom = Math.min(W, size.height) / (radius * 2.4 * pad);
       const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
       target.copy(center).addScaledVector(right, -off / camera.zoom);
       camera.position.copy(target).addScaledVector(dir, 2000);
     } else {
-      const dist = Math.max((radius * 1.3) / tanV, (radius * 1.3) / (tanV * (W / size.height)));
+      const dist = Math.max((radius * 1.3 * pad) / tanV, (radius * 1.3 * pad) / (tanV * (W / size.height)));
       const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
       target.copy(center).addScaledVector(right, (-off * 2 * dist * tanV) / size.height);
       camera.position.copy(target).addScaledVector(dir, dist);
@@ -3065,7 +3093,22 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     camera.updateProjectionMatrix();
     controls?.update();
     invalidate();
+  };
+  useEffect(() => {
+    if (fitSignal) frame();
   }, [fitSignal]);
+  // the parts list's Focus, *Show only these* and *Show in 3D* (Workshop M4): taken once, by the main stage (the nets'
+  // folded preview leaves it); a request made before the stage was there waits for its size
+  const req = useStore((s) => s.frameReq);
+  useEffect(() => {
+    if (!req || preview) return;
+    const id = setTimeout(() => {
+      if (useStore.getState().frameReq?.n !== req.n) return;
+      frame(req.ids ?? undefined);
+      useStore.setState({ frameReq: null });
+    }, size.width ? 0 : 120);
+    return () => clearTimeout(id);
+  }, [req?.n, size.width > 0]);
   // milestone 152: the camera and the canvas's size, for the framing spec (where the test hook is, dev or ?test)
   useEffect(() => {
     const hook = (window as unknown as { __cutforge?: Record<string, unknown> }).__cutforge;
@@ -3321,7 +3364,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
         <OverlayContext.Provider value={overlay}>
           <Scene setLabel={setLabel} quality={quality} layer={layer} />
         </OverlayContext.Provider>
-        <CameraRig ortho={ortho} fitSignal={fit} onAutoFit={() => setFit((f) => f + 1)} />
+        <CameraRig ortho={ortho} fitSignal={fit} onAutoFit={() => setFit((f) => f + 1)} preview={inPreview} />
         <CameraKeeper />
         <QualityProbe pref={prefs.quality} onResolve={setAutoQ} />
       </Canvas>

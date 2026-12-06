@@ -756,6 +756,64 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 /* Missions (milestone 40) */
 .goal-list { margin: 6px 0 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted, #5b6573); text-align: start; }
 .mission-panel { position: absolute; bottom: 16px; inset-inline-start: 16px; z-index: 5; width: 270px; padding: 10px 12px; }
+/* the stage's bottom corner (Workshop M4): a mission's card above the parts list, one column */
+.stage-corner {
+  position: absolute; bottom: 16px; inset-inline-start: 16px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 8px; pointer-events: none;
+}
+.stage-corner > * { pointer-events: auto; }
+.stage-corner > .mission-panel { position: static; }
+/* the Shapes card shares the corner: while it is open (a shape is being drawn) the parts list steps aside */
+.shape-card ~ .stage-corner > .parts-nav { display: none; }
+/* the parts list: folded to its header; open, a list that stays below the rail (--parts-room, measured) */
+.parts-nav { width: 270px; display: flex; flex-direction: column; overflow: hidden; max-height: var(--parts-room, 60vh); }
+.parts-nav:not(.open) { width: auto; }
+.parts-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: transparent; border-radius: var(--r-lg);
+  padding: 8px 12px; min-height: 40px; font-weight: 600; text-align: start;
+}
+.parts-head:hover:not(:disabled) { background: var(--surface-hover); }
+.parts-head svg.ico { width: 18px; height: 18px; flex: none; }
+.parts-title { flex: 1; }
+.parts-count { color: var(--ink-faint); font-weight: 500; font-size: 13px; }
+.parts-chev { display: inline-grid; transition: transform 0.15s; color: var(--ink-faint); }
+.parts-chev.up { transform: rotate(180deg); }
+.parts-isolated {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 8px 8px; padding: 6px 10px; border-radius: var(--r-md);
+  background: var(--accent-soft); color: var(--accent-hover); font-size: 13px;
+}
+.parts-body { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
+.parts-why { margin: 0; padding: 8px 12px; font-size: 12.5px; color: var(--ink-muted); line-height: 1.4; }
+.parts-list { list-style: none; margin: 0; padding: 0 6px 6px; overflow-y: auto; min-height: 60px; flex: 1; }
+.parts-list ul { list-style: none; margin: 0; padding: 0; }
+.parts-group-head { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-faint); padding: 8px 6px 2px; }
+.part-row { display: flex; flex-wrap: wrap; align-items: center; border-radius: var(--r-md); }
+.part-row:hover { background: var(--surface-sunk); }
+.part-row.on { background: var(--accent-soft); }
+.part-row.off .part-name { color: var(--ink-faint); }
+.part-pick {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: none; background: transparent; padding: 5px 6px;
+  min-height: 32px; text-align: start;
+}
+.part-pick:hover:not(:disabled) { background: transparent; }
+.part-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.part-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-row.on .part-name { font-weight: 600; color: var(--accent-hover); }
+.part-q { font-size: 12px; font-weight: 600; color: var(--ink-muted); background: var(--surface-sunk); border-radius: 999px; padding: 0 6px; }
+.part-meta { font-size: 12px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.part-off { display: inline-grid; color: var(--ink-faint); }
+.part-off svg.ico { width: 15px; height: 15px; }
+.part-focus.icon-btn { width: 28px; height: 28px; opacity: 0; }
+.part-focus svg.ico { width: 16px; height: 16px; }
+.part-row:hover .part-focus, .part-row.on .part-focus, .part-focus:focus-visible { opacity: 1; }
+.part-copies { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 0 8px 8px 26px; font-size: 12px; color: var(--ink-muted); }
+.part-copies > span { flex-basis: 100%; }
+.part-copies button { min-height: 0; padding: 2px 8px; font-size: 12px; border-radius: 999px; }
+.parts-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.parts-actions button { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 10px; font-size: 13px; }
+.parts-actions button svg.ico { width: 15px; height: 15px; }
+.parts-picked { flex-basis: 100%; font-size: 12px; color: var(--ink-muted); }
+.parts-tip { margin: 0; padding: 6px 12px 10px; font-size: 12px; color: var(--ink-faint); border-top: 1px solid var(--line); }
 .mission-panel h4 { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mission-panel .stars { color: #d39b1d; letter-spacing: 2px; font-size: 16px; }
 .mission-panel ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }

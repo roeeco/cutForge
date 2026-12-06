@@ -1,6 +1,7 @@
 // Sheet layout: bounding-box shelf packing with optional 90° rotation.
 import type { Design, MaterialProfile, SheetPlacement } from './types';
 import { profileOf } from './materials';
+import { memo } from './derived';
 import type { TaggedContour, Xform2 } from '../geom/types';
 import { contourBBox, xformContour } from '../geom/vec';
 import { buildPieces, pieceKeyOf, pieceMat, pieceRoot, type NetPanel } from './pieces';
@@ -89,6 +90,14 @@ export function placedRect(p: SheetPlacement, w: number, h: number): Rect {
  * Copies rotate by 90° only when the material has no grain direction or the
  * student allowed rotation against the grain.
  */
+/** A design's piece copies and where each lies on the sheets, worked out once for each design (the cut plan and the parts list share it, Workshop M4). */
+export function packedOf(d: Design): { copies: PieceCopy[]; placements: Record<string, SheetPlacement> } {
+  return memo(d, 'packed', () => {
+    const copies = pieceCopies(d);
+    return { copies, placements: pack(d, copies) };
+  });
+}
+
 export function pack(d: Design, copies = pieceCopies(d)): Record<string, SheetPlacement> {
   // each material on its own sheets (milestone 36): the working material's placements name no material
   const mats = [...new Set(copies.map((c) => c.mat))];

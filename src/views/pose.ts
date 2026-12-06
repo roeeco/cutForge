@@ -408,15 +408,27 @@ function lidFlapT(d: Design, f: Flap3d, v: { foldT: number; shut: Record<string,
  * The box a design fills as the stage shows it (milestone 152): lids opened or lifted as shown and a tray's top flaps
  * standing open, so framing it leaves nothing cut off (a tall carton's open lid was framed out).
  */
-export function shownBox(d: Design, shut: Record<string, boolean> = {}): THREE.Box3 {
+/** A board's face normal as the stage shows it (the parts list's Focus turns the camera to face it, Workshop M4). */
+export function shownNormal(d: Design, id: string, shut: Record<string, boolean> = {}): THREE.Vector3 | null {
+  const p = d.panels[id];
+  if (!p) return null;
   const r = foldDisplay(d, 1);
   applyLidPoses(d, r, { shut, selected: [], foldT: 1, assembling: false });
   openWrapOnStage(d, r, { shut, selected: [], foldT: 1 });
-  const box = boxOf(d, d.order, r.xf);
+  const M = (r.xf.get(id) ?? new THREE.Matrix4()).clone().multiply(frameMatrix(p.frame));
+  return new THREE.Vector3(0, 0, 1).transformDirection(M);
+}
+
+export function shownBox(d: Design, shut: Record<string, boolean> = {}, only?: string[]): THREE.Box3 {
+  const r = foldDisplay(d, 1);
+  applyLidPoses(d, r, { shut, selected: [], foldT: 1, assembling: false });
+  openWrapOnStage(d, r, { shut, selected: [], foldT: 1 });
+  // `only`: these boards and their flaps (the parts list's Focus, Workshop M4)
+  const box = boxOf(d, only ?? d.order, r.xf);
   for (const c of Object.values(d.connections))
     for (const f of c.geom?.flaps3d ?? []) {
       const p = d.panels[f.panelId];
-      if (!p) continue;
+      if (!p || (only && !only.includes(f.owner ?? f.panelId) && !only.includes(f.panelId))) continue;
       const M = flapMatrix(d, f, r.xf, stageFlapT(d, c.id, f, { foldT: 1, shut, selected: [] }));
       for (const q of f.poly) box.expandByPoint(new THREE.Vector3(q.x, q.y, (f.z0 + f.z1) / 2).applyMatrix4(M));
     }

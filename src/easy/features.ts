@@ -155,6 +155,8 @@ export const FEATURES = {
   'solo.guard': 'show',
   /** The cut plan's legend of layers (*Cut · Score · Engrave · Guide*, milestone 89). */
   'plan.legend': 'show',
+  /** The parts list at the stage's bottom corner (Workshop M4): every board by name, Focus, *Show only these*, *Show on sheet*. */
+  'parts.nav': 'hide',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -236,6 +238,7 @@ export const GUIDED = {
   'plan.edit': 'hide',
   'solo.guard': 'show',
   'plan.legend': 'hide',
+  'parts.nav': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**
