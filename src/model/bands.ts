@@ -4,7 +4,7 @@
 // envelope and everything built on it do not move: each panel is cut back by
 // the arc's tangent length from where their outer faces meet, and the band
 // spans the gap. In the flat net the band is a strip of its developed length,
-// θ·(r + k·t), carrying its bend pattern.
+// θ·(r + k·t), carrying its bend pattern (plywood's slit bands: k 0, the inner face, as boxes.py).
 //
 // Everything is worked out in the fold's cross-section: the plane through the
 // parent's edge across it, with axes `dIn` (from the edge into the parent) and
@@ -12,7 +12,7 @@
 import type { Connection, Design, MaterialProfile, Panel, V3 } from './types';
 import { edgeInwardLocal, edgeLength, edgeWorld, matDir, toLocal } from './frame';
 import { findEdge, panelEdges } from './edges';
-import { bendOf, matOf, tOf } from './materials';
+import { bendOf, flatK, matOf, tOf } from './materials';
 import { v3add, v3dot, v3mul, v3norm, v3sub, v3cross } from '../geom/v3';
 import { bandPattern, type BandPattern } from './bendPatterns';
 import polygonClipping from 'polygon-clipping';
@@ -25,7 +25,7 @@ export type Band = {
   parent: string;
   child: string;
   edge: string;
-  /** Inner radius, thickness, neutral-line factor (mm). */
+  /** Inner radius, thickness (mm), and where across it the flat length is measured (flatK: 0 the inner face). */
   r: number;
   t: number;
   k: number;
@@ -95,7 +95,7 @@ export function bandOf(d: Design, c: Connection): Band | null {
   const P = d.panels[c.a.panelId], Ch = d.panels[c.b.panelId];
   if (!P || !Ch || !findEdge(P, c.a.edge)) return null;
   const m: MaterialProfile = matOf(d, P.id);
-  const t = m.thickness, k = bendOf(m).k;
+  const t = m.thickness, k = flatK(m);
   const r = foldRadius(d, c), Ro = r + t;
   const a = (c.angle * Math.PI) / 180, phi = Math.PI - a;
   const [A, B] = edgeWorld(P, c.a.edge);

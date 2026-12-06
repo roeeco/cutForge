@@ -2930,6 +2930,11 @@ Verified
 - Welcome screens (Workshop/Quick build's and Guided's) carry the Guided / Quick build / Workshop switch.
 - Tests: `tests/hingedRest.test.ts`, `tests/lids.test.ts` (the arched flap narrowed), `tests/e2e/start-modes.spec.ts`. Plywood goldens with a lid grown off a wall on a radius updated on purpose (`band-ply-*`, `pattern-ply-*`): their side walls are cut a board lower under the lid.
 
+## 6 December (boxes.py audit): living hinges as boxes.py cuts them ✅
+- A plywood living hinge's slits run out through the band's edges, every other column through one edge and the rest through the other (boxes.py's FlexEdge), on lids, corners, round boxes and slit strips; no edge is left a solid strip that would have to bend like plain plywood. Diamonds stay closed inside.
+- Plywood bands develop at their inner radius (`flatK`), as boxes.py's flex boxes do: a hinged lid's flat length is 2.4 mm shorter on 3 mm, so the lid's notch lands over the wall's tab once bent.
+- Tests: `tests/bands.test.ts` (columns open at alternate edges). Plywood band goldens updated on purpose.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

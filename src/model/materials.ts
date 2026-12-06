@@ -175,6 +175,13 @@ export function bendDefaults(kind: MaterialKind, t: number): BendLimits {
   return { smoothR: Math.max(150, 50 * t), patternR: Math.max(25, 10 * t), pitch: 2, k: 0.5, strain: 0.016 };
 }
 
+/**
+ * Where across the board a bend's flat length is measured (0 its inside face, 1 its outside): its k, except plywood's
+ * living hinges, which develop at their inner radius as boxes.py's flex boxes do (the slits open on the outside; the
+ * inside face keeps its length). The slit spacing still works from k.
+ */
+export const flatK = (m: MaterialProfile) => (m.kind === 'plywood' ? 0 : bendOf(m).k);
+
 /** A material's bend limits: its own, else its kind's. */
 export function bendOf(m: MaterialProfile): BendLimits {
   return m.bend ?? bendDefaults(m.kind, m.thickness);
