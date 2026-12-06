@@ -1,0 +1,64 @@
+// PACXIO_PORT_PLAN.md §4, Part B: a box built by hand is offered the known packaging styles that fit it. On the base's
+// card, once the design is still, a badge says how many; it opens the list (a picture, what each does better and costs
+// more); *Use this style* swaps the box for it at the same inside sizes, says so, and one undo brings the box back.
+import { test, expect, type Page } from '@playwright/test';
+
+const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
+
+const TEXT = {
+  en: { badge: /^\d+ known packaging (style fits|styles fit)$/, noGlue: 'No glue', locks: 'Corners that lock', used: 'Now: Four-corner locking tray' },
+  he: { badge: /^מתאים ל־\d+ (סגנון אריזה מוכר|סגנונות אריזה מוכרים)$/, noGlue: 'בלי דבק', locks: 'פינות ננעלות', used: 'עכשיו: מגש עם ארבע פינות ננעלות' },
+};
+
+for (const lang of ['en', 'he'] as const)
+  test(`a card tray built by hand: the badge, the list, Use this style, one undo back (${lang})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('start-go').click();
+    // a base and walls grown all round it, its card open
+    const base = await S<string>(page, () => {
+      const cf = (window as any).__cutforge;
+      let base = '';
+      cf.store.getState().apply((d: any) => {
+        base = cf.ops.addRootPanel(d, -60, 40, 120, 80);
+        cf.ops.addTray(d, base, 50);
+      });
+      cf.store.getState().select({ kind: 'panel', id: base });
+      return base;
+    });
+    const before = await S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
+    const badge = page.getByTestId('dieline-badge');
+    await expect(badge).toBeVisible({ timeout: 30_000 });
+    await expect(badge).toHaveText(TEXT[lang].badge);
+    await expect(page.getByTestId('dieline-offer')).toHaveAttribute('data-fresh', 'true');
+    await badge.click();
+    await expect(page.getByTestId('dieline-list')).toBeVisible();
+    const item = page.getByTestId('dieline-lockTray');
+    await expect(item).toBeVisible();
+    await expect(item.locator('img')).toBeVisible();
+    await expect(page.getByTestId('dieline-adv-lockTray')).toContainText(TEXT[lang].noGlue);
+    await expect(page.getByTestId('dieline-adv-lockTray')).toContainText(TEXT[lang].locks);
+    await item.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`dielines-list-${lang}.png`) });
+    // used: the design is the style now, its base selected, the note says so
+    await page.getByTestId('dieline-use-lockTray').click();
+    const now = await S<{ tpl: string | null; past: number; sel: string | null; base: string | null }>(page, () => {
+      const s = (window as any).__cutforge.store.getState();
+      const t = Object.values(s.design.trays)[0] as any;
+      return { tpl: s.design.template?.id ?? null, past: s.past.length, sel: s.selection?.id ?? null, base: t?.baseId ?? null };
+    });
+    expect(now.tpl).toBe('box');
+    expect(now.sel).toBe(now.base);
+    expect(now.base).not.toBe(base);
+    await expect(page.getByTestId('dieline-used')).toContainText(TEXT[lang].used);
+    await page.getByTestId('dieline-used').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`dielines-used-${lang}.png`) });
+    // one undo step: the box as it was
+    await S(page, () => (window as any).__cutforge.store.getState().undo());
+    expect(await S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design))).toBe(before);
+    expect(errors).toEqual([]);
+  });

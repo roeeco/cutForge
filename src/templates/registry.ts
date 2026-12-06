@@ -203,7 +203,7 @@ const shapeSig = (x: Detail) => JSON.stringify({ ...x, id: undefined }, (_k, v) 
  * shapes last time, matched by content) and the student's own: added, or a template shape the student changed.
  * `gone` are the template's shapes the student changed or deleted.
  */
-function studentDetails(old: Detail[], was: Detail[]): { mine: Detail[]; gone: Detail[] } {
+export function studentDetails(old: Detail[], was: Detail[]): { mine: Detail[]; gone: Detail[] } {
   const left = [...was];
   const mine: Detail[] = [];
   for (const x of old) {

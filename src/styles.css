@@ -282,6 +282,17 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .pictures-field .warn-text { color: #8a5a00; }
 /* milestone 161: a grown board's edge endings, seven pictures in two rows */
 .endings .pictures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* known packaging styles that fit (PACXIO_PORT_PLAN.md §4, Part B) */
+.dieline-offer { display: flex; flex-direction: column; gap: 6px; }
+.dieline-offer h4.dieline-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }
+button.dieline-badge { background: var(--accent-soft); border-color: var(--accent-bright); color: var(--accent-hover); border-radius: 999px; padding: 0 10px; min-height: 22px; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; line-height: 20px; }
+.dieline-list { display: flex; flex-direction: column; gap: 8px; background: var(--surface-sunk); border-radius: var(--r-sm); padding: 8px; }
+.dieline-item { display: flex; gap: 8px; align-items: flex-start; }
+.dieline-item img, .dieline-item .pic-blank { flex: none; width: 96px; height: 64px; background: var(--surface); border-radius: 6px; }
+.dieline-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dieline-text .note { margin: 0; }
+.dieline-text .note.muted { color: var(--ink-muted); }
+.dieline-text button { align-self: flex-start; }
 .endings .ending-row { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .endings .ending-head { margin: 0; font-size: 13px; }
 .endings .ending-head strong { display: inline-block; }

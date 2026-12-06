@@ -27,6 +27,8 @@ import { TrayCorners, TrayEnds } from './CornersUI';
 import { CartonBottom } from './LidUI';
 import { shown, useFeature, useMode } from '../easy/features';
 import { extrudeCancel, extrudeGo } from '../easy/actions';
+import { DielineOffer } from './DielineOffer';
+import { mainTray } from '../templates/structures/box';
 
 /** Can this panel be extruded: a root panel with no tray and no wall standing at its edges? */
 export function canExtrude(d: ReturnType<typeof useStore.getState>['design'], id: string): boolean {
@@ -106,7 +108,7 @@ export function TraySection({ panelId }: { panelId: string }) {
   const open = tray.openEdges.filter((k) => panelEdges(d.panels[panelId]).some((e) => e.key === k));
   return (
     <div className="subsection tray-card" data-testid="tray-card">
-      <h4>{t('tray.title')}</h4>
+      {!tray.lidOf && mainTray(d) === tray.id ? <DielineOffer trayId={tray.id} title={t('tray.title')} /> : <h4>{t('tray.title')}</h4>}
       {(() => {
         // the height as the design states it (milestone 93)
         const f = !tray.lidOf ? statedField(d, tray.id, 'h') : null;

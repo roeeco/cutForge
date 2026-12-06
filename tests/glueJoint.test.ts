@@ -136,8 +136,8 @@ describe('the sealed end (after pacxio’s seal_end)', () => {
       expect(clean(d)).toEqual([]);
       expect(recognise(d)?.v.id).toBe('sealed');
       const t = Object.values(d.trays)[0];
-      const { back, front } = backAndFront(d, t)!;
-      const F = d.panels[front.wall], B = d.panels[back.wall], tW = m.thickness;
+      const { back, front } = backAndFront(d, t);
+      const F = d.panels[front!.wall], B = d.panels[back!.wall], tW = m.thickness;
       const n = matDir(F.frame);
       const width = F.w, depth = Math.abs((B.frame.o[0] - F.frame.o[0]) * n[0] + (B.frame.o[1] - F.frame.o[1]) * n[1] + (B.frame.o[2] - F.frame.o[2]) * n[2]) - tW;
       for (const end of ['top', 'bottom'] as const) {

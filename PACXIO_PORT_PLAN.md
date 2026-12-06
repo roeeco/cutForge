@@ -230,7 +230,13 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double
    walls, hang hole, window, stacks, flat-packs. Strength is said in words of the structure (double walls, a locking
-   bottom, corner locks); no load figure is claimed (pacxio computes none either).
+   bottom, corner locks); no load figure is claimed (pacxio computes none either). *Done, measured rather than
+   listed:* `traitsOf` (`src/templates/dielines.ts`) reads them off any design, a style's or one made by hand, from
+   its record and its joints: closes again (a tuck, a hinged or lift-off lid not torn open, a drawer), no glue (no
+   glue joint and no glued end), a locking bottom (snap or crash), double walls (rolled, or any double fold),
+   corners that lock, hangs, a window, folds flat (folded board, a tube or nothing glued), a tear strip. Pieces are
+   counted, not tagged. Different from the plan: no data on the style (it would drift from what the style builds), and
+   no *stacks* (nothing in the record says so).
 
 ## 4. Part B: *Known dielines that fit* (the owner's feature)
 
@@ -249,6 +255,34 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    **Use this dieline** (one undo step). The student's holes, text and drawings move with their wall (front, back,
    sides, base, lid) at the same place from its centre; anything that cannot move is named before the swap.
 5. **Plywood** has its own candidates from the board presets (finger box, sliding lid, two-piece); the same list.
+
+*Done (the offer):* `src/templates/dielines.ts` and the box's card (`src/ui/DielineOffer.tsx`). A design is read as a
+box (`readBox`: its main tray with four walls on a rectangle, a tube only with a bottom, its inside sizes and whether
+it closes); every shown box, tray, carton and drawer style that makes its material is built at those inside sizes
+(its own words on its structure's defaults, each word it sets shown and allowed there: `chooseStyle` resolves every
+word with a build each, eight seconds a material), and kept where it keeps the sizes (±0.1 mm), the opening, a
+rectangle, and checks clean; builds are cached by style, material and sizes. Each is measured one of each piece:
+pieces, sheets, board (outer areas), cut length, glued joints and tab joints, and its traits. It is offered where it
+keeps every trait the design has (a box that closes again is offered nothing that does not), names at least one
+advantage (fewer pieces, no glue or less, fewer joints, 5% less board, fewer sheets, 10% less cutting, a trait the
+design lacks), and its advantages at least make up for its drawbacks, the same measures the other way round, each
+counting one and the cut a half: a box made by hand is lean on board, so a carton round it costs more board and more
+cutting, and is offered for what it does. One per kind of box (one record) and one per line (a reverse and a straight
+tuck read the same); best first by advantages less drawbacks, then board, then joints. On the base's card, once the
+design has been still for 0.6 s, the styles are built 40 ms at a time in the background; a badge says *3 known packaging
+styles fit*, and opens the list: a picture, the advantages (*No glue · Corners that lock · Folds flat*), the
+drawbacks (*But: 8% more board · 35% more cutting*), what would not come along, and *Use this style*: the design is
+built afresh at the style's words, keeps its name, sheet settings, mission and quantities, stands where the old base
+stood (its middle and turn), and the student's shapes move to the same wall (base, the wall on each base edge, lid) at
+the same place from its middle; one undo step brings the box back. At 120 × 80 × 50 a card tray made by hand is
+offered the four-corner locking tray (no glue); a card box with a lid that lifts off, the hinged tray (a piece fewer)
+and the cartons with a locking bottom; corrugated, styles with fewer joints; plywood with a lid that lifts off, the
+hinged tray (a piece fewer, 8% less board); a plywood tray, nothing. Different from the plan: ranked by advantages
+less drawbacks, not by what the student asked for (nothing asks yet); no folded-flat size (the trait instead);
+plywood's candidates are the box styles that make plywood (the hinged tray, tray and lid, closed box, pin hinge,
+brim lid, drawer, two-piece), not the board presets. Not yet: **Preview** (a ghost on the stage); walls joined board
+by board are not read as one box until they are a tray (`adoptTray`, N1); a box with dividers is offered styles
+without them (the dividers are named as left behind).
 
 ## 5. Tests
 

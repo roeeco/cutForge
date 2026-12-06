@@ -1,0 +1,427 @@
+// Known dielines that fit (PACXIO_PORT_PLAN.md §4, Part B; OWNER_REVIEW_PLAN.md §5.3 N1). A box however it was made
+// (joined board by board, grown wall by wall round a base, or from a structure's words) is read as its inside sizes,
+// its footprint and whether it closes; every known style of box, carton, tray or drawer that keeps those in the
+// design's material is built on a copy at the same inside sizes and checked clean; each is measured against the design
+// (pieces, board, cut length, joints by kind, sheets) and by what it is good for (phase 5: reclosable, no glue, a
+// locking bottom, double walls, …). Those with an advantage are offered, never applied by themselves; using one swaps
+// the design for it in one step, the student's holes, text and drawings moving with their wall.
+import type { Design, Detail, MaterialProfile, Panel } from '../model/types';
+import type { Params, TemplateDef } from './types';
+import { defaults, generate, studentDetails, templateById } from './registry';
+import { STYLES, styleOf, type StyleDef } from './styles';
+import { recognise } from './catalogue';
+import { recordOf, recordKey, type PresetRecord } from './records';
+import { mainTray } from './structures/box';
+import { boxSize } from '../model/boxSize';
+import { trayRing } from '../model/cartons';
+import { boxLid } from '../easy/lid';
+import { validate } from '../model/validate';
+import { NOTE_KEYS } from '../easy/notes';
+import { joints } from '../model/split';
+import { pack, pieceCopies } from '../model/pack';
+import { layoutCost } from '../model/split';
+import { contourArea, flattenContour } from '../geom/vec';
+import { constructionSet } from '../model/place';
+import { foldsAsCarton } from '../model/materials';
+import { toWorld } from '../model/frame';
+import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
+import { solve } from '../model/ops';
+import type { V3 } from '../model/types';
+
+/** What a box's opening is: open at the top, or closed (by a lid, a tuck, flaps, a roof or a sleeve). */
+export type Opening = 'open' | 'closed';
+
+/** A box as read for the offer: its main tray, inside sizes, footprint and opening, in its material. */
+export type BoxRead = { tray: string; w: number; d: number; h: number; opening: Opening; material: MaterialProfile; record: PresetRecord };
+
+/** The structures whose styles are boxes a design can be swapped for (not a stand, a shelf or a bookend). */
+const BOX_STRUCTURES = new Set(['box', 'tray', 'carton', 'drawer']);
+
+/** Whether a record closes: a tube with a top, a lid of any kind, a drawer's sleeve. */
+export function openingOf(r: PresetRecord): Opening {
+  if (r.relation === 'drawer') return 'closed';
+  if (r.body === 'tube') return r.top ? 'closed' : 'open';
+  return r.lid && r.lid !== 'none' ? 'closed' : 'open';
+}
+
+/**
+ * Read a design as a box: one main tray on a rectangle (a cross with walls on its four edges, or a tube with a
+ * bottom), its inside sizes; null for anything else (no tray, another footprint, a sleeve open at both ends).
+ */
+export function readBox(d: Design): BoxRead | null {
+  const tray = mainTray(d);
+  if (!tray) return null;
+  const t = d.trays[tray];
+  if (trayRing(d, t).length !== 4) return null;
+  const r = recordOf(d);
+  if (r.footprint && r.footprint !== 'rect') return null;
+  if (r.body === 'tube' && !r.bottom) return null;
+  const i = boxSize(d, tray, 'inside');
+  if (!i) return null;
+  return { tray, w: i.w, d: i.d, h: i.h, opening: openingOf(r), material: d.material, record: r };
+}
+
+/** What a box is good for (phase 5), said in words of its structure; no load figure is claimed. */
+export type Trait = 'reclosable' | 'noGlue' | 'lockingBottom' | 'doubleWalls' | 'cornerLocks' | 'hangs' | 'window' | 'flatPacks' | 'tearStrip';
+export const TRAITS: Trait[] = ['reclosable', 'noGlue', 'lockingBottom', 'doubleWalls', 'cornerLocks', 'hangs', 'window', 'flatPacks', 'tearStrip'];
+
+/** Is anything glued: a glue joint not held in a roll, a glued closure, a glued end's band or a glue web. */
+function glued(d: Design): boolean {
+  if (joints({ ...d, pieces: {} }) > 0) return true;
+  return Object.values(d.connections).some((c) => (c.geom?.glueAt?.length ?? 0) > 0);
+}
+
+/** A design's traits, measured from its record and its joints. */
+export function traitsOf(d: Design): Trait[] {
+  const r = recordOf(d);
+  const out = new Set<Trait>();
+  const noGlue = !glued(d);
+  // closes again: a tuck, a lid that lifts off or is hinged (not one torn open), a drawer
+  const lid = r.lid ?? 'none';
+  if (r.top === 'tuck' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
+  if (noGlue) out.add('noGlue');
+  if (r.bottom === 'snap' || r.bottom === 'crash') out.add('lockingBottom');
+  if (r.rolled || Object.values(d.panels).some((p) => (p.foldOvers?.length ?? 0) > 0)) out.add('doubleWalls');
+  // corners that lock: a slit lock's tongues, or a tray whose corners lock (pacxio's tray_lock)
+  if (r.corner === 'lock' || d.joints?.[d.material.kind]?.corner === 'lock' || Object.values(d.connections).some((c) => c.kind === 'lock')) out.add('cornerLocks');
+  if (r.hanger || r.hang) out.add('hangs');
+  if (r.window) out.add('window');
+  // ships flat: folded board, a tube glued at its one seam or nothing glued at all
+  if (foldsAsCarton(d.material, 7) && (r.body === 'tube' || noGlue)) out.add('flatPacks');
+  if (r.close === 'tear' || Object.values(d.trays ?? {}).some((t) => !!t.tear)) out.add('tearStrip');
+  return TRAITS.filter((x) => out.has(x));
+}
+
+/** A design's cost, one of each piece: pieces, sheets, board area (mm²), cut length (mm), glue and tab joints. */
+export type Measure = { pieces: number; sheets: number; board: number; cut: number; glue: number; tabs: number; traits: Trait[] };
+
+const TAB_KINDS = new Set(['tabslot', 'finger', 'lock', 'halflap', 'key', 'lean']);
+
+export function measure(d: Design): Measure {
+  // one box: every piece once, laid out afresh
+  const one: Design = { ...d, pieces: {}, placements: {} };
+  const copies = pieceCopies(one);
+  const pl = pack(one, copies);
+  const { sheets } = layoutCost(one, copies, pl);
+  let board = 0, cut = 0;
+  for (const c of copies) {
+    for (const x of c.contours) {
+      if (x.role === 'outer') board += Math.abs(contourArea(x.contour));
+      if (x.op !== 'cut') continue;
+      const pts = flattenContour(x.contour, 0.1);
+      for (let i = 1; i < pts.length; i++) cut += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    }
+  }
+  const guides = constructionSet(d);
+  const tabs = Object.values(d.connections).filter((c) => TAB_KINDS.has(c.kind) && !guides.has(c.a.panelId) && !guides.has(c.b.panelId) && d.panels[c.a.panelId]).length;
+  return { pieces: copies.length, sheets: Math.max(1, sheets), board, cut, glue: joints(one), tabs, traits: traitsOf(d) };
+}
+
+/** One advantage of a candidate over the design, for its line (*No glue · 18% less board · Closes again*). */
+export type Advantage =
+  | { kind: 'fewerPieces'; n: number }
+  | { kind: 'noGlue' }
+  | { kind: 'lessGlue'; n: number }
+  | { kind: 'fewerJoints'; n: number }
+  | { kind: 'lessBoard'; pct: number }
+  | { kind: 'fewerSheets'; n: number }
+  | { kind: 'shorterCut'; pct: number }
+  | { kind: 'trait'; trait: Trait };
+
+/** One thing a candidate costs more than the design, named beside its advantages (*But: 1 more piece*). */
+export type Drawback =
+  | { kind: 'morePieces'; n: number }
+  | { kind: 'needsGlue' }
+  | { kind: 'moreGlue'; n: number }
+  | { kind: 'moreJoints'; n: number }
+  | { kind: 'moreBoard'; pct: number }
+  | { kind: 'moreSheets'; n: number }
+  | { kind: 'longerCut'; pct: number };
+
+/** Board and cut differ enough to name: 5% of the board, 10% of the cut. */
+const BOARD_PCT = 5, CUT_PCT = 10;
+const pct = (a: number, b: number) => (a > 0 ? Math.round((100 * (a - b)) / a) : 0);
+
+/** What a candidate does better than the design: less of what costs, and what it is good for that the design is not. */
+export function advantages(cur: Measure, c: Measure): Advantage[] {
+  const out: Advantage[] = [];
+  if (c.pieces < cur.pieces) out.push({ kind: 'fewerPieces', n: cur.pieces - c.pieces });
+  if (cur.glue > 0 && c.glue === 0 && c.traits.includes('noGlue')) out.push({ kind: 'noGlue' });
+  else if (c.glue < cur.glue) out.push({ kind: 'lessGlue', n: cur.glue - c.glue });
+  if (c.glue + c.tabs < cur.glue + cur.tabs && !out.some((a) => a.kind === 'noGlue' || a.kind === 'lessGlue')) out.push({ kind: 'fewerJoints', n: cur.glue + cur.tabs - c.glue - c.tabs });
+  const less = pct(cur.board, c.board);
+  if (less >= BOARD_PCT) out.push({ kind: 'lessBoard', pct: less });
+  if (c.sheets < cur.sheets) out.push({ kind: 'fewerSheets', n: cur.sheets - c.sheets });
+  const shorter = pct(cur.cut, c.cut);
+  if (shorter >= CUT_PCT) out.push({ kind: 'shorterCut', pct: shorter });
+  for (const t of c.traits) if (!cur.traits.includes(t) && t !== 'noGlue') out.push({ kind: 'trait', trait: t });
+  return out;
+}
+
+/** What a candidate costs more than the design (the same measures the other way round). */
+export function drawbacks(cur: Measure, c: Measure): Drawback[] {
+  const out: Drawback[] = [];
+  if (c.pieces > cur.pieces) out.push({ kind: 'morePieces', n: c.pieces - cur.pieces });
+  if (cur.glue === 0 && c.glue > 0) out.push({ kind: 'needsGlue' });
+  else if (c.glue > cur.glue) out.push({ kind: 'moreGlue', n: c.glue - cur.glue });
+  if (c.glue + c.tabs > cur.glue + cur.tabs && !out.some((a) => a.kind === 'needsGlue' || a.kind === 'moreGlue')) out.push({ kind: 'moreJoints', n: c.glue + c.tabs - cur.glue - cur.tabs });
+  const more = -pct(cur.board, c.board);
+  if (more >= BOARD_PCT) out.push({ kind: 'moreBoard', pct: more });
+  if (c.sheets > cur.sheets) out.push({ kind: 'moreSheets', n: c.sheets - cur.sheets });
+  const longer = -pct(cur.cut, c.cut);
+  if (longer >= CUT_PCT) out.push({ kind: 'longerCut', pct: longer });
+  return out;
+}
+
+/** A known dieline that fits the design: its style, the words it is built from, its measure, what it does better and what it costs more. */
+export type Candidate = { style: StyleDef; params: Params; variant: string | null; measure: Measure; advantages: Advantage[]; drawbacks: Drawback[] };
+
+/** The styles that might fit a box in this material: box structures that make it, shown, not told apart by sizes alone. */
+export function candidateStyles(m: MaterialProfile): StyleDef[] {
+  return STYLES.filter((s) => {
+    if (!BOX_STRUCTURES.has(s.structure) || s.fits || s.status === 'planned') return false;
+    const def = templateById(s.structure);
+    return !!def && makes(def, m);
+  });
+}
+
+const makes = (def: TemplateDef, m: MaterialProfile) => (def.canMake ? def.canMake(m) : def.materials.includes(m.kind));
+
+/**
+ * The words a style is built from at the box's inside sizes, or null where it cannot take them: its own words on its
+ * structure's defaults, each word it sets shown and allowed on this material (as `styleListed` asks, but only of the
+ * style's own words: resolving every word of the structure, as `chooseStyle` does, takes a build each).
+ */
+export function paramsFor(s: StyleDef, box: Pick<BoxRead, 'w' | 'd' | 'h' | 'material'>): Params | null {
+  const def = templateById(s.structure);
+  const m = box.material;
+  if (!def || s.status === 'planned' || !makes(def, m)) return null;
+  const p: Params = { ...defaults(def), ...(s.sizes ?? {}), ...s.words, width: round(box.w), depth: round(box.d), height: round(box.h), sizeAs: 'inside' };
+  if (styleOf(def.id, p)?.id !== s.id) return null;
+  for (const [k, v] of Object.entries(s.words)) {
+    const w = def.params.find((x) => x.key === k);
+    if (!w) continue;
+    if (w.when && !w.when(p, m)) return null;
+    if (w.type === 'choice' && w.allowed && !w.allowed(v, p, m)) return null;
+  }
+  return p;
+}
+const round = (x: number) => Math.round(x * 100) / 100;
+
+/** A style built at a box's sizes, with what is asked of it each time (its measure, its variant, its record's key). */
+export type Built = { style: StyleDef; design: Design; measure: Measure; variant: string | null; record: string };
+
+const built = new Map<string, Built | null>();
+/**
+ * A style built at the box's sizes, if it keeps them (±0.1 mm inside), its opening and footprint, and checks clean
+ * (cached by style, material and sizes: the offer asks again after every edit).
+ */
+export function buildStyle(s: StyleDef, box: BoxRead): Built | null {
+  const p = paramsFor(s, box);
+  if (!p) return null;
+  const key = JSON.stringify([s.id, box.material, p, box.opening]);
+  if (built.has(key)) return built.get(key) ?? null;
+  let out: Built | null = null;
+  try {
+    const d = generate(templateById(s.structure)!, box.material, p);
+    const tray = mainTray(d);
+    const i = tray ? boxSize(d, tray, 'inside') : null;
+    const r = recordOf(d);
+    const fits = !!i && Math.abs(i.w - box.w) <= 0.1 && Math.abs(i.d - box.d) <= 0.1 && Math.abs(i.h - box.h) <= 0.1;
+    if (fits && openingOf(r) === box.opening && (r.footprint ?? 'rect') === 'rect' && !(r.body === 'tube' && !r.bottom) && validate(d).every((x) => NOTE_KEYS.has(x.key)))
+      out = { style: s, design: d, measure: measure(d), variant: recognise(d)?.v.id ?? null, record: recordKey(r) };
+  } catch {
+    out = null;
+  }
+  if (built.size > 400) built.clear();
+  built.set(key, out);
+  return out;
+}
+export const buildCandidate = (s: StyleDef, box: BoxRead): Design | null => buildStyle(s, box)?.design ?? null;
+
+/** The design's own variant (when it is one), so it is not offered to itself. */
+export function ownVariant(d: Design): string | null {
+  return d.template ? (recognise(d)?.v.id ?? null) : null;
+}
+
+/**
+ * The offer from styles built for a box: those that keep everything the design is good for (a box that closes again
+ * is not offered one that does not) and do something better, one per kind of box (two styles building the same
+ * record are one) and one per line (two that read the same, as a reverse and a straight tuck do, are one), and
+ * whose advantages at least make up for their drawbacks (a hand-made box is lean on board: a carton round it costs
+ * more board and more cutting, and is offered only for what it does). Best first: the most advantages over
+ * drawbacks, then the least board, then the fewest joints.
+ */
+export function offer(box: BoxRead, cur: Measure, own: string | null, xs: (Built | null)[]): Candidate[] {
+  const seen = new Set<string>([recordKey(box.record)]);
+  const out: Candidate[] = [];
+  for (const b of xs) {
+    if (!b || (own && b.variant === own) || seen.has(b.record)) continue;
+    seen.add(b.record);
+    if (!cur.traits.every((t) => b.measure.traits.includes(t))) continue;
+    const c: Candidate = { style: b.style, params: b.design.template!.params, variant: b.variant, measure: b.measure, advantages: advantages(cur, b.measure), drawbacks: drawbacks(cur, b.measure) };
+    if (c.advantages.length && net(c) >= 0) out.push(c);
+  }
+  const lines = new Set<string>();
+  return rankCandidates(out).filter((c) => {
+    const k = JSON.stringify([c.advantages, c.drawbacks]);
+    if (lines.has(k)) return false;
+    lines.add(k);
+    return true;
+  });
+}
+
+/** The known dielines that fit a box, best first (see `offer`); built all at once (the card builds them a few at a time). */
+export function candidatesFor(d: Design, box: BoxRead | null = readBox(d), cur: Measure | null = box ? measure(d) : null): Candidate[] {
+  if (!box || !cur) return [];
+  return offer(box, cur, ownVariant(d), candidateStyles(box.material).map((s) => buildStyle(s, box)));
+}
+
+/** Advantages less drawbacks, each one, the cut's length a half (it costs the cutter's time, not the box's use). */
+const weight = (a: Advantage | Drawback) => (a.kind === 'shorterCut' || a.kind === 'longerCut' ? 0.5 : 1);
+export const net = (c: Pick<Candidate, 'advantages' | 'drawbacks'>) => c.advantages.reduce((s, a) => s + weight(a), 0) - c.drawbacks.reduce((s, a) => s + weight(a), 0);
+export const rankCandidates = (xs: Candidate[]) => [...xs].sort((a, b) => net(b) - net(a) || a.measure.board - b.measure.board || a.measure.glue + a.measure.tabs - (b.measure.glue + b.measure.tabs));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Using one
+
+/** A board's place in a box: its base, a wall by the base edge it stands on, or its lid. */
+type Role = 'base' | 'lid' | `wall-${string}`;
+
+/** The boards of a design's box by role. */
+function rolesOf(d: Design): Map<Role, string> {
+  const out = new Map<Role, string>();
+  const tray = mainTray(d);
+  if (!tray) return out;
+  const t = d.trays[tray];
+  // an open base is no board of the box (it only places the walls)
+  if (t.base !== 'open' && d.panels[t.baseId]) out.set('base', t.baseId);
+  for (const r of trayRing(d, t)) out.set(`wall-${r.edge}`, r.wall);
+  const lid = boxLid(d, tray);
+  const lidId = 'lid' in lid ? lid.lid : 'top' in lid ? lid.top : null;
+  if (lidId && d.panels[lidId]) out.set('lid', lidId);
+  return out;
+}
+
+/** The boards of a box and its lid's own tray (its walls), which a swap replaces. */
+function boxBoards(d: Design): Set<string> {
+  const out = new Set(rolesOf(d).values());
+  for (const t of Object.values(d.trays ?? {})) {
+    out.add(t.baseId);
+    for (const r of trayRing(d, t)) out.add(r.wall);
+  }
+  // boards grown off them (a tuck top's tuck, flaps of their own) go with them
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of Object.values(d.connections))
+      if (c.grown && out.has(c.a.panelId) && !out.has(c.b.panelId)) {
+        out.add(c.b.panelId);
+        grew = true;
+      }
+  }
+  return out;
+}
+
+/** The student's shapes on a board: all of a hand-made board's; those a template did not make itself. */
+function mine(d: Design, id: string, fresh: Design | null): Detail[] {
+  const P = d.panels[id];
+  if (!P) return [];
+  return fresh ? studentDetails(P.details, fresh.panels[id]?.details ?? []).mine : P.details;
+}
+
+/** What a swap cannot take along: boards outside the box, and shapes on a board the new box has no place for. */
+export type LeftBehind = { boards: string[]; shapes: { board: string; n: number }[] };
+
+/** What using `params` of `structure` for the design would leave behind (named before the swap). */
+export function leftBehind(d: Design, structure: string, params: Params): LeftBehind {
+  const def = templateById(structure);
+  if (!def) return { boards: [], shapes: [] };
+  const next = generate(def, d.material, params);
+  return carry(d, next).left;
+}
+
+/** The design as it was made by its template at its words (its own shapes), when it was made by one. */
+function freshOf(d: Design): Design | null {
+  const t = d.template && templateById(d.template.id);
+  return t ? generate(t, d.material, d.template!.params) : null;
+}
+
+function carry(old: Design, next: Design): { moves: { to: string; shapes: Detail[] }[]; left: LeftBehind } {
+  const fresh = freshOf(old);
+  const from = rolesOf(old), to = rolesOf(next);
+  const inBox = boxBoards(old);
+  const left: LeftBehind = { boards: [], shapes: [] };
+  const moves: { to: string; shapes: Detail[] }[] = [];
+  for (const id of old.order) {
+    const P = old.panels[id];
+    if (!P || inBox.has(id)) continue;
+    // a board the student added (a template's own boards go with its box)
+    if (!fresh || !fresh.panels[id]) left.boards.push(P.name || id);
+  }
+  for (const [role, id] of from) {
+    const shapes = mine(old, id, fresh);
+    if (!shapes.length) continue;
+    const q = to.get(role);
+    if (!q) {
+      left.shapes.push({ board: old.panels[id].name || role, n: shapes.length });
+      continue;
+    }
+    const P = old.panels[id], Q = next.panels[q];
+    // the same place from the board's centre
+    moves.push({ to: q, shapes: shapes.map((x) => ({ ...JSON.parse(JSON.stringify(x)), cx: x.cx - P.w / 2 + Q.w / 2, cy: x.cy - P.h / 2 + Q.h / 2 })) });
+  }
+  return { moves, left };
+}
+
+const unit = (f: Panel['frame']): [V3, V3, V3] => {
+  const u = v3norm(f.u), v = v3norm(f.v);
+  return [u, v, v3norm(v3cross(u, v))];
+};
+
+/**
+ * The design swapped for a known dieline (`structure` at `params`): built afresh at its words, set where the old box
+ * stood (its base's middle and turn), the student's shapes moved onto the same boards of the new box; the design's
+ * name, sheet settings, mission and quantities kept. Returns it and what was left behind.
+ */
+export function swapForDieline(old: Design, structure: string, params: Params): { design: Design; left: LeftBehind } | null {
+  const def = templateById(structure);
+  if (!def) return null;
+  const d = generate(def, old.material, params);
+  d.id = old.id;
+  d.name = old.name;
+  d.sheetMargin = old.sheetMargin;
+  d.sheetSpacing = old.sheetSpacing;
+  d.allowRotate = old.allowRotate;
+  if (old.mission) d.mission = { ...old.mission };
+  if (old.materials) d.materials = JSON.parse(JSON.stringify(old.materials));
+  // where the old box stood: its base's middle and axes
+  const ot = mainTray(old), nt = mainTray(d);
+  const ob = ot && old.panels[old.trays[ot].baseId], nb = nt && d.panels[d.trays[nt].baseId];
+  if (ob && nb) {
+    const co = toWorld(ob.frame, ob.w / 2, ob.h / 2, 0), cn = toWorld(nb.frame, nb.w / 2, nb.h / 2, 0);
+    const bo = unit(ob.frame), bn = unit(nb.frame);
+    const turn = (x: V3): V3 => bn.reduce<V3>((s, b, i) => v3add(s, v3mul(bo[i], v3dot(x, b))), [0, 0, 0]);
+    const roots = new Set(d.order.filter((id) => !Object.values(d.connections).some((c) => c.grown && c.b.panelId === id)));
+    for (const id of roots) {
+      const f = d.panels[id].frame;
+      d.panels[id].frame = { ...f, o: v3add(co, turn(v3sub(f.o, cn))), u: turn(f.u), v: turn(f.v) };
+    }
+  }
+  // what goes inside it stands on the new base
+  if (old.contents && nt) d.contents = old.contents.map((c) => ({ ...c, baseId: d.trays[nt].baseId }));
+  const { moves, left } = carry(old, d);
+  for (const m of moves) d.panels[m.to].details.push(...m.shapes.map((x, i) => ({ ...x, id: `${x.id}-m${i}` })));
+  // one box was asked for as many times as the old one's base
+  const q = ot ? old.pieces[old.trays[ot].baseId]?.quantity : undefined;
+  if (q && q > 1) for (const id of d.order) d.pieces[id] = { ...(d.pieces[id] ?? {}), quantity: q } as Design['pieces'][string];
+  solve(d);
+  return { design: d, left };
+}
+
+/** Put a swapped design in place of the one in the store's draft (every key of it, none of the old left over). */
+export function replaceWith(x: Design, next: Design): void {
+  const fresh = JSON.parse(JSON.stringify(next)) as Design;
+  for (const k of Object.keys(x)) if (!(k in fresh)) delete (x as Record<string, unknown>)[k];
+  Object.assign(x, fresh);
+}
