@@ -2802,6 +2802,44 @@ What a student sees:
   rather than moved to the nearest edge.
 - The lid's *fit* is a third of the shape's height; it does not look at where the shape is narrowest.
 
+## U4 Names and reasons (`ONE_FRAME_PLAN.md` §5 U4) ✅
+
+What a student sees:
+- **A made model's boards have names that say where they are:** *Top*, *Base*, *Front wall*, *Right wall*, *Back wall*,
+  *Left wall*; a roof's *Roof, front slope*; other sloping faces *Front slope* …; the faces round a curve *Side 3 of 12*,
+  numbered from the front round to the right; a hole's walls *Hole, side 2 of 4*; a lid by a cut's *Lid* and
+  *Lid · Front wall*. A face that joins several shapes' faces is named by where it faces. Two boards with one name are
+  numbered (*Top 2*). They were *Base* and *Panel 1 … Panel 5*.
+- **A name the student gives a made board is kept** when the model is made again, by its face; a named face that is
+  gone is listed with what could not be kept.
+- **Edges are named by where they lie:** the Grow card and the edge bar read *Front wall · top edge*. On a level board,
+  front, right, back and left; on any other, top, bottom, left and right as seen from outside.
+- **Reasons:** a made model's joint says why it is what it is, in one line under its kind, on its card in the joints
+  list, in its menu on the stage, and in the assembly steps (*Slit lock: this face closes last, so there is no room to
+  press glue*). A joint the student changed says *Your choice* (it kept the app's old reason before).
+- **The Make card's first line** counts what a student does: *1 piece · 9 flaps to glue*, with slit locks counted
+  apart. Over 16 flaps on a curved form it adds *Fewer sides makes this easier* with **Fewer faces**.
+- **The assembly steps stay on the card** while they walk through the model: *Start* picked the step's boards, and the
+  card changed to the board's, so the steps were gone after their first press.
+
+**Verified**
+- `tests/madeNames.test.ts` (new): a box's six names in English and Hebrew; no name twice in boards; a roof's slopes
+  and gables; a cylinder's sides each once, side 1 facing the front; two boxes side by side, the merged front still
+  *Front wall*; a lid by a cut's *Lid* and *Lid · Front wall*; a wall's edges top, bottom, left, right (its right edge at
+  the right wall) and the base's front, right, back, left, in both languages; a renamed wall kept across a taller
+  remake, a renamed top that is then opened listed as lost.
+- `tests/e2e/make-fold.spec.ts`: a folded box's summary *1 piece · n flaps to glue*, its six names, a step's reason,
+  and the steps still on the card after two presses.
+- Typecheck; `npm test` (2509 passed; the copy check's counted-word rule caught one string, fixed); goldens unchanged.
+  Browser: boards, guided-diamond, joints, make-boards, make-fold, overhaul, quick, shapes-port pass.
+
+**Limitations**
+- Names come from the board's direction, not from the shape's own roles: a hexagonal prism's walls that face no side
+  within 8° are *Side n of 6*, and a wedge's slope is *Front slope*, not a named part.
+- Two cylinders in one model number their sides apart, so *Side 1 of 12* can appear twice, then numbered (*Side 1 of
+  12 2*).
+- The reason line shows only for a made model's joints (`joint.why.*`); hand-built boxes' joints have no reasons yet.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

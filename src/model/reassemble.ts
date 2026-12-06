@@ -53,14 +53,17 @@ type Carry = {
   cuts: Record<EdgeKey, 'fold' | 'cut'>;
   /** Boards grown by hand off a made board (U1, T9): their joint to it, by the face it was made from. */
   grown: { face: FaceKey; c: Connection }[];
+  /** Boards the student named (ONE_FRAME_PLAN.md U4): their names win over the made names, by face. */
+  names: Record<FaceKey, string>;
 };
 
 /** Gather what the student did on the last made model (milestone 129, §4.5 step 3). */
 function gather(d: Design): Carry {
-  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {}, grown: [] };
+  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {}, grown: [], names: {} };
   for (const id of d.order) {
     const p = d.panels[id];
     if (!p?.src) continue;
+    if (!/^\d*$/.test(p.name.trim())) c.names[p.src.face] = p.name;
     // the hems Make put round a lid's rim are made again with the lid, or go with it: not the student's (U1, T5:
     // ticking and unticking *A lid by a cut* said 4 changes could not be kept)
     const flaps = p.edgeFlaps?.filter((f) => !f.id.startsWith(MADE_HEM));
@@ -256,6 +259,12 @@ function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Los
     if (w.edgeFlaps) p.edgeFlaps = [...(p.edgeFlaps ?? []).filter((f) => f.id.startsWith(MADE_HEM) && !w.edgeFlaps!.some((x) => x.edge === f.edge)), ...w.edgeFlaps];
     if (w.foldOvers) p.foldOvers = w.foldOvers;
   }
+  // the student's names, on the board of the same face; a named face that is gone is listed with the faces lost
+  for (const [face, name] of Object.entries(carry.names)) {
+    const p = byFace.get(face);
+    if (p) p.name = name;
+    else if (!lost.faces.includes(face)) lost.faces.push(face);
+  }
   // boards grown off a made board, joined again to the board of the same face where it still has that edge free; one
   // whose face or edge is gone is left where it was and listed once
   for (const { face, c } of carry.grown) {
@@ -374,7 +383,7 @@ function layFold(d: Design, P: Polyhedron, spec: MakeSpec, u: Unfolding, mat: Ma
     if (role === 'fold') applyChoice(c, ch.kind === 'fold' ? 'fold' : 'fold', ch.kind === 'fold' ? params : {}, ch.why);
     else {
       const picked = spec.joints?.[e.key];
-      applyChoice(c, picked ?? ch.kind, picked ? {} : params, ch.why);
+      applyChoice(c, picked ?? ch.kind, picked ? {} : params, picked ? 'joint.why.yours' : ch.why);
       if (picked) c.picked = true;
     }
     // a flap that found no room in the net: the seam is left plain and listed
@@ -448,7 +457,7 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     c.src = e.key;
     const picked = spec.joints?.[e.key];
     const ch = chooseJoint(seamCtx(P, e, mat, 'corner', last));
-    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, ch.why);
+    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, picked ? 'joint.why.yours' : ch.why);
     if (picked) c.picked = true;
     // an edge glued on a face (an inside corner past a joint's range, twin spheres' waist): the glued edge-to-face
     // seam, which cuts nothing and so never breaks; as a plain corner butt it had no geometry off the square
@@ -478,7 +487,7 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     c.src = e.key;
     const picked = spec.joints?.[e.key];
     const ch = chooseJoint(seamCtx(P, e, mat, 'corner', last));
-    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, ch.why);
+    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, picked ? 'joint.why.yours' : ch.why);
     if (picked) c.picked = true;
     c.auto = false;
     joined.add(e.key);

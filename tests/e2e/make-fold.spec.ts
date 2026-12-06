@@ -113,3 +113,29 @@ test('Build from boards on a card design says the board it switches to, and asks
   expect(await made(page)).toMatchObject({ outcome: 'boards', mat: 'ply-3' });
 });
 
+
+// ONE_FRAME_PLAN.md U4: a made box's boards are named by where they face, its first line counts what is glued, and
+// each assembly step says why its joint is what it is
+test('a folded box: named boards, flaps to glue, and the reason for each step’s joint', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await madeBox(page);
+  await page.getByTestId('make-fold').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('make-summary')).toHaveText(/^1 piece · \d+ flaps to glue/);
+  await expect(page.getByTestId('make-many-flaps')).toHaveCount(0);
+  const labels: string[] = await S(page, async () => {
+    const { panelLabel } = await import('/src/model/names.ts' as string);
+    const s = (window as any).__cutforge.store.getState();
+    const { translate } = await import('/src/i18n/index.ts' as string);
+    return s.design.order.map((id: string) => panelLabel(s.design, id, (k: string, v?: any) => translate('en', k, v)));
+  });
+  expect([...labels].sort()).toEqual(['Back wall', 'Base', 'Front wall', 'Left wall', 'Right wall', 'Top']);
+  await page.getByTestId('make-step-next').click();
+  await expect(page.getByTestId('make-step-now')).toContainText(/wall|Base|Top/);
+  await expect(page.getByTestId('make-step-why')).not.toBeEmpty();
+  // the step's boards are picked, and the steps stay to walk on (they were gone after the first press)
+  await page.getByTestId('make-step-next').click();
+  await expect(page.getByTestId('make-step-now')).toContainText(/^Step 2|^2/);
+  expect(errors).toEqual([]);
+});

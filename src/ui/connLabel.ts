@@ -10,3 +10,8 @@ export function connKindKey(d: Design, c: Pick<Connection, 'a' | 'wing'>, kind: 
   if (kind === 'fold' && d.panels[c.a.panelId] && matOf(d, c.a.panelId).kind === 'plywood') return 'bend.hinge';
   return `conn.${kind}` as MsgKey;
 }
+
+/** Why a made model's joint is what it is (ONE_FRAME_PLAN.md U4), as one line under its kind; null when it has none to say. */
+export function jointWhy(c: Pick<Connection, 'why'>): MsgKey | null {
+  return c.why?.startsWith('joint.why.') ? (c.why as MsgKey) : null;
+}

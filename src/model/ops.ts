@@ -2437,7 +2437,11 @@ function applyKind(d: Design, c: Connection, kind: ConnectionKind, keepOffset = 
   c.kind = kind;
   c.pref = kind;
   // a made model's joint picked by the student (milestone 125): kept through a change of material
-  if (c.src) c.picked = true;
+  if (c.src) {
+    c.picked = true;
+    // its reason was the chooser's (ONE_FRAME_PLAN.md U4): now it is the student's
+    if (c.why) c.why = 'joint.why.yours';
+  }
   if (c.grown && c.kind !== 'tabslot' && !keepOffset && c.offset > 0 && !isDividerOffset(d, c)) c.offset = 0;
   if (c.grown && c.kind === 'tabslot' && c.offset === 0) c.offset = defaultOffset(d, 'tabslot', c.a.panelId);
 }

@@ -17,7 +17,7 @@ import type { Connection, ConnectionKind, Design, TabLock } from '../model/types
 import { fmtNum, type MsgKey } from '../i18n';
 import { BendSection } from './BendUI';
 import { CutChoice } from './SplitUI';
-import { connKindKey } from './connLabel';
+import { connKindKey, jointWhy } from './connLabel';
 import { allowedKinds, pairKinds } from '../model/jointDefaults';
 import { shown, useFeature } from '../easy/features';
 import { bandOf } from '../model/bands';
@@ -182,6 +182,11 @@ export function PanelConnections({ panelId }: { panelId: string }) {
                 <span className="conn-title">{t(connKindKey(d, c, c.kind))}</span>
                 <span className="conn-sub">{panelLabel(d, other, t)}</span>
               </button>
+              {isOpen && jointWhy(c) && (
+                <p className="note joint-why" data-testid="joint-why">
+                  {t(jointWhy(c)!)}
+                </p>
+              )}
               {isOpen && <ConnectionEditor c={c} panelId={panelId} />}
             </div>
           );

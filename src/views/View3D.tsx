@@ -26,7 +26,7 @@ import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, 
 import { partRoles } from '../model/names';
 import { BandObject } from './bandMesh';
 import { bandOf, bandPose, bandWorld } from '../model/bands';
-import { connKindKey } from '../ui/connLabel';
+import { connKindKey, jointWhy } from '../ui/connLabel';
 import { matOf, tOf } from '../model/materials';
 import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
@@ -2876,6 +2876,11 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                   <p className="joint-menu-head" dir="auto">
                     {panelLabel(d, c.a.panelId, t)} · {panelLabel(d, c.b.panelId, t)}
                   </p>
+                  {jointWhy(c) && (
+                    <p className="joint-menu-why" dir="auto" data-testid="joint-menu-why">
+                      {t(jointWhy(c)!)}
+                    </p>
+                  )}
                   {kinds.map((k) => (
                     <button
                       key={k}

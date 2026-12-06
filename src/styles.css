@@ -859,6 +859,7 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 .joint-menu button.on { background: var(--accent-soft, #e3f4f1); font-weight: 600; }
 .joint-menu button:disabled { opacity: 0.6; }
 .joint-menu .joint-menu-head { margin: 0 0 4px; font-size: 11px; color: var(--muted, #5b6573); padding-inline: 8px; }
+.joint-menu .joint-menu-why { margin: 0 0 6px; font-size: 11px; color: var(--ink-muted); padding-inline: 8px; max-width: 220px; }
 .joint-menu .note { font-size: 11px; margin: 4px 8px; }
 /* below its anchor (the top of a ghost whose height arrow points up from there) */
 .ghost-bar.below { transform: translate(-50%, 38px); }

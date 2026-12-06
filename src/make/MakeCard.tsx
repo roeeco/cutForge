@@ -28,16 +28,21 @@ function useMatName(): string {
   return b ? t(b.nameKey as 'mat.ply3') : t('mat.customNamed', { mm: m.thickness });
 }
 
+/** Make it again with four faces fewer round each curve (the *Fewer faces* fix). */
+function fewerFaces(d: Design, spec: MakeSpec) {
+  const f = facetsFor(spec, d.material).set ?? Math.max(DEFAULT_FACETS.boards, ...facetCounts(d, spec));
+  return void makeNow(spec.as, { facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.max(4, f - 4) } }, { play: false });
+}
+/** Above this many flaps to glue, the Make card says fewer sides would be easier (ONE_FRAME_PLAN.md U4). */
+const MANY_FLAPS = 16;
+
 /** One problem and its fix buttons. */
 function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
   const t = useT();
   const lang = useStore((s) => s.lang);
   const d = useStore((s) => s.design);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
-  const fewer = () => {
-    const f = facetsFor(spec, d.material).set ?? Math.max(DEFAULT_FACETS.boards, ...facetCounts(d, spec));
-    return redo({ facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.max(4, f - 4) } });
-  };
+  const fewer = () => fewerFaces(d, spec);
   let text = '';
   // `label`: the button's words when they are not its key's alone (a switch of board said in it, a number)
   const fixes: { key: MsgKey; run: () => void; label?: string }[] = [];
@@ -155,8 +160,9 @@ export function MakeCard() {
   const counts = useMemo(() => (spec ? facetCounts(d, spec) : []), [d.sculpt, d.material, spec]);
   const curved = counts.length > 0;
   if (!spec) return null;
-  const nFolds = Object.values(d.connections).filter((c) => c.seam && c.kind === 'fold').length;
-  const nFlaps = Object.values(d.connections).filter((c) => c.kind === 'glue' || c.kind === 'lock').length;
+  // what a student does with it (U4): the flaps to glue, and the slit locks apart (they are pushed in, not glued)
+  const nFlaps = Object.values(d.connections).filter((c) => c.kind === 'glue').length;
+  const nLocks = Object.values(d.connections).filter((c) => c.kind === 'lock').length;
   const wrongMaterial = !canMake(spec.as, d.material);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
   const problems = issues.filter((i) => !(i.kind === 'unfold' && i.issue.kind === 'split'));
@@ -189,8 +195,16 @@ export function MakeCard() {
         </div>
       )}
       <p className="note" data-testid="make-summary">
-        {spec.as === 'fold' ? t('make.summaryFold', { pieces, folds: nFolds, flaps: nFlaps }) : t('make.summaryBoards', { pieces })}
+        {spec.as === 'fold' ? t('make.summaryFold', { pieces, flaps: nFlaps }) + (nLocks ? t('make.summaryLocks', { n: nLocks }) : '') : t('make.summaryBoards', { pieces })}
       </p>
+      {spec.as === 'fold' && curved && nFlaps + nLocks > MANY_FLAPS && (
+        <div className="combine-box" data-testid="make-many-flaps">
+          <p className="note">{t('make.manyFlaps', { n: nFlaps + nLocks })}</p>
+          <button onClick={() => fewerFaces(d, spec)} data-testid="make-fewer">
+            {t('make.fix.fewer')}
+          </button>
+        </div>
+      )}
       {spec.as === 'fold' && (
         <>
           <Segmented

@@ -1080,3 +1080,12 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - A grow starts no taller than the board it grows from (`reachFrom`); the last height typed is the next start, up to that.
 - Only a made board free all round can extrude walls.
 - A lid by a cut that does not fit is said on the Make card with the deepest that would; the shape is never made lidless in silence.
+
+## Names and reasons on a made model (ONE_FRAME_PLAN.md U4, 6 December 2026)
+
+- A made board is named by where it faces (front is +z): up *Top*, down *Base*, standing *Front/Right/Back/Left wall* within 8°, sloping up *Front slope* (*Roof, front slope* on a roof shape); a curve's facets, and walls that face no side, *Side n of N* among their shape's, from the front round to the right. A lid by a cut's boards are inside *Lid*. Two boards with one name are numbered (`madeNames`).
+- A name the student types wins, and is carried across a remake by the face key; a named face that is gone is listed as lost.
+- A made board's edge is named by where it lies: front/right/back/left on a level board, top/bottom/left/right from outside on any other.
+- A joint's reason is shown only while it is the chooser's; a joint the student changes says *Your choice*.
+- The Make card counts flaps to glue and slit locks apart; above 16 on a curved form it suggests fewer faces.
+- An assembly step's own pick of boards keeps the Make card (`stepSel`); any other pick shows the board's card.
