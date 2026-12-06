@@ -4,12 +4,12 @@
 // underneath or in footprint (the tuck cartons' bottoms, the lidded box's hexagon). The lists read this file: the
 // sentence's first word (`sentenceEntries`), Guided's gallery (`guided/things.ts`) and the missions offered
 // (`catalogueMissions`). Nothing is stored: a design's card is worked out from its template, words or mission.
-import type { Design, MaterialProfile } from '../model/types';
+import type { Design, MaterialKind, MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { foldsAsCarton } from '../model/materials';
 import { STRUCTURES, templateById } from './registry';
 import { makes, type Params, type TemplateDef } from './types';
-import { chooseStyle, isAlias, styleById, styleListed, styleOf, type StyleDef } from './styles';
+import { chooseStyle, isAlias, styleById, styleCode, styleListed, styleOf, type StyleDef } from './styles';
 import { chooseStructure, type Change, type Value } from '../sentence/resolve';
 import { MISSIONS, type Mission } from '../easy/missions';
 import { fits, recordOf, specificity, type PresetRecord } from './records';
@@ -72,6 +72,8 @@ export const CATALOGUE: Card[] = [
       { id: 'lockTray', structure: 'box', style: 'lockTray', match: { body: 'cross', lid: 'none', corner: 'lock' } },
       // milestone 177 (beta, plywood; boxes.py's Crate): handle slots and stacking feet
       { id: 'crate', structure: 'box', style: 'crate', match: { body: 'cross', lid: 'none', stack: true } },
+      // STANDARD_LIBRARY_PLAN.md L1: rolled double walls and no lid (FEFCO 0422)
+      { id: 'rolledTray', structure: 'box', style: 'rolledTray', match: { body: 'cross', lid: 'none', rolled: true } },
     ],
   },
   // milestone 162 (beta; BOXES_PRESETS_PLAN.md): boards with no top and no front, on plywood and 4 mm board only
@@ -152,6 +154,8 @@ export const CATALOGUE: Card[] = [
       { id: 'rteHanger', structure: 'carton', style: 'rteHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuckBack', hanger: true } },
       { id: 'steHanger', structure: 'carton', style: 'steHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuck', hanger: true } },
       { id: 'snapHanger', structure: 'carton', style: 'snapHanger', match: { body: 'tube', top: 'tuck', bottom: 'snap', hanger: true } },
+      // STANDARD_LIBRARY_PLAN.md L1: a tuck top over slotted flaps (FEFCO 0212)
+      { id: 'tuckRsc', structure: 'carton', style: 'tuckRsc', match: { body: 'tube', top: 'tuck', bottom: 'rsc' } },
     ],
   },
   // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display): a tray with rolled side walls, its back carried up into a header card
@@ -166,6 +170,11 @@ export const CATALOGUE: Card[] = [
       { id: 'hsc', structure: 'carton', style: 'hsc', match: { body: 'tube', top: null, bottom: 'rsc' } },
       { id: 'crashRsc', structure: 'carton', style: 'crashRsc', match: { body: 'tube', top: 'rsc', bottom: 'crash' } },
       { id: 'fol', structure: 'carton', style: 'fol', match: { body: 'tube', top: 'full', bottom: 'full' } },
+      // STANDARD_LIBRARY_PLAN.md L1: slotted flaps over a snap bottom (FEFCO 0216), and an open top over a snap-lock or a
+      // tuck bottom (ECMA A55.01.03.00 / FEFCO 0221, ECMA A20.01.03.00)
+      { id: 'rscSnap', structure: 'carton', style: 'rscSnap', match: { body: 'tube', top: 'rsc', bottom: 'snap' } },
+      { id: 'openSnap', structure: 'carton', style: 'openSnap', match: { body: 'tube', top: null, bottom: 'snap' } },
+      { id: 'openTuck', structure: 'carton', style: 'openTuck', match: { body: 'tube', top: null, bottom: 'tuck' } },
     ],
   },
   {
@@ -582,10 +591,9 @@ export function recognise(d: Design): { card: Card; v: Variant } | null {
   return best.find((x) => named && x.v.id === named.v.id) ?? best[0];
 }
 
-/** A variant's trade code, when its style has one the owner has checked (`StyleDef.codeChecked`). */
-export function tradeCode(v: Variant): string | null {
-  const s = v.style ? styleById(v.style) : undefined;
-  return s?.code && s.codeChecked ? s.code : null;
+/** A variant's trade code on this board, when its style has one that is checked (`StyleDef.codeChecked`). */
+export function tradeCode(v: Variant, kind: MaterialKind): string | null {
+  return styleCode(v.style ? styleById(v.style) : undefined, kind);
 }
 
 /**

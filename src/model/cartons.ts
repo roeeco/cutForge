@@ -348,11 +348,12 @@ export function fitTopLids(d: Design) {
 // End flaps
 
 /**
- * Whether the crash-lock (auto) bottom of milestone C3 is offered to students: held back until the owner has
- * confirmed the patent question (SENTENCE_STYLES_PLAN.md §0). The engine still builds it, so a design that has one
- * opens and cuts as before; only the sentence's word, its style and the tray card's option are hidden.
+ * Whether the crash-lock (auto) bottom of milestone C3 is offered to students. Held back while the owner's patent
+ * question was open (SENTENCE_STYLES_PLAN.md §0); the owner released it on 6 December 2026 (STANDARD_LIBRARY_PLAN.md
+ * §8, question 3), so the sentence's word, its two styles (ECMA A60.20.00.01, FEFCO 0711) and the tray card's option are
+ * offered. Off, only those are hidden: the engine builds it either way.
  */
-export const CRASH_LOCK_OFFERED = false;
+export const CRASH_LOCK_OFFERED = true;
 
 export const endId = (t: Tray, end: 'top' | 'bottom') => `end:${t.id}:${end}`;
 

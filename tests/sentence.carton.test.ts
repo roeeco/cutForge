@@ -6,6 +6,7 @@ import { defaults, generate, STRUCTURES, templateById } from '../src/templates/r
 import { makes } from '../src/templates/types';
 import { prepareExport } from '../src/export/prepare';
 import { walk, type WalkFail } from './sentence.walk';
+import { CRASH_LOCK_OFFERED } from '../src/model/cartons';
 
 const [CARD, CORR16, CORR4, PLY] = MATERIALS;
 const carton = templateById('carton')!, sleeve = templateById('sleeve')!, box = templateById('box')!;
@@ -33,7 +34,8 @@ describe('structures and materials', () => {
     // milestone 149: full-overlap flaps too (FEFCO 0203), corrugated like the RSC
     // after pacxio: overlapping flaps (FEFCO 0202) and an open top (0200)
     expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'overlap', 'full', 'open']);
-    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(['rsc', 'overlap', 'full']);
+    // and the crash-lock bottom (pacxio's crashlock_rsc, FEFCO 0711), now that it is offered (CRASH_LOCK_OFFERED)
+    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(CRASH_LOCK_OFFERED ? ['rsc', 'overlap', 'full', 'crash'] : ['rsc', 'overlap', 'full']);
   });
 
   it('box → carton → box keeps the sizes and the window', () => {

@@ -80,8 +80,9 @@ describe('C3: the crash-lock bottom', () => {
     expect(styleListed(rsc, CORR, pc, templateById)).toBe(CRASH_LOCK_OFFERED);
     // slotted flaps are corrugated's
     expect(styleListed(rsc, CARD, p, templateById)).toBe(false);
-    expect(rsc.code).toBe('FEFCO 0711');
-    expect(rsc.codeChecked).toBeFalsy();
+    expect(rsc.code?.corrugated).toBe('FEFCO 0711');
+    // checked against pacxio's FEFCO table (STANDARD_LIBRARY_PLAN.md decision 6)
+    expect(rsc.codeChecked).toBe(true);
   });
 
   it('the glue triangles are named on the cut plan', () => {

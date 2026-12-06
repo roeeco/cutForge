@@ -1,0 +1,142 @@
+// The library of standard packages (STANDARD_LIBRARY_PLAN.md, milestone L1): each entry is a structure and its words,
+// as a named style is (decision 1), under its trade code where it has one. FEFCO codes are listed on corrugated and
+// ECMA codes on card, as the catalogues are (decision 3); a package with no code on every board that makes it. A code
+// is listed only where the engine builds what pacxio's recipe describes (decision 2); pacxio's tables are the check
+// (decision 6, pacxio-dev/pacxio at 378fcc1). Unbuilt codes are not listed: `coverage.ts` counts them for the owner.
+//
+// Traits are measured (`traitsOf`) and stored here for speed, by board kind (a mailer on card glues where corrugated
+// does not); a unit test compares them with the measurement. Nothing in a design records that it came from here.
+import type { MaterialKind } from '../model/types';
+import type { MsgKey } from '../i18n';
+import type { Trait } from '../templates/dielines';
+import type { Params } from '../templates/types';
+import { styleById } from '../templates/styles';
+
+export type StdCatalogue = 'FEFCO' | 'ECMA' | 'none';
+export type StdFamily = 'tuck' | 'lockBottom' | 'seal' | 'shipping' | 'mailer' | 'lidBase' | 'hinged' | 'tray' | 'drawerSleeve' | 'display' | 'carrier' | 'insert' | 'card';
+export const STD_FAMILIES: StdFamily[] = ['tuck', 'lockBottom', 'seal', 'shipping', 'mailer', 'lidBase', 'hinged', 'tray', 'drawerSleeve', 'display', 'carrier', 'insert', 'card'];
+
+export type StdEntry = {
+  id: string;
+  /** The trade code (*FEFCO 0427*, *ECMA A20.20.03.01*), absent for a package with no code. */
+  code?: string;
+  catalogue: StdCatalogue;
+  family: StdFamily;
+  /** The structure (template) it builds and the words it fixes. */
+  structure: string;
+  words: Params;
+  /** The sizes it opens at, over its structure's defaults. */
+  sizes?: Params;
+  /** The boards it is listed on (each board of a kind that builds it clean is offered). */
+  kinds: MaterialKind[];
+  /** The named style it is, when it is one (the sentence and the box's card name it). */
+  style?: string;
+  name: MsgKey;
+  desc: MsgKey;
+  /** What it is good for, by board kind: measured (`traitsOf`) at its own sizes on the first board of that kind that lists it. */
+  traits: Partial<Record<MaterialKind, Trait[]>>;
+};
+
+type Row = Omit<StdEntry, 'structure' | 'words' | 'name' | 'desc' | 'sizes'> & Partial<Pick<StdEntry, 'structure' | 'words' | 'name' | 'desc' | 'sizes'>>;
+
+/** An entry that is a named style: its structure, words, sizes and words in the interface are the style's. */
+function fromStyle(r: Row): StdEntry {
+  const s = r.style ? styleById(r.style) : undefined;
+  if (r.style && !s) throw new Error(`no style ${r.style}`);
+  return {
+    ...r,
+    structure: r.structure ?? s!.structure,
+    words: r.words ?? s!.words,
+    ...(r.sizes ?? s?.sizes ? { sizes: r.sizes ?? s?.sizes } : {}),
+    name: r.name ?? (`style.${s!.id}` as MsgKey),
+    desc: r.desc ?? (`style.${s!.id}.desc` as MsgKey),
+  };
+}
+
+const E = (code: string) => `ecma-${code.toLowerCase().replace(/\./g, '-')}`;
+const F = (code: string) => `fefco-${code}`;
+const C = 'corrugated' as MaterialKind, K = 'card' as MaterialKind;
+type Traits = StdEntry['traits'];
+const ecma = (code: string, family: StdFamily, style: string, traits: Traits): StdEntry => fromStyle({ id: E(code), code: `ECMA ${code}`, catalogue: 'ECMA', family, style, kinds: [K], traits });
+const fefco = (code: string, family: StdFamily, style: string, traits: Traits, o: Partial<Row> = {}): StdEntry => fromStyle({ id: F(code), code: `FEFCO ${code}`, catalogue: 'FEFCO', family, style, kinds: [C], traits, ...o });
+const plain = (style: string, family: StdFamily, kinds: MaterialKind[], traits: Traits): StdEntry => fromStyle({ id: style, catalogue: 'none', family, style, kinds, traits });
+
+/** The library in table order (§1.2); `STD_ORDER` lists them the common ones first. */
+export const STD_ENTRIES: StdEntry[] = [
+  // ECMA class A on card
+  ecma('A20.20.03.01', 'tuck', 'rte', { card: ['reclosable', 'flatPacks'] }),
+  ecma('A20.20.01.01', 'tuck', 'ste', { card: ['reclosable', 'flatPacks'] }),
+  ecma('A20.21.01.01', 'tuck', 'rteHanger', { card: ['reclosable', 'hangs', 'flatPacks'] }),
+  ecma('A20.21.03.01', 'tuck', 'steHanger', { card: ['reclosable', 'hangs', 'flatPacks'] }),
+  ecma('A20.01.03.00', 'tuck', 'openTuck', { card: ['flatPacks'] }),
+  ecma('A55.20.03.01', 'lockBottom', 'tuckSnap', { card: ['reclosable', 'lockingBottom', 'flatPacks'] }),
+  ecma('A55.21.03.01', 'lockBottom', 'snapHanger', { card: ['reclosable', 'lockingBottom', 'hangs', 'flatPacks'] }),
+  ecma('A55.01.03.00', 'lockBottom', 'openSnap', { card: ['lockingBottom', 'flatPacks'] }),
+  ecma('A60.20.00.01', 'lockBottom', 'autoBottom', { card: ['reclosable', 'lockingBottom', 'flatPacks'] }),
+  ecma('A01.01.00.00', 'drawerSleeve', 'openSleeve', { card: ['flatPacks'] }),
+  // FEFCO on corrugated
+  fefco('0200', 'shipping', 'hsc', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0201', 'shipping', 'rsc', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0202', 'shipping', 'osc', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0203', 'shipping', 'fol', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0210', 'tuck', 'ste', { corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  fefco('0211', 'tuck', 'rte', { corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  fefco('0212', 'tuck', 'tuckRsc', { corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  fefco('0215', 'lockBottom', 'tuckSnap', { corrugated: ['reclosable', 'noGlue', 'lockingBottom', 'flatPacks'] }),
+  fefco('0216', 'lockBottom', 'rscSnap', { corrugated: ['noGlue', 'lockingBottom', 'flatPacks'] }),
+  fefco('0221', 'lockBottom', 'openSnap', { corrugated: ['noGlue', 'lockingBottom', 'flatPacks'] }),
+  fefco('0240', 'lockBottom', 'snapHanger', { corrugated: ['reclosable', 'noGlue', 'lockingBottom', 'hangs', 'flatPacks'] }),
+  fefco('0711', 'lockBottom', 'crashRsc', { corrugated: ['lockingBottom', 'flatPacks'] }),
+  fefco('0330', 'lidBase', 'rolledTwoPiece', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  fefco('0422', 'tray', 'rolledTray', { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
+  fefco('0427', 'mailer', 'rollEndMailer', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  fefco('0501', 'drawerSleeve', 'openSleeve', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0951', 'insert', 'uLiner', { corrugated: ['noGlue', 'flatPacks'] }),
+  fefco('0970', 'insert', 'angleGuard', { corrugated: ['noGlue', 'flatPacks'] }),
+  // no trade code: on every board that makes it
+  plain('tuckMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('lockMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('tearMailer', 'mailer', [K, C], { card: ['doubleWalls', 'tearStrip'], corrugated: ['doubleWalls', 'tearStrip'] }),
+  plain('sealed', 'seal', [K, C], { card: ['flatPacks'], corrugated: ['flatPacks'] }),
+  plain('windowCarton', 'lockBottom', [K, C], { card: ['reclosable', 'lockingBottom', 'window', 'flatPacks'], corrugated: ['reclosable', 'noGlue', 'lockingBottom', 'window', 'flatPacks'] }),
+  plain('gable', 'carrier', [K], { card: ['lockingBottom', 'flatPacks'] }),
+  plain('trayLid', 'lidBase', [K, C], { card: ['reclosable'], corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  plain('hingedTray', 'hinged', [K, C], { card: ['reclosable'], corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  plain('openTray', 'tray', [K, C], { card: [], corrugated: ['noGlue', 'flatPacks'] }),
+  plain('lockTray', 'tray', [K], { card: ['noGlue', 'cornerLocks', 'flatPacks'] }),
+  plain('drawerBox', 'drawerSleeve', [K, C], { card: ['reclosable'], corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  plain('rolledDrawer', 'drawerSleeve', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('bellyBand', 'drawerSleeve', [K, C], { card: ['flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
+  plain('counterDisplay', 'display', [K, C], { card: ['doubleWalls'], corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('headerCard', 'display', [K], { card: ['noGlue', 'flatPacks'] }),
+  { id: 'flatCard', catalogue: 'none', family: 'card', structure: 'flatCard', words: {}, kinds: [K], name: 'sen.flatCard', desc: 'sen.flatCard.desc', traits: { card: ['noGlue', 'flatPacks'] } },
+  plain('insertPlatform', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
+  plain('zProfile', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
+  plain('accordionPad', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
+];
+
+export const stdById = (id: string) => STD_ENTRIES.find((e) => e.id === id);
+
+/** pacxio's `COMMON` (catalog.py at 378fcc1): the codes factories make most, listed first. */
+export const PACXIO_COMMON = ['0201', '0427', '0711', '0215', '0216', '0210', '0200', '0203', '0300', '0421', '0422', '0409', '0410', '0501', '0310', '0701', '0933', '0930', '0904', '0911', '0951', 'A20.20.03.01', 'A20.20.01.01', 'A55.20.03.01', 'A60.20.00.01'];
+
+/** The bare code (*0427*, *A20.20.03.01*) of an entry, or null. */
+export const bareCode = (e: Pick<StdEntry, 'code'>) => (e.code ? e.code.replace(/^(FEFCO|ECMA) /, '') : null);
+
+/** The entries in the order the library shows them: pacxio's common codes first, then the table's order. */
+export const STD_ORDER: StdEntry[] = (() => {
+  const rank = (e: StdEntry) => {
+    const c = bareCode(e);
+    const i = c ? PACXIO_COMMON.indexOf(c) : -1;
+    return i < 0 ? PACXIO_COMMON.length : i;
+  };
+  return STD_ENTRIES.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map((x) => x.e);
+})();
+
+/** An entry's traits on these board kinds (any of them; all its kinds when none is given). */
+export function traitsFor(e: StdEntry, kinds?: MaterialKind[]): Set<Trait> {
+  const out = new Set<Trait>();
+  for (const k of kinds ?? e.kinds) for (const t of e.traits[k] ?? []) out.add(t);
+  return out;
+}

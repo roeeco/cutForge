@@ -4,13 +4,14 @@
 // how they close (01 open, 10 four flaps overlapping, 11 reduced flaps, 20 a tuck lid with dust flaps, 21 a tuck with a
 // hanger, 40 a side tuck, 55 a snap-lock (1-2-3) bottom, 60 an auto-lock bottom); its walls from the one beside the
 // glue seam: 01 the back, 03 the front, 00 when the end has no wall of its own. A tuck's wall is the one its lid folds
-// off, a snap-lock's the one with its tongue.
+// off, a snap-lock's the one with its tongue, and a tuck with a hanger's (21) the one the hanger stands on, its lid
+// folding off the opposite wall (pacxio's `slotted.py` and `ecma.py`; STANDARD_LIBRARY_PLAN.md §1.3).
 //
 // CutForge's carton glues its strip at the back left corner, so the back wall is beside the seam (01) and the front
 // is opposite it (03), as pacxio numbers them. A carton says its code only when both its ends are a closure the
 // grammar has; seal ends, slotted flaps and flaps chosen wall by wall have none.
-import type { Tray } from '../model/types';
-import { endSpec, endStyleOf } from '../model/cartons';
+import type { Design, Tray } from '../model/types';
+import { endSpec, endStyleOf, trayRing } from '../model/cartons';
 
 export type EcmaClosure = '01' | '10' | '11' | '20' | '21' | '40' | '55' | '60';
 export type EcmaWall = '00' | '01' | '03';
@@ -36,8 +37,8 @@ type End = { closure: EcmaClosure; wall: EcmaWall };
 /** How a carton's end closes, as the grammar numbers it; null when the grammar has no number for it. */
 function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
   // a tuck top is a lid of its own, folded off the back wall; under a hanger (a header on the back) a tuck with a hanger,
-  // off the front
-  if (end === 'top' && t.top === 'tuck') return t.hanger ? { closure: '21', wall: '03' } : { closure: '20', wall: '01' };
+  // its lid off the front: closure 21 is numbered by the hanger's wall, the back (01)
+  if (end === 'top' && t.top === 'tuck') return t.hanger ? { closure: '21', wall: '01' } : { closure: '20', wall: '01' };
   const spec = endSpec(t, end);
   if (!spec) return (end === 'top' ? !t.top : !t.bottom) ? { closure: '01', wall: '00' } : null;
   switch (endStyleOf(spec)) {
@@ -54,9 +55,19 @@ function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
   }
 }
 
-/** A carton's ECMA code and whether the public index lists it; null for a tray that is not a carton the grammar names. */
-export function ecmaCode(t: Tray): { code: string; listed: boolean } | null {
+/** Boards grown off the top of a tray's walls (a gable top's roofs): its top is not open, though `Tray.top` is empty. */
+function grownOnTop(d: Design, t: Tray): boolean {
+  const walls = new Set(trayRing(d, t).map((r) => r.wall));
+  return Object.values(d.connections).some((c) => c.grown && walls.has(c.a.panelId) && c.a.edge === 'e2');
+}
+
+/**
+ * A carton's ECMA code and whether the public index lists it; null for a tray that is not a carton the grammar names.
+ * `d` is the design the tray is in: a gable top (roofs grown off the walls) has no number in the grammar.
+ */
+export function ecmaCode(t: Tray, d: Design): { code: string; listed: boolean } | null {
   if (t.base !== 'open') return null;
+  if (!t.top && grownOnTop(d, t)) return null;
   const b = endOf(t, 'bottom'), tp = endOf(t, 'top');
   if (!b || !tp) return null;
   const code = `A${b.closure}.${tp.closure}.${b.wall}.${tp.wall}`;
