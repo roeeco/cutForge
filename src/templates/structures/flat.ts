@@ -4,9 +4,9 @@
 // boards folded flat or nearly so, the envelope's flaps 112's shaped flaps
 // turned over the board, the folder's pockets grown folded flat onto their
 // covers and the holder's second face grown open (a grown board exports clean
-// at any angle: D7's first question, answered by this milestone's spike; but a
-// fold a few degrees short of flat lays its crease far out, so the pockets
-// fold at 0°), slits as milestone 83's cut lines.
+// at any angle: D7's first question, answered by this milestone's spike; the
+// pockets fold at 0°, where the crease bends round a half circle), slits as
+// milestone 83's cut lines.
 import type { Design, EdgeFlap, MaterialProfile } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { Limit, ParamDef, Params, TemplateDef } from '../types';
@@ -161,8 +161,9 @@ function generateFolder(d: Design, p: Params, role: (name: string, id: string) =
     const L = segLength(ce);
     const spineAtEnd = distTo(d, cover, ce.b, spine) < distTo(d, cover, ce.a, spine);
     const gap = 6;
-    // folded exactly flat: a fold a few degrees open lays its crease where the two mid-planes meet, about
-    // t / tan(angle) past the edge (at 3° on card, the score 9.5 mm out and the pocket 79.5 mm tall)
+    // folded exactly flat, as a pocket lies on its cover: its crease bends round a half circle (π·t/2 in the net, the
+    // score in its middle). Before folds closing past square bent, 3° laid the crease where the two mid-planes meet,
+    // about t / tan(angle) past the edge (on card, the score 9.5 mm out and the pocket 79.5 mm tall)
     const g = growPanel(d, cover, edge, { height: P, angle: 0, dir: 'up', kind: 'fold', span: spineAtEnd ? [0, L - gap] : [gap, L] });
     if (!g) continue;
     role(name, g.panelId);

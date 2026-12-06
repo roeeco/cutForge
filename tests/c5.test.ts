@@ -56,6 +56,8 @@ describe('C5: flat pieces', () => {
 
   // A grown fold a few degrees short of flat lays its crease where the mid-planes meet, about t / tan(angle) out:
   // at 3° on card the score lay 9.5 mm outside the cover, the pocket 19 mm out and 79.5 mm tall folded, not 70.
+  // Folded flat the crease bends round a half circle (DECISIONS.md, "An acute fold bends"): the net takes its length,
+  // π·t/2, with the score in its middle.
   it('a presentation folder\'s pockets fold flat: the score on the cover\'s edge, each pocket as tall as asked, the slits where drawn', () => {
     const off = (s: P2[], q: P2) => Math.abs((s[1].x - s[0].x) * (q.y - s[0].y) - (s[1].y - s[0].y) * (q.x - s[0].x)) / Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y);
     for (const pocket of [40, 70, 110]) {
@@ -66,22 +68,24 @@ describe('C5: flat pieces', () => {
         const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === pk)!;
         const C = d.panels[c.a.panelId], P = d.panels[pk];
         const lay = foldLay(d, C, c.a.edge, P, c.b.edge);
-        expect(lay.a).toBeCloseTo(0, 9);
-        expect(lay.score).toBeCloseTo(0, 9);
-        // in the laid net (one piece, or two when it does not fit the sheet in one): the crease on the cover's edge
-        // (a score, or a perforation where the piece lies face down), the pocket's top edge `pocket` beyond it
+        const bend = (Math.PI / 2) * d.material.thickness;
+        expect(lay.a).toBeCloseTo(bend, 9);
+        expect(lay.score).toBeCloseTo(-bend / 2, 9);
+        // in the laid net (one piece, or two when it does not fit the sheet in one): the crease in the bend's middle,
+        // just past the cover's edge (a score, or a perforation where the piece lies face down), the pocket beyond the
+        // bend and its top edge `pocket` further
         const net = buildPieces(d).find((p) => p.panels.some((q) => q.panelId === pk))!;
         const at = (id: string, q: P2) => applyX(net.panels.find((x) => x.panelId === id)!.xf, q);
         const ce = findEdge(C, c.a.edge)!;
         const edge = [at(C.id, ce.a), at(C.id, ce.b)];
         const crease = net.contours.filter((x) => x.ref?.foldId === c.id).flatMap((x) => flattenContour(x.contour));
         expect(crease.length, `${pocket} ${pk}`).toBeGreaterThan(1);
-        for (const q of crease) expect(off(edge, q), `${pocket} ${pk}`).toBeCloseTo(0, 6);
-        for (const q of [{ x: 0, y: 0 }, { x: P.w, y: 0 }]) expect(off(edge, at(pk, q)), `${pocket} ${pk}`).toBeCloseTo(0, 6);
-        for (const q of [{ x: 0, y: P.h }, { x: P.w, y: P.h }]) expect(off(edge, at(pk, q)), `${pocket} ${pk}`).toBeCloseTo(pocket, 6);
-        // the slits for a business card (90 × 50, centred 0.55 up the pocket): their lowest point 0.55 · pocket − 25 above the fold
+        for (const q of crease) expect(off(edge, q), `${pocket} ${pk}`).toBeCloseTo(bend / 2, 6);
+        for (const q of [{ x: 0, y: 0 }, { x: P.w, y: 0 }]) expect(off(edge, at(pk, q)), `${pocket} ${pk}`).toBeCloseTo(bend, 6);
+        for (const q of [{ x: 0, y: P.h }, { x: P.w, y: P.h }]) expect(off(edge, at(pk, q)), `${pocket} ${pk}`).toBeCloseTo(bend + pocket, 6);
+        // the slits for a business card (90 × 50, centred 0.55 up the pocket): their lowest point 0.55 · pocket − 25 above the bend
         const slits = net.contours.filter((x) => x.op === 'cut' && x.ref?.panelId === pk && x.ref.detailId).flatMap((x) => flattenContour(x.contour));
-        if (pk === 't:pocket-right' && pocket > 45) expect(Math.min(...slits.map((q) => off(edge, q))), `${pocket}`).toBeCloseTo(0.55 * pocket - 25, 6);
+        if (pk === 't:pocket-right' && pocket > 45) expect(Math.min(...slits.map((q) => off(edge, q))), `${pocket}`).toBeCloseTo(bend + 0.55 * pocket - 25, 6);
         else expect(slits).toEqual([]);
       }
     }

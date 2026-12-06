@@ -85,7 +85,7 @@ describe('the header card (after pacxio’s header_card)', () => {
     expect(styleOf('flatCard', P0)).toBeNull();
   });
 
-  it('two halves folded flat: clean, recognised, the net exactly twice its height, the crease on the edge', () => {
+  it('two halves folded flat: clean, recognised, the net twice its height and the crease\'s bend, the score in its middle', () => {
     const d = generate(FLAT, CARD, header());
     expect(clean(d)).toEqual([]);
     expect(d.order).toHaveLength(2);
@@ -93,7 +93,11 @@ describe('the header card (after pacxio’s header_card)', () => {
     expect(recognise(d)?.v.id).toBe('headerCard');
     const c = Object.values(d.connections).find((x) => x.grown)!;
     expect(c.kind).toBe('fold');
-    expect(foldLay(d, d.panels[c.a.panelId], c.a.edge, d.panels[c.b.panelId], c.b.edge)).toEqual({ a: 0, score: -0 });
+    // folded flat, the crease bends round a half circle (DECISIONS.md, "An acute fold bends"): π·t/2 in the net
+    const lay = foldLay(d, d.panels[c.a.panelId], c.a.edge, d.panels[c.b.panelId], c.b.edge);
+    const bend = (Math.PI / 2) * CARD.thickness;
+    expect(lay.a).toBeCloseTo(bend, 9);
+    expect(lay.score).toBeCloseTo(-bend / 2, 9);
   });
 
   it('the slot through both layers by the fold, mirrored so they meet folded; the outer corners rounded', () => {
