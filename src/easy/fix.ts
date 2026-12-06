@@ -15,6 +15,9 @@ import { pieceCopies } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
 import { profileOf } from '../model/materials';
 import { regenerate, templateById } from '../templates/registry';
+import { foldIssues, type FoldIssue } from '../model/foldChecks';
+import { flapWidth } from '../model/jointDefaults';
+import { JOINT } from '../model/cartonRules';
 
 /** The same issue (key and target) is still reported. */
 const sheetIssueFor = (d: Design, i: Issue) => validate(d).some((x) => x.key === i.key && x.target.kind === i.target.kind && x.target.id === i.target.id);
@@ -99,7 +102,7 @@ import { NOTE_KEYS } from './notes';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -178,7 +181,48 @@ export function fixIssue(d: Design, i: Issue): boolean {
       // let the packer place every piece again; done only when the sheet check is clear of it (BUGFIX_PLAN B15)
       d.placements = {};
       return !sheetIssueFor(d, i);
+    case 'val.flapCovers':
+    case 'val.flapPast':
+    case 'val.flapsCollide':
+      return fixFold(d, i);
   }
+  return false;
+}
+
+/** The fold check an issue was made from (its flaps' joints), if it is still there. */
+function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
+  const [p, q] = i.pair ?? ['', ''];
+  return foldIssues(d).find((x) => {
+    if (x.key !== i.key) return false;
+    if (x.key === 'val.flapCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
+    if (x.key === 'val.flapPast') return x.flap.panel === i.target.id && x.flap.owner === p;
+    return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
+  });
+}
+
+/**
+ * A fold check's fix (PACXIO_PORT_PLAN.md §3 step 4): the glue flaps it is about narrowed, a millimetre at a time,
+ * until it is gone, never below the narrowest glue flap (`JOINT.least`); a flap past its board straight to what fits.
+ * Done only when it is gone; else the flaps are as they were.
+ */
+function fixFold(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x) return false;
+  const conns = [x.flap.conn, ...(x.key === 'val.flapsCollide' ? [x.other.conn] : [])];
+  const was = conns.map((id) => d.connections[id].flap);
+  const width = (id: string) => flapWidth(d, d.connections[id]);
+  const set = (id: string, w: number) => setConnection(d, id, { flap: Math.round(w * 10) / 10 });
+  if (x.key === 'val.flapPast') {
+    const w = width(x.flap.conn) - x.by - 0.5;
+    if (w >= JOINT.least) set(x.flap.conn, w);
+  } else
+    for (let k = 0; k < 40 && foldIssueOf(d, i); k++) {
+      const ws = conns.map(width);
+      if (ws.some((w) => w - 1 < JOINT.least)) break;
+      conns.forEach((id, j) => set(id, ws[j] - 1));
+    }
+  if (!foldIssueOf(d, i)) return true;
+  conns.forEach((id, j) => setConnection(d, id, { flap: was[j] ?? null }));
   return false;
 }
 

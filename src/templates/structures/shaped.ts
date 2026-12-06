@@ -11,7 +11,9 @@ import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
 import { boxRecipe, holeRecipe } from '../../easy/recipes';
 import { trayRing } from '../../model/cartons';
-import { addFreePanel, connectSeams, deleteConnection, growPanel, setCustomHeight, setPanelSize, setTrayKinds, setWallCorner, solve } from '../../model/ops';
+import { addFreePanel, connectSeams, deleteConnection, growPanel, setConnection, setCustomHeight, setPanelSize, setTrayKinds, setWallCorner, solve } from '../../model/ops';
+import { flapWidth } from '../../model/jointDefaults';
+import { findEdge, segLength } from '../../model/edges';
 import { addWrap } from '../../model/builders';
 import { foldsAsCarton } from '../../model/materials';
 import { cleanAll, cleanWith, mainTray } from './box';
@@ -279,6 +281,17 @@ function generateMailer(d: Design, p: Params, role: Role) {
   const [front, base, back, lid] = w.sections;
   // the tuck: between the side walls, a little shorter than the front
   const tuck = growPanel(d, lid, 'e2', { height: Math.max(10, Math.min(H - 8, 30)), angle: 90, dir: 'up', kind: 'fold', span: [t + cl + 1, L - t - cl - 1] });
+  // each side takes three glue flaps (the front's, the back's, the lid's): at most a third of the edge each is glued
+  // along, they meet at its corners mitred, not on each other (the fold check's val.flapsCollide: a low corrugated
+  // mailer laid half of each on the next)
+  for (const c of Object.values(d.connections)) {
+    if (c.kind !== 'glue') continue;
+    const on = w.flanges.includes(c.a.panelId) ? c.a : w.flanges.includes(c.b.panelId) ? c.b : null;
+    const e = on && findEdge(d.panels[on.panelId], on.edge);
+    if (!e) continue;
+    const most = Math.floor((segLength(e) / 3) * 10) / 10;
+    if (flapWidth(d, c) > most) setConnection(d, c.id, { flap: most });
+  }
   solve(d);
   nameAll(d, role, { front, base, back, lid, ...(tuck ? { tuck: tuck.panelId } : {}), ...Object.fromEntries(w.flanges.map((f, i) => [`side-${i + 1}`, f])) });
 }

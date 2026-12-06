@@ -3279,6 +3279,10 @@ export const en = {
   'dl.all': "Show all {n}",
   'dl.fewer': "Show fewer",
   'dl.used': "Now: {name}, at the same inside sizes. Undo brings your box back.",
+  // fold checks (PACXIO_PORT_PLAN.md §3 step 4)
+  'val.flapCovers': "Once folded, the glue flap from {other} lies over a hole in {panel}. Fix narrows the flap; or move the hole clear of it.",
+  'val.flapPast': "The glue flap from {other} reaches {by} mm past {panel}, where it shows outside the box. Fix narrows the flap.",
+  'val.flapsCollide': "The glue flaps from {a} and {b} lie on each other on {panel}. Fix narrows them to the room between.",
 } as const;
 
 export type MsgKey = keyof typeof en;

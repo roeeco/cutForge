@@ -227,7 +227,26 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       euro slot narrowed to fit a narrow card and not offered where its straight part would go; no outline from an
       SVG (the Shapes tool draws one);
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
-   nothing goes into, a hole a flap covers, a flap through another.
+   nothing goes into, a hole a flap covers, a flap through another. *Done (`src/model/foldChecks.ts`):* every glue
+   flap folded flat onto the board it is glued to is checked against that board: a cut shape it lies over
+   (`val.flapCovers`, on the shape: *Once folded, the glue flap from the back wall lies over a hole in the left
+   wall*), a reach past the board's outline (`val.flapPast`, with how far), and another glue flap on the same board
+   in the same layer (`val.flapsCollide`). A reach is named past 1 mm and the board's thickness (its edge hides as
+   much); two flaps when they share a fifth of the smaller one, more than 2 mm and two boards' thickness wide (flaps
+   meeting at a corner, as a mailer's or a folded shape's, overlap there by up to 2.6 mm and a sixth of a flap, and
+   stack); a touch of under 1 mm² is none. *Fix* narrows the flaps a millimetre at a time until the problem is gone (a flap
+   past its board straight to what fits), never below the narrowest glue flap (`JOINT.least`, 3 mm), and is undone
+   when it cannot. No style at two sizes in four materials, nor any template, makes one; the check found one in the
+   card stand: neighbouring supports, 5.5 mm apart, had 10 mm flaps lying on each other, now no wider than the room
+   between them (the card's thickness and 3); at 30° the front supports' flaps, folded down into the sharp corner at
+   each side wall's foot, poked 1.8 mm out under it and the next support's lay on them: a flap glued along a board's
+   face now folds the other way when only that way keeps it on the board (`src/model/seams.ts`), and the stand's
+   side walls stand tall enough for a flap folded up at 15°; and in a low corrugated mailer (60×40×20 in 1.6 mm): the three flaps
+   glued to each side (the front's, the back's, the lid's) laid half of each on the next, now each at most a third
+   of the edge it is glued along, so they meet in mitres. Different from the plan: no check of an end that does not close, nor
+   of a slot nothing goes into: ends and slots are built by their joints, closed and with their tabs, and nothing a
+   student changes opens one (a joint that no longer meets is `val.broken`); flaps folded into another board's plane
+   (a dust flap under its lid) are not checked yet.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double
    walls, hang hole, window, stacks, flat-packs. Strength is said in words of the structure (double walls, a locking
    bottom, corner locks); no load figure is claimed (pacxio computes none either). *Done, measured rather than

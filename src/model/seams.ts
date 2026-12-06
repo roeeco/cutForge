@@ -10,7 +10,7 @@ import { closureCovers, closureGeom } from './closures';
 import './outline';
 import type { ConnGeom, Connection, ConnectionKind, Design, Flap3d, MaterialProfile, Notch, P2, Panel, TabLock, V3 } from './types';
 import { edgeInwardLocal, edgeLength, edgeLocal, edgeWorld, frameNormal, matDir, toLocal, toWorld } from './frame';
-import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, withEdgeMemo, type EdgeArg } from './edges';
+import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, sketchRing, withEdgeMemo, type EdgeArg } from './edges';
 import { matOf, minWeb, pairFilter, tOf } from './materials';
 import { throughHits, throughRegions } from './through';
 import { pointInPolygon } from '../geom/vec';
@@ -901,30 +901,57 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
     const band = tt && tearBand(d, tt);
     if (band) for (const y of [band.lo, band.hi]) for (const [x0, x1] of polyAcross(flat, y)) for (const [a, b] of perfRuns(x0, x1)) (g.lines ??= []).push({ panelId: O.id, a: { x: a, y }, b: { x: b, y } });
-    // 3D: the flap folds along the receiver's face, towards the receiver's centre
+    // 3D: the flap folds along the receiver's face, towards the receiver's centre; the other way when only that way
+    // keeps it on the receiver (PACXIO_PORT_PLAN.md §3 step 4, the fold check's val.flapPast: a board leaning on a wall
+    // at under 45°, its flap folded into the sharp corner at the wall's foot, poked out under it, and lay on the next
+    // board's flap, folded the other way: the card stand's supports at 30°)
     const mdO = matDir(O.frame);
     const centre = toWorld(R.frame, R.w / 2, R.h / 2, tR / 2);
     const [e0] = edgeWorld(O, edge);
-    const sign = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
+    const laid = (sign: number) =>
+      [
+        [f0, 0],
+        [f0 + taper, fh],
+        [f1 - taper, fh],
+        [f1, 0],
+      ].map(([s, u]) => {
+        const lp = edgePoint(O, edge, s, fit.d1);
+        const w = v3add(toWorld(O.frame, lp.x, lp.y, sign > 0 ? tO : 0), v3mul(mdO, sign * u));
+        return toLocal(R.frame, w);
+      });
+    let sign: 1 | -1 = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
+    let poly3 = laid(sign);
+    const ring = sketchRing(R).map((e) => e.a);
+    const out = pastOutline(poly3, ring);
+    if (out > PAST) {
+      const other = laid(-sign);
+      if (pastOutline(other, ring) < out - PAST) {
+        sign = sign > 0 ? -1 : 1;
+        poly3 = other;
+      }
+    }
     // the crease in the middle of the corner the owner's end and the folded flap share: half a thickness into the owner
     g.scores.push({ panelId: O.id, a: p(f0, -tO / 2), b: p(f1, -tO / 2), toward: sign });
-    const start = sign > 0 ? tO : 0;
-    const poly3 = [
-      [f0, 0],
-      [f0 + taper, fh],
-      [f1 - taper, fh],
-      [f1, 0],
-    ].map(([s, u]) => {
-      const lp = edgePoint(O, edge, s, fit.d1);
-      const w = v3add(toWorld(O.frame, lp.x, lp.y, start), v3mul(mdO, sign * u));
-      return toLocal(R.frame, w);
-    });
     const zFace = fit.zE + fit.k * fit.d1;
     const [z0, z1] = zFace < tR / 2 ? [-tO, 0] : [tR, tR + tO];
     g.flaps3d.push(withFold(tO, O, flat, { panelId: R.id, poly: poly3, z0, z1 }, R));
     return g;
   }
   return null;
+}
+
+/** Less than this (mm) past a board's outline is on it (a flap ends on the board's edge). */
+const PAST = 0.05;
+/** How far the farthest of `q` lies outside the outline `ring` (mm; 0: all inside). */
+function pastOutline(q: P2[], ring: P2[]): number {
+  let worst = 0;
+  for (const p of q) {
+    if (pointInPolygon(p, ring)) continue;
+    let near = Infinity;
+    for (let i = 0; i < ring.length; i++) near = Math.min(near, distToSeg(p, ring[i], ring[(i + 1) % ring.length]));
+    worst = Math.max(worst, near);
+  }
+  return worst;
 }
 
 /**

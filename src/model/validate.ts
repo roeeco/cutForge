@@ -32,6 +32,7 @@ import { cornerOf, wingBands } from './wings';
 import { closureCovers } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
+import { foldIssues } from './foldChecks';
 
 export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'none'; id: string };
 /** `pair`: the two panels a joint message is about (both are selected when it is clicked). */
@@ -122,10 +123,25 @@ export function validate(d: Design): Issue[] {
   }
   issues.push(...contactIssues(d, issues));
   issues.push(...bendIssues(d, guides));
+  issues.push(...foldCheckIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });
   return issues;
+}
+
+/**
+ * What folding shows (PACXIO_PORT_PLAN.md §3 step 4, `foldChecks.ts`): a glue flap over a hole in the board it is glued
+ * to, one reaching past that board, and two lying on each other. Each names the boards, as the student sees them.
+ */
+function foldCheckIssues(d: Design): Issue[] {
+  const name = (id: string) => d.panels[id]?.name ?? '?';
+  return foldIssues(d).map((i): Issue => {
+    const f = i.flap;
+    if (i.key === 'val.flapCovers') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner) }, target: { kind: 'detail', id: i.detail }, pair: [f.owner, f.panel] };
+    if (i.key === 'val.flapPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
+    return { key: i.key, vars: { panel: name(f.panel), a: name(f.owner), b: name(i.other.owner) }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, i.other.owner] };
+  });
 }
 
 /**
