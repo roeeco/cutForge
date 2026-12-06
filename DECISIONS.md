@@ -1122,3 +1122,9 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - The Ready badge is in the top bar at every level, always (Workshop's problems-only badge and Guided's missing one are gone). *Fix it in Workshop* is offered only from Quick build.
 - The Cut step's card (`cut.card`) leads with the ready state and the problems, with the badge's rows, then Download; the design's settings follow. Guided keeps its own Cut sheet.
 - The export dialog lists the problems at every level (the notes only in Workshop, with `exportCheck`), and folds every option under *More options*, which states the format and the kerf and stays open once opened (`viewPrefs.exportMore`).
+
+## Every way in lands on the same first step (ONE_FRAME_PLAN.md U11, 6 December 2026)
+
+- Every way in from the welcome screen (`startWay`) ends on the Shape step in 3D with the Select tool on and nothing left from the design before (`enterBlank`, which now sets the step too).
+- *Draw your first board* is the empty stage's first action in Quick build as well as Workshop; Guided builds its own.
+- The sentence's first action is its box with the sizes open on the card (`sizesFirst`, not saved), whatever the card's folded setting was; folding it by hand or opening another design ends that.

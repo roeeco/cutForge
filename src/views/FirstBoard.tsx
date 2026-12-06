@@ -29,7 +29,8 @@ let refocusExact = false;
  * before). Not in Quick build or Guided, not on a sculpture (its shapes come before any board), not in the tour.
  */
 export function firstBoardStage(s: { design: Pick<Design, 'order' | 'kind'>; mode: Mode; tool: string; pose: 'flat' | 'standing'; exact: boolean; tour: boolean }): FirstBoardStage | null {
-  if (s.mode !== 'workshop' || s.design.order.length > 0 || isSculpture(s.design) || s.tour) return null;
+  // Quick build too, since every way in shows one first action (ONE_FRAME_PLAN.md U11); Guided builds its own
+  if (s.mode === 'guided' || s.design.order.length > 0 || isSculpture(s.design) || s.tour) return null;
   if (s.exact) return 'typing';
   if (s.tool === 'select') return 'idle';
   if (s.tool === 'panel' && s.pose === 'flat') return 'drawing';

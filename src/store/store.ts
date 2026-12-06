@@ -662,6 +662,8 @@ type State = {
    * edited, the joints or outline view). Open, restore and resume keep the view they had.
    */
   enterBlank: () => void;
+  /** The sentence's box was just made (ONE_FRAME_PLAN.md U11): its sizes are open on the card until folded or a new design. */
+  sizesFirst: boolean;
   /** *Draw your first board*: the Board tool drawing a flat rectangle, however the shape tool was last set. */
   drawFirstBoard: () => void;
   /** *Enter exact size*: open or change the first board's typed size (its ghost on the grid's origin), or close it (null). */
@@ -886,6 +888,7 @@ export const useStore = create<State>()((set, get) => ({
   step: 'shape',
   guidedSpace: null,
   guidedNote: null,
+  sizesFirst: false,
   setStep: (g) => {
     if (get().view === 'solo') get().closeSolo();
     // Cut shows the sheet (milestone 109); Shape and Details the thing, folded up
@@ -1097,7 +1100,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
@@ -1186,6 +1189,7 @@ export const useStore = create<State>()((set, get) => ({
     set({
       view: '3d',
       prevView: '3d',
+      step: 'shape',
       soloPanel: null,
       sketch: null,
       tool: 'select',

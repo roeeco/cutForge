@@ -90,3 +90,42 @@ test('a shapes design: Details waits for a shape, makes it, and Shape goes back 
   expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past);
   expect(errors).toEqual([]);
 });
+
+// ONE_FRAME_PLAN.md U11: every way in lands on the same first step, each with one labelled first action
+test('every way in lands on Shape in 3D, Select on, with its first action', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto('/');
+  const leaveOnCut = async () => {
+    await page.getByTestId('view-2d').click();
+    await page.getByTestId('brand-home').click();
+    await expect(page.getByTestId('material-dialog')).toBeVisible();
+  };
+  const onShape = async () => {
+    await expect(page.getByTestId('view-3d')).toHaveAttribute('aria-selected', 'true');
+    expect(await state(page)).toMatchObject({ step: 'shape', view: '3d', tool: 'select' });
+  };
+  // the sentence: the box, its sizes open on the card
+  await page.getByTestId('mat-ply-3').click();
+  await page.getByTestId('start-sentence').click();
+  await onShape();
+  await expect(page.getByTestId('template-section')).toBeVisible();
+  // folded by hand, it stays folded
+  await page.getByTestId('settings-toggle').click();
+  await expect(page.getByTestId('template-section')).toHaveCount(0);
+  // blank: Draw your first board
+  await leaveOnCut();
+  await page.getByTestId('mat-ply-3').click();
+  await page.getByTestId('start-go').click();
+  await onShape();
+  await expect(page.getByTestId('first-board')).toBeVisible();
+  // shapes: Add your first shape
+  await page.getByTestId('brand-home').click();
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  await onShape();
+  await expect(page.getByTestId('first-shape')).toBeVisible();
+  expect(errors).toEqual([]);
+});

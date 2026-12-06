@@ -34,6 +34,7 @@ export function DesignSettings() {
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const prefs = useStore((s) => s.viewPrefs);
+  const sizesFirst = useStore((s) => s.sizesFirst);
   const setPrefs = useStore((s) => s.setPrefs);
   const setM = useMaterialEdit();
   const [result, setResult] = useState<({ group: JointGroup; design: unknown } & JointChange) | null>(null);
@@ -152,9 +153,14 @@ export function DesignSettings() {
   const hasDividers = d.order.some((id) => d.panels[id]?.divider) || !!jointsOf(d)?.divider;
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
-  const folded = d.order.length > 0 && !prefs.settingsOpen;
+  // ONE_FRAME_PLAN.md U11: the box the sentence just made shows its sizes, until the card is folded by hand
+  const folded = d.order.length > 0 && !prefs.settingsOpen && !sizesFirst;
+  const foldCard = () => {
+    setPrefs({ settingsOpen: folded });
+    if (sizesFirst) useStore.setState({ sizesFirst: false });
+  };
   const head = (
-    <button className="settings-fold" aria-expanded={!folded} onClick={() => setPrefs({ settingsOpen: folded })} data-testid="settings-toggle">
+    <button className="settings-fold" aria-expanded={!folded} onClick={foldCard} data-testid="settings-toggle">
       <span className="kicker">{t('settings.kicker')}</span>
       <span className="settings-title">
         {t('settings.title')} <Icon name={folded ? 'chevRight' : 'chevDown'} size={16} />

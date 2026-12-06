@@ -6,18 +6,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TOUR_OFFERED } from '../tour/TourNudge';
 import { tourDone, useStore, useT } from '../store/store';
-import { defaults, generate, templateById } from '../templates/registry';
+import { defaults, templateById } from '../templates/registry';
 import { Sentence } from '../sentence/Sentence';
 import { chooseMaterial, type Change } from '../sentence/resolve';
 import type { SentenceValue } from '../sentence/model';
 import { DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
-import { createDesign, setMaterial } from '../model/ops';
-import { createWaffleDesign, isSculpture } from '../sculpt/ops';
 import { Library, openFromLibrary } from './Library';
 import { MyPresets } from './PresetEditor';
 import type { MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { Icon, Logo } from './icons';
+import { startWay } from './startWay';
 import { designPicture, MISSION_PROP } from '../views/picture';
 import { listDesigns, loadDesign, type DesignMeta } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
@@ -116,28 +115,7 @@ export function StartScreen() {
     setSentence({ id: r.def.id, params: r.params });
     setNotes(r.changes);
   };
-  const start = (what: string) => {
-    const s = useStore.getState();
-    const ms = what.startsWith('mission:') ? missionById(what.slice(8)) : undefined;
-    const tp = what === 'sentence' ? templateById(sentence.id) : null;
-    if (what === 'shapes') s.replaceDesign(createWaffleDesign(mat), false);
-    else if (ms) s.replaceDesign(startMission(ms, mat), false);
-    else if (tp) s.replaceDesign(generate(tp, mat, sentence.params), false);
-    else if (s.design.order.length || isSculpture(s.design)) {
-      // a design is open: a new blank one beside it (the open one is saved). A sculpture has no boards before Make,
-      // and Start blank is a box of boards, never the shapes workbench it was opened from
-      // (the logo and *Designs* open this screen over the design)
-      s.replaceDesign(createDesign(mat), false);
-    } else {
-      s.apply((d) => setMaterial(d, mat));
-      useStore.setState({ past: [], future: [], needsMaterial: false });
-    }
-    // Start blank opens the 3D stage, where the first board is drawn, with the Select tool and nothing left half-made,
-    // from whichever view and tool were in use (the Workshop brief, 5 December 2026); Build from shapes opens its
-    // workbench the same way (ONE_FRAME_PLAN.md U1, T1: it opened on an empty Cut plan when the design before was left
-    // there); the other ways in keep theirs
-    if (what === '' || what === 'shapes') useStore.getState().enterBlank();
-  };
+  const start = (what: string) => startWay(what, mat, sentence);
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
   const toLibrary = () => document.getElementById('start-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 

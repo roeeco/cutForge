@@ -30,9 +30,10 @@ describe('what the empty stage shows', () => {
     expect(firstBoardStage({ ...base, tool: 'panel', pose: 'standing' })).toBeNull();
     expect(firstBoardStage({ ...base, tool: 'text' })).toBeNull();
   });
-  it('nothing once there is a board, in Quick build or Guided, on a sculpture, or in the tour', () => {
+  it('nothing once there is a board, in Guided, on a sculpture, or in the tour', () => {
     expect(firstBoardStage({ ...base, design: { order: ['p1'], kind: undefined } })).toBeNull();
-    expect(firstBoardStage({ ...base, mode: 'quick' })).toBeNull();
+    // Quick build's empty stage has it too (ONE_FRAME_PLAN.md U11)
+    expect(firstBoardStage({ ...base, mode: 'quick' })).toBe('idle');
     expect(firstBoardStage({ ...base, mode: 'guided' })).toBeNull();
     expect(firstBoardStage({ ...base, design: createWaffleDesign(PLY) })).toBeNull();
     expect(firstBoardStage({ ...base, tour: true })).toBeNull();

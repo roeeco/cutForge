@@ -3032,6 +3032,44 @@ nothing is saved in the file.
 - The problems a size of the design has are listed under *More options*, where the sizes are chosen.
 - The badge takes room in Guided's bar; on a window narrower than about 1380 px the steps lose their numbers there too.
 
+## U11 Every way in lands on the same first step (`ONE_FRAME_PLAN.md` §5 U11) ✅
+
+What a student sees:
+- **The same first step from every way in.** *Describe it* (the sentence, or a mission), *Start blank* and *Build from
+  shapes* all open the Shape step in the 3D view with the Select tool on, nothing selected, the thing folded up and
+  nothing left half-made, from whichever view, tool or step the design before was left in. Only Start blank and Build
+  from shapes did that before; the sentence kept the view it was opened over (the Cut plan, say).
+- **One labelled first action for each:**
+  - Start blank: **Draw your first board** in the middle of the stage, now in Quick build too (it was Workshop's;
+    Quick build's empty stage showed nothing).
+  - Build from shapes: **Add your first shape** (U5).
+  - The sentence: the made box, with its sizes open on the card (the template's section), even when the card was
+    folded last time; folded by hand, it stays folded.
+- A described design edited by hand keeps asking as it does today.
+
+How it is kept: the ways in are one function, `startWay` (`src/ui/startWay.ts`), which ends with the store's
+`enterBlank` (now also setting the Shape step). `sizesFirst` (not saved) keeps the sentence's sizes open until the card
+is folded or another design opens.
+
+**Verified**
+- `tests/startWay.test.ts` (new): from a design left on the Cut plan with a board selected, the Board tool on and the
+  fold half open, each way in gives 3D, Shape, Select, nothing selected, folded up, nothing pending and no undo step,
+  in the material chosen; blank gives an empty stage, shapes an empty workbench, the sentence a box with its sizes
+  open; a new design clears that.
+- `tests/firstboard.test.ts`: the empty stage's card shows in Quick build too (it was asserted absent there); still not
+  in Guided, on a sculpture or in the tour.
+- `tests/e2e/steps.spec.ts` (new test, Quick build): the sentence's box with its sizes on the card, folded by hand and
+  kept folded; from the Cut plan, Start blank on Shape with *Draw your first board*; Build from shapes on Shape with
+  *Add your first shape*.
+- Typecheck; `npm test` (2548 passed); goldens unchanged. Browser: steps, quick, quick-revised, quick-shots,
+  start-sentence (but its *every structure* test, as before), sentence-card, templates, tour, boards, grow-entry,
+  closures, dividers, guided-fence, lid-shots, shapes-port, topbar and wings pass.
+- Looked at in English and Hebrew at 1440 px: the sentence's box with its sizes, and Quick build's blank stage.
+
+**Limitations**
+- Quick build's blank stage also keeps its rail's own tip (*Start with a box…*) beside the card.
+- A mission's box opens its sizes the same way; the mission's card is unchanged.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
