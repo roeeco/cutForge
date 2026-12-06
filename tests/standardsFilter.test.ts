@@ -31,7 +31,7 @@ describe('the library filter', () => {
   });
   it('the catalogue row: FEFCO, ECMA, no code', () => {
     expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(130);
-    expect(ids({ ...NO_FILTER, catalogues: ['FEFCO'] }).length).toBe(40);
+    expect(ids({ ...NO_FILTER, catalogues: ['FEFCO'] }).length).toBe(42);
     expect(ids({ ...NO_FILTER, catalogues: ['none'] }).length).toBe(17);
   });
   it('search by code with or without dots, or by words', () => {
@@ -56,7 +56,7 @@ describe('the library filter', () => {
     expect(n(c, 'families', 'shipping')).toBe(0);
     expect(n(c, 'traits', 'doubleWalls')).toBe(0);
     // a count is what that option alone in its group leaves: FEFCO still counts its own with ECMA ticked
-    expect(n(c, 'catalogues', 'FEFCO')).toBe(40);
+    expect(n(c, 'catalogues', 'FEFCO')).toBe(42);
     expect(picked({ ...f, kinds: ['card'] })).toEqual([{ row: 'kinds', value: 'card' }, { row: 'catalogues', value: 'ECMA' }]);
   });
 });

@@ -205,6 +205,9 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0330', 'lidBase', 'rolledTwoPiece', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   fefco('0422', 'tray', 'rolledTray', { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
   fefco('0427', 'mailer', 'rollEndMailer', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  // the owner's list: the folder box, end walls off the back wall, its lid on the back (0443) or the front (0444)
+  fefco('0443', 'hinged', 'folderBox', { corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
+  fefco('0444', 'hinged', 'folderBoxFront', { corrugated: ['reclosable', 'noGlue', 'flatPacks'] }),
   fefco('0501', 'drawerSleeve', 'openSleeve', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
   // the owner's list (L9's display trays): a low front, the end walls sloping down to it, after pacxio's extend_display

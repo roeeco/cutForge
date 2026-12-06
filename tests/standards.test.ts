@@ -50,12 +50,12 @@ describe('the entries', () => {
     expect(by).toEqual({ '01': 11, '02': 36, '03': 25, '04': 86, '05': 10, '06': 11, '07': 42, '08': 49, '09': 55, A: 130 });
   });
 
-  it('the coverage table: 170 of the 417 codes in scope (all 130 ECMA after L6, 40 FEFCO); 38 out of scope; 187 packages', () => {
+  it('the coverage table: 172 of the 417 codes in scope (all 130 ECMA after L6, 42 FEFCO); 38 out of scope; 189 packages', () => {
     const c = coverage();
-    expect([c.listed, c.total, c.outOfScope.length]).toEqual([170, 417, 38]);
+    expect([c.listed, c.total, c.outOfScope.length]).toEqual([172, 417, 38]);
     expect(c.ecma).toEqual({ listed: 130, total: 130 });
-    expect(c.fefco).toEqual({ listed: 40, total: 287 });
-    expect(STD_ENTRIES.length).toBe(187);
+    expect(c.fefco).toEqual({ listed: 42, total: 287 });
+    expect(STD_ENTRIES.length).toBe(189);
     // nothing listed is out of scope
     expect(STD_ENTRIES.every((e) => !e.code || inScope(bareCode(e)!))).toBe(true);
   });

@@ -204,6 +204,12 @@ export const CATALOGUE: Card[] = [
   { id: 'ringBox', title: 'card.ringBox', word: 'card.ringBox.word', group: 'boxes', status: 'beta', challenges: [], variants: [
     { id: 'ringBox', structure: 'ringBox', match: { body: 'folded', boards: 8, flaps: 'tuck,tuck,tuck', wrap: true } },
   ] },
+  // the owner's list (L9, beta, card and corrugated): the folder box with end walls off the back wall, the lid on the
+  // back (FEFCO 0443) or the front (0444)
+  { id: 'folderBox', title: 'card.folderBox', word: 'card.folderBox.word', group: 'boxes', status: 'beta', challenges: [], variants: [
+    { id: 'folderBox', structure: 'folderBox', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust,tuck' } },
+    { id: 'folderBoxFront', structure: 'folderBox', style: 'folderBoxFront', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust,tuck' } },
+  ] },
   // flat pieces
   {
     id: 'envelope', title: 'card.envelope', word: 'card.envelope.word', group: 'flat', status: 'stable', challenges: [],

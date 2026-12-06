@@ -97,6 +97,10 @@ roll notched round it 1.5 mm clear, and a cut 2 mm wider each side and 2t + 1 de
 (`src/model/stackTab.ts`; pacxio's is a hole, CutForge's a notch from the edge); 0436's narrow rims after
 `engine/tray_rims.py`'s `rim: narrow, rim_on: long, rim_ends: drop` (a fifth of the inside across deep, at most 40 mm),
 their ends as the top flaps' dust ears folded inside the end walls.
+The folder boxes (FEFCO 0443, 0444) after `TRAYS`' `corners: strip` recipes: base, back wall and lid in one strip, full end
+walls on the back wall's ends, wings on the front wall's ends and half-depth wings on the base's, the lid's trapezoid
+dust ears and tuck, the lid on the back (0443) or the front (0444) (`src/templates/structures/folderBox.ts`). The
+wings' sizes and how they share the plane inside the end walls are CutForge's own.
 
 pacxio's licence, as in its repository:
 

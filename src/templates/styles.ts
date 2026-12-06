@@ -146,6 +146,10 @@ export const STYLES: StyleDef[] = [
   // STANDARD_LIBRARY_PLAN.md L11 (*Structural Package Designs*, p. 299; the owner's dielinegenerator `ring`): a hexagonal
   // box, a row of three walls folded up off the base and a belt of three glued on, the lid tucked in (card, corrugated)
   { id: 'ringBox', structure: 'ringBox', words: {}, group: 'boxes', uses: ['gift', 'jewelry'], status: 'beta' },
+  // the owner's list (L9; pacxio's `corners: strip` folders): end walls folded off the back wall, wings inside them, the
+  // lid hinged on the back (FEFCO 0443) or the front (0444); no glue (card, corrugated)
+  { id: 'folderBox', structure: 'folderBox', words: {}, group: 'boxes', uses: ['shipping', 'gift'], code: { corrugated: 'FEFCO 0443' }, codeChecked: true, status: 'beta' },
+  { id: 'folderBoxFront', structure: 'folderBox', words: { hinge: 'front' }, group: 'boxes', uses: ['shipping', 'gift'], code: { corrugated: 'FEFCO 0444' }, codeChecked: true, status: 'beta' },
   { id: 'tearMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tear' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping'], status: 'stable' },
   { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: { corrugated: 'FEFCO 0200' }, codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
@@ -238,6 +242,6 @@ export const styleWord = (s: StyleDef) => `style.${s.id}.word` as MsgKey;
 export const styleDesc = (s: StyleDef) => `style.${s.id}.desc` as MsgKey;
 export const GROUPS: (StyleGroup | 'more')[] = ['boxes', 'cartons', 'shipping', 'flat', 'more'];
 /** Where each structure sits in the first word's list (a structure not named here goes last). */
-export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', flatCard: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons', pillow: 'cartons', ringBox: 'boxes' };
+export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', flatCard: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons', pillow: 'cartons', ringBox: 'boxes', folderBox: 'boxes' };
 /** A style whose words are all its structure's own (no word fixed): the structure's entry stands for it. */
 export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0 && !s.fits;

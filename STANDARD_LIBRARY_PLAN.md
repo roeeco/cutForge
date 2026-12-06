@@ -562,8 +562,8 @@ every code of the family builds clean, which the families' own tests decide.
 
 ### Where it stands (6 December 2026, end of session)
 
-**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 187 packages;
-the coverage table lists 170 of the 417 codes in scope (all 130 ECMA, 40 FEFCO) and 38 out of scope.
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 189 packages;
+the coverage table lists 172 of the 417 codes in scope (all 130 ECMA, 42 FEFCO) and 38 out of scope.
 
 **The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
 0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
@@ -595,6 +595,14 @@ the coverage table lists 170 of the 417 codes in scope (all 130 ECMA, 40 FEFCO) 
   one (`lug_count: 1`); the hole in the base is a notch from its edge; 0436's rims end in the top flaps' dust ears, not
   pacxio's chamfered drop tongues. The top flaps are not offered with a finger cut in the front (it would cut the
   hinge).
+- **0443, 0444** (packshots 208, 209): a new structure, the *folder box* (`folderBox`, beta, card and corrugated): base,
+  back wall and lid in one strip, the end walls hinged on the back wall's ends, wings on the front's ends and the
+  base's folded inside them, the lid's dust ears and tuck; a word for the lid's hinge, the back (0443) or the front
+  (0444). No glue. As built: pacxio sandwiches the front's wing between layers; here every wing folds in one plane
+  inside the end walls and they share it (the base's the lower half, the front's a strip at the front, the lid's
+  ears the upper half), so the base, front and lid are a board and a clearance narrower each side than the back, and
+  the lid closes between the end walls, not over them. Card's sheet takes it only up to about 160 by 50 by 100; a
+  bigger net is cut into glued pieces as any other.
 
 ## 7. Not in this plan
 

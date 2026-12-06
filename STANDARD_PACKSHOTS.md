@@ -263,6 +263,13 @@ Packages that are listed on both boards (050–068) show one board in their pict
 | 206 | FEFCO 0435 | Stacking fruit tray | Kraft corrugated open tray, its short end walls rolled over into thick two-layer walls, a small square tab standing up from the middle of each end wall's top, a matching notch in the base's edge below it. |
 | 207 | FEFCO 0436 | Stacking fruit tray with rims | Kraft corrugated open tray, a narrow flat rim folded inward along each long wall's top, a small square stacking tab standing up from the middle of each short end wall. |
 
+## FEFCO folder boxes (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 208 | FEFCO 0443 | Folder box with end walls | Kraft corrugated upright box, its lid hinged on the back wall standing half open, a tuck flap on its front edge, small trapezoid dust ears on its sides; the end walls folded off the back wall, a narrow wing from the front wall showing inside each. |
+| 209 | FEFCO 0444 | Folder box, lid on the front | Kraft corrugated upright box, its lid hinged on the front wall and tipped back half open, a tuck flap on its far edge to go down inside the back wall; the end walls folded off the back wall. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |
