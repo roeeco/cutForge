@@ -135,16 +135,38 @@ export function dashes(pl: P2[], cut: number, tie: number, startCut: boolean): P
   return out;
 }
 
+/**
+ * A whole line's segments through `tf`, its bulged spans kept as arcs (L13: a pillow pack's curved creases are cut as
+ * arcs). `tf` is the piece's placement, rigid; an arc's turn is read after it, so a mirrored piece's arcs turn the other way.
+ */
+function arcSegs(ln: Pick<BoardLine, 'pts'>, tf: (q: P2) => P2): Seg[] {
+  const out: Seg[] = [];
+  ln.pts.forEach((p, i) => {
+    const q = ln.pts[i + 1];
+    if (!q) return;
+    const arc = p.bulge ? bulgeArc(p, q, p.bulge) : null;
+    if (!arc) return void out.push(L(tf(p), tf(q)));
+    const t = Math.atan2(p.y - arc.c.y, p.x - arc.c.x) + arc.sweep / 2;
+    const a = tf(p), b = tf(q), mid = tf({ x: arc.c.x + arc.r * Math.cos(t), y: arc.c.y + arc.r * Math.sin(t) });
+    const ccw = (mid.x - a.x) * (b.y - mid.y) - (mid.y - a.y) * (b.x - mid.x) > 0;
+    out.push({ k: 'A', a, b, c: tf(arc.c), r: arc.r, ccw });
+  });
+  return out;
+}
+
 /** The cut file's contours of a board's lines (piece coordinates through `tf`). */
 export function lineContours(d: Design, p: Panel, tf: (q: P2) => P2): TaggedContour[] {
   const out: TaggedContour[] = [];
   if (!p.lines?.length) return out;
   const m = matOf(d, p.id);
   const dash = lineDashes(m);
-  const open = (pl: P2[]): Seg[] => pl.slice(1).map((q, i) => L(tf(pl[i]), tf(q)));
   for (const ln of p.lines) {
     const ref = { panelId: p.id, detailId: ln.id };
-    for (const pl of clippedLine(p, ln)) {
+    const parts = clippedLine(p, ln);
+    // a line its board does not clip is written whole, its arcs as arcs; a clipped one as its pieces, flattened
+    const whole = parts.length === 1 && parts[0].length === linePolyline(ln).length && ln.pts.some((q) => q.bulge);
+    const open = (pl: P2[]): Seg[] => (whole ? arcSegs(ln, tf) : pl.slice(1).map((q, i) => L(tf(pl[i]), tf(q))));
+    for (const pl of parts) {
       if (ln.type === 'crease') out.push({ op: 'score', role: 'line', contour: { closed: false, segs: open(pl) }, ref });
       else if (ln.type === 'guide') out.push({ op: 'guide', role: 'line', contour: { closed: false, segs: open(pl) }, ref });
       else if (ln.type === 'cut') out.push({ op: 'cut', role: 'line', contour: { closed: false, segs: open(pl) }, ref });

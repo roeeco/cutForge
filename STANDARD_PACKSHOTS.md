@@ -248,3 +248,10 @@ Packages that are listed on both boards (050–068) show one board in their pict
 |---|---|---|---|
 | 199 | FEFCO 0423 | Tray with a double front and back | Open kraft corrugated tray: the long front and back walls rolled over at the top into two layers, the short end walls single. |
 | 200 | FEFCO 0425.1 | Tray double on all four walls | Open kraft corrugated tray: all four walls rolled over at the top into thick two-layer walls. |
+
+## Pillow packs (card)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 201 | — | Pillow pack | White card pillow pack lying on its side: two gently bowed faces, each end closed by two curved flaps meeting in a lens shape, a glued seam along one long edge. |
+| 202 | — | Pillow pack with a tongue | White card pillow pack, its ends closed by curved flaps with a thumb notch, a tongue along one long edge tucked through a slit in the other face. |

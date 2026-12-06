@@ -231,6 +231,9 @@ export const STD_ENTRIES: StdEntry[] = [
   plain('rolledDrawer', 'drawerSleeve', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   plain('bellyBand', 'drawerSleeve', [K, C], { card: ['flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
   plain('counterDisplay', 'display', [K, C], { card: ['doubleWalls'], corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
+  // L13: the pillow pack (card only: a curved crease cracks corrugated's liner)
+  plain('pillowPack', 'drawerSleeve', [K], { card: ['flatPacks'] }),
+  plain('pillowTongue', 'drawerSleeve', [K], { card: ['reclosable', 'noGlue', 'flatPacks'] }),
 ];
 
 export const stdById = (id: string) => STD_ENTRIES.find((e) => e.id === id);

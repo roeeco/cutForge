@@ -114,6 +114,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## dielinegenerator
+
+**dielinegenerator** ([roeeco/dielinegenerator](https://github.com/roeeco/dielinegenerator), the owner's code, read at
+`6c70ed4`): the pillow pack (STANDARD_LIBRARY_PLAN.md L13) after `pillow(p)` in `src/geometry/nonrectangular.ts`,
+itself after *Structural Package Designs*, pp. 305–306: two boards folded together on one long side, closed on the
+other by a glue strip (its variant 0) or a tongue through a slit as far in as the tongue is long (its variant 1, the
+tongue under half the length); arc creases at both ends of both boards with the mirror arc cut beyond; the back's ends
+dipped by a thumb notch, a cosine bump a third of the crease's depth and at most a tenth of the width
+(`notchedCurve`); the crease no deeper than a third of the length. Re-implemented on CutForge's own boards and flaps
+(`src/templates/structures/pillow.ts`, the lens flap in `src/model/edgeFeatures.ts`); no code was copied. The bowed
+pose and the blank's width from the closed sizes are CutForge's own (`src/model/arcFold.ts`).
+
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).
 

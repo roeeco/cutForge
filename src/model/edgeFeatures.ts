@@ -232,7 +232,8 @@ const LENS_STEPS = 24;
 /**
  * L12: a lens flap across the whole edge: its crease an arc bulging `sag` into the board at the middle (`arcDepth`),
  * its outer edge the mirror of it, bulging `sag` out. The crease comes back as `arc` (from the edge's start to its
- * end) and no straight score: the edge itself lies inside the flap and is neither cut nor scored.
+ * end) and no score: the edge itself lies inside the flap and is neither cut nor scored, and the crease is drawn by
+ * the structure as a line of its board with a bulge (`lensCrease`), so it is cut and exported as an arc.
  */
 function lensOutline(e: EdgeSeg, f: EdgeFlap): { poly: P2[]; score: null; holes: P2[][]; arc: P2[] } | null {
   const L = segLength(e), dir = segDir(e), inw = segInward(e);
@@ -241,9 +242,28 @@ function lensOutline(e: EdgeSeg, f: EdgeFlap): { poly: P2[]; score: null; holes:
   const at = (x: number, o: number): P2 => ({ x: e.a.x + dir.x * x - inw.x * o, y: e.a.y + dir.y * x - inw.y * o });
   const xs = Array.from({ length: LENS_STEPS + 1 }, (_, i) => (L * i) / LENS_STEPS);
   const arc = xs.map((x) => at(x, -arcDepth(L, sag, x - L / 2)));
-  const outer = xs.map((x) => at(x, arcDepth(L, sag, x - L / 2)));
+  // a thumb notch: the outer edge dips by up to `notch` over the middle (a cosine bump, as dielinegenerator's pillow)
+  const r = Math.min(f.notch ?? 0, sag, L / 4);
+  const dip = (x: number) => (r > 0 && Math.abs(x - L / 2) < r ? r * Math.cos(((x - L / 2) / r) * (Math.PI / 2)) : 0);
+  const xo = r > 0 ? [...xs, ...Array.from({ length: 13 }, (_, i) => L / 2 - r + (2 * r * i) / 12)].sort((p, q) => p - q) : xs;
+  const outer = xo.map((x) => at(x, arcDepth(L, sag, x - L / 2) - dip(x)));
   // the outer edge from start to end, then back along the crease (its two ends are the same points)
   return { poly: [...outer, ...arc.slice(1, -1).reverse()], score: null, holes: [], arc };
+}
+
+/**
+ * A lens flap's crease as a line of its board: from the edge's start to its end, one arc (`bulge`) reaching `sag` into
+ * the board at its middle; a line with a bulge is cut and exported as an arc.
+ */
+export function lensCrease(e: EdgeSeg, sag: number): (P2 & { bulge?: number })[] {
+  const L = segLength(e);
+  const inw = segInward(e);
+  // a positive bulge turns counter-clockwise from a to b: its arc stands to the right of a → b; the board's inside is
+  // to the left (inward) or the right of the edge's direction
+  const dir = segDir(e);
+  const left = dir.x * inw.y - dir.y * inw.x > 0;
+  const b = (2 * sag) / L;
+  return [{ ...e.a, bulge: left ? -b : b }, { ...e.b }];
 }
 
 /** A flap turned `angle` degrees about its crease, in or out (milestone 112): a slab the 3D view folds with the fold slider. */
@@ -276,9 +296,8 @@ export function flapGeom(d: Design, p: Panel, f: EdgeFlap): EdgeFeatureOut | nul
   const g = flapOutline(e, f, t);
   if (!g) return null;
   const s = flapSpec(f, t);
-  // a lens flap's crease is an arc: scored as its chords (L13 exports it as an arc)
-  const arcScores = g.arc ? g.arc.slice(1).map((b, i) => ({ a: g.arc![i], b })) : [];
-  const out: EdgeFeatureOut = { ...empty(), adds: [g.poly], scores: g.score ? [g.score] : arcScores, holes: g.holes.map((poly) => ({ panelId: p.id, poly })) };
+  // (a lens flap's crease is its board's arc line, `lensCrease`)
+  const out: EdgeFeatureOut = { ...empty(), adds: [g.poly], scores: g.score ? [g.score] : [], holes: g.holes.map((poly) => ({ panelId: p.id, poly })) };
   if (s.angle > 0 && g.score) out.hinged.push(hingedFlap(p, g.poly, g.score.a, g.score.b, e, s.angle, s.dir, t));
   return out;
 }

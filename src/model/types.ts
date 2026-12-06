@@ -494,6 +494,8 @@ export type EdgeFlap = {
   hole?: 'round' | 'euro';
   /** L12, a lens flap: how far its arc crease goes into the board at the middle, and its outer edge out (mm; absent: `len`). */
   sag?: number;
+  /** L13, a lens flap: a thumb notch dipping into the middle of its outer edge, this radius (mm; after dielinegenerator's pillow). */
+  notch?: number;
   /** Milestone 161: its length follows its board (re-worked out by `solve` from its shape's starting length) until one is set. */
   auto?: true;
 };

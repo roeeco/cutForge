@@ -122,9 +122,10 @@ function placeDividers(d: Design, xs: DividerCarry[]): { placed: { from: Divider
 export type Trait = 'reclosable' | 'noGlue' | 'lockingBottom' | 'doubleWalls' | 'cornerLocks' | 'hangs' | 'window' | 'flatPacks' | 'tearStrip';
 export const TRAITS: Trait[] = ['reclosable', 'noGlue', 'lockingBottom', 'doubleWalls', 'cornerLocks', 'hangs', 'window', 'flatPacks', 'tearStrip'];
 
-/** Is anything glued: a glue joint not held in a roll, a glued closure, a glued end's band or a glue web. */
+/** Is anything glued: a glue joint not held in a roll, a glued closure, a glued end's band, a glue web or a glue flap on a free edge (L13: a pillow pack's side). */
 function glued(d: Design): boolean {
   if (joints({ ...d, pieces: {} }) > 0) return true;
+  if (Object.values(d.panels).some((p) => p.edgeFlaps?.some((f) => f.shape === 'glue'))) return true;
   return Object.values(d.connections).some((c) => (c.geom?.glueAt?.length ?? 0) > 0);
 }
 
@@ -136,6 +137,8 @@ export function traitsOf(d: Design): Trait[] {
   // closes again: a tuck (L6: or a side tuck), a lid that lifts off or is hinged (not one torn open), a drawer
   const lid = r.lid ?? 'none';
   if (r.top === 'tuck' || r.top === 'sideTuck' || r.top === 'sideTuckBack' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
+  // (L13: a folded piece closed by a tuck flap, a pillow pack's tongue)
+  if (r.body === 'folded' && Object.values(d.panels).some((p) => p.edgeFlaps?.some((f) => f.shape === 'tuck'))) out.add('reclosable');
   if (noGlue) out.add('noGlue');
   if (r.bottom === 'snap' || r.bottom === 'snapBack' || r.bottom === 'crash') out.add('lockingBottom');
   if (r.rolled || Object.values(d.panels).some((p) => (p.foldOvers?.length ?? 0) > 0)) out.add('doubleWalls');
@@ -144,7 +147,9 @@ export function traitsOf(d: Design): Trait[] {
   if (r.hanger || r.hang) out.add('hangs');
   if (r.window) out.add('window');
   // ships flat: folded board, a tube glued at its one seam or nothing glued at all
-  if (foldsAsCarton(d.material, 7) && (r.body === 'tube' || noGlue)) out.add('flatPacks');
+  // (L13: or a folded piece whose folds all lie shut, glued as it lies: a pillow pack)
+  const shut = r.body === 'folded' && Object.values(d.connections).every((c) => !c.grown || Math.abs(c.angle) < 1e-6);
+  if (foldsAsCarton(d.material, 7) && (r.body === 'tube' || noGlue || shut)) out.add('flatPacks');
   if (r.close === 'tear' || Object.values(d.trays ?? {}).some((t) => !!t.tear)) out.add('tearStrip');
   return TRAITS.filter((x) => out.has(x));
 }

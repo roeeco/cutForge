@@ -190,6 +190,8 @@ export const PACKSHOT_NO: Record<string, number> = {
   'fefco-0802': 198,
   'fefco-0423': 199,
   'fefco-0425.1': 200,
+  pillowPack: 201,
+  pillowTongue: 202,
 };
 
 const files = import.meta.glob('../assets/packshots/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;

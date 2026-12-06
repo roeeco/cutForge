@@ -81,6 +81,8 @@ import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
 import { TOUR_STEPS } from '../tour/steps';
+import { bowSplit, pillowOf } from './bowMesh';
+import { BowObject } from './bow3d';
 
 /** Where the view cube sits from the stage's corner (px): over the view cluster's slot (milestone 78). */
 const CUBE_MARGIN = [82, 112] as const;
@@ -226,15 +228,21 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const assemble = useStore((s) => s.assemble);
   const lidShut = useStore((s) => s.lidShut);
   const selKey = selectedPanelIds(useStore((s) => s.selection)).join(' ');
+  // the pillow pack (L13): the first half of the fold slider folds it shut, the second bows it open
+  const pillow = useMemo(() => pillowOf(design), [design]);
+  const rawT = assemble !== null ? assembleFold(assemble) : foldT;
+  const bow = pillow ? bowSplit(rawT) : null;
+  const shownT = bow ? bow.fold : rawT;
+  const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
   const display = useMemo(() => {
-    const r = foldDisplay(design, assemble !== null ? assembleFold(assemble) : foldT);
+    const r = foldDisplay(design, shownT);
     // lids beside their box or opened back (milestone 76): shown so, not changed
     const away = applyLidPoses(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT, assembling: assemble !== null, ...(assemble !== null ? { closeK: assembleClose(assemble) } : {}) });
     // milestone 160: a wrap's lid (the mailer) opened too, so its inside can be worked in
     for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: assemble !== null ? assembleFold(assemble) : foldT, ...(assemble !== null ? { closeK: assembleClose(assemble) } : {}) })) away.add(id);
     if (assemble !== null) for (const [id, m] of assembleLift(design, assemble)) r.xf.set(id, m.multiply(r.xf.get(id) ?? new THREE.Matrix4()));
     return { ...r, away };
-  }, [design, foldT, assemble, lidShut, selKey]);
+  }, [design, foldT, shownT, assemble, lidShut, selKey]);
   const folded = foldT < 0.999 || assemble !== null;
   /** Snap tolerance in mm at a world point: a fixed number of screen pixels at any zoom. */
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(three.camera, three.gl.domElement.clientHeight || 600, new THREE.Vector3(...p));
@@ -768,7 +776,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       </mesh>
       {design.order.map((id, index) => {
         const p = design.panels[id];
-        if (!p || hiddenIds.has(id)) return null;
+        if (!p || hiddenIds.has(id) || bowIds.includes(id)) return null;
         const selected = selPanel === id || selAlso.includes(id) || selDetailPanels.has(id) || selEdge?.panelId === id;
         return (
           <PanelObject
@@ -814,7 +822,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={assemble !== null ? assembleFold(assemble) : foldT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} hidden={isoHidden} />
+      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} />
+      {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
       {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
         <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={foldT} index={design.order.indexOf(fo.panelId)} />

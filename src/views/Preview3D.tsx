@@ -16,6 +16,8 @@ import { allFoldOvers } from '../model/foldover';
 import { FoldOverObject } from './foldOver3d';
 import { BandObject } from './bandMesh';
 import { BendBead, Flaps, PanelObject } from './View3D';
+import { pillowOf } from './bowMesh';
+import { BowObject } from './bow3d';
 
 const IDM = new THREE.Matrix4();
 const NOOP = () => {};
@@ -31,11 +33,15 @@ function Model({ d }: { d: Design }) {
     return r;
   }, [d]);
   const foldOvers = useMemo(() => allFoldOvers(d), [d]);
+  // a pillow pack bowed open (L13), in place of its two boards and their flaps
+  const pillow = useMemo(() => pillowOf(d), [d]);
+  const bowIds = pillow ? pillow.boards.map((b) => b.id) : [];
   return (
     <>
+      {pillow && <BowObject d={d} pl={pillow} xf={display.xf} k={1} />}
       {d.order.map((id, index) => {
         const p = d.panels[id];
-        if (!p) return null;
+        if (!p || bowIds.includes(id)) return null;
         return (
           <PanelObject
             key={id}
@@ -60,7 +66,7 @@ function Model({ d }: { d: Design }) {
           />
         );
       })}
-      <Flaps d={d} xf={display.xf} foldT={1} shut={NO_SHUT} selected="" />
+      <Flaps d={d} xf={display.xf} foldT={1} shut={NO_SHUT} selected="" hidden={bowIds.join(',')} />
       {foldOvers.map((fo) => (
         <FoldOverObject key={fo.f.id} d={d} p={d.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={1} index={d.order.indexOf(fo.panelId)} />
       ))}

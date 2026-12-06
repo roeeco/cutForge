@@ -195,6 +195,11 @@ export const CATALOGUE: Card[] = [
     { id: 'rollLock', structure: 'box', style: 'lockMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'lock' } },
     { id: 'rollTear', structure: 'box', style: 'tearMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'tear' } },
   ] },
+  // STANDARD_LIBRARY_PLAN.md L13 (beta, card): the pillow pack, glued or closed by a tongue through a slit
+  { id: 'pillow', title: 'card.pillow', word: 'card.pillow.word', group: 'cartons', status: 'beta', challenges: [], variants: [
+    { id: 'pillow', structure: 'pillow', match: { body: 'folded', boards: 2, flaps: 'glue,lens,lens,lens,lens' } },
+    { id: 'pillowTongue', structure: 'pillow', style: 'pillowTongue', match: { body: 'folded', boards: 2, flaps: 'lens,lens,lens,lens,tuck', slits: true } },
+  ] },
   // flat pieces
   {
     id: 'envelope', title: 'card.envelope', word: 'card.envelope.word', group: 'flat', status: 'stable', challenges: [],

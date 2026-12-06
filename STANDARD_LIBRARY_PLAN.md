@@ -368,7 +368,9 @@ with a tuck, a lip outside, a lock, dust flaps or none).
 
 - **The hexagonal ring box** as a variant of the hexagonal box's card: caps on a three-wall strip and a three-wall
   belt, after `src/geometry/nonrectangular.ts` in dielinegenerator (the owner's code; recorded in `THIRD_PARTY.md`).
-- **FEFCO 0982–0999** as codes of the grid insert: the code follows the number of boards.
+- **FEFCO 0982–0999** as codes of the grid insert: the code follows the number of boards. **Decided (the owner,
+  6 December): not added.** The grid insert keeps FEFCO 0930 (two by two) and 0933; dielinegenerator's 0980 + N
+  board-count codes are not taken up.
 - **The pillow pack** needs a fold along an arc, which the engine does not have. It has its own two milestones, L12
   (the fold) and L13 (the package).
 - **Series 08 after dielinegenerator's drawings** where pacxio simplifies: taken up inside L10, code by code.
@@ -493,6 +495,25 @@ tongue. A picture drawn closed, by the same bow mesh.
 **Tests.** `tests/pillow.test.ts`: builds clean at five sizes and both closures; the blank's width and depth match
 `blankFor`; refusals name the limit. The light routine after that: typecheck, unit tests, one look in the dev app at
 the slider and the net. No e2e sweep.
+
+**As built (6 December).** Done, with these differences from the plan above:
+
+- The two boards are two boards (the spike passed): the back grows off the front's long edge folded shut (a grown
+  fold at 0, as a folder's pocket), the glue strip a `glue` flap on the front's free edge folded in, and the tongue a
+  `tuck` flap there, as wide as `min(0.4 × length, 50)`, with a cut slit in the back as far in as the tongue is long
+  (dielinegenerator's). Not a `lock` joint: the two edges are not joined in the model, as they are not in the flat.
+- The thumb notch is a word (`thumb`: none or notch, an add-on), not always on.
+- Two styles: `pillowPack`, the structure as it starts (glued; an alias), and `pillowTongue`. Two library entries,
+  with the sleeves, card only; traits measured: glued `flatPacks`; tongue `reclosable`, `noGlue`, `flatPacks`.
+  `traitsOf` learnt that a glue flap on a free edge is glue, a folded piece lying shut ships flat, and a tuck flap
+  closes again; no other entry's traits changed. Packshots 201 and 202.
+- The bow mesh is its own grid over the board and its lens flaps (`src/views/bowMesh.ts`, `bow3d.tsx`), not the flat
+  slab bent: a pillow pack has no windows or engraving yet, so nothing is lost; the day it has, the slab is bent
+  instead. It is used on the stage, in the sentence's preview, in the thumbnails and in the library's pictures (`illustrate.ts`, on a coarser grid, its creases and the tongue's slit marked on it); on the stage it rests where the shut pack lay.
+  On the stage the bowed boards are picked as their boards; their flaps and the glue strip are not drawn bowed.
+- A board's line with a bulge is now written to the cut file as an arc when its board does not clip it
+  (`lines.ts`), so the four creases are four ARCs in the DXF (a test reads them).
+- The sentence does not yet say that the room at the middle is the length less twice the depth.
 
 **Not in L13.** A curved crease a student draws on any board in Workshop and folds; curved creases on a carton's
 walls (dielinegenerator's planned curved-wall cartons, wide-mouth curved box and curved-crease envelope would be the

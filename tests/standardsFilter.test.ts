@@ -32,7 +32,7 @@ describe('the library filter', () => {
   it('the catalogue row: FEFCO, ECMA, no code', () => {
     expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(130);
     expect(ids({ ...NO_FILTER, catalogues: ['FEFCO'] }).length).toBe(36);
-    expect(ids({ ...NO_FILTER, catalogues: ['none'] }).length).toBe(14);
+    expect(ids({ ...NO_FILTER, catalogues: ['none'] }).length).toBe(16);
   });
   it('search by code with or without dots, or by words', () => {
     const e = STD_ORDER.find((x) => x.id === 'ecma-a20-20-03-01')!;
