@@ -22,7 +22,12 @@ So far: the ECMA class A grammar `A{bottom}.{top}.{bottom wall}.{top wall}` from
 list of 130 listed codes copied as data (`src/templates/ecma.ts`); the FEFCO codes 0201, 0203, 0330, 0427, 0951 and 0970
 checked against `src/pacxio/engine/fefco.py` (`src/templates/styles.ts`); a carton's automatic tuck, dust-flap and
 slotted-flap sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py`, and the
-snap-lock bottom's sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`); the
+snap-lock bottom's sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`); a
+tube's glued side seam (the manufacturer's joint) from the glue flaps of `src/pacxio/styles/components/carton.py`,
+`src/pacxio/styles/sleeve.py` and `src/pacxio/styles/drawer.py` and the joint of `src/pacxio/styles/fefco_0201.py`
+(`src/model/cartonRules.ts`, `JOINT`, `tubeJoint`; drawn in `src/model/seams.ts`, `tubeSeam`); the sealed end's flaps
+and glue band from `src/pacxio/styles/seal_end.py` and `src/pacxio/styles/components/glue_end.py` (`SEAL`, `sealMajor`,
+`sealMinor`; drawn in `src/model/cartons.ts`); the
 overlap and open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_variants.py`; the hanger
 cartons' tab and hang holes from `src/pacxio/styles/hanger.py` and `src/pacxio/styles/components/holes.py`; the carton's
 tear strip from `src/pacxio/styles/carton.py` and its perforations from `src/pacxio/styles/mailer_closures.py`

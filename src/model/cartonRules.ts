@@ -89,6 +89,33 @@ export function euroSlot(w: number = HANGER.euro.w, h: number = HANGER.euro.h, r
  */
 export const TEAR = { w: 8, min: 4, max: 20, cut: 3, bridge: 2, margin: 5, tab: 12 } as const;
 
+/**
+ * A sealed (glued) end (pacxio's `seal_end.py`, its `components/glue_end.py`): the front's and the back's flaps each
+ * (depth + 10) / 2 deep, so they overlap by 10 across the end and are glued there (a 5 mm glue band on the inner one, 1
+ * in from its edge); the sides' min(half the depth, half the inside width less 1); every flap relieved 1 at each end.
+ */
+export const SEAL = { overlap: 10, relief: 1, band: 5 } as const;
+export const sealMajor = (depth: number) => (depth + SEAL.overlap) / 2;
+export const sealMinor = (width: number, depth: number) => Math.max(1, Math.min(depth / 2, width / 2 - SEAL.relief));
+
+/**
+ * A tube's glued side seam, its manufacturer's joint (pacxio): on card 15 wide (`components/carton.py`'s glue flap,
+ * `sleeve.py`'s and `drawer.py`'s), at most the wall it lies on less 2; on corrugated 35 (`fefco_0201.py`; 40 on
+ * double wall, here board 6 thick or more), at most half that wall; 3 at least. Its ends: a card carton's cut back 5
+ * along the crease to its corners (`GLUE_BEVEL_MM`), a card sleeve's set in 2 and a corrugated joint's a board's
+ * thickness, each then bevelled 15° (`glue_bevel_deg`, `joint_bevel_deg`).
+ */
+export const JOINT = { card: 15, cardMargin: 2, corr: 35, corrDouble: 40, doubleFrom: 6, corrRatio: 0.5, least: 3, bevel: 5, inset: 2, angle: 15 } as const;
+export function tubeJoint(kind: 'card' | 'corrugated', t: number, wallW: number, ends: boolean): { depth: number; inset: number; taper: (depth: number) => number } {
+  const slant = (depth: number) => depth * Math.tan((JOINT.angle * Math.PI) / 180);
+  if (kind === 'card') {
+    const depth = Math.max(JOINT.least, Math.min(JOINT.card, wallW - JOINT.cardMargin));
+    return ends ? { depth, inset: 0, taper: () => JOINT.bevel } : { depth, inset: JOINT.inset, taper: slant };
+  }
+  const depth = Math.max(JOINT.least, Math.min(t >= JOINT.doubleFrom ? JOINT.corrDouble : JOINT.corr, JOINT.corrRatio * wallW));
+  return { depth, inset: t, taper: slant };
+}
+
 /** A perforation's cuts from `x0` to `x1` (pacxio's `_perf`): a bridge in from each end, whole cuts only. */
 export function perfRuns(x0: number, x1: number, cut: number = TEAR.cut, bridge: number = TEAR.bridge): [number, number][] {
   const out: [number, number][] = [];

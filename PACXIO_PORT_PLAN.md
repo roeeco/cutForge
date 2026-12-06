@@ -29,7 +29,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `snaplock` bottom | `tuckSnap` | proportions (major 0.75W, notch 0.45L × 0.3·major); code A60 → A55.20.03.01 |
 | `autolock` bottom | `autoBottom` (planned, `CRASH_LOCK_OFFERED`) | *done:* step and tooth, glue web; code A60.20.00.01 |
 | hanger tops (4) | `rteHanger`, `steHanger`, `snapHanger` | *done* (the crash-lock one waits with `CRASH_LOCK_OFFERED`) |
-| `seal_end` | `sealed` | glue band and relief |
+| `seal_end` | `sealed` | *done:* the front and back flaps overlapping by 10, glued there; relief 1 |
 | `gable` | `gable` (other mechanism) | pacxio's flat-roof carry handle as a second gable |
 | `carton` extras | carton words | *done*: hanger top, tear strip; thumb notch was already a carton word |
 | `fefco_0201` | `rsc` | flap 0.5W + 0.5t − 1, slot max(3, 2t), joint 35 |
@@ -59,9 +59,20 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
    smaller side + t/2 − 1, slots max(3, 2t)), on carton ends and on a lid's tuck closure, checked by hand at
    80 × 55 × 100 and 150 × 60 × 80; the snap-lock (1-2-3) bottom in pacxio's shapes (big flaps 0.75 of the depth,
    a notch 0.45 × 0.3 and a tongue 0.42 × 0.32 with round corners, side flaps half the depth slanted and barbed at the
-   notched flap's end). Still to do: seal and sleeve glue, the corrugated manufacturer's
-   joint (35 mm; today's glue flap is 15 or 4t, and is shared by every glued seam, so it changes with the seam rules),
-   and the reasons on the card.
+   notched flap's end). *Done (the glue):* a tube's glued side seam, its manufacturer's joint (`tubeSeam`,
+   `cartonRules.ts` `tubeJoint`), on any carton or sleeve built or drawn: on card 15 (at most its wall less 2), a
+   carton's cut back 5 along the crease at each end (pacxio's `GLUE_BEVEL_MM`), a sleeve's (open both ends, the drawer
+   box's too) set in 2 and bevelled 15°; on corrugated 35 (40 on board 6 thick or more, pacxio's double wall), at most
+   half its wall, set in a board's thickness and bevelled 15° (FEFCO 0201's joint). Every other glued corner keeps the
+   material's flap (10 on card, 15 or 4t on corrugated), so trays with a base are unchanged; a width given on the joint
+   or for the design wins, the ends still the rule's. The corrugated carton still closes its side seam with tabs and
+   slots by default; the joint is 35 when it is glued. The sealed end (`SEAL`, pacxio's `seal_end`): the front's and
+   back's flaps (depth + 10) / 2, overlapping by 10 and glued there (the glue band marked on the back's), the sides'
+   min(half the depth, half the inside width less 1), every flap relieved 1; flaps given wall by wall as *half* keep
+   their old shape. The reasons: the joint card says why its flap is as wide as it is (`flapWhy`), when the rule set
+   it. The golden designs of the card cartons, the drawer and the corrugated sealed carton changed on purpose and were
+   looked at once. Deviations: the crash-lock end of a card carton's glue flap is cut back 5 like the tuck end (pacxio
+   rounds it, 20 high); no stitched or taped joint; no word for the overlap or the glue band.
 3. **Missing structures**, most useful first for a class:
    1. open top (0200) and overlapping flaps (0202) as carton end words; *done:* the carton's top can be *an open top*,
       and either end *overlapping flaps* (all the same depth, (the smaller side + 20) / 2 + t/2, the overlap at most half

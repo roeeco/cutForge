@@ -21,7 +21,7 @@ import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
 import { linerCover } from './foldover';
 import { tearBand } from './cartons';
-import { LOCK, lockFlapDepth, lockTongue, perfRuns } from './cartonRules';
+import { LOCK, lockFlapDepth, lockTongue, perfRuns, tubeJoint } from './cartonRules';
 
 const TOL = 0.02; // mm, for "meets" tests
 const PERP = 0.02; // |cos| below this counts as perpendicular
@@ -347,6 +347,23 @@ export function autoTabs(len: number): number {
 }
 export function autoFlap(m: MaterialProfile): number {
   return m.kind === 'card' ? 10 : m.kind === 'corrugated' ? Math.max(15, 4 * m.thickness) : 12;
+}
+
+/**
+ * A tube's glued side seam (an open-based tray's glued corner: a carton's or a sleeve's manufacturer's joint), after
+ * pacxio (`tubeJoint`): its flap's depth unless given, its ends' inset and taper, and the rule's reason for the joint
+ * card; null for any other seam.
+ */
+export function tubeSeam(d: Design, c: Connection): { depth: number; inset: number; taper: (depth: number) => number; why: string } | null {
+  if (c.kind !== 'glue' || c.grown || !c.trayId) return null;
+  const t = d.trays?.[c.trayId];
+  if (t?.base !== 'open') return null;
+  const { owner, receiver } = ownerOf(c);
+  const m = matOf(d, owner), R = d.panels[receiver];
+  if (!R || !d.panels[owner] || (m.kind !== 'card' && m.kind !== 'corrugated')) return null;
+  const ends = !!(t.top || t.bottom || t.ends?.top || t.ends?.bottom);
+  const r = tubeJoint(m.kind, m.thickness, acrossEdge(R, c.b.edge), ends);
+  return { ...r, why: m.kind === 'corrugated' ? 'conn.flapWhy.corr' : ends ? 'conn.flapWhy.carton' : 'conn.flapWhy.sleeve' };
 }
 
 /**
@@ -870,11 +887,15 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     // a card lock's flap (pacxio's tray_lock): 20 deep or 0.3 of the wall it lies on, nearly square (in 1 at each end
     // of the corner and chamfered 2), so its far edge is long enough for the tongue's shoulders
     const lockCard = LOCK_FLAPS.has(c) && mO.kind === 'card';
-    const fh = c.flap ?? d.joints?.[mO.kind]?.flap ?? (lockCard ? lockFlapDepth(acrossEdge(R, c.a.panelId === receiver ? c.a.edge : c.b.edge)) : autoFlap(mO));
-    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(fh, len / 3);
+    // a tube's side seam: pacxio's manufacturer's joint, its ends set in and bevelled (`tubeSeam`)
+    const tube = lockCard ? null : tubeSeam(d, c);
+    const fh = c.flap ?? d.joints?.[mO.kind]?.flap ?? (lockCard ? lockFlapDepth(acrossEdge(R, c.a.panelId === receiver ? c.a.edge : c.b.edge)) : tube ? tube.depth : autoFlap(mO));
+    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(tube ? tube.taper(fh) : fh, len / 3);
+    const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+    const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
     if (fit.d1 > 1e-9) g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
     const p = (s: number, u: number) => edgePoint(O, edge, s, fit.d1 - u);
-    const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
+    const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
     g.adds.push({ panelId: O.id, poly: flat });
     // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
     const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
@@ -886,13 +907,13 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const [e0] = edgeWorld(O, edge);
     const sign = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
     // the crease in the middle of the corner the owner's end and the folded flap share: half a thickness into the owner
-    g.scores.push({ panelId: O.id, a: p(fit.s0, -tO / 2), b: p(fit.s1, -tO / 2), toward: sign });
+    g.scores.push({ panelId: O.id, a: p(f0, -tO / 2), b: p(f1, -tO / 2), toward: sign });
     const start = sign > 0 ? tO : 0;
     const poly3 = [
-      [fit.s0, 0],
-      [fit.s0 + taper, fh],
-      [fit.s1 - taper, fh],
-      [fit.s1, 0],
+      [f0, 0],
+      [f0 + taper, fh],
+      [f1 - taper, fh],
+      [f1, 0],
     ].map(([s, u]) => {
       const lp = edgePoint(O, edge, s, fit.d1);
       const w = v3add(toWorld(O.frame, lp.x, lp.y, start), v3mul(mdO, sign * u));
@@ -1113,21 +1134,25 @@ function cornerGlue(d: Design, c: Connection, O: Panel, eO: string, R: Panel, eR
   const t = mO.thickness, tR = tOf(d, R.id);
   const g = empty();
   const len = fit.s1 - fit.s0;
-  const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? autoFlap(mO));
-  const taper = Math.min(fh, len / 3);
+  // a tube's side seam: pacxio's manufacturer's joint (`tubeSeam`)
+  const tube = tubeSeam(d, c);
+  const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? tube?.depth ?? autoFlap(mO));
+  const taper = Math.min(tube ? tube.taper(fh) : fh, len / 3);
+  const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+  const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
   g.edges.push({ panelId: O.id, edge: eO, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
   const p = (s: number, u: number) => edgePoint(O, eO, s, fit.d1 - u);
-  const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
+  const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
   g.adds.push({ panelId: O.id, poly: flat });
   const centre = toWorld(R.frame, R.w / 2, R.h / 2, tR / 2);
   const toward = v3dot(v3sub(centre, edgeWorld(O, eO)[0]), matDir(O.frame)) >= 0 ? 1 : -1;
-  g.scores.push({ panelId: O.id, a: p(fit.s0, -t / 2), b: p(fit.s1, -t / 2), toward });
+  g.scores.push({ panelId: O.id, a: p(f0, -t / 2), b: p(f1, -t / 2), toward });
   const cf = cornerFit(O, eO, R, eR);
   if (cf) {
     // on the receiver's inner face, starting where the owner's inner face meets it
     const x0 = (t + tR * cf.cos) / cf.sin;
     const q = (s: number, u: number) => edgePoint(R, eR, cf.mapB(s), x0 + u);
-    g.flaps3d.push(withFold(t, O, flat, { panelId: R.id, poly: [q(fit.s0, 0), q(fit.s0 + taper, fh), q(fit.s1 - taper, fh), q(fit.s1, 0)], z0: tR, z1: tR + t }, R));
+    g.flaps3d.push(withFold(t, O, flat, { panelId: R.id, poly: [q(f0, 0), q(f0 + taper, fh), q(f1 - taper, fh), q(f1, 0)], z0: tR, z1: tR + t }, R));
   }
   return g;
 }

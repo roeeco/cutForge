@@ -531,3 +531,36 @@ for (const lang of ['en', 'he'] as const)
     expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+// pacxio's glue proportions (PACXIO_PORT_PLAN.md §3 step 2): a sealed card carton's side seam 15 wide, cut back 5 at
+// its ends, its joint card saying why; the sealed ends' front and back flaps overlapping, glued there
+const FLAP_WHY = { en: "A carton's side seam: 15 mm", he: 'תפר הצד של קופסה: 15 מ״מ' };
+for (const lang of ['en', 'he'] as const)
+  test(`a sealed card carton: its side seam's flap pacxio's 15, the joint card naming the rule; its end flaps overlapping (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:sealed').click();
+    await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'carton');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'carton', params: { top: 'seal', bottom: 'seal' } });
+    expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
+    const tray = Object.values(d.trays)[0] as any;
+    const seam = Object.values(d.connections).find((c: any) => c.kind === 'glue' && !c.grown && c.trayId === tray.id) as any;
+    const xs = seam.geom.adds[0].poly.map((q: any) => q.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(15, 6);
+    // each end: the front's and the back's flaps reach past the middle; the back's carries the glue band
+    for (const end of ['top', 'bottom']) {
+      const g = d.connections[`end:${tray.id}:${end}`].geom;
+      expect(g.glueAt).toHaveLength(1);
+    }
+    // the seam's joint card: its flap 15, and why
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), seam.a.panelId);
+    await page.getByTestId('joints-advanced').click();
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().set({ openJoint: id }), seam.id);
+    await expect(page.getByTestId('conn-flap-why')).toContainText(FLAP_WHY[lang]);
+    expect(errors).toEqual([]);
+  });

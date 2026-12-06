@@ -5,14 +5,14 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { crashDims, dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
+import { crashDims, dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, SEAL, sealMajor, sealMinor, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
 import type { BoardLine, ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { lidReach, reachFor } from './closures';
-import { autoFlap } from './seams';
+import { autoFlap, tubeSeam } from './seams';
 import { linerRect, rollLidOver } from './foldover';
 
 /** A tray's walls in its base's edge order, with the edge each stands on. */
@@ -258,8 +258,10 @@ export function tearBand(d: Design, t: Tray): { lo: number; hi: number } | null 
   const h = Math.min(...ring.map((r) => d.panels[r.wall].h));
   const seam = glueSeam(d, t);
   const m = seam ? matOf(d, seam.a.panelId) : null;
-  const flap = seam && m ? (seam.flap ?? d.joints?.[m.kind]?.flap ?? autoFlap(m)) : 0;
-  const end = Math.min(flap, h / 3) + TEAR.margin;
+  // the flap's tapered end along the seam: a tube's side seam set in and bevelled (`tubeSeam`), else 45°
+  const tube = seam ? tubeSeam(d, seam) : null;
+  const flap = seam && m ? (seam.flap ?? d.joints?.[m.kind]?.flap ?? tube?.depth ?? autoFlap(m)) : 0;
+  const end = (tube ? Math.min(tube.inset, h / 6) + Math.min(tube.taper(flap), h / 3) : Math.min(flap, h / 3)) + TEAR.margin;
   const half = Math.min(TEAR.max, Math.max(TEAR.min, t.tear.w)) / 2;
   if (end + half > h - end - half + 1e-9) return null;
   const y = Math.min(h - end - half, Math.max(end + half, t.tear.y ?? h / 2));
@@ -441,8 +443,9 @@ export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld
  * The flaps of a tray's end, on its four walls' top (e2) or bottom (e0)
  * edges, in each wall's coordinates, folded in across the end in 3D (drawn on
  * the base's plane, or at the walls' tops, one layer above the other):
- *   seal   the front and back flaps meet in the middle; the side flaps reach
- *          a little under half the width (glue or tape);
+ *   seal   pacxio's sealed end (`SEAL`): the front and back flaps overlap by
+ *          10 in the middle, glued there; the side flaps under them reach
+ *          half the depth, or half the width less 1;
  *   snap   a snap-lock (1-2-3) bottom: the back flap with a notch, the side
  *          flaps slanted and barbed at the notched flap's end, the front flap
  *          narrowing to a tongue that locks under the back flap (pacxio's
@@ -570,13 +573,21 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       return g;
     }
   }
+  // the named sealed end: pacxio's proportions (`SEAL`); flaps given wall by wall as `half` keep their own
+  const sealed = endStyleOf(spec) === 'seal';
   for (const role of order) {
     const f = spec[role], P = walls[role];
     if (!P || f.kind === 'none') continue;
     const L = along(P), side = isSide(role);
     // how far across the end a flap from this wall can reach: the width for a side, the depth for the front or back
     const span = side ? width : depth;
-    if (f.kind === 'half') flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, width / 2 - tW - (f.gap ?? 2)), 3) : rect(L, 0.5, 0.5, Math.max(8, depth / 2 - 0.5)));
+    if (f.kind === 'half' && sealed) {
+      const r = SEAL.relief, h = side ? sealMinor(width - 2 * tW, depth) : sealMajor(depth);
+      flap(P, side ? rect(L, tW + r, tW + r, h) : rect(L, r, r, h));
+      // the glue band on the inner of the two that overlap (the back's, folded first), 1 in from its edge
+      const at = role === 'back' ? onEdge(P) : null;
+      if (at) (g.glueAt ??= []).push({ panelId: P.id, at: at({ x: L / 2, y: h - r - SEAL.band / 2 }) });
+    } else if (f.kind === 'half') flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, width / 2 - tW - (f.gap ?? 2)), 3) : rect(L, 0.5, 0.5, Math.max(8, depth / 2 - 0.5)));
     else if (f.kind === 'rsc') {
       // a regular slotted container (FEFCO 0201, C2): every flap half the box's smaller side deep, straight slots between them;
       // the long sides' flaps meet in the middle, the short sides' leave a gap. pacxio's sizes (`cartonRules.ts`): the

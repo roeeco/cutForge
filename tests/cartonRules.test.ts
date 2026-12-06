@@ -235,12 +235,12 @@ describe('a tear strip (after pacxio: two perforations around the body, a pull t
     const d = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 100);
     const t = Object.values(d.trays)[0];
     setTrayTear(d, t.id, { y: 2 });
-    // the card's flap is 10 and tapers 10 at each end
-    expect(tearBand(d, t)!.lo).toBeCloseTo(15);
+    // the card's flap is pacxio's carton glue flap: 15 deep, cut back 5 along the crease at each end
+    expect(tearBand(d, t)!.lo).toBeCloseTo(10);
     setTrayTear(d, t.id, { y: 1000 });
     const h = d.panels[trayRing(d, t)[0].wall].h;
-    expect(tearBand(d, t)!.hi).toBeCloseTo(h - 15);
-    const low = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 30);
+    expect(tearBand(d, t)!.hi).toBeCloseTo(h - 10);
+    const low = cartonDesign(mat('card-0.5'), 'tuck', 'snap', 80, 55, 24);
     const lt = Object.values(low.trays)[0];
     setTrayTear(low, lt.id, {});
     expect(tearBand(low, lt)).toBeNull();

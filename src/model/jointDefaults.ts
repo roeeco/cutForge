@@ -9,7 +9,7 @@ import { wingKindsFor } from './wings';
 // default for new joints of that group where allowed.
 import type { Connection, ConnectionKind, Design, DesignJoints, MaterialKind, MaterialProfile } from './types';
 import { connectionsFor, connectionsForPair, matOf, minWeb } from './materials';
-import { autoFlap, gussetFits, seamKinds, seamTypeOf } from './seams';
+import { autoFlap, gussetFits, seamKinds, seamTypeOf, tubeSeam } from './seams';
 import { trayKinds } from './trays';
 
 /**
@@ -230,7 +230,13 @@ export function groupShown(d: Design, group: JointGroup): ConnectionKind | undef
 /** Glue flap width for a joint: its own, else the design's, else the material's. */
 export function flapWidth(d: Design, c: Pick<Connection, 'flap'> & Partial<Pick<Connection, 'grown' | 'a' | 'b'>>): number {
   const m = c.a && c.b ? ownerMaterial(d, c as Connection) : d.material;
-  return c.flap ?? jointsOf(d, m.kind)?.flap ?? autoFlap(m);
+  return c.flap ?? jointsOf(d, m.kind)?.flap ?? (c.a && c.b && 'kind' in c ? tubeSeam(d, c as Connection)?.depth : undefined) ?? autoFlap(m);
+}
+
+/** Why a glue joint's flap is as wide as it is, when a rule of pacxio's set it (a tube's side seam, `tubeSeam`). */
+export function flapWhy(d: Design, c: Connection): string | null {
+  const m = ownerMaterial(d, c);
+  return c.flap == null && jointsOf(d, m.kind)?.flap == null ? (tubeSeam(d, c)?.why ?? null) : null;
 }
 
 /** A grown panel standing well in from its parent's edge (a divider): it stands on the face. */
