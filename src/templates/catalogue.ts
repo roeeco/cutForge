@@ -307,6 +307,9 @@ export const CATALOGUE: Card[] = [
       { id: 'accordionPad', structure: 'insert', style: 'accordionPad', match: { body: 'folded', strip: true, accordion: true } },
       // after pacxio's insert_card: the U the other way up, standing on its legs
       { id: 'insertPlatform', structure: 'insert', style: 'insertPlatform', match: { body: 'folded', strip: true, folds: '-90,-90' } },
+      // STANDARD_LIBRARY_PLAN.md L7: the folded strip, a row of FEFCO's table, named here by its own words (a U channel
+      // with a lip, 0113); its other rows are named by the library's code (`standardOf`)
+      { id: 'foldedStrip', structure: 'foldedStrip', match: { body: 'folded', strip: true, folds: '+90,+90,+90' } },
     ],
   },
   // milestone 177 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.7): boxes on stacking feet

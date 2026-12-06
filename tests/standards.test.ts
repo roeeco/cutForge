@@ -11,6 +11,7 @@ import { traitsOf } from '../src/templates/dielines';
 import { styleById, styleCode } from '../src/templates/styles';
 import { validate } from '../src/model/validate';
 import { PACKSHOT_NO } from '../src/standards/packshots';
+import { standardOf } from '../src/standards/name';
 import type { Params } from '../src/templates/types';
 
 const CARD = MATERIALS.find((m) => m.id === 'card-0.5')!;
@@ -31,9 +32,10 @@ describe('the entries', () => {
       // FEFCO on corrugated, ECMA on card (decision 3)
       expect(e.kinds, e.id).toEqual([e.catalogue === 'FEFCO' ? 'corrugated' : 'card']);
       // a coded entry is a style that says that code on its board (so the sentence and the box's card name it too), or
-      // (L5) a carton named from its ends whose words say its code
+      // (L5) a carton named from its ends whose words say its code, or (L7) a structure's words the design says
       if (e.style) expect(styleCode(styleById(e.style), e.kinds[0]), e.id).toBe(e.code);
-      else expect(`ECMA ${ecmaOfWords(e.words)}`, e.id).toBe(e.code);
+      else if (e.catalogue === 'ECMA') expect(`ECMA ${ecmaOfWords(e.words)}`, e.id).toBe(e.code);
+      else expect(standardOf({ template: { id: e.structure, params: { ...defaults(templateById(e.structure)!), ...e.words } }, material: CORR } as never)?.code, e.id).toBe(e.code);
     }
     expect(STD_ORDER.length).toBe(STD_ENTRIES.length);
     expect(STD_ORDER[0].id).toBe('fefco-0201');
@@ -47,12 +49,12 @@ describe('the entries', () => {
     expect(by).toEqual({ '01': 11, '02': 36, '03': 25, '04': 86, '05': 10, '06': 11, '07': 42, '08': 49, '09': 55, A: 130 });
   });
 
-  it('the coverage table: 49 of 455 (30 ECMA after L5, 19 FEFCO)', () => {
+  it('the coverage table: 75 of 455 (30 ECMA after L5, 45 FEFCO after L7)', () => {
     const c = coverage();
-    expect([c.listed, c.total]).toEqual([49, 455]);
+    expect([c.listed, c.total]).toEqual([75, 455]);
     expect(c.ecma).toEqual({ listed: 30, total: 130 });
-    expect(c.fefco).toEqual({ listed: 19, total: 325 });
-    expect(STD_ENTRIES.length).toBe(68);
+    expect(c.fefco).toEqual({ listed: 45, total: 325 });
+    expect(STD_ENTRIES.length).toBe(94);
   });
 });
 

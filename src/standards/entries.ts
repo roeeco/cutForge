@@ -12,10 +12,14 @@ import type { Trait } from '../templates/dielines';
 import type { Params } from '../templates/types';
 import { styleById } from '../templates/styles';
 import { ecmaWords } from './ecmaWords';
+import { STRIPS, STRIP_LISTED, stripPanelsText } from '../templates/structures/stripTable';
 
 export type StdCatalogue = 'FEFCO' | 'ECMA' | 'none';
 export type StdFamily = 'tuck' | 'lockBottom' | 'seal' | 'shipping' | 'mailer' | 'lidBase' | 'hinged' | 'tray' | 'drawerSleeve' | 'display' | 'carrier' | 'insert' | 'card';
 export const STD_FAMILIES: StdFamily[] = ['tuck', 'lockBottom', 'seal', 'shipping', 'mailer', 'lidBase', 'hinged', 'tray', 'drawerSleeve', 'display', 'carrier', 'insert', 'card'];
+
+/** A part of an entry's name: a key in the language, or text that is the same in every language (*W · L · W · L*). */
+export type StdVar = MsgKey | { raw: string };
 
 export type StdEntry = {
   id: string;
@@ -34,8 +38,8 @@ export type StdEntry = {
   style?: string;
   name: MsgKey;
   desc: MsgKey;
-  /** Words put into its name and description (each a key of its own), for an entry named from its parts. */
-  vars?: Record<string, MsgKey>;
+  /** Words put into its name and description (each a key of its own, or text as it is), for an entry named from its parts. */
+  vars?: Record<string, StdVar>;
   /** What it is good for, by board kind: measured (`traitsOf`) at its own sizes on the first board of that kind that lists it. */
   traits: Partial<Record<MaterialKind, Trait[]>>;
 };
@@ -101,9 +105,40 @@ function ecmaGrammar(): StdEntry[] {
   return out;
 }
 
-/** An entry's name or description in a language: its key, with its parts put in (`StdEntry.vars`). */
-export function stdText(t: (key: MsgKey, vars?: Record<string, string | number>) => string, key: MsgKey, vars?: Record<string, MsgKey>): string {
-  return t(key, vars ? Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, t(v)])) : undefined);
+/**
+ * STANDARD_LIBRARY_PLAN.md L7: FEFCO's sheets (01) and the 09 inserts that are one strip, each a row of the folded
+ * strip's table (`stripTable.ts`) that folds clean (`STRIP_LISTED`). Named by its kind; its description gives the
+ * panels across the strip and the size its creases run along, in the box's inside sizes L, W and H (and v, a narrow
+ * strip), as FEFCO's sheets draw them. 0752 carries cans, 0880 heads a display. Nothing glued, all ship flat
+ * (measured, as every entry's traits).
+ */
+function strips(): StdEntry[] {
+  return STRIP_LISTED.map((code) => {
+    const row = STRIPS[code];
+    return {
+      id: F(code),
+      code: `FEFCO ${code}`,
+      catalogue: 'FEFCO' as const,
+      family: code === '0752' ? 'carrier' : code === '0880' ? 'display' : 'insert',
+      structure: 'foldedStrip',
+      words: { code },
+      // small enough that a liner round four sides is one piece on a 600 × 400 sheet across its flutes (larger, the
+      // app cuts it in two and glues it, as any net too long for the sheet)
+      // (the can sleeve: six cans of 66 mm in a row, 120 tall, its holes over them)
+      sizes: code === '0752' ? { length: 400, width: 70, height: 120 } : { length: 110, width: 70, height: 50 },
+      kinds: [C],
+      name: `std.strip.kind.${row.kind}` as MsgKey,
+      desc: row.panels.length > 1 ? 'std.strip.desc' : 'std.strip.flat',
+      vars: { panels: { raw: stripPanelsText(row) }, along: { raw: row.along } },
+      traits: { corrugated: ['noGlue', 'flatPacks'] },
+    };
+  });
+}
+
+/** An entry's name or description in a language: its key, with its parts put in (`StdEntry.vars`; text as it is kept
+ * left to right, so *W · L · W · L* reads the same in Hebrew). */
+export function stdText(t: (key: MsgKey, vars?: Record<string, string | number>) => string, key: MsgKey, vars?: Record<string, StdVar>): string {
+  return t(key, vars ? Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : `\u2066${v.raw}\u2069`])) : undefined);
 }
 
 /** The library in table order (§1.2); `STD_ORDER` lists them the common ones first. */
@@ -141,6 +176,9 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0951', 'insert', 'uLiner', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0970', 'insert', 'angleGuard', { corrugated: ['noGlue', 'flatPacks'] }),
+  // L7: the cross divider (two boards, one slot each) on the grid insert, and the strips as rows of a table
+  { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },
+  ...strips(),
   // no trade code: on every board that makes it
   plain('tuckMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   plain('lockMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),

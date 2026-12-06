@@ -101,4 +101,37 @@ tucks inside the box.
 | 067 | — | Z profile | Kraft corrugated strip folded into a Z: two legs turned opposite ways. |
 | 068 | — | Accordion pad | Kraft corrugated strip folded back and forth into an accordion pad. |
 
+## FEFCO strips and the cross divider (kraft corrugated)
+
+One board folded along parallel creases (or two slotted boards, 069). Show them on their own, not in a box.
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 069 | FEFCO 0930 | Cross divider | Two kraft corrugated boards slotted together halfway into a cross, standing on their own: four open spaces. |
+| 070 | FEFCO 0110 | Flat sheet | A single flat rectangular kraft corrugated sheet lying at a slight angle. |
+| 071 | FEFCO 0111 | Angle (creases along the length) | Kraft corrugated strip folded once along its length into an L: a short upright leg and a wide base. |
+| 072 | FEFCO 0112 | U channel (creases along the length) | Kraft corrugated strip folded twice along its length into a U channel: a base and two upright sides. |
+| 073 | FEFCO 0113 | U channel with a lip (creases along the length) | Kraft corrugated U channel folded along its length, one side ending in a narrow lip folded inwards. |
+| 074 | FEFCO 0119 | U channel with a lip and a flange (creases along the length) | Kraft corrugated U channel folded along its length, a narrow lip folded in on one side and a narrow flange folded out on the other. |
+| 075 | FEFCO 0121 | Angle (creases along the width) | Kraft corrugated strip folded once across its width into an L, the legs short and wide. |
+| 076 | FEFCO 0122 | U channel (creases along the width) | Kraft corrugated strip folded twice across its width into a short, wide U channel. |
+| 077 | FEFCO 0123 | U channel with a lip (creases along the width) | Short, wide kraft corrugated U channel, one side ending in a narrow lip folded inwards. |
+| 078 | FEFCO 0129 | U channel with a lip and a flange (creases along the width) | Short, wide kraft corrugated U channel with a narrow lip folded in on one side and a flange folded out on the other. |
+| 079 | FEFCO 0900 | Pad strip | A narrow flat kraft corrugated strip, lying at a slight angle. |
+| 080 | FEFCO 0901 | Floor pad | A flat kraft corrugated pad, the size of a box floor, lying at a slight angle. |
+| 081 | FEFCO 0902 | Divider (across) | A flat kraft corrugated board standing upright on its long edge, as a divider across a box. |
+| 082 | FEFCO 0903 | Divider (lengthwise) | A long flat kraft corrugated board standing upright on its long edge, as a lengthwise divider. |
+| 083 | FEFCO 0904 | Liner sleeve (creases upright) | Kraft corrugated strip folded round four sides into an open rectangular sleeve standing upright, no top or bottom, its ends meeting at one corner unglued. |
+| 084 | FEFCO 0905 | Liner sleeve (creases along the width) | Kraft corrugated sleeve folded round four sides and lying on its side, open at both ends, its ends meeting unglued. |
+| 085 | FEFCO 0906 | Liner sleeve (creases along the length) | Long kraft corrugated sleeve folded round four sides, lying along its length, open at both ends. |
+| 086 | FEFCO 0907 | Liner sleeve, seam in the middle (creases along the width) | Kraft corrugated sleeve folded round four sides, lying on its side, its two ends meeting in the middle of the long floor. |
+| 087 | FEFCO 0908 | Liner sleeve, seam in the middle (creases upright) | Kraft corrugated sleeve standing upright, open at top and bottom, its two ends meeting in the middle of one long wall. |
+| 088 | FEFCO 0909 | Liner sleeve, seam in the middle of the end (creases along the width) | Kraft corrugated sleeve lying on its side, its two ends meeting in the middle of one short side. |
+| 089 | FEFCO 0910 | Liner sleeve, seam in the middle (creases along the length) | Long kraft corrugated sleeve lying along its length, its two ends meeting in the middle of the floor. |
+| 090 | FEFCO 0949 | Pad with folded edges | Flat kraft corrugated pad whose two long edges are folded back flat underneath, making thickened edges. |
+| 091 | FEFCO 0952 | Bottle holder (creases along the width) | Kraft corrugated board folded into an upside-down U on two legs, two round holes in its top for bottle necks. |
+| 092 | FEFCO 0953 | Bottle holder (creases along the length) | Long kraft corrugated board folded into an upside-down U on two legs, two round holes in its top. |
+| 093 | FEFCO 0752 | Can sleeve | Kraft corrugated U sleeve over a row of six drink cans, a row of round holes in its top showing the can tops. |
+| 094 | FEFCO 0880 | Double header card | Kraft corrugated card folded in half along its top edge, both panels standing together as a header. |
+
 Packages that are listed on both boards (050–068) show one board in their picture: the one named in its prompt.

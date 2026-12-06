@@ -66,7 +66,12 @@ descriptions are pacxio's wording, not the FEFCO or ECMA catalogue's. The librar
 the library lists were checked against these tables (`src/standards/entries.ts`, `src/templates/styles.ts`): FEFCO 0200,
 0201, 0202, 0203, 0210, 0211, 0212, 0215, 0216, 0221, 0240 and 0711 (`STYLES`), 0330 and 0933 (`SETS`), 0422 (`TRAYS`),
 0427 (`MAILERS`), 0501 (`SLEEVES`), 0951 and 0970 (`INSERTS`), and the ECMA codes against the grammar of `ecma.py`, whose
-closure 21 is numbered by the wall its hanger stands on (`src/templates/ecma.ts`, `endOf`).
+closure 21 is numbered by the wall its hanger stands on (`src/templates/ecma.ts`, `endOf`). The folded strip's table
+(`src/templates/structures/stripTable.ts`, `STRIPS`; L7) is pacxio's `SHEETS` and `INSERTS` rows of `fefco.py`, copied
+as data (the size the creases run along, the panels' widths as expressions in L, W, H and v, the bends and the holes),
+with `_sheet`'s lip and pacxio's narrow strip v = min(0.5·H, 30) (`V_RATIO`, `V_CAP_MM`); the builder that folds a row
+(`src/templates/structures/foldedStrip.ts`) and the gap a liner's seam is left are CutForge's own. FEFCO 0930, the cross
+divider, is the grid insert at two spaces each way, checked against `SETS`.
 
 pacxio's licence, as in its repository:
 

@@ -3,6 +3,7 @@
 // file, kept in the repo; the owner's answer to question 7). For the owner and the dev page; never shown to students.
 import index from './pacxioIndex.json';
 import { bareCode, STD_ENTRIES } from './entries';
+import { STRIPS } from '../templates/structures/stripTable';
 
 export type PacxioRow = { code: string; catalogue: 'FEFCO' | 'ECMA'; series: string; table: string; built: 'tube' | 'tray' | 'set' | 'strip' | 'polygon'; desc: string; recipe?: { literal?: unknown; source?: string } };
 export const PACXIO = index as unknown as { source: string; license: string; commit: string; series: Record<string, string>; common: string[]; codes: PacxioRow[] };
@@ -42,10 +43,16 @@ export function notYet(r: PacxioRow): { milestone: string; why: string } {
   const n = Number(r.code.slice(0, 4));
   switch (r.table) {
     case 'SHEETS':
-    case 'INSERTS':
-      return { milestone: 'L7', why: 'a strip folded on parallel creases: a row of the folded-strip table' };
+    case 'INSERTS': {
+      // L7 listed the strips that fold clean; the rest of the table is left out, not forced (§L7)
+      const code = r.code.slice(0, 4);
+      if (code === '0100') return { milestone: 'L10', why: 'a roll, not a strip' };
+      if (code === '0881' || code === '0882') return { milestone: 'L10', why: 'a header with slots the folded strip does not cut' };
+      if (code in STRIPS) return { milestone: 'L7 (left out)', why: 'a row of the folded-strip table that does not fold clean yet: layers folded flat onto each other, or a tube closed on itself' };
+      return { milestone: 'L10', why: 'an insert that is not one strip' };
+    }
     case 'SETS':
-      if (n >= 930 && n <= 935) return { milestone: 'L7', why: 'a slotted kit on the grid insert' };
+      if (n >= 931 && n <= 935) return { milestone: 'L10', why: 'a slotted kit the grid insert does not make (slots at the ends, corner posts, wide slots, mixed heights)' };
       return { milestone: 'L10', why: 'several parts sized to fit each other (a set)' };
     case 'STYLES':
       if (r.series === '02') return { milestone: 'L8', why: "a slotted case: pacxio's flap rules the carton does not have yet" };
