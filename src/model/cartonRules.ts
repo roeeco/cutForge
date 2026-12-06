@@ -205,3 +205,30 @@ export function perfCuts(x0: number, x1: number, cut: number = MAILER.perfCut, b
   for (let x = x0 + bridge; x + cut <= x1 - bridge + 1e-9; x += cut + bridge) out.push([x, x + cut]);
   return out;
 }
+
+/**
+ * pacxio's `tray_lid` (`styles/tray_lid.py`, FEFCO 0330: base and lid both 0422 trays, rolled ends with ears and lugs):
+ * the lid clears the base's outside by max(1, t) in all, half on each side; it reaches the table (its height the base's
+ * and a board, pacxio's default), and its single walls have a half-round thumb notch at the middle of their free edge.
+ */
+export const TRAY_LID = { clearMin: 1, notchMax: 12, notchRatio: 0.4, notchMin: 5 } as const;
+
+/**
+ * The least height of a rolled tray's walls of board `t` (pacxio's `min_wall_height`): the ears' room, the board, their
+ * gap of a board, a free end 10 high and an ear 15 deep at 15°. A box lower than this keeps a shallow lid, not rolled.
+ */
+export const rollMinWall = (t: number) => 2 * t + 10 + 15 * Math.tan((15 * Math.PI) / 180);
+
+/** The fit on each side of a rolled lid over its base, of board `t` (pacxio: max(1, t) across, half each side). */
+export const trayLidFit = (t: number) => Math.max(TRAY_LID.clearMin, t) / 2;
+
+/**
+ * The thumb notch's radius in a lid's single wall (pacxio's `notch_r`): min(12, 0.4 of the lid's height less its board),
+ * for a lid `lidH` high of board `t` whose wall is `wallW` wide. Null where pacxio's check fails (under 5, past half the
+ * wall's height, or as wide as the wall).
+ */
+export function trayLidNotch(lidH: number, t: number, wallW: number): number | null {
+  const L = TRAY_LID, h = lidH - t;
+  const r = Math.min(L.notchMax, L.notchRatio * h);
+  return r >= L.notchMin && r <= 0.5 * h + 1e-9 && 2 * r < wallW ? r : null;
+}

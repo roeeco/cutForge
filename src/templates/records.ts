@@ -6,6 +6,7 @@
 import type { Design, Tray } from '../model/types';
 import { endSpec, endStyleOf, trayRing } from '../model/cartons';
 import { boxLid, capRimOf } from '../easy/lid';
+import { lidOn } from '../model/lid';
 import { dividersOn } from '../model/dividers';
 import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
@@ -747,7 +748,9 @@ export function recordOf(d: Design): PresetRecord {
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
       rec.corner = t.cornerKind;
-      if (hasRollEnds(d, t.id)) rec.rolled = true;
+      // and a cap's too where it has one (pacxio's tray_lid, FEFCO 0330: base and lid both rolled)
+      const cap = lid.kind === 'liftoff' && lid.style === 'cap' ? lidOn(d, t.id) : undefined;
+      if (hasRollEnds(d, t.id) && (!cap || hasRollEnds(d, cap.id))) rec.rolled = true;
       const seal = rec.rolled && lid.kind === 'hinged' ? sealOf(d, lid.lid) : null;
       if (seal) rec.close = closureStyleOf(d, seal, closureOf(d, seal.lid));
       rec.spaces = dividersOn(d, t.baseId).length > 0;

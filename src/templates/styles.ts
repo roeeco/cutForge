@@ -47,6 +47,8 @@ export const STYLES: StyleDef[] = [
   { id: 'hexLid', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'liftoff' }, group: 'boxes', uses: ['gift'], status: 'stable' },
   // milestone 171 (boxes.py's TwoPiece and ClosedBox; plywood): a cap as deep as the box, and a top fixed on
   { id: 'twoPiece', structure: 'box', words: { lid: 'liftoff', rim: 'full' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // after pacxio's tray_lid (FEFCO 0330): a tray and a lid as deep as it, both with rolled side walls, ears and lugs: no glue
+  { id: 'rolledTwoPiece', structure: 'box', words: { lid: 'liftoff', double: 'sides' }, group: 'boxes', uses: ['gift', 'shipping'], code: 'FEFCO 0330', codeChecked: true, status: 'stable' },
   { id: 'closedBox', structure: 'box', words: { lid: 'closed' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // milestone 173 (UniversalBox's *flat* and *flatbrim* lids; plywood): a plug glued under the lid, or a brim of strips in slots
   { id: 'plugLid', structure: 'box', words: { lid: 'plug' }, group: 'boxes', uses: ['gift'], status: 'beta' },

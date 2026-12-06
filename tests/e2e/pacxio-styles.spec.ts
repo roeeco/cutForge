@@ -291,3 +291,47 @@ for (const lang of ['en', 'he'] as const)
       if (await page.getByTestId('closure-style').isVisible()) await expect(page.getByTestId('closure-style')).toHaveValue(close);
       expect(errors).toEqual([]);
     });
+
+// pacxio's tray_lid (FEFCO 0330): a lid that lifts off over rolled side walls is rolled too, as deep as the box, notched
+const ROLLED_TWO = { en: 'two-piece box with rolled ends', he: 'קופסה משני חלקים עם קצוות מגולגלים' };
+for (const lang of ['en', 'he'] as const)
+  test(`a lid that lifts off over rolled side walls names the rolled two-piece box: both rolled, the lid notched, no glue (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-corr-1.6').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
+    for (const [k, v] of [['lid', 'liftoff'], ['double', 'sides']]) {
+      if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
+        await page.getByTestId('sen-more').click();
+        await page.getByTestId(`sen-more-opt-${k}`).click();
+      }
+      await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId(`sen-${k}`).click();
+      await page.getByTestId(`sen-${k}-opt-${v}`).click();
+    }
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_TWO[lang]);
+    await page.getByTestId('sen-structure').click();
+    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rolledTwoPiece')).toContainText(ROLLED_TWO[lang]);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'box', params: { lid: 'liftoff', double: 'sides' } });
+    // both trays' side walls rolled, every corner of both an ear on a rolled wall
+    const rolled = Object.values(d.panels).filter((p: any) => p.foldOvers?.some((f: any) => f.edge === 'e2' && f.lock === 'tabs'));
+    expect(rolled.length).toBe(4);
+    const corners = Object.values(d.connections).filter((c: any) => !c.grown && c.trayId) as any[];
+    expect(corners.length).toBe(8);
+    for (const c of corners) expect(rolled.map((p: any) => p.id)).toContain(c.b.panelId);
+    // the lid as deep as the box, its front and back each notched at the middle of their free edge
+    const [box, lid] = [Object.values(d.trays).find((t: any) => !t.lidOf) as any, Object.values(d.trays).find((t: any) => t.lidOf) as any];
+    expect(lid.height).toBeCloseTo(box.height + 1.6, 6);
+    const notched = Object.values(d.panels).filter((p: any) => p.details.some((x: any) => x.op === 'cut' && Math.abs(x.cy - p.h) < 1e-6));
+    expect(notched.length).toBe(2);
+    // no glue joint on the cut plan
+    await page.getByTestId('view-2d').click();
+    await expect(page.getByTestId('yield')).toContainText(lang === 'en' ? '0 glue joints' : '0 חיבורי הדבקה');
+    await page.screenshot({ path: test.info().outputPath(`rolled-two-piece-${lang}.png`) });
+    expect(errors).toEqual([]);
+  });

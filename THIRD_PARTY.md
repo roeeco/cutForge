@@ -19,20 +19,22 @@ When code is copied or adapted, record it here with repository, commit and licen
 pacxio authors"): ported under `PACXIO_PORT_PLAN.md`, its rules written fresh against CutForge's own ops (pacxio is
 Python and draws 2D dielines; CutForge builds the box in 3D and unfolds it). Each part names its pacxio source file.
 So far: the ECMA class A grammar `A{bottom}.{top}.{bottom wall}.{top wall}` from `src/pacxio/engine/ecma.py`, with its
-list of 130 listed codes copied as data (`src/templates/ecma.ts`); the FEFCO codes 0201, 0203, 0951 and 0970 checked
-against `src/pacxio/engine/fefco.py` (`src/templates/styles.ts`); a carton's automatic tuck, dust-flap and slotted-flap
-sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py`, and the snap-lock bottom's
-sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`); the overlap and
-open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_variants.py`; the hanger cartons' tab
-and hang holes from `src/pacxio/styles/hanger.py` and `src/pacxio/styles/components/holes.py`; the carton's tear strip
-from `src/pacxio/styles/carton.py` and its perforations from `src/pacxio/styles/mailer_closures.py` (`_perf`); the
-card slit lock's flap, tongue and slot from the locking tray in `src/pacxio/styles/regular_tray.py` (`tray_lock`); the
-roll-end mailer's ear depth and lug slot, and its cover's tuck, tuck ears and lid dust flaps from
-`src/pacxio/styles/fefco_0427.py` (`src/model/cartonRules.ts`, `ROLL` and `rollCover`; drawn in `src/model/closures.ts`);
-the inner-tuck mailer's tuck and dust flaps from `src/pacxio/styles/mailer_tuck.py`, and the front lock's apron, tabs
-and slots and the tear-off seal's flap, strip, perforations, pull tab and adhesive pad from
+list of 130 listed codes copied as data (`src/templates/ecma.ts`); the FEFCO codes 0201, 0203, 0330, 0427, 0951 and 0970
+checked against `src/pacxio/engine/fefco.py` (`src/templates/styles.ts`); a carton's automatic tuck, dust-flap and
+slotted-flap sizes from `src/pacxio/styles/components/carton.py` and `src/pacxio/styles/fefco_0201.py`, and the
+snap-lock bottom's sizes and shapes from `src/pacxio/styles/components/lockbottom.py` (`src/model/cartonRules.ts`); the
+overlap and open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_variants.py`; the hanger
+cartons' tab and hang holes from `src/pacxio/styles/hanger.py` and `src/pacxio/styles/components/holes.py`; the carton's
+tear strip from `src/pacxio/styles/carton.py` and its perforations from `src/pacxio/styles/mailer_closures.py`
+(`_perf`); the card slit lock's flap, tongue and slot from the locking tray in `src/pacxio/styles/regular_tray.py`
+(`tray_lock`); the roll-end mailer's ear depth and lug slot, and its cover's tuck, tuck ears and lid dust flaps from
+`src/pacxio/styles/fefco_0427.py` (`src/model/cartonRules.ts`, `ROLL` and `rollCover`; drawn in
+`src/model/closures.ts`); the inner-tuck mailer's tuck and dust flaps from `src/pacxio/styles/mailer_tuck.py`, and the
+front lock's apron, tabs and slots and the tear-off seal's flap, strip, perforations, pull tab and adhesive pad from
 `src/pacxio/styles/mailer_closures.py` (`src/model/cartonRules.ts`, `MAILER`, `mailerTuck`, `frontLock`, `tearSeal`,
-`perfCuts`; drawn in `src/model/closures.ts`).
+`perfCuts`; drawn in `src/model/closures.ts`); the rolled two-piece box's lid fit, thumb notch and least wall height
+from `src/pacxio/styles/tray_lid.py` and `src/pacxio/styles/tray.py` (`src/model/cartonRules.ts`, `TRAY_LID`,
+`trayLidFit`, `trayLidNotch`, `rollMinWall`).
 
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).

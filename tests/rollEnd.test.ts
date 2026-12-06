@@ -21,6 +21,12 @@ import { segLength } from '../src/model/edges';
 import { setClosure } from '../src/model/ops';
 import { recognise, siblingsOf } from '../src/templates/catalogue';
 import { STYLES, styleListed } from '../src/templates/styles';
+import { lidGap, lidOn, rolledCap } from '../src/model/lid';
+import { capRimOf } from '../src/easy/lid';
+import { rollMinWall, trayLidFit, trayLidNotch } from '../src/model/cartonRules';
+import { trayRing } from '../src/model/cartons';
+import { joints } from '../src/model/split';
+import { isOutlineShape } from '../src/model/outline';
 
 const [CARD, CORR16] = MATERIALS;
 const box = templateById('box')!;
@@ -307,5 +313,102 @@ describe("pacxio's other mailers on the rolled tray (mailer_tuck, mailer_front_l
       expect(styleListed(st, CORR16, defaults(box), templateById)).toBe(true);
       expect(styleListed(st, MATERIALS.find((x) => x.kind === 'plywood')!, defaults(box), templateById)).toBe(false);
     }
+  });
+});
+
+// PACXIO_PORT_PLAN.md §3.3.5: pacxio's tray_lid (FEFCO 0330), base and lid both 0422 trays: a cap over rolled side
+// walls rolled too, grown for its liners, pacxio's fit, a thumb notch in its single walls when it reaches the table
+describe('the rolled two-piece box', () => {
+  it("pacxio's sizes: the fit max(1, t) across, the notch min(12, 0.4 of the lid less its board), the least wall", () => {
+    expect(trayLidFit(0.5)).toBeCloseTo(0.5);
+    expect(trayLidFit(1.6)).toBeCloseTo(0.8);
+    expect(trayLidFit(4)).toBeCloseTo(2);
+    expect(trayLidNotch(48.2, 1.6, 170)).toBeCloseTo(12);
+    expect(trayLidNotch(20, 0.5, 100)).toBeCloseTo(7.8);
+    // under 5, or as wide as the wall: none
+    expect(trayLidNotch(12.5, 0.5, 100)).toBeNull();
+    expect(trayLidNotch(48.2, 1.6, 20)).toBeNull();
+    expect(rollMinWall(0.5)).toBeCloseTo(15.02, 2);
+  });
+  for (const m of [CORR16, CARD])
+    it(`on ${m.id}: the cap's side walls rolled, its liners clear the box by pacxio's fit, notched, no glue, named`, () => {
+      const d = generate(box, m, { ...defaults(box), lid: 'liftoff', double: 'sides', width: 160, depth: 110, height: 45 });
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      const tray = Object.values(d.trays).find((t) => !t.lidOf)!;
+      const cap = lidOn(d, tray.id)!;
+      expect(hasRollEnds(d, tray.id)).toBe(true);
+      expect(hasRollEnds(d, cap.id)).toBe(true);
+      const B = d.panels[tray.baseId], C = d.panels[cap.baseId];
+      const t = m.thickness, fit = trayLidFit(t);
+      const rc = rolledCap(d, C)!;
+      // a liner and the pocket its ears lie in
+      expect(rc.liner).toBeCloseTo(2 * t);
+      expect(rc.fit).toBeCloseTo(fit);
+      // the cap's walls stand on its top inside its edge: between its liners (across) and its walls (along), the box's
+      // outside and the fit on each side
+      expect(C.w - 2 * t - 2 * rc.liner - B.w).toBeCloseTo(2 * fit);
+      expect(C.h - 2 * t - B.h).toBeCloseTo(2 * fit);
+      // as deep as the box and a board, whatever the lid's depth word says: it reaches the table (pacxio's default)
+      expect(cap.height).toBeCloseTo(tray.height + t);
+      // every corner of the cap an ear its rolled side walls hold
+      const sides = rollSides(d, cap.id)!;
+      const corners = Object.values(d.connections).filter((c) => !c.grown && c.trayId === cap.id);
+      expect(corners.length).toBe(4);
+      for (const c of corners) expect(heldBy(d, c)).toBe(c.b.panelId);
+      expect(sides).toEqual(expect.arrayContaining(corners.map((c) => c.b.panelId)));
+      // no glue joint anywhere
+      expect(joints(d)).toBe(0);
+      // a half-round notch at the middle of the front's and the back's free edges
+      for (const r of trayRing(d, cap)) {
+        const P = d.panels[r.wall];
+        const notch = P.details.filter((x) => x.op === 'cut');
+        if (r.edge === 'e1' || r.edge === 'e3') {
+          expect(notch.length).toBe(0);
+          continue;
+        }
+        expect(notch.length).toBe(1);
+        expect(notch[0].cx).toBeCloseTo(P.w / 2);
+        expect(notch[0].cy).toBeCloseTo(P.h);
+        expect(notch[0].w / 2).toBeCloseTo(trayLidNotch(cap.height, t, P.w)!);
+        expect(isOutlineShape(P, notch[0].id)).toBe(true);
+      }
+      expect(recognise(d)?.v.id).toBe('rolledTwoPiece');
+      expect(recognise(d)?.v.style).toBe('rolledTwoPiece');
+    });
+  it("a box too low for the cap's ears keeps a shallow cap, not rolled: its outline as any cap, a tray with a lid", () => {
+    const d = generate(box, CORR16, { ...defaults(box), lid: 'liftoff', double: 'sides', width: 160, depth: 110, height: 15 });
+    const tray = Object.values(d.trays).find((t) => !t.lidOf)!;
+    const cap = lidOn(d, tray.id)!;
+    expect(tray.height).toBeLessThan(rollMinWall(CORR16.thickness));
+    expect(hasRollEnds(d, tray.id)).toBe(true);
+    expect(hasRollEnds(d, cap.id)).toBe(false);
+    expect(capRimOf(d, tray.id)).toBe('shallow');
+    const B = d.panels[tray.baseId], C = d.panels[cap.baseId];
+    expect(C.w - B.w).toBeCloseTo(2 * lidGap(d, tray));
+    for (const r of trayRing(d, cap)) expect(d.panels[r.wall].details.length).toBe(0);
+    expect(recognise(d)?.v.id).toBe('trayLid');
+  });
+  it("the lid's depth word stays plywood's; over rolled side walls it is not in the sentence (the cap is as deep as the box)", () => {
+    const rim = box.params.find((p) => p.key === 'rim')!;
+    const p = { ...defaults(box), lid: 'liftoff', double: 'sides' };
+    const ply = MATERIALS.find((x) => x.kind === 'plywood')!;
+    expect(rim.allowed!('full', p, CORR16)).toBe(false);
+    expect(rim.allowed!('full', p, ply)).toBe(true);
+    expect(rim.when!(p, CORR16)).toBe(false);
+    expect(rim.when!(p, CARD)).toBe(false);
+    expect(rim.when!({ ...p, double: 'none' }, CORR16)).toBe(true);
+    expect(rim.when!(p, ply)).toBe(true);
+  });
+  it('listed on card and corrugated, not on plywood; offered beside a tray with a lid', () => {
+    const st = STYLES.find((x) => x.id === 'rolledTwoPiece')!;
+    expect(styleListed(st, CARD, defaults(box), templateById)).toBe(true);
+    expect(styleListed(st, CORR16, defaults(box), templateById)).toBe(true);
+    expect(styleListed(st, MATERIALS.find((x) => x.kind === 'plywood')!, defaults(box), templateById)).toBe(false);
+    const d = generate(box, CORR16, { ...defaults(box), lid: 'liftoff' });
+    expect(siblingsOf(d).map((s) => s.v.id)).toContain('rolledTwoPiece');
+  });
+  it("the roll-end mailer's ears are not counted as glue joints", () => {
+    const d = generate(box, CORR16, { ...defaults(box), lid: 'hinged', double: 'sides' });
+    expect(joints(d)).toBe(0);
   });
 });

@@ -39,7 +39,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `fefco_0427` mailer | `mailer` (glued wrap), `rollEndMailer` | *done:* rolled double side walls, lugs, held ears, tuck with locking ears |
 | `mailer_tuck`, `mailer_front_lock`, `mailer_tear_seal` | none | *done:* `tuckMailer`, `lockMailer`, `tearMailer` (the box word *closure*) |
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
-| `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners) | **missing glue-free** ear-corner trays |
+| `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners), `rolledTwoPiece` | *done:* both trays rolled, no glue (FEFCO 0330) |
 | `drawer` | `drawerBox` | clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve` | belly band |
@@ -119,7 +119,18 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       pacxio's rounded corners (min(15, a quarter of the inside height)). Different from pacxio: all four also on card
       (pacxio makes them on corrugated only); the tear strip's perforations are not drawn in 3D; the adhesive strip
       is named *glue* on the cut plan;
-   5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;
+   5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it. *Done (the tray and lid):* a box with
+      rolled side walls and a lid that lifts off has its cap rolled too (pacxio's `tray_lid`, FEFCO 0330, checked
+      against pacxio's FEFCO table): as deep as the box (it reaches the table, pacxio's default; the lid's depth word
+      stays plywood's and is not in the sentence there), its outline grown by its board and pacxio's fit, max(1, t)
+      across, half on each side, and across its rolled walls by their liners and the pocket their ears lie in, so the
+      liners clear the box by the fit; a half-round thumb notch at the middle of its front's and back's free edges,
+      min(12, 0.4 of the lid's height less its board), at least 5. A box lower than pacxio's least wall height for the
+      cap's ears (2t + 10 + 15·tan 15°) keeps a shallow cap, not rolled. The style `rolledTwoPiece` (*a two-piece box
+      with rolled ends*), a variant of the lidded box's card, recognised by the record's `rolled` (now the box's and
+      its cap's). The cut plan no longer counts the ears the rolls hold as glue joints (the roll-end mailer's too).
+      Different from pacxio: the lid's lug slots are cut in its top set back for a web, as the base's (pacxio cuts them
+      on the crease); no half-depth rolled lid (pacxio takes any lid height);
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
    7. belly band, insert platform, card divider kit, counter display, flat cards.
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot

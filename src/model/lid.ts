@@ -11,6 +11,8 @@ import { findEdge as edgeOf } from './edges';
 import { matDir } from './frame';
 import { matOf, tOf } from './materials';
 import { roundPts } from './round';
+import { pocketOf, rolledTop } from './foldover';
+import { trayLidFit } from './cartonRules';
 
 /** A new lid's rim (mm, its outer height less its top). */
 export const LID_RIM = 12;
@@ -66,9 +68,29 @@ export function lidBesideDefault(d: Design, box: Tray, gap = lidGap(d, box)): { 
   return { x: b.x1 + m.thickness + LID_CLEAR, y: b.y0 - gap };
 }
 
-/** The lid's outline (the box base's grown by the gap) and where it would sit on the box, in the box base's coordinates. */
-function lidOutline(d: Design, box: Tray, B: Panel): { x0: number; y0: number; pts: SketchPt[]; edgeIds: string[]; round?: RoundShape } {
-  const g = lidGap(d, box);
+/**
+ * A cap whose side walls are rolled (pacxio's `tray_lid`, FEFCO 0330: base and lid both 0422 trays): how much further its
+ * outline stands out across them on each side for its liners (a liner and the pocket its ears lie in), and the fit
+ * pacxio gives it on each side (`trayLidFit`). Null for any other lid.
+ */
+export function rolledCap(d: Design, lid: Panel): { liner: number; fit: number } | null {
+  const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === lid.id && t.lidOf);
+  if (!tray) return null;
+  const sides = Object.values(d.connections)
+    .filter((c) => c.grown && c.trayId === tray.id && c.a.panelId === lid.id && /^e[13]$/.test(edgeOf(lid, c.a.edge)?.key ?? ''))
+    .map((c) => d.panels[c.b.panelId]);
+  if (sides.length !== 2 || !sides.every((P) => rolledTop(P))) return null;
+  return { liner: Math.max(...sides.map((P) => tOf(d, P.id) + pocketOf(d, P))), fit: trayLidFit(tOf(d, lid.id)) };
+}
+
+/**
+ * The lid's outline (the box base's grown by the gap) and where it would sit on the box, in the box base's coordinates.
+ * A rolled cap (`rolledCap`, a box of four straight walls) stands out by its board and pacxio's fit, and across its
+ * rolled side walls (on its e1 and e3 edges, as its box's) by their liners too.
+ */
+function lidOutline(d: Design, box: Tray, B: Panel, lid?: Panel): { x0: number; y0: number; pts: SketchPt[]; edgeIds: string[]; round?: RoundShape } {
+  const rc = lid && B.sketch.kind === 'poly' && !B.sketch.round ? rolledCap(d, lid) : null;
+  const g = rc ? matOf(d, box.baseId).thickness + rc.fit : lidGap(d, box);
   const r = B.sketch.kind === 'poly' ? B.sketch.round : undefined;
   if (r) {
     // a round base: the same shape, every radius grown by the gap (an offset of a four-centre oval is one), its seam flat kept
@@ -77,7 +99,12 @@ function lidOutline(d: Design, box: Tray, B: Panel): { x0: number; y0: number; p
     return { x0: -g, y0: -g, pts: rp.pts, edgeIds: rp.edgeIds, round };
   }
   const src = B.sketch.kind === 'poly' ? B.sketch.pts : [];
-  const grown = grownPts(src, g);
+  let grown = grownPts(src, g);
+  if (rc) {
+    // its e1 and e3 edges (the right and the left) moved out by the liners
+    const xs = grown.map((q) => q.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    grown = grown.map((q) => ({ ...q, x: q.x + Math.sign(q.x - cx) * rc.liner }));
+  }
   // rounded corners lie inside their points: the points bound the outline
   const x0 = Math.min(...grown.map((q) => q.x)), y0 = Math.min(...grown.map((q) => q.y));
   return { x0, y0, pts: grown.map((q) => ({ ...q, x: q.x - x0, y: q.y - y0 })), edgeIds: B.sketch.kind === 'poly' ? [...B.sketch.edgeIds] : [] };
@@ -91,7 +118,7 @@ function lidOutline(d: Design, box: Tray, B: Panel): { x0: number; y0: number; p
 export function lidOnFrame(d: Design, lid: Panel, box: Tray): Panel['frame'] | null {
   const B = d.panels[box.baseId];
   if (!B || B.sketch.kind !== 'poly') return null;
-  const { x0, y0 } = lidOutline(d, box, B);
+  const { x0, y0 } = lidOutline(d, box, B, lid);
   const up = matDir(B.frame);
   const lift = box.height + matOf(d, box.baseId).clearance + tOf(d, lid.id);
   const f = B.frame;
@@ -110,7 +137,7 @@ export function lidOnFrame(d: Design, lid: Panel, box: Tray): Panel['frame'] | n
 export function placeLid(d: Design, lid: Panel, box: Tray, at?: { x: number; y: number }) {
   const B = d.panels[box.baseId];
   if (!B || B.sketch.kind !== 'poly') return;
-  const o = lidOutline(d, box, B);
+  const o = lidOutline(d, box, B, lid);
   lid.sketch = { kind: 'poly', pts: o.pts, edgeIds: o.edgeIds, ...(o.round ? { round: o.round } : {}) };
   lid.w = Math.max(...o.pts.map((q) => q.x));
   lid.h = Math.max(...o.pts.map((q) => q.y));

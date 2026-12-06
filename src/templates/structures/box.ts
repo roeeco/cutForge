@@ -19,7 +19,8 @@ import { tearBand, trayRing } from '../../model/cartons';
 import { setRollEnds } from '../../model/rollEnd';
 import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
-import { layerDepth, lidLayers } from '../../model/lid';
+import { layerDepth, lidLayers, lidOn } from '../../model/lid';
+import { rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
 import { tOf } from '../../model/materials';
 import { largestOk } from '../../sentence/resolve';
@@ -201,7 +202,8 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     out.push({
       key: 'rim', label: 'sen.rim', type: 'choice', default: 'none', addon: { off: 'none' },
       options: (['none', 'half', 'full'] as const).map((v) => ({ value: v, label: `sen.rim.${v}` as MsgKey })),
-      when: (p) => p.lid === 'liftoff',
+      // not over rolled side walls on card and corrugated: the cap is rolled too, as deep as the box (`rollCap`)
+      when: (p, m) => p.lid === 'liftoff' && !(rollable(p, m) && p.double === 'sides'),
       allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && cleanWith(box, m, p, 'rim', v)),
       why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.engine'),
       affects: ['lid'],
@@ -318,7 +320,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     when: (p, m) => rollable(p, m),
     allowed: (v, p, m) => v === 'none' || (rollable(p, m) && cleanWith(def(), m, p, 'double', v)),
     why: () => 'sen.why.engine',
-    affects: ['walls'],
+    affects: ['walls', 'lid'],
   });
   // after pacxio's mailers (PACXIO_PORT_PLAN.md §3.3.4): how a hinged lid over rolled side walls closes, the roll-end
   // cover's tuck with locking ears (fefco_0427), an inner tuck (mailer_tuck), two lock tabs through the front
@@ -481,14 +483,38 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
   if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
-  // rolled side walls (after pacxio's fefco_0427): the box's own, not a lid's
+  // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
+  // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
+  if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);
   // and how its hinged lid closes over them (after pacxio's mailers); the roll-end cover's tuck is the default there
   if (kindLid && p.lid === 'hinged' && p.double === 'sides' && rollable(p, d.material) && p.close && p.close !== 'roll') {
     const l = boxLid(d, tray);
     if (l.kind === 'hinged') setClosure(d, l.lid, { style: p.close as ClosureStyle });
   }
   nameRoles(d, role);
+}
+
+/**
+ * A box's cap made pacxio's `tray_lid` lid: as deep as the box (it reaches the table, pacxio's default), its side walls
+ * rolled (`setRollEnds`), its single walls notched for a thumb. A box too low for the cap's ears keeps a shallow cap.
+ */
+function rollCap(d: Design, tray: string) {
+  const l = boxLid(d, tray);
+  const cap = l.kind === 'liftoff' && l.style === 'cap' ? lidOn(d, tray) : undefined;
+  if (!cap) return;
+  // the cap's walls as high as the box's (its height less its top), at least pacxio's least wall height
+  const t = tOf(d, cap.baseId);
+  if (d.trays[tray].height < rollMinWall(t)) return;
+  setCapRim(d, tray, 'full');
+  if (!setRollEnds(d, cap.id)) return;
+  solve(d);
+  for (const r of trayRing(d, cap)) {
+    if (r.edge !== 'e0' && r.edge !== 'e2') continue;
+    const P = d.panels[r.wall], k = trayLidNotch(cap.height, t, P.w);
+    if (k) holeRecipe(d, P.id, 'circle', P.w / 2, P.h, 2 * k, 2 * k);
+  }
 }
 
 /** Can these words roll a box's side walls (card or corrugated, a box of four straight walls)? */
