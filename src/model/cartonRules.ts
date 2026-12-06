@@ -264,12 +264,20 @@ export function crashDims(kind: string, reach: number, wb: number, ws: number, t
 /**
  * A sleeve's thumb notch (pacxio's `styles/sleeve.py`, its `notch_r`): a half-round notch in the middle of a wall's edge
  * at one opening, radius min(12, a quarter of the wall's width, 0.3 of the sleeve's length), to push out what it holds;
- * null where pacxio's limit (less than 0.4 of the width and half the length) is not met.
+ * null where pacxio's limit (less than 0.4 of the width and half the length) is not met, or the radius is under `least`
+ * (pacxio's drawer: 5).
  */
-export function sleeveNotch(wallW: number, length: number): number | null {
+export function sleeveNotch(wallW: number, length: number, least = 0): number | null {
   const r = Math.min(12, 0.25 * wallW, 0.3 * length);
-  return r > 0 && r < Math.min(0.4 * wallW, 0.5 * length) ? r : null;
+  return r > 0 && r >= least && r < Math.min(0.4 * wallW, 0.5 * length) ? r : null;
 }
+
+/**
+ * A drawer box's sleeve (pacxio's `styles/drawer.py`): its inside larger than the drawer's outside by `clearance`
+ * (1.0) across and over it, and across by a board more where its glue flap lies inside (pacxio's `sleeve_clearance`,
+ * the glue tab glued inside a side); its thumb notch `sleeveNotch`'s, `notchMin` (5) in radius at least.
+ */
+export const DRAWER_SLEEVE = { clearance: 1, notchMin: 5 } as const;
 
 /** A sleeve this short along its tube is a belly band (pacxio's `belly_band`, its sleeve): at most half its smaller side. */
 export const isBellyBand = (w: number, d: number, h: number) => h <= 0.5 * Math.min(w, d) + 1e-6;

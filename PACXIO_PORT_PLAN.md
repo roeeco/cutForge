@@ -33,14 +33,13 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `gable` | `gable` (other mechanism) | pacxio's flat-roof carry handle as a second gable |
 | `carton` extras | carton words | *done*: hanger top, tear strip; thumb notch was already a carton word |
 | `fefco_0201` | `rsc` | flap 0.5W + 0.5t − 1, slot max(3, 2t), joint 35 |
-| `fefco_0200`, `0202` | — | **missing**: open top (half-slotted), overlapping flaps |
+| `fefco_0200`, `0202` | `hsc`, `osc` | *done:* an open top (half-slotted), overlapping flaps (carton end words) |
 | `fefco_0203` | `fol` | — |
 | `crashlock_rsc` (0711) | `crashRsc` (planned, `CRASH_LOCK_OFFERED`) | *done:* on corrugated; 0711 not checked |
 | `fefco_0427` mailer | `mailer` (glued wrap), `rollEndMailer` | *done:* rolled double side walls, lugs, held ears, tuck with locking ears |
 | `mailer_tuck`, `mailer_front_lock`, `mailer_tear_seal` | none | *done:* `tuckMailer`, `lockMailer`, `tearMailer` (the box word *closure*) |
-| `mailer_tuck`, front-lock, tear-seal | — | **missing** |
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners), `rolledTwoPiece` | *done:* both trays rolled, no glue (FEFCO 0330) |
-| `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
+| `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; the sleeve's play (1.0) and notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
 | `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`, `counterDisplay`, `flatCard`, `headerCard`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated), the counter display, the flat card and the header card |
@@ -139,8 +138,15 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       variant of the drawer box's card. A card's row now offers the structure's own entry beside a named style of it,
       the style's words taken off (it made the same design and dropped out: the rolled drawer's, the compartment box's,
       the sticky-note stand's, the scoop tray's and the uneven magazine file's rows offered nothing to go back to).
-      Still to do from pacxio's drawer: its sleeve clearance (1.0 in all) and its notch rule (min(12, a quarter of the
-      top, 0.3 of the length)), with the proportions of step 2;
+      *Done (the sleeve):* pacxio's play, `DRAWER_SLEEVE` (its `sleeve_clearance`, 1.0): a folded sleeve's inside is
+      the drawer's outside and 1 across and over it, and across a board more where its glue flap lies inside a side
+      (pacxio's glue tab; on card; on corrugated the sleeve closes with tabs and nothing lies inside). Before, the
+      sleeve took the board's clearance (0.1 on card) twice across and the flap was not counted: on card the clear
+      way across was 0.3 narrower than the drawer. A plywood sleeve keeps the board's clearance (pacxio makes no
+      plywood drawer). Its thumb notch is pacxio's rule (`sleeveNotch`: min(12, a quarter of the face, 0.3 of the
+      length), under 0.4 of the face and half the length, 5 at least; none where it would be smaller). Deviations: a
+      notch at both open ends of the top face, as before (pacxio: the front's top, or top and bottom), so the drawer is
+      pushed out from either end; no word for the play (pacxio's 0.5–3), nor for the notch;
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`); *done:* the crash-lock bottom drawn
       as pacxio's `CrashBottom` (`crashDims`): each major flap 0.75 of the box's depth on card (pacxio's `autolock`), 0.8
       on corrugated (its `crashlock_rsc`), a tooth at full depth on the half away from the web, a 45° shoulder down to a

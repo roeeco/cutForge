@@ -35,7 +35,8 @@ front lock's apron, tabs and slots and the tear-off seal's flap, strip, perforat
 `perfCuts`; drawn in `src/model/closures.ts`); the rolled two-piece box's lid fit, thumb notch and least wall height
 from `src/pacxio/styles/tray_lid.py` and `src/pacxio/styles/tray.py` (`src/model/cartonRules.ts`, `TRAY_LID`,
 `trayLidFit`, `trayLidNotch`, `rollMinWall`); the rolled drawer's front and back (the tray rolled in the direction it
-pulls) after `src/pacxio/styles/drawer.py`; the crash-lock (auto) bottom's major flaps, step, tooth, glue web and side
+pulls) and its sleeve's play and thumb notch's least radius from `src/pacxio/styles/drawer.py`
+(`src/model/cartonRules.ts`, `DRAWER_SLEEVE`; built in `src/templates/structures/drawer.ts`); the crash-lock (auto) bottom's major flaps, step, tooth, glue web and side
 flaps from `CrashBottom` and `auto_dims` in `src/pacxio/styles/components/lockbottom.py` (card) and the corrugated
 values in `src/pacxio/styles/crashlock.py` (`src/model/cartonRules.ts`, `crashDims`; drawn in `src/model/cartons.ts`);
 the belly band and the sleeve's thumb notch from `src/pacxio/styles/sleeve.py` (`sleeveNotch`, `isBellyBand`); the insert platform's least sizes, leg height and locating holes' margin and grid from

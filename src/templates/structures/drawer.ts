@@ -1,8 +1,10 @@
 // A drawer box (milestone C2, SENTENCE_STYLES_PLAN.md; the sentence plan's
 // §8): an open tray and a sleeve it slides into. The sleeve is sized from the
-// tray as built (its measured outside), with the board's clearance round it,
-// and has a thumb notch at each open end; it is cut lying beside the tray as a
-// tube standing on end. Card and corrugated (the sleeve folds).
+// tray as built (its measured outside); folded (card, corrugated), with pacxio's
+// drawer's play round it (`DRAWER_SLEEVE`: 1 mm across and over, and a board more
+// across where its glue flap lies inside), of plywood with the board's clearance.
+// It has a thumb notch at each open end, by pacxio's rule; it is cut lying beside
+// the tray as a tube standing on end.
 import type { Design, MaterialProfile } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
@@ -15,6 +17,8 @@ export { drawerShell };
 import { largestOk } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
 import { setRollEnds } from '../../model/rollEnd';
+import { DRAWER_SLEEVE, sleeveNotch } from '../../model/cartonRules';
+import { ownerOf } from '../../model/seams';
 
 const folds = (m: MaterialProfile) => foldsAsCarton(m, 4);
 /** Milestone 162: plywood makes it too, its sleeve four boards fingered at the corners (boxes.py's sliding drawer). */
@@ -68,22 +72,34 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
   const front = frontWall(d, tray);
   if (front && p.finger === 'notch') holeRecipe(d, front, 'circle', d.panels[front].w / 2, d.panels[front].h, 20, 20);
   solve(d);
-  // the sleeve, from the tray as built: its inside the tray's outside and the board's clearance (twice across, once over the top)
+  // the sleeve, from the tray as built: folded, its inside the tray's outside and pacxio's play (across and over the
+  // top); of plywood, the board's clearance (twice across, once over the top)
   const o = boxSize(d, tray, 'outside')!;
-  const c = d.material.clearance;
-  const sw = o.w + 2 * c, sd = o.h + c, sh = o.d;
+  const folded = folds(d.material);
+  const c = folded ? DRAWER_SLEEVE.clearance : d.material.clearance;
+  let sw = folded ? o.w + c : o.w + 2 * c, sd = o.h + c;
+  const sh = o.d;
   const sb = addRootPanel(d, o.w / 2 + 40, -sd / 2, sw, sd);
   const shell = addTray(d, sb, sh, { base: 'open' });
   autoConnect(d);
   if (shell) {
+    // a glue flap lies on its receiver's inner face: a board's thickness off the clear inside that way (pacxio's
+    // sleeve: its glue tab inside a side, so a board more across)
+    const ring = trayRing(d, d.trays[shell]);
+    for (const k of Object.values(d.connections)) {
+      if (k.trayId !== shell || k.grown || k.kind !== 'glue') continue;
+      const along = ring.find((r) => r.wall === ownerOf(k).receiver)?.edge;
+      if (along === 'e1' || along === 'e3') sw += d.material.thickness;
+      else if (along) sd += d.material.thickness;
+    }
     setBoxSize(d, shell, { w: sw, d: sd, h: sh }, 'inside');
-    // a thumb notch at each open end, on the face that lies on top
+    // a thumb notch at each open end, on the face that lies on top (pacxio's radius; none where it would be under 5)
     const fw = frontWall(d, shell);
     const P = fw ? d.panels[fw] : null;
-    if (P) {
-      const r = Math.min(24, P.w * 0.3);
-      holeRecipe(d, P.id, 'circle', P.w / 2, P.h, r, r);
-      holeRecipe(d, P.id, 'circle', P.w / 2, 0, r, r);
+    const r = P ? sleeveNotch(P.w, P.h, DRAWER_SLEEVE.notchMin) : null;
+    if (P && r) {
+      holeRecipe(d, P.id, 'circle', P.w / 2, P.h, 2 * r, 2 * r);
+      holeRecipe(d, P.id, 'circle', P.w / 2, 0, 2 * r, 2 * r);
     }
   }
   // roles: the drawer's base and walls as a box's, the sleeve's as `shell-…`
