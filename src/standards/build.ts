@@ -4,6 +4,7 @@ import type { Design, MaterialProfile } from '../model/types';
 import { MATERIALS } from '../model/materials';
 import { defaults, generate, templateById } from '../templates/registry';
 import { styleOf } from '../templates/styles';
+import { ecmaOfWords } from '../templates/ecma';
 import { makes, type ParamDef, type Params, type TemplateDef } from '../templates/types';
 import { choose, chooseStructure, rangeNow, shownNow, type Change, type Refused } from '../sentence/resolve';
 import { validate } from '../model/validate';
@@ -20,6 +21,8 @@ export function isEntry(e: StdEntry, def: TemplateDef, m: MaterialProfile, p: Pa
     const w = def.params.find((x) => x.key === k);
     if (w && !shownNow(w, p, m)) return false;
   }
+  // L5: an entry named from its ends is still its code (no other word turned an end)
+  if (!e.style && e.catalogue === 'ECMA') return def.id === 'carton' && `ECMA ${ecmaOfWords(p)}` === e.code;
   return !e.style || styleOf(def.id, p)?.id === e.style;
 }
 

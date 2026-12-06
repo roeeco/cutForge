@@ -35,7 +35,8 @@ describe('structures and materials', () => {
     // after pacxio: overlapping flaps (FEFCO 0202) and an open top (0200)
     expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'overlap', 'full', 'open']);
     // and the crash-lock bottom (pacxio's crashlock_rsc, FEFCO 0711), now that it is offered (CRASH_LOCK_OFFERED)
-    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(CRASH_LOCK_OFFERED ? ['rsc', 'overlap', 'full', 'crash'] : ['rsc', 'overlap', 'full']);
+    // and (STANDARD_LIBRARY_PLAN.md L5) an open bottom under a top that closes
+    expect(listOf(carton, CORR4, p, 'bottom')).toEqual(CRASH_LOCK_OFFERED ? ['rsc', 'overlap', 'full', 'crash', 'open'] : ['rsc', 'overlap', 'full', 'open']);
   });
 
   it('box → carton → box keeps the sizes and the window', () => {

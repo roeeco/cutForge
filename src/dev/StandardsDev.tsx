@@ -3,7 +3,7 @@
 // linked for students; the words are the owner's, in English.
 import { useMemo, useState } from 'react';
 import { coverage, notYet, PACXIO } from '../standards/coverage';
-import { bareCode, STD_ENTRIES } from '../standards/entries';
+import { bareCode, STD_ENTRIES, stdText } from '../standards/entries';
 import { useT } from '../store/store';
 
 export function StandardsDev() {
@@ -44,7 +44,7 @@ export function StandardsDev() {
               <tr key={r.code} data-code={r.code} data-listed={e ? 'yes' : 'no'} style={{ borderTop: '1px solid #ddd', background: e ? '#eef8f1' : undefined }}>
                 <td style={{ padding: '3px 8px', whiteSpace: 'nowrap', fontWeight: 600 }} dir="ltr">{`${r.catalogue} ${r.code}`}</td>
                 <td style={{ padding: '3px 8px' }}>{r.table}</td>
-                <td style={{ padding: '3px 8px' }}>{e ? `listed: ${t(e.name)}` : `not yet (${n!.milestone}): ${n!.why}`}</td>
+                <td style={{ padding: '3px 8px' }}>{e ? `listed: ${stdText(t, e.name, e.vars)}` : `not yet (${n!.milestone}): ${n!.why}`}</td>
                 <td style={{ padding: '3px 8px', color: '#666' }}>{r.desc}</td>
               </tr>
             );

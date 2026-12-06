@@ -6,7 +6,7 @@ import { useStore, useT } from '../store/store';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { MaterialKind, MaterialProfile } from '../model/types';
 import { designPicture } from '../views/picture';
-import { STD_ORDER, traitsFor, type StdCatalogue, type StdEntry, type StdFamily } from '../standards/entries';
+import { STD_ORDER, stdText, traitsFor, type StdCatalogue, type StdEntry, type StdFamily } from '../standards/entries';
 import { boardsFor, buildStd, resolveStd, setSize, sizeRange, sizeWords } from '../standards/build';
 import { chipsShown, filterStd, NO_FILTER, toggle, type StdFilter, type StdRow } from '../standards/filter';
 import { generate } from '../templates/registry';
@@ -99,7 +99,7 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
   const [f, setF] = useState<StdFilter>(() => ({ ...NO_FILTER }));
   const [more, setMore] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
-  const words = (e: StdEntry) => `${t(e.name)} ${t(e.desc)} ${t(famKey(e.family))}`;
+  const words = (e: StdEntry) => `${stdText(t, e.name, e.vars)} ${stdText(t, e.desc, e.vars)} ${t(famKey(e.family))}`;
   const list = useMemo(() => filterStd(STD_ORDER, f, words), [f, t]);
   const chips = useMemo(() => chipsShown(STD_ORDER, f, words), [f, t]);
   const shownCards = more ? list : list.slice(0, STD_FIRST);
@@ -184,8 +184,8 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
                       <span className={e.code ? 'std-code' : 'std-code none'} dir="ltr">
                         {e.code ?? t('std.noCode')}
                       </span>
-                      <strong>{t(e.name)}</strong>
-                      <small>{t(e.desc)}</small>
+                      <strong>{stdText(t, e.name, e.vars)}</strong>
+                      <small>{stdText(t, e.desc, e.vars)}</small>
                     </span>
                   </button>
                 );
@@ -248,12 +248,12 @@ function StdPanel({ e, kinds, m: wanted }: { e: StdEntry; kinds: MaterialKind[];
         <StdPicture e={e} m={m} sizes={own} w={360} h={240} />
       </div>
       <h3>
-        {t(e.name)}{' '}
+        {stdText(t, e.name, e.vars)}{' '}
         <span className={e.code ? 'std-code' : 'std-code none'} dir="ltr" data-testid="std-detail-code">
           {e.code ?? t('std.noCode')}
         </span>
       </h3>
-      <p>{t(e.desc)}</p>
+      <p>{stdText(t, e.desc, e.vars)}</p>
       {traits.length > 0 && (
         <ul className="std-traits">
           {traits.map((x) => (

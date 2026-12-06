@@ -776,6 +776,12 @@ export type Tray = {
    */
   hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
   /**
+   * STANDARD_LIBRARY_PLAN.md L5: a tuck top turned front to back: its lid folds off the front (`front`), or under a
+   * hanger the header stands on the front and the lid folds off the back. It is the wall ECMA numbers the top by.
+   * Absent: the back.
+   */
+  topWall?: 'front';
+  /**
    * After pacxio's tear strip (PACXIO_PORT_PLAN.md §3.3.2): two perforation lines `w` mm apart around a carton's body,
    * centred `y` mm above its bottom crease (absent: half way up), with a pull tab on the front wall (`TEAR`). The lines
    * are the walls' own, kept by `solve` (`reconcileTearStrips`); the glue flap's are its joint's.
@@ -824,9 +830,9 @@ export type EndFlap = { kind: EndFlapKind; gap?: number };
 /** An end's flaps by wall: the front (the base's first edge), the back, and the sides on the left and right seen from the front. */
 export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap };
 /** How a carton's open base closes (milestones 68, C2). */
-export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
-export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc'];
-export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'tuck', 'tuckBack', 'rsc', 'crash'];
+export type TrayBottom = 'seal' | 'snap' | 'snapBack' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
+export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc', 'full', 'overlap'];
+export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', 'tuckBack', 'rsc', 'crash', 'full', 'overlap'];
 
 /** How a tray wall was changed so its net lies flat: its glue flap trimmed, hinged off its neighbour, or cut as its own piece. */
 export type TrayFix = 'trim' | 'hinge' | 'own';

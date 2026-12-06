@@ -201,7 +201,7 @@ export function CartonBottom({ tray }: { tray: Tray }) {
         onChange={(v) => apply((x) => setTrayEnds(x, tray.id, { bottom: v }))}
         testId="carton-bottom-kind"
       />
-      {tray.bottom === 'snap' && <p className="note">{t('carton.snapHelp')}</p>}
+      {(tray.bottom === 'snap' || tray.bottom === 'snapBack') && <p className="note">{t('carton.snapHelp')}</p>}
     </div>
   );
 }

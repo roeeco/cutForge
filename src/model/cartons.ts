@@ -87,10 +87,19 @@ export const topLidId = (t: Tray) => `${t.id}/top`;
 /** A hanger carton's header (`Tray.hanger`): its id, grown straight up off the back wall's top edge. */
 export const hangerId = (t: Tray) => `${t.id}/hanger`;
 
-/** The wall a tray's tuck top folds off: the back, or the front when a header stands on the back. */
+/**
+ * The wall a tray's tuck top folds off: the back, or the front when a header stands on the back; the other way round
+ * when its top is turned front to back (`Tray.topWall`, STANDARD_LIBRARY_PLAN.md L5).
+ */
 export function tuckHinge(d: Design, t: Tray): { wall: string; edge: string } | undefined {
   const { back, front } = backAndFront(d, t);
-  return t.hanger ? front : back;
+  return (t.topWall === 'front') !== !!t.hanger ? front : back;
+}
+
+/** The wall a hanger carton's header stands on: the back, or the front when its top is turned (`Tray.topWall`). */
+export function hangerWall(d: Design, t: Tray): { wall: string; edge: string } | undefined {
+  const { back, front } = backAndFront(d, t);
+  return t.topWall === 'front' ? front : back;
 }
 
 /**
@@ -196,7 +205,7 @@ export function hangHole(P: Panel, hole: 'euro' | 'round', fromBottom = false): 
 export function reconcileHangers(d: Design) {
   for (const t of Object.values(d.trays ?? {})) {
     const id = hangerId(t), cid = `${id}/c`;
-    const { back } = backAndFront(d, t);
+    const back = hangerWall(d, t);
     if (!t.hanger || t.top !== 'tuck' || !back) {
       if (d.panels[id]) {
         delete d.panels[id];
@@ -365,12 +374,14 @@ const all = (f: EndFlap): EndSpec => ({ front: f, back: f, left: f, right: f });
  * `tuck` folds off the front (a reverse tuck), `tuckBack` off the back (a straight tuck). `full` (FEFCO 0203) is the
  * first style that is only a list; `overlap` (FEFCO 0202, after pacxio) has the outer flaps overlapping by 20 mm.
  */
-export const END_STYLES: Record<'seal' | 'rsc' | 'overlap' | 'full' | 'snap' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
+export const END_STYLES: Record<'seal' | 'rsc' | 'overlap' | 'full' | 'snap' | 'snapBack' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
   seal: all(F('half')),
   rsc: all(F('rsc')),
   overlap: all(F('overlap')),
   full: all(F('full')),
   snap: { back: F('lock'), left: F('hook'), right: F('hook'), front: F('tongue') },
+  // L5: the snap-lock turned front to back, its tongue on the back (ECMA's 55 on 01)
+  snapBack: { front: F('lock'), left: F('hook'), right: F('hook'), back: F('tongue') },
   crash: { back: F('crash'), front: F('crash'), left: F('half', 1), right: F('half', 1) },
   tuck: { front: F('tuck'), back: F('none'), left: F('dust'), right: F('dust') },
   tuckBack: { back: F('tuck'), front: F('none'), left: F('dust'), right: F('dust') },
@@ -517,7 +528,8 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   if (sideRoles[0] === sideRoles[1]) (sideRoles[0] = 'left'), (sideRoles[1] = 'right');
   sides.forEach((r, i) => (walls[sideRoles[i]] = d.panels[r.wall]));
   // the order they fold (and are cut): a snap-lock's back first, under its sides; otherwise the sides first, under the back and front
-  const order: ('front' | 'back' | 'left' | 'right')[] = spec.back.kind === 'lock' ? ['back', ...sideRoles, 'front'] : [...sideRoles, 'back', 'front'];
+  // (L5: the tongue on the back, ECMA's 55 on 01, has the front's flap notched, first)
+  const order: ('front' | 'back' | 'left' | 'right')[] = spec.back.kind === 'lock' ? ['back', ...sideRoles, 'front'] : spec.front.kind === 'lock' ? ['front', ...sideRoles, 'back'] : [...sideRoles, 'back', 'front'];
   const isSide = (r: string) => r === 'left' || r === 'right';
   // a snap-lock's notched flap: the back's, unless the front has it (chosen wall by wall)
   const notchedWall = spec.front.kind === 'lock' && spec.back.kind !== 'lock' ? F : B;

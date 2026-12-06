@@ -12,6 +12,8 @@
 // grammar has; seal ends, slotted flaps and flaps chosen wall by wall have none.
 import type { Design, Tray } from '../model/types';
 import { endSpec, endStyleOf, trayRing } from '../model/cartons';
+import { cartonEnds } from './structures/cartonEnds';
+import type { Params } from './types';
 
 export type EcmaClosure = '01' | '10' | '11' | '20' | '21' | '40' | '55' | '60';
 export type EcmaWall = '00' | '01' | '03';
@@ -38,7 +40,8 @@ type End = { closure: EcmaClosure; wall: EcmaWall };
 function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
   // a tuck top is a lid of its own, folded off the back wall; under a hanger (a header on the back) a tuck with a hanger,
   // its lid off the front: closure 21 is numbered by the hanger's wall, the back (01)
-  if (end === 'top' && t.top === 'tuck') return t.hanger ? { closure: '21', wall: '01' } : { closure: '20', wall: '01' };
+  // (L5: a top turned front to back, `Tray.topWall`, is numbered by the front, 03)
+  if (end === 'top' && t.top === 'tuck') return { closure: t.hanger ? '21' : '20', wall: t.topWall === 'front' ? '03' : '01' };
   const spec = endSpec(t, end);
   if (!spec) return (end === 'top' ? !t.top : !t.bottom) ? { closure: '01', wall: '00' } : null;
   switch (endStyleOf(spec)) {
@@ -48,6 +51,8 @@ function endOf(t: Tray, end: 'top' | 'bottom'): End | null {
       return { closure: '20', wall: '01' };
     case 'snap':
       return { closure: '55', wall: '03' };
+    case 'snapBack':
+      return { closure: '55', wall: '01' };
     case 'crash':
       return { closure: '60', wall: '00' };
     default:
@@ -68,8 +73,20 @@ function grownOnTop(d: Design, t: Tray): boolean {
 export function ecmaCode(t: Tray, d: Design): { code: string; listed: boolean } | null {
   if (t.base !== 'open') return null;
   if (!t.top && grownOnTop(d, t)) return null;
-  const b = endOf(t, 'bottom'), tp = endOf(t, 'top');
+  return ecmaOfEnds(t);
+}
+
+/** The code of a carton's ends as a tray records them, with nothing grown off its walls (the words alone can say it). */
+export function ecmaOfEnds(t: Pick<Tray, 'top' | 'bottom' | 'hanger' | 'topWall' | 'ends' | 'base'>): { code: string; listed: boolean } | null {
+  const b = endOf(t as Tray, 'bottom'), tp = endOf(t as Tray, 'top');
   if (!b || !tp) return null;
   const code = `A${b.closure}.${tp.closure}.${b.wall}.${tp.wall}`;
   return { code, listed: ECMA_LISTED.has(code) };
+}
+
+/** The class A code a carton's words say, without building it (L5); null for a gable top or ends the grammar has no number for. */
+export function ecmaOfWords(p: Params): string | null {
+  if (p.top === 'gable') return null;
+  const { hanger, ...ends } = cartonEnds(p);
+  return ecmaOfEnds({ base: 'open', ...ends, ...(hanger ? { hanger: { h: 1, hole: hanger } } : {}) })?.code ?? null;
 }

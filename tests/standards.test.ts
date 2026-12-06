@@ -6,7 +6,7 @@ import { defaults, generate, templateById } from '../src/templates/registry';
 import { bareCode, STD_ENTRIES, STD_ORDER, stdById } from '../src/standards/entries';
 import { boardsFor, buildsClean, isEntry, resolveStd, setSize, sizeWords } from '../src/standards/build';
 import { coverage, PACXIO, PACXIO_CODES } from '../src/standards/coverage';
-import { ecmaCode } from '../src/templates/ecma';
+import { ecmaCode, ecmaOfWords } from '../src/templates/ecma';
 import { traitsOf } from '../src/templates/dielines';
 import { styleById, styleCode } from '../src/templates/styles';
 import { validate } from '../src/model/validate';
@@ -29,8 +29,10 @@ describe('the entries', () => {
       expect(e.code.startsWith(e.catalogue), e.id).toBe(true);
       // FEFCO on corrugated, ECMA on card (decision 3)
       expect(e.kinds, e.id).toEqual([e.catalogue === 'FEFCO' ? 'corrugated' : 'card']);
-      // a coded entry is a style that says that code on its board (so the sentence and the box's card name it too)
-      expect(styleCode(styleById(e.style!), e.kinds[0]), e.id).toBe(e.code);
+      // a coded entry is a style that says that code on its board (so the sentence and the box's card name it too), or
+      // (L5) a carton named from its ends whose words say its code
+      if (e.style) expect(styleCode(styleById(e.style), e.kinds[0]), e.id).toBe(e.code);
+      else expect(`ECMA ${ecmaOfWords(e.words)}`, e.id).toBe(e.code);
     }
     expect(STD_ORDER.length).toBe(STD_ENTRIES.length);
     expect(STD_ORDER[0].id).toBe('fefco-0201');
@@ -44,12 +46,12 @@ describe('the entries', () => {
     expect(by).toEqual({ '01': 11, '02': 36, '03': 25, '04': 86, '05': 10, '06': 11, '07': 42, '08': 49, '09': 55, A: 130 });
   });
 
-  it('the coverage table: 29 of 455 (10 ECMA, 19 FEFCO)', () => {
+  it('the coverage table: 49 of 455 (30 ECMA after L5, 19 FEFCO)', () => {
     const c = coverage();
-    expect([c.listed, c.total]).toEqual([29, 455]);
-    expect(c.ecma).toEqual({ listed: 10, total: 130 });
+    expect([c.listed, c.total]).toEqual([49, 455]);
+    expect(c.ecma).toEqual({ listed: 30, total: 130 });
     expect(c.fefco).toEqual({ listed: 19, total: 325 });
-    expect(STD_ENTRIES.length).toBe(48);
+    expect(STD_ENTRIES.length).toBe(68);
   });
 });
 

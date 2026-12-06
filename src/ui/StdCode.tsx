@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useStore, useT } from '../store/store';
 import { standardOf } from '../standards/name';
+import { stdText } from '../standards/entries';
 
 export function StdCode({ className = '' }: { className?: string }) {
   const t = useT();
@@ -16,7 +17,7 @@ export function StdCode({ className = '' }: { className?: string }) {
           <span className="std-code" dir="ltr">
             {std.code}
           </span>{' '}
-          {t(std.name)}
+          {stdText(t, std.name, std.vars)}
         </>
       ) : (
         t('std.basedOn', { code: std.code })

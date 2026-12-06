@@ -378,6 +378,7 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.base !== undefined && x.base !== 'open') delete x.base;
   if (x.top !== undefined && !(TRAY_TOPS as string[]).includes(x.top)) delete x.top;
   if (x.bottom !== undefined && !(TRAY_BOTTOMS as string[]).includes(x.bottom)) delete x.bottom;
+  if (x.topWall !== undefined && x.topWall !== 'front') delete x.topWall;
   if (x.curveKind !== undefined && !(CURVE_KINDS as readonly string[]).includes(x.curveKind)) delete x.curveKind;
   // after pacxio: a hang tab and a tear strip (bad ones dropped, the tray kept)
   if (x.hanger !== undefined && !(isObj(x.hanger) && Number.isFinite(x.hanger.h) && x.hanger.h > 0 && x.hanger.h <= 1000 && ['euro', 'round', 'none'].includes(x.hanger.hole))) delete x.hanger;

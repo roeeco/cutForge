@@ -13,6 +13,7 @@ import { builtFor } from '../templates/structures/box';
 import { designPicture } from '../views/picture';
 import { standardOf } from '../standards/name';
 import { StdCode } from './StdCode';
+import { stdText } from '../standards/entries';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -28,7 +29,7 @@ export function templateSummary(t: Translate, d: Design): string | null {
   const nums = sizes.map((p) => String(Math.round(Number(d.template!.params[p.key] ?? p.default) * 10) / 10));
   // a standard package says its name and code while its words are still that package (STANDARD_LIBRARY_PLAN.md L4)
   const std = standardOf(d);
-  return [std ? t(std.name) : t(tpl.name), std?.code ?? '', nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
+  return [std ? stdText(t, std.name, std.vars) : t(tpl.name), std?.code ?? '', nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
 }
 
 /** The template's sizes; `bare`: without its own heading (inside the settings card's collapsible section). */

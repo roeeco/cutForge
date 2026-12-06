@@ -30,7 +30,7 @@ describe('the library filter', () => {
     expect(got).toContain('tuckMailer');
   });
   it('the catalogue row: FEFCO, ECMA, no code', () => {
-    expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(10);
+    expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(30);
     expect(ids({ ...NO_FILTER, catalogues: ['FEFCO'] }).length).toBe(19);
     expect(ids({ ...NO_FILTER, catalogues: ['none'] }).length).toBe(19);
   });

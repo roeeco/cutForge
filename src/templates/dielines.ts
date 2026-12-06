@@ -137,7 +137,7 @@ export function traitsOf(d: Design): Trait[] {
   const lid = r.lid ?? 'none';
   if (r.top === 'tuck' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
   if (noGlue) out.add('noGlue');
-  if (r.bottom === 'snap' || r.bottom === 'crash') out.add('lockingBottom');
+  if (r.bottom === 'snap' || r.bottom === 'snapBack' || r.bottom === 'crash') out.add('lockingBottom');
   if (r.rolled || Object.values(d.panels).some((p) => (p.foldOvers?.length ?? 0) > 0)) out.add('doubleWalls');
   // corners that lock: a slit lock's tongues, or a tray whose corners lock (pacxio's tray_lock)
   if (r.corner === 'lock' || d.joints?.[d.material.kind]?.corner === 'lock' || Object.values(d.connections).some((c) => c.kind === 'lock')) out.add('cornerLocks');

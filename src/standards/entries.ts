@@ -11,6 +11,7 @@ import type { MsgKey } from '../i18n';
 import type { Trait } from '../templates/dielines';
 import type { Params } from '../templates/types';
 import { styleById } from '../templates/styles';
+import { ecmaWords } from './ecmaWords';
 
 export type StdCatalogue = 'FEFCO' | 'ECMA' | 'none';
 export type StdFamily = 'tuck' | 'lockBottom' | 'seal' | 'shipping' | 'mailer' | 'lidBase' | 'hinged' | 'tray' | 'drawerSleeve' | 'display' | 'carrier' | 'insert' | 'card';
@@ -33,6 +34,8 @@ export type StdEntry = {
   style?: string;
   name: MsgKey;
   desc: MsgKey;
+  /** Words put into its name and description (each a key of its own), for an entry named from its parts. */
+  vars?: Record<string, MsgKey>;
   /** What it is good for, by board kind: measured (`traitsOf`) at its own sizes on the first board of that kind that lists it. */
   traits: Partial<Record<MaterialKind, Trait[]>>;
 };
@@ -61,6 +64,48 @@ const ecma = (code: string, family: StdFamily, style: string, traits: Traits): S
 const fefco = (code: string, family: StdFamily, style: string, traits: Traits, o: Partial<Row> = {}): StdEntry => fromStyle({ id: F(code), code: `FEFCO ${code}`, catalogue: 'FEFCO', family, style, kinds: [C], traits, ...o });
 const plain = (style: string, family: StdFamily, kinds: MaterialKind[], traits: Traits): StdEntry => fromStyle({ id: style, catalogue: 'none', family, style, kinds, traits });
 
+/** The codes the styles above already are (the grammar's own entries skip them). */
+const STYLED_ECMA = ['A20.20.03.01', 'A20.20.01.01', 'A20.21.01.01', 'A20.21.03.01', 'A20.01.03.00', 'A55.20.03.01', 'A55.21.03.01', 'A55.01.03.00', 'A60.20.00.01', 'A01.01.00.00'];
+
+/**
+ * STANDARD_LIBRARY_PLAN.md L5: the class A codes the carton's words make (bottoms 01, 20, 55 and 60 under tops 01, 20
+ * and 21, on either wall), each named from its two ends (*Tuck top off the front, snap-lock bottom, tongue at the
+ * back*). Their traits follow from the ends (a tuck top closes again, a snap-lock or auto-lock bottom locks, a hang tab
+ * hangs; card glues its seam), as `traitsOf` measures them (a test checks).
+ */
+function ecmaGrammar(): StdEntry[] {
+  const out: StdEntry[] = [];
+  const tops: [string, string][] = [['01', '00'], ['20', '01'], ['20', '03'], ['21', '01'], ['21', '03']];
+  const bottoms: [string, string][] = [['01', '00'], ['20', '01'], ['20', '03'], ['55', '01'], ['55', '03'], ['60', '00']];
+  for (const [b, bw] of bottoms)
+    for (const [t, tw] of tops) {
+      const code = `A${b}.${t}.${bw}.${tw}`;
+      const words = ecmaWords(code);
+      if (!words || STYLED_ECMA.includes(code)) continue;
+      const locks = b === '55' || b === '60';
+      const traits: Trait[] = [...(t !== '01' ? (['reclosable'] as const) : []), ...(locks ? (['lockingBottom'] as const) : []), ...(t === '21' ? (['hangs'] as const) : []), 'flatPacks'];
+      out.push({
+        id: E(code),
+        code: `ECMA ${code}`,
+        catalogue: 'ECMA',
+        family: locks ? 'lockBottom' : 'tuck',
+        structure: 'carton',
+        words,
+        kinds: [K],
+        name: 'std.ecma.name',
+        desc: 'std.ecma.desc',
+        vars: { top: `std.ecma.top.${t}${t === '01' ? '' : `.${tw}`}` as MsgKey, bottom: `std.ecma.bottom.${b}${bw === '00' ? '' : `.${bw}`}` as MsgKey },
+        traits: { card: traits },
+      });
+    }
+  return out;
+}
+
+/** An entry's name or description in a language: its key, with its parts put in (`StdEntry.vars`). */
+export function stdText(t: (key: MsgKey, vars?: Record<string, string | number>) => string, key: MsgKey, vars?: Record<string, MsgKey>): string {
+  return t(key, vars ? Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, t(v)])) : undefined);
+}
+
 /** The library in table order (§1.2); `STD_ORDER` lists them the common ones first. */
 export const STD_ENTRIES: StdEntry[] = [
   // ECMA class A on card
@@ -74,6 +119,8 @@ export const STD_ENTRIES: StdEntry[] = [
   ecma('A55.01.03.00', 'lockBottom', 'openSnap', { card: ['lockingBottom', 'flatPacks'] }),
   ecma('A60.20.00.01', 'lockBottom', 'autoBottom', { card: ['reclosable', 'lockingBottom', 'flatPacks'] }),
   ecma('A01.01.00.00', 'drawerSleeve', 'openSleeve', { card: ['flatPacks'] }),
+  // L5: every other class A code on the closures the engine has, named from its ends
+  ...ecmaGrammar(),
   // FEFCO on corrugated
   fefco('0200', 'shipping', 'hsc', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0201', 'shipping', 'rsc', { corrugated: ['noGlue', 'flatPacks'] }),
