@@ -3,6 +3,7 @@
 // fold-overs (milestone 61) and flaps (milestone 67, shaped in 112). Their
 // output feeds `extrasByPanel` in one loop, in the same order as before:
 // every fold-over (by `d.order`, then by array), then every flap.
+import { arcDepth, sagLimit } from './arcFold';
 import type { Design, EdgeFlap, Flap3d, FlapShape, FoldOver, Frame, P2, Panel, V3 } from './types';
 import type { MsgKey } from '../i18n';
 import { findEdge, panelEdges, segDir, segInward, segLength, type EdgeSeg } from './edges';
@@ -96,6 +97,8 @@ export const FLAP_DEFAULTS: Record<FlapShape, { taper: [number, number]; inset: 
   dust: { taper: [15, 8], inset: () => [0, 0], r: () => 0, angle: 90, dir: 'in' },
   glue: { taper: [30, 30], inset: () => [0, 0], r: () => 0, angle: 90, dir: 'in' },
   hang: { taper: [0, 0], inset: () => [0, 0], r: (len) => Math.min(4, len / 2), angle: 0, dir: 'in' },
+  // L12: lies flat in the model; it is folded by the bowed pose (`arcFold.ts`), not turned on a straight hinge
+  lens: { taper: [0, 0], inset: () => [0, 0], r: () => 0, angle: 0, dir: 'in' },
 };
 
 /** The narrowest a flap's far edge may be (mm): tapers are clamped to keep it. */
@@ -178,7 +181,8 @@ function slotPoly(cx: P2, dir: P2, w: number, h: number): P2[] {
  * polygon, its crease (null: a hang tab lying flat has none) and its holes.
  * A plain flap is milestone 67's `flapOn`, unchanged.
  */
-export function flapOutline(e: EdgeSeg, f: EdgeFlap, t: number): { poly: P2[]; score: { a: P2; b: P2; toward?: 1 | -1 } | null; holes: P2[][] } | null {
+export function flapOutline(e: EdgeSeg, f: EdgeFlap, t: number): { poly: P2[]; score: { a: P2; b: P2; toward?: 1 | -1 } | null; holes: P2[][]; arc?: P2[] } | null {
+  if (f.shape === 'lens') return lensOutline(e, f);
   if (isPlain(f)) {
     const g = flapOn(e, f.len);
     return { poly: g.poly, score: g.score, holes: [] };
@@ -222,6 +226,26 @@ export function flapOutline(e: EdgeSeg, f: EdgeFlap, t: number): { poly: P2[]; s
   return { poly, score, holes };
 }
 
+/** Points on a lens flap's arcs (each half of the outline): enough that the chord strays under 0.05 mm. */
+const LENS_STEPS = 24;
+
+/**
+ * L12: a lens flap across the whole edge: its crease an arc bulging `sag` into the board at the middle (`arcDepth`),
+ * its outer edge the mirror of it, bulging `sag` out. The crease comes back as `arc` (from the edge's start to its
+ * end) and no straight score: the edge itself lies inside the flap and is neither cut nor scored.
+ */
+function lensOutline(e: EdgeSeg, f: EdgeFlap): { poly: P2[]; score: null; holes: P2[][]; arc: P2[] } | null {
+  const L = segLength(e), dir = segDir(e), inw = segInward(e);
+  const sag = Math.max(0, f.sag ?? f.len);
+  if (L <= 1 || sag <= 0 || sag > sagLimit(L) + 1e-9) return null;
+  const at = (x: number, o: number): P2 => ({ x: e.a.x + dir.x * x - inw.x * o, y: e.a.y + dir.y * x - inw.y * o });
+  const xs = Array.from({ length: LENS_STEPS + 1 }, (_, i) => (L * i) / LENS_STEPS);
+  const arc = xs.map((x) => at(x, -arcDepth(L, sag, x - L / 2)));
+  const outer = xs.map((x) => at(x, arcDepth(L, sag, x - L / 2)));
+  // the outer edge from start to end, then back along the crease (its two ends are the same points)
+  return { poly: [...outer, ...arc.slice(1, -1).reverse()], score: null, holes: [], arc };
+}
+
 /** A flap turned `angle` degrees about its crease, in or out (milestone 112): a slab the 3D view folds with the fold slider. */
 function hingedFlap(p: Panel, poly: P2[], a: P2, b: P2, e: EdgeSeg, angle: number, dir: 'in' | 'out', t: number): Flap3d {
   const a0 = toWorld(p.frame, a.x, a.y, t / 2), a1 = toWorld(p.frame, b.x, b.y, t / 2);
@@ -252,7 +276,9 @@ export function flapGeom(d: Design, p: Panel, f: EdgeFlap): EdgeFeatureOut | nul
   const g = flapOutline(e, f, t);
   if (!g) return null;
   const s = flapSpec(f, t);
-  const out: EdgeFeatureOut = { ...empty(), adds: [g.poly], scores: g.score ? [g.score] : [], holes: g.holes.map((poly) => ({ panelId: p.id, poly })) };
+  // a lens flap's crease is an arc: scored as its chords (L13 exports it as an arc)
+  const arcScores = g.arc ? g.arc.slice(1).map((b, i) => ({ a: g.arc![i], b })) : [];
+  const out: EdgeFeatureOut = { ...empty(), adds: [g.poly], scores: g.score ? [g.score] : arcScores, holes: g.holes.map((poly) => ({ panelId: p.id, poly })) };
   if (s.angle > 0 && g.score) out.hinged.push(hingedFlap(p, g.poly, g.score.a, g.score.b, e, s.angle, s.dir, t));
   return out;
 }

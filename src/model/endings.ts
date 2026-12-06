@@ -30,7 +30,7 @@ import { foldOverDims } from './foldover';
 import { flapWidth, pairKinds } from './jointDefaults';
 
 /** How a free edge ends. */
-export type Ending = 'none' | FlapShape | 'foldover';
+export type Ending = 'none' | Exclude<FlapShape, 'lens'> | 'foldover';
 /** Every ending a free edge can take, in the order the card shows them. */
 export const ENDINGS: Ending[] = ['none', 'plain', 'tuck', 'dust', 'glue', 'hang', 'foldover'];
 /** The joint a meeting edge calls its lip. */
@@ -152,7 +152,7 @@ export function boardEndings(d: Design, panelId: string): BoardEnding[] {
     }
     if (f) {
       const s = flapSpec(f, t);
-      out.push({ kind: 'free', edge: e.key, ending: s.shape, len: s.len, auto: !!f.auto, hinge: flapHinge(f, t), why });
+      out.push({ kind: 'free', edge: e.key, ending: s.shape === 'lens' ? 'plain' : s.shape, len: s.len, auto: !!f.auto, hinge: flapHinge(f, t), why });
     } else if (fo) {
       out.push({ kind: 'free', edge: e.key, ending: 'foldover', len: foldOverDims(d, p, fo).liner, auto: fo.depth === null, hinge: null, why });
     } else out.push({ kind: 'free', edge: e.key, ending: 'none', len: 0, auto: true, hinge: null, why });

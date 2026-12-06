@@ -217,7 +217,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
       // milestone 112: a bad optional field is dropped, the flap kept
       const pair = (v: any, lo: number, hi: number) => Array.isArray(v) && v.length === 2 && v.every((n: any) => Number.isFinite(n) && n >= lo && n <= hi);
       for (const f of x.edgeFlaps as any[]) {
-        if (f.shape !== undefined && !['plain', 'tuck', 'dust', 'glue', 'hang'].includes(f.shape)) delete f.shape;
+        if (f.shape !== undefined && !['plain', 'tuck', 'dust', 'glue', 'hang', 'lens'].includes(f.shape)) delete f.shape;
         if (f.taper !== undefined && !pair(f.taper, 0, 60)) delete f.taper;
         if (f.inset !== undefined && !pair(f.inset, 0, 1000)) delete f.inset;
         if (f.r !== undefined && !(Number.isFinite(f.r) && f.r >= 0 && f.r < 1000)) delete f.r;

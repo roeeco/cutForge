@@ -253,7 +253,7 @@ function FollowSection({ d, panelId, edge, fol }: { d: Design; panelId: string; 
   );
 }
 
-const FLAP_PICS: Record<FlapShape, PicName> = { plain: 'flapPlain', tuck: 'tuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang' };
+const FLAP_PICS: Record<FlapShape, PicName> = { plain: 'flapPlain', tuck: 'tuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang', lens: 'flapPlain' };
 
 /** A flap on this free edge (milestone 67): add it, set its length, take it off; its shape, fold, slopes, radius and hole (112). */
 function EdgeFlapField({ panelId, edge }: { panelId: string; edge: string }) {

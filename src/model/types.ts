@@ -466,8 +466,12 @@ export type P2 = { x: number; y: number };
  * cut net, to where it is folded. Older files without them draw it on the
  * receiver.
  */
-/** A flap's shape (milestone 112): plain (milestone 67's lip), a tuck, a dust flap, a glue flap or a hang tab. */
-export type FlapShape = 'plain' | 'tuck' | 'dust' | 'glue' | 'hang';
+/**
+ * A flap's shape (milestone 112): plain (milestone 67's lip), a tuck, a dust flap, a glue flap or a hang tab; L12: a
+ * lens, the piece beyond a crease along an arc (`arcFold.ts`): its crease bulges into the board by `sag`, its outer
+ * edge out by `sag`, across the whole edge. Made by a structure (the pillow pack), not offered by hand.
+ */
+export type FlapShape = 'plain' | 'tuck' | 'dust' | 'glue' | 'hang' | 'lens';
 /**
  * A flap on a free edge (milestone 67; shaped in 112). Only `id`, `edge` and
  * `len` are stored for a plain flap made by hand; every other field, when
@@ -488,6 +492,8 @@ export type EdgeFlap = {
   dir?: 'in' | 'out';
   /** A hang tab's hole. */
   hole?: 'round' | 'euro';
+  /** L12, a lens flap: how far its arc crease goes into the board at the middle, and its outer edge out (mm; absent: `len`). */
+  sag?: number;
   /** Milestone 161: its length follows its board (re-worked out by `solve` from its shape's starting length) until one is set. */
   auto?: true;
 };
