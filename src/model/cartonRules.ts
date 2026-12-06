@@ -232,3 +232,31 @@ export function trayLidNotch(lidH: number, t: number, wallW: number): number | n
   const r = Math.min(L.notchMax, L.notchRatio * h);
   return r >= L.notchMin && r <= 0.5 * h + 1e-9 && 2 * r < wallW ? r : null;
 }
+
+/**
+ * A crash-lock (auto) bottom (pacxio's `styles/components/lockbottom.py`, its `CrashBottom`: the card values are its
+ * `autolock`'s, the corrugated ones its `crashlock_rsc`'s, all marked provisional there). Two major flaps off the long
+ * walls reach across the box: `major` deep (0.75 of the box's inside depth on card, 0.8 on corrugated), the half of
+ * the free edge away from the glue web a tooth at full depth, then a 45° shoulder down to a step `step` long
+ * (min(4, 0.32·(major − half))), then `half` deep (half the side wall) to a 45° crease from the corner, which folds a
+ * glue web back onto the side flap. The outer edge slants in `inset` by full depth (card: 0.2·depth − 2; corrugated:
+ * the relief + major·tan 5°). The web stands `clear` off the corner (2 card, 3 corrugated), cut along the crease
+ * `corner` deep from it (5 card, 0.0447·depth + 1.4 corrugated, at least 1 more than the clearance here so the web
+ * stays one piece). The side flaps are `half` deep, their edge beside the web slanting in 1 in 3 (card) or at 20°
+ * (corrugated), the other at 45°. `reach`: the box's inside depth across the majors; `wb`, `ws`: the major and side
+ * walls' lengths. Null when the box is too small or the majors are on the shorter walls (pacxio's limits: the major
+ * from half + 3 to 2·half − clear − 3, the step at most half of major − half, the tooth at least 5; here also the side
+ * flap at least 1 across at its tip, clear of the walls' board at both ends).
+ */
+export function crashDims(kind: string, reach: number, wb: number, ws: number, t: number) {
+  const corr = kind === 'corrugated', half = ws / 2, relief = 0.5 * t + 0.5;
+  const major = (corr ? 0.8 : 0.75) * reach;
+  const step = Math.max(0, Math.min(4, 0.32 * (major - half)));
+  const inset = corr ? relief + major * Math.tan((5 * Math.PI) / 180) : 0.2 * reach - 2;
+  const clear = corr ? 3 : 2;
+  const corner = Math.max(corr ? 0.0447 * reach + 1.4 : 5, clear + 1);
+  const taper = corr ? Math.tan((20 * Math.PI) / 180) : 1 / 3;
+  const tooth = 0.5 * wb - (major - half - step) - inset;
+  const ok = wb >= ws - 1e-6 && clear < half / 2 && corner < half - clear && major >= half + 3 && major <= 2 * half - clear - 3 && step <= 0.5 * (major - half) + 1e-9 && tooth >= 5 && half * (1 - taper) - 2 * t - 1 >= 1;
+  return ok ? { relief, major, step, inset, half, clear, corner, taper, tooth } : null;
+}

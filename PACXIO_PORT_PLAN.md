@@ -27,7 +27,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 |---|---|---|
 | `rte`, `ste` (tuck ends) | styles `rte`, `ste` on the carton | proportions differ (tuck min(0.2W+6, 25, 0.5H); dust min(0.4L, W)); codes wrong (A55/A50 → A20.20.03.01 / A20.20.01.01) |
 | `snaplock` bottom | `tuckSnap` | proportions (major 0.75W, notch 0.45L × 0.3·major); code A60 → A55.20.03.01 |
-| `autolock` bottom | `autoBottom` (planned, `CRASH_LOCK_OFFERED`) | step and tooth, glue web; code A60.20.00.01 |
+| `autolock` bottom | `autoBottom` (planned, `CRASH_LOCK_OFFERED`) | *done:* step and tooth, glue web; code A60.20.00.01 |
 | hanger tops (4) | `rteHanger`, `steHanger`, `snapHanger` | *done* (the crash-lock one waits with `CRASH_LOCK_OFFERED`) |
 | `seal_end` | `sealed` | glue band and relief |
 | `gable` | `gable` (other mechanism) | pacxio's flat-roof carry handle as a second gable |
@@ -35,7 +35,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `fefco_0201` | `rsc` | flap 0.5W + 0.5t − 1, slot max(3, 2t), joint 35 |
 | `fefco_0200`, `0202` | — | **missing**: open top (half-slotted), overlapping flaps |
 | `fefco_0203` | `fol` | — |
-| `crashlock_rsc` (0711) | — | **missing** on corrugated |
+| `crashlock_rsc` (0711) | `crashRsc` (planned, `CRASH_LOCK_OFFERED`) | *done:* on corrugated; 0711 not checked |
 | `fefco_0427` mailer | `mailer` (glued wrap), `rollEndMailer` | *done:* rolled double side walls, lugs, held ears, tuck with locking ears |
 | `mailer_tuck`, `mailer_front_lock`, `mailer_tear_seal` | none | *done:* `tuckMailer`, `lockMailer`, `tearMailer` (the box word *closure*) |
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
@@ -141,7 +141,20 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       the sticky-note stand's, the scoop tray's and the uneven magazine file's rows offered nothing to go back to).
       Still to do from pacxio's drawer: its sleeve clearance (1.0 in all) and its notch rule (min(12, a quarter of the
       top, 0.3 of the length)), with the proportions of step 2;
-   6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
+   6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`); *done:* the crash-lock bottom drawn
+      as pacxio's `CrashBottom` (`crashDims`): each major flap 0.75 of the box's depth on card (pacxio's `autolock`), 0.8
+      on corrugated (its `crashlock_rsc`), a tooth at full depth on the half away from the web, a 45° shoulder down to a
+      step min(4, 0.32·(major − half)), then half the side deep to a 45° crease from the corner that folds a glue web
+      back onto the side flap; the outer edge slanting in 0.2·depth − 2 (card) or at 5° (corrugated); the web 2 or 3 off
+      the corner, cut along the crease 5 or 0.0447·depth + 1.4 deep; the side flaps half the side deep, slanting in 1
+      in 3 or at 20° beside the web and at 45° at the other end. In 3D the majors fold across without their webs. The
+      bottom is offered on corrugated too (pacxio's crash-lock slotted container), and the style `crashRsc` (*a
+      shipping box with a bottom that locks itself*, a variant of the flapped boxes' card; FEFCO 0711 as pacxio's
+      reference labels it, not checked) waits with the card one. Different from pacxio: deeper than wide, the majors
+      move to the longer walls (pacxio asks L ≥ W); the cut by the corner is at least 1 deeper than the web's clearance
+      (pacxio's formula leaves it shallower on corrugated boxes under about 36 deep, which splits the web); the side
+      flaps stand clear of the walls' board at both ends; a box too small for pacxio's limits keeps milestone C3's
+      half-depth flaps with a glue triangle;
    7. belly band, insert platform, card divider kit, counter display, flat cards.
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.

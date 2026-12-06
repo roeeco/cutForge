@@ -102,6 +102,9 @@ export const STYLES: StyleDef[] = [
   // shipping
   { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', codeChecked: true, status: 'stable' },
   // after pacxio (PACXIO_PORT_PLAN.md §3.3.1): the outer flaps overlapping by 20 mm, and a slotted box with its top open
+  // after pacxio's crashlock_rsc: a slotted top over a crash-lock bottom, held back with the card one (`CRASH_LOCK_OFFERED`);
+  // FEFCO 0711 is the label of pacxio's reference, the FEFCO original not checked
+  { id: 'crashRsc', structure: 'carton', words: { top: 'rsc', bottom: 'crash' }, group: 'shipping', uses: ['shipping', 'retail'], code: 'FEFCO 0711', status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
   { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
   // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427, its code there): the roll-end mailer, a box whose side walls are
   // rolled and whose hinged lid locks with ears in their pockets; no glue

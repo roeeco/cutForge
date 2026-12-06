@@ -162,6 +162,7 @@ export const CATALOGUE: Card[] = [
       { id: 'rsc', structure: 'carton', style: 'rsc', match: { body: 'tube', top: 'rsc', bottom: 'rsc' } },
       { id: 'osc', structure: 'carton', style: 'osc', match: { body: 'tube', top: 'overlap', bottom: 'overlap' } },
       { id: 'hsc', structure: 'carton', style: 'hsc', match: { body: 'tube', top: null, bottom: 'rsc' } },
+      { id: 'crashRsc', structure: 'carton', style: 'crashRsc', match: { body: 'tube', top: 'rsc', bottom: 'crash' } },
       { id: 'fol', structure: 'carton', style: 'fol', match: { body: 'tube', top: 'full', bottom: 'full' } },
     ],
   },

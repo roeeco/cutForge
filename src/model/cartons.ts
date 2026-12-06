@@ -5,7 +5,7 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import { dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
+import { crashDims, dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
 import type { BoardLine, ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -511,6 +511,59 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   const isSide = (r: string) => r === 'left' || r === 'right';
   // a snap-lock's notched flap: the back's, unless the front has it (chosen wall by wall)
   const notchedWall = spec.front.kind === 'lock' && spec.back.kind !== 'lock' ? F : B;
+  /** A point given along a wall's end edge and out from it, in the wall's coordinates. */
+  const onEdge = (P: Panel) => {
+    const e = findEdge(P, top ? 'e2' : 'e0');
+    if (!e) return null;
+    const L = segLength(e), sx = (e.b.x - e.a.x) / L, sy = (e.b.y - e.a.y) / L, out = top ? 1 : -1;
+    return (q: P2): P2 => ({ x: e.a.x + sx * q.x, y: e.a.y + sy * q.x + out * q.y });
+  };
+  type Crash = NonNullable<ReturnType<typeof crashDims>>;
+  /**
+   * A crash-lock's major flap (pacxio's `CrashBottom`, `crashDims`): the tooth at full depth on the half away from the
+   * glue web, a 45° shoulder down to the step, then half the side deep to the 45° crease from the corner at its end
+   * (x = L); the web beyond the crease is cut clear of the corner and folds back onto the side flap, glued there. In 3D
+   * the flap folds across the end without its web (which lies on the side flap).
+   */
+  const crashMajor = (P: Panel, c: Crash) => {
+    const L = along(P), xm = L / 2, { major: D, half: R, step: s, corner: k, clear: q } = c;
+    const p5 = { x: L - R, y: R }, p9 = { x: L - k, y: k };
+    const web = [p5, { x: L - 2 * R + D, y: D }, { x: L - q, y: D }, { x: L - q, y: 2 * k - q }, p9];
+    const head = [{ x: c.relief, y: -0.01 }, { x: c.inset, y: D }, { x: xm - (D - R - s), y: D }, { x: xm, y: R + s }, { x: xm, y: R }];
+    const tail = [{ x: L, y: -0.01 }];
+    const one = (pts: P2[]) => pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 1e-6);
+    flap(P, one([...head, ...web, ...tail]), one([...head, p5, p9, ...tail]));
+    const at = onEdge(P);
+    if (!at) return;
+    g.scores.push({ panelId: P.id, a: at(p9), b: at(p5) });
+    (g.glueAt ??= []).push({ panelId: P.id, at: at({ x: web.reduce((a, p) => a + p.x, 0) / web.length, y: web.reduce((a, p) => a + p.y, 0) / web.length }) });
+  };
+  /** A crash-lock's side flap: half the side deep, its edge beside a major's glue web slanting in (`taper` per depth), the other at 45°. */
+  const crashMinor = (P: Panel, c: Crash, webAtStart: boolean) => {
+    const L = along(P), a = tW + 0.5, R = c.half;
+    const shape = [{ x: a, y: -0.01 }, { x: L - a, y: -0.01 }, { x: L - a - R, y: R }, { x: a + R * c.taper, y: R }];
+    flap(P, webAtStart ? shape : shape.map((q) => ({ x: L - q.x, y: q.y })).reverse());
+  };
+  if (spec.back.kind === 'crash' && spec.front.kind === 'crash' && spec.left.kind === 'half' && spec.right.kind === 'half') {
+    // a crash-lock bottom: its majors off the longer pair of walls, reaching across the shorter way (pacxio asks L ≥ W)
+    const Lw = walls.left, Rw = walls.right;
+    const across = Math.abs(v3dot(v3sub(Lw.frame.o, Rw.frame.o), matDir(Lw.frame))) - tW;
+    const swap = depth > across + 1e-6 && along(Lw) > along(F) + 1e-6;
+    const majors = swap ? [Lw, Rw] : [B, F], minors = swap ? [B, F] : [Lw, Rw];
+    const c = crashDims(m.kind, swap ? across : depth, along(majors[0]), along(minors[0]), tW);
+    if (c) {
+      // the webs at the majors' ends (x = L); a side flap slants in at the end beside one
+      const webs = majors.map((P) => { const e = findEdge(P, top ? 'e2' : 'e0')!; return toWorld(P.frame, e.b.x, e.b.y, 0); });
+      for (const P of minors) {
+        const e = findEdge(P, top ? 'e2' : 'e0');
+        if (!e) continue;
+        const near = (q: P2) => Math.min(...webs.map((w) => Math.hypot(...v3sub(toWorld(P.frame, q.x, q.y, 0), w))));
+        crashMinor(P, c, near(e.a) <= near(e.b));
+      }
+      for (const P of majors) crashMajor(P, c);
+      return g;
+    }
+  }
   for (const role of order) {
     const f = spec[role], P = walls[role];
     if (!P || f.kind === 'none') continue;
@@ -565,9 +618,15 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
         { x: m - hw, y: h - tl },
       ]);
     } else if (f.kind === 'crash') {
-      // a crash-lock (auto) bottom (ECMA B40, milestone C3): half the depth deep, a 45° crease from its hinge corner to the
-      // middle that cuts off a glue triangle (at diagonally opposite corners); glued in the flat at the triangles, it locks
-      // itself when the carton is squared up
+      // a crash-lock (auto) bottom: pacxio's major flap where the box takes it (`crashMajor`); else (too small, or on the
+      // shorter walls) milestone C3's: half the depth deep, a 45° crease from its hinge corner to the middle that cuts off
+      // a glue triangle (at diagonally opposite corners); glued in the flat at the triangles, it locks itself when the
+      // carton is squared up
+      const c = crashDims(m.kind, span, L, along(side ? F : walls.left), tW);
+      if (c) {
+        crashMajor(P, c);
+        continue;
+      }
       const h = Math.max(8, depth / 2 - 0.5);
       g.glueAt ??= [];
       const corner = L - 0.5, leg = Math.min(h, corner - 0.5);

@@ -26,8 +26,11 @@ export function cartonDesign(m: MaterialProfile, top: TrayTop, bottom: TrayBotto
   return d;
 }
 
-/** A carton end this board makes (C2): shipping flaps on corrugated only; every other end on board thin enough to tuck. */
-const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && m.kind === 'card' && foldsAsCarton(m, 0) : v === 'gable' ? m.kind === 'card' && foldsAsCarton(m, 0) : folds(m, 2));
+/**
+ * A carton end this board makes (C2): shipping flaps on corrugated only; every other end on board thin enough to tuck.
+ * The crash-lock bottom on card that folds and on any corrugated (pacxio's `crashlock_rsc`), while it is offered.
+ */
+const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && (m.kind === 'corrugated' || (m.kind === 'card' && foldsAsCarton(m, 0))) : v === 'gable' ? m.kind === 'card' && foldsAsCarton(m, 0) : folds(m, 2));
 
 /** Folds: card, and corrugated thin enough to tuck. */
 // (milestone 116: card up to 1 mm; greyboard is card, and does not fold into a carton)
