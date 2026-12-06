@@ -335,3 +335,42 @@ for (const lang of ['en', 'he'] as const)
     await page.screenshot({ path: test.info().outputPath(`rolled-two-piece-${lang}.png`) });
     expect(errors).toEqual([]);
   });
+
+// pacxio's drawer: its tray's front and back rolled, in the sleeve; the card's row goes back to the plain drawer
+const ROLLED_DRAWER = { en: 'drawer box with a rolled front and back', he: 'קופסת מגירה עם דופן קדמית ואחורית מגולגלות' };
+for (const lang of ['en', 'he'] as const)
+  test(`a rolled front and back name the rolled drawer box: the sides' ears held, no glue in the drawer; the row goes back (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-drawer').click();
+    if (!(await page.getByTestId('sen-double').isVisible())) {
+      await page.getByTestId('sen-more').click();
+      await page.getByTestId('sen-more-opt-double').click();
+    }
+    await expect(page.getByTestId('sen-double')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-double').click();
+    await page.getByTestId('sen-double-opt-ends').click();
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_DRAWER[lang]);
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'drawer', params: { double: 'ends' } });
+    const tray = Object.values(d.trays).find((t: any) => t.base !== 'open') as any;
+    const rolled = Object.values(d.panels).filter((p: any) => p.foldOvers?.some((f: any) => f.edge === 'e2' && f.lock === 'tabs'));
+    expect(rolled.length).toBe(2);
+    const corners = Object.values(d.connections).filter((c: any) => !c.grown && c.trayId === tray.id) as any[];
+    expect(corners.length).toBe(4);
+    for (const c of corners) expect(rolled.map((p: any) => p.id)).toContain(c.b.panelId);
+    // the cut plan: the sleeve's seam is the only glue joint
+    await page.getByTestId('view-2d').click();
+    await expect(page.getByTestId('yield')).toContainText(lang === 'en' ? '1 glue joint' : 'חיבור הדבקה אחד');
+    await page.screenshot({ path: test.info().outputPath(`rolled-drawer-${lang}.png`) });
+    // the card's row: back to the plain drawer, and its ears glued again
+    await expect(page.getByTestId('variant-rolledDrawer')).toBeVisible();
+    await page.getByTestId('variant-drawer').click();
+    await expect.poll(async () => (await design(page)).template.params.double).toBe('none');
+    await expect(page.getByTestId('yield')).toContainText(lang === 'en' ? '5 glue joints' : '5 חיבורי הדבקה');
+    expect(errors).toEqual([]);
+  });

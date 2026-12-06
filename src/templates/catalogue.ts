@@ -126,7 +126,11 @@ export const CATALOGUE: Card[] = [
   },
   // milestone 155: a tall cup with sides, pencils standing in it; the dice tray (a low hexagon) is a challenge on it
   { id: 'penCup', title: 'card.penCup', group: 'boxes', status: 'stable', challenges: ['dice-tray'], view: { prop: 'cup' }, variants: [{ id: 'penCup', structure: 'box', style: 'penCup', match: { body: 'cross', footprint: 'poly', lid: 'none' } }] },
-  { id: 'drawerBox', title: 'card.drawerBox', group: 'boxes', status: 'stable', challenges: [], variants: [{ id: 'drawer', structure: 'drawer', match: { body: 'cross', relation: 'drawer' } }] },
+  { id: 'drawerBox', title: 'card.drawerBox', group: 'boxes', status: 'stable', challenges: [], variants: [
+    { id: 'drawer', structure: 'drawer', match: { body: 'cross', relation: 'drawer' } },
+    // PACXIO_PORT_PLAN.md §3.3.5 (pacxio's drawer): the drawer's front and back rolled, no glue in it
+    { id: 'rolledDrawer', structure: 'drawer', style: 'rolledDrawer', match: { body: 'cross', relation: 'drawer', rolled: true } },
+  ] },
   // milestone 157 (beta): a box whose side walls slope down to a low front
   { id: 'magazineFile', title: 'card.magazineFile', group: 'boxes', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [
     { id: 'magazineFile', structure: 'magazineFile', match: { body: 'cross', lid: 'none', slope: true } },
@@ -609,6 +613,19 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
   const at = variantOfWords(def, p);
   const own = at ? valueOf(at.v) : null;
   const out: { value: Value; v: Variant; params: Params }[] = [];
+  // the structure's own entry beside the style the design is: that style's words back at their off values (kept, it
+  // made the same design and dropped out: a rolled drawer's row, or a compartment box's, offered nothing to go back to)
+  const ownStyle = at?.v.style ? styleById(at.v.style) : undefined;
+  const plain = (q: Params): Params => {
+    // (a style this material does not make, its words kept from another, is not the design)
+    if (!ownStyle || isAlias(ownStyle) || !styleListed(ownStyle, m, q, templateById)) return q;
+    const r = { ...q };
+    for (const k of Object.keys(ownStyle.words)) {
+      const w = def.params.find((x) => x.key === k);
+      if (w) r[k] = w.addon?.off ?? w.default;
+    }
+    return r;
+  };
   if (at && own !== null) {
     const seen = new Set<string>();
     for (const v of at.card.variants) {
@@ -617,7 +634,7 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
       if (value === null) continue;
       // listed for these words (the sentence's own test), its own always
       if (value !== own && v.style && !styleListed(styleById(v.style)!, m, p, templateById)) continue;
-      const c = cachedChoice(value, m, p, own);
+      const c = cachedChoice(value, m, value === def.id ? plain(p) : p, own);
       if (!c || c.id !== def.id) continue;
       // a button that would make another variant (this material cannot make its own: a tuck on 4 mm board settles to
       // a regular carton) is not this variant: picked, it left the strip of another card with nothing picked

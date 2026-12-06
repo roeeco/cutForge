@@ -40,7 +40,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `mailer_tuck`, `mailer_front_lock`, `mailer_tear_seal` | none | *done:* `tuckMailer`, `lockMailer`, `tearMailer` (the box word *closure*) |
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners), `rolledTwoPiece` | *done:* both trays rolled, no glue (FEFCO 0330) |
-| `drawer` | `drawerBox` | clearance 1.0, notch rule |
+| `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve` | belly band |
 | `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `organiser`, `gridInsert` (plywood) | **missing**: insert platform, card divider kit, counter display, cards |
@@ -130,7 +130,17 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       with rolled ends*), a variant of the lidded box's card, recognised by the record's `rolled` (now the box's and
       its cap's). The cut plan no longer counts the ears the rolls hold as glue joints (the roll-end mailer's too).
       Different from pacxio: the lid's lug slots are cut in its top set back for a web, as the base's (pacxio cuts them
-      on the crease); no half-depth rolled lid (pacxio takes any lid height);
+      on the crease); no half-depth rolled lid (pacxio takes any lid height). *Done (the drawer):* a new drawer word,
+      *front and back*, rolls the drawer's front and back (pacxio's `drawer`: its tray a 0422 tray rolled in the
+      direction it pulls, the sides' ears held in the rolls, no glue in the drawer), on card and corrugated where the
+      flutes allow it (not 4 mm), not with a finger notch in the front (it would cut through the roll; pacxio's notch
+      is in the sleeve, as CutForge's is). The rolls are inside, so the sleeve is sized as before. The style
+      `rolledDrawer` (*a drawer box with a rolled front and back*; pacxio's FEFCO 0509 is not checked, no code), a
+      variant of the drawer box's card. A card's row now offers the structure's own entry beside a named style of it,
+      the style's words taken off (it made the same design and dropped out: the rolled drawer's, the compartment box's,
+      the sticky-note stand's, the scoop tray's and the uneven magazine file's rows offered nothing to go back to).
+      Still to do from pacxio's drawer: its sleeve clearance (1.0 in all) and its notch rule (min(12, a quarter of the
+      top, 0.3 of the length)), with the proportions of step 2;
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
    7. belly band, insert platform, card divider kit, counter display, flat cards.
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot

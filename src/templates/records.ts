@@ -751,6 +751,8 @@ export function recordOf(d: Design): PresetRecord {
       // and a cap's too where it has one (pacxio's tray_lid, FEFCO 0330: base and lid both rolled)
       const cap = lid.kind === 'liftoff' && lid.style === 'cap' ? lidOn(d, t.id) : undefined;
       if (hasRollEnds(d, t.id) && (!cap || hasRollEnds(d, cap.id))) rec.rolled = true;
+      // or a drawer's front and back (after pacxio's drawer)
+      if (hasRollEnds(d, t.id, true)) rec.rolled = true;
       const seal = rec.rolled && lid.kind === 'hinged' ? sealOf(d, lid.lid) : null;
       if (seal) rec.close = closureStyleOf(d, seal, closureOf(d, seal.lid));
       rec.spaces = dividersOn(d, t.baseId).length > 0;

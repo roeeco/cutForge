@@ -14,6 +14,7 @@ import { cleanAll, cleanWith, drawerShell, frontWall, mainTray } from './box';
 export { drawerShell };
 import { largestOk } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
+import { setRollEnds } from '../../model/rollEnd';
 
 const folds = (m: MaterialProfile) => foldsAsCarton(m, 4);
 /** Milestone 162: plywood makes it too, its sleeve four boards fingered at the corners (boxes.py's sliding drawer). */
@@ -37,7 +38,22 @@ const params: ParamDef[] = [
     why: () => 'sen.why.engine',
     affects: ['walls'],
   },
+  {
+    // after pacxio's drawer (its tray a 0422 tray rolled in the direction it pulls): the front and the back folded over
+    // at the top, their inner layer locked into the base with lugs, the sides' ears held between the layers; no glue in
+    // the drawer (card and corrugated)
+    key: 'double', label: 'sen.drawerEnds', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.drawerEnds.none' }, { value: 'ends', label: 'sen.drawerEnds.ends' }],
+    when: (_p, m) => rollsEnds(m),
+    // a finger notch in the front would cut through its roll (pacxio's drawer has its notch in the sleeve)
+    allowed: (v, p, m) => v === 'none' || (rollsEnds(m) && p.finger !== 'notch' && cleanWith(drawer, m, p, 'double', v)),
+    why: (_v, p) => (p.finger === 'notch' ? 'sen.why.rolledNotch' : 'sen.why.engine'),
+    affects: ['walls'],
+  },
 ];
+
+/** Can a drawer of this material roll its front and back (card or corrugated)? */
+const rollsEnds = (m: Pick<MaterialProfile, 'kind'>) => m.kind === 'card' || m.kind === 'corrugated';
 
 function generateDrawer(d: Design, p: Params, role: (name: string, id: string) => void) {
   const as = (p.sizeAs as SizeAs) ?? 'inside';
@@ -47,6 +63,8 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
   const tray = mainTray(d)!;
   if (as !== 'outside') d.sizeAs = as;
   setBoxSize(d, tray, { w: W, d: D, h: H }, as);
+  // the front and the back rolled (after pacxio's drawer): the sleeve is measured from the outside, which they keep
+  if (p.double === 'ends' && rollsEnds(d.material) && p.finger !== 'notch') setRollEnds(d, tray, true);
   const front = frontWall(d, tray);
   if (front && p.finger === 'notch') holeRecipe(d, front, 'circle', d.panels[front].w / 2, d.panels[front].h, 20, 20);
   solve(d);

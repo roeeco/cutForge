@@ -23,6 +23,7 @@ import { recognise, siblingsOf } from '../src/templates/catalogue';
 import { STYLES, styleListed } from '../src/templates/styles';
 import { lidGap, lidOn, rolledCap } from '../src/model/lid';
 import { capRimOf } from '../src/easy/lid';
+import { boxSize } from '../src/model/boxSize';
 import { rollMinWall, trayLidFit, trayLidNotch } from '../src/model/cartonRules';
 import { trayRing } from '../src/model/cartons';
 import { joints } from '../src/model/split';
@@ -410,5 +411,52 @@ describe('the rolled two-piece box', () => {
   it("the roll-end mailer's ears are not counted as glue joints", () => {
     const d = generate(box, CORR16, { ...defaults(box), lid: 'hinged', double: 'sides' });
     expect(joints(d)).toBe(0);
+  });
+});
+
+// PACXIO_PORT_PLAN.md §3.3.5: pacxio's drawer, its tray a 0422 tray rolled in the direction it pulls, in its sleeve
+describe('the rolled drawer', () => {
+  const drawer = templateById('drawer')!;
+  for (const m of [CARD, CORR16])
+    it(`on ${m.id}: the front and the back rolled, the sides' ears held in them, the sleeve as before, named`, () => {
+      const plainD = generate(drawer, m, defaults(drawer));
+      const d = generate(drawer, m, { ...defaults(drawer), double: 'ends' });
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      const tray = Object.values(d.trays).find((t) => t.base !== 'open')!;
+      expect(hasRollEnds(d, tray.id, true)).toBe(true);
+      expect(hasRollEnds(d, tray.id)).toBe(false);
+      const ends = rollSides(d, tray.id, true)!;
+      const corners = Object.values(d.connections).filter((c) => !c.grown && c.trayId === tray.id);
+      expect(corners.length).toBe(4);
+      for (const c of corners) {
+        expect(ends).toContain(c.b.panelId);
+        expect(heldBy(d, c)).toBe(c.b.panelId);
+        expect(c.flap).toBeCloseTo(earDepth(d.panels[c.b.panelId].w - 2 * m.thickness), 0);
+      }
+      // the rolls are inside: the drawer's outside, and so its sleeve, as the plain drawer's
+      expect(boxSize(d, tray.id, 'outside')).toEqual(boxSize(plainD, Object.values(plainD.trays).find((t) => t.base !== 'open')!.id, 'outside'));
+      const shell = (x: typeof d) => Object.values(x.trays).find((t) => t.base === 'open')!;
+      expect(d.panels[shell(d).baseId].w).toBeCloseTo(plainD.panels[shell(plainD).baseId].w, 6);
+      expect(d.panels[shell(d).baseId].h).toBeCloseTo(plainD.panels[shell(plainD).baseId].h, 6);
+      // no glue in the drawer: only the sleeve's
+      expect(joints(d)).toBe(Object.values(d.connections).filter((c) => c.kind === 'glue' && c.trayId !== tray.id).length);
+      expect(recognise(d)?.v.id).toBe('rolledDrawer');
+      expect(siblingsOf(d).map((s) => s.v.id)).toEqual(['drawer', 'rolledDrawer']);
+      expect(siblingsOf(plainD).map((s) => s.v.id)).toEqual(['drawer', 'rolledDrawer']);
+    });
+  it('the word on card and corrugated; not with a finger notch in the front, nor where the flutes would crack', () => {
+    const w = drawer.params.find((p) => p.key === 'double')!;
+    const p = defaults(drawer);
+    const ply = MATERIALS.find((x) => x.kind === 'plywood')!;
+    expect(w.when!(p, CARD)).toBe(true);
+    expect(w.when!(p, ply)).toBe(false);
+    expect(w.allowed!('ends', p, CARD)).toBe(true);
+    expect(w.allowed!('ends', { ...p, finger: 'notch' }, CARD)).toBe(false);
+    expect(w.why!('ends', { ...p, finger: 'notch' }, CARD)).toBe('sen.why.rolledNotch');
+    expect(w.allowed!('ends', p, MATERIALS.find((x) => x.id === 'corr-4')!)).toBe(false);
+    const st = STYLES.find((x) => x.id === 'rolledDrawer')!;
+    expect(styleListed(st, CARD, defaults(drawer), templateById)).toBe(true);
+    expect(styleListed(st, CORR16, defaults(drawer), templateById)).toBe(true);
+    expect(styleListed(st, ply, defaults(drawer), templateById)).toBe(false);
   });
 });

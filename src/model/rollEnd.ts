@@ -9,30 +9,34 @@ import { tOf } from './materials';
 import { addFoldOver, setTrayKinds, solve, updateFoldOver } from './ops';
 import type { Design } from './types';
 
-/** A tray's side walls (left and right, standing on the base's e1 and e3 edges), or null when it is not a four-walled tray. */
-export function rollSides(d: Design, trayId: string): [string, string] | null {
+/**
+ * A tray's side walls (left and right, standing on the base's e1 and e3 edges), or with `ends` its front and back (on
+ * e0 and e2: a drawer's, rolled in the direction it pulls, after pacxio's `drawer`), or null when it is not a
+ * four-walled tray.
+ */
+export function rollSides(d: Design, trayId: string, ends = false): [string, string] | null {
   const t = d.trays?.[trayId];
   if (!t) return null;
   const ring = trayRing(d, t);
   const at = (e: string) => ring.find((r) => r.edge === e)?.wall;
-  const a = at('e1'), b = at('e3');
+  const a = at(ends ? 'e0' : 'e1'), b = at(ends ? 'e2' : 'e3');
   return ring.length === 4 && a && b && d.panels[a] && d.panels[b] ? [a, b] : null;
 }
 
-/** Are a tray's side walls rolled (each folded over at its top, locked into the base with tabs)? */
-export function hasRollEnds(d: Design, trayId: string): boolean {
-  const s = rollSides(d, trayId);
+/** Are a tray's side walls (with `ends`, its front and back) rolled: each folded over at its top, locked into the base with tabs? */
+export function hasRollEnds(d: Design, trayId: string, ends = false): boolean {
+  const s = rollSides(d, trayId, ends);
   return !!s && s.every((id) => d.panels[id].foldOvers?.some((f) => f.lock === 'tabs' && f.depth === null && f.edge === 'e2'));
 }
 
 /**
- * Roll a tray's side walls: glue flaps at every corner, carried by the front and the back as ears pacxio's size and
- * lying on the side walls' inner faces; then each side wall folded over at its top edge, its inner layer down to the
- * base and locked there with tabs, the ears in its pocket. False when the tray has no two side walls or one cannot fold
- * over.
+ * Roll a tray's side walls (with `ends`, its front and back): glue flaps at every corner, carried by the other two
+ * walls as ears pacxio's size and lying on the rolled walls' inner faces; then each rolled wall folded over at its top
+ * edge, its inner layer down to the base and locked there with tabs, the ears in its pocket. False when the tray has no
+ * such two walls or one cannot fold over.
  */
-export function setRollEnds(d: Design, trayId: string): boolean {
-  const sides = rollSides(d, trayId);
+export function setRollEnds(d: Design, trayId: string, ends = false): boolean {
+  const sides = rollSides(d, trayId, ends);
   if (!sides) return false;
   setTrayKinds(d, trayId, { cornerKind: 'glue' });
   for (const c of Object.values(d.connections)) {
