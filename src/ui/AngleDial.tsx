@@ -22,6 +22,9 @@ function arcPath(a0: number, a1: number, r = R) {
   return `M ${p0.x} ${p0.y} A ${r} ${r} 0 ${large} 0 ${p1.x} ${p1.y}`;
 }
 
+/** An angle as it is shown: to a tenth of a degree (a lid that follows sloped walls is set to the slope, 79.995°). */
+export const shownDeg = (a: number) => Math.round(a * 10) / 10;
+
 /** Runs of equal zone around the ring, in 5° steps. */
 function zoneRuns(zoneAt: (a: number) => HingeZone) {
   const runs: { a0: number; a1: number; z: HingeZone }[] = [];
@@ -148,15 +151,15 @@ export function AngleDial(props: {
           aria-valuemin={0}
           aria-valuemax={359}
           aria-valuenow={value}
-          aria-valuetext={`${value}°`}
+          aria-valuetext={`${shownDeg(value)}°`}
           data-testid={`${props.testIdPrefix}handle`}
         />
         <circle cx={C} cy={C} r="3.5" className="hub" />
       </svg>
       <div className="dial-side">
         {typing === null ? (
-          <button type="button" className={`readout zone-${zone}`} onClick={() => !props.disabled && setTyping(String(value))} data-testid={`${props.testIdPrefix}value`}>
-            {value}°
+          <button type="button" className={`readout zone-${zone}`} onClick={() => !props.disabled && setTyping(String(shownDeg(value)))} data-testid={`${props.testIdPrefix}value`}>
+            {shownDeg(value)}°
           </button>
         ) : (
           <input

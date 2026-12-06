@@ -173,7 +173,7 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
 
 const variantPics = new Map<string, string | null>();
 /** A variant's picture at the design's sizes, small (cached). */
-function variantPicture(id: string, m: Design['material'], params: Record<string, number | string>): string | null {
+export function variantPicture(id: string, m: Design['material'], params: Record<string, number | string>): string | null {
   const key = JSON.stringify([id, m.id, m.thickness, params]);
   if (!variantPics.has(key)) {
     let src: string | null = null;

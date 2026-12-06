@@ -447,6 +447,12 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
 // ---------------------------------------------------------------------------
 // Keeping them (in `solve`, once the tray walls exist)
 
+/** End a solve pass's corners: the design was changed by other means (a fix worked out on a copy put in its place). */
+export function endPass(d: Design) {
+  passCorners.delete(d);
+  passBands.delete(d);
+}
+
 /**
  * Keep a wing connection at every rounded corner of every tray between two of
  * its walls, and none elsewhere. A new one takes the material's default; a

@@ -67,7 +67,7 @@ describe('corrugated: 120° tab-and-slot corners, through tabs and fold-over', (
       for (const s of fo.g.holes) for (const q of s.poly) expect((q.x - e.a.x) * bi.x + (q.y - e.a.y) * bi.y).toBeGreaterThanOrEqual(minWeb(CORR4) - 1e-9);
     }
     expect(buildPieces(d)).toHaveLength(1);
-    expect(validate(d).filter((i) => !['val.foldClearance', 'val.flute'].includes(i.key))).toEqual([]);
+    expect(validate(d).filter((i) => i.key !== 'val.flute')).toEqual([]);
   });
 
   it.skipIf(!hasPython())('an independent reader (ezdxf, svgpathtools) confirms the export', () => {

@@ -5,7 +5,8 @@ import type { Design } from '../model/types';
 import type { Issue } from '../model/validate';
 import { findDetail, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
 import { bandOf, foldRadius } from '../model/bands';
-import { cornerOf } from '../model/wings';
+import { cornerOf, endPass } from '../model/wings';
+import { forgetRoles } from '../model/names';
 import { matOf, tOf } from '../model/materials';
 import { findEdge } from '../model/edges';
 import { FLAP_MIN_FAR, flapFarWidth } from '../model/edgeFeatures';
@@ -15,6 +16,9 @@ import { pieceCopies } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
 import { profileOf } from '../model/materials';
 import { regenerate, templateById } from '../templates/registry';
+import { foldIssues, type FoldIssue } from '../model/foldChecks';
+import { flapWidth } from '../model/jointDefaults';
+import { JOINT } from '../model/cartonRules';
 
 /** The same issue (key and target) is still reported. */
 const sheetIssueFor = (d: Design, i: Issue) => validate(d).some((x) => x.key === i.key && x.target.kind === i.target.kind && x.target.id === i.target.id);
@@ -58,11 +62,30 @@ function shrinkToSheet(d: Design, rootId: string): boolean {
   return fits().ok;
 }
 
-/** Put a copy's contents in place of a draft's, key by key (an immer draft cannot be reassigned). */
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Put a copy's contents in place of a draft's (an immer draft cannot be reassigned): only what differs, and in a
+ * record of boards, joints, pieces … only the entries that differ, so the rest keeps its identity (the template's
+ * material, by which a hand edit is told from a setting; the views' and the caches' memos).
+ */
 function replaceWith(d: Design, src: Design) {
   const t = d as unknown as Record<string, unknown>, f = src as unknown as Record<string, unknown>;
   for (const k of Object.keys(t)) if (!(k in f)) delete t[k];
-  for (const k of Object.keys(f)) t[k] = f[k];
+  for (const k of Object.keys(f)) {
+    const a = t[k], b = f[k];
+    if (same(a, b)) continue;
+    if (!isRecord(a) || !isRecord(b)) {
+      t[k] = b;
+      continue;
+    }
+    for (const x of Object.keys(a)) if (!(x in b)) delete a[x];
+    for (const x of Object.keys(b)) if (!same(a[x], b[x])) a[x] = b[x];
+  }
+  // what was worked out for the design it was is not the copy's
+  endPass(d);
+  forgetRoles(d);
 }
 
 /**
@@ -99,7 +122,7 @@ import { NOTE_KEYS } from './notes';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -125,8 +148,46 @@ export function keySplit(d: Design, i: Issue): boolean {
   return !still;
 }
 
-/** Apply the fix for an issue to the design (in place); false when there is none or it did not work. */
+/** An issue, as the same issue again after an edit: its key, its target and the boards it is between. */
+export const issueSig = (i: Issue) => `${i.key}|${i.target.kind}:${i.target.id}|${[...(i.pair ?? [])].sort().join(',')}`;
+
+/**
+ * Apply the fix for an issue to the design (in place), tried on a copy first (the owner's ask: fortify the repair):
+ * made only when the issue is gone and nothing new stops the cut; else false, and the design as it was.
+ */
 export function fixIssue(d: Design, i: Issue): boolean {
+  const base = JSON.parse(JSON.stringify(d)) as Design;
+  const had = new Set(validate(base).filter(blocking).map(issueSig));
+  const work = JSON.parse(JSON.stringify(base)) as Design;
+  if (!applyFix(work, i)) return false;
+  const after = validate(work).filter(blocking).map(issueSig);
+  if (after.includes(issueSig(i)) || after.some((x) => !had.has(x))) return false;
+  replaceWith(d, work);
+  return true;
+}
+
+/** Sheet fixes last: the others change the pieces they pack. */
+const SHEET_KEYS = new Set(['val.offSheet', 'val.piecesOverlap', 'val.tooBigGrain']);
+
+/**
+ * *Fix all*: each problem that has a fix, fixed in turn (the sheet's last), each as `fixIssue` makes it; those it
+ * could not fix are left. What was fixed.
+ */
+export function fixAll(d: Design): Issue[] {
+  const done: Issue[] = [];
+  const tried = new Set<string>();
+  for (let n = 0; n < 40; n++) {
+    const open = validate(d).filter((x) => blocking(x) && canFix(x) && !tried.has(issueSig(x)));
+    const i = open.find((x) => !SHEET_KEYS.has(x.key)) ?? open[0];
+    if (!i) break;
+    tried.add(issueSig(i));
+    if (fixIssue(d, i)) done.push(i);
+  }
+  return done;
+}
+
+/** The fix itself, in place; false when there is none or it did not work. */
+function applyFix(d: Design, i: Issue): boolean {
   switch (i.key) {
     case 'val.holeOutside':
     case 'val.tooThin':
@@ -178,7 +239,69 @@ export function fixIssue(d: Design, i: Issue): boolean {
       // let the packer place every piece again; done only when the sheet check is clear of it (BUGFIX_PLAN B15)
       d.placements = {};
       return !sheetIssueFor(d, i);
+    case 'val.flapCovers':
+    case 'val.flapPast':
+    case 'val.flapsCollide':
+      return fixFold(d, i);
+    case 'val.flapHitsDivider':
+      return fixDividerHit(d, i);
   }
+  return false;
+}
+
+/** The fold check an issue was made from (its flaps' joints), if it is still there. */
+function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
+  const [p, q] = i.pair ?? ['', ''];
+  return foldIssues(d).find((x) => {
+    if (x.key !== i.key) return false;
+    if (x.key === 'val.flapCovers' || x.key === 'val.dustCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
+    if (x.key === 'val.flapPast' || x.key === 'val.dustPast') return x.flap.panel === i.target.id && x.flap.owner === p;
+    if (x.key === 'val.flapHitsDivider' || x.key === 'val.flapHitsDividerEnd') return x.divider === i.target.id && x.flap.owner === p;
+    return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
+  });
+}
+
+/**
+ * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): the divider made as much
+ * lower as the check said, and a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the
+ * divider is as tall as it was.
+ */
+function fixDividerHit(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x || x.key !== 'val.flapHitsDivider') return false;
+  const D = d.panels[x.divider];
+  const was = D.h;
+  setPanelSize(d, x.divider, undefined, Math.round((was - x.by) * 10) / 10);
+  solve(d);
+  if (!foldIssueOf(d, i)) return true;
+  setPanelSize(d, x.divider, undefined, was);
+  solve(d);
+  return false;
+}
+
+/**
+ * A fold check's fix (PACXIO_PORT_PLAN.md §3 step 4): the glue flaps it is about narrowed, a millimetre at a time,
+ * until it is gone, never below the narrowest glue flap (`JOINT.least`); a flap past its board straight to what fits.
+ * Done only when it is gone; else the flaps are as they were.
+ */
+function fixFold(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x) return false;
+  const conns = [x.flap.conn, ...(x.key === 'val.flapsCollide' ? [x.other.conn] : [])];
+  const was = conns.map((id) => d.connections[id].flap);
+  const width = (id: string) => flapWidth(d, d.connections[id]);
+  const set = (id: string, w: number) => setConnection(d, id, { flap: Math.round(w * 10) / 10 });
+  if (x.key === 'val.flapPast') {
+    const w = width(x.flap.conn) - x.by - 0.5;
+    if (w >= JOINT.least) set(x.flap.conn, w);
+  } else
+    for (let k = 0; k < 40 && foldIssueOf(d, i); k++) {
+      const ws = conns.map(width);
+      if (ws.some((w) => w - 1 < JOINT.least)) break;
+      conns.forEach((id, j) => set(id, ws[j] - 1));
+    }
+  if (!foldIssueOf(d, i)) return true;
+  conns.forEach((id, j) => setConnection(d, id, { flap: was[j] ?? null }));
   return false;
 }
 

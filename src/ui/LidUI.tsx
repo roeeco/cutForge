@@ -4,7 +4,7 @@
 // has one). One that cannot be made here is greyed; tapping it says why. And a
 // carton's *Bottom* as pictures, where its lists are hidden (Quick build).
 import { useMemo, useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { setLidHasps, setTrayEnds } from '../model/ops';
 import { HASP_HOLES } from '../model/lid';
 import { matOf } from '../model/materials';
@@ -15,6 +15,7 @@ import { PictureChoice, type PictureOption } from './Pictures';
 import type { MsgKey } from '../i18n';
 import type { Tray } from '../model/types';
 import { endSpec } from '../model/cartons';
+import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 
 /** The help line under the *Lid* row: what the box's lid is. */
 function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
@@ -22,6 +23,7 @@ function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
   if (lid.kind === 'fixed') return 'lid.help.fixed';
+  if (lid.kind === 'follow') return 'lid.help.follow';
   if (lid.kind === 'flaps') return 'lid.help.flaps';
   return 'lid.help.none';
 }
@@ -41,6 +43,8 @@ export function LidSection({ panelId }: { panelId: string }) {
   const shut = useStore((s) => (trayId ? !!s.lidShut[trayId] : false));
   const styleWhy = useMemo(() => (trayId ? Object.fromEntries(LID_STYLES.map((st) => [st, lidStyleWhy(d, trayId, st)])) : {}), [d, trayId]) as Partial<Record<LidStyle, MsgKey | null>>;
   const auto = trayId ? autoStyle(d, trayId) : 'cap';
+  // the lid that fits this box best, whatever its outline (5 December 2026), and why
+  const best = useMemo(() => (f && trayId ? bestLid(d, trayId) : null), [d, trayId, f]);
   if (!f || !tray) return null;
   const lid = boxLid(d, tray.id);
   const parts = lidParts(d, lid);
@@ -48,7 +52,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   const carton = tray.base === 'open';
   const onLid = parts.includes(panelId);
   const pic = { none: 'none', liftoff: 'liftoff', hinged: 'hinged', arched: 'arched' } as const;
-  const options: PictureOption<LidChoice | 'fixed'>[] = choices.map((c) => ({
+  const options: PictureOption<LidChoice | 'fixed' | 'follow'>[] = choices.map((c) => ({
     value: c,
     label: t(`lid.kind.${c}`),
     pic: pic[c],
@@ -57,19 +61,39 @@ export function LidSection({ panelId }: { panelId: string }) {
   }));
   // a board grown across the top with a plywood joint: shown, not chosen (it is made by growing)
   if (lid.kind === 'fixed' && adv) options.push({ value: 'fixed', label: t('lid.kind.fixed'), pic: 'fixed', testId: 'lid-fixed' });
+  // a lid that follows the walls (5 December 2026): shown, not chosen here (it is grown off a wall's top, or made by Best fit)
+  if (lid.kind === 'follow') options.push({ value: 'follow', label: t('lid.kind.follow'), pic: 'hinged', testId: 'lid-follow' });
   const value = lid.kind === 'flaps' || (lid.kind === 'fixed' && !adv) ? null : lid.kind;
-  const choose = (c: LidChoice | 'fixed') => {
-    if (c === 'fixed') return;
+  const choose = (c: LidChoice | 'fixed' | 'follow') => {
+    if (c === 'fixed' || c === 'follow') return;
     let r = { ok: true, dropped: 0 };
+    const before = useStore.getState().design;
     apply((x) => void (r = setBoxLid(x, tray.id, c)));
-    setDropped(r.dropped);
-    // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
-    setFailed(r.ok ? null : c);
+    const report = () => {
+      setDropped(r.dropped);
+      // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
+      setFailed(r.ok ? null : c);
+    };
+    // refused (it would have broken the box): said once it is made
+    if (refusedOn(before)) return setDropped(0), setFailed(null), whenKept(before, report);
+    report();
+  };
+  const haveBest = !!best && hasBestLid(d, tray.id, best);
+  const goBest = () => {
+    if (!best) return;
+    let ok = false;
+    apply((x) => void (ok = applyBestLid(x, tray.id, best)));
+    setDropped(0);
+    setFailed(null);
+    const now = boxLid(useStore.getState().design, tray.id);
+    const lidId = now.kind === 'liftoff' ? now.top : now.kind === 'none' || now.kind === 'flaps' ? null : now.lid;
+    // a lid that follows the walls is selected, as when it is grown: its card says how it closes
+    if (ok && best.make === 'follow' && lidId) useStore.getState().select({ kind: 'panel', id: lidId });
   };
   const locks = locksWhy(d, tray.id);
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
-  const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' ? lid.lid : null;
+  const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
   return (
     <div className="subsection lid-section" data-testid="lid-section" data-lid={lid.kind}>
       <h4>{t('lid.title')}</h4>
@@ -79,6 +103,24 @@ export function LidSection({ panelId }: { panelId: string }) {
         <p className="note warn" data-testid="lid-failed">
           {t(whys[failed] ?? (failed === 'arched' ? 'lid.why.arch' : 'lid.why.cannot'), lidWhyVars(d, tray.id, failed))}
         </p>
+      )}
+      {best && (
+        // Best fit: picks among the lids above, adapted to this box (a lid that follows sloped, gabled or curved tops)
+        <div className="field lid-best" data-testid="lid-best" data-best={best.make === 'liftoff' ? best.style : best.make} data-have={haveBest}>
+          {haveBest ? (
+            <p className="note" data-testid="lid-best-have">
+              {t('lid.best.have')}
+            </p>
+          ) : (
+            <button className="pill" onClick={goBest} data-testid="lid-best-go">
+              {t('lid.best.go')}
+            </button>
+          )}
+          <p className="note" data-testid="lid-best-why">
+            {haveBest ? '' : t('lid.best.makes', { what: t(best.what) }) + ' '}
+            {t(best.why)}
+          </p>
+        </div>
       )}
       <p className="note" data-testid="lid-help">
         {t(lidHelp(lid, plywood, carton))}

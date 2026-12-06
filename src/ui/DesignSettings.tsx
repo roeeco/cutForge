@@ -4,11 +4,12 @@
 // collapsible (milestone 27), each header summing up what is set, so the card
 // fits a short stage; which are open is kept per viewer with the view options.
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useStore, useT, type SettingsSection } from '../store/store';
+import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
 import { setAllJoints, setDefaultFlap } from '../model/ops';
-import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, type JointGroup } from '../model/jointDefaults';
+import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, noGlueOn, type JointGroup } from '../model/jointDefaults';
 import type { JointChange } from '../model/ops';
+import { jointResultText } from './jointNote';
 import { autoFlap } from '../model/seams';
 import type { ConnectionKind } from '../model/types';
 import { fmtNum } from '../i18n';
@@ -93,9 +94,13 @@ export function DesignSettings() {
   const paper = m.kind !== 'plywood';
   const choose = (group: JointGroup, kind: ConnectionKind) => {
     let r: JointChange = { changed: 0, kept: 0, held: 0, dividers: 0, other: 0 };
+    const before = useStore.getState().design;
     apply((x) => void (r = setAllJoints(x, group, kind)));
     // the note belongs to this design as it now is: any later edit clears it (milestone 135)
-    setResult({ group, design: useStore.getState().design, ...r });
+    const report = () => setResult({ group, design: useStore.getState().design, ...r });
+    // refused (it would have broken the box): the edit's note says why, and this says what it did only once it is made
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
   };
   // what a group's joints are, for the list: one kind, or *Mixed (3 Tabs, 1 Fingers)* (milestone 135)
   const mixLabel = (group: JointGroup) => groupMix(d, group).map((x) => `${x.n} ${short_(x.kind)}`).join(', ');
@@ -134,15 +139,7 @@ export function DesignSettings() {
         })()}
         {result?.group === group && result.design === d && (
           <p className="note" data-testid={`joints-${group}-result`} data-changed={result.changed} data-kept={result.kept} data-held={result.held} data-dividers={result.dividers} data-other={result.other}>
-            {[
-              result.changed === 1 ? t('settings.changedOne') : t('settings.changed', { n: result.changed }),
-              result.dividers ? t('settings.dividersN', { n: result.dividers }) : '',
-              result.kept ? t('settings.keptN', { k: result.kept }) : '',
-              result.held ? t('settings.heldN', { h: result.held }) : '',
-              result.other ? t('settings.otherN', { o: result.other }) : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            {jointResultText(t, result)}
           </p>
         )}
       </>
@@ -151,6 +148,8 @@ export function DesignSettings() {
   // Quick build (milestone 37): the app chooses joints and snapping; the material is shown, not changed
   const fJoints = shown(fj), fSnap = shown(fs), fMaterial = shown(fm), matRO = fm === 'readonly';
   const fSizes = shown(fSz);
+  // the dividers' own list (the owner, 5 December 2026): shown once the design has a divider, or a choice for them
+  const hasDividers = d.order.some((id) => d.panels[id]?.divider) || !!jointsOf(d)?.divider;
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
   const folded = d.order.length > 0 && !prefs.settingsOpen;
@@ -185,14 +184,14 @@ export function DesignSettings() {
         section(
         'joints',
         t('settings.joints'),
-        `${short_(groupShown(d, 'base'))} · ${short_(groupShown(d, 'corner'))}`,
+        [groupShown(d, 'base'), groupShown(d, 'corner'), ...(hasDividers ? [groupShown(d, 'divider')] : [])].map(short_).join(' · '),
         <>
           {fNoGlue && paper && groupKinds(d, 'corner').includes('lock') && (
             // one switch for slit locks at every corner (LIDS_LINES_PROJECTS_PLAN.md §10.2)
             <label className="check" title={t('settings.noGlueHelp')}>
               <input
                 type="checkbox"
-                checked={groupShown(d, 'corner') === 'lock'}
+                checked={noGlueOn(d)}
                 onChange={(e) => choose('corner', e.target.checked ? 'lock' : (groupKinds(d, 'corner').find((k) => k !== 'lock') ?? 'glue'))}
                 data-testid="settings-no-glue"
               />
@@ -201,6 +200,7 @@ export function DesignSettings() {
           )}
           {list('base', t('settings.jointsBase'))}
           {list('corner', t('settings.jointsCorner'))}
+          {hasDividers && list('divider', t('settings.jointsDivider'))}
           {paper && (
             <NumField
               label={t('settings.flap')}

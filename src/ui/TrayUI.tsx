@@ -15,7 +15,7 @@ import { trayWallOn } from '../model/flatnet';
 import { panelLabel } from '../model/names';
 import { fmtNum } from '../i18n';
 import { useMemo } from 'react';
-import type { Tray, TrayFix } from '../model/types';
+import type { Design, Tray, TrayFix } from '../model/types';
 import { shortEdges, trayOf, MIN_EDGE } from '../model/trays';
 import { isCurveKey, panelEdges, segLength } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
@@ -26,6 +26,9 @@ import { Gate } from '../easy/Gate';
 import { TrayCorners, TrayEnds } from './CornersUI';
 import { CartonBottom } from './LidUI';
 import { shown, useFeature, useMode } from '../easy/features';
+import { extrudeCancel, extrudeGo } from '../easy/actions';
+import { DielineOffer } from './DielineOffer';
+import { mainTray } from '../templates/structures/box';
 
 /** Can this panel be extruded: a root panel with no tray and no wall standing at its edges? */
 export function canExtrude(d: ReturnType<typeof useStore.getState>['design'], id: string): boolean {
@@ -39,16 +42,9 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
   const d = useStore((s) => s.design);
   const ex = useStore((s) => s.extrude);
   const set = useStore((s) => s.set);
-  if (!canExtrude(d, panelId)) return null;
+  // its button is *Add walls all around*, beside the part's title (GrowEntry); this is the preview's card
+  if (!canExtrude(d, panelId) || !ex || ex.baseId !== panelId) return null;
   const mm = t('unit.mm');
-  if (!ex || ex.baseId !== panelId)
-    return (
-      <div className="subsection" data-testid="extrude-button">
-        <button onClick={() => set({ extrude: { baseId: panelId, height: 40 } })} data-testid="extrude">
-          <Icon name="grow" size={16} /> {t('tray.extrude')}
-        </button>
-      </div>
-    );
   const p = d.panels[panelId];
   const n = panelEdges(withSeam(d, p)).filter((e) => segLength(e) >= MIN_EDGE && !isCurveKey(e.key)).length;
   // round bases (and rounded corners) get walls that bend round their curves
@@ -56,16 +52,27 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
   const kinds = newTrayKinds(d, panelId);
   return (
     <div className="subsection extrude-card" data-testid="extrude-card">
-      <h4>{t('tray.extrude')}</h4>
+      <h4>{t('tray.addAround')}</h4>
       <p className="note">{curved ? t('tray.extrudeHelpRound') : t('tray.extrudeHelp', { n })}</p>
       <NumField label={t('tray.height')} value={ex.height} unit={mm} min={5 + tOf(d, panelId)} max={1000} onCommit={(v) => set({ extrude: { ...ex, height: v } })} testId="extrude-height" />
       <FlatNote baseId={panelId} height={ex.height} />
-      <Gate f="tray.joints">
-        <p className="note">
-          {t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(`conn.${kinds.cornerKind}` as 'conn.fold') })}
+      {/* the Workshop brief, milestone 2: what *Add walls* makes, said before it is pressed */}
+      <div className="grow-summary" data-testid="extrude-summary">
+        <p className="grow-result">
+          <strong>{curved ? t('tray.allAroundRound', { h: fmtNum(ex.height, 1) }) : t(n === 1 ? 'tray.allAroundOne' : 'tray.allAround', { n, h: fmtNum(ex.height, 1) })}</strong>
         </p>
-      </Gate>
-      <p className="note">{t('tray.confirmOnStage')}</p>
+        <Gate f="tray.joints">
+          <p className="note">{t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(`conn.${kinds.cornerKind}` as 'conn.fold') })}</p>
+        </Gate>
+      </div>
+      <div className="card-confirm" data-testid="extrude-card-bar">
+        <button className="primary" onClick={extrudeGo} data-testid="extrude-card-go">
+          <Icon name="check" size={16} /> {t('tray.addWallsGo')}
+        </button>
+        <button onClick={extrudeCancel} data-testid="extrude-card-cancel">
+          {t('first.cancel')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -101,7 +108,7 @@ export function TraySection({ panelId }: { panelId: string }) {
   const open = tray.openEdges.filter((k) => panelEdges(d.panels[panelId]).some((e) => e.key === k));
   return (
     <div className="subsection tray-card" data-testid="tray-card">
-      <h4>{t('tray.title')}</h4>
+      {!tray.lidOf && mainTray(d) === tray.id ? <DielineOffer trayId={tray.id} title={t('tray.title')} /> : <h4>{t('tray.title')}</h4>}
       {(() => {
         // the height as the design states it (milestone 93)
         const f = !tray.lidOf ? statedField(d, tray.id, 'h') : null;
@@ -173,6 +180,11 @@ export function TraySection({ panelId }: { panelId: string }) {
   );
 }
 
+/** How many of a tray's walls share its height (those that do not keep their own). */
+function sharedWalls(d: Design, trayId: string): number {
+  return Object.values(d.connections).filter((c) => c.trayId === trayId && c.grown && c.a.panelId === d.trays[trayId]?.baseId && d.panels[c.b.panelId] && !d.panels[c.b.panelId].customHeight).length;
+}
+
 /** On a tray wall's card: the tray's height is shared unless this wall keeps its own. */
 export function TrayWallNote({ panelId }: { panelId: string }) {
   const t = useT();
@@ -184,7 +196,8 @@ export function TrayWallNote({ panelId }: { panelId: string }) {
   if (!tray || !p) return null;
   return (
     <div className="tray-wall-note" data-testid="tray-wall">
-      <p className="note">{p.customHeight ? t('tray.customHeight') : t('tray.sharedHeight')}</p>
+      {/* the Workshop brief, milestone 3: a grouped effect named before the edit, right under the height it is about */}
+      <p className="note" data-testid="group-effect">{p.customHeight ? t('tray.customHeight') : (sharedWalls(d, tray.id) === 1 ? t('tray.sharedHeightOne') : t('tray.sharedHeight', { n: sharedWalls(d, tray.id) }))}</p>
       <Gate f="tray.ownHeight">
       <label className="check">
         <input type="checkbox" checked={!!p.customHeight} onChange={(e) => apply((x) => setCustomHeight(x, panelId, e.target.checked))} data-testid="custom-height" />

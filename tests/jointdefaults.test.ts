@@ -1,9 +1,9 @@
 // Milestone 23: design-wide joint kinds.
 import { describe, expect, it } from 'vitest';
-import { addDivider, addRootPanel, addTray, autoConnect, createDesign, growPanel, setAllJoints, setConnection, setDefaultFlap, setMaterial, solve, baseJointOf } from '../src/model/ops';
+import { addDivider, addRootPanel, addTray, autoConnect, createDesign, growPanel, setAllJoints, setConnection, setDefaultFlap, setMaterial, setTrayKinds, solve, baseJointOf } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
-import { groupKinds, groupShown, jointGroup, dividerKind, inactiveChoice } from '../src/model/jointDefaults';
-import { changeMaterial, generate, templateById } from '../src/templates/registry';
+import { groupKinds, groupMix, groupOf, groupShown, jointGroup, dividerKind, inactiveChoice } from '../src/model/jointDefaults';
+import { changeMaterial, defaults, generate, templateById } from '../src/templates/registry';
 import { migrateDesign } from '../src/model/serialize';
 import { growKind } from '../src/store/store';
 import { panelExtras } from '../src/model/geometry';
@@ -91,6 +91,29 @@ describe('setAllJoints', () => {
     expect(d.connections[lean.connectionId].kind).toBe('fold');
   });
 
+  it('a wall kept at 70° stays joined to side walls that stand in: cut back to their faces, no collision', () => {
+    // as gizmo.spec's settings-card test: three square walls and one leaning in at 70°, folds
+    const d = createDesign(CARD);
+    const b = addRootPanel(d, -40, 30, 80, 60);
+    const [right, , left] = [1, 2, 3].map((e) => growPanel(d, b, e, { height: 40, angle: 90, dir: 'up', kind: 'fold' })!.panelId);
+    const lean = growPanel(d, b, 0, { height: 30, angle: 70, dir: 'up', kind: 'fold' })!;
+    autoConnect(d);
+    // its ends stand on the side walls' faces
+    const ends = () => conns(d).filter((c) => !c.grown && c.a.panelId === lean.panelId && c.b.edge === 'face').map((c) => [c.b.panelId, c.kind, c.broken]).sort();
+    const both = [[left, 'tabslot', false], [right, 'tabslot', false]].sort();
+    expect(ends()).toEqual(both);
+    expect(validate(d)).toEqual([]);
+    // tabs and slots: the side walls stand in 1.55 mm, the 70° wall keeps its fold at the base's edge, its ends now
+    // that far past their outer faces; it is still joined to them, cut back to their faces
+    const r = setAllJoints(d, 'base', 'tabslot');
+    autoConnect(d);
+    expect(r).toMatchObject({ changed: 3, kept: 1 });
+    expect(d.connections[lean.connectionId].kind).toBe('fold');
+    expect(ends()).toEqual(both);
+    expect(validate(d)).toEqual([]);
+    for (const x of [36, -41]) expect(maxOverlap(d, [x, 0, 18], [x + 5, 31, 31], 0.2)).toBe(1);
+  });
+
   it('a later angle change that allows the design kind picks it up', () => {
     const d = createDesign(CARD);
     const b = addRootPanel(d, 0, 0, 60, 40);
@@ -100,6 +123,55 @@ describe('setAllJoints', () => {
     // the wall keeps its own wish (glue) where it is allowed
     setConnection(d, w.connectionId, { angle: 90 });
     expect(d.connections[w.connectionId].kind).toBe('glue');
+  });
+});
+
+describe('a plywood living hinge is in no design-wide list (milestone 63)', () => {
+  const foldIds = (d: Design) => conns(d).filter((c) => c.kind === 'fold').map((c) => c.id).sort();
+
+  for (const id of ['flexDoor', 'rollTop']) {
+    it(`${id} on ply-3: no wall to base choice changes a fold`, () => {
+      const t = templateById(id)!;
+      const d0 = generate(t, MATERIALS[3], defaults(t));
+      const folds = foldIds(d0);
+      expect(folds.length).toBeGreaterThan(0);
+      expect(conns(d0).filter((c) => c.kind === 'fold').every((c) => groupOf(d0, c) === null)).toBe(true);
+      // nothing in the list is there only for the hinges, and the list shows what the walls are
+      expect(groupMix(d0, 'base').some((m) => m.kind === 'fold')).toBe(false);
+      const kinds = groupKinds(d0, 'base');
+      expect(kinds).not.toContain('fold');
+      for (const k of kinds) {
+        const d = structuredClone(d0);
+        setAllJoints(d, 'base', k);
+        expect(foldIds(d), `${id} wall to base → ${k}`).toEqual(folds);
+        expect(groupMix(d, 'base').some((m) => m.kind === 'fold')).toBe(false);
+      }
+    });
+  }
+
+  it('a card tray folded up off its base still follows wall to base', () => {
+    const d = createDesign(CARD);
+    const b = addRootPanel(d, 0, 0, 80, 60);
+    const t = addTray(d, b, 40)!;
+    const walls = () => conns(d).filter((c) => c.trayId === t && c.grown);
+    expect(walls().every((c) => c.kind === 'fold' && groupOf(d, c) === 'base')).toBe(true);
+    expect(groupKinds(d, 'base')).toContain('fold');
+    expect(setAllJoints(d, 'base', 'glue').changed).toBe(4);
+    expect(walls().every((c) => c.kind === 'glue')).toBe(true);
+    setAllJoints(d, 'base', 'fold');
+    expect(walls().every((c) => c.kind === 'fold')).toBe(true);
+  });
+
+  it('a plywood tray of living hinges keeps them, for walls put back later too', () => {
+    const d = createDesign(PLY);
+    const b = addRootPanel(d, 0, 0, 80, 60);
+    const t = addTray(d, b, 40)!;
+    setTrayKinds(d, t, { wallKind: 'fold' });
+    const walls = () => conns(d).filter((c) => c.trayId === t && c.grown);
+    expect(walls().map((c) => c.kind)).toEqual(['fold', 'fold', 'fold', 'fold']);
+    setAllJoints(d, 'base', 'finger');
+    expect(walls().map((c) => c.kind)).toEqual(['fold', 'fold', 'fold', 'fold']);
+    expect(d.trays[t].wallKind).toBe('fold');
   });
 });
 
@@ -125,10 +197,16 @@ describe('new joints take the design defaults', () => {
     expect(dividerKind(d)).toBe('butt');
     const div = addDivider(d, base, 0, 40, 35)!;
     expect(baseJointOf(d, div)!.kind).toBe('butt');
-    // fingers cannot stand on a face: dividers keep tabs and slots
+    // the dividers have their own list (5 December 2026): Wall to base leaves the divider and the next one as they are
+    setAllJoints(d, 'base', 'finger');
+    expect(dividerKind(d)).toBe('butt');
+    expect(baseJointOf(d, div)!.kind).toBe('butt');
+  });
+
+  it('with no divider yet, fingers cannot stand on a face: a new divider keeps tabs and slots', () => {
+    const { d } = box(PLY, 100, 60, 40);
     setAllJoints(d, 'base', 'finger');
     expect(dividerKind(d)).toBe('tabslot');
-    expect(baseJointOf(d, div)!.kind).toBe('butt');
   });
 
   it("a tray's own corner joint wins; a new tray starts from the design's", () => {

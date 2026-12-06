@@ -2,11 +2,11 @@
 // the export check list, one green badge when nothing blocks cutting, or how
 // many things to fix, each with one button that fixes it.
 import { useDeferredValue, useMemo, useState } from 'react';
-import { issueVars } from '../model/names';
-import { issueSelection, useStore, useT } from '../store/store';
-import { validate, type Issue } from '../model/validate';
+import { useStore, useT } from '../store/store';
+import { validateOrNull } from '../model/validate';
 import { sheetUse } from './sheet';
-import { blocking, canFix, canKeySplit, fixIssue, keySplit } from './fix';
+import { blocking } from './fix';
+import { IssueRows } from './IssueRows';
 import { setMode } from './mode';
 
 /**
@@ -18,16 +18,12 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
   const live = useStore((s) => s.design);
   const d = useDeferredValue(live);
   const [open, setOpen] = useState(false);
-  const issues = useMemo(() => (d.order.length ? validate(d) : []), [d]);
-  const use = useMemo(() => (d.order.length ? sheetUse(d) : null), [d]);
-  const blockers = issues.filter(blocking), notes = issues.filter((i) => !blocking(i));
+  const issues = useMemo(() => (d.order.length ? validateOrNull(d) : []), [d]);
+  const use = useMemo(() => (d.order.length && issues ? sheetUse(d) : null), [d, issues]);
+  const blockers = (issues ?? []).filter(blocking);
   const ok = blockers.length === 0;
-  const fix = (i: Issue) => useStore.getState().apply((x) => void fixIssue(x, i));
-  const show = (i: Issue) => {
-    useStore.getState().select(issueSelection(i));
-    setOpen(false);
-  };
-  if (!d.order.length) return null;
+  // a design that cannot be checked cannot be drawn either: the editor's recovery card says so (BUGFIX_PLAN B4)
+  if (!d.order.length || !issues) return null;
   if (problemsOnly && ok) return null;
   return (
     <div className="ready-wrap">
@@ -49,45 +45,7 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
         <div className="ready-pop card" role="dialog" aria-label={t('ready.title')} data-testid="ready-pop">
           <h4>{t('ready.title')}</h4>
           {ok && <p className="note">{t('ready.allGood')}</p>}
-          <ul>
-            {blockers.map((i, k) => (
-              <li key={k} data-testid="ready-issue" data-key={i.key}>
-                <span dir="auto">{t(i.key, issueVars(d, i, t))}</span>
-                <span className="row">
-                  <button className="link" onClick={() => show(i)}>
-                    {t('ready.show')}
-                  </button>
-                  {canKeySplit(d, i) && (
-                    // milestone 184: a plywood board too big for its sheet, cut into pieces joined by puzzle keys
-                    <button onClick={() => useStore.getState().apply((x) => void keySplit(x, i))} title={t('ready.keySplitHelp')} data-testid="ready-key-split">
-                      {t('ready.keySplit')}
-                    </button>
-                  )}
-                  {canFix(i) ? (
-                    <button className="primary" onClick={() => fix(i)} data-testid="ready-fix">
-                      {t('ready.fix')}
-                    </button>
-                  ) : problemsOnly ? null : (
-                    <button onClick={() => (show(i), setMode('workshop'))} data-testid="ready-workshop">
-                      {t('ready.noFix')}
-                    </button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {notes.length > 0 && (
-            <>
-              <h4>{t('ready.notes')}</h4>
-              <ul className="notes">
-                {notes.map((i, k) => (
-                  <li key={k} className="note" dir="auto">
-                    {t(i.key, issueVars(d, i, t))}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <IssueRows d={d} issues={issues} prefix="ready" onShow={() => setOpen(false)} fallback={problemsOnly ? undefined : () => setMode('workshop')} />
         </div>
       )}
     </div>

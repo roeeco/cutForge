@@ -23,6 +23,8 @@ export type ParamRules = {
   fallback?: (p: Params, m: MaterialProfile) => string | number;
   /** A clause added with *+ more* and removed with ×; at this value it is off and left out of the sentence. */
   addon?: { off: string | number };
+  /** An add-on's clause at this value (default `sen.add.{key}`): a platform's round holes say one size, rectangles two. */
+  clause?: (value: string | number, p: Params) => MsgKey;
   /** The roles of the boards this word changes, lit up in the picture while it is focused. */
   affects?: string[];
 };

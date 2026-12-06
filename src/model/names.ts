@@ -6,7 +6,8 @@
 // renames parts and old projects get role names too.
 import type { Design, Panel } from './types';
 import { defaultOffset } from './ops';
-import { reachFor, sealFor } from './closures';
+import { followChain, followLidOf, reachFor, sealFor } from './closures';
+import { matOf } from './materials';
 import { isCurveKey, isRectSketch, panelEdges, rectEdgeIndex, segLength } from './edges';
 import type { MsgKey } from '../i18n';
 
@@ -41,7 +42,10 @@ export function edgeLabel(d: Design, panelId: string, key: string, t: T): string
   const m = /^(e[0-3])(?:#(\d+))?$/.exec(key);
   const i = m ? rectEdgeIndex(m[1]) : null;
   if (p && i !== null && isRectSketch(p)) {
-    const name = t(`edge.name.${i}` as MsgKey);
+    // a board lying flat with nothing under it (the Workshop brief, milestone 2): its edges are named for the walls they
+    // grow, front, right, back and left (a base's "top edge" was its back)
+    const flat = Math.abs(p.frame.u[1]) < 1e-6 && Math.abs(p.frame.v[1]) < 1e-6 && !Object.values(d.connections).some((c) => c.grown && c.b.panelId === panelId);
+    const name = t((flat ? `edge.flat.${i}` : `edge.name.${i}`) as MsgKey);
     return m![2] !== undefined ? `${name} (${Number(m![2]) + 1})` : name;
   }
   const n = p ? panelEdges(p).filter((e) => segLength(e) >= 5).findIndex((e) => e.key === key) : -1;
@@ -93,6 +97,45 @@ export function panelLabel(d: Design, id: string, t: T): string {
   return t('part.panel', { n: d.order.indexOf(id) + 1 });
 }
 
+/** What a board is in its box, for its colour on the stage: its base, a lid (with its rim and lip), a lid's tuck, a divider, or the rest. */
+export type PartRole = 'base' | 'lid' | 'tuck' | 'divider' | 'body';
+const ROLE_KEY: T = (key) => key;
+const roleCache = new WeakMap<Design, Map<string, PartRole>>();
+/** Forget a design's roles: it was changed by other means (a fix worked out on a copy put in its place). */
+export const forgetRoles = (d: Design) => void roleCache.delete(d);
+
+/** Every board's role in a design (worked out once for each design). */
+export function partRoles(d: Design): Map<string, PartRole> {
+  let m = roleCache.get(d);
+  if (m) return m;
+  m = new Map();
+  const conns = Object.values(d.connections);
+  const bases = new Set(Object.values(d.trays ?? {}).filter((x) => !x.lidOf && d.panels[x.baseId]).map((x) => x.baseId));
+  const isDivider = (c: (typeof conns)[number]) => c.offset > defaultOffset(d, c.kind) + 1e-6;
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p) continue;
+    const tr = /^t:(lid)?(base|divX\d+|divY\d+)$/.exec(id);
+    const lid = lidRole(d, id, ROLE_KEY);
+    const parent = conns.find((c) => c.grown && c.b.panelId === id);
+    m.set(
+      id,
+      // a shaped box's own boards (the mailer's lid and its tuck) by their template names
+      id === 't:tuck'
+        ? 'tuck'
+        : (tr && tr[1]) || id === 't:lid' || (lid && lid !== 'part.hangTab')
+        ? 'lid'
+        : p.divider || (tr && tr[2] !== 'base') || (parent && isDivider(parent))
+          ? 'divider'
+          : bases.has(id) || id === 't:base'
+            ? 'base'
+            : 'body',
+    );
+  }
+  roleCache.set(d, m);
+  return m;
+}
+
 /**
  * An edge's place among the board's own straight edges, for *Wall 3*, *Lid rim 3*: the facets of a curve and the edges
  * of shapes added to the board's outline (`<shape>.<edge>`) are not counted (exploratory test report, finding 18: rims
@@ -104,10 +147,19 @@ function ownEdgeIndex(p: Panel, key: string): number {
 
 /** A board's name as part of a box's lid, or null. */
 function lidRole(d: Design, id: string, t: T): string | null {
+  // a lid that follows the walls (5 December 2026): *Lid*, then *Lid 2*, *Lid 3* … along it, and its lip
+  const fl = followLidOf(d, id);
+  if (fl) {
+    if (id === fl) return t('part.lid');
+    if (id === d.panels[fl].followLid!.lip) return t(matOf(d, id).kind === 'plywood' ? 'part.lip' : 'part.lidFlap');
+    return t('part.lidN', { n: followChain(d, fl).indexOf(id) + 1 });
+  }
   const trays = Object.values(d.trays ?? {});
   if (trays.some((x) => x.lidOf && x.baseId === id)) return t('part.lid');
   // a Flat lid (milestone 79)
   if (d.panels[id]?.lidOf) return t('part.lid');
+  // a hanger carton's tab standing up off its back wall (after pacxio, `Tray.hanger`)
+  if (trays.some((x) => x.hanger && x.top === 'tuck' && `${x.id}/hanger` === id)) return t('part.hangTab');
   const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === id);
   if (!c) return null;
   const tray = c.trayId ? d.trays?.[c.trayId] : undefined;

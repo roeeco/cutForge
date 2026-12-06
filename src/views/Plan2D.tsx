@@ -16,7 +16,7 @@ import { linePolyline } from '../model/lines';
 import { Edit2DCard, Edit2DLayer, distToSegment } from './Edit2D';
 import { detailSel, gridSnap, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
 import { YieldBar } from '../ui/SplitUI';
-import { pack, pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
+import { packedOf, pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
 import { netOverlaps, panelPiece, pieceRoot } from '../model/pieces';
 import { isOutlineShape } from '../model/outline';
 import { contourPathD } from '../export/svg';
@@ -27,7 +27,7 @@ import { findEdge, isRectSketch, segInward } from '../model/edges';
 import { edgeHasRoom, heightTargets, snapTo } from '../model/adapt';
 import { heightMarks } from '../easy/lid';
 import { trayRing } from '../model/cartons';
-import { effectiveGrow, growConfirm } from './ghost';
+import { effectiveGrow, growAddKey, growConfirm, growResult } from './ghost';
 import { closeLabel } from '../ui/EdgeBar';
 
 import { scaleDetails } from '../model/edit';
@@ -104,8 +104,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         });
       return { placed, slots: [] as Slot[], placements: {} as Record<string, SheetPlacement>, mixed: false };
     }
-    const copies = pieceCopies(d);
-    const placements = pack(d, copies);
+    const { copies, placements } = packedOf(d);
     // each material's sheets in a row, one material after another (milestone 36)
     const groups = sheetGroups(d, placements);
     const slots: Slot[] = [];
@@ -133,6 +132,16 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     return new Set(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.offSheet').map((i) => i.target.id));
   }, [d, solo, net]);
 
+  /** The area the floating rail, card and dock leave free (rail at the inline start, card at the inline end), in pixels from the drawing's edges. */
+  const freeArea = () => {
+    const el = svgRef.current;
+    const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
+    const rtl = document.documentElement.dir === 'rtl';
+    // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
+    const dockH = (el?.parentElement?.querySelector('.plan-dock') as HTMLElement | null)?.offsetHeight ?? 34;
+    const railPx = 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
+    return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
+  };
   const fitVB = (): VB => {
     if (solo) {
       const m = Math.max(solo.w, solo.h) * 0.12 + 10;
@@ -142,15 +151,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     const lastNet = layout.placed[layout.placed.length - 1];
     const totalW = net ? (lastNet ? lastNet.ox + lastNet.copy.w : 100) : last ? last.ox + last.W : d.material.sheetW;
     const H = net ? Math.max(1, ...layout.placed.map((k) => k.H)) : Math.max(1, ...layout.slots.map((k) => k.H));
-    // frame the sheets in the area the floating rail and card leave free
-    // (rail at the inline start, card at the inline end)
-    const el = svgRef.current;
-    const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
-    const rtl = document.documentElement.dir === 'rtl';
-    // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
-    const dockH = (el?.parentElement?.querySelector('.plan-dock') as HTMLElement | null)?.offsetHeight ?? 34;
-    const railPx = 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
-    const left = rtl ? cardPx : railPx, right = rtl ? railPx : cardPx;
+    const { cw, ch, left, right, topPx, bottomPx } = freeArea();
     const availW = Math.max(200, cw - left - right), availH = Math.max(160, ch - topPx - bottomPx);
     const k = Math.min(availW / totalW, availH / H); // px per mm
     const x0 = left + (availW - totalW * k) / 2, y0 = topPx + (availH - H * k) / 2;
@@ -158,6 +159,38 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   };
   // the view box, its zoom and pan, kept per mode across remounts (src/views/canvas2d.tsx, milestone 102)
   const { vb, setVB, svgPoint, mmPerPx, onWheel, zoom } = useViewBox(svgRef, modeKey, fitVB);
+  // the parts list's *Show on sheet* and Focus (Workshop M4): the copies of these boards' pieces (or the one copy
+  // asked for) framed in the area the rail, the card and the open parts list leave free
+  const focusReq = useStore((s) => s.planFocus);
+  useEffect(() => {
+    if (!focusReq || solo) return;
+    useStore.setState({ planFocus: null });
+    const hit = layout.placed.filter((pl) => (focusReq.copy ? pl.copy.key === focusReq.copy : pl.copy.panels.some((n) => focusReq.ids.includes(n.panelId))));
+    if (!hit.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const pl of hit)
+      for (const [x, y] of [[0, 0], [pl.copy.w, 0], [0, pl.copy.h], [pl.copy.w, pl.copy.h]]) {
+        const q = applyX(pl.xf, { x, y });
+        x0 = Math.min(x0, q.x + pl.ox);
+        x1 = Math.max(x1, q.x + pl.ox);
+        y0 = Math.min(y0, pl.H - q.y);
+        y1 = Math.max(y1, pl.H - q.y);
+      }
+    const a = freeArea();
+    let { left, right } = a;
+    const nav = document.querySelector('.parts-nav.open')?.getBoundingClientRect();
+    const box = svgRef.current?.getBoundingClientRect();
+    if (nav?.width && box) {
+      if (a.rtl) right = Math.max(right, box.right - nav.left + 16);
+      else left = Math.max(left, nav.right - box.left + 16);
+    }
+    const aw = Math.max(160, a.cw - left - right), ah = Math.max(120, a.ch - a.topPx - a.bottomPx);
+    const bw = Math.max(20, x1 - x0), bh = Math.max(20, y1 - y0);
+    // px per mm: the pieces at most half the free area across, so the sheet round them shows; never closer than 2.5 px a millimetre
+    const k = Math.min(aw / (bw * 2), ah / (bh * 2), 2.5);
+    const cx = left + aw / 2, cy = a.topPx + ah / 2;
+    setVB({ x: (x0 + x1) / 2 - cx / k, y: (y0 + y1) / 2 - cy / k, w: a.cw / k, h: a.ch / k });
+  }, [focusReq?.n, layout]);
   const [label, setLabel] = useState<{ text: string; x: number; y: number } | null>(null);
   const [guides, setGuides] = useState<{ guides: Guide[]; targets: Vec2[]; placed: Placed; panelId: string } | null>(null);
   const [marquee, setMarquee] = useState<{ a: Vec2; b: Vec2 } | null>(null);
@@ -193,6 +226,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const ghostPl = edgeSel ? placedOf(edgeSel.panelId) : undefined;
   const netGhost = useMemo(() => (edgeSel && ghostPl ? ghostInNet(d, ghostPl.copy, edgeSel.panelId, edgeSel.edge, grow) : null), [d, edgeSel?.panelId, edgeSel?.edge, ghostPl?.copy.key, grow]);
   const growC = useMemo(() => (edgeSel ? growConfirm(d, edgeSel.panelId, edgeSel.edge, grow, growAdvanced) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growAdvanced]);
+  // the Workshop brief, milestone 2: its ✓ says what it makes, as the stage's and the card's do
+  const growWhat = useMemo(() => (edgeSel && growC ? growAddKey(growC.follow?.on ? 'lid' : growResult(effectiveGrow(d, edgeSel.panelId, edgeSel.edge, grow).ghost, !!(growC.closes || growC.closesW))) : null), [d, edgeSel?.panelId, edgeSel?.edge, grow, growC]);
   const toNetSvg = (pl: Placed, q: Vec2) => ({ x: q.x + pl.ox, y: pl.H - q.y });
   const ghostHandle = useMemo(() => {
     if (!edgeSel || !ghostPl || !netGhost) return null;
@@ -1047,6 +1082,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           onOk={() => growC.ok()}
           onCancel={() => sel?.kind === 'edge' && useStore.getState().select({ kind: 'panel', id: sel.panelId })}
           okDisabled={growC.disabled}
+          okLabel={growWhat ? t(growWhat) : undefined}
           testId="grow-ghost-bar"
           okTestId="grow-go"
         >
@@ -1088,6 +1124,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                 if (Object.values(st.design.placements).some((p) => p.manual && !p.nested) && !(await askConfirm(t('pack.confirm')))) return;
                 st.apply((dd) => void (dd.placements = {}));
               }}
+              title={t('pack.repackHelp')}
               data-testid="repack"
             >
               <Icon name="repack" /> {t('pack.repack')}

@@ -6,49 +6,56 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Design, P2, Panel } from '../model/types';
 import type { FoldOverGeom } from '../model/foldover';
-import { segDir, segInward, segLength } from '../model/edges';
+import { segDir, segInward } from '../model/edges';
 import { flapGeometry, frameMatrix } from './three-geom';
-import { boardColors } from './palette';
+import { stageColors } from './palette';
+import { groundShaded } from './stageLook';
+import { partRoles } from '../model/names';
 import { tOf } from '../model/materials';
 
 export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Panel; g: FoldOverGeom; m: THREE.Matrix4; foldT: number; index: number }) {
   const t = tOf(d, p.id);
-  const { e, x0, x1, q0, q1 } = g.liner;
+  const { e, x0, x1, q0, q1, z0, r0, r1 } = g.liner;
   const dir = segDir(e), inw = segInward(e);
   const at = (s: number, q: number): P2 => ({ x: e.a.x + dir.x * s + inw.x * q, y: e.a.y + dir.y * s + inw.y * q });
   const parts = useMemo(() => {
-    const liner = flapGeometry(p, [at(x0, q0), at(x1, q0), at(x1, q1), at(x0, q1)], t, 2 * t);
-    const tabs = g.tabs.map((tb) => flapGeometry(p, [at(tb.x0, q1), at(tb.x1, q1), at(tb.x1 - 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth), at(tb.x0 + 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth)], t, 2 * t));
+    // behind the wall (z 0..t) and the pocket where its neighbours' corner flaps are tucked
+    const liner = flapGeometry(p, [at(x0, q0), at(x1, q0), at(x1, q1), at(x0, q1)], z0, z0 + t);
+    const tabs = g.tabs.map((tb) => flapGeometry(p, [at(tb.x0, q1), at(tb.x1, q1), at(tb.x1 - 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth), at(tb.x0 + 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth)], z0, z0 + t));
     return { liner, tabs };
   }, [p, g, t]);
   useEffect(() => () => (parts.liner.dispose(), parts.tabs.forEach((x) => x.dispose())), [parts]);
-  const color = useMemo(() => boardColors(d, p.id, index, -0.02), [d.material, d.materials, p.material, index]);
-  const mats = useMemo(() => [new THREE.MeshStandardMaterial({ color: color.face, roughness: 0.88 }), new THREE.MeshStandardMaterial({ color: color.edge, roughness: 0.92 })], [color]);
+  const role = partRoles(d).get(p.id) ?? 'body';
+  const color = useMemo(() => stageColors(d, p.id, index, role, -0.02), [d.material, d.materials, p.material, index, role]);
+  const mats = useMemo(() => [groundShaded(new THREE.MeshStandardMaterial({ color: color.face, roughness: 0.86 })), groundShaded(new THREE.MeshStandardMaterial({ color: color.edge, roughness: 0.92 }))], [color]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   // frame-matrix coordinates: z along the plane normal, the material at side·z
   const side = p.frame.side;
   const base = useMemo(() => m.clone().multiply(frameMatrix(p.frame)), [m, p.frame]);
+  // the rim's middle, through the wall, the pocket and the liner: the swing's pivot, and the bead's radius
+  const r = (z0 + t) / 2;
   // swing about the rim: from the inner face (folded) to flat beyond the edge (foldT = 0)
   const swing = useMemo(() => {
-    const pivot = new THREE.Vector3(e.a.x + inw.x * t, e.a.y + inw.y * t, side * t);
+    const pivot = new THREE.Vector3(e.a.x + inw.x * t, e.a.y + inw.y * t, side * r);
     const axis = new THREE.Vector3(inw.y * side, -inw.x * side, 0).normalize();
     const th = (1 - foldT) * Math.PI;
     return new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, th)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
-  }, [e, inw.x, inw.y, side, t, foldT]);
+  }, [e, inw.x, inw.y, side, t, r, foldT]);
   const linerMatrix = useMemo(() => base.clone().multiply(swing), [base, swing]);
-  // the rim: a rounded bead of radius t along the edge
-  const L = segLength(e);
+  // the rim: a rounded bead along the edge (its stretch r0..r1: short of a neighbour standing up past it), over the
+  // wall, the pocket and the liner (radius t with no pocket)
+  const L = r1 - r0, m0 = (r0 + r1) / 2;
   const rim = useMemo(() => {
-    const mid = new THREE.Vector3(e.a.x + dir.x * (L / 2) + inw.x * t, e.a.y + dir.y * (L / 2) + inw.y * t, side * t);
+    const mid = new THREE.Vector3(e.a.x + dir.x * m0 + inw.x * r, e.a.y + dir.y * m0 + inw.y * r, side * r);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dir.x, dir.y, 0));
     return { mid, q };
-  }, [e, L, dir.x, dir.y, inw.x, inw.y, side, t]);
+  }, [e, m0, dir.x, dir.y, inw.x, inw.y, side, r]);
   return (
     <>
       <group matrixAutoUpdate={false} matrix={base} userData={{ noAO: true }}>
         {foldT > 0.98 && (
           <mesh position={rim.mid} quaternion={rim.q} raycast={() => null}>
-            <cylinderGeometry args={[t * 0.98, t * 0.98, L, 20, 1, false]} />
+            <cylinderGeometry args={[r * 0.98, r * 0.98, L, 20, 1, false]} />
             <meshStandardMaterial color={color.face} roughness={0.9} />
           </mesh>
         )}

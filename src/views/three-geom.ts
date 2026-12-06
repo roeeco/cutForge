@@ -36,13 +36,15 @@ function jointFlatAdds(d: Design, p: Panel): Vec2[][] {
 /**
  * Open cut lines a joint makes in a board's face that 3D draws on the board
  * (milestone 74): a slit lock's slits and a tuck lock's catches. A bend's
- * slits are drawn on its band instead.
+ * slits are drawn on its band instead; lines on a flap past the board's edge
+ * (a tear-off seal's perforations) fold away with it and are not drawn here.
  */
 export function faceSlits(d: Design, p: Panel): { a: Vec2; b: Vec2 }[] {
   const out: { a: Vec2; b: Vec2 }[] = [];
+  const on = (q: Vec2) => q.x >= -1e-6 && q.x <= p.w + 1e-6 && q.y >= -1e-6 && q.y <= p.h + 1e-6;
   for (const c of Object.values(d.connections)) {
     if (c.wing || (c.kind !== 'lock' && c.kind !== 'closure')) continue;
-    for (const l of c.geom?.lines ?? []) if (l.panelId === p.id) out.push({ a: l.a, b: l.b });
+    for (const l of c.geom?.lines ?? []) if (l.panelId === p.id && on(l.a) && on(l.b)) out.push({ a: l.a, b: l.b });
   }
   return out;
 }

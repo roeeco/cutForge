@@ -25,7 +25,7 @@ function carton(m: typeof CARD, ends: { top?: 'tuck' | 'seal'; bottom?: 'seal' |
 }
 
 describe('slit locks', () => {
-  it('a card tray with slit-lock corners: tongues on each corner flap through slits in the next wall, no glue', () => {
+  it('a card tray with slit-lock corners: tongues on each corner flap through slots in the next wall, no glue (after pacxio: slots 2t + 0.5 wide)', () => {
     const d = createDesign(CARD);
     const base = addRootPanel(d, 0, 0, 120, 80);
     addTray(d, base, 50);
@@ -36,9 +36,9 @@ describe('slit locks', () => {
     expect(corners.length).toBe(4);
     for (const c of corners) {
       const g = c.geom!;
-      // the flap and its tongue on one wall, a slit in the other
+      // the flap and its tongue on one wall, a slot in the other
       expect(g.adds.length).toBeGreaterThanOrEqual(2);
-      expect(g.lines?.length).toBeGreaterThanOrEqual(1);
+      expect(g.holes.length).toBeGreaterThanOrEqual(1);
     }
     expect(Object.values(d.connections).some((c) => c.kind === 'glue' && !c.grown)).toBe(false);
     expect(issues(d)).toEqual([]);

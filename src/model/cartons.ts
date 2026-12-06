@@ -5,12 +5,15 @@
 // back wall (a real panel the tray keeps, closed by milestone 67's closure),
 // four seal flaps, or a snap-lock (1-2-3) bottom; the flaps are derived from
 // the tray's choice on every solve, like a closure, as joints of their own.
-import type { ConnGeom, Connection, Design, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
+import { crashDims, dustDepth, euroSlot, HANGER, overlapFlap, perfRuns, SEAL, sealMajor, sealMinor, slottedFlap, slottedSlot, snapMajor, snapMinor, TEAR, tuckLength, tuckRadius } from './cartonRules';
+import type { BoardLine, ConnGeom, Connection, Design, Detail, EndFlap, EndSpec, Flap3d, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
-import { reachFor } from './closures';
+import { lidReach, reachFor } from './closures';
+import { autoFlap, tubeSeam } from './seams';
+import { linerRect, rollLidOver } from './foldover';
 
 /** A tray's walls in its base's edge order, with the edge each stands on. */
 export function trayRing(d: Design, t: Tray): { wall: string; edge: string }[] {
@@ -78,8 +81,17 @@ export function backAndFront(d: Design, t: Tray): { back?: { wall: string; edge:
   return { back: ring.reduce((a, b) => (y(b) > y(a) ? b : a)), front: ring.reduce((a, b) => (y(b) < y(a) ? b : a)) };
 }
 
-/** The lid a tray's tuck top keeps: its id, grown off the back wall's top edge. */
+/** The lid a tray's tuck top keeps: its id, grown off the back wall's top edge (the front's, under a hanger). */
 export const topLidId = (t: Tray) => `${t.id}/top`;
+
+/** A hanger carton's header (`Tray.hanger`): its id, grown straight up off the back wall's top edge. */
+export const hangerId = (t: Tray) => `${t.id}/hanger`;
+
+/** The wall a tray's tuck top folds off: the back, or the front when a header stands on the back. */
+export function tuckHinge(d: Design, t: Tray): { wall: string; edge: string } | undefined {
+  const { back, front } = backAndFront(d, t);
+  return t.hanger ? front : back;
+}
 
 /**
  * Keep the tuck lid of every tray whose top is `tuck` (a real panel folded off
@@ -90,7 +102,7 @@ export const topLidId = (t: Tray) => `${t.id}/top`;
 export function reconcileTopLids(d: Design) {
   for (const t of Object.values(d.trays ?? {})) {
     const id = topLidId(t), cid = `${id}/c`;
-    const { back } = backAndFront(d, t);
+    const back = tuckHinge(d, t);
     if (t.top !== 'tuck' || !back) {
       if (d.panels[id] && !d.panels[id].details.length) {
         delete d.panels[id];
@@ -109,10 +121,215 @@ export function reconcileTopLids(d: Design) {
     const cur = d.connections[cid];
     if (!cur || cur.a.panelId !== back.wall)
       d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
+    // a lid that closes the roll-end way fits between the rolls (pacxio's fefco_0427); otherwise the whole edge
+    const c = d.connections[cid];
+    const span = rollLidSpan(d, id, W);
+    if (!span) delete c.span;
+    else if (!c.span || Math.abs(c.span[0] - span[0]) > 1e-6 || Math.abs(c.span[1] - span[1]) > 1e-6) c.span = span;
   }
 }
 
-/** A tray's tuck lid reaches the front wall's inside face (once frames are placed). */
+/**
+ * Where a roll-closing lid lies on its hinge wall's top edge (distances along the edge): between the two side walls'
+ * rolls, its ends a dust flap's thickness and the clearance clear of their inner layers, so the dust flaps fold down
+ * inside them. Null when the lid does not close that way (or the walls are not placed yet).
+ */
+export function rollLidSpan(d: Design, lidId: string, W: Panel): [number, number] | null {
+  const L = d.panels[lidId];
+  const e = findEdge(W, 'e2');
+  if (!L || !e) return null;
+  const sides = d.connections[`close:${lidId}`]?.covers?.slice(1) ?? [];
+  if (sides.length !== 2 || sides.some((id) => !d.panels[id] || rollLidOver(d, d.panels[id]) !== lidId)) return null;
+  const tL = tOf(d, lidId), clr = matOf(d, lidId).clearance;
+  const dir = { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, n = Math.hypot(dir.x, dir.y) || 1;
+  const at = sides.map((id) => {
+    const S = d.panels[id];
+    const f = S.foldOvers!.find((x) => x.edge === 'e2' && x.depth === null)!;
+    const lr = linerRect(d, S, f);
+    if (!lr) return NaN;
+    // the liner's inner face, then the dust flap and the clearance, as a point on the hinge wall's plane
+    const z = lr.z0 + tOf(d, id) + tL + clr;
+    const q = toLocal(W.frame, v3add(S.frame.o, v3mul(matDir(S.frame), z)));
+    return ((q.x - e.a.x) * dir.x + (q.y - e.a.y) * dir.y) / n;
+  });
+  if (at.some((x) => !Number.isFinite(x))) return null;
+  const s0 = Math.min(...at), s1 = Math.max(...at), len = segLength(e);
+  return s0 > 0 && s1 < len && s1 - s0 > 20 ? [s0, s1] : null;
+}
+
+/** A header's outline: its top corners rounded (points along its top edge trace the arcs). */
+function headerSketch(w: number, h: number): Panel['sketch'] {
+  const r = Math.min(HANGER.r, w / 4, h / 4);
+  if (r <= 0) return { kind: 'wall' };
+  const steps = [22.5, 45, 67.5, 90];
+  const near = steps.map((a, i) => ({ id: `hr${i}`, edge: 'e2' as const, t: (r - r * Math.cos((a * Math.PI) / 180)) / w, off: r * Math.sin((a * Math.PI) / 180) }));
+  const far = steps.map((a, i) => ({ id: `hl${i}`, edge: 'e2' as const, t: 1 - (r - r * Math.cos((a * Math.PI) / 180)) / w, off: r * Math.sin((a * Math.PI) / 180) })).reverse();
+  return { kind: 'wall', corners: { tl: { dx: 0, dy: -r }, tr: { dx: 0, dy: -r } }, inserts: [...near, ...far] };
+}
+
+/**
+ * A hang hole as a detail: centred, `HANGER.top` below a board's top (`fromBottom`: above its bottom, the slot's rise
+ * towards it; a folded header card's back half, its crease at its bottom); null when it does not fit inside its margin.
+ */
+export function hangHole(P: Panel, hole: 'euro' | 'round', fromBottom = false): Detail | null {
+  const m = HANGER.margin;
+  const at = (c: number) => (fromBottom ? P.h - c : c);
+  if (hole === 'round') {
+    const dd = HANGER.round;
+    if (P.w < dd + 2 * m || P.h < HANGER.top + dd + m) return null;
+    return { id: `${P.id}-hole`, shape: 'circle', op: 'cut', cx: P.w / 2, cy: at(P.h - HANGER.top - dd / 2), w: dd, h: dd };
+  }
+  const { h, rise } = HANGER.euro, w = Math.min(HANGER.euro.w, P.w - 2 * m - 2 * HANGER.r), tall = h + rise;
+  // too narrow for a slot (its straight part gone): a round hole
+  if (w <= h + 2 * rise) return hangHole(P, 'round', fromBottom);
+  if (P.h < HANGER.top + tall + m) return null;
+  const pts = euroSlot(w, h, rise).map((q) => ({ x: q.x / w, y: q.y / tall }));
+  // turned over top to bottom (and its points reversed, to keep them counter-clockwise)
+  const poly = fromBottom ? pts.map((q) => ({ x: q.x, y: -q.y })).reverse() : pts;
+  return { id: `${P.id}-hole`, shape: 'polygon', op: 'cut', cx: P.w / 2, cy: at(P.h - HANGER.top - tall / 2), w, h: tall, path: { polys: [poly] } };
+}
+
+/**
+ * Keep the header of every tray with a hanger and a tuck top (a panel folded straight up off the back wall's top edge,
+ * its corners rounded, with its hang hole), and none otherwise. Called by `solve` after the tuck lids.
+ */
+export function reconcileHangers(d: Design) {
+  for (const t of Object.values(d.trays ?? {})) {
+    const id = hangerId(t), cid = `${id}/c`;
+    const { back } = backAndFront(d, t);
+    if (!t.hanger || t.top !== 'tuck' || !back) {
+      if (d.panels[id]) {
+        delete d.panels[id];
+        delete d.connections[cid];
+        d.order = d.order.filter((x) => x !== id);
+        delete d.pieces[id];
+      }
+      continue;
+    }
+    const B = d.panels[back.wall];
+    const h = Math.min(HANGER.max, Math.max(HANGER.min, t.hanger.h));
+    // clear of the side walls' tops at the corners: in from each end by their thickness and 0.5
+    const sides = trayRing(d, t).filter((r) => r.wall !== back.wall).map((r) => tOf(d, r.wall));
+    const inset = Math.min(B.w / 4, Math.max(0, ...sides) + 0.5), w = B.w - 2 * inset;
+    let P = d.panels[id];
+    if (!P) {
+      P = d.panels[id] = { id, name: `${d.order.length + 1}`, w, h, sketch: headerSketch(w, h), frame: B.frame, details: [], ...(B.material ? { material: B.material } : {}) };
+      d.order.push(id);
+      d.pieces[id] = { quantity: 1 };
+    }
+    if (Math.abs(P.w - w) > 1e-6 || P.h !== h) {
+      P.w = w;
+      P.h = h;
+      P.sketch = headerSketch(w, h);
+    }
+    // its hang hole, kept as the tray says (moved back to its place when the header changes)
+    const hole = t.hanger.hole === 'none' ? null : hangHole(P, t.hanger.hole);
+    const i = P.details.findIndex((x) => x.id === `${id}-hole`);
+    const cur = i >= 0 ? P.details[i] : null;
+    if (!hole) {
+      if (i >= 0) P.details.splice(i, 1);
+    } else if (!cur || cur.shape !== hole.shape || Math.abs(cur.cy - hole.cy) > 1e-6 || Math.abs(cur.cx - hole.cx) > 1e-6 || cur.w !== hole.w) {
+      if (i >= 0) P.details[i] = hole;
+      else P.details.push(hole);
+    }
+    const c = d.connections[cid];
+    const span: [number, number] = [inset, B.w - inset];
+    if (!c || c.a.panelId !== back.wall)
+      d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 180, dir: 'up', offset: 0, span, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
+    else if (!c.span || Math.abs(c.span[0] - span[0]) > 1e-6 || Math.abs(c.span[1] - span[1]) > 1e-6) c.span = span;
+  }
+}
+
+/** A tray's glue seam: the glue (or slit-lock) joint between two of its walls (the manufacturer's joint), if it has one. */
+export function glueSeam(d: Design, t: Tray): Connection | undefined {
+  const walls = new Set(trayRing(d, t).map((r) => r.wall));
+  return Object.values(d.connections).find((c) => (c.kind === 'glue' || c.kind === 'lock') && walls.has(c.a.panelId) && walls.has(c.b.panelId));
+}
+
+/**
+ * Where a tray's tear strip goes (`Tray.tear`, after pacxio): its two perforations' heights on the walls (their own
+ * coordinates, from the bottom crease), its centre kept so both stay `TEAR.margin` clear of the glue flap's tapered
+ * ends; null without one, or when the walls are too short for it.
+ */
+export function tearBand(d: Design, t: Tray): { lo: number; hi: number } | null {
+  if (!t.tear || t.base !== 'open') return null;
+  const ring = trayRing(d, t).filter((r) => d.panels[r.wall]);
+  if (ring.length < 3) return null;
+  const h = Math.min(...ring.map((r) => d.panels[r.wall].h));
+  const seam = glueSeam(d, t);
+  const m = seam ? matOf(d, seam.a.panelId) : null;
+  // the flap's tapered end along the seam: a tube's side seam set in and bevelled (`tubeSeam`), else 45°
+  const tube = seam ? tubeSeam(d, seam) : null;
+  const flap = seam && m ? (seam.flap ?? d.joints?.[m.kind]?.flap ?? tube?.depth ?? autoFlap(m)) : 0;
+  const end = (tube ? Math.min(tube.inset, h / 6) + Math.min(tube.taper(flap), h / 3) : Math.min(flap, h / 3)) + TEAR.margin;
+  const half = Math.min(TEAR.max, Math.max(TEAR.min, t.tear.w)) / 2;
+  if (end + half > h - end - half + 1e-9) return null;
+  const y = Math.min(h - end - half, Math.max(end + half, t.tear.y ?? h / 2));
+  return { lo: y - half, hi: y + half };
+}
+
+const TEAR_LINE = /^tear:/;
+
+/** A perforation across a board at height `y`, from `x0` to `x1`: its whole cuts as one dashed line (pacxio's `_perf`). */
+function tearPerf(id: string, x0: number, x1: number, y: number): BoardLine | null {
+  const runs = perfRuns(Math.min(x0, x1), Math.max(x0, x1));
+  if (!runs.length) return null;
+  return { id, type: 'perf', dash: [TEAR.cut, TEAR.bridge], pts: [{ x: runs[0][0], y }, { x: runs[runs.length - 1][1], y }] };
+}
+
+/**
+ * Keep every carton's tear strip (`Tray.tear`, pacxio's `_tear_strip`) on its walls: two perforations across each,
+ * a bridge either side of every crease; on the front they start at a half-round pull tab cut 12 mm in from its left
+ * edge (bowing towards it), where the strip ends. The glue flap's are its joint's (`connectionGeom`). Lines named
+ * `tear:` are the model's; any other is the student's and kept.
+ */
+export function reconcileTearStrips(d: Design) {
+  const want = new Map<string, BoardLine[]>();
+  for (const t of Object.values(d.trays ?? {})) {
+    const band = tearBand(d, t);
+    if (!band) continue;
+    const { front } = backAndFront(d, t);
+    const base = d.panels[t.baseId];
+    for (const r of trayRing(d, t)) {
+      const W = d.panels[r.wall];
+      if (!W) continue;
+      const lines: BoardLine[] = [];
+      let x0 = 0, x1 = W.w;
+      if (r.wall === front?.wall && base) {
+        // its left end, seen from outside: the one further left on the base (as the glue seam's "back left")
+        const at = (x: number) => toLocal(base.frame, toWorld(W.frame, x, 0, 0)).x;
+        const leftAt0 = at(0) <= at(W.w);
+        const tab = leftAt0 ? Math.min(TEAR.tab, W.w / 2) : Math.max(W.w - TEAR.tab, W.w / 2);
+        if (leftAt0) x0 = tab;
+        else x1 = tab;
+        // a half-round cut from one line to the other, bowing towards the left end (a bulge of 1: half a circle, counter-clockwise)
+        const [p, q] = leftAt0 ? [band.hi, band.lo] : [band.lo, band.hi];
+        lines.push({ id: 'tear:tab', type: 'cut', pts: [{ x: tab, y: p, bulge: 1 }, { x: tab, y: q }] });
+      }
+      for (const [id, y] of [['tear:hi', band.hi], ['tear:lo', band.lo]] as const) {
+        const ln = tearPerf(id, x0, x1, y);
+        if (ln) lines.push(ln);
+      }
+      want.set(W.id, lines);
+    }
+  }
+  for (const P of Object.values(d.panels)) {
+    const mine = want.get(P.id) ?? [];
+    const cur = (P.lines ?? []).filter((l) => TEAR_LINE.test(l.id));
+    if (!mine.length && !cur.length) continue;
+    if (JSON.stringify(cur) === JSON.stringify(mine)) continue;
+    const rest = (P.lines ?? []).filter((l) => !TEAR_LINE.test(l.id));
+    const all = [...rest, ...mine];
+    if (all.length) P.lines = all;
+    else delete P.lines;
+  }
+}
+
+/**
+ * A tray's tuck lid reaches the front wall's inside face (once frames are placed); one that closes with a front lock or
+ * a tear-off seal (pacxio's mailers), past its outside face (`lidReach`), resting on the front: the front a board lower
+ * than the other walls (pacxio's `hf = hr − t`; its height is the tray's again at every solve).
+ */
 export function fitTopLids(d: Design) {
   for (const t of Object.values(d.trays ?? {})) {
     if (t.top !== 'tuck') continue;
@@ -120,7 +337,10 @@ export function fitTopLids(d: Design) {
     const c = d.connections[`${topLidId(t)}/c`];
     if (!L || !c) continue;
     const r = reachFor(d, L, c.a.panelId, c.id);
-    if (r) L.h = Math.max(5, r.yIn);
+    if (!r) continue;
+    L.h = Math.max(5, lidReach(d, L.id, r));
+    const F = d.panels[r.front];
+    if (F && !F.customHeight && L.h > r.yOut + 1e-6) F.h = Math.max(5, F.h - tOf(d, L.id));
   }
 }
 
@@ -142,11 +362,12 @@ const all = (f: EndFlap): EndSpec => ({ front: f, back: f, left: f, right: f });
 /**
  * The named end styles as lists of flaps by wall (milestone 149): each draws exactly what its style drew before.
  * `tuck` folds off the front (a reverse tuck), `tuckBack` off the back (a straight tuck). `full` (FEFCO 0203) is the
- * first style that is only a list.
+ * first style that is only a list; `overlap` (FEFCO 0202, after pacxio) has the outer flaps overlapping by 20 mm.
  */
-export const END_STYLES: Record<'seal' | 'rsc' | 'full' | 'snap' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
+export const END_STYLES: Record<'seal' | 'rsc' | 'overlap' | 'full' | 'snap' | 'crash' | 'tuck' | 'tuckBack', EndSpec> = {
   seal: all(F('half')),
   rsc: all(F('rsc')),
+  overlap: all(F('overlap')),
   full: all(F('full')),
   snap: { back: F('lock'), left: F('hook'), right: F('hook'), front: F('tongue') },
   crash: { back: F('crash'), front: F('crash'), left: F('half', 1), right: F('half', 1) },
@@ -158,7 +379,7 @@ export const END_STYLES: Record<'seal' | 'rsc' | 'full' | 'snap' | 'crash' | 'tu
 export function endSpec(t: Tray, end: 'top' | 'bottom'): EndSpec | null {
   const own = t.ends?.[end];
   if (own) return own;
-  if (end === 'top') return t.top === 'seal' || t.top === 'rsc' || t.top === 'full' ? END_STYLES[t.top] : null;
+  if (end === 'top') return t.top === 'seal' || t.top === 'rsc' || t.top === 'overlap' || t.top === 'full' ? END_STYLES[t.top] : null;
   return t.base === 'open' && t.bottom ? END_STYLES[t.bottom] : null;
 }
 
@@ -202,7 +423,7 @@ const empty = (): ConnGeom => ({ edges: [], holes: [], adds: [], scores: [], fla
  * folded flap back by its 90° about it (as `flapMatrix` does with the fold slider, or a picture's pose) lays it in
  * line with its wall, past the edge (`out`: 1 past the top, -1 past the bottom).
  */
-export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld: V3[], t: number): Pick<Flap3d, 'owner' | 'hinge' | 'angle'> {
+export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld: V3[], t: number, outDir?: V3): Pick<Flap3d, 'owner' | 'hinge' | 'angle'> {
   const h0: V3 = [e.a.x, e.a.y, t / 2], h1: V3 = [e.b.x, e.b.y, t / 2];
   if (!foldedWorld.length) return {};
   const W0 = toWorld(P.frame, ...h0), W1 = toWorld(P.frame, ...h1);
@@ -213,7 +434,8 @@ export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld
   // turned by -90° about k: r' = -(k × r) + k (k · r)
   const kr = v3dot(k, r);
   const turned = v3add(v3mul(v3cross(k, r), -1), v3mul(k, kr));
-  const outW = v3mul(P.frame.v, out);
+  // (`outDir`: past an edge that is not a top or a bottom, the direction in world, e.g. past a lid's end)
+  const outW = outDir ?? v3mul(P.frame.v, out);
   return { owner: P.id, angle: 90, hinge: v3dot(turned, outW) >= 0 ? [h0, h1] : [h1, h0] };
 }
 
@@ -221,12 +443,14 @@ export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld
  * The flaps of a tray's end, on its four walls' top (e2) or bottom (e0)
  * edges, in each wall's coordinates, folded in across the end in 3D (drawn on
  * the base's plane, or at the walls' tops, one layer above the other):
- *   seal   the front and back flaps meet in the middle; the side flaps reach
- *          a little under half the width (glue or tape);
+ *   seal   pacxio's sealed end (`SEAL`): the front and back flaps overlap by
+ *          10 in the middle, glued there; the side flaps under them reach
+ *          half the depth, or half the width less 1;
  *   snap   a snap-lock (1-2-3) bottom: the back flap with a notch, the side
- *          flaps hooked at their front ends, the front flap with a tongue that
- *          locks under the back flap. Starting proportions: cut and try them
- *          on the material before a run;
+ *          flaps slanted and barbed at the notched flap's end, the front flap
+ *          narrowing to a tongue that locks under the back flap (pacxio's
+ *          proportions, `cartonRules.ts`). Starting proportions: cut and try
+ *          them on the material before a run;
  *   tuck   a reverse tuck bottom: the front wall's flap the whole depth with a
  *          lip, dust flaps on the sides.
  */
@@ -294,41 +518,132 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   // the order they fold (and are cut): a snap-lock's back first, under its sides; otherwise the sides first, under the back and front
   const order: ('front' | 'back' | 'left' | 'right')[] = spec.back.kind === 'lock' ? ['back', ...sideRoles, 'front'] : [...sideRoles, 'back', 'front'];
   const isSide = (r: string) => r === 'left' || r === 'right';
-  const notch = Math.min(0.3 * width, 30), nd = Math.min(8, depth / 6);
+  // a snap-lock's notched flap: the back's, unless the front has it (chosen wall by wall)
+  const notchedWall = spec.front.kind === 'lock' && spec.back.kind !== 'lock' ? F : B;
+  /** A point given along a wall's end edge and out from it, in the wall's coordinates. */
+  const onEdge = (P: Panel) => {
+    const e = findEdge(P, top ? 'e2' : 'e0');
+    if (!e) return null;
+    const L = segLength(e), sx = (e.b.x - e.a.x) / L, sy = (e.b.y - e.a.y) / L, out = top ? 1 : -1;
+    return (q: P2): P2 => ({ x: e.a.x + sx * q.x, y: e.a.y + sy * q.x + out * q.y });
+  };
+  type Crash = NonNullable<ReturnType<typeof crashDims>>;
+  /**
+   * A crash-lock's major flap (pacxio's `CrashBottom`, `crashDims`): the tooth at full depth on the half away from the
+   * glue web, a 45° shoulder down to the step, then half the side deep to the 45° crease from the corner at its end
+   * (x = L); the web beyond the crease is cut clear of the corner and folds back onto the side flap, glued there. In 3D
+   * the flap folds across the end without its web (which lies on the side flap).
+   */
+  const crashMajor = (P: Panel, c: Crash) => {
+    const L = along(P), xm = L / 2, { major: D, half: R, step: s, corner: k, clear: q } = c;
+    const p5 = { x: L - R, y: R }, p9 = { x: L - k, y: k };
+    const web = [p5, { x: L - 2 * R + D, y: D }, { x: L - q, y: D }, { x: L - q, y: 2 * k - q }, p9];
+    const head = [{ x: c.relief, y: -0.01 }, { x: c.inset, y: D }, { x: xm - (D - R - s), y: D }, { x: xm, y: R + s }, { x: xm, y: R }];
+    const tail = [{ x: L, y: -0.01 }];
+    const one = (pts: P2[]) => pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 1e-6);
+    flap(P, one([...head, ...web, ...tail]), one([...head, p5, p9, ...tail]));
+    const at = onEdge(P);
+    if (!at) return;
+    g.scores.push({ panelId: P.id, a: at(p9), b: at(p5) });
+    (g.glueAt ??= []).push({ panelId: P.id, at: at({ x: web.reduce((a, p) => a + p.x, 0) / web.length, y: web.reduce((a, p) => a + p.y, 0) / web.length }) });
+  };
+  /** A crash-lock's side flap: half the side deep, its edge beside a major's glue web slanting in (`taper` per depth), the other at 45°. */
+  const crashMinor = (P: Panel, c: Crash, webAtStart: boolean) => {
+    const L = along(P), a = tW + 0.5, R = c.half;
+    const shape = [{ x: a, y: -0.01 }, { x: L - a, y: -0.01 }, { x: L - a - R, y: R }, { x: a + R * c.taper, y: R }];
+    flap(P, webAtStart ? shape : shape.map((q) => ({ x: L - q.x, y: q.y })).reverse());
+  };
+  if (spec.back.kind === 'crash' && spec.front.kind === 'crash' && spec.left.kind === 'half' && spec.right.kind === 'half') {
+    // a crash-lock bottom: its majors off the longer pair of walls, reaching across the shorter way (pacxio asks L ≥ W)
+    const Lw = walls.left, Rw = walls.right;
+    const across = Math.abs(v3dot(v3sub(Lw.frame.o, Rw.frame.o), matDir(Lw.frame))) - tW;
+    const swap = depth > across + 1e-6 && along(Lw) > along(F) + 1e-6;
+    const majors = swap ? [Lw, Rw] : [B, F], minors = swap ? [B, F] : [Lw, Rw];
+    const c = crashDims(m.kind, swap ? across : depth, along(majors[0]), along(minors[0]), tW);
+    if (c) {
+      // the webs at the majors' ends (x = L); a side flap slants in at the end beside one
+      const webs = majors.map((P) => { const e = findEdge(P, top ? 'e2' : 'e0')!; return toWorld(P.frame, e.b.x, e.b.y, 0); });
+      for (const P of minors) {
+        const e = findEdge(P, top ? 'e2' : 'e0');
+        if (!e) continue;
+        const near = (q: P2) => Math.min(...webs.map((w) => Math.hypot(...v3sub(toWorld(P.frame, q.x, q.y, 0), w))));
+        crashMinor(P, c, near(e.a) <= near(e.b));
+      }
+      for (const P of majors) crashMajor(P, c);
+      return g;
+    }
+  }
+  // the named sealed end: pacxio's proportions (`SEAL`); flaps given wall by wall as `half` keep their own
+  const sealed = endStyleOf(spec) === 'seal';
   for (const role of order) {
     const f = spec[role], P = walls[role];
     if (!P || f.kind === 'none') continue;
     const L = along(P), side = isSide(role);
     // how far across the end a flap from this wall can reach: the width for a side, the depth for the front or back
     const span = side ? width : depth;
-    if (f.kind === 'half') flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, width / 2 - tW - (f.gap ?? 2)), 3) : rect(L, 0.5, 0.5, Math.max(8, depth / 2 - 0.5)));
+    if (f.kind === 'half' && sealed) {
+      const r = SEAL.relief, h = side ? sealMinor(width - 2 * tW, depth) : sealMajor(depth);
+      flap(P, side ? rect(L, tW + r, tW + r, h) : rect(L, r, r, h));
+      // the glue band on the inner of the two that overlap (the back's, folded first), 1 in from its edge
+      const at = role === 'back' ? onEdge(P) : null;
+      if (at) (g.glueAt ??= []).push({ panelId: P.id, at: at({ x: L / 2, y: h - r - SEAL.band / 2 }) });
+    } else if (f.kind === 'half') flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, width / 2 - tW - (f.gap ?? 2)), 3) : rect(L, 0.5, 0.5, Math.max(8, depth / 2 - 0.5)));
     else if (f.kind === 'rsc') {
       // a regular slotted container (FEFCO 0201, C2): every flap half the box's smaller side deep, straight slots between them;
-      // the long sides' flaps meet in the middle, the short sides' leave a gap
-      const h = Math.max(8, Math.min(width, depth) / 2 - 0.5);
-      flap(P, side ? rect(L, tW + 0.5, tW + 0.5, h) : rect(L, 0.5, 0.5, h));
+      // the long sides' flaps meet in the middle, the short sides' leave a gap. pacxio's sizes (`cartonRules.ts`): the
+      // flap half the smaller side + t/2 − 1, the slot max(3, 2t) (the side flap's end set back by all of it but the
+      // 0.5 the front's is)
+      const h = slottedFlap(Math.min(width, depth), tW), inset = slottedSlot(tW) - 0.5;
+      flap(P, side ? rect(L, inset, inset, h) : rect(L, 0.5, 0.5, h));
+    } else if (f.kind === 'overlap') {
+      // an overlap slotted container (FEFCO 0202, after pacxio): slotted flaps all the same depth, the outer pair overlapping
+      // by 20 mm across the smaller side
+      const h = overlapFlap(Math.min(width, depth), tW), inset = slottedSlot(tW) - 0.5;
+      flap(P, side ? rect(L, inset, inset, h) : rect(L, 0.5, 0.5, h));
     } else if (f.kind === 'full') {
       // full overlap (FEFCO 0203, milestone 149): right across the end, the flaps lying one over another
       flap(P, side ? rect(L, tW + 0.5, tW + 0.5, Math.max(8, span - 2 * tW - 1), 3) : rect(L, 0.5, 0.5, Math.max(8, span - 0.5)));
-    } else if (f.kind === 'dust') flap(P, side ? rect(L, tW + 1, tW + 1, Math.max(8, 0.45 * width), 4) : rect(L, 0.5, 0.5, Math.max(8, 0.45 * depth), 4));
+    } else if (f.kind === 'dust') flap(P, side ? rect(L, tW + 1, tW + 1, dustDepth(width, depth), 4) : rect(L, 0.5, 0.5, dustDepth(depth, width), 4));
     else if (f.kind === 'lock') {
-      // 1: the back flap, more than half the depth, notched in its middle
-      const hb = span * 0.55;
-      flap(P, [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW, y: hb }, { x: L / 2 + notch / 2, y: hb }, { x: L / 2 + notch / 2, y: hb - nd }, { x: L / 2 - notch / 2, y: hb - nd }, { x: L / 2 - notch / 2, y: hb }, { x: tW, y: hb }]);
+      // 1: the back flap, three quarters of the depth (pacxio's, `cartonRules.ts`), notched in the middle of its free edge
+      const s = snapMajor(side ? depth : width, span, tW), r0 = side ? tW + s.relief : s.relief, m = L / 2, nw = s.notchW / 2;
+      flap(P, [{ x: r0, y: -0.01 }, { x: L - r0, y: -0.01 }, { x: L - r0, y: s.major }, { x: m + nw, y: s.major }, { x: m + nw, y: s.major - s.notchD }, { x: m - nw, y: s.major - s.notchD }, { x: m - nw, y: s.major }, { x: r0, y: s.major }]);
     } else if (f.kind === 'hook') {
-      // 2 and 3: the side flaps, cut at 45° towards the front, hooked at their front end
-      const frontAtEnd = Math.abs(v3dot(v3sub(toWorld(P.frame, L, 0, 0), F.frame.o), matDir(F.frame))) < Math.abs(v3dot(v3sub(toWorld(P.frame, 0, 0, 0), F.frame.o), matDir(F.frame)));
-      const h = Math.min(width / 2 - 2, depth * 0.6), hook = Math.min(6, h / 3);
-      const shape: P2[] = [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW - h * 0.6, y: h - hook }, { x: L - tW - h * 0.6 - hook, y: h - hook }, { x: L - tW - h * 0.6 - hook, y: h }, { x: tW + h * 0.25, y: h }];
-      flap(P, frontAtEnd ? shape : shape.map((q) => ({ x: L - q.x, y: q.y })).reverse());
+      // 2 and 3: the side flaps, half the depth; the edge beside the notched flap slants in and turns back in a barb
+      const N = notchedWall;
+      const notchedAtEnd = Math.abs(v3dot(v3sub(toWorld(P.frame, L, 0, 0), N.frame.o), matDir(N.frame))) < Math.abs(v3dot(v3sub(toWorld(P.frame, 0, 0, 0), N.frame.o), matDir(N.frame)));
+      const s = snapMinor(side ? depth : width, span), r0 = 0.5 * tW + 0.5;
+      const a = (side ? tW : 0) + 0.5, b = L - (side ? tW : 0) - r0;
+      // drawn with the notched flap's end at x = 0
+      const shape: P2[] = [{ x: a, y: -0.01 }, { x: b, y: -0.01 }, { x: b, y: s.minor }, { x: Math.min(a + s.slant - s.barb, b - 1), y: s.minor }, { x: Math.min(a + s.slant, b - 0.5), y: s.slantAt }];
+      flap(P, notchedAtEnd ? shape.map((q) => ({ x: L - q.x, y: q.y })).reverse() : shape);
     } else if (f.kind === 'tongue') {
-      // 4: the front flap, with a tongue that locks under the back flap's notch
-      const hf = span * 0.5, tw = notch - 2;
-      flap(P, [{ x: tW, y: -0.01 }, { x: L - tW, y: -0.01 }, { x: L - tW, y: hf }, { x: L / 2 + tw / 2, y: hf }, { x: L / 2 + tw / 2 - 2, y: hf + nd + 4 }, { x: L / 2 - tw / 2 + 2, y: hf + nd + 4 }, { x: L / 2 - tw / 2, y: hf }, { x: tW, y: hf }]);
+      // 4: the front flap, three quarters of the depth, narrowing from its crease corners to a tongue with round corners
+      // that locks under the back flap
+      const s = snapMajor(side ? depth : width, span, tW), r0 = side ? tW + s.relief : s.relief, m = L / 2, hw = s.tongueW / 2, h = s.major, tl = s.tongueLen;
+      const corner = (cx: number, from: number): P2[] => [0.25, 0.5, 0.75].map((k) => ({ x: cx + s.tongueR * Math.cos(((from + 90 * k) * Math.PI) / 180), y: h - s.tongueR + s.tongueR * Math.sin(((from + 90 * k) * Math.PI) / 180) }));
+      flap(P, [
+        { x: r0, y: -0.01 },
+        { x: L - r0, y: -0.01 },
+        { x: m + hw, y: h - tl },
+        { x: m + hw, y: h - s.tongueR },
+        ...corner(m + hw - s.tongueR, 0),
+        { x: m + hw - s.tongueR, y: h },
+        { x: m - hw + s.tongueR, y: h },
+        ...corner(m - hw + s.tongueR, 90),
+        { x: m - hw, y: h - s.tongueR },
+        { x: m - hw, y: h - tl },
+      ]);
     } else if (f.kind === 'crash') {
-      // a crash-lock (auto) bottom (ECMA B40, milestone C3): half the depth deep, a 45° crease from its hinge corner to the
-      // middle that cuts off a glue triangle (at diagonally opposite corners); glued in the flat at the triangles, it locks
-      // itself when the carton is squared up
+      // a crash-lock (auto) bottom: pacxio's major flap where the box takes it (`crashMajor`); else (too small, or on the
+      // shorter walls) milestone C3's: half the depth deep, a 45° crease from its hinge corner to the middle that cuts off
+      // a glue triangle (at diagonally opposite corners); glued in the flat at the triangles, it locks itself when the
+      // carton is squared up
+      const c = crashDims(m.kind, span, L, along(side ? F : walls.left), tW);
+      if (c) {
+        crashMajor(P, c);
+        continue;
+      }
       const h = Math.max(8, depth / 2 - 0.5);
       g.glueAt ??= [];
       const corner = L - 0.5, leg = Math.min(h, corner - 0.5);
@@ -344,8 +659,8 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       // straight tuck (C2) off the back
       const Q = role === 'front' ? B : role === 'back' ? F : walls[role === 'left' ? 'right' : 'left'];
       const reach = side ? width : depth;
-      const lip = Math.min(22, Math.max(12, 0.3 * reach));
-      const r = 4;
+      // pacxio's tuck (`cartonRules.ts`): 0.2 of the reach + 6, 10–25, at most half the wall's height
+      const lip = tuckLength(reach, P.h), r = tuckRadius(lip);
       const lipShape: P2[] = [{ x: L - tW - 0.5, y: reach }, { x: L - tW - 0.5, y: reach + lip - r }, { x: L - tW - 0.5 - r, y: reach + lip }, { x: tW + 0.5 + r, y: reach + lip }, { x: tW + 0.5, y: reach + lip - r }, { x: tW + 0.5, y: reach }];
       // in 3D the flap folds flat across the end and its lip turns up inside the opposite wall
       // (folded flat with the flap it ran on out past the opposite wall)

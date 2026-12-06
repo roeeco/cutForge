@@ -10,7 +10,7 @@ import { closureCovers, closureGeom } from './closures';
 import './outline';
 import type { ConnGeom, Connection, ConnectionKind, Design, Flap3d, MaterialProfile, Notch, P2, Panel, TabLock, V3 } from './types';
 import { edgeInwardLocal, edgeLength, edgeLocal, edgeWorld, frameNormal, matDir, toLocal, toWorld } from './frame';
-import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, withEdgeMemo, type EdgeArg } from './edges';
+import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, sketchRing, withEdgeMemo, type EdgeArg } from './edges';
 import { matOf, minWeb, pairFilter, tOf } from './materials';
 import { throughHits, throughRegions } from './through';
 import { pointInPolygon } from '../geom/vec';
@@ -19,6 +19,9 @@ import { constructionSet, flatOnHost } from './place';
 import { rimGlue, seamFit, seamGlue } from './seamFold';
 import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
+import { linerCover } from './foldover';
+import { tearBand } from './cartons';
+import { LOCK, lockFlapDepth, lockTongue, perfRuns, tubeJoint } from './cartonRules';
 
 const TOL = 0.02; // mm, for "meets" tests
 const PERP = 0.02; // |cos| below this counts as perpendicular
@@ -143,7 +146,7 @@ export type FaceFit = {
  * edge standing on a face (tabs protrude through B), and an edge that runs
  * into B's slab (A is cut back by B's thickness), at any angle within B.
  */
-export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = false, minLen = 2, range?: [number, number], inside = false, tA = tB): FaceFit | null {
+export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = false, minLen = 2, range?: [number, number], inside = false, tA = tB, outside = 0): FaceFit | null {
   const perp = Math.abs(v3dot(frameNormal(A.frame), frameNormal(B.frame))) <= PERP;
   if (!perp && !angled) return null;
   const [p0, p1] = edgeWorld(A, eA);
@@ -155,9 +158,14 @@ export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = fa
   else if (Math.abs(z0 - tB) < TOL) zE = tB;
   // closing seams: an edge that lies inside the other's slab (an overlap of up to t) is joined at the contact
   else if (inside && z0 > 0 && z0 < tB) zE = (z0 + z1) / 2;
+  // an edge up to `outside` beyond one of the other's faces, its board running in through the other's slab
+  // (`standIn`): joined there, cut back to that face at the tabs and to the far one between them (d0, d1)
+  else if (outside > 0 && (z0 < 0 || z0 > tB) && (z0 < 0 ? -z0 : z0 - tB) <= outside + TOL) zE = (z0 + z1) / 2;
   else return null;
   const k = v3dot(inwardWorld(A, eA), mB);
   if (Math.abs(k) < (perp ? 0.99 : SIN_MIN)) return null;
+  // beyond a face, the board must run in towards the slab, not away from it
+  if ((zE < 0 && k <= 0) || (zE > tB && k >= 0)) return null;
   let d0: number, d1: number, kk: number, m = 0, trim = 0;
   if (perp) {
     kk = Math.sign(k);
@@ -186,6 +194,28 @@ export function faceFit(A: Panel, eA: EdgeArg, B: Panel, tB: number, angled = fa
   if (!runs.length) return null;
   const [s0, s1] = runs.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] ? y : x));
   return { s0, s1, d0, d1, k: kk, zE, m, trim, runs };
+}
+
+/**
+ * How far a board stood in from the edge it grows from (a wall on tabs and slots, by the web its slots leave): a
+ * board made to meet it at that edge (a wall kept leaning at 70° on its base's edge beside walls changed to tabs and
+ * slots) runs that far past its face, and is still joined to it there, cut back (`faceFit`'s `outside`). 0 for a
+ * board standing at its edge, a divider (standing well in) and any board not grown.
+ */
+export function standIn(d: Design, id: string): number {
+  const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === id);
+  if (!c || !(c.offset > 0)) return 0;
+  const m = matOf(d, c.a.panelId);
+  return c.offset > 2 * m.thickness + minWeb(m) ? 0 : c.offset;
+}
+
+/** `faceFit` for a closing seam (an edge on a face, not grown): as it is, else beyond a receiver that stood in. */
+function closingFaceFit(d: Design, A: Panel, eA: EdgeArg, B: Panel, minLen: number, range?: [number, number]): FaceFit | null {
+  const tA = tOf(d, A.id), tB = tOf(d, B.id);
+  const f = faceFit(A, eA, B, tB, true, minLen, range, true, tA);
+  if (f) return f;
+  const out = standIn(d, B.id);
+  return out > 0 ? faceFit(A, eA, B, tB, true, minLen, range, true, tA, out) : null;
 }
 
 /**
@@ -347,6 +377,23 @@ export function autoFlap(m: MaterialProfile): number {
 }
 
 /**
+ * A tube's glued side seam (an open-based tray's glued corner: a carton's or a sleeve's manufacturer's joint), after
+ * pacxio (`tubeJoint`): its flap's depth unless given, its ends' inset and taper, and the rule's reason for the joint
+ * card; null for any other seam.
+ */
+export function tubeSeam(d: Design, c: Connection): { depth: number; inset: number; taper: (depth: number) => number; why: string } | null {
+  if (c.kind !== 'glue' || c.grown || !c.trayId) return null;
+  const t = d.trays?.[c.trayId];
+  if (t?.base !== 'open') return null;
+  const { owner, receiver } = ownerOf(c);
+  const m = matOf(d, owner), R = d.panels[receiver];
+  if (!R || !d.panels[owner] || (m.kind !== 'card' && m.kind !== 'corrugated')) return null;
+  const ends = !!(t.top || t.bottom || t.ends?.top || t.ends?.bottom);
+  const r = tubeJoint(m.kind, m.thickness, acrossEdge(R, c.b.edge), ends);
+  return { ...r, why: m.kind === 'corrugated' ? 'conn.flapWhy.corr' : ends ? 'conn.flapWhy.carton' : 'conn.flapWhy.sleeve' };
+}
+
+/**
  * The most fingers a seam of this length takes: the largest odd n whose
  * fingers are at least as wide as the boards are thick (narrower fingers make
  * the boards overlap at the corner, BUGFIX_PLAN B6). At least 3.
@@ -387,7 +434,7 @@ export function seamContact(d: Design, c: Connection): number {
     if (f) return f.s1 - f.s0;
   }
   const o = ownerOf(c);
-  const f = faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), !c.grown, 1e-6, undefined, !c.grown, tOf(d, o.owner));
+  const f = c.grown ? faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), false, 1e-6, undefined, false, tOf(d, o.owner)) : closingFaceFit(d, d.panels[o.owner], o.edge, d.panels[o.receiver], 1e-6);
   return f ? f.s1 - f.s0 : 0;
 }
 
@@ -444,6 +491,19 @@ export function connectionGeom(d: Design, c: Connection): ConnGeom | null {
     if (b && e0) out = clipToBand(d, out, b.child, 'e0', b.trimC, [0, segLength(e0)]);
   }
   return out;
+}
+
+/** Where a horizontal line at `y` crosses a convex polygon: its one run across it (empty when it misses). */
+function polyAcross(poly: P2[], y: number): [number, number][] {
+  const xs: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a.y - y) * (b.y - y) > 0 || Math.abs(b.y - a.y) < 1e-12) continue;
+    xs.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
+  }
+  if (xs.length < 2) return [];
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  return hi - lo > 1e-6 ? [[lo, hi]] : [];
 }
 
 /** Keep a joint's geometry on panel `pid` to the part a band leaves: at least `trim` in from `edge` (only for a band along the whole edge). */
@@ -608,15 +668,60 @@ function mergeGeoms(parts: (ConnGeom | null)[]): ConnGeom | null {
     g.scores.push(...one.scores);
     g.flaps3d.push(...one.flaps3d);
     if (one.cuts?.length) g.cuts = [...(g.cuts ?? []), ...one.cuts];
+    if (one.lines?.length) g.lines = [...(g.lines ?? []), ...one.lines];
+    if (one.throughLiner?.length) g.throughLiner = [...(g.throughLiner ?? []), ...one.throughLiner];
+    if (one.linesOnLiner?.length) g.linesOnLiner = [...(g.linesOnLiner ?? []), ...one.linesOnLiner];
     if (one.bolts) g.bolts = (g.bolts ?? 0) + one.bolts;
   }
   return any ? g : null;
 }
 
+/**
+ * The stretches of an edge's contact s0..s1 that a fold-over's liner covers (`runs`) and the ones it does not, in
+ * order: each long enough for a joint of its own (2 mm), a shorter one joined to the next, covered when either was
+ * (cut back past the liner a little further than needed rather than into it).
+ */
+function linerParts(runs: [number, number][], s0: number, s1: number): [number, number][] {
+  const pieces: { a: number; b: number; on: boolean }[] = [];
+  let cur = s0;
+  for (const [a0, b0] of runs) {
+    const a = Math.max(s0, a0), b = Math.min(s1, b0);
+    if (b - Math.max(a, cur) < 1e-9) continue;
+    if (a > cur + 1e-9) pieces.push({ a: cur, b: a, on: false });
+    pieces.push({ a: Math.max(a, cur), b, on: true });
+    cur = b;
+  }
+  if (s1 > cur + 1e-9) pieces.push({ a: cur, b: s1, on: false });
+  for (let i = pieces.findIndex((x) => x.b - x.a < 2); i >= 0 && pieces.length > 1; i = pieces.findIndex((x) => x.b - x.a < 2)) {
+    const j = i === 0 ? 1 : i === pieces.length - 1 ? i - 1 : pieces[i - 1].b - pieces[i - 1].a <= pieces[i + 1].b - pieces[i + 1].a ? i - 1 : i + 1;
+    const [x, y] = i < j ? [pieces[i], pieces[j]] : [pieces[j], pieces[i]];
+    pieces.splice(Math.min(i, j), 2, { a: x.a, b: y.b, on: x.on || y.on });
+  }
+  const out: { a: number; b: number; on: boolean }[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    if (last && last.on === p.on) last.b = p.b;
+    else out.push({ ...p });
+  }
+  return out.map((p) => [p.a, p.b]);
+}
+
+/** The glue flaps a slit lock is laid out on (`connectionGeomOne`): on card, shaped and sized as pacxio's locking corners. */
+const LOCK_FLAPS = new WeakSet<Connection>();
+
+/** A board's extent across one of its edges (its width for an upright edge, its height for a level one). */
+function acrossEdge(P: Panel, key: string): number {
+  const e = findEdge(P, key);
+  if (!e) return Math.min(P.w, P.h);
+  return Math.abs(e.b.y - e.a.y) >= Math.abs(e.b.x - e.a.x) ? P.w : P.h;
+}
+
 function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): ConnGeom | null {
   // a slit lock (milestone 68): the glue flap, with tongues through slits instead of glue
   if (c.kind === 'lock') {
-    const glue = connectionGeomOne(d, { ...c, kind: 'glue' }, rng);
+    const flap: Connection = { ...c, kind: 'glue' };
+    LOCK_FLAPS.add(flap);
+    const glue = connectionGeomOne(d, flap, rng);
     return glue ? slitLock(d, c, glue) : null;
   }
   // a made model's seam (milestone 123): a fold or a glue flap at any angle
@@ -735,8 +840,9 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   const O = d.panels[owner], R = d.panels[receiver];
   const corner = !c.grown && c.b.edge !== FACE;
   // tabs and flaps are the owner's material; slots and fit the receiver's
-  const mO = matOf(d, owner), tO = mO.thickness, tR = tOf(d, receiver), clR = matOf(d, receiver).clearance;
-  const fit = faceFit(O, edge, R, tR, !c.grown, 2, rng, !c.grown, tO);
+  const mO = matOf(d, owner), tO = mO.thickness, clR = matOf(d, receiver).clearance;
+  let tR = tOf(d, receiver);
+  let fit = c.grown ? faceFit(O, edge, R, tR, false, 2, rng, false, tO) : closingFaceFit(d, O, edge, R, 2, rng);
   // a butt corner the owner's edge does not stand against (edge to edge only): plain edges while they meet
   if (!fit) return buttCorner && !rng && cornerFit(A, c.a.edge, B, c.b.edge, 1, undefined, { tA, tB }) ? g : null;
   // a notched receiver: the joint is laid out on every stretch the owner edge still meets
@@ -744,6 +850,24 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   if (!rng) {
     const parts = survivingContact(d, O, edge, R, c.grown ? FACE : c.b.edge === FACE ? FACE : c.b.edge, fit.s0, fit.s1);
     if (parts) return mergeGeoms(parts.map((r) => (r[1] - r[0] >= 2 ? connectionGeomOne(d, c, r) : null)));
+  }
+  // a fold-over's liner on the receiver's face (a double wall, 5 December 2026): where it covers the contact the
+  // owner meets the liner, and the joint goes through both layers and the pocket between them (the receiver is that
+  // deep there): cut back to the liner's face, tabs through both, a flap on the liner; a part it does not cover (below
+  // a hem) is joined to the wall alone
+  let lined = false;
+  if (c.b.edge === FACE && !c.grown) {
+    const cov = linerCover(d, O, edge, R, fit.s0, fit.s1);
+    if (cov && cov.runs.some((r) => r[1] - r[0] > 1e-6)) {
+      const parts = linerParts(cov.runs, fit.s0, fit.s1);
+      if (!rng && parts.length > 1) return mergeGeoms(parts.map((r) => connectionGeomOne(d, c, r)));
+      const deep = faceFit(O, edge, R, cov.depth, true, 2, [fit.s0, fit.s1], true, tO);
+      if (deep) {
+        fit = deep;
+        tR = cov.depth;
+        lined = true;
+      }
+    }
   }
   const len = fit.s1 - fit.s0;
   if (corner && c.kind === 'tabslot') return cornerTabs(d, c, O, edge, R, c.b.edge, fit);
@@ -781,40 +905,80 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       }
     }
     g.edges.push({ panelId: O.id, edge, notches });
+    // through a liner too: every hole in the receiver (slots, a bolt's) goes on through it
+    if (lined) g.throughLiner = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
     return g;
   }
 
   if (c.kind === 'glue') {
-    const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? autoFlap(mO));
-    const taper = Math.min(fh, len / 3);
+    // a card lock's flap (pacxio's tray_lock): 20 deep or 0.3 of the wall it lies on, nearly square (in 1 at each end
+    // of the corner and chamfered 2), so its far edge is long enough for the tongue's shoulders
+    const lockCard = LOCK_FLAPS.has(c) && mO.kind === 'card';
+    // a tube's side seam: pacxio's manufacturer's joint, its ends set in and bevelled (`tubeSeam`)
+    const tube = lockCard ? null : tubeSeam(d, c);
+    const fh = c.flap ?? d.joints?.[mO.kind]?.flap ?? (lockCard ? lockFlapDepth(acrossEdge(R, c.a.panelId === receiver ? c.a.edge : c.b.edge)) : tube ? tube.depth : autoFlap(mO));
+    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(tube ? tube.taper(fh) : fh, len / 3);
+    const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+    const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
     if (fit.d1 > 1e-9) g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
     const p = (s: number, u: number) => edgePoint(O, edge, s, fit.d1 - u);
-    const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
+    const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
     g.adds.push({ panelId: O.id, poly: flat });
-    // 3D: the flap folds along the receiver's face, towards the receiver's centre
+    // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
+    const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
+    const band = tt && tearBand(d, tt);
+    if (band) for (const y of [band.lo, band.hi]) for (const [x0, x1] of polyAcross(flat, y)) for (const [a, b] of perfRuns(x0, x1)) (g.lines ??= []).push({ panelId: O.id, a: { x: a, y }, b: { x: b, y } });
+    // 3D: the flap folds along the receiver's face, towards the receiver's centre; the other way when only that way
+    // keeps it on the receiver (PACXIO_PORT_PLAN.md §3 step 4, the fold check's val.flapPast: a board leaning on a wall
+    // at under 45°, its flap folded into the sharp corner at the wall's foot, poked out under it, and lay on the next
+    // board's flap, folded the other way: the card stand's supports at 30°)
     const mdO = matDir(O.frame);
     const centre = toWorld(R.frame, R.w / 2, R.h / 2, tR / 2);
     const [e0] = edgeWorld(O, edge);
-    const sign = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
+    const laid = (sign: number) =>
+      [
+        [f0, 0],
+        [f0 + taper, fh],
+        [f1 - taper, fh],
+        [f1, 0],
+      ].map(([s, u]) => {
+        const lp = edgePoint(O, edge, s, fit.d1);
+        const w = v3add(toWorld(O.frame, lp.x, lp.y, sign > 0 ? tO : 0), v3mul(mdO, sign * u));
+        return toLocal(R.frame, w);
+      });
+    let sign: 1 | -1 = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
+    let poly3 = laid(sign);
+    const ring = sketchRing(R).map((e) => e.a);
+    const out = pastOutline(poly3, ring);
+    if (out > PAST) {
+      const other = laid(-sign);
+      if (pastOutline(other, ring) < out - PAST) {
+        sign = sign > 0 ? -1 : 1;
+        poly3 = other;
+      }
+    }
     // the crease in the middle of the corner the owner's end and the folded flap share: half a thickness into the owner
-    g.scores.push({ panelId: O.id, a: p(fit.s0, -tO / 2), b: p(fit.s1, -tO / 2), toward: sign });
-    const start = sign > 0 ? tO : 0;
-    const poly3 = [
-      [fit.s0, 0],
-      [fit.s0 + taper, fh],
-      [fit.s1 - taper, fh],
-      [fit.s1, 0],
-    ].map(([s, u]) => {
-      const lp = edgePoint(O, edge, s, fit.d1);
-      const w = v3add(toWorld(O.frame, lp.x, lp.y, start), v3mul(mdO, sign * u));
-      return toLocal(R.frame, w);
-    });
+    g.scores.push({ panelId: O.id, a: p(f0, -tO / 2), b: p(f1, -tO / 2), toward: sign });
     const zFace = fit.zE + fit.k * fit.d1;
     const [z0, z1] = zFace < tR / 2 ? [-tO, 0] : [tR, tR + tO];
     g.flaps3d.push(withFold(tO, O, flat, { panelId: R.id, poly: poly3, z0, z1 }, R));
     return g;
   }
   return null;
+}
+
+/** Less than this (mm) past a board's outline is on it (a flap ends on the board's edge). */
+const PAST = 0.05;
+/** How far the farthest of `q` lies outside the outline `ring` (mm; 0: all inside). */
+function pastOutline(q: P2[], ring: P2[]): number {
+  let worst = 0;
+  for (const p of q) {
+    if (pointInPolygon(p, ring)) continue;
+    let near = Infinity;
+    for (let i = 0; i < ring.length; i++) near = Math.min(near, distToSeg(p, ring[i], ring[(i + 1) % ring.length]));
+    worst = Math.max(worst, near);
+  }
+  return worst;
 }
 
 /**
@@ -1024,21 +1188,25 @@ function cornerGlue(d: Design, c: Connection, O: Panel, eO: string, R: Panel, eR
   const t = mO.thickness, tR = tOf(d, R.id);
   const g = empty();
   const len = fit.s1 - fit.s0;
-  const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? autoFlap(mO));
-  const taper = Math.min(fh, len / 3);
+  // a tube's side seam: pacxio's manufacturer's joint (`tubeSeam`)
+  const tube = tubeSeam(d, c);
+  const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? tube?.depth ?? autoFlap(mO));
+  const taper = Math.min(tube ? tube.taper(fh) : fh, len / 3);
+  const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+  const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
   g.edges.push({ panelId: O.id, edge: eO, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
   const p = (s: number, u: number) => edgePoint(O, eO, s, fit.d1 - u);
-  const flat = [p(fit.s0, 0), p(fit.s0 + taper, fh), p(fit.s1 - taper, fh), p(fit.s1, 0)];
+  const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
   g.adds.push({ panelId: O.id, poly: flat });
   const centre = toWorld(R.frame, R.w / 2, R.h / 2, tR / 2);
   const toward = v3dot(v3sub(centre, edgeWorld(O, eO)[0]), matDir(O.frame)) >= 0 ? 1 : -1;
-  g.scores.push({ panelId: O.id, a: p(fit.s0, -t / 2), b: p(fit.s1, -t / 2), toward });
+  g.scores.push({ panelId: O.id, a: p(f0, -t / 2), b: p(f1, -t / 2), toward });
   const cf = cornerFit(O, eO, R, eR);
   if (cf) {
     // on the receiver's inner face, starting where the owner's inner face meets it
     const x0 = (t + tR * cf.cos) / cf.sin;
     const q = (s: number, u: number) => edgePoint(R, eR, cf.mapB(s), x0 + u);
-    g.flaps3d.push(withFold(t, O, flat, { panelId: R.id, poly: [q(fit.s0, 0), q(fit.s0 + taper, fh), q(fit.s1 - taper, fh), q(fit.s1, 0)], z0: tR, z1: tR + t }, R));
+    g.flaps3d.push(withFold(t, O, flat, { panelId: R.id, poly: [q(f0, 0), q(f0 + taper, fh), q(f1 - taper, fh), q(f1, 0)], z0: tR, z1: tR + t }, R));
   }
   return g;
 }
@@ -1182,7 +1350,7 @@ function seamSegment(d: Design, s: { type: SeamType; a: EdgeRef2; b: EdgeRef2 })
   const A = d.panels[s.a.panelId], B = d.panels[s.b.panelId];
   if (!A || !B || s.type === 'cross' || s.type === 'laminate') return null;
   if (s.a.edge === FACE || !findEdge(A, s.a.edge)) return null;
-  const f = s.type === 'corner' && s.b.edge !== FACE && findEdge(B, s.b.edge) ? cornerFit(A, s.a.edge, B, s.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) }) : faceFit(A, s.a.edge, B, tOf(d, B.id), true, 1e-6, undefined, true, tOf(d, A.id));
+  const f = s.type === 'corner' && s.b.edge !== FACE && findEdge(B, s.b.edge) ? cornerFit(A, s.a.edge, B, s.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) }) : closingFaceFit(d, A, s.a.edge, B, 1e-6);
   if (!f) return null;
   const [p0, p1] = edgeWorld(A, s.a.edge);
   const L = v3len(v3sub(p1, p0)) || 1;
@@ -1250,6 +1418,13 @@ function seamsBetweenNow(d: Design, A0: Panel, B0: Panel): OpenSeam[] {
   cand.push(...(preferA ? [...fa, ...fb] : [...fb, ...fa]));
   // milestone 176: a pin hinge's knuckles never cross a board in half-slots (their outlines are not their bounds)
   if (!A.knuckle && !B.knuckle && crossFit(A, B, tA, tB)) cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
+  // nothing else joins them: an edge running past the face of a board that stood in from its edge (`standIn`), as a
+  // wall kept on its base's edge beside walls changed to tabs and slots
+  if (!cand.length) {
+    const oA = standIn(d, A.id), oB = standIn(d, B.id);
+    if (oA > 0) for (const e of kb) if (faceFit(B, e, A, tA, true, 2, undefined, true, tB, oA)) cand.push({ type: 'face', a: { panelId: B.id, edge: e }, b: { panelId: A.id, edge: FACE }, overlapping: true });
+    if (oB > 0) for (const e of ka) if (faceFit(A, e, B, tB, true, 2, undefined, true, tA, oB)) cand.push({ type: 'face', a: { panelId: A.id, edge: e }, b: { panelId: B.id, edge: FACE }, overlapping: true });
+  }
   // milestone 173 (E1): two boards lying face to face, glued
   if (!cand.length && laminateFit(d, A, B)) cand.push({ type: 'laminate', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: false });
   return dedupeSeams(d, cand, []);
@@ -1401,7 +1576,7 @@ function affine2(a: P2, b: P2, c: P2, a2: P2, b2: P2, c2: P2): ((q: P2) => P2) |
 }
 
 function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
-  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d] };
+  const g: ConnGeom = { ...glue, adds: [...glue.adds], holes: [...glue.holes], lines: [...(glue.lines ?? [])], flaps3d: [...glue.flaps3d], throughLiner: [...(glue.throughLiner ?? [])], linesOnLiner: [...(glue.linesOnLiner ?? [])] };
   const flaps = glue.flaps3d;
   glue.adds.forEach((a, i) => {
     const f = flaps[i];
@@ -1415,26 +1590,38 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
     const mid = { x: (A1.x + A2.x) / 2 - (n0.x + n3.x) / 2, y: (A1.y + A2.y) / 2 - (n0.y + n3.y) / 2 };
     const ml = Math.hypot(mid.x, mid.y) || 1, ox = mid.x / ml, oy = mid.y / ml;
     const card = mO.kind === 'card';
-    const neck = Math.min(card ? 10 : 14, 0.35 * L), barb = card ? 2 : 3, depth = card ? 5 : mR.thickness + 4;
+    // a flap on a fold-over's liner (5 December 2026): its tongues go through the liner, the pocket and the wall
+    const layers = f.z0 > 1e-9 ? f.z0 : mR.thickness;
+    const onLiner = f.z0 > mR.thickness + 1e-6;
+    // on card, pacxio's tray_lock: an arrow tongue 8 long, shoulders 1.5 at 0.6 of it, its neck from the flap's base, through a slot
+    const k = lockTongue(Math.hypot(n3.x - n0.x, n3.y - n0.y), mO.thickness);
+    const neck = card ? Math.min(k.neck, L - 2 * k.hook - 1) : Math.min(14, 0.35 * L), barb = card ? k.hook : 3, depth = card ? k.len : layers + 4;
+    if (neck < 3) return;
     const at = (f0: number, along: number, out: number) => ({ x: A1.x + ux * (f0 * L + along) + ox * out, y: A1.y + uy * (f0 * L + along) + oy * out });
     const FL = Math.hypot(F2.x - F1.x, F2.y - F1.y) || 1;
     const fx = (F2.x - F1.x) / FL, fy = (F2.y - F1.y) / FL;
     // the flap as cut onto the flap as folded: its tongues fold with it (they were cut but never drawn in 3D)
     const fold = affine2(n0, A1, n3, f.poly[0], F1, f.poly[3]);
     for (const f0 of L >= 60 ? [0.25, 0.75] : [0.5]) {
-      const tongue = [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * 0.45), at(f0, neck * 0.35, depth), at(f0, -neck * 0.35, depth), at(f0, -neck / 2 - barb, depth * 0.45)];
+      const tongue = card
+        ? [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * k.at), at(f0, neck / 2, depth), at(f0, -neck / 2, depth), at(f0, -neck / 2 - barb, depth * k.at)]
+        : [at(f0, -neck / 2, -0.01), at(f0, neck / 2, -0.01), at(f0, neck / 2 + barb, depth * 0.45), at(f0, neck * 0.35, depth), at(f0, -neck * 0.35, depth), at(f0, -neck / 2 - barb, depth * 0.45)];
       g.adds.push({ panelId: a.panelId, poly: tongue });
       if (fold) g.flaps3d.push({ ...f, poly: tongue.map(fold) });
       // where the folded flap's far edge lies on the other panel
       const cx = F1.x + (F2.x - F1.x) * f0, cy = F1.y + (F2.y - F1.y) * f0;
-      const half = (neck + mR.clearance) / 2;
-      if (card) g.lines!.push({ panelId: f.panelId, a: { x: cx - fx * half, y: cy - fy * half }, b: { x: cx + fx * half, y: cy + fy * half } });
-      else {
-        const w = (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
-        g.holes.push({ panelId: f.panelId, poly: [-1, 1, 1, -1].map((k, j) => ({ x: cx + fx * half * k + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * k + ny * w * (j < 2 ? -1 : 1) })) });
+      const half = card ? (neck + LOCK.clearance) / 2 : (neck + mR.clearance) / 2;
+      {
+        // a slot as thick as the tongue goes through (pacxio's 2t + 0.5 on card)
+        const w = card ? k.slotW / 2 : (mO.thickness + mR.clearance) / 2, nx = -fy, ny = fx;
+        const slot = { panelId: f.panelId, poly: [-1, 1, 1, -1].map((q, j) => ({ x: cx + fx * half * q + nx * w * (j < 2 ? -1 : 1), y: cy + fy * half * q + ny * w * (j < 2 ? -1 : 1) })) };
+        g.holes.push(slot);
+        if (onLiner) g.throughLiner!.push(slot);
       }
     }
   });
   if (!g.lines?.length) delete g.lines;
+  if (!g.throughLiner?.length) delete g.throughLiner;
+  if (!g.linesOnLiner?.length) delete g.linesOnLiner;
   return g;
 }

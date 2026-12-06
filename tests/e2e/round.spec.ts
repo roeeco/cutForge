@@ -51,8 +51,12 @@ test('a circle dragged with the Round tool; its card makes it an oval, sets its 
   expect(d.panels[id].h).toBeCloseTo(60, 6);
   // its side radius: (20² + 30² − 20²) / (2 · 10) = 45
   await expect(page.getByTestId('round-side')).toContainText('45');
-  // tighter than plywood bends (30 mm with its living hinge): the card says so
+  // ends of 20 bend round in plywood (19 mm on a 40 mm wall: the export check's own rule since milestone 138, no longer
+  // the pattern's 30 mm); tighter than that, the card says so
+  await expect(page.getByTestId('round-tight')).toHaveCount(0);
+  await setNum(page, 'round-end', '12');
   await expect(page.getByTestId('round-tight')).toBeVisible();
+  await expect(page.getByTestId('round-tight')).toContainText('19');
   await page.getByTestId('round-to-points').click();
   d = await design(page);
   expect(d.panels[id].sketch.round).toBeUndefined();

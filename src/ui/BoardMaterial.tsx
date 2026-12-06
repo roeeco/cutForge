@@ -3,7 +3,7 @@
 // joints changed kind because of it.
 import { BOARD_GRADES, profileById } from '../model/boards';
 import { useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { MATERIALS, matIdOf, matOf, materialsInUse } from '../model/materials';
 import { parentConnection, setPanelMaterial } from '../model/ops';
 import type { ConnectionKind, MaterialKind, MaterialProfile } from '../model/types';
@@ -30,15 +30,21 @@ export function BoardMaterial({ ids }: { ids: string[] }) {
   const m = matOf(d, live[0]);
   const choose = (prof: MaterialProfile | null) => {
     let list: { id: string; from: ConnectionKind; to: ConnectionKind }[] = [];
+    const before = useStore.getState().design;
     apply((x) => void (list = setPanelMaterial(x, live, prof)));
-    const after = useStore.getState().design;
-    setResult({
-      ids: live.join(),
-      list: list.map((c) => {
-        const cc = after.connections[c.id];
-        return { a: cc ? panelLabel(after, cc.a.panelId, t) : '?', b: cc ? panelLabel(after, cc.b.panelId, t) : '?', from: c.from, to: c.to };
-      }),
-    });
+    const report = () => {
+      const after = useStore.getState().design;
+      setResult({
+        ids: live.join(),
+        list: list.map((c) => {
+          const cc = after.connections[c.id];
+          return { a: cc ? panelLabel(after, cc.a.panelId, t) : '?', b: cc ? panelLabel(after, cc.b.panelId, t) : '?', from: c.from, to: c.to };
+        }),
+      });
+    };
+    // refused (it would have broken the box): said once it is made
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
   };
   const onChange = (v: string) => {
     if (v === CUSTOM) return setCustom({ kind: m.kind, thickness: m.thickness });

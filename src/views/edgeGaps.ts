@@ -1,5 +1,5 @@
 // Where an edge's grow target leaves room for the push-pull arrows (milestone 15).
-import type { Panel } from '../model/types';
+import type { P2, Panel } from '../model/types';
 import { panelEdges, segLength, type EdgeSeg } from '../model/edges';
 
 /** Half-width of the gap left in an edge's hit target around a push-pull arrow: the arrow's 14 px grab sphere plus a margin. */
@@ -17,17 +17,32 @@ export const EDGE_MIN_HIT_PX = 12;
  * Where the selected panel's push-pull arrows sit, in its own coordinates:
  * the width arrow on the outline's right side at half height, the height
  * arrow on its top at half width (a gable's apex). On a rectangle these are
- * the right and top midpoints.
+ * the right and top midpoints. A board that can be pulled from any side has
+ * two more: on its left side at half height and its bottom at half width.
  */
-export function pushPullAnchors(p: Panel): { width: { x: number; y: number }; height: { x: number; y: number } } {
+export type PushPullAnchors = { width: P2; height: P2; left: P2; bottom: P2 };
+export function pushPullAnchors(p: Panel): PushPullAnchors {
   const segs = panelEdges(p);
-  let right = -Infinity, top = -Infinity;
+  let right = -Infinity, top = -Infinity, left = Infinity, bottom = Infinity;
+  const yh = p.h / 2, xm = p.w / 2;
   for (const { a, b } of segs) {
-    const yh = p.h / 2, xm = p.w / 2;
-    if ((a.y - yh) * (b.y - yh) <= 0 && a.y !== b.y) right = Math.max(right, a.x + ((yh - a.y) / (b.y - a.y)) * (b.x - a.x));
-    if ((a.x - xm) * (b.x - xm) <= 0 && a.x !== b.x) top = Math.max(top, a.y + ((xm - a.x) / (b.x - a.x)) * (b.y - a.y));
+    if ((a.y - yh) * (b.y - yh) <= 0 && a.y !== b.y) {
+      const x = a.x + ((yh - a.y) / (b.y - a.y)) * (b.x - a.x);
+      right = Math.max(right, x);
+      left = Math.min(left, x);
+    }
+    if ((a.x - xm) * (b.x - xm) <= 0 && a.x !== b.x) {
+      const y = a.y + ((xm - a.x) / (b.x - a.x)) * (b.y - a.y);
+      top = Math.max(top, y);
+      bottom = Math.min(bottom, y);
+    }
   }
-  return { width: { x: Number.isFinite(right) ? right : p.w, y: p.h / 2 }, height: { x: p.w / 2, y: Number.isFinite(top) ? top : p.h } };
+  return {
+    width: { x: Number.isFinite(right) ? right : p.w, y: yh },
+    height: { x: xm, y: Number.isFinite(top) ? top : p.h },
+    left: { x: Number.isFinite(left) ? left : 0, y: yh },
+    bottom: { x: xm, y: Number.isFinite(bottom) ? bottom : 0 },
+  };
 }
 
 export function edgeGaps(p: Panel, seg: EdgeSeg): number[] {
@@ -35,7 +50,7 @@ export function edgeGaps(p: Panel, seg: EdgeSeg): number[] {
   const dx = (seg.b.x - seg.a.x) / (L || 1), dy = (seg.b.y - seg.a.y) / (L || 1);
   const out = [L / 2];
   const pp = pushPullAnchors(p);
-  for (const q of [pp.width, pp.height]) {
+  for (const q of [pp.width, pp.height, pp.left, pp.bottom]) {
     const rx = q.x - seg.a.x, ry = q.y - seg.a.y;
     const s = rx * dx + ry * dy, dist = Math.abs(rx * dy - ry * dx);
     if (dist < 0.5 && s > -1 && s < L + 1 && Math.abs(s - L / 2) > 1e-6) out.push(Math.max(0, Math.min(L, s)));

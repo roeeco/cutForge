@@ -220,3 +220,24 @@ describe('found by the fuzzer', () => {
     expect(d.panels[g.panelId]).toBeUndefined();
   });
 });
+
+describe('a lid keeps the box under it as it was', () => {
+  // a box made by hand shows its outside: a hinged lid kept that and took its own thickness off the walls (0.5 mm lower
+  // inside on card, 4 on thick corrugated); now the walls stay and the lid goes on top, and taking it off gives back the box
+  for (const id of ['card-0.5', 'corr-1.6', 'corr-4', 'ply-3'])
+    it(`in ${id}: inside 50 high with a hinged lid, and the same box once it goes`, async () => {
+      const { boxSize, setBoxSize } = await import('../src/model/boxSize');
+      const d = createDesign(MATERIALS.find((m) => m.id === id)!);
+      const b = addRootPanel(d, 0, 0, 120, 80);
+      const tray = addTray(d, b, 50)!;
+      autoConnect(d);
+      setBoxSize(d, tray, { w: 120, d: 80, h: 50 }, 'inside');
+      const before = boxSize(d, tray, 'outside')!;
+      expect(d.sizeAs).toBeUndefined();
+      expect(setBoxLid(d, tray, 'hinged').ok).toBe(true);
+      expect(boxSize(d, tray, 'inside')).toEqual({ w: 120, d: 80, h: 50 });
+      expect(boxSize(d, tray, 'outside')!.h).toBeCloseTo(before.h + d.material.thickness, 6);
+      expect(setBoxLid(d, tray, 'none').ok).toBe(true);
+      expect(boxSize(d, tray, 'outside')).toEqual(before);
+    });
+});

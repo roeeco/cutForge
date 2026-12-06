@@ -3,10 +3,15 @@
 // handle at the hinge; height also has a push-pull arrow there.
 import { designKind } from '../model/jointDefaults';
 import { growKind, useStore, useT } from '../store/store';
-import { NumField } from './NumField';
+import { NumField, Segmented } from './NumField';
+import { followPreview, type FollowChoice } from '../views/follow';
+import type { Design } from '../model/types';
 import { addSideWalls, growPanel } from '../model/ops';
 import { edgeHasRoom } from '../model/adapt';
-import { effectiveGrow } from '../views/ghost';
+import { effectiveGrow, growAddKey, growConfirm, growJoin, growResult } from '../views/ghost';
+import { useEffect, useMemo, useRef } from 'react';
+import { takeFocusAfter } from './GrowEntry';
+import { fmtNum } from '../i18n';
 import { edgeLength } from '../model/frame';
 import { connectionsFor } from '../model/materials';
 import { checkHinge, fromHinge } from '../model/hinge';
@@ -33,6 +38,13 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   // Quick build (milestone 37): only the height; the app grows at 90° on the whole edge
   const advanced = shown(useFeature('grow.advanced'));
   const more = useStore((s) => s.viewPrefs.growMore);
+  // the Workshop brief, milestone 2: what ✓ makes, worded from the preview itself (the stage's ✓ does the same)
+  const gc = useMemo(() => (panel ? growConfirm(design, panelId, edge, grow, advanced) : null), [design, panelId, edge, grow, advanced, panel]);
+  const card = useRef<HTMLDivElement>(null);
+  // chosen from the edge list with the keyboard: on to the size
+  useEffect(() => {
+    if (takeFocusAfter() === 'height') (card.current?.querySelector('input[data-testid="grow-height"]') as HTMLInputElement | null)?.focus();
+  }, [panelId, edge]);
   if (!panel) return null;
   const check = checkHinge(design, panelId, edge, grow.angle, grow.height);
   const options = check.kinds;
@@ -44,12 +56,22 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   const { angle, dir } = fromHinge(grow.angle);
   const closes = advanced ? closeChoices(design, panelId, edge, eg.ghost ?? null) : null;
   const closeAs = closes ? closeChoice(closes, grow.closeAs) : null;
+  // a lid that follows the walls (5 December 2026), offered off a box wall's top edge
+  const fol = gc?.follow ?? null;
+  const folOn = !!fol?.on;
+  const pre = fol && folOn ? followPreview(design, panelId, edge, fol.lock) : null;
+  const result = folOn ? 'lid' : growResult(eg.ghost, !!(gc?.closes || gc?.closesW));
+  const join = growJoin(design, panelId, effKind, gc?.closeAs ?? null);
+  const partial = !!eg.span && eg.span[1] - eg.span[0] < L - 0.05;
+  const sizeLabel = result === 'wall' ? t('edge.height') : result === 'lid' ? t('insp.depth') : t('grow.size.ext');
+  const cancel = () => useStore.getState().select({ kind: 'panel', id: panelId });
   return (
     <div className="card-dock">
-      <div className="card inspector grow-card-inner" role="toolbar" aria-label={t('edge.grow')} data-testid="edgebar">
+      <div ref={card} className="card inspector grow-card-inner" role="toolbar" aria-label={t('edge.grow')} data-testid="edgebar">
         <p className="kicker">{t('edge.kicker')}</p>
         <div className="card-head">
-          <h3 dir="auto">{t('edge.title', { edge: edgeLabel(design, panelId, edge, t), panel: panelLabel(design, panelId, t) })}</h3>
+          {/* the source: the board and its edge the new one grows from (lit on the stage) */}
+          <h3 dir="auto" data-testid="grow-source">{t('edge.title', { edge: edgeLabel(design, panelId, edge, t), panel: panelLabel(design, panelId, t) })}</h3>
           <button className="ghost icon-btn" onClick={() => useStore.getState().select({ kind: 'panel', id: panelId })} aria-label={t('sub.close')} title={t('sub.close')}>
             <Icon name="close" />
           </button>
@@ -58,8 +80,9 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
           <p className="note">{t('edge.used')}</p>
         ) : (
           <>
-            <NumField label={t('edge.height')} value={grow.height} unit={t('unit.mm')} min={5} max={2000} onCommit={(v) => setGrow({ height: v })} testId="grow-height" />
-            {advanced && closes && (
+            {!folOn && <NumField label={sizeLabel} value={grow.height} unit={t('unit.mm')} min={5} max={2000} onCommit={(v) => setGrow({ height: v })} testId="grow-height" />}
+            {fol && <FollowSection d={design} panelId={panelId} edge={edge} fol={fol} />}
+            {advanced && closes && !folOn && (
               // the ghost would close the box (milestone 77): what ✓ makes, chosen before it, as pictures
               <div className="subsection" data-testid="grow-closes" data-close={closeAs}>
                 <PictureChoice
@@ -71,13 +94,63 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
                 />
               </div>
             )}
-            {advanced && (
+            {/* the Workshop brief, milestone 2: the source, the result and its size, and how it joins, before ✓ */}
+            {folOn && pre ? (
+              <div className="grow-summary" data-testid="grow-summary" data-result="lid" data-join="follow">
+                <p className="grow-result" data-testid="grow-result">
+                  <strong>{pre.made && pre.made.boards.length > 1 ? t('grow.result.follow', { n: pre.made.boards.length }) : t('grow.result.followOne')}</strong>
+                </p>
+                <p className="grow-join" data-testid="grow-join">
+                  <Icon name="fold" size={16} /> {t(matOfEB(design, panelId).kind === 'plywood' ? 'grow.join.followLiving' : 'grow.join.followFold')}
+                </p>
+                {pre.made && pre.raised > 0.05 && (
+                  <p className="note" data-testid="grow-follow-raised">
+                    {t('follow.raised', { wall: panelLabel(design, panelId, t), n: fmtNum(pre.raised, 1) })}
+                  </p>
+                )}
+                {!pre.made && (
+                  <p className="warn" data-testid="grow-follow-cannot">
+                    {t('follow.cannot')}
+                  </p>
+                )}
+              </div>
+            ) : (
+            <div className="grow-summary" data-testid="grow-summary" data-result={result} data-join={join.key.replace('grow.join.', '')}>
+              <p className="grow-result" data-testid="grow-result">
+                <strong>{t(`grow.result.${result}`, { n: fmtNum(grow.height, 1) })}</strong>
+                {partial && <span className="note"> · {t('grow.result.span', { a: fmtNum(span[1] - span[0], 1), b: fmtNum(L, 1) })}</span>}
+              </p>
+              <p className="grow-join" data-testid="grow-join">
+                <Icon name={effKind === 'fold' || join.key === 'grow.join.foldStyle' ? 'fold' : join.key === 'grow.join.liftoff' ? 'box' : ((join.joint ?? 'finger') as 'finger')} size={16} />{' '}
+                {t(join.key, { joint: join.joint ? t(`conn.${join.joint}` as MsgKey) : '', style: join.style ? t(`closure.${join.style}` as MsgKey) : '' })}
+                {join.shut && <span className="note"> {t('grow.join.shut')}</span>}
+              </p>
+              {gc && gc.over.length > 0 && !gc.closes && (
+                <div className="warn" data-testid="grow-card-overlap">
+                  <p>{t('grow.overlap', { panels: gc.over.map((x) => panelLabel(design, x, t)).join(', ') })}</p>
+                  <button onClick={() => gc.own()} data-testid="grow-card-own">
+                    {t('grow.own')}
+                  </button>
+                </div>
+              )}
+              {check.sideWalls && effKind === 'lean' && (
+                <div className="warn" data-testid="lean-needs-walls">
+                  <strong>{hingeText(t, check)}</strong>
+                  {check.reason === 'needsWalls' && <p className="note">{t('edge.leanHelp')}</p>}
+                  <button onClick={() => useStore.getState().apply((d) => addSideWalls(d, panelId, edge, angle, grow.height, dir))} data-testid="add-side-walls">
+                    {t('edge.addSideWalls')}
+                  </button>
+                </div>
+              )}
+            </div>
+            )}
+            {advanced && !folOn && (
               // milestone 78: one row holds the rest (remembered per browser)
               <button className="link more-row" aria-expanded={!!more} onClick={() => useStore.getState().setPrefs({ growMore: !more })} data-testid="grow-more">
                 {t(more ? 'grow.less' : 'grow.more')}
               </button>
             )}
-            {advanced && more && (
+            {advanced && more && !folOn && (
               <>
             <div className="field dial-field">
               <span className="label" title={t('edge.angleNote')}>
@@ -124,22 +197,58 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
             >
               <Icon name="polygon" size={16} /> {t(grow.editGhost ? 'outline.done' : 'outline.edit')}
             </button>
-            {check.sideWalls && effKind === 'lean' && (
-              <div className="warn" data-testid="lean-needs-walls">
-                <strong>{hingeText(t, check)}</strong>
-                {check.reason === 'needsWalls' && <p className="note">{t('edge.leanHelp')}</p>}
-                <button onClick={() => useStore.getState().apply((d) => addSideWalls(d, panelId, edge, angle, grow.height, dir))} data-testid="add-side-walls">
-                  {t('edge.addSideWalls')}
-                </button>
-              </div>
-            )}
               </>
             )}
             {/* milestone 78: how to grow it is the stage's bottom hint, not repeated here */}
-            {advanced && more && matOfEB(design, panelId).kind !== 'plywood' && <EdgeFlapField panelId={panelId} edge={edge} />}
+            {advanced && more && !folOn && matOfEB(design, panelId).kind !== 'plywood' && <EdgeFlapField panelId={panelId} edge={edge} />}
+            {/* the same ✓ as the stage's, kept in view at the card's foot, with Cancel */}
+            <div className="card-confirm" data-testid="grow-card-bar">
+              <button className="primary" disabled={!gc || gc.disabled} onClick={() => gc?.ok()} data-testid="grow-card-go">
+                <Icon name="check" size={16} /> {t(growAddKey(result))}
+              </button>
+              <button onClick={cancel} data-testid="grow-card-cancel">
+                {t('first.cancel')}
+              </button>
+            </div>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A lid that follows the walls (the owner, 5 December 2026), on the grow card of a box wall's top edge: on by default
+ * where the walls beside it are not level, and how it closes at the far wall (on card a tab through a slot, a tuck flap
+ * or resting; on plywood resting or a lip inside); a way this box has no room for is greyed with why.
+ */
+function FollowSection({ d, panelId, edge, fol }: { d: Design; panelId: string; edge: string; fol: FollowChoice }) {
+  const t = useT();
+  const setGrow = useStore((s) => s.setGrow);
+  return (
+    <div className="subsection follow-section" data-testid="grow-follow-section" data-follow={fol.on ? fol.lock : 'off'}>
+      <label className="check">
+        <input type="checkbox" checked={fol.on} onChange={(e) => setGrow({ follow: e.target.checked })} data-testid="grow-follow" />
+        {t('follow.toggle')}
+      </label>
+      <p className="note">{t('follow.help')}</p>
+      {fol.on && (
+        <>
+          <Segmented
+            label={t('follow.lock')}
+            value={fol.lock}
+            options={fol.locks.map((l) => {
+              const no = !followPreview(d, panelId, edge, l).made;
+              return { value: l, label: t(`follow.lock.${l}` as MsgKey), testId: `grow-follow-lock-${l}`, disabled: no, title: no ? t('follow.cannot') : t(`follow.lockHelp.${l}` as MsgKey) };
+            })}
+            onChange={(v) => setGrow({ followLock: v })}
+            testId="grow-follow-lock"
+          />
+          <p className="note" data-testid="grow-follow-lock-help">
+            {t(`follow.lockHelp.${fol.lock}` as MsgKey)}
+          </p>
+        </>
+      )}
     </div>
   );
 }

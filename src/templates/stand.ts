@@ -4,7 +4,9 @@
 // corrugated: folded side walls, supports glued with flaps to the base and the
 // side walls. Card and corrugated have a folded front lip.
 import type { TemplateDef } from './types';
-import { addRootPanel, addSideWalls, connectSeam, connectSeams, edgeConnection, growPanel } from '../model/ops';
+import { addRootPanel, addSideWalls, connectSeam, connectSeams, edgeConnection, growPanel, setConnection } from '../model/ops';
+import { flapWidth } from '../model/jointDefaults';
+import { autoFlap } from '../model/seams';
 import { findOpenSeams } from '../model/seams';
 import { holdsLean } from '../model/materials';
 
@@ -46,9 +48,17 @@ export const stand: TemplateDef = {
     const base = addRootPanel(d, -W / 2, D / 2, W, D);
     role('base', base);
     const { offsets } = standLayout(t, Number(p.cardThickness), angle, Math.round(Number(p.slots)));
+    // the glue flaps of supports side by side lie in the room between them, no wider (the fold check's
+    // val.flapsCollide, PACXIO_PORT_PLAN.md §3 step 4: at 10 mm they lay on each other, 5.5 mm apart)
+    const room = Number(p.cardThickness) + 3;
+    const flap = Math.min(d.joints?.[d.material.kind]?.flap ?? autoFlap(d.material), offsets.length > 1 ? room : Infinity);
     if (rigid) addSideWalls(d, base, 0, angle, SUPPORT_HEIGHT);
     else {
-      const h = Math.ceil(t + SUPPORT_HEIGHT * Math.sin((angle * Math.PI) / 180) + 5);
+      // tall enough for the supports' flaps too: under 45° a support's flap folds up off it (folded down, into the
+      // sharp corner at the wall's foot, it would poke out under the wall), and its top corner rises past the
+      // support's top by the flap's depth times (cos − sin) of the lean (the fold check's val.flapPast)
+      const a = (angle * Math.PI) / 180;
+      const h = Math.ceil(t + SUPPORT_HEIGHT * Math.sin(a) + Math.max(5, flap * (Math.cos(a) - Math.sin(a)) + 1 + t));
       for (const e of [1, 3]) growPanel(d, base, e, { height: h, angle: 90, dir: 'up', kind: 'fold' });
     }
     for (const e of [1, 3]) {
@@ -60,6 +70,10 @@ export const stand: TemplateDef = {
       if (!r) return;
       role(`support${k + 1}`, r.panelId);
       if (!rigid) for (const s of findOpenSeams(d, r.panelId)) connectSeam(d, s, 'glue');
+      if (!rigid && offsets.length > 1) {
+        for (const c of Object.values(d.connections))
+          if (c.kind === 'glue' && (c.a.panelId === r.panelId || c.b.panelId === r.panelId) && flapWidth(d, c) > room) setConnection(d, c.id, { flap: room });
+      }
     });
     // a low front lip stops the first card sliding off
     const lip = growPanel(d, base, 0, { height: ply ? 10 + t : 10, angle: 90, dir: 'up', kind: ply ? 'finger' : 'fold' });

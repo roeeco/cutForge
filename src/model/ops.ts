@@ -1,8 +1,9 @@
 // Pure model operations. Each takes a Design (an immer draft when called
+import { HANGER, TEAR } from './cartonRules';
 import { planWings, reconcileWings } from './wings';
 import { autoFlap } from './seams';
 import { closureCovers, closureOf, reachFor, reconcileClosures } from './closures';
-import { endSpec, fitTopLids, planOpenTrays, reconcileTopLids, trayRing } from './cartons';
+import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStrips, reconcileTopLids, trayRing } from './cartons';
 // from the store) and mutates it. `solve` re-derives everything that is
 // owned by connections, so every operation ends with a consistent design.
 import { pieceRoot, placementPiece } from './keys';
@@ -15,13 +16,14 @@ import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconci
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
+import { v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, designKind, dividerKind, FACE_ORDER, groupConnections, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
-import { edgeLength, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
+import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
@@ -30,12 +32,14 @@ import { bandOf } from './bands';
 import { defaultEnd, defaultSeam, MIN_END, roundPts } from './round';
 import { dividerSpan, isDivider, reconcileDividers, setDividerPos } from './dividers';
 import { constructionSet, dropOrphansToFloor, dropToFloor, FLOOR_FRAME, flatOnHost, hostedOn, netRoot, placeCycle, placeFrame, removePanelRecord } from './place';
+import { TURN_MAX } from './turn';
 const toWorldOf = (p: Panel, x: number, y: number) => toWorldOfFrame(p.frame, x, y);
 import { baseKey, connectionGeom, findOpenSeams, minContact, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
 import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
+import { underFlaps } from './flapRoom';
 
 /** Deep copy that also works on immer drafts (structuredClone cannot clone a draft). */
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -161,25 +165,71 @@ function insetSpan(d: Design, parent: Panel, edge: string, offset: number, trayI
   if (!e || !nb || isCurveKey(e.key)) return null;
   const L = segLength(e);
   const walled = (k: string) => Object.values(d.connections).some((x) => x.grown && x.trayId === trayId && x.a.panelId === parent.id && x.offset > 1e-6 && (x.a.edge === k || findEdge(parent, x.a.edge)?.key === k));
-  const dir = (s: EdgeSeg) => {
-    const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, n = Math.hypot(dx, dy) || 1;
-    return { x: dx / n, y: dy / n };
-  };
-  const u = dir(e);
-  // the outline's turning direction (counter-clockwise: +1), so a turn reads as an inside angle either way
-  const orient = Math.sign(panelEdgesOf(parent).reduce((a, x) => a + x.a.x * x.b.y - x.b.x * x.a.y, 0)) || 1;
   // the inset at one end: from the turn between the edge and its neighbour there
   const cut = (other: EdgeSeg, before: boolean) => {
     if (isCurveKey(other.key) || !walled(other.key)) return 0;
-    const v = dir(other);
-    const [p, q] = before ? [v, u] : [u, v];
-    const turn = Math.atan2(p.x * q.y - p.y * q.x, p.x * q.x + p.y * q.y);
-    const inside = Math.PI - turn * orient;
-    if (inside >= Math.PI - 1e-6 || inside <= 1e-6) return 0;
+    const inside = insideAngle(parent, e, other, before);
+    if (inside === null) return 0;
     return offset / Math.tan(inside / 2);
   };
   const s0 = cut(nb[0], true), s1 = L - cut(nb[1], false);
   return s1 - s0 > MIN_PANEL && (Math.abs(s0) > 1e-6 || Math.abs(L - s1) > 1e-6) ? [s0, s1] : null;
+}
+
+/**
+ * The base's inside angle (radians) at the corner between edge `e` and its neighbour `other` (the edge `before` it, or
+ * after it). Null at an inside (reflex) corner, or where the two edges run on in line.
+ */
+function insideAngle(parent: Panel, e: EdgeSeg, other: EdgeSeg, before: boolean): number | null {
+  const dir = (s: EdgeSeg) => {
+    const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, n = Math.hypot(dx, dy) || 1;
+    return { x: dx / n, y: dy / n };
+  };
+  const u = dir(e), v = dir(other);
+  // the outline's turning direction (counter-clockwise: +1), so a turn reads as an inside angle either way
+  const orient = Math.sign(panelEdgesOf(parent).reduce((a, x) => a + x.a.x * x.b.y - x.b.x * x.a.y, 0)) || 1;
+  const [p, q] = before ? [v, u] : [u, v];
+  const turn = Math.atan2(p.x * q.y - p.y * q.x, p.x * q.x + p.y * q.y);
+  const inside = Math.PI - turn * orient;
+  return inside >= Math.PI - 1e-6 || inside <= 1e-6 ? null : inside;
+}
+
+/**
+ * A wall that is no tray's and spans its whole edge ends on a neighbour standing further in from the base's edge
+ * than it does (tabs and slots into the base), where that neighbour rises from the same face, reaches the corner and
+ * cannot end on this wall's face instead (its end edge is not in this wall's plane: this wall leans across it): at
+ * the line of that neighbour's outer face, as it ended on the neighbour's outer face while both stood at the edge.
+ * Otherwise it would run on through the neighbour (a wall kept at the edge by a design-wide change, such as a card
+ * wall at 70° between two side walls changed to tabs and slots: the two collided and lost their edge-on-face joints).
+ * Worked out on every solve, so the wall follows its neighbours back out. Null: the whole edge.
+ */
+function seatSpan(d: Design, parent: Panel, c: Connection): [number, number] | null {
+  if (c.trayId || isDividerOffset(d, c)) return null;
+  const e = findEdge(parent, c.a.edge), nb = edgeNeighbours(parent, c.a.edge);
+  if (!e || !nb || isCurveKey(e.key)) return null;
+  const L = segLength(e);
+  const pull = (other: EdgeSeg, before: boolean) => {
+    if (isCurveKey(other.key)) return 0;
+    const n = Object.values(d.connections).find(
+      (x) => x.grown && x !== c && x.a.panelId === parent.id && x.dir === c.dir && d.panels[x.b.panelId] && (x.a.edge === other.key || findEdge(parent, x.a.edge)?.key === other.key),
+    );
+    if (!n || n.offset <= c.offset + 1e-6 || isDividerOffset(d, n)) return 0;
+    // the neighbour reaches this corner (a tray wall runs to it unless its own next wall stands in too)
+    if (!n.trayId && n.span) {
+      const Ln = edgeLength(parent, n.a.edge), [a, b] = spanOf(parent, n.a.edge, n.span);
+      if (before ? b < Ln - 1e-6 : a > 1e-6) return 0;
+    }
+    // the neighbour's end edge lies in this wall's plane (both upright, or it leans between upright walls): its end
+    // stands on this wall's face, and this wall runs on past it as before (a back wall standing in between side walls)
+    const t = tOf(d, parent.id);
+    if (Math.abs(v3dot(frameNormal(growFrame(parent, c.a.edge, c.angle, c.dir, t)), growFrame(parent, n.a.edge, n.angle, n.dir, t).v)) < 1e-3) return 0;
+    const inside = insideAngle(parent, e, other, before);
+    if (inside === null) return 0;
+    // where this wall's line (in by its own offset) meets the neighbour's outer face (in by its offset)
+    return (n.offset + c.offset * Math.cos(inside)) / Math.sin(inside);
+  };
+  const s0 = pull(nb[0], true), s1 = L - pull(nb[1], false);
+  return s1 - s0 > MIN_PANEL && (s0 > 1e-6 || L - s1 > 1e-6) ? [s0, s1] : null;
 }
 
 function extensionInputs(d: Design): string {
@@ -218,6 +268,8 @@ function solveOnce(d: Design) {
   reconcileTrays(d, makeTrayWall);
   // cartons (milestone 68): a tuck top's lid, and an open tray's walls folded off each other
   reconcileTopLids(d);
+  // a hanger carton's header (after pacxio)
+  reconcileHangers(d);
   planOpenTrays(d);
   // round a tray's rounded corners (milestone 64)
   reconcileWings(d);
@@ -237,7 +289,7 @@ function solveOnce(d: Design) {
   const placed = d.order.filter((id) => d.panels[id]?.place && !parentConnection(d, id));
   const derive = (id: string) => {
     const p = d.panels[id];
-    const f = p?.place && placeFrame(d, p.place);
+    const f = p?.place && placeFrame(d, p.place, p);
     if (f) p.frame = f;
   };
   const done = new Set<string>(d.order.filter((id) => !parentConnection(d, id) && !(d.panels[id]?.place && d.panels[id].place!.host !== null)));
@@ -275,7 +327,7 @@ function solveOnce(d: Design) {
       // part of the edge (a partial width); a tray wall standing in from the edge spans the inset ring's edge, so
       // its ends meet its neighbours' instead of running past them (QA 2026-11-20 J-a: with tabs and slots into
       // the base, the walls stood 3 mm in at full length, crossed at the corners and became half-laps)
-      const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : c.span;
+      const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : (c.span ?? seatSpan(d, parent, c));
       child.frame = spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind), c.offset, span, tOf(d, child.id));
       const [s0, s1] = spanOf(parent, c.a.edge, span);
       child.w = s1 - s0;
@@ -307,8 +359,7 @@ function solveOnce(d: Design) {
     // a made model's seam keeps the kind it was made with (milestone 123)
     if (!c.grown && !c.wing && c.kind !== 'closure' && !c.bandEnd && !c.seam) {
       const ok = pairKinds(d, c);
-      const g = jointGroup(c);
-      fitKind(c, ok, g ? designKind(d, g, ok, ownerMaterial(d, c).kind) : undefined);
+      fitKind(c, ok, choiceFor(d, c, ok, ownerMaterial(d, c).kind));
       // a tray corner made a fold so a wall lies flat beside its neighbour
       if (c.trayId || c.hingeOf) fixKind(d, c);
     }
@@ -324,6 +375,8 @@ function solveOnce(d: Design) {
       else delete c.thin;
     }
   }
+  // a carton's tear strip on its walls (after pacxio), once its glue seam's kind is known (the band keeps clear of its flap)
+  reconcileTearStrips(d);
   applyTrims(d);
 }
 
@@ -537,7 +590,7 @@ export function placeBoardOn(d: Design, host: string, place: Omit<PanelPlace, 'h
   };
   d.order.push(id);
   d.pieces[id] = { quantity: 1 };
-  const f = placeFrame(d, d.panels[id].place!);
+  const f = placeFrame(d, d.panels[id].place!, d.panels[id]);
   if (f) d.panels[id].frame = f;
   return id;
 }
@@ -915,8 +968,10 @@ export function connectSeam(d: Design, seam: OpenSeam, kind?: ConnectionKind, au
   const ta = trayOf(d, seam.a.panelId), tb = trayOf(d, seam.b.panelId);
   const tray = ta && tb && ta.id === tb.id && ta.baseId !== seam.a.panelId && ta.baseId !== seam.b.panelId ? ta : undefined;
   if (!kind && tray && seam.type === 'corner') kind = tray.cornerKind;
-  // otherwise the design's choice for corners or for edges on a face
-  if (!kind && seam.type !== 'cross') kind = designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, matOf(d, seam.a.panelId).kind);
+  // otherwise the design's choice for dividers (a divider's ends and its foot), for corners or for edges on a face
+  const mk = matOf(d, seam.a.panelId).kind;
+  const divider = isDividerBoard(d, seam.a.panelId) || isDividerBoard(d, seam.b.panelId);
+  if (!kind && seam.type !== 'cross') kind = (divider ? designKind(d, 'divider', kinds, mk) : undefined) ?? designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, mk);
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
   const cid = newId('c');
   // fingers: `a` must be the earlier panel, which owns the corners
@@ -1174,7 +1229,8 @@ export function planDividerBetween(d: Design, a: FacePick, b: FacePick): Between
   const before = new Set(d.order.filter((x) => isDivider(d.panels[x]) && d.panels[x].place?.host === base.id));
   const sp = dividerSpan(d, base.id, rec, t, 1, before);
   if (!sp || !sp.ends.every((e) => e.board === A.id || e.board === B.id)) return { ok: false, reason: 'notFacing' };
-  return { ok: true, baseId: base.id, rec, height };
+  // under the flaps that come in as the box closes
+  return { ok: true, baseId: base.id, rec, height: underFlaps(d, base.id, { o: rec.at, dir: sp.dir, t0: sp.t0, t1: sp.t1 }, t, height, MIN_PANEL) };
 }
 
 /**
@@ -1442,6 +1498,34 @@ export function rotatePanel(d: Design, panelId: string, deg: number, pivot?: [nu
   p.frame = { ...f, o: [clean(px + ox), f.o[1], clean(pz + oz)], u: [clean(ux), f.u[1], clean(uz)], v: [clean(vx), f.v[1], clean(vz)] };
   solve(d);
 }
+
+/**
+ * Roll or tilt a board placed on another board (or on the floor) off it, in degrees, each kept within ±TURN_MAX (the
+ * owner, 5 December 2026: "rotate added boards and dividers in all axes"; src/model/turn.ts). A divider only leans (its
+ * ends run from wall to wall), and not one that crosses another: their half-slots need both upright. Returns whether
+ * it was turned.
+ */
+export function setPlacedTurn(d: Design, panelId: string, turn: { roll?: number; tilt?: number }): boolean {
+  const p = d.panels[panelId];
+  const pl = p?.place;
+  if (!p || !pl || parentConnection(d, panelId)) return false;
+  const clamp = (v: number) => Math.round(Math.max(-TURN_MAX, Math.min(TURN_MAX, v)) * 10) / 10;
+  const roll = turn.roll === undefined ? (pl.roll ?? 0) : clamp(turn.roll);
+  const tilt = turn.tilt === undefined ? (pl.tilt ?? 0) : clamp(turn.tilt);
+  if (p.divider && (roll || (tilt && !pl.tilt && dividerCrossing(d, panelId)))) return false;
+  const next: PanelPlace = { ...pl };
+  delete next.roll;
+  delete next.tilt;
+  if (roll) next.roll = roll;
+  if (tilt) next.tilt = tilt;
+  p.place = next;
+  solve(d);
+  return true;
+}
+
+/** Does a divider cross another in half-slots? */
+export const dividerCrossing = (d: Design, panelId: string): boolean =>
+  Object.values(d.connections).some((c) => c.kind === 'halflap' && (c.a.panelId === panelId || c.b.panelId === panelId));
 
 /** Set a floor panel's turn about the vertical to `deg` (about its centre). */
 export function setPanelYaw(d: Design, panelId: string, deg: number) {
@@ -2288,7 +2372,7 @@ export function editMaterial(d: Design, id: string, patch: Partial<MaterialProfi
 /** Apply the current material's stored joint choices to every joint (after a change of material kind). */
 export function applyJointChoices(d: Design) {
   const j = jointsOf(d);
-  for (const g of ['base', 'corner'] as const) {
+  for (const g of ['base', 'corner', 'divider'] as const) {
     const k = j?.[g];
     // a joint the student set by hand keeps its kind (milestone 135, REPORT.md §10.1 #7)
     if (k) setAllJoints(d, g, k, { keepPicked: true });
@@ -2360,23 +2444,35 @@ function applyKind(d: Design, c: Connection, kind: ConnectionKind, keepOffset = 
 
 /**
  * What a design-wide joint change did (milestone 135), counted after the design is solved, so it is what the boards
- * now have: `changed` joints took the kind (`dividers` of them are dividers' joints, which *Wall to base* also sets);
- * `kept` could not take it (angle, seam type); `held` took it and were set back by the box itself (a wall made to
- * fold flat beside its neighbour, an open carton); `other` are on boards of another material, which keep that
- * material's choices.
+ * now have: `changed` joints took the kind; `kept` could not take it (angle, seam type); `held` took it and were set
+ * back by the box itself (a wall made to fold flat beside its neighbour, an open carton); `other` are on boards of
+ * another material, which keep that material's choices. `dividers` (*Wall to base* only, since 5 December 2026):
+ * dividers' joints of another kind, left as they are because the dividers have their own list.
  */
 export type JointChange = { changed: number; kept: number; held: number; dividers: number; other: number };
 
 /**
- * Design-wide joint kind for a group (*Wall to base* or *Corners*): every
- * joint of the group that may take `kind` takes it, including joints set by
- * hand (the choice is for all of them, so a hand pick is cleared); trays take
- * it for their walls or corners where a tray allows it; and it becomes the
+ * Design-wide joint kind for a group (*Wall to base*, *Corners* or *Dividers*):
+ * every joint of the group that may take `kind` takes it, including joints set
+ * by hand (the choice is for all of them, so a hand pick is cleared); trays
+ * take it for their walls or corners where a tray allows it; and it becomes the
  * default for new joints of the group. `keepPicked` (a change of material
  * re-applying the stored choices) leaves joints set by hand as they are.
+ *
+ * The dividers have their own list (the owner, 5 December 2026): *Wall to base*
+ * leaves their joints as they are and says how many it left (`dividers`). The
+ * first time it does, a design without a *Dividers* choice keeps its dividers'
+ * one kind as that choice, so a divider added later matches the others instead
+ * of following the walls (a new divider without a choice takes *Wall to base*'s).
  */
 export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind, o: { keepPicked?: boolean } = {}): JointChange {
-  let kept = 0, other = 0;
+  let kept = 0, other = 0, dividers = 0;
+  if (group === 'base') {
+    const own = ownGroupJoints(d, 'divider');
+    dividers = own.filter((c) => c.kind !== kind).length;
+    const one = [...new Set(own.map((c) => c.kind))];
+    if (!o.keepPicked && !jointsOf(d)?.divider && one.length === 1 && one[0] !== kind) patchJoints(d, { divider: one[0] });
+  }
   // the joints asked to change, by the boards they join (the solve may make a joint again under a new id)
   const asked = new Map<string, ConnectionKind>();
   for (const c of groupConnections(d, group)) {
@@ -2397,20 +2493,19 @@ export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind,
   for (const tray of Object.values(d.trays ?? {})) {
     const tm = matOf(d, tray.baseId);
     if (tm.kind !== d.material.kind) continue;
-    if (group === 'base' && connectionsFor(tm, 90).includes(kind)) tray.wallKind = kind;
+    // a plywood tray folded round living hinges keeps them for walls put back later, as its walls keep theirs (groupOf)
+    const hinged = tm.kind === 'plywood' && tray.wallKind === 'fold';
+    if (group === 'base' && !hinged && connectionsFor(tm, 90).includes(kind)) tray.wallKind = kind;
     if (group === 'corner' && seamKinds(tm, 'corner').includes(kind)) tray.cornerKind = kind;
   }
   patchJoints(d, { [group]: kind });
   solve(d);
   const now = new Map(Object.values(d.connections).map((c) => [pairKey(c.a.panelId, c.b.panelId), c]));
-  let changed = 0, held = 0, dividers = 0;
+  let changed = 0, held = 0;
   for (const [k, was] of asked) {
     const c = now.get(k);
     if (c?.kind !== kind) held++;
-    else if (was !== kind) {
-      changed++;
-      if (d.panels[c.a.panelId]?.divider || d.panels[c.b.panelId]?.divider) dividers++;
-    }
+    else if (was !== kind) changed++;
   }
   return { changed, kept, held, dividers, other };
 }
@@ -2817,6 +2912,34 @@ export function setEndingJoint(d: Design, panelId: string, edge: string, kind: C
  * fold off each other, glued at one corner), and how its top and an open
  * bottom close. An open base's walls are not joined to it.
  */
+/**
+ * A carton's hang tab (after pacxio, `Tray.hanger`): `off` takes it away; otherwise its hole (`none`: a plain tab) and
+ * height (20–100 mm). Only a tuck top keeps one.
+ */
+export function setTrayHanger(d: Design, trayId: string, patch: { hole?: 'off' | 'euro' | 'round' | 'none'; h?: number }) {
+  const t = d.trays[trayId];
+  if (!t) return;
+  if (patch.hole === 'off') delete t.hanger;
+  else t.hanger = { h: Math.min(HANGER.max, Math.max(HANGER.min, patch.h ?? t.hanger?.h ?? HANGER.h)), hole: patch.hole ?? t.hanger?.hole ?? 'euro' };
+  solve(d);
+}
+
+/**
+ * A carton's tear strip (after pacxio, `Tray.tear`): `on` false takes it away; otherwise its width (4–20 mm) and its
+ * centre's height above the bottom crease (`y` null: half way up; kept clear of the glue flap's ends by `tearBand`).
+ */
+export function setTrayTear(d: Design, trayId: string, patch: { on?: boolean; w?: number; y?: number | null }) {
+  const t = d.trays[trayId];
+  if (!t) return;
+  if (patch.on === false) delete t.tear;
+  else {
+    const w = Math.min(TEAR.max, Math.max(TEAR.min, patch.w ?? t.tear?.w ?? TEAR.w));
+    const y = patch.y === null ? undefined : (patch.y ?? t.tear?.y);
+    t.tear = { w, ...(y !== undefined && Number.isFinite(y) ? { y: Math.max(0, y) } : {}) };
+  }
+  solve(d);
+}
+
 export function setTrayEnds(d: Design, trayId: string, patch: { base?: 'cut' | 'open'; top?: 'open' | TrayTop; bottom?: 'open' | TrayBottom }) {
   const t = d.trays[trayId];
   if (!t) return;

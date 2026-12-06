@@ -22,6 +22,7 @@ import { bandOf } from './bands';
 import { closureId } from './closures';
 import { noGlue, ownKind } from './flatnet';
 import { wingStrip } from './wings';
+import { heldBy } from './foldover';
 import { pack, pieceCopies, quantityRoot } from './pack';
 
 export type SplitMode = 'must' | 'save' | 'never';
@@ -295,7 +296,8 @@ export function joints(d: Design): number {
   let n = 0;
   for (const c of Object.values(d.connections)) {
     if (guides.has(c.a.panelId) || guides.has(c.b.panelId) || !d.panels[c.a.panelId]) continue;
-    const glued = c.kind === 'glue' || (c.kind === 'closure' && [c.a.panelId, c.b.panelId].some((id) => d.closures?.[id]?.style === 'glued'));
+    // an ear a rolled wall holds between its layers is not glued (pacxio's fefco_0427)
+    const glued = (c.kind === 'glue' && !heldBy(d, c)) || (c.kind === 'closure' && [c.a.panelId, c.b.panelId].some((id) => d.closures?.[id]?.style === 'glued'));
     if (glued) n += copies(c.a.panelId);
   }
   return n;

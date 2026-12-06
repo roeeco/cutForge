@@ -5,12 +5,16 @@ import type { Edit2D } from '../sketch/edit2d';
 import { designKind } from '../model/jointDefaults';
 import { create } from 'zustand';
 import { quickGuard, type GuardNote } from '../easy/guard';
+import { checkEdit, problemsOf } from '../easy/afterEdit';
+import { releaseBox } from '../model/adoptBox';
+import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
-import type { ClosureStyle, ConnectionKind, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
+import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
 import type { PartKind } from '../model/parts';
+import type { DividerClip } from '../easy/dividerTools';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
-import { autoConnect, createDesign, findDetail, newId, setMaterial, solve } from '../model/ops';
+import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve } from '../model/ops';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
@@ -47,6 +51,29 @@ export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape'
   if (i.pair) return { kind: 'panel', id: i.pair[0], ids: [i.pair[0], i.pair[1]] };
   return { kind: 'panel', id: i.target.id };
 }
+/**
+ * Whether the edit just made on `before` was refused (it would have broken the box, src/easy/afterEdit.ts): the design
+ * is as it was and the note says why. A card that reports what an edit did says nothing then.
+ */
+export function refusedOn(before: Design): boolean {
+  const s = useStore.getState();
+  return s.design === before && s.editNote?.kind === 'refused' && s.editNote.base === before;
+}
+
+/** A refused edit's card says what it did if *Do it anyway* makes it after all. */
+export function whenKept(before: Design, then: () => void) {
+  const n = useStore.getState().editNote;
+  if (n?.kind === 'refused' && n.base === before) useStore.setState({ editNote: { ...n, onKept: then } });
+}
+
+/** The boards the 3D view leaves out while the parts list shows only some (Workshop M4): never a selected one, nor one added since. */
+export function isolationHides(s: Pick<State, 'isolated' | 'selection'>): string[] {
+  const iso = s.isolated;
+  if (!iso) return [];
+  const sel = selectedPanelIds(s.selection);
+  return iso.of.filter((id) => !iso.ids.includes(id) && !sel.includes(id));
+}
+
 /** Ids of the selected panels (empty when none). */
 export function selectedPanelIds(s: Selection): string[] {
   return s?.kind === 'panel' ? (s.ids?.length ? s.ids : [s.id]) : [];
@@ -149,6 +176,13 @@ export type GrowOptions = {
   editGhost?: boolean;
   /** When the ghost would close a box (milestone 77): what ✓ makes, chosen on the grow card (absent: the default). */
   closeAs?: CloseAs | null;
+  /**
+   * Off a box wall's top edge (5 December 2026): make a lid that follows the walls' tops (src/model/followLid.ts).
+   * Absent or null: on where the walls beside it are not level with it. Cleared when another edge is chosen.
+   */
+  follow?: boolean | null;
+  /** How that lid closes at the far wall (absent: the first this box has room for). */
+  followLock?: FollowLock;
 };
 
 /** What a grow that closes a box makes (milestone 77): a lid of the *Lid* section, the board with its joint (*Fixed*), or a fold with this closure. */
@@ -186,6 +220,27 @@ function handOff(before: Design, after: Design): Design {
     });
   });
   return out;
+}
+
+/** `onKept`: a refused edit's card, told when *Do it anyway* makes it (it then says what the edit did). */
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; onKept?: () => void };
+
+/**
+ * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
+ * would break the box (its note says so, and keeps it for *Do it anyway*). A sculpture before Make, and an empty
+ * design, are not checked.
+ */
+function checked(before: Design, after: Design): Design | null {
+  if (!after.order.length || (isSculpture(after) && !after.outcome)) return after;
+  const c = checkEdit(before, after);
+  if (c.broke.length) {
+    useStore.setState({ editNote: { kind: 'refused', issues: c.broke, at: Date.now(), base: before, keep: c.design } });
+    return null;
+  }
+  // walls all around a board made one box (src/model/adoptBox.ts): said, with what was mended with it
+  if (c.boxed.length) useStore.setState({ editNote: { kind: 'boxed', issues: c.mended, at: Date.now(), trays: c.boxed } });
+  else if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
+  return c.design;
 }
 
 function guarded(d: Design, base: Design) {
@@ -255,11 +310,15 @@ export type ViewPrefs = {
   partMore?: boolean;
   /** The settings card is open while there are boards and nothing is selected (milestone 78; it folds to its header by default). */
   settingsOpen?: boolean;
+  /** The parts list is open (Workshop M4; folded to its header by default). */
+  partsOpen?: boolean;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';
 export type SettingsSection = 'template' | 'preset' | 'joints' | 'material' | 'snapping' | 'sizes';
 const PREFS_KEY = 'cutforge.viewPrefs';
+/** Numbers the parts list's framing requests. */
+let frameN = 0;
 /**
  * A browser's view preferences from what it saved (`raw`, or null for a new
  * browser): Workshop unless this browser (or its class) chose another level.
@@ -386,6 +445,23 @@ type State = {
   quickLast: Partial<Record<string, Tool>>;
   /** Quick build's guardrails (milestone 39): what the last edit was kept from, for the tooltip. */
   guardNote: (GuardNote & { at: number }) | null;
+  /**
+   * What the last edit did to the box, as it was made (src/easy/afterEdit.ts): `mended`, what it broke and was put
+   * right as part of it; `refused`, an edit not made, as it would break the box (`keep`: it, made, for *Do it anyway*,
+   * while the design is still `base`); `fixFailed`, a *Fix* that could not be made without another problem; `fixed`,
+   * what *Fix all* fixed (`left`: how many it could not); `boxed`, walls all around a board made one box (`trays`),
+   * with what was mended as part of the same edit.
+   */
+  editNote: EditNote | null;
+  dismissEditNote: () => void;
+  /** *Do it anyway*: the refused edit, made. */
+  keepEdit: () => void;
+  /** *Keep as separate boards*: the boxes the last edit made from walls all around a board taken away again (one undo step). */
+  keepAsBoards: () => void;
+  /** *Fix* one problem (as one undo step); false, and a note, when it could not be done. */
+  fix: (i: Issue) => boolean;
+  /** *Fix all*: every problem with a fix, in turn, as one undo step. */
+  fixAll: () => void;
   /** Quick build's Box (milestone 38): the footprint, a regular footprint's sides, and the last height used. */
   boxFoot: 'rect' | 'regular' | 'rounded' | 'round';
   boxSides: number;
@@ -427,6 +503,19 @@ type State = {
   drawerOpen: boolean;
   /** Part under the pointer (either view), for cross-highlighting. */
   hoverPart: string | null;
+  /**
+   * The parts list's *Show only these* (Workshop M4, 6 December 2026): the boards the 3D view shows on their own, and
+   * every board there was when they were picked (`of`: one added since shows too, and so does one selected). View only:
+   * not in the history, and gone with the design.
+   */
+  isolated: { ids: string[]; of: string[] } | null;
+  /** A request to frame boards in the 3D view (`ids` null: all it shows) or on the cut plan (`copy`: one copy of a piece); `n` tells one request from the next. View only. */
+  frameReq: { ids: string[] | null; n: number } | null;
+  planFocus: { ids: string[]; copy?: string; n: number } | null;
+  /** Show only these boards in 3D (null or none: all of them again), framed. */
+  isolate: (ids: string[] | null) => void;
+  /** Go to the 3D view or the cut plan's sheets and frame these boards there (`copy`: one copy of the piece on the sheets). */
+  showParts: (ids: string[], where: '3d' | 'sheet' | 'here', copy?: string) => void;
   /** Folded nets: 1 = as designed, 0 = flat. View only. */
   foldT: number;
   /** Connection whose joint card is open (seam pill or inspector). */
@@ -451,6 +540,21 @@ type State = {
   extrude: { baseId: string; height: number } | null;
   /** The Board tool's ghost while drawing on the floor or a face (milestones 29, 42); release makes it. */
   panelGhost: PanelGhost | null;
+  /**
+   * *Enter exact size* on the empty Workshop stage (the Workshop brief, 5 December 2026): the first board's width and
+   * depth while the form is open. Its preview is the Board tool's ghost, centred on the grid's origin, and *Add board*
+   * makes it as a drawn ghost is made. Another tool, another view, a drag on the grid or a new design closes it.
+   */
+  exactBoard: { w: number; h: number } | null;
+  /**
+   * *Add from an edge* (the Workshop brief, milestone 2): the board whose free edges are offered, lit on the stage and
+   * named in a list on its card, and the edge a row or the pointer is on. Choosing one selects it (the Grow preview).
+   */
+  edgePick: { panelId: string; focus: string | null } | null;
+  /** A divider copied (Ctrl+C; the owner, 5 December 2026): Ctrl+V puts a copy beside it, or into another box. */
+  dividerClip: DividerClip | null;
+  /** The Divider tool's *Divide box* on a box: how many rows and columns of compartments its preview shows, before ✓. */
+  divideBox: { host: string; rows: number; cols: number } | null;
   /** The Board tool's pose for the next board (the Board or Standing board button on the rail), and the height a standing board starts at (the last one used). */
   panelPose: 'flat' | 'standing';
   standHeight: number;
@@ -506,10 +610,20 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
+  /**
+   * Start blank (the welcome screen; the Workshop brief, 5 December 2026): the 3D stage with the Select tool, and
+   * nothing half-made, half-picked or open from before (a ghost, a shape waiting for ✓, an outline or a sketch being
+   * edited, the joints or outline view). Open, restore and resume keep the view they had.
+   */
+  enterBlank: () => void;
+  /** *Draw your first board*: the Board tool drawing a flat rectangle, however the shape tool was last set. */
+  drawFirstBoard: () => void;
+  /** *Enter exact size*: open or change the first board's typed size (its ghost on the grid's origin), or close it (null). */
+  setExactBoard: (s: { w: number; h: number } | null) => void;
   /**
    * The rail's Polygon, Round and Rounded buttons: one drawing tool underneath
    * (a board on the floor, a shape on a face), each its own button. Polygon
@@ -679,6 +793,35 @@ export const useStore = create<State>()((set, get) => ({
   setLidShut: (trayId, shut) => set({ lidShut: { ...get().lidShut, [trayId]: shut } }),
   quickLast: {},
   guardNote: null,
+  editNote: null,
+  dismissEditNote: () => set({ editNote: null }),
+  keepEdit: () => {
+    const n = get().editNote;
+    if (n?.kind !== 'refused' || !n.keep || !n.base) return set({ editNote: null });
+    if (get().design !== n.base) return set({ editNote: null });
+    const next = handOff(n.base, n.keep);
+    set({ editNote: null, design: next, past: [...get().past, n.base].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+    n.onKept?.();
+  },
+  keepAsBoards: () => {
+    const n = get().editNote;
+    set({ editNote: null });
+    if (n?.kind !== 'boxed' || !n.trays?.length) return;
+    get().apply((x) => {
+      for (const t of n.trays!) releaseBox(x as Design, t);
+    });
+  },
+  fix: (i) => {
+    let ok = false;
+    get().apply((x) => void (ok = fixIssue(x as Design, i)));
+    if (!ok) set({ editNote: { kind: 'fixFailed', issues: [i], at: Date.now() } });
+    return ok;
+  },
+  fixAll: () => {
+    let done: Issue[] = [];
+    get().apply((x) => void (done = fixAllIn(x as Design)));
+    set({ editNote: { kind: 'fixed', issues: done, at: Date.now(), left: problemsOf(get().design).length } });
+  },
   boxFoot: 'rect',
   boxSides: 6,
   boxCorner: 15,
@@ -709,6 +852,32 @@ export const useStore = create<State>()((set, get) => ({
   },
   drawerOpen: false,
   hoverPart: null,
+  isolated: null,
+  frameReq: null,
+  planFocus: null,
+  isolate: (ids) => {
+    const d = get().design;
+    const keep = (ids ?? []).filter((id) => d.panels[id]);
+    set({ isolated: keep.length ? { ids: keep, of: [...d.order] } : null, frameReq: { ids: keep.length ? keep : null, n: ++frameN } });
+  },
+  showParts: (ids, where, copy) => {
+    const st = get();
+    const keep = ids.filter((id) => st.design.panels[id]);
+    if (!keep.length) return;
+    // a copy of a piece is on the sheets
+    const to = copy || where === 'sheet' ? 'plan' : where === 'here' && st.view === '2d' ? 'plan' : '3d';
+    if (to === '3d') {
+      if (st.view !== '3d') st.setView('3d');
+      // a board shown in 3D while others are hidden joins those shown
+      const iso = get().isolated;
+      if (iso && keep.some((id) => !iso.ids.includes(id))) set({ isolated: { ...iso, ids: [...new Set([...iso.ids, ...keep])] } });
+      set({ frameReq: { ids: keep, n: ++frameN } });
+      return;
+    }
+    if (st.view !== '2d') st.setView('2d');
+    if ((where === 'sheet' || copy) && get().viewPrefs.planMode === 'nets') get().setPrefs({ planMode: undefined });
+    set({ planFocus: { ids: keep, copy, n: ++frameN }, ...(copy ? { sheetCopy: copy } : {}) });
+  },
   foldT: 1,
   openJoint: null,
   polyMode: 'click',
@@ -721,6 +890,10 @@ export const useStore = create<State>()((set, get) => ({
   selVertex: null,
   extrude: null,
   panelGhost: null,
+  exactBoard: null,
+  edgePick: null,
+  dividerClip: null,
+  divideBox: null,
   panelPose: 'flat',
   standHeight: 40,
   pending: null,
@@ -836,7 +1009,10 @@ export const useStore = create<State>()((set, get) => ({
     // shapes can change outlines, and outlines move walls and joints
     const settled = settle(edited, (d) => guarded(d, cur));
     if (settled === cur) return;
-    const next = handOff(cur, settled);
+    // what the edit broke: mended as part of it, or the edit not made (src/easy/afterEdit.ts)
+    const made = checked(cur, settled);
+    if (!made) return;
+    const next = handOff(cur, made);
     set({ design: next, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
   },
   preview: (fn) => {
@@ -850,7 +1026,10 @@ export const useStore = create<State>()((set, get) => ({
     const { txnBase, design, past } = get();
     if (!txnBase) return;
     if (design === txnBase) return set({ txnBase: null });
-    set({ txnBase: null, design: handOff(txnBase, design), past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [] });
+    // a drag let go: what it broke, as for any edit
+    const made = checked(txnBase, design);
+    if (!made) return set({ txnBase: null, design: txnBase, selection: validSelection(txnBase, get().selection) });
+    set({ txnBase: null, design: handOff(txnBase, made), past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [] });
   },
   cancel: () => {
     const { txnBase } = get();
@@ -874,17 +1053,17 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, pending: null, edit2d: null, sel2d: null, needsMaterial, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
   select: (s) => {
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
-    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed
     if (get().pending) get().cancelPending();
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
-    set({ tool: t, editOutline: null, selVertex: null, panelGhost: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
+    set({ tool: t, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
   },
   setShapeOp: (o) => set({ shapeOp: o }),
   chooseShape: (foot, board) => {
@@ -907,7 +1086,7 @@ export const useStore = create<State>()((set, get) => ({
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },
-  setView: (v) => set({ view: v, ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
+  setView: (v) => set({ view: v, exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
   openSolo: (panelId) => {
     const cur = get().view;
     set({ view: 'solo', soloPanel: panelId, prevView: cur === 'solo' || cur === 'sketch' ? get().prevView : cur, tool: ONLY_3D.has(get().tool) ? 'select' : get().tool });
@@ -956,6 +1135,64 @@ export const useStore = create<State>()((set, get) => ({
     } else if (p.outlineMode === false || p.joints) set({ editOutline: null, selVertex: null });
   },
   setBoardPose: (pose) => set({ panelPose: pose }),
+  enterBlank: () => {
+    const st = get();
+    if (st.pending) st.cancelPending();
+    set({
+      view: '3d',
+      prevView: '3d',
+      soloPanel: null,
+      sketch: null,
+      tool: 'select',
+      selection: null,
+      panelGhost: null,
+      exactBoard: null,
+      edgePick: null,
+      dividerClip: null,
+      divideBox: null,
+      extrude: null,
+      spanPick: null,
+      editOutline: null,
+      selVertex: null,
+      edit2d: null,
+      sel2d: null,
+      pasting: false,
+      steps: null,
+      assemble: null,
+      openJoint: null,
+      sheetCopy: null,
+      hoverPart: null,
+      isolated: null,
+      frameReq: null,
+      planFocus: null,
+      shapeNote: null,
+      guidedSpace: null,
+      guidedNote: null,
+      exportOpen: false,
+      drawerOpen: false,
+      foldT: 1,
+      viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false },
+    });
+  },
+  drawFirstBoard: () => {
+    const st = get();
+    if (st.view !== '3d') st.setView('3d');
+    st.setBoardPose('flat');
+    // the rectangle with the operator Board: the Board tool, whatever footprint or operator the Shapes tool last had
+    get().chooseShape('rect', true);
+  },
+  setExactBoard: (sz) => {
+    if (!sz) {
+      if (get().exactBoard) set({ exactBoard: null, panelGhost: null });
+      return;
+    }
+    const st = get();
+    if (st.tool !== 'panel' || st.panelPose !== 'flat' || st.view !== '3d') st.drawFirstBoard();
+    const w = Math.max(MIN_PANEL, sz.w), h = Math.max(MIN_PANEL, sz.h);
+    // centred on the origin, a corner on the grid
+    const a = { x: -Math.round(w / 2), y: -Math.round(h / 2) };
+    set({ exactBoard: { w, h }, panelGhost: { host: null, face: 1, pose: 'flat', a, b: { x: a.x + w, y: a.y + h }, height: get().standHeight, side: 1, drawing: false } });
+  },
   choosePolyTool: (kind) => {
     const cur = get().polyMode;
     const mode = kind === 'polygon' ? (cur === 'ngon' ? 'ngon' : 'click') : kind;

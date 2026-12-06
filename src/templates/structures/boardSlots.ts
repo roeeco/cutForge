@@ -95,6 +95,13 @@ laptopStand.limits = sheetLimits(laptopStand, { depth: 150 });
 laptopStand.accepts = (m, p) => (cleanAll(laptopStand, m, p) ? null : 'sen.why.engineSize');
 
 // --- the grid insert ---
+// PACXIO_PORT_PLAN.md §3.7: pacxio's divider (a card divider kit) is this grid on folding card and corrugated: two
+// sets of strips with half-height slots, one set slotted from the top, the other from the bottom. Offered here on card
+// and on corrugated of any thickness as well as on plywood; its slots are the board's thickness and the material's
+// clearance wide (the clearance calibrated on the cutter; pacxio's 0.3 is a die-cutting start value).
+
+/** Plywood and 4 mm board, as the other slotted boards; and card and thin corrugated, as pacxio's divider. */
+const gridStock = (m: MaterialProfile) => boardStock(m) || m.kind === 'card' || m.kind === 'corrugated';
 
 /** How many spaces of at least `MIN_COMPARTMENT` fit across `L` with boards `t` thick between them. */
 const mostSpaces = (L: number, t: number) => Math.max(1, Math.min(SPACES_MAX, Math.floor((L + t) / (MIN_COMPARTMENT + t) + 1e-9)));
@@ -111,7 +118,8 @@ function generateGridInsert(d: Design, p: Params, role: Role) {
     names.push(`across-${i}`);
   }
   for (let j = 1; j < ny; j++) {
-    const z = D / 2 - j * cd - (j - 1) * t;
+    // its board runs forward from its face (+z): the face a space and a board behind the last one's
+    const z = D / 2 - j * (cd + t);
     ids.push(upright(d, [-W / 2, 0, z], [1, 0, 0], rect(W, H)));
     names.push(`row-${j}`);
   }
@@ -120,6 +128,8 @@ function generateGridInsert(d: Design, p: Params, role: Role) {
 
 export const gridInsert: TemplateDef = {
   ...boards,
+  materials: ['plywood', 'corrugated', 'card'],
+  canMake: gridStock,
   id: 'gridInsert',
   name: 'sen.gridInsert',
   description: 'sen.gridInsert.desc',

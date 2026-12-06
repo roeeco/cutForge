@@ -27,8 +27,6 @@ test('a through-cut chamfer: live count while drawing, every panel updates, link
     return ws;
   });
   const [front, , back, left] = walls;
-  await page.getByTestId('fit-view').click();
-  await page.waitForTimeout(300);
 
   // Cut + Cut through, then a rectangle over the front wall's top-left corner
   await opPick(page, 'cut');
@@ -36,6 +34,9 @@ test('a through-cut chamfer: live count while drawing, every panel updates, link
   await page.getByTestId('op-through').click();
   await expect(page.getByTestId('op-through')).toBeChecked();
   await shapeTool(page, 'rect');
+  // the Shapes card stands over the stage's lower left: *Fit view* frames the design clear of it
+  await page.getByTestId('fit-view').click();
+  await page.waitForTimeout(300);
   const a = await panelPt(page, front, 12, 38, false), b = await panelPt(page, front, -6, 56, false);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
@@ -61,7 +62,8 @@ test('a through-cut chamfer: live count while drawing, every panel updates, link
   await S(page, () => (window as any).__cutforge.store.getState().select(null));
   // under load the camera may still be settling: project the point again and retry the click until it lands
   await expect(async () => {
-    const onBack = await panelPt(page, back, 120 - 5, 47, false);
+    // the middle of the notch it left (x 108-120, y 38-50): its top edge's pick band takes the strip just under it
+    const onBack = await panelPt(page, back, 120 - 6, 43, false);
     await page.mouse.click(onBack.x, onBack.y);
     const sel = (await state(page)).selection;
     expect(sel?.kind === 'detail' ? sel.id : null).toBe(cut.id);

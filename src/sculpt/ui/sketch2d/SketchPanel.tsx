@@ -323,11 +323,12 @@ export function SketchPanel() {
             <Icon name={block || n ? 'alert' : 'check'} size={14} /> {status}
           </p>
           <div className="row-buttons">
+            {/* the Workshop brief, milestone 3: on a board's face, both buttons say where they go */}
             <button onClick={() => cancelSketchAsked(t)} data-testid="sketch-cancel">
-              {t('sketch.cancel')}
+              {k.board ? t('sketch.board.cancel') : t('sketch.cancel')}
             </button>
             <button className="primary" onClick={() => st().finishSketch()} disabled={!!block} data-testid="sketch-finish">
-              <Icon name="check" /> {t('sketch.finish')}
+              <Icon name="check" /> {k.board ? t('sketch.board.apply', { panel: boardName }) : t('sketch.finish')}
             </button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 // Visual overhaul: start screen, material drawer, stage widgets (angle dial,
 // flip badge, in-place dimensions), seam pills and the fold slider.
-import { setNum, startTemplate } from './util';
+import { answerDialog, setNum, startTemplate } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -52,6 +52,8 @@ test('start screen, drawer, stage widgets, seam pills and folding', async ({ pag
   await page.getByTestId('dim-w').click();
   await page.getByTestId('dim-w-input').fill('200');
   await page.getByTestId('dim-w-input').press('Enter');
+  // Workshop: the first change by hand of a template's design asks whether to keep it (23 November 2026)
+  expect(await answerDialog(page)).toContain('Change this design by hand?');
   await expect.poll(async () => (await design(page)).panels['t:base'].w).toBe(200);
 
   // joints are hidden on the stage until turned on; a pill opens the joint's menu: its kinds, and all its settings in the card

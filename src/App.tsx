@@ -7,6 +7,7 @@ import { useAutosave, useKeyboard } from './store/hooks';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector } from './ui/Inspector';
+import { PartsNav } from './ui/PartsNav';
 import { StartScreen } from './ui/StartScreen';
 import { MaterialDrawer } from './ui/MaterialDrawer';
 import { TourNudge } from './tour/TourNudge';
@@ -148,7 +149,15 @@ export function App() {
           </main>
           <Toolbar />
           <Inspector />
-          {view === '3d' && <MissionPanel />}
+          {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
+          <div className="stage-corner">
+            {view === '3d' && <MissionPanel />}
+            {(view === '2d' || (view === '3d' && !(sculpture && shapeStage))) && (
+              <Gate f="parts.nav">
+                <PartsNav />
+              </Gate>
+            )}
+          </div>
         </EditorBoundary>
         {!needsMaterial && (
           // a first-time student who chose Start: one note offering the tour (milestone 43)

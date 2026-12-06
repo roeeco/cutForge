@@ -7,15 +7,17 @@
 // open). `boxLid` reads what a box has; `setBoxLid` replaces it with another,
 // in one edit, carrying the shapes on the old lid's top to the new one. Both
 // modes and Quick build's Wall / lid use these, so a lid is made one way.
-import type { ClosureStyle, Design, Detail, Panel } from '../model/types';
+import type { ClosureStyle, Design, Detail, FollowLock, Panel } from '../model/types';
 import type { CloseAs } from '../store/store';
 import { ARCH_STRIP, addArchedLid, addDropinLid, addFlatLid, addLayeredLid, addLid, parentConnection, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
 import { knucklesOf, pinLidBoards } from '../model/pinHinge';
-import { archLids, closureStyles, reachFor, sealFor, sealOf } from '../model/closures';
+import { archLids, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
+import { followLidGone } from '../model/followLid';
 import { topLidId, trayRing } from '../model/cartons';
+import { hasRollEnds } from '../model/rollEnd';
 import { bendOf, matOf } from '../model/materials';
-import { keepingStatedSizes } from '../model/boxSize';
+import { boxSize, setBoxSize } from '../model/boxSize';
 import { removePanelRecord } from '../model/place';
 import { toLocal, toWorld } from '../model/frame';
 import { bandOf, foldRadius } from '../model/bands';
@@ -32,7 +34,9 @@ export type BoxLid =
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
   | { kind: 'fixed'; lid: string }
   /** A carton's top closed by four flaps. */
-  | { kind: 'flaps' };
+  | { kind: 'flaps' }
+  /** A lid that follows the walls (5 December 2026): folded boards off a wall's top, lying on the walls' tops whatever their outline. */
+  | { kind: 'follow'; lid: string; lock: FollowLock };
 
 /** What can be chosen in the *Lid* section. */
 export type LidChoice = 'none' | 'liftoff' | 'hinged' | 'arched';
@@ -84,6 +88,9 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   // milestone 176: a lid hinged on pins
   const pin = d.order.find((id) => d.panels[id]?.pinLid?.tray === trayId);
   if (pin) return { kind: 'hinged', lid: pin, living: false, pins: true };
+  // a lid that follows the walls (5 December 2026)
+  const fol = d.order.find((id) => d.panels[id]?.followLid?.tray === trayId);
+  if (fol) return { kind: 'follow', lid: fol, lock: d.panels[fol].followLid!.lock };
   if (t.top === 'tuck' && d.panels[topLidId(t)]) return { kind: 'hinged', lid: topLidId(t), living: matOf(d, topLidId(t)).kind === 'plywood' };
   if (t.top === 'seal') return { kind: 'flaps' };
   const ring = trayRing(d, t).map((r) => r.wall);
@@ -108,12 +115,13 @@ export function lidParts(d: Design, lid: BoxLid): string[] {
   if (lid.kind === 'liftoff') return [lid.top, ...grownOff(d, lid.top), ...placedOn(d, lid.top)];
   // milestone 176: a pin-hinged lid and its hinges' knuckles, the lid's and the box's
   if (lid.kind === 'hinged' && lid.pins) return [...new Set([...pinLidBoards(d, lid.lid), ...knucklesOf(d, lid.lid).map((p) => p.id), ...placedOn(d, lid.lid)])];
+  if (lid.kind === 'follow') return [...new Set([...followChain(d, lid.lid), ...placedOn(d, lid.lid)])];
   return [lid.lid, ...grownOff(d, lid.lid)];
 }
 
 /** The board that is a lid's top: where its shapes are. */
 function lidTop(lid: BoxLid): string | null {
-  return lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' ? lid.lid : null;
+  return lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
 }
 
 /** The box tray a board belongs to as a box or as its lid (null when it is neither). */
@@ -150,7 +158,10 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
   else if (lid.kind === 'flaps') setTrayEnds(d, trayId, { top: 'open' });
   else if (lid.kind !== 'none') {
     if (lid.kind === 'liftoff' && lid.tray) delete d.trays[lid.tray];
+    // a lid that follows the walls gives back what it changed: its hinge wall's height, the slot for its tab
+    const fol = lid.kind === 'follow' ? { rec: d.panels[lid.lid].followLid!, hinge: parentConnection(d, lid.lid)?.a.panelId } : null;
     for (const id of lidParts(d, lid)) removePanelRecord(d, id);
+    if (fol) followLidGone(d, fol.rec, fol.hinge);
     solve(d);
   }
   return carried;
@@ -163,10 +174,14 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
  * box), and those that do not fit are dropped and counted.
  */
 export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
-  // a box stated by its inside keeps that size whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made
-  // it 3 mm lower inside, with no note)
-  let out = { ok: false, dropped: 0 };
-  keepingStatedSizes(d, () => void (out = setBoxLidAs(d, trayId, choice, style)));
+  // a box keeps its inside whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made it 3 mm lower inside,
+  // with no note): its walls stay as tall and the lid goes on top, also on a box whose card shows its outside (a box
+  // made by hand: its walls lost the lid's thickness, 0.5 mm on card, 4 on thick corrugated)
+  // (only its height: a lid changes nothing across, and re-stating a width loses an outline's rounded corners)
+  const h = boxSize(d, trayId, 'inside')?.h;
+  const out = setBoxLidAs(d, trayId, choice, style);
+  const now = d.trays?.[trayId] ? boxSize(d, trayId, 'inside')?.h : undefined;
+  if (h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) setBoxSize(d, trayId, { h }, 'inside');
   return out;
 }
 
@@ -326,7 +341,9 @@ export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pic
     // one that opens comes first
     return { tray: tr, options: why ? ['liftoff', 'hinged', 'fixed'] : ['hinged', 'liftoff', 'fixed'], why: why ? { hinged: why } : {} };
   }
-  return { tray: tr, options: [...closureStyles(kind).map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
+  // (a grown lid is no box's own hinged lid: the roll-end cover, the front lock and the tear-off seal are that lid's)
+  const styles = closureStyles(kind, hasRollEnds(d, tr)).filter((s) => s !== 'roll' && s !== 'lock' && s !== 'tear');
+  return { tray: tr, options: [...styles.map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
 }
 
 /** Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. */
@@ -386,12 +403,16 @@ export function lidStyleWhy(d: Design, trayId: string, style: LidStyle): MsgKey 
   }
   // milestone 173: a plug or a brim under the top, plywood only, inside straight walls (a brim: four of them)
   if ((style === 'plug' || style === 'brim') && matOf(d, t.baseId).kind !== 'plywood') return 'lid.why.layerPly';
-  if ((style === 'plug' || style === 'brim') && (B?.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve))) return 'lid.why.flatRound';
+  // a brim's strips need straight walls; a plug follows any outline (5 December 2026: round and curved ones too, its
+  // curves drawn in by the walls and the play), which makes it the plywood lid for a round box
+  if (style === 'brim' && (B?.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve))) return 'lid.why.flatRound';
+  if (style === 'plug' && B?.sketch.kind !== 'poly') return 'lid.why.flatRound';
   if (style === 'brim' && B?.sketch.kind === 'poly' && B.sketch.pts.length !== 4) return 'lid.why.brimRect';
   if (matOf(d, t.baseId).kind === 'card') return 'lid.why.flatCard';
-  if (B?.sketch.kind === 'poly' && B.sketch.round) return 'lid.why.flatRound';
+  if (style === 'flat' && B?.sketch.kind === 'poly' && B.sketch.round) return 'lid.why.flatRound';
   const ring = trayRing(d, t);
-  const edges = B?.sketch.kind === 'poly' ? B.sketch.edgeIds.length : 4;
+  // a round base's walls are one band round it
+  const edges = B?.sketch.kind === 'poly' ? (B.sketch.round ? 1 : B.sketch.edgeIds.length) : 4;
   if (ring.length < edges || t.openEdges?.length) return 'lid.why.openSide';
   const hs = ring.map((r) => d.panels[r.wall]);
   if (hs.some((w) => w?.customHeight || (w?.sketch.kind === 'wall' && (Object.keys(w.sketch.corners ?? {}).length || w.sketch.inserts?.length)))) return 'lid.why.notLevel';

@@ -13,7 +13,8 @@ import { validate } from '../model/validate';
 import { pieceCopies } from '../model/pack';
 import { issueVars, panelLabel } from '../model/names';
 import { annotationContours, annotations } from '../export/annotate';
-import { canFix, canKeySplit, fixIssue, keySplit } from '../easy/fix';
+import { blocking } from '../easy/fix';
+import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
 import { downloadText, safeName } from './download';
 import { fmtNum } from '../i18n';
@@ -227,35 +228,11 @@ export function ExportDialog() {
           </div>
         )}
         {issues.length > 0 && check && (
+          // the same rows as the ready badge (Workshop M5): the boards named, what it does, Show on sheet / in 3D, a fix
+          // named by what it does and what it will change
           <div className="issues" data-testid="export-issues">
-            <strong>{t('export.problems')}</strong>
-            <ul>
-              {issues.map((i, k) => (
-                <li key={k}>
-                  <button
-                    className="link"
-                    onClick={() => {
-                      useStore.getState().select(issueSelection(i));
-                      close();
-                    }}
-                  >
-                    {t(i.key, issueVars(d, i, t))}
-                  </button>
-                  {canFix(i) && (
-                    // the same one-click fixes as Quick build's badge (milestone 39)
-                    <button className="fix-btn" onClick={() => useStore.getState().apply((x) => void fixIssue(x, i))} data-testid="export-fix">
-                      {t('ready.fix')}
-                    </button>
-                  )}
-                  {canKeySplit(d, i) && (
-                    // milestone 184: or cut it into pieces that fit, joined by puzzle keys
-                    <button className="fix-btn" title={t('ready.keySplitHelp')} onClick={() => useStore.getState().apply((x) => void keySplit(x, i))} data-testid="export-key-split">
-                      {t('ready.keySplit')}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            {issues.some(blocking) && <strong>{t('export.problems')}</strong>}
+            <IssueRows d={d} issues={issues} prefix="export" onShow={close} />
           </div>
         )}
         <div className="modal-actions">

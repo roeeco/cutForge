@@ -15,6 +15,7 @@ import { matDir, toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { spanFrame, spanOf } from './adapt';
 import { constructionSet, placeFrame } from './place';
+import { linedDepth } from './foldover';
 import { pointInPolygon } from '../geom/vec';
 
 export const MIN_COMPARTMENT = 5;
@@ -54,7 +55,7 @@ export function renamePanel(d: Design, from: string, to: string) {
   for (const c of Object.values(d.connections)) {
     if (c.a.panelId === from) c.a.panelId = to;
     if (c.b.panelId === from) c.b.panelId = to;
-    if (c.geom) for (const list of [c.geom.edges, c.geom.holes, c.geom.adds, c.geom.scores, c.geom.flaps3d, c.geom.cuts ?? []] as { panelId: string }[][]) for (const x of list) if (x.panelId === from) x.panelId = to;
+    if (c.geom) for (const list of [c.geom.edges, c.geom.holes, c.geom.adds, c.geom.scores, c.geom.flaps3d, c.geom.cuts ?? [], c.geom.lines ?? [], c.geom.throughLiner ?? [], c.geom.linesOnLiner ?? []] as { panelId: string }[][]) for (const x of list) if (x.panelId === from) x.panelId = to;
     for (const f of c.geom?.flaps3d ?? []) if (f.owner === from) f.owner = to;
   }
   if (d.noAutoSeams) d.noAutoSeams = d.noAutoSeams.map((k) => k.split('|').map((x) => (x === from ? to : x)).sort().join('|'));
@@ -124,9 +125,9 @@ export function footprints(d: Design, baseId: string, dividers: Set<string>, ski
   const guides = constructionSet(d);
   const out: Footprint[] = [];
   const up = matDir(base.frame);
-  const add = (id: string, f: Panel['frame'], x0: number, x1: number, divider: boolean) => {
+  const add = (id: string, f: Panel['frame'], x0: number, x1: number, divider: boolean, lined = 0) => {
     if (Math.abs(f.v[0] * up[0] + f.v[1] * up[1] + f.v[2] * up[2]) < 0.999) return;
-    const t = tOf(d, id);
+    const t = tOf(d, id) + lined;
     const q = (x: number, z: number) => toLocal(base.frame, toWorld(f, x, 0, z));
     const quad = [q(x0, 0), q(x1, 0), q(x1, t), q(x0, t)];
     const L = Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) || 1;
@@ -139,13 +140,14 @@ export function footprints(d: Design, baseId: string, dividers: Set<string>, ski
     const span = c.trayId ? null : c.span;
     const [s0, s1] = spanOf(base, c.a.edge, span);
     const f = spanFrame(base, c.a.edge, 90, 'up', tOf(d, baseId), c.kind === 'finger' ? 'overlap' : 'onTop', c.offset, span, tOf(d, w.id));
-    add(w.id, f, -(w.ext?.s ?? 0), s1 - s0 + (w.ext?.e ?? 0), false);
+    // a fold-over's liner down to its foot (and the pocket behind it) is part of the wall: compartments end at its face
+    add(w.id, f, -(w.ext?.s ?? 0), s1 - s0 + (w.ext?.e ?? 0), false, linedDepth(d, w));
   }
   for (const id of d.order) {
     const p = d.panels[id];
     if (!p || id === skip || guides.has(id) || p.place?.host !== baseId || p.place.pose !== 'standing' || p.place.face !== 1) continue;
     if (p.divider && !dividers.has(id)) continue;
-    const f = placeFrame(d, p.place);
+    const f = placeFrame(d, p.place, p);
     if (!f) continue;
     const xs = panelEdges(p).map((e) => e.a.x);
     add(id, f, Math.min(...xs), Math.max(...xs), !!p.divider);
@@ -590,6 +592,35 @@ export function snapDividerAngle(raw: number, g: { grid: number; box: number }, 
   return base + k * step;
 }
 
+/** How close (degrees) a drawn divider must come to a divider's or a wall's direction to take it. */
+export const PARALLEL_SNAP_DEG = 4;
+
+/** The directions a divider drawn on this base snaps to (degrees, base-local, modulo 180): its dividers' and its straight edges'. */
+export function parallelDirs(d: Design, baseId: string): number[] {
+  const out: number[] = dividersOn(d, baseId).map((id) => mod180(d.panels[id].divider!.rot));
+  const base = d.panels[baseId];
+  if (base && !(base.sketch.kind === 'poly' && base.sketch.round))
+    for (const e of panelEdges(base)) {
+      // a curve's facets are not walls a divider lines up with
+      if (/~\d+/.test(e.key) || Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) < 2 * MIN_COMPARTMENT) continue;
+      out.push(mod180((Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x) * 180) / Math.PI));
+    }
+  return out;
+}
+
+/** A drawn direction taken parallel or square to the nearest of `dirs` within PARALLEL_SNAP_DEG, keeping its sense; else null. */
+export function snapParallel(raw: number, dirs: number[], tolDeg = PARALLEL_SNAP_DEG): number | null {
+  let best: { a: number; off: number } | null = null;
+  for (const dir of dirs)
+    for (const q of [dir, dir + 90]) {
+      // the nearest of q and q + 180 to the drawn direction
+      const k = Math.round((raw - q) / 180);
+      const a = q + 180 * k, off = Math.abs(raw - a);
+      if (off <= tolDeg && (!best || off < best.off - 1e-9)) best = { a, off };
+    }
+  return best?.a ?? null;
+}
+
 /**
  * A divider line as drawn from `a` towards `raw` (base-local), snapped: its
  * direction by `mode`, then (unless free) its position across, so its slab
@@ -600,7 +631,10 @@ export function snapDividerLine(d: Design, baseId: string, a: P2, raw: P2, mode:
   const L = Math.hypot(raw.x - a.x, raw.y - a.y);
   if (L < 1e-6) return { a, b: raw };
   const g = dividerGrid(d, baseId);
-  const ang = snapDividerAngle((Math.atan2(raw.y - a.y, raw.x - a.x) * 180) / Math.PI, g, mode);
+  const drawn = (Math.atan2(raw.y - a.y, raw.x - a.x) * 180) / Math.PI;
+  // parallel or square to a divider or a straight wall of the box, when drawn close to it (the owner, 5 December 2026:
+  // "automatic parallel line snapping to other dividers"); else the grid
+  const ang = (mode === 'free' ? null : snapParallel(drawn, parallelDirs(d, baseId))) ?? snapDividerAngle(drawn, g, mode);
   const u = dirOf(ang);
   const s = (raw.x - a.x) * u.x + (raw.y - a.y) * u.y;
   let A = a, B = { x: a.x + u.x * s, y: a.y + u.y * s };

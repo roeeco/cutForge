@@ -367,6 +367,9 @@ Severity:
   2. **The plane is mirrored.** The plane's `scale [1,-1,1]` and the group's rotation may mirror the shadow about the scene centre.
   3. **The bounds don't match the meshes.** `bounds` (from `design` frames and `display.xf`) may not match where the meshes are drawn.
 - **Done when:** in the top view, each shadow sits under its box. Prove it with a screenshot in PROGRESS.md, or with an e2e test that reads canvas pixels under and beside a box.
+- *Done since:* the floor's shadow is back, drawn from the parts where they are drawn, each time something moved
+  (`GroundShadow` in `src/views/stageLook.tsx`); `tests/e2e/stageLook.spec.ts` reads the canvas from above beside each
+  side of a box, in Simple and Rich quality.
 
 ### U3: onboarding text (replaced; don't do it here)
 The tips said "drag" while the Panel tool took three clicks. Milestone 42 (`BOARD_TOOL_PLAN.md`) brings back drawing in one drag and rewrites `hint.1` / `view.empty3d`. Milestone 43 (`TOUR_PLAN.md`) then replaces the tips with a tour. The ✓ bar that covered the new panel's length label goes away with milestone 42 too.

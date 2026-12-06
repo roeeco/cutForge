@@ -2,7 +2,7 @@
 // keeps in step with every edit, the stage's floating labels stay clear of
 // the cards, and the contextual card's controls keep their room.
 import { test, expect, type Page } from '@playwright/test';
-import { boardTool, startTemplate } from './util';
+import { answerDialog, boardTool, startTemplate } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -13,6 +13,8 @@ async function organiser(page: Page) {
   await page.goto('/');
   await startTemplate(page, 'organiser', 'ply-3');
   await expect(page.getByTestId('view3d')).toBeVisible();
+  // the stage's test hooks come with its first frame
+  await page.waitForFunction(() => typeof (window as any).__cutforge.panelEdges === 'function');
   return design(page);
 }
 
@@ -116,6 +118,8 @@ test('the contextual card keeps its controls inside it and apart', async ({ page
     });
     return [a, b, c].join(',');
   }, front);
+  // Workshop: the first change by hand of a template's design asks whether to keep it (23 November 2026)
+  expect(await answerDialog(page)).toContain('Change this design by hand?');
   const ids = shape.split(',');
   const states: [string, unknown][] = [
     ['nothing', null],
@@ -129,7 +133,8 @@ test('the contextual card keeps its controls inside it and apart', async ({ page
   ];
   for (const [name, s] of states) {
     await sel(s);
-    await expect(page.locator('.card-dock .card')).toBeVisible();
+    // the contextual card, with *How the part is shown* below it since milestone 140 (both are checked)
+    await expect(page.locator('.card-dock .card').first()).toBeVisible();
     expect(await cramped(page, '.card-dock .card'), name).toEqual([]);
   }
   // the joints list open
@@ -178,8 +183,43 @@ test('Rich quality draws the stage in its own colour, not tone-mapped grey', asy
   await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'rich');
   await page.waitForTimeout(800);
   const rich = await stagePixel();
-  // #eef1f5 in both (it came out about #dddedf in Rich)
-  for (const px of [simple, rich]) for (const [i, v] of [238, 241, 245].entries()) expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(6);
+  // #f5f5f3 in both (it came out about #dddedf in Rich)
+  for (const px of [simple, rich]) for (const [i, v] of [245, 245, 243].entries()) expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(6);
+});
+
+test('Rich quality draws the floor grid as Simple does: every fine line, in its own colour', async ({ page }) => {
+  await organiser(page);
+  // the open floor below and left of the box: how many pixels a grid line darkens, and how many are tinted
+  const floor = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('.view3d canvas') as HTMLCanvasElement;
+      const k = document.createElement('canvas');
+      k.width = c.width;
+      k.height = c.height;
+      const g = k.getContext('2d')!;
+      g.drawImage(c, 0, 0);
+      const x0 = Math.round(c.width * 0.05), y0 = Math.round(c.height * 0.8);
+      const d = g.getImageData(x0, y0, Math.round(c.width * 0.3), Math.round(c.height * 0.15)).data;
+      let lines = 0, tinted = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, gg, b] = [d[i], d[i + 1], d[i + 2]];
+        if (r + gg + b < 245 + 245 + 243 - 12) lines++;
+        if (Math.max(r, gg, b) - Math.min(r, gg, b) > 24) tinted++;
+      }
+      return { lines, tinted };
+    });
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ quality: 'simple' }));
+  await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'simple');
+  await page.waitForTimeout(300);
+  const simple = await floor();
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ quality: 'rich' }));
+  await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'rich');
+  await page.waitForTimeout(800);
+  const rich = await floor();
+  expect(simple.lines).toBeGreaterThan(200);
+  // drawn through the composite, the fine lines faded and broke up into coloured specks
+  expect(rich.lines).toBeGreaterThan(simple.lines * 0.8);
+  expect(rich.tinted).toBe(0);
 });
 
 test('stage controls stay clear of the card when zoomed in; labels under it hide', async ({ page }) => {
@@ -222,8 +262,9 @@ for (const shape of ['circle', 'oval'] as const)
     await page.mouse.up();
     await page.getByTestId('ghost-ok').click();
     await page.getByTestId('extrude').click();
-    // it said "a wall stands on each of the 0 edges", and no ghost or ✓ came
-    await expect(page.getByTestId('extrude-card')).not.toContainText(' 0 ');
+    // it said "a wall stands on each of the 0 edges", and no ghost or ✓ came (a string's spaces are trimmed: ' 0 ' would
+    // find the 0 of "40 mm")
+    await expect(page.getByTestId('extrude-card')).not.toContainText(/(^|\s)0(\s|$)/);
     await page.getByTestId('extrude-go').click();
     const d = await design(page);
     const tray = Object.values<any>(d.trays)[0];

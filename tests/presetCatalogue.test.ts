@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS } from '../src/model/materials';
 import { TEMPLATES, defaults, generate, templateById } from '../src/templates/registry';
-import { STYLES, chooseStyle, isAlias } from '../src/templates/styles';
+import { STYLES, chooseStyle, isAlias, styleListed } from '../src/templates/styles';
 import { MISSIONS, startMission } from '../src/easy/missions';
 import { thingsFor } from '../src/guided/things';
 import { CATALOGUE, cardOfDesign, catalogueMissions, entryChoice, guidedEntries, sentenceCandidates, sentenceEntries, variants } from '../src/templates/catalogue';
@@ -99,8 +99,9 @@ describe('the catalogue (milestone 146)', () => {
         if (s && !isAlias(s)) expect(at!.v?.style, `${t.id} ${m.id}`).toBe(s.id);
       }
       for (const s of STYLES) {
-        const r = s.status !== 'planned' && chooseStyle(s, m, BOX, templateById);
-        if (!r || styleOf(r.id, r.params)?.id !== s.id) continue;
+        // the styles this board lists (a style whose words are hidden on it is not: the roll-end mailer on plywood)
+        if (!styleListed(s, m, BOX, templateById)) continue;
+        const r = chooseStyle(s, m, BOX, templateById)!;
         expect(cardOfDesign(build(m, r))?.card.variants.some((v) => (isAlias(s) ? v.structure === s.structure : v.style === s.id)), `${s.id} ${m.id}`).toBe(true);
       }
       for (const ms of MISSIONS) if (ms.materials.includes(m.kind)) expect(cardOfDesign(startMission(ms, m))?.card.challenges, ms.id).toContain(ms.id);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import '../src/templates/registry';
 import { MATERIALS } from '../src/model/materials';
 import { TEMPLATES, defaults, generate, templateById } from '../src/templates/registry';
-import { STYLES, chooseStyle, isAlias, styleOf } from '../src/templates/styles';
+import { STYLES, chooseStyle, isAlias, styleListed, styleOf } from '../src/templates/styles';
 import { CATALOGUE, recognise, variants } from '../src/templates/catalogue';
 import { recordOf, recordKey } from '../src/templates/records';
 import { thingsFor } from '../src/guided/things';
@@ -31,9 +31,9 @@ describe('preset records (milestone 150)', () => {
     let n = 0;
     for (const m of BASE)
       for (const s of STYLES) {
-        if (s.status === 'planned') continue;
-        const r = chooseStyle(s, m, BOX, templateById);
-        if (!r || styleOf(r.id, r.params)?.id !== s.id) continue;
+        // as the style list does: a style is listed where it builds itself and every word it names is shown
+        if (!styleListed(s, m, BOX, templateById)) continue;
+        const r = chooseStyle(s, m, BOX, templateById)!;
         const got = recognise(generate(templateById(r.id)!, m, r.params));
         const want = isAlias(s) ? (x: typeof got) => x?.v.structure === s.structure && !x.v.style : (x: typeof got) => x?.v.style === s.id;
         expect(want(got), `${s.id} in ${m.id}: ${got?.v.id}`).toBe(true);

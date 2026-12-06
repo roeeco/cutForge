@@ -1,9 +1,11 @@
 // A tray's rounded corners on its card (milestone 64, PACKAGING_PLAN.md §4.4):
 // how they join the next wall, all at once, and where a plywood strip that
 // runs all round is keyed shut.
-import { CRASH_LOCK_OFFERED } from '../model/cartons';
+import { CRASH_LOCK_OFFERED, tearBand } from '../model/cartons';
 import { useStore, useT } from '../store/store';
-import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds } from '../model/ops';
+import { setClosingCorner, setTrayCorners, setTrayCurveKind, setTrayEnds, setTrayHanger, setTrayTear } from '../model/ops';
+import { NumField } from './NumField';
+import { HANGER, TEAR } from '../model/cartonRules';
 import { trayRing } from '../model/cartons';
 import { closingCorner, curveKindOf, curveKinds, trayCorners, wingId, wingKinds } from '../model/wings';
 import { matOf } from '../model/materials';
@@ -11,6 +13,7 @@ import { panelLabel } from '../model/names';
 import { connKindKey } from './connLabel';
 import type { ConnectionKind, Tray, TrayBottom, TrayTop } from '../model/types';
 import { shown, useFeature } from '../easy/features';
+import type { MsgKey } from '../i18n';
 
 export function TrayCorners({ tray }: { tray: Tray }) {
   const t = useT();
@@ -67,6 +70,10 @@ export function TrayCorners({ tray }: { tray: Tray }) {
   );
 }
 
+/** Why an end's flaps are as deep as they are (the rule that sized them), or nothing for an open end. */
+const ENDS_WHY: Partial<Record<TrayTop | TrayBottom, MsgKey>> = { tuck: 'carton.why.tuck', tuckBack: 'carton.why.tuck', seal: 'carton.why.seal', rsc: 'carton.why.rsc', overlap: 'carton.why.overlap', full: 'carton.why.full', snap: 'carton.why.snap' };
+const endWhy = (e: TrayTop | TrayBottom | 'open' | undefined): MsgKey | undefined => (e && e !== 'open' ? ENDS_WHY[e] : undefined);
+
 /** A tray as a carton (milestone 68): its base cut or open (a tube), how its top and an open bottom close. */
 export function TrayEnds({ tray }: { tray: Tray }) {
   const t = useT();
@@ -93,6 +100,7 @@ export function TrayEnds({ tray }: { tray: Tray }) {
           <option value="tuck">{t('carton.tuck')}</option>
           {four && <option value="seal">{t('carton.seal')}</option>}
           {four && <option value="rsc">{t('carton.rsc')}</option>}
+          {four && <option value="overlap">{t('carton.overlap')}</option>}
           {four && <option value="full">{t('carton.full')}</option>}
         </select>
       </div>
@@ -106,13 +114,60 @@ export function TrayEnds({ tray }: { tray: Tray }) {
             <option value="tuckBack">{t('carton.tuckBack')}</option>
             <option value="seal">{t('carton.seal')}</option>
             <option value="rsc">{t('carton.rsc')}</option>
+            <option value="overlap">{t('carton.overlap')}</option>
             <option value="full">{t('carton.full')}</option>
             {(CRASH_LOCK_OFFERED || tray.bottom === 'crash') && <option value="crash">{t('carton.crash')}</option>}
           </select>
         </div>
       )}
+      {/* how the chosen ends' flaps are sized (PACXIO_PORT_PLAN.md §3 step 2: each rule with its reason on the card) */}
+      {[...new Set([tray.top, tray.base === 'open' ? tray.bottom : undefined].map(endWhy).filter((k): k is MsgKey => !!k))].map((k) => (
+        <p key={k} className="note" data-testid="tray-ends-why">
+          {t(k)}
+        </p>
+      ))}
+      {tray.top === 'tuck' && tray.base === 'open' && (
+        <div className="field">
+          <label htmlFor={`th-${tray.id}`}>{t('carton.hanger')}</label>
+          <select id={`th-${tray.id}`} value={tray.hanger?.hole ?? 'off'} onChange={(e) => apply((x) => setTrayHanger(x, tray.id, { hole: e.target.value as 'off' | 'euro' | 'round' | 'none' }))} data-testid="tray-hanger">
+            <option value="off">{t('carton.hanger.off')}</option>
+            <option value="euro">{t('carton.hanger.euro')}</option>
+            <option value="round">{t('carton.hanger.round')}</option>
+            <option value="none">{t('carton.hanger.plain')}</option>
+          </select>
+        </div>
+      )}
+      {tray.top === 'tuck' && tray.base === 'open' && tray.hanger && (
+        <NumField label={t('carton.hanger.h')} value={tray.hanger.h} unit={t('unit.mm')} min={HANGER.min} max={HANGER.max} onCommit={(v) => apply((x) => setTrayHanger(x, tray.id, { h: v }))} testId="tray-hanger-h" />
+      )}
+      {tray.top === 'tuck' && tray.base === 'open' && tray.hanger && <p className="note" data-testid="tray-hanger-note">{t('carton.hangerHelp')}</p>}
+      {tray.base === 'open' && (
+        <div className="field">
+          <label htmlFor={`tt-${tray.id}`}>{t('carton.tear')}</label>
+          <select id={`tt-${tray.id}`} value={tray.tear ? 'on' : 'off'} onChange={(e) => apply((x) => setTrayTear(x, tray.id, { on: e.target.value === 'on' }))} data-testid="tray-tear">
+            <option value="off">{t('carton.tear.off')}</option>
+            <option value="on">{t('carton.tear.on')}</option>
+          </select>
+        </div>
+      )}
+      {tray.base === 'open' && tray.tear && <TearFields tray={tray} />}
       {tray.base === 'open' && <p className="note">{t('carton.openHelp')}</p>}
       {tray.bottom === 'snap' && <p className="note" data-testid="tray-snap-note">{t('carton.snapHelp')}</p>}
     </div>
+  );
+}
+
+/** A carton's tear strip (after pacxio): its width and where its centre is, or why there is no room for it. */
+function TearFields({ tray }: { tray: Tray }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const band = tearBand(d, tray);
+  return (
+    <>
+      <NumField label={t('carton.tear.w')} value={tray.tear?.w ?? TEAR.w} unit={t('unit.mm')} min={TEAR.min} max={TEAR.max} onCommit={(v) => apply((x) => setTrayTear(x, tray.id, { w: v }))} testId="tray-tear-w" />
+      {band && <NumField label={t('carton.tear.y')} value={Math.round(((band.lo + band.hi) / 2) * 10) / 10} unit={t('unit.mm')} min={0} onCommit={(v) => apply((x) => setTrayTear(x, tray.id, { y: v }))} testId="tray-tear-y" />}
+      <p className="note" data-testid="tray-tear-note">{t(band ? 'carton.tearHelp' : 'carton.tearNoFit')}</p>
+    </>
   );
 }

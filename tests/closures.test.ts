@@ -118,7 +118,10 @@ describe('closures', () => {
   it('the lip is 30% of the lid’s depth, 12 to 22 mm, unless set; designs with closures are stable and reopen', () => {
     expect(lipLength({ style: 'tuck' }, 30)).toBe(12);
     expect(lipLength({ style: 'tuck' }, 60)).toBe(18);
-    expect(lipLength({ style: 'tuck' }, 100)).toBe(22);
+    // pacxio's tuck: 0.2·depth + 6, 10–25, at most half the front wall (PACXIO_PORT_PLAN.md §3.2)
+    expect(lipLength({ style: 'tuck' }, 100)).toBe(25);
+    expect(lipLength({ style: 'tuck' }, 100, 30)).toBe(15);
+    expect(lipLength({ style: 'tuck' }, 30, 14)).toBe(10);
     expect(lipLength({ style: 'tuck', lip: 9 }, 100)).toBe(9);
     const { d, lid } = lidded(CARD);
     setClosure(d, lid, { thumb: true });

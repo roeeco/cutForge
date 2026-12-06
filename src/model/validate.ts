@@ -32,6 +32,7 @@ import { cornerOf, wingBands } from './wings';
 import { closureCovers } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
+import { foldIssues } from './foldChecks';
 
 export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'none'; id: string };
 /** `pair`: the two panels a joint message is about (both are selected when it is clicked). */
@@ -39,6 +40,19 @@ export type Issue = { key: MsgKey; vars: Record<string, string | number>; target
 
 export function minWeb(d: Design, panelId?: string): number {
   return materialMinWeb(panelId ? matOf(d, panelId) : d.material);
+}
+
+/**
+ * The design's problems, or null when it cannot be checked (a board the editor cannot draw either, BUGFIX_PLAN B4). For
+ * what shows outside the editor's recovery card, the top bars: a design that cannot be drawn shows that card, and the
+ * bar stays, instead of the whole app going blank.
+ */
+export function validateOrNull(d: Design): Issue[] | null {
+  try {
+    return validate(d);
+  } catch {
+    return null;
+  }
 }
 
 export function validate(d: Design): Issue[] {
@@ -122,10 +136,29 @@ export function validate(d: Design): Issue[] {
   }
   issues.push(...contactIssues(d, issues));
   issues.push(...bendIssues(d, guides));
+  issues.push(...foldCheckIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });
   return issues;
+}
+
+/**
+ * What folding shows (PACXIO_PORT_PLAN.md §3 step 4, `foldChecks.ts`): a glue flap over a hole in the board it is glued
+ * to, one reaching past that board, and two lying on each other; the same of the flaps that come in as the box closes,
+ * and a divider in their way. Each names the boards, as the student sees them.
+ */
+function foldCheckIssues(d: Design): Issue[] {
+  const name = (id: string) => d.panels[id]?.name ?? '?';
+  return foldIssues(d).map((i): Issue => {
+    const f = i.flap;
+    if (i.key === 'val.flapCovers' || i.key === 'val.dustCovers') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner) }, target: { kind: 'detail', id: i.detail }, pair: [f.owner, f.panel] };
+    if (i.key === 'val.flapPast' || i.key === 'val.dustPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
+    // a closing flap and the divider in its way: the divider is the issue's board
+    if (i.key === 'val.flapHitsDivider') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
+    if (i.key === 'val.flapHitsDividerEnd') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner) }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
+    return { key: i.key, vars: { panel: name(f.panel), a: name(f.owner), b: name(i.other.owner) }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, i.other.owner] };
+  });
 }
 
 /**
@@ -337,7 +370,6 @@ function foldOverIssues(d: Design): Issue[] {
       const L = g.liner.x1 - g.liner.x0;
       const w = g.tabs[0] ? g.tabs[0].x1 - g.tabs[0].x0 : 0;
       if (L < 2 * c + 2 + 2 * w) out.push({ key: 'val.foldNarrow', vars, target });
-      if (c < 0.75 * t) out.push({ key: 'val.foldClearance', vars: { ...vars, c, min: Math.round(0.75 * t * 100) / 100 }, target });
     }
     // flute direction on 4 mm board: a fold-over score across the flutes cracks
     if (fm.kind === 'corrugated' && t >= 3.5 && fm.grain !== 'none') {
@@ -367,10 +399,10 @@ function foldOverIssues(d: Design): Issue[] {
 function linerBox(d: Design, fo: ReturnType<typeof allFoldOvers>[number]) {
   const p = d.panels[fo.panelId];
   const t = tOf(d, fo.panelId);
-  const { e, x0, x1, q0, q1 } = fo.g.liner;
+  const { e, x0, x1, q0, q1, z0 } = fo.g.liner;
   const dir = segDir(e), inw = segInward(e);
   const pts: V3[] = [];
-  for (const s of [x0, x1]) for (const q of [q0, q1]) for (const z of [t + 0.01, 2 * t - 0.01]) pts.push(toWorld(p.frame, e.a.x + dir.x * s + inw.x * q, e.a.y + dir.y * s + inw.y * q, z));
+  for (const s of [x0, x1]) for (const q of [q0, q1]) for (const z of [z0 + 0.01, z0 + t - 0.01]) pts.push(toWorld(p.frame, e.a.x + dir.x * s + inw.x * q, e.a.y + dir.y * s + inw.y * q, z));
   return pts;
 }
 /** Do two convex point sets' volumes overlap (separating-axis test on their bounding boxes in a shared frame)? */

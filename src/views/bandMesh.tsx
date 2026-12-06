@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import type { Design } from '../model/types';
 import { bandPose, bandWorld } from '../model/bands';
 import type { BandShown } from './foldView';
-import { boardColors } from './palette';
+import { stageColors } from './palette';
+import { groundShaded } from './stageLook';
+import { partRoles } from '../model/names';
 // the 3D elements' JSX types (this file is also reached from the thumbnails, without the stage)
 import type {} from '@react-three/fiber';
 
@@ -55,14 +57,15 @@ export function bandLines(s: BandShown): { scores: THREE.BufferGeometry; cuts: T
 export function BandObject({ s, d, m, index, outlines }: { s: BandShown; d: Design; m: THREE.Matrix4; index: number; outlines: boolean }) {
   const geo = useMemo(() => bandGeometry(s), [s]);
   const lines = useMemo(() => bandLines(s), [s]);
-  const color = useMemo(() => boardColors(d, s.band.parent, Math.max(0, index)).face, [d.material, d.materials, d.panels[s.band.parent]?.material, s.band.parent, index]);
+  const role = partRoles(d).get(s.band.parent) ?? 'body';
+  const color = useMemo(() => stageColors(d, s.band.parent, Math.max(0, index), role).face, [d.material, d.materials, d.panels[s.band.parent]?.material, s.band.parent, index, role]);
+  const mat = useMemo(() => groundShaded(new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide })), [color]);
+  useEffect(() => () => mat.dispose(), [mat]);
   useEffect(() => () => geo.dispose(), [geo]);
   useEffect(() => () => (lines.scores.dispose(), lines.cuts.dispose()), [lines]);
   return (
     <group matrixAutoUpdate={false} matrix={m}>
-      <mesh geometry={geo} raycast={() => null}>
-        <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
-      </mesh>
+      <mesh geometry={geo} material={mat} raycast={() => null} />
       {outlines && (
         <>
           <lineSegments geometry={lines.scores} raycast={() => null}>

@@ -6,6 +6,8 @@ import type { PartSpec } from './parts';
 export type V3 = [number, number, number];
 
 export type MaterialKind = 'card' | 'corrugated' | 'plywood';
+/** How a lid that follows the walls holds at the far wall: on card a tab through a slot, a tuck flap or resting; on plywood resting or a lip inside. */
+export type FollowLock = 'tab' | 'tuck' | 'rest' | 'lip';
 
 export type MaterialProfile = {
   id: string;
@@ -206,6 +208,13 @@ export type Panel = {
    * box on every solve. Absent: none.
    */
   pinLid?: PinLid;
+  /**
+   * A lid that follows the walls (the owner, 5 December 2026; src/model/followLid.ts): this board is the first of a
+   * chain folded off a box wall's top edge, lying on the tops of the walls beside it. How it locks at the far wall,
+   * its lip (the last board, when it has one), how far its hinge wall was raised so it lies on the walls, and the slot
+   * its tab goes into. Taking the lid off (`setBoxLid`) lowers the wall and closes the slot again.
+   */
+  followLid?: { tray: string; lock: FollowLock; lip?: string; raised?: number; /** Tab and slot: the slot cut in the far wall. */ slot?: { wall: string; detail: string } };
   /** Milestone 176: a knuckle of a pin hinge: the lid it hinges, whether it stands on the lid or on the back wall, and which one it is (from the left). */
   knuckle?: PanelKnuckle;
   /**
@@ -255,12 +264,24 @@ export type DividerRec = { at: P2; rot: number; reach: [number, number] };
 /** A line type (milestone 83): a slit, a fold or decorative score, a tear line, a fold for board a score barely marks, a reference never cut. */
 export type LineType = 'cut' | 'crease' | 'perf' | 'cutcrease' | 'guide';
 /** A drawn line on a board, in the board's local coordinates. `bulge` bows the segment that starts at a point into an arc (DXF's bulge: tan of a quarter of the turn). */
-export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: LineType; group?: string; /** Milestone 183: a cut that cuts the board into pieces on purpose (a puzzle's). */ pieces?: true };
+export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: LineType; group?: string; /** Milestone 183: a cut that cuts the board into pieces on purpose (a puzzle's). */ pieces?: true; /** A perforation's own [cut, tie] mm (a carton's tear strip); absent: the material's (`lineDashes`). */ dash?: [number, number] };
 
 /** A size of a design (milestone 88): its box's width, depth and height, or a template's parameters. */
 export type BoxSize = { id: string; name: string; w?: number; d?: number; h?: number; params?: Record<string, number | string> };
 
-export type PanelPlace = { host: string | null; face: 1 | -1; x: number; y: number; rot: number; pose: 'flat' | 'standing'; side?: 1 | -1 };
+export type PanelPlace = {
+  host: string | null;
+  face: 1 | -1;
+  x: number;
+  y: number;
+  rot: number;
+  pose: 'flat' | 'standing';
+  side?: 1 | -1;
+  /** Degrees about the host-plane axis across its line: one end lifted, the board pivoting on the other (src/model/turn.ts). Missing = 0. */
+  roll?: number;
+  /** Degrees about its own line after the roll: a standing board leans, a flat one lifts its back (+) or front (−). Missing = 0. */
+  tilt?: number;
+};
 
 /**
  * Fold-over on a free edge: a rim strip and a liner folded onto the wall's
@@ -493,6 +514,13 @@ export type ConnGeom = {
   bolts?: number;
   /** Open cut lines (milestone 63: a bend's perforations and living-hinge slits), on the CUT layer. */
   lines?: { panelId: string; a: P2; b: P2 }[];
+  /**
+   * Slots that go on through the receiver's fold-over liner (its tabs pass through both layers, 5 December 2026):
+   * in the receiver's coordinates, as folded; the fold-over puts them on the flat liner (foldover.ts). Also in `holes`.
+   */
+  throughLiner?: { panelId: string; poly: P2[] }[];
+  /** Open cut lines (a slit lock's slits) that go on through the receiver's liner, likewise. Also in `lines`. */
+  linesOnLiner?: { panelId: string; a: P2; b: P2 }[];
   /** Cut paths of a bend pattern (milestone 66: wave slits, open; diamonds, closed), on the CUT layer; never part of the board's outline or its slots. */
   cutPaths?: { panelId: string; pts: P2[]; closed: boolean }[];
 };
@@ -687,9 +715,13 @@ export type ShapeSketch = { plane: 'floor' | 'upright'; v: 2 } & SketchGraph;
  * the side walls (tuck and tab).
  */
 export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean };
-export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued';
+export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'roll' | 'lock' | 'tear';
 
-export type DesignJoints = { base?: ConnectionKind; corner?: ConnectionKind; flap?: number };
+/**
+ * A material's design-wide joint choices: `base` (*Wall to base*), `corner` (*Corners*), `divider` (*Dividers*: a
+ * divider's foot and ends; unset, dividers take the `base` choice, as they did before they had a list), `flap`.
+ */
+export type DesignJoints = { base?: ConnectionKind; corner?: ConnectionKind; divider?: ConnectionKind; flap?: number };
 /**
  * The design-wide joint choices, one set per material kind (milestone 26): a
  * switch to card and back to plywood restores the plywood choices, and card
@@ -737,6 +769,18 @@ export type Tray = {
   base?: 'open';
   /** Milestone 68: how the top closes: a tuck lid folded off the back wall (`tuck`), or four flaps (`seal`); C2: a regular slotted container's flaps (`rsc`); absent: open. */
   top?: TrayTop;
+  /**
+   * After pacxio's hanger cartons (PACXIO_PORT_PLAN.md §3.3.2): a header standing straight up off the back wall's top,
+   * `h` mm, with a hang hole (a euro slot, a round hole, or none); the tuck top then folds off the front wall. Only with
+   * a tuck top.
+   */
+  hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
+  /**
+   * After pacxio's tear strip (PACXIO_PORT_PLAN.md §3.3.2): two perforation lines `w` mm apart around a carton's body,
+   * centred `y` mm above its bottom crease (absent: half way up), with a pull tab on the front wall (`TEAR`). The lines
+   * are the walls' own, kept by `solve` (`reconcileTearStrips`); the glue flap's are its joint's.
+   */
+  tear?: { w: number; y?: number };
   /** Milestone 68: how an open base closes: four flaps (`seal`), a snap-lock (1-2-3) bottom (`snap`), or a reverse tuck flap (`tuck`, off the front wall); C2: a straight tuck (`tuckBack`, off the back wall, as the top's) or RSC flaps (`rsc`); C3: a crash-lock (auto) bottom (`crash`); absent: open (a sleeve). */
   bottom?: TrayBottom;
   /** Milestone 149: an end's flaps wall by wall, in place of its named style (`top`, `bottom`); a named style is such a list (`END_STYLES`). */
@@ -765,7 +809,7 @@ export type Tray = {
 };
 
 /** How a carton's top closes (milestones 68, C2). */
-export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full';
+export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap';
 
 /**
  * Milestone 149 (DIELINE_GENERATOR_ANALYSIS.md §3.2): an end of a tube closed by flaps is one flap per wall, each of
@@ -775,12 +819,12 @@ export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full';
  * bottom's front or back flap with its glue triangle; `none` leaves the wall's end bare. `gap` is how far short of the
  * middle a `half` side flap stops (mm).
  */
-export type EndFlapKind = 'none' | 'half' | 'rsc' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
+export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
 export type EndFlap = { kind: EndFlapKind; gap?: number };
 /** An end's flaps by wall: the front (the base's first edge), the back, and the sides on the left and right seen from the front. */
 export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap };
 /** How a carton's open base closes (milestones 68, C2). */
-export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full';
+export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
 export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc'];
 export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'tuck', 'tuckBack', 'rsc', 'crash'];
 

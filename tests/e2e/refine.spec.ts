@@ -132,10 +132,14 @@ test('milestone 16: panels run into each other: the export check names both and 
     });
     return [a, b];
   });
+  // an edit that breaks the box is refused until the student keeps it on purpose (the owner's ask: fortify the repair)
+  await expect(page.getByTestId('edit-note')).toHaveAttribute('data-kind', 'refused');
+  await page.getByTestId('edit-keep').click();
   await page.getByTestId('open-export').click();
-  const msg = page.getByTestId('export-issues').getByRole('button', { name: /run into each other/ });
-  await expect(msg).toHaveCount(1);
-  await msg.click();
+  // the problem's row names both boards and shows them (Workshop M5: its own Show button, not the message)
+  const row = page.getByTestId('export-issue').filter({ hasText: /run into each other/ });
+  await expect(row).toHaveCount(1);
+  await row.getByTestId('export-show').click();
   const sel = (await state(page)).selection;
   expect(sel.kind).toBe('panel');
   expect([...sel.ids].sort()).toEqual([...ids].sort());
@@ -353,6 +357,9 @@ test('milestone 19: adaptive grow — height snap, partial width, gable under a 
     return out;
   });
   const [front, , back] = ids.walls;
+  // walls all around a board make it a box (the owner's notes, 6 December 2026); here they stay boards of their own
+  await page.getByTestId('edit-unbox').click();
+  expect(Object.keys((await design(page)).trays ?? {})).toEqual([]);
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(300);
 

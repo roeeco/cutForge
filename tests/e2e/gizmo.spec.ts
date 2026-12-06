@@ -76,13 +76,25 @@ test('milestone 21: the gizmo pad and arrows land in the same place in 1, 5 and 
   expect(ends[1]).toEqual(ends[0]);
   expect(ends[2]).toEqual(ends[0]);
 
-  // each arrow, grabbed on its shaft (the wide hit zone), 20 mm along its axis
-  for (const [m, A] of [
-    ['x', U],
-    ['y', V],
+  // each arrow, grabbed on its shaft (the wide hit zone), 20 mm along its axis with the pointer pushed 30 px aside.
+  // The arrow moves the shape to the point of its axis nearest the pointer's ray, so the grab and drop points are
+  // where the axis is drawn: through the gizmo at mid-thickness, 20 mm apart along it (in perspective the pixels per
+  // mm change along the drag), and the push is at right angles to the arrow on screen (not along the other axis:
+  // on this view the two are 97° apart on screen, and 30 px along the other axis is 1 mm back along the arrow)
+  const mid = async (x: number, y: number) => {
+    const a = await panelPt(page, ids.wall, x, y);
+    const b = await S<{ x: number; y: number }>(page, ([i, u, v]: [string, number, number]) => (window as any).__cutforge.project(i, u, v, false), [ids.wall, x, y]);
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  for (const [m, A, B] of [
+    ['x', U, V],
+    ['y', V, U],
   ] as const) {
-    const grab = { x: c.x + A.x * 26, y: c.y + A.y * 26 };
-    const to = { x: grab.x + A.x * 20 * A.pxPerMm + (m === 'x' ? V.x : U.x) * 30, y: grab.y + A.y * 20 * A.pxPerMm + (m === 'x' ? V.y : U.y) * 30 };
+    const g = 26 / A.pxPerMm;
+    const along = (mm: number) => (m === 'x' ? mid(60 + mm, 35) : mid(60, 35 + mm));
+    const grab = await along(g), end = await along(g + 20);
+    const push = { x: -A.y * 30, y: A.x * 30 }, toB = push.x * B.x + push.y * B.y < 0 ? -1 : 1;
+    const to = { x: end.x + push.x * toB, y: end.y + push.y * toB };
     const got: { x: number; y: number }[] = [];
     for (const steps of [1, 5, 30]) {
       await dragSteps(page, grab, to, steps);
@@ -90,13 +102,13 @@ test('milestone 21: the gizmo pad and arrows land in the same place in 1, 5 and 
       await page.keyboard.press('ControlOrMeta+z');
     }
     for (const e of got) {
-      // 20 mm, within the test's own pixel arithmetic; the other coordinate does not move
+      // 20 mm on the 1 mm grid; the other coordinate does not move
       if (m === 'x') {
-        expect(Math.abs(e.x - 80)).toBeLessThanOrEqual(1.5);
+        expect(e.x).toBe(80);
         expect(e.y).toBe(35);
       } else {
         expect(e.x).toBe(60);
-        expect(Math.abs(e.y - 55)).toBeLessThanOrEqual(1.5);
+        expect(e.y).toBe(55);
       }
     }
     expect(got[1]).toEqual(got[0]);
@@ -265,16 +277,29 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
     return out;
   });
   await expect(page.getByTestId('inspector-design')).toBeVisible();
-  // wall to base: tabs and slots fit the three square walls, not the one at 70°
-  await expect(page.getByTestId('joints-base')).toHaveValue('fold');
-  await page.getByTestId('joints-base').selectOption('tabslot');
+  // wall to base is every grown wall and every edge on a face (DECISIONS.md, joint groups): the four folds, and the 70°
+  // wall's two ends standing on the side walls' faces, which are tabs and slots (an edge on a face gets them first).
+  // The list shows what they are (milestone 135): mixed
+  const list = page.getByTestId('joints-base');
+  await expect(list).toHaveAttribute('data-mixed', 'true');
+  await expect(list).toHaveValue('');
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Tabs)');
+  // tabs and slots fit the three square walls, not the one at 70°
+  await list.selectOption('tabslot');
+  // the side walls now stand in from the base's edge and the 70° wall stays joined to them (below): nothing runs into
+  // anything, so the change is made as asked, with no note
+  await expect(page.getByTestId('edit-note')).toHaveCount(0);
   const res = page.getByTestId('joints-base-result');
   await expect(res).toHaveAttribute('data-changed', '3');
-  // kept: the wall at 70° (its two edge-on-face seams with the side walls are tabs and slots already: an edge on a face gets them first)
+  // kept: the wall at 70° (its two edge-on-face seams are tabs and slots already, so neither changed nor kept)
   await expect(res).toHaveAttribute('data-kept', '1');
   await expect(res).toContainText('3');
+  // the 70° wall stays joined to the side walls, which now stand in: its two seams stay, cut back to their faces
+  await expect(list).toHaveAttribute('data-mixed', 'true');
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (5 Tabs, 1 Fold)');
   let d = await design(page);
   expect(Object.values(d.connections).filter((c: any) => c.grown && c.kind === 'tabslot')).toHaveLength(3);
+  expect(Object.values(d.connections).filter((c: any) => !c.grown && c.kind === 'tabslot')).toHaveLength(2);
   expect(d.connections[ids.lean].kind).toBe('fold');
   expect(d.joints).toEqual({ card: { base: 'tabslot' } });
   // one undo step
@@ -282,6 +307,7 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   d = await design(page);
   expect(Object.values(d.connections).filter((c: any) => c.grown && c.kind === 'fold')).toHaveLength(4);
   expect(d.joints).toBeUndefined();
+  await expect(list.locator('option[value=""]')).toHaveText('Mixed (4 Fold, 2 Tabs)');
   // the glue flap width default
   await setNum(page, 'settings-flap', '14');
   expect((await design(page)).joints.card.flap).toBe(14);

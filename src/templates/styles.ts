@@ -4,6 +4,7 @@
 // words match one. Nothing new is stored: the style is worked out from the
 // words every time. The welcome screen's card grid lists the same styles.
 import { CRASH_LOCK_OFFERED } from '../model/cartons';
+import { isBellyBand } from '../model/cartonRules';
 import type { MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import type { Params, TemplateDef } from './types';
@@ -27,32 +28,52 @@ export type StyleDef = {
   status: 'planned' | 'beta' | 'stable';
   /** Milestone 155: the sizes it starts at (a pen cup is tall and narrow), applied when it is chosen. */
   sizes?: Params;
+  /**
+   * A style no word tells apart, only its sizes (pacxio's belly band is its sleeve, short along the tube): whether these
+   * words are it. Such a style is not an alias of its structure, and is more specific than one fixing no word.
+   */
+  fits?: (p: Params) => boolean;
 };
 
-/** The styles in list order (most specific first within a structure, so `styleOf` finds the narrowest). */
+/**
+ * The styles in list order (most specific first within a structure, so `styleOf` finds the narrowest). Trade codes
+ * checked against pacxio (PACXIO_PORT_PLAN.md §3.1): its ECMA class A grammar (`ecma.ts`, the cartons' own codes are
+ * tested against it) and its FEFCO table (0201 and 0203 slotted containers, 0951 U liner, 0970 angle guard). Taken
+ * away as wrong: *A10* for seal ends (A10 is four overlapping flaps) and *0130* for the accordion pad (0130 is a
+ * fan-fold laid flat).
+ */
 export const STYLES: StyleDef[] = [
   // boxes and trays
   { id: 'openTray', structure: 'tray', words: {}, group: 'boxes', uses: ['food', 'gift'], code: 'ECMA C10', status: 'stable' },
+  // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): a card tray whose corners lock, no glue (pacxio names no trade
+  // code); an open box, as a tray is (`tray.sameAs`), 30 tall as the tray
+  { id: 'lockTray', structure: 'box', words: { lid: 'none', cornerLock: 'lock' }, sizes: { height: 30 }, group: 'boxes', uses: ['food', 'gift'], status: 'stable' },
   { id: 'hingedTray', structure: 'box', words: { lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: 'ECMA C30', status: 'stable' },
   { id: 'hexBox', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: 'ECMA E50', status: 'stable' },
   { id: 'hexLid', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'liftoff' }, group: 'boxes', uses: ['gift'], status: 'stable' },
   // milestone 171 (boxes.py's TwoPiece and ClosedBox; plywood): a cap as deep as the box, and a top fixed on
   { id: 'twoPiece', structure: 'box', words: { lid: 'liftoff', rim: 'full' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // after pacxio's tray_lid (FEFCO 0330): a tray and a lid as deep as it, both with rolled side walls, ears and lugs: no glue
+  { id: 'rolledTwoPiece', structure: 'box', words: { lid: 'liftoff', double: 'sides' }, group: 'boxes', uses: ['gift', 'shipping'], code: 'FEFCO 0330', codeChecked: true, status: 'stable' },
   { id: 'closedBox', structure: 'box', words: { lid: 'closed' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // milestone 173 (UniversalBox's *flat* and *flatbrim* lids; plywood): a plug glued under the lid, or a brim of strips in slots
   { id: 'plugLid', structure: 'box', words: { lid: 'plug' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'brimLid', structure: 'box', words: { lid: 'brim' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'trayLid', structure: 'box', words: { lid: 'liftoff' }, group: 'boxes', uses: ['gift'], code: 'ECMA C20 / FEFCO 0301', status: 'stable' },
   { id: 'drawerBox', structure: 'drawer', words: {}, group: 'boxes', uses: ['gift', 'jewelry'], status: 'stable' },
+  // after pacxio's drawer (its tray a 0422 tray rolled in the direction it pulls; pacxio's FEFCO 0509 is not checked)
+  { id: 'rolledDrawer', structure: 'drawer', words: { double: 'ends' }, group: 'boxes', uses: ['gift', 'jewelry'], status: 'stable' },
   // milestone 155: new styles on the engine as it is
   { id: 'roundBox', structure: 'box', words: { shape: 'round', lid: 'none' }, group: 'boxes', uses: ['gift'], status: 'stable' },
   { id: 'penCup', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'none' }, sizes: { width: 75, depth: 75, height: 100 }, group: 'boxes', uses: ['stationery'], status: 'stable' },
   { id: 'windowCarton', structure: 'carton', words: { top: 'tuck', bottom: 'snap', window: 'rect' }, sizes: { width: 70, depth: 40, height: 110 }, group: 'cartons', uses: ['retail', 'food'], status: 'stable' },
   // milestone 156: the insert's profiles (FEFCO 09), on the strip builder
-  { id: 'uLiner', structure: 'insert', words: { profile: 'u' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0904', status: 'stable' },
+  { id: 'uLiner', structure: 'insert', words: { profile: 'u' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0951', codeChecked: true, status: 'stable' },
   { id: 'zProfile', structure: 'insert', words: { profile: 'z' }, group: 'flat', uses: ['shipping'], status: 'stable' },
-  { id: 'angleGuard', structure: 'insert', words: { profile: 'l' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0970', status: 'stable' },
-  { id: 'accordionPad', structure: 'insert', words: { profile: 'accordion' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0130', status: 'stable' },
+  { id: 'angleGuard', structure: 'insert', words: { profile: 'l' }, group: 'flat', uses: ['shipping'], code: 'FEFCO 0970', codeChecked: true, status: 'stable' },
+  { id: 'accordionPad', structure: 'insert', words: { profile: 'accordion' }, group: 'flat', uses: ['shipping'], status: 'stable' },
+  // after pacxio's insert_card: a platform on two legs, its locating holes the insert's words (no trade code)
+  { id: 'insertPlatform', structure: 'insert', words: { profile: 'platform' }, group: 'flat', uses: ['retail', 'gift', 'cosmetics'], status: 'stable' },
   // milestone 171 (HalfBox): the half box's other uses: hung on a wall by keyholes, and a square to clamp two boards in
   { id: 'wallShelf', structure: 'bookend', words: { ends: 'triangles', hang: 'keyholes', clamp: 'none' }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   { id: 'clampSquare', structure: 'bookend', words: { ends: 'triangles', hang: 'none', clamp: 'holes' }, sizes: { width: 80, depth: 120, height: 120 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
@@ -76,22 +97,46 @@ export const STYLES: StyleDef[] = [
   { id: 'flexBox', structure: 'flexDoor', words: { doors: 'one' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'phoneStand', structure: 'stand', words: { slots: 1 }, sizes: { cardWidth: 80, cardThickness: 11 }, group: 'flat', uses: ['retail'], status: 'stable' },
   // cartons
-  { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: 'ECMA A50', status: 'stable' },
-  { id: 'rte', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite' }, group: 'cartons', uses: ['cosmetics', 'pharma'], code: 'ECMA A55', status: 'stable' },
-  { id: 'tuckSnap', structure: 'carton', words: { top: 'tuck', bottom: 'snap' }, group: 'cartons', uses: ['retail'], code: 'ECMA A60', status: 'stable' },
-  { id: 'autoBottom', structure: 'carton', words: { top: 'tuck', bottom: 'crash' }, group: 'cartons', uses: ['retail', 'cosmetics'], code: 'ECMA A65 / B40', status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
+  { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: 'ECMA A20.20.01.01', codeChecked: true, status: 'stable' },
+  { id: 'rte', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite' }, group: 'cartons', uses: ['cosmetics', 'pharma'], code: 'ECMA A20.20.03.01', codeChecked: true, status: 'stable' },
+  { id: 'tuckSnap', structure: 'carton', words: { top: 'tuck', bottom: 'snap' }, group: 'cartons', uses: ['retail'], code: 'ECMA A55.20.03.01', codeChecked: true, status: 'stable' },
+  // after pacxio (PACXIO_PORT_PLAN.md §3.3.2): hanger cartons, a hang tab with a euro slot on the back and the top's tuck off the front
+  { id: 'rteHanger', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'opposite', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A20.21.01.03', codeChecked: true, status: 'stable' },
+  { id: 'steHanger', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A20.21.03.03', codeChecked: true, status: 'stable' },
+  { id: 'snapHanger', structure: 'carton', words: { top: 'tuck', bottom: 'snap', hanger: 'euro' }, group: 'cartons', uses: ['retail'], code: 'ECMA A55.21.03.03', codeChecked: true, status: 'stable' },
+  { id: 'autoBottom', structure: 'carton', words: { top: 'tuck', bottom: 'crash' }, group: 'cartons', uses: ['retail', 'cosmetics'], code: 'ECMA A60.20.00.01', codeChecked: true, status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
   { id: 'gable', structure: 'carton', words: { top: 'gable' }, group: 'cartons', uses: ['gift', 'food'], status: 'stable' },
-  { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], code: 'ECMA A10', status: 'stable' },
+  { id: 'sealed', structure: 'carton', words: { top: 'seal', bottom: 'seal' }, group: 'cartons', uses: ['pharma', 'food'], status: 'stable' },
   // shipping
-  { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', status: 'stable' },
+  { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', codeChecked: true, status: 'stable' },
+  // after pacxio (PACXIO_PORT_PLAN.md §3.3.1): the outer flaps overlapping by 20 mm, and a slotted box with its top open
+  // after pacxio's crashlock_rsc: a slotted top over a crash-lock bottom, held back with the card one (`CRASH_LOCK_OFFERED`);
+  // FEFCO 0711 is the label of pacxio's reference, the FEFCO original not checked
+  { id: 'crashRsc', structure: 'carton', words: { top: 'rsc', bottom: 'crash' }, group: 'shipping', uses: ['shipping', 'retail'], code: 'FEFCO 0711', status: CRASH_LOCK_OFFERED ? 'stable' : 'planned' },
+  { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
+  // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427, its code there): the roll-end mailer, a box whose side walls are
+  // rolled and whose hinged lid locks with ears in their pockets; no glue
+  // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display, no trade code): rolled side walls, the back carried up into a
+  // header card folded down inside it to the base, and a scoop in the front (on by default, not what names it)
+  { id: 'counterDisplay', structure: 'box', words: { lid: 'none', double: 'sides', header: 'card' }, sizes: { width: 120, depth: 80, height: 50, headerH: 60, finger: 'scoop' }, group: 'cartons', uses: ['retail'], status: 'stable' },
+  { id: 'rollEndMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'roll' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], code: 'FEFCO 0427', codeChecked: true, status: 'stable' },
+  // pacxio's other mailers on the same rolled body (mailer_tuck, mailer_front_lock, mailer_tear_seal; no trade code)
+  { id: 'tuckMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tuck' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], status: 'stable' },
+  { id: 'lockMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'lock' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], status: 'stable' },
+  { id: 'tearMailer', structure: 'box', words: { lid: 'hinged', double: 'sides', close: 'tear' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping'], status: 'stable' },
+  { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0200', codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
-  { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', status: 'stable' },
+  { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', codeChecked: true, status: 'stable' },
   // flat pieces
   { id: 'diamondEnvelope', structure: 'envelope', words: { flaps: 'pointed' }, group: 'flat', uses: ['gift', 'stationery'], status: 'stable' },
   { id: 'pocketEnvelope', structure: 'envelope', words: { flaps: 'pocket' }, group: 'flat', uses: ['cards', 'stationery'], status: 'stable' },
   { id: 'presFolder', structure: 'folder', words: {}, group: 'flat', uses: ['stationery'], status: 'stable' },
   { id: 'giftCardHolder', structure: 'cardHolder', words: {}, group: 'flat', uses: ['gift', 'cards'], status: 'stable' },
+  // after pacxio's header_card (PACXIO_PORT_PLAN.md §3.7): a flat card folded over at its top, a euro slot through both layers
+  { id: 'headerCard', structure: 'flatCard', words: { fold: 'half' }, sizes: { width: 100, height: 50, hangHole: 'euro' }, group: 'flat', uses: ['retail'], status: 'stable' },
   { id: 'openSleeve', structure: 'sleeve', words: {}, group: 'cartons', uses: ['cosmetics'], code: 'ECMA D10', status: 'stable' },
+  // after pacxio's belly_band (its sleeve, short along the tube: a band around a box); no trade code
+  { id: 'bellyBand', structure: 'sleeve', words: {}, fits: (p) => isBellyBand(Number(p.width), Number(p.depth), Number(p.height)), sizes: { height: 25 }, group: 'cartons', uses: ['gift', 'retail'], status: 'stable' },
   // milestone 178 (BOXES_PLYWOOD_PLAN.md §3.2; plywood): a scoop tray with a ramp at each end (SmallPartsTray two-sided),
   // a sliding-lid box with spaces under its lid (CompartmentBox), a magazine file with a height per corner (UnevenHeightBox)
   { id: 'scoopBoth', structure: 'scoopTray', words: { scoops: 'both' }, group: 'boxes', uses: ['stationery'], status: 'beta' },
@@ -116,9 +161,10 @@ const same = (a: unknown, b: unknown) => String(a) === String(b);
 
 /** The style these words are, or null (the sentence then shows the plain structure word). */
 export function styleOf(structure: string, p: Params): StyleDef | null {
-  const hits = STYLES.filter((s) => shown(s) && s.structure === structure && Object.entries(s.words).every(([k, v]) => same(p[k], v)));
-  // the most specific: the one fixing the most words (list order breaks ties)
-  return hits.sort((a, b) => Object.keys(b.words).length - Object.keys(a.words).length)[0] ?? null;
+  const hits = STYLES.filter((s) => shown(s) && s.structure === structure && Object.entries(s.words).every(([k, v]) => same(p[k], v)) && (!s.fits || s.fits(p)));
+  // the most specific: the one fixing the most words, then one its sizes tell apart (list order breaks ties)
+  const n = (s: StyleDef) => Object.keys(s.words).length + (s.fits ? 0.5 : 0);
+  return hits.sort((a, b) => n(b) - n(a))[0] ?? null;
 }
 
 /**
@@ -147,7 +193,14 @@ export function styleListed(s: StyleDef, m: MaterialProfile, params: Params, byI
   const hit = listedCache.get(key);
   if (hit !== undefined) return hit;
   const r = chooseStyle(s, m, params, byId);
-  const ok = !!r && styleOf(r.id, r.params)?.id === s.id;
+  // and every word it names in the sentence on this material (a hidden word keeps its value but is not made: a card
+  // tray's locking corners on corrugated)
+  const def = r ? byId(r.id) : undefined;
+  const shownHere = (k: string) => {
+    const w = def?.params.find((x) => x.key === k);
+    return !w?.when || w.when(r!.params, m);
+  };
+  const ok = !!r && styleOf(r.id, r.params)?.id === s.id && Object.keys(s.words).every(shownHere);
   if (listedCache.size > 400) listedCache.clear();
   listedCache.set(key, ok);
   return ok;
@@ -159,6 +212,6 @@ export const styleWord = (s: StyleDef) => `style.${s.id}.word` as MsgKey;
 export const styleDesc = (s: StyleDef) => `style.${s.id}.desc` as MsgKey;
 export const GROUPS: (StyleGroup | 'more')[] = ['boxes', 'cartons', 'shipping', 'flat', 'more'];
 /** Where each structure sits in the first word's list (a structure not named here goes last). */
-export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons' };
+export const STRUCTURE_GROUP: Record<string, StyleGroup | 'more'> = { box: 'boxes', tray: 'boxes', drawer: 'boxes', carton: 'cartons', sleeve: 'cartons', envelope: 'flat', folder: 'flat', cardHolder: 'flat', flatCard: 'flat', stand: 'more', insert: 'more', magazineFile: 'boxes', diceTower: 'more', mailer: 'cartons' };
 /** A style whose words are all its structure's own (no word fixed): the structure's entry stands for it. */
-export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0;
+export const isAlias = (s: StyleDef) => Object.keys(s.words).length === 0 && !s.fits;

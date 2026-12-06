@@ -1,27 +1,29 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
-import type { Connection, Content, Design, Detail, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
+import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
+import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
-import { addTray, movePlaced, rotatePlaced, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
+import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
-import { hingeText } from '../ui/AngleDial';
+import { hingeText, shownDeg } from '../ui/AngleDial';
 import { inwardWorld, ownerOf, tabLocks } from '../model/seams';
 import { edgeLength, edgeLocal, frameNormal, growFrame, matDir, toLocal, toWorld } from '../model/frame';
 import { detailBBox, detailContour, detailContours, detailCorners } from '../model/geometry';
 import { edgeFeatures } from '../model/edgeFeatures';
 import { snapBox, snapContext, snapFloor, snapPoint, type Guide } from '../model/snap';
 import { SNAP_PX } from '../geom/types';
-import { v3add, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
+import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
 import { contourLinePoints, contourShapeGeometry, faceSlits, faceZ, slabOutline, flapGeometry, frameMatrix, panelGeometry, panelShape, shapeGeometry, shapeKey } from './three-geom';
 import { fmtNum, translate } from '../i18n';
-import { STAGE, boardColors, partColors } from './palette';
+import { STAGE, partColors, stageColors, type StageRole } from './palette';
+import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, hideNotSolid, notSolid } from './stageLook';
+import { partRoles } from '../model/names';
 import { BandObject } from './bandMesh';
 import { bandOf, bandPose, bandWorld } from '../model/bands';
 import { connKindKey } from '../ui/connLabel';
@@ -31,22 +33,29 @@ import { flapMatrix, foldDisplay, type Bend } from './foldView';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
-import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useRayFromScreen } from './widgets';
+import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
-import { snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
+import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
+import { FirstBoardBar, FirstBoardCard, useFirstBoardStage } from './FirstBoard';
+import { chooseEdge } from '../ui/GrowEntry';
+import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
-import { FLOOR_FRAME, faceOut } from '../model/place';
-import { panelLabel } from '../model/names';
+import { boxBaseOf, splitAt } from '../easy/dividerTools';
+import { DivideBox, SplitHover } from './divideTool';
+import { FLOOR_FRAME, faceOut, hostFrame, liesLevel, placeFrame } from '../model/place';
+import { edgeLabel, panelLabel } from '../model/names';
+import { gestureHint } from './gestureHint';
 import { Segmented } from '../ui/NumField';
 import { FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, type EdgeSeg } from '../model/edges';
 import { dividerAxes, dividerRow, snapDividerLine, snapDividerOffset } from '../model/dividers';
 import { angleTargets, edgeFreeSpans, edgeHasRoom, heightTargets, snapTo, spanFrame, spanTargets } from '../model/adapt';
-import { closeAsGo, doGrow, effectiveGrow, growConfirm, growOverlap, ownGrowKind } from './ghost';
+import { closeAsGo, doGrow, effectiveGrow, growAddKey, growConfirm, growOverlap, growResult, ownGrowKind } from './ghost';
+import { followPreview } from './follow';
 import { sketchRing, wallCorners } from '../model/edges';
-import { closedAt, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
+import { closedAt, handlePlane, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
 import { allowedKinds, newTrayKinds } from '../model/jointDefaults';
 import { isOutlineShape } from '../model/outline';
@@ -56,6 +65,7 @@ import { panelsCutBy, removedByCut, throughHits, type ThroughHit } from '../mode
 import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
+import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
 import { StagePreview, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
@@ -67,9 +77,9 @@ import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
 import { bundleSize, contentFit, objectById } from '../easy/objects';
 import { assembleClose, assembleFold, assembleLift, playAssembly } from '../easy/assemble';
-import { openWrapOnStage, shownBox, stageFlapT } from './pose';
+import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
-import { registerStage } from '../tour/stage';
+import { registerStage, unregisterStage } from '../tour/stage';
 import { TOUR_STEPS } from '../tour/steps';
 
 /** Where the view cube sits from the stage's corner (px): over the view cluster's slot (milestone 78). */
@@ -84,7 +94,7 @@ type Drag =
   | { kind: 'detail-move'; ids: string[]; panelId: string; start: { x: number; y: number }; box: { minX: number; maxX: number; minY: number; maxY: number }; plane: THREE.Plane }
   | { kind: 'panel-move'; id: string; ids?: string[]; start: V3; plane: THREE.Plane }
   /** The Board tool (or Quick build's Divider) drawing its ghost on a face (milestones 29, 42). */
-  | { kind: 'ghost-draw'; plane: THREE.Plane; H: Frame; targets: FaceTargets; a0: P2 }
+  | { kind: 'ghost-draw'; plane: THREE.Plane; H: Frame; targets: FaceTargets; a0: P2; raw: P2 }
   /** A placed panel dragged in its host's plane. */
   | { kind: 'placed-move'; id: string; plane: THREE.Plane; H: Frame; start: P2 }
   | { kind: 'content-move'; id: string; plane: THREE.Plane; H: Frame; start: P2; at: P2 };
@@ -192,9 +202,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const st = s.tour && TOUR_STEPS[s.tour.step];
     return st?.hide ? st.hide(s.design).join(',') : '';
   });
-  const hiddenIds = useMemo(() => new Set(tourHidden ? tourHidden.split(',') : []), [tourHidden]);
+  // the parts list's *Show only these* (Workshop M4): the other boards, their flaps, joints and contents are left out
+  const isoHidden = useStore((s) => isolationHides(s).join(','));
+  const hiddenIds = useMemo(() => new Set([...(tourHidden ? tourHidden.split(',') : []), ...(isoHidden ? isoHidden.split(',') : [])]), [tourHidden, isoHidden]);
   // with the Board tool over the floor: the snapped point under the pointer (milestone 42)
   const [floorHover, setFloorHover] = useState<V3 | null>(null);
+  // with the Divider tool: the box under the pointer, and the point on its base (where a click would split) (5 December 2026)
+  const [divHover, setDivHover] = useState<{ host: string; at: P2 | null } | null>(null);
+  const divideBox = useStore((s) => s.divideBox);
+  useEffect(() => void (tool !== 'divider' && setDivHover(null)), [tool]);
   const inTxn = useStore((s) => !!s.txnBase);
   const { controls } = useThree() as unknown as { controls: { enabled: boolean } | null };
   const ray = useRay();
@@ -250,9 +266,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           setLabel({ text: fmtNum(Math.hypot(ln.b.x - ln.a.x, ln.b.y - ln.a.y)), x: ev.clientX, y: ev.clientY });
           return;
         }
-        // standing boards keep level and parallel; flat ones are drawn square to the face anyway
-        const q = cur.pose === 'standing' ? snapLineEnd(st.design, cur.host, g.targets, cur.a, toLocal(g.H, p), tolAt(p), ev) : snapGhostPoint(g.targets, toLocal(g.H, p), tolAt(p), ev).p;
-        st.set({ panelGhost: { ...cur, b: q } });
+        // standing boards keep level and parallel; flat ones are drawn square to the face anyway. Both snap to the
+        // host's edges, walls and inside corners (Shift: not; the owner, 5 December 2026)
+        const free = boardFree(ev);
+        const q = cur.pose === 'standing' ? snapLineEnd(st.design, cur.host, g.targets, cur.a, toLocal(g.H, p), tolAt(p), ev, free) : snapGhostPoint(g.targets, toLocal(g.H, p), tolAt(p), ev, free).p;
+        // a standing board's material goes where it stands on the host and clear of the walls
+        st.set({ panelGhost: { ...cur, b: q, ...(cur.pose === 'standing' ? { side: standingSide(st.design, cur.host, cur.face, cur.a, q, 1) } : {}) } });
         const w = Math.abs(q.x - cur.a.x), h = Math.abs(q.y - cur.a.y);
         setLabel({ text: cur.pose === 'flat' ? `${fmtNum(w)} × ${fmtNum(h)}` : fmtNum(Math.hypot(w, h)), x: ev.clientX, y: ev.clientY });
       } else if (g.kind === 'content-move') {
@@ -349,7 +368,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           else st.set({ panelGhost: null });
           return;
         }
-        // the Divider tool: a line too short is dropped; otherwise it waits for ✓ or ✕
+        // the Divider tool: a click (no line) splits the compartment under it in two (5 December 2026), and the tool
+        // stays; a line too short is dropped; otherwise it waits for ✓ or ✕
+        if (cur.divider && cur.host && Math.hypot(cur.b.x - cur.a.x, cur.b.y - cur.a.y) < MIN_PANEL / 2) {
+          st.set({ panelGhost: null });
+          let id: string | null = null;
+          st.apply((d) => void (id = splitAt(d, cur.host!, g.raw)));
+          if (id) st.select({ kind: 'panel', id });
+          return;
+        }
         st.set({ panelGhost: (cur.divider ? dividerGhost(st.design, cur) : ghostPlace(cur)) ? { ...cur, drawing: false } : null });
         return;
       }
@@ -570,10 +597,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const hf = hostFace(design, host, face);
     if (!hf || e.button !== 0) return;
     const targets = faceTargets(design, host, face);
-    const q = snapGhostPoint(targets, toLocal(hf.H, point), tolAt(point), e.nativeEvent).p;
+    const q = snapGhostPoint(targets, toLocal(hf.H, point), tolAt(point), e.nativeEvent, !divider && boardFree(e.nativeEvent)).p;
     const st = useStore.getState();
-    st.set({ panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
-    begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q });
+    // a drag on the grid is the other way to the first board: it closes *Enter exact size* (the Workshop brief)
+    st.set({ exactBoard: null, panelGhost: { host, face, pose: divider ? 'standing' : st.panelPose, a: q, b: q, height: st.standHeight, side: 1, drawing: true, ...(divider ? { divider: true } : {}) } });
+    begin(e, { kind: 'ghost-draw', plane: hf.plane, H: hf.H, targets, a0: q, raw: toLocal(hf.H, point) });
   };
 
   const { camera, gl, invalidate, scene } = useThree();
@@ -581,13 +609,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   useEffect(() => {
     if (!controls) return;
     const ctl = controls as unknown as { target: THREE.Vector3; update(): void };
-    registerStage({
+    const l: Parameters<typeof registerStage>[0] & object = {
       project: (p) => {
         const v = new THREE.Vector3(...p).project(camera);
         if (v.z > 1) return null;
         const r = gl.domElement.getBoundingClientRect();
         return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
       },
+      camera: () => camera.position.toArray() as V3,
       setCamera: (pos, target) => {
         camera.position.set(...pos);
         ctl.target.set(...target);
@@ -603,8 +632,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         ctl.update();
         invalidate();
       },
-    });
-    return () => registerStage(null);
+    };
+    registerStage(l);
+    return () => unregisterStage(l);
   }, [camera, gl, controls]);
   useEffect(() => {
     // Test hook: screen position of a point on a panel (local mm coordinates).
@@ -714,29 +744,16 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#cfd6e0', 1.35]} />
-      <directionalLight position={[300, 600, 400]} intensity={1.5} />
-      <directionalLight position={[-400, 250, -300]} intensity={0.45} />
-      <Grid
-        position={[0, -0.08, 0]}
-        args={[2, 2]}
-        cellSize={10}
-        cellThickness={0.6}
-        cellColor={STAGE.gridMinor}
-        sectionSize={50}
-        sectionThickness={1}
-        sectionColor={STAGE.gridMajor}
-        fadeDistance={2600}
-        fadeStrength={1.4}
-        infiniteGrid
-        raycast={() => null}
-        userData={{ noAO: true }}
-      />
-      {/* no contact shadow (BUGFIX_PLAN U2): drei's one-frame capture drew it away from the boxes */}
+      <StageLights />
+      {quality !== 'rich' && <FloorGrid />}
+      {/* the floor's soft shadow (after pacxio's preview), drawn from the parts as they are each frame: drei's
+          one-frame capture drew it away from the boxes (BUGFIX_PLAN U2) */}
+      {quality !== 'rich' && <GroundShadow />}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         onPointerDown={onGroundDown}
         onPointerMove={(e) => {
+          if (tool === 'divider' && divHover?.at && e.intersections[0]?.object === e.object) setDivHover({ ...divHover, at: null });
           if (tool !== 'panel' || folded) return;
           // the floor is hovered only where nothing stands in front of it
           if (e.intersections[0]?.object !== e.object) return floorHover && setFloorHover(null);
@@ -772,6 +789,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             folded={folded}
             onPanelDown={onPanelDown(p)}
             onHoverPoint={!folded ? (pt) => {
+              if (tool === 'divider') {
+                const host = boxBaseOf(design, p.id);
+                const l = host === p.id ? toLocal(p.frame, pt) : null;
+                const at = l ? { x: Math.round(l.x / 2) * 2, y: Math.round(l.y / 2) * 2 } : null;
+                if (host && (divHover?.host !== host || divHover.at?.x !== at?.x || divHover.at?.y !== at?.y)) setDivHover({ host, at });
+              }
               if (tool === 'panel' || tool === 'sketch') {
                 if (floorHover) setFloorHover(null);
                 const face = faceAt(design, p, pt);
@@ -791,15 +814,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={assemble !== null ? assembleFold(assemble) : foldT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} />
+      <Flaps d={design} xf={display.xf} foldT={assemble !== null ? assembleFold(assemble) : foldT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} hidden={isoHidden} />
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
-      {foldOvers.map((fo) => (
+      {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
         <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={foldT} index={design.order.indexOf(fo.panelId)} />
       ))}
-      {display.bends.map((b) => (
+      {display.bends.filter((b) => !hiddenIds.has(b.panelId)).map((b) => (
         <BendBead key={b.id} b={b} d={design} index={design.order.indexOf(b.panelId)} outlines={prefs.outlines} />
       ))}
-      {display.bands.map((s) => (
+      {display.bands.filter((s) => !hiddenIds.has(s.band.parent)).map((s) => (
         <BandObject key={s.band.id} s={s} d={design} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={design.order.indexOf(s.band.parent)} outlines={prefs.outlines} />
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
@@ -817,6 +840,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {tool === 'select' && !folded && !jointsOn && selAlso.length === 2 && fDividerButton && <DividerButton d={design} a={selAlso[0]} b={selAlso[1]} />}
       {tool === 'polygon' && !folded && <PolygonTool ref={polyRef} setControls={setControls} />}
       {(tool === 'panel' || tool === 'divider') && !folded && <PanelGhostView d={design} />}
+      {tool === 'divider' && !folded && !panelGhost && divHover?.at && !divideBox && design.panels[divHover.host] && <SplitHover d={design} host={divHover.host} at={divHover.at} />}
+      {tool === 'divider' && !folded && !panelGhost && (divideBox?.host ?? divHover?.host) && design.panels[(divideBox?.host ?? divHover?.host)!] && <DivideBox d={design} host={(divideBox?.host ?? divHover?.host)!} />}
       {!folded && <PendingBar d={design} m={(id) => display.xf.get(id) ?? IDM} />}
       {(tool === 'panel' || tool === 'sketch') && !folded && !panelGhost && faceHover && design.panels[faceHover.panelId] && <FaceHover d={design} panelId={faceHover.panelId} face={faceHover.face} />}
       {tool === 'panel' && !folded && !panelGhost && floorHover && <FloorHover at={floorHover} />}
@@ -839,17 +864,21 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
             <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+            <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />
             {design.panels[selPanel].place?.pose === 'standing' && <PlacedFlip d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
           </>
         ) : (
-          fFloorGizmo && <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+          fFloorGizmo && <>
+            <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
+            {design.panels[selPanel].place && <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
+          </>
         )
       )}
       {sel?.kind === 'detail' && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && (
         <ShapeGizmo d={design} ids={sel.ids} m={display.xf.get(findDetail(design, sel.id)?.panel.id ?? '') ?? IDM} tolAt={tolAt} />
       )}
       {sel?.kind === 'detail' && sel.ids.length === 1 && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && <ThroughEdit d={design} id={sel.id} tolAt={tolAt} />}
-      {!folded && <ContentsView d={design} xf={display.xf} onDown={(c, e) => {
+      {!folded && <ContentsView d={design} xf={display.xf} hidden={hiddenIds} onDown={(c, e) => {
         if (tool !== 'select' || e.button !== 0) return;
         e.stopPropagation();
         const base = design.panels[c.baseId];
@@ -860,7 +889,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         drag.current = { kind: 'content-move', id: c.id, plane: hf.plane, H: hf.H, start: q, at: { x: c.x, y: c.y } };
       }} />}
       {!folded && quick && <GuardOverlay d={design} panelId={inTxn ? (drawingId ? findDetail(design, drawingId)?.panel.id : sel?.kind === 'detail' ? findDetail(design, sel.id)?.panel.id : undefined) : undefined} xf={display.xf} />}
-      {!folded && (fJoints || prefs.joints) && <SeamPills d={design} focus={prefs.joints ? focus : null} all={prefs.joints} xf={display.xf} openJoint={openJoint} />}
+      {!folded && (fJoints || prefs.joints) && <SeamPills d={design} focus={prefs.joints ? focus : null} all={prefs.joints} xf={display.xf} openJoint={openJoint} hidden={hiddenIds} />}
       {drawRect && (
         <mesh position={[(drawRect.a[0] + drawRect.b[0]) / 2, 0.2, (drawRect.a[2] + drawRect.b[2]) / 2]} rotation={[-Math.PI / 2, 0, 0]} userData={{ noAO: true }}>
           <planeGeometry args={[Math.max(0.1, Math.abs(drawRect.b[0] - drawRect.a[0])), Math.max(0.1, Math.abs(drawRect.b[2] - drawRect.a[2]))]} />
@@ -897,21 +926,66 @@ function acesFilmic(c: [number, number, number], exposure: number): [number, num
   return o.map((x) => Math.min(1, Math.max(0, x))) as [number, number, number];
 }
 
-/** The linear colour that comes out of the renderer's tone mapping as `target` (searched; ACES only). */
+/** three.js's Neutral tone mapping (Khronos PBR Neutral, tonemapping_pars_fragment), on a linear colour. */
+function neutral(c: [number, number, number], exposure: number): [number, number, number] {
+  const start = 0.8 - 0.04, desat = 0.15;
+  let v = c.map((x) => x * exposure);
+  const lo = Math.min(...v);
+  const offset = lo < 0.08 ? lo - 6.25 * lo * lo : 0.04;
+  v = v.map((x) => x - offset);
+  const peak = Math.max(...v);
+  if (peak < start) return v as [number, number, number];
+  const d = 1 - start;
+  const top = 1 - (d * d) / (peak + d - start);
+  v = v.map((x) => (x * top) / peak);
+  const g = 1 - 1 / (desat * (peak - top) + 1);
+  return v.map((x) => Math.min(1, Math.max(0, x + (top - x) * g))) as [number, number, number];
+}
+
+/** The linear colour that comes out of the renderer's tone mapping as `target` (searched; ACES and Neutral). */
 export function untoneMapped(target: THREE.Color, toneMapping: THREE.ToneMapping, exposure = 1): THREE.Color {
-  if (toneMapping !== THREE.ACESFilmicToneMapping) return target.clone();
+  const map = toneMapping === THREE.ACESFilmicToneMapping ? acesFilmic : toneMapping === THREE.NeutralToneMapping ? neutral : null;
+  if (!map) return target.clone();
   const want: [number, number, number] = [target.r, target.g, target.b];
   let x: [number, number, number] = [...want];
   for (let i = 0; i < 200; i++) {
-    const got = acesFilmic(x, exposure);
+    const got = map(x, exposure);
     x = x.map((v, k) => Math.max(0, v + (want[k] - got[k]) * 1.5)) as [number, number, number];
   }
   return new THREE.Color(x[0], x[1], x[2]);
 }
 
+/** The floor grid. Rich quality draws it after its composite (see AOEffects), Simple quality with the scene. */
+function FloorGrid() {
+  return (
+    <Grid
+      position={[0, -0.08, 0]}
+      args={[2, 2]}
+      cellSize={10}
+      cellThickness={0.6}
+      cellColor={STAGE.gridMinor}
+      sectionSize={50}
+      sectionThickness={1}
+      sectionColor={STAGE.gridMajor}
+      fadeDistance={2600}
+      fadeStrength={1.4}
+      infiniteGrid
+      raycast={() => null}
+      userData={{ noAO: true }}
+      ref={gridKeepsNoDepth}
+    />
+  );
+}
+
 /** Ambient occlusion (Rich quality): GTAO over the scene, widgets and lines left out. */
 function AOEffects() {
   const { gl, scene, camera, size, invalidate } = useThree();
+  // the floor grid's own scene: drawn through the composite (a half-float target without antialiasing) its
+  // thin lines broke up into specks and faded, through a cut-out most of all; drawn straight to the screen
+  // after it, behind what stands on the floor, it looks as it does in Simple quality
+  const gridScene = useMemo(() => new THREE.Scene(), []);
+  const depthOnly = useMemo(() => new THREE.MeshBasicMaterial({ colorWrite: false }), []);
+  useEffect(() => () => depthOnly.dispose(), [depthOnly]);
   const composer = useMemo(() => {
     const c = new EffectComposer(gl);
     c.addPass(new RenderPass(scene, camera));
@@ -926,7 +1000,7 @@ function AOEffects() {
     (ao as unknown as { _overrideVisibility: () => void })._overrideVisibility = () => {
       ov();
       scene.traverse((o) => {
-        if (o.visible && (o.userData.noAO || ((o as THREE.Mesh).material as THREE.Material | undefined)?.transparent)) {
+        if (o.visible && notSolid(o)) {
           o.visible = false;
           hidden.push(o);
         }
@@ -960,8 +1034,29 @@ function AOEffects() {
     if (bg instanceof THREE.Color) bg.copy(stageBg);
     composer.render();
     if (bg instanceof THREE.Color && keep) bg.copy(keep);
+    // the grid, against the depth of the solid parts (what Simple quality draws before it): see-through
+    // helpers, lines and on-top widgets do not hide it there either
+    const auto = gl.autoClear;
+    gl.autoClear = false;
+    gl.clearDepth();
+    const show = hideNotSolid(scene);
+    const back = scene.background;
+    scene.background = null;
+    scene.overrideMaterial = depthOnly;
+    gl.render(scene, camera);
+    scene.overrideMaterial = null;
+    scene.background = back;
+    show();
+    gl.render(gridScene, camera);
+    gl.autoClear = auto;
   }, 1);
-  return null;
+  // the floor's shadow with the grid, over it
+  return (
+    <>
+      {createPortal(<FloorGrid />, gridScene)}
+      <GroundShadow into={gridScene} />
+    </>
+  );
 }
 
 export function PanelObject(props: {
@@ -1007,12 +1102,16 @@ export function PanelObject(props: {
   useEffect(() => () => geom.dispose(), [geom]);
   useEffect(() => () => outline?.dispose(), [outline]);
   const lift = props.emphasis === 1 ? 0.07 : props.emphasis === 0.5 ? 0.025 : props.emphasis === -1 ? -0.03 : 0;
+  // card by its part in the box, as pacxio's preview colours it (its base green, a lid blue, a divider mint)
+  const role = partRoles(d).get(p.id) ?? 'body';
   const mats = useMemo(() => {
-    const c = boardColors(d, p.id, props.index, lift);
-    return [new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.88, metalness: 0 }), new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 })];
-  }, [d.material, d.materials, p.material, props.index, lift]);
+    const c = stageColors(d, p.id, props.index, role, lift);
+    return [groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0 })), groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 }))];
+  }, [d.material, d.materials, p.material, props.index, lift, role]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   const free = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, p.id, e.key, MIN_PANEL));
+  // *Add from an edge* (the Workshop brief, milestone 2): this board's free edges are lit and named while its chooser is open
+  const pick = useStore((s) => (s.edgePick?.panelId === p.id ? s.edgePick.focus ?? '' : null));
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh
@@ -1040,7 +1139,7 @@ export function PanelObject(props: {
       {props.through && tool === 'select' && !props.inert && <ThroughLinks p={p} hit={props.through} z0={z0} z1={z1} />}
       {outline && !props.selected && (
         <lineSegments geometry={outline} raycast={() => null}>
-          <lineBasicMaterial color={STAGE.outline} transparent opacity={props.emphasis === -1 ? 0.35 : 0.62} />
+          <lineBasicMaterial color={STAGE.outline} transparent opacity={props.emphasis === -1 ? STAGE.outlineOpacity * 0.55 : STAGE.outlineOpacity} />
         </lineSegments>
       )}
       <FaceSlits d={d} p={p} zs={[z0 - 0.12, z1 + 0.12]} />
@@ -1060,7 +1159,7 @@ export function PanelObject(props: {
           </group>
         );
       })}
-      {(tool === 'select' || tool === 'wall') && props.edges !== false && !props.folded && !props.inert && free.map((e) => <EdgeHandle key={e.key} p={p} seg={e} t={t} z0={z0} z1={z1} show={props.showEdges} active={selEdge === e.key} />)}
+      {(tool === 'select' || tool === 'wall') && props.edges !== false && !props.folded && !props.inert && free.map((e) => <EdgeHandle key={e.key} p={p} seg={e} t={t} z0={z0} z1={z1} show={props.showEdges} active={selEdge === e.key} pick={pick === null ? null : pick === e.key ? 'lit' : 'on'} />)}
     </group>
   );
 }
@@ -1074,8 +1173,9 @@ const MAX_HIT_PIECES = 4;
  * and height arrows always win there; the pill follows the pointer along the
  * edge, kept out of those gaps.
  */
-function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSeg; t: number; z0: number; z1: number; show: boolean; active: boolean }) {
+function EdgeHandle({ p, seg, t, z0, z1, show, active, pick }: { p: Panel; seg: EdgeSeg; t: number; z0: number; z1: number; show: boolean; active: boolean; pick?: 'on' | 'lit' | null }) {
   const tt = useT();
+  const design = useStore((s) => s.design);
   const [hover, setHover] = useState(false);
   const [pillS, setPillS] = useState<number | null>(null);
   const hits = useRef<(THREE.Mesh | null)[]>([]);
@@ -1182,8 +1282,12 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
     const s = (l.x - seg.a.x) * dir.x + (l.y - seg.a.y) * dir.y;
     setPillS(clampToRanges(s, rangesRef.current));
   };
-  const lit = hover || active;
+  const lit = hover || active || pick === 'lit';
   const pill = at(pillS ?? clampToRanges(L * 0.3, rangesRef.current) ?? L * 0.3);
+  const setPickFocus = (on: boolean) => {
+    const ep = useStore.getState().edgePick;
+    if (ep && ep.panelId === p.id && (on || ep.focus === edge)) useStore.getState().set({ edgePick: { ...ep, focus: on ? edge : null } });
+  };
   return (
     <>
       {raycasters.map((rc, i) => (
@@ -1194,9 +1298,9 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
           rotation={rot}
           visible={false}
           raycast={rc}
-          onPointerOver={(ev) => (ev.stopPropagation(), setHover(true), follow(ev))}
+          onPointerOver={(ev) => (ev.stopPropagation(), setHover(true), follow(ev), pick && setPickFocus(true))}
           onPointerMove={follow}
-          onPointerOut={() => setHover(false)}
+          onPointerOut={() => (setHover(false), pick && setPickFocus(false))}
           onPointerDown={(ev) => {
             if (ev.button !== 0) return;
             ev.stopPropagation();
@@ -1212,14 +1316,29 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active }: { p: Panel; seg: EdgeSe
           <meshBasicMaterial />
         </mesh>
       ))}
-      {(show || lit) && <primitive object={line} raycast={() => null} />}
+      {(show || lit || !!pick) && <primitive object={line} raycast={() => null} />}
+      {pick && (
+        // a named tag at each free edge while the chooser is open: a tap target without hover, beside the size handles
+        <StageHtml position={at(L / 2)} hideUnderChrome={false}>
+          <button
+            className={`edge-tag ${pick === 'lit' ? 'lit' : ''}`}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onMouseEnter={() => setPickFocus(true)}
+            onMouseLeave={() => setPickFocus(false)}
+            onClick={() => chooseEdge(p.id, edge)}
+            data-testid={`edge-tag-${edge}`}
+          >
+            <Icon name="plus" /> {tt('grow.edgeRow', { edge: edgeLabel(design, p.id, edge, tt) })}
+          </button>
+        </StageHtml>
+      )}
       {lit && (
         <mesh position={pos} rotation={rot} renderOrder={7} raycast={() => null} userData={{ noAO: true }}>
           <boxGeometry args={[L, 1.2, t + 1.2]} />
           <meshBasicMaterial color={active ? STAGE.selected : STAGE.hover} transparent opacity={0.9} depthTest={false} />
         </mesh>
       )}
-      {hover && !active && (
+      {hover && !active && !pick && (
         <StageHtml position={[pill[0], pill[1], z1 + 1]} style={{ pointerEvents: 'none' }}>
           <span className="w-grow" data-testid="grow-pill" data-s={Math.round((pillS ?? 0) * 10) / 10} data-gap={Math.round(gapMm.current * 10) / 10} data-len={Math.round(L * 10) / 10}>
             <Icon name="plus" /> {tt('edge.growHere')}
@@ -1254,9 +1373,9 @@ function FloorHover({ at }: { at: V3 }) {
  * resting on its box's floor, green when it fits its compartment, amber with
  * the room it still needs when it does not. Drag one to move it.
  */
-function ContentsView({ d, xf, onDown }: { d: Design; xf: Map<string, THREE.Matrix4>; onDown: (c: Content, e: ThreeEvent<PointerEvent>) => void }) {
+function ContentsView({ d, xf, hidden, onDown }: { d: Design; xf: Map<string, THREE.Matrix4>; hidden?: Set<string>; onDown: (c: Content, e: ThreeEvent<PointerEvent>) => void }) {
   const t = useT();
-  const items = (d.contents ?? []).filter((c) => d.panels[c.baseId]);
+  const items = (d.contents ?? []).filter((c) => d.panels[c.baseId] && !hidden?.has(c.baseId));
   if (!items.length) return null;
   return (
     <>
@@ -1341,7 +1460,10 @@ function GuardOverlay({ d, panelId, xf }: { d: Design; panelId?: string; xf: Map
 /** Rounded bend along a fold, with the crease (score line) on its outside. */
 export function BendBead({ b, d, index, outlines }: { b: Bend; d: Design; index: number; outlines: boolean }) {
   const q = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.axis), [b.axis]);
-  const color = useMemo(() => boardColors(d, b.panelId, Math.max(0, index)).face, [d.material, d.materials, d.panels[b.panelId]?.material, b.panelId, index]);
+  const role = partRoles(d).get(b.panelId) ?? 'body';
+  const color = useMemo(() => stageColors(d, b.panelId, Math.max(0, index), role).face, [d.material, d.materials, d.panels[b.panelId]?.material, b.panelId, index, role]);
+  const beadMat = useMemo(() => groundShaded(new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide })), [color]);
+  useEffect(() => () => beadMat.dispose(), [beadMat]);
   const crease = useMemo(() => {
     const p0 = b.pivot.clone().addScaledVector(b.crease, b.radius * 1.04).addScaledVector(b.axis, -b.length / 2);
     const p1 = p0.clone().addScaledVector(b.axis, b.length);
@@ -1356,7 +1478,7 @@ export function BendBead({ b, d, index, outlines }: { b: Bend; d: Design; index:
     <>
       <mesh position={b.pivot} quaternion={q} raycast={() => null}>
         <cylinderGeometry args={[b.radius, b.radius, b.length, 20, 1, true]} />
-        <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
+        <primitive object={beadMat} attach="material" />
       </mesh>
       {outlines && <primitive object={crease} raycast={() => null} />}
     </>
@@ -1420,9 +1542,12 @@ function NetOverlapMarks({ d, xf }: { d: Design; xf: Map<string, THREE.Matrix4> 
   );
 }
 
-export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number }) {
-  const items = useMemo(() => {
-    const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string }[] = [];
+export function Flaps({ d, xf, foldT, shut, selected, closeK, hidden = '' }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number; hidden?: string }) {
+  const all = useMemo(() => {
+    const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string; mat: THREE.Material }[] = [];
+    const roles = partRoles(d);
+    // card's flaps as pacxio's preview colours them: a glue flap lavender, a dust flap pale yellow, a tuck peach
+    const mat = (owner: string, index: number, role: StageRole) => groundShaded(new THREE.MeshStandardMaterial({ color: stageColors(d, owner, index, role, -0.04).face, roughness: 0.9 }));
     for (const c of Object.values(d.connections)) {
       c.geom?.flaps3d.forEach((f, i) => {
         const p = d.panels[f.panelId];
@@ -1430,25 +1555,31 @@ export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf:
         const owner = f.owner && d.panels[f.owner] ? f.owner : f.panelId;
         // milestone 152: a tray's top flaps stand open like its lid (stageFlapT)
         const t = stageFlapT(d, c.id, f, { foldT, shut, selected: selected ? selected.split(' ') : [], closeK });
-        if (p) out.push({ key: `${c.id}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, t), index: d.order.indexOf(owner), owner, on: f.panelId });
+        const role: StageRole = c.kind === 'glue' || c.kind === 'lock' || c.kind === 'gusset' ? 'glue' : f.endOf || f.planeOf ? 'dust' : c.kind === 'closure' ? 'tuck' : roles.get(owner) ?? 'body';
+        const index = d.order.indexOf(owner);
+        if (p) out.push({ key: `${c.id}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, t), index, owner, on: f.panelId, mat: mat(owner, index, role) });
       });
     }
     // shaped flaps folded about their crease (milestone 112)
     for (const h of edgeFeatures(d))
       h.out.hinged.forEach((f, i) => {
         const p = d.panels[f.panelId];
-        if (p) out.push({ key: `${h.panelId}:${h.key}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, foldT), index: d.order.indexOf(p.id), owner: p.id, on: p.id });
+        const index = d.order.indexOf(f.panelId);
+        if (p) out.push({ key: `${h.panelId}:${h.key}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, foldT), index, owner: p.id, on: p.id, mat: mat(p.id, index, roles.get(p.id) ?? 'body') });
       });
     return out;
-  }, [d.connections, d.panels, d.order, d.trays, xf, foldT, shut, selected, closeK]);
-  useEffect(() => () => items.forEach((x) => x.geom.dispose()), [items]);
+  }, [d.connections, d.panels, d.order, d.trays, d.material, d.materials, xf, foldT, shut, selected, closeK]);
+  useEffect(() => () => all.forEach((x) => (x.geom.dispose(), x.mat.dispose())), [all]);
+  // a hidden board's flaps go with it (the parts list's *Show only these*)
+  const items = useMemo(() => {
+    const off = new Set(hidden ? hidden.split(',') : []);
+    return off.size ? all.filter((x) => !off.has(x.owner) && !off.has(x.on)) : all;
+  }, [all, hidden]);
   return (
     <>
       {items.map((x) => (
         <group key={x.key} matrixAutoUpdate={false} matrix={x.matrix}>
-          <mesh geometry={x.geom} raycast={() => null} userData={{ flapOwner: x.owner, flapOn: x.on }}>
-            <meshStandardMaterial color={boardColors(d, x.owner, x.index, -0.06).face} roughness={0.9} />
-          </mesh>
+          <mesh geometry={x.geom} material={x.mat} raycast={() => null} userData={{ flapOwner: x.owner, flapOn: x.on }} />
         </group>
       ))}
     </>
@@ -1483,7 +1614,7 @@ function BoardLines({ p, zs }: { p: Panel; zs: number[] }) {
       for (const pl of clippedLine(p, ln))
         for (const z of zs) {
           const g = new THREE.BufferGeometry().setFromPoints(pl.map((q) => new THREE.Vector3(q.x, q.y, z)));
-          const m = dashed ? new THREE.LineDashedMaterial({ color: LINE_COLOR[ln.type], dashSize: ln.type === 'perf' ? 1.5 : 4, gapSize: ln.type === 'perf' ? 0.8 : 2 }) : new THREE.LineBasicMaterial({ color: LINE_COLOR[ln.type] });
+          const m = dashed ? new THREE.LineDashedMaterial({ color: LINE_COLOR[ln.type], dashSize: ln.type === 'perf' ? (ln.dash?.[0] ?? 1.5) : 4, gapSize: ln.type === 'perf' ? (ln.dash?.[1] ?? 0.8) : 2 }) : new THREE.LineBasicMaterial({ color: LINE_COLOR[ln.type] });
           const l = new THREE.Line(g, m);
           if (dashed) l.computeLineDistances();
           l.userData = { boardLine: ln.id };
@@ -1634,6 +1765,8 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const closes = gc?.closes ?? null;
   const closesW = gc?.closesW ?? null;
   const closeAs = gc?.closeAs ?? null;
+  // a lid that follows the walls (5 December 2026): its boards, made on a copy of the design, and its ✓
+  if (gc?.follow?.on) return <FollowGhost d={d} panelId={panelId} edge={edge} lock={gc.follow.lock} m={m} ok={gc.ok} disabled={gc.disabled} />;
   if (!ghost || !check || !eg) return null;
   const f = ghost.frame;
   // the height arrow sits on the ghost's (trimmed) outline, at half its width
@@ -1672,6 +1805,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
         onOk={() => gc?.ok()}
         onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
         okDisabled={!gc || gc.disabled}
+        okLabel={t(growAddKey(growResult(ghost.p, !!(closes || closesW))))}
         okTestId="grow-go"
         testId="grow-ghost-bar"
       >
@@ -1837,7 +1971,7 @@ function GhostOutlineHandles({ ghost, m, th }: { ghost: Panel; m: THREE.Matrix4;
     if (e.button !== 0) return;
     e.stopPropagation();
     if (controls) controls.enabled = false;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...frameNormal(ghost.frame)), new THREE.Vector3(e.point.x, e.point.y, e.point.z));
+    const plane = handlePlane(ghost.frame, z);
     const frame = ghost.frame;
     const move = (ev: PointerEvent) => {
       const r = gl.domElement.getBoundingClientRect();
@@ -1906,6 +2040,50 @@ function GhostOutlineHandles({ ghost, m, th }: { ghost: Panel; m: THREE.Matrix4;
 }
 
 /** Extrude preview: a ghost wall on every edge of the base, with a push-pull arrow for the shared height. */
+/**
+ * The preview of a lid that follows the walls (the owner, 5 December 2026): its boards as the copy of the design made
+ * them, and the ✓ that makes it (*Add lid*), at its first board's middle.
+ */
+function FollowGhost({ d, panelId, edge, lock, m, ok, disabled }: { d: Design; panelId: string; edge: string; lock: FollowLock; m: THREE.Matrix4; ok: () => void; disabled: boolean }) {
+  const t = useT();
+  const pre = useMemo(() => followPreview(d, panelId, edge, lock), [d, panelId, edge, lock]);
+  const boards = useMemo(() => {
+    if (!pre.made) return [];
+    return [...pre.made.boards, ...(pre.made.lip ? [pre.made.lip] : [])].map((id) => {
+      const p = pre.design.panels[id];
+      return { id, p, geom: panelGeometry(pre.design, p, { joints: false }), matrix: m.clone().multiply(frameMatrix(p.frame)) };
+    });
+  }, [pre, m]);
+  useEffect(() => () => boards.forEach((b) => b.geom.dispose()), [boards]);
+  const W0 = d.panels[panelId];
+  if (!W0) return null;
+  const th = tOf(d, panelId);
+  const first = boards[0]?.p;
+  const at = first ? W(m, first.frame, first.w / 2, first.h / 2, th / 2) : W(m, W0.frame, W0.w / 2, W0.h, th / 2);
+  return (
+    <>
+      {boards.map((b) => (
+        <group key={b.id} matrixAutoUpdate={false} matrix={b.matrix} userData={{ noAO: true, followGhost: b.id }}>
+          <mesh geometry={b.geom} raycast={() => null}>
+            <meshStandardMaterial color={STAGE.ghost} transparent opacity={STAGE.ghostOpacity} depthWrite={false} />
+            <MeshEdges geometry={b.geom} threshold={25} lineWidth={2} color={STAGE.ghostEdge} />
+          </mesh>
+        </group>
+      ))}
+      <ConfirmBar
+        at={at}
+        below
+        onOk={ok}
+        onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
+        okDisabled={disabled}
+        okLabel={t('grow.add.lid')}
+        okTestId="grow-go"
+        testId="grow-ghost-bar"
+      />
+    </>
+  );
+}
+
 function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height: number; m: THREE.Matrix4 }) {
   const t = useT();
   // a circle or an oval shows its one wall at the seam flat ✓ will give it (it had no straight edge, so no ghost and no ✓)
@@ -1989,6 +2167,7 @@ function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height
         below
         onOk={extrudeGo}
         onCancel={extrudeCancel}
+        okLabel={t('tray.addWallsGo')}
         okTestId="extrude-go"
         cancelTestId="extrude-cancel"
         testId="tray-ghost-bar"
@@ -2123,7 +2302,7 @@ function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }
           st.cancel();
         } else st.commit();
       }}
-      label={`${h}°`}
+      label={`${shownDeg(h)}°`}
       message={refused ?? hingeText(t, check)}
       testId="panel-hinge"
     />
@@ -2360,9 +2539,11 @@ function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4
         const b = base.panels[p.id] ?? p;
         let dx = du, dy = dv;
         // flush against other panels' faces first; else the footprint corner nearest a target snaps onto it
-        const fl = ev && !noSmartSnap(ev) ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5) : null;
+        // Shift, as Alt, moves it without snapping to the face's targets (the grid stays)
+        const smart = !!ev && !noSmartSnap(ev) && !boardFree(ev);
+        const fl = smart ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5) : null;
         if (fl) [dx, dy] = [fl.dx, fl.dy];
-        else if (ev && !noSmartSnap(ev) && targets) {
+        else if (smart && targets) {
           let best: { x: number; y: number; d: number } | null = null;
           for (const q of feet(b)) {
             const sn = snapOnFace(targets, { x: q.x + dx, y: q.y + dy }, tolAt(at));
@@ -2380,6 +2561,37 @@ function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4
       onEnd={(cancel) => (cancel ? st().cancel() : st().commit())}
       testId="placed-gizmo"
     />
+  );
+}
+
+/**
+ * A placed board's two more turn rings (the owner, 5 December 2026: "rotate added boards and dividers in all axes
+ * (gizmo needs an update as well)"), beside the one that turns it on its host: red tilts it about its own line (a
+ * standing board leans, a flat one lifts its back), blue lifts one end (src/model/turn.ts). A divider only leans, and
+ * one crossing another not at all.
+ */
+function TurnRings({ d, p, m }: { d: Design; p: Panel; m: THREE.Matrix4 }) {
+  const st = useStore.getState;
+  const pl = p.place;
+  const hf = pl ? hostFrame(d, pl.host) : null;
+  const lay = pl && placeFrame(d, { ...pl, roll: 0, tilt: 0 });
+  const rolled = pl && placeFrame(d, { ...pl, tilt: 0 }, p);
+  if (!pl || !hf || !lay || !rolled || parentConnection(d, p.id)) return null;
+  const at = W(m, p.frame, p.w / 2, p.h / 2, tOf(d, p.id));
+  const out = faceOut(hf.frame, pl.host === null ? 1 : pl.face);
+  // each ring turns about the axis its angle turns about: positive from its first axis toward its second
+  const k = matDir(rolled);
+  const turn = (key: 'tilt' | 'roll') => (deg: number) => {
+    const b = (st().txnBase ?? st().design).panels[p.id]?.place;
+    st().preview((dd) => void setPlacedTurn(dd, p.id, { [key]: (b?.[key] ?? 0) + deg }));
+  };
+  const end = (cancel: boolean) => (cancel ? st().cancel() : st().commit());
+  const canTilt = !p.divider || !!pl.tilt || !dividerCrossing(d, p.id);
+  return (
+    <>
+      {canTilt && <Gizmo at={at} ax={Wdir(m, rolled.v)} ay={Wdir(m, k)} n={Wdir(m, v3norm(v3cross(rolled.v, k)))} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="placed-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} />}
+      {!p.divider && <Gizmo at={at} ax={Wdir(m, lay.u)} ay={Wdir(m, out)} n={Wdir(m, v3norm(v3cross(lay.u, out)))} modes={['ring']} onRotate={turn('roll')} onEnd={end} testId="placed-roll" ringColor="#2f6feb" hideEdgeOn ringRadius={94} />}
+    </>
   );
 }
 
@@ -2561,18 +2773,33 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const u = Wdir(m, p.frame.u), v = Wdir(m, p.frame.v);
   const tickV = v3mul(v, 3), tickU = v3mul(u, 3);
   const pp = pushPullAnchors(p);
+  // a board on another board or on the floor (not a wall, not a divider): an arrow on each side, the side across from
+  // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
+  const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
+  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, g && !g.shift ? SNAP_PX * g.mmPerPx : 0));
+  const any = sides.length > 0;
+  // with arrows on the left and front sides, the size lines stand out past them (an arrow is about 42 px long; the
+  // label on the left line is wider than it is tall)
+  const k = useMmPerPx(Wv(p.w / 2, p.h / 2));
+  const offB = sides.includes('bottom') ? off + 48 * k : off, offL = sides.includes('left') ? off + 80 * k : off;
   // seen nearly edge-on the labels pile up on the panel (and on its gizmo): hidden until the view turns
   const grazing = useGrazing(Wdir(m, frameNormal(p.frame)), Wv(p.w / 2, p.h / 2));
+  const pushPull = (testId: string, q: { x: number; y: number }, axis: V3, value: number, offset: number, onPreview: (v: number, g?: PushDrag) => void) => (
+    <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any} />
+  );
   return (
     <>
-      <PushPull at={W(m, p.frame, pp.width.x, pp.width.y, th / 2)} axis={u} value={p.w} offset={pp.width.x - p.w} min={5} onPreview={(w) => resize(w, undefined)} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId="pp-width" />
-      <PushPull at={W(m, p.frame, pp.height.x, pp.height.y, th / 2)} axis={v} value={p.h} offset={pp.height.y - p.h} min={5} onPreview={(h) => resize(undefined, h)} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId="pp-height" />
+      {pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : (w) => resize(w, undefined))}
+      {pushPull('pp-height', pp.height, v, p.h, pp.height.y - p.h, any ? pull('top') : (h) => resize(undefined, h))}
+      {sides.includes('left') && pushPull('pp-left', pp.left, v3mul(u, -1), p.w, -pp.left.x, pull('left'))}
+      {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
       {dims && !grazing && (
         <>
-          <DimLine a={Wv(0, -off)} b={Wv(p.w, -off)} tick={tickV} />
-          <DimLine a={Wv(-off, 0)} b={Wv(-off, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -off)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
-          <DimLabel at={Wv(-off, p.h / 2)} k="H" value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
+          <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
+          <DimLabel at={Wv(p.w / 2, -offB)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
+          {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
+          <DimLabel at={Wv(-offL, p.h / 2)} k={liesLevel(d, p) ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
         </>
       )}
     </>
@@ -2604,10 +2831,10 @@ function seamPoint(d: Design, c: Connection, xf: Map<string, THREE.Matrix4>, at 
 }
 
 /** Joint pills: the focused panel's connections (and broken ones, always). Clicking one opens its settings. */
-function SeamPills({ d, focus, all, xf, openJoint }: { d: Design; focus: string | null; all?: boolean; xf: Map<string, THREE.Matrix4>; openJoint: string | null }) {
+function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus: string | null; all?: boolean; xf: Map<string, THREE.Matrix4>; openJoint: string | null; hidden?: Set<string> }) {
   const t = useT();
   // the joints view: the selected panel's joints only (none while nothing is selected); otherwise the broken ones
-  const list = Object.values(d.connections).filter((c) => (all ? !!focus && (c.a.panelId === focus || c.b.panelId === focus) : c.broken));
+  const list = Object.values(d.connections).filter((c) => (all ? !!focus && (c.a.panelId === focus || c.b.panelId === focus) : c.broken) && !hidden?.has(c.a.panelId) && !hidden?.has(c.b.panelId));
   const [menu, setMenu] = useState<string | null>(null);
   // a click elsewhere, or Esc, closes the menu
   useEffect(() => {
@@ -2751,26 +2978,33 @@ function designBox(d: Design): THREE.Box3 {
 }
 
 /**
- * The stage's free strip across (px from the canvas's left): right of the tool rail and left of the card, where
- * they cover it (milestone 139). The whole canvas when nothing does.
+ * The stage's free strip across (px from the canvas's left): right of the tool rail and the Shapes card and left
+ * of the card, where they cover it (milestone 139). The whole canvas when nothing does.
  */
 function freeStageX(width: number): { left: number; right: number } {
   const cv = document.querySelector('main.viewport canvas') ?? document.querySelector('main canvas');
   const c = cv?.getBoundingClientRect();
   if (!c) return { left: 0, right: width };
   let left = 0, right = width;
-  for (const el of document.querySelectorAll('.rail')) {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.left - c.left < width / 3) left = Math.max(left, r.right - c.left + 8);
-  }
-  for (const el of document.querySelectorAll('.card-dock')) {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.height > 80 && r.left - c.left > width / 2) right = Math.min(right, r.left - c.left - 8);
-  }
+  // the rail, the card and the open parts list (Workshop M4), on whichever side they stand (Hebrew puts the rail on the
+  // right and the card on the left: they were not counted there)
+  const keep = (sel: string, minH: number) => {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.height <= minH) continue;
+      if (r.left + r.width / 2 - c.left < width / 2) left = Math.max(left, r.right - c.left + 8);
+      else right = Math.min(right, r.left - c.left - 8);
+    }
+  };
+  keep('.rail', 0);
+  keep('.card-dock', 80);
+  keep('.parts-nav.open', 120);
+  // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
+  keep('.shape-card', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
 }
 
-function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal: number; onAutoFit: () => void }) {
+function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; fitSignal: number; onAutoFit: () => void; preview?: boolean }) {
   const { camera, set, size, controls, invalidate } = useThree() as unknown as {
     camera: THREE.Camera & { zoom: number; updateProjectionMatrix(): void };
     set: (s: { camera: THREE.Camera }) => void;
@@ -2811,11 +3045,14 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
       set({ camera: c });
     }
   }, [ortho]);
-  useEffect(() => {
-    if (!fitSignal) return;
+  /** Frame these boards (all the stage shows when none are named). */
+  const frame = (only?: string[]) => {
     // milestone 152: the design as the stage shows it (lids and top flaps open), so nothing is framed out
     const st = useStore.getState();
-    const box = shownBox(st.design, st.lidShut);
+    // while the parts list shows only some boards (Workshop M4), those
+    const hide = isolationHides(st);
+    const ids = only ?? (hide.length ? st.design.order.filter((id) => !hide.includes(id)) : undefined);
+    const box = shownBox(st.design, st.lidShut, ids);
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(200, 0, 200));
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(50, box.getSize(new THREE.Vector3()).length() / 2);
@@ -2824,6 +3061,19 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     // never framed from below the floor or edge-on to it (milestone 139, REPORT.md H7: a view below the floor
     // carried into a new design, where nothing could be drawn)
     if (!(dir.y > 0.15)) dir = new THREE.Vector3(0.55, 0.6, 0.85).normalize();
+    // one standing board focused (Workshop M4): seen on its face from the side the camera was on, a little from above
+    // and aside, not edge-on
+    const n = only?.length === 1 ? shownNormal(st.design, only[0], st.lidShut) : null;
+    if (n && Math.abs(n.y) < 0.9) {
+      n.y = 0;
+      n.normalize();
+      if (n.dot(dir) < 0) n.negate();
+      const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n);
+      if (side.dot(dir) < 0) side.negate();
+      dir = n.addScaledVector(side, 0.35).add(new THREE.Vector3(0, 0.55, 0)).normalize();
+    }
+    // a focused part keeps more room round it than the whole design
+    const pad = only ? 1.25 : 1;
     // the part of the stage the rail and the card leave free (milestone 139: *Fit view* and new parts were framed
     // under the card): the design is framed there, not in the middle of the whole canvas
     const free = freeStageX(size.width);
@@ -2831,12 +3081,12 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     const off = (free.left + free.right) / 2 - size.width / 2;
     const tanV = Math.tan((45 * Math.PI) / 360);
     if (camera instanceof THREE.OrthographicCamera) {
-      camera.zoom = Math.min(W, size.height) / (radius * 2.4);
+      camera.zoom = Math.min(W, size.height) / (radius * 2.4 * pad);
       const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
       target.copy(center).addScaledVector(right, -off / camera.zoom);
       camera.position.copy(target).addScaledVector(dir, 2000);
     } else {
-      const dist = Math.max((radius * 1.3) / tanV, (radius * 1.3) / (tanV * (W / size.height)));
+      const dist = Math.max((radius * 1.3 * pad) / tanV, (radius * 1.3 * pad) / (tanV * (W / size.height)));
       const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
       target.copy(center).addScaledVector(right, (-off * 2 * dist * tanV) / size.height);
       camera.position.copy(target).addScaledVector(dir, dist);
@@ -2845,7 +3095,22 @@ function CameraRig({ ortho, fitSignal, onAutoFit }: { ortho: boolean; fitSignal:
     camera.updateProjectionMatrix();
     controls?.update();
     invalidate();
+  };
+  useEffect(() => {
+    if (fitSignal) frame();
   }, [fitSignal]);
+  // the parts list's Focus, *Show only these* and *Show in 3D* (Workshop M4): taken once, by the main stage (the nets'
+  // folded preview leaves it); a request made before the stage was there waits for its size
+  const req = useStore((s) => s.frameReq);
+  useEffect(() => {
+    if (!req || preview) return;
+    const id = setTimeout(() => {
+      if (useStore.getState().frameReq?.n !== req.n) return;
+      frame(req.ids ?? undefined);
+      useStore.setState({ frameReq: null });
+    }, size.width ? 0 : 120);
+    return () => clearTimeout(id);
+  }, [req?.n, size.width > 0]);
   // milestone 152: the camera and the canvas's size, for the framing spec (where the test hook is, dev or ?test)
   useEffect(() => {
     const hook = (window as unknown as { __cutforge?: Record<string, unknown> }).__cutforge;
@@ -3008,6 +3273,9 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const empty = useStore((s) => s.design.order.length === 0);
   const prefs = useStore((s) => s.viewPrefs);
   const foldT = useStore((s) => s.foldT);
+  // the empty Workshop stage's first board (the Workshop brief, 5 December 2026); never on the preview beside the nets
+  const firstStage = useFirstBoardStage();
+  const first = inPreview ? null : firstStage;
   const [ortho, setOrthoState] = useState(savedCam.ortho);
   const setOrtho = (f: (o: boolean) => boolean) =>
     setOrthoState((o) => {
@@ -3036,10 +3304,17 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // one wall selected: Shift-click the opposite wall for + Divider (milestone 32)
   const picking = useStore((s) => s.selection?.kind === 'panel' && !s.selection.ids && isWallLike(s.design, s.selection.id));
   const boardPose = useStore((s) => s.panelPose);
+  // the Workshop brief, milestone 3: over a board, the hint says what the next drag or click does there, naming it
+  const gesture = useStore((s) => {
+    const g = gestureHint(s.design, { tool: s.tool, shapeOp: s.shapeOp, shapeThrough: s.shapeThrough, shapeBoard: s.shapeBoard, panelPose: s.panelPose, polyMode: s.polyMode, roundShape: s.roundShape, hoverPart: s.hoverPart });
+    return g ? t(g.key, { shape: g.shape ? t(g.shape) : '', board: g.board ? panelLabel(s.design, g.board, t) : '' }) : null;
+  });
   const polyMode = useStore((s) => s.polyMode);
   // the joints view shows one panel's joints at a time
   const jointsIdle = useStore((s) => s.viewPrefs.joints && !(s.selection?.kind === 'panel' && !s.selection.ids?.length));
   const edgeSel = useStore((s) => s.selection?.kind === 'edge');
+  // *Add from an edge* (the Workshop brief, milestone 2): the chooser asks for an edge
+  const choosing = useStore((s) => !!s.edgePick);
   const outlineModeOn = useStore((s) => !!s.viewPrefs.outlineMode);
   // outline mode: a hovered board that cannot be edited says why
   const outlineNo = useStore((s) => (s.viewPrefs.outlineMode && s.hoverPart ? outlineWhy(s.design, s.hoverPart) : null));
@@ -3049,6 +3324,8 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const hint =
     foldT < 0.999
       ? 'fold.hint'
+      : choosing && tool === 'select'
+        ? 'grow.chooseEdge'
       : outlineModeOn && tool === 'select'
         ? (outlineNo ?? 'outline.modeHint')
       : jointsIdle
@@ -3084,12 +3361,12 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                             : 'tool.hint.shape';
   return (
     <div className="view3d" dir="ltr" data-testid="view3d" ref={wrap}>
-      <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>
+      <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }} className={`tool-${tool}`}>
         <color attach="background" args={[STAGE.bg]} />
         <OverlayContext.Provider value={overlay}>
           <Scene setLabel={setLabel} quality={quality} layer={layer} />
         </OverlayContext.Provider>
-        <CameraRig ortho={ortho} fitSignal={fit} onAutoFit={() => setFit((f) => f + 1)} />
+        <CameraRig ortho={ortho} fitSignal={fit} onAutoFit={() => setFit((f) => f + 1)} preview={inPreview} />
         <CameraKeeper />
         <QualityProbe pref={prefs.quality} onResolve={setAutoQ} />
       </Canvas>
@@ -3127,11 +3404,25 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
       {/* the fold slider above the hint, both at the bottom centre, clear of the cards at the sides */}
       <div className="stage-bottom">
         {fFoldBar && <FoldBar />}
-        {fHint && (() => {
-          const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
-          return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
-        })()}
+        {first === 'drawing' || first === 'typing' ? (
+          <FirstBoardBar stage={first} />
+        ) : (
+          fHint &&
+          !first &&
+          (() => {
+            const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
+            // the next gesture replaces the tool's own help only while the tool's help is what would show
+            if (k && gesture && foldT >= 0.999 && tool !== 'select')
+              return (
+                <div className="view-hint next-gesture" dir={uiDir()} data-testid="next-gesture">
+                  {gesture}
+                </div>
+              );
+            return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
+          })()
+        )}
       </div>
+      {first === 'idle' && <FirstBoardCard />}
       {!inPreview && <PolygonToolCard />}
       <span hidden data-testid="quality" data-quality={quality} />
     </div>

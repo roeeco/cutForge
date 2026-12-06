@@ -28,6 +28,27 @@ export function trayOf(d: Design, panelId: string): Tray | undefined {
   return c ? d.trays[c.trayId!] : undefined;
 }
 
+/**
+ * The base of the box a board belongs to, for its card's link to the box's settings (the owner, 5 December 2026:
+ * students do not know a box's height, joints and lid are on its base's card): a wall, a part a box makes for one of
+ * its ends, a divider standing on the base, or a board grown off any of these. Null for the base itself and for a
+ * board of no box.
+ */
+export function boxBaseOf(d: Design, id: string): string | null {
+  const seen = new Set<string>();
+  let cur: string | undefined = id;
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    const at: string = cur;
+    const t = trayOf(d, at) ?? Object.values(d.trays ?? {}).find((x) => at.startsWith(`${x.id}/`));
+    if (t) return t.baseId === id || !d.panels[t.baseId] ? null : t.baseId;
+    const p: Design['panels'][string] | undefined = d.panels[at];
+    const host: string | null | undefined = p?.divider ? p.place?.host : undefined;
+    cur = host ?? Object.values(d.connections).find((c) => c.grown && c.b.panelId === at)?.a.panelId;
+  }
+  return null;
+}
+
 /** Tray walls (panel ids) of a tray, in the base's edge order. */
 export function trayWalls(d: Design, trayId: string): string[] {
   return d.order.filter((id) => Object.values(d.connections).some((c) => c.grown && c.trayId === trayId && c.b.panelId === id));

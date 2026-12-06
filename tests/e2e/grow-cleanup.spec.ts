@@ -60,7 +60,7 @@ test.describe('a first visit: the quieter card', () => {
     await page.getByTestId('grow-more').click();
     await expect(page.getByTestId('grow-kind')).toBeVisible();
     // the bottom hint says how to grow it; the card does not repeat it
-    await expect(page.locator('.view-hint')).toContainText('Press ✓');
+    await expect(page.locator('.view-hint')).toContainText('Press Add');
     // a board's Edges: closed, with a count
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), back);
     await expect(page.getByTestId('edges-toggle')).toHaveAttribute('aria-expanded', 'false');

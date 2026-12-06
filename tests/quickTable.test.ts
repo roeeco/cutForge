@@ -146,6 +146,8 @@ describe('the feature table (rule 3)', () => {
       'net.build',
       'op.scoreAdd',
       'outline.mode',
+      // Workshop M4: the parts list is Workshop's
+      'parts.nav',
       'plan.nets',
       'rail.ops',
       'rail.tools',

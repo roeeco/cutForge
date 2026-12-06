@@ -27,16 +27,18 @@ for (const lang of ['en', 'he'] as const) {
     await page.keyboard.type('140');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('sen-width')).toHaveValue('140');
-    // an add-on through + more, with the keyboard
+    // an add-on through + more, with the keyboard: the card's first (the next card's add-ons are its own; since the
+    // open-front box came after the box, 21 November 2026, that is Stacking, not the spaces)
     await page.getByTestId('sen-more').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('sen-more-list')).toBeFocused({ timeout: 10_000 });
+    const first = (await page.getByTestId('sen-more-list').getByRole('option').first().getAttribute('data-testid'))!.replace('sen-more-opt-', '');
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('sen-clause-spacesBy')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId(`sen-clause-${first}`)).toBeVisible({ timeout: 15_000 });
     // and removed with its ×
-    await page.getByTestId('sen-remove-spacesBy').focus();
+    await page.getByTestId(`sen-remove-${first}`).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('sen-clause-spacesBy')).toHaveCount(0);
+    await expect(page.getByTestId(`sen-clause-${first}`)).toHaveCount(0);
   });
 
   test(`a narrower box lowers the space count and says so; a refused number shows its range (${lang})`, async ({ page }) => {

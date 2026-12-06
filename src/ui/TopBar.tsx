@@ -11,6 +11,7 @@ import { downloadText, safeName } from './download';
 import { Icon, Logo } from './icons';
 import { levels, MODE_HELP, MODE_NAME, setMode } from '../easy/mode';
 import { ReadyBadge } from '../easy/ReadyBadge';
+import { EditNote } from './EditNote';
 import { shown, useFeature } from '../easy/features';
 import { TOUR_OFFERED, startTourConfirmed } from '../tour/TourNudge';
 import { SketchTopBar } from './SketchTopBar';
@@ -227,7 +228,10 @@ export function TopBar() {
         </div>
       )}
       <div className="spacer" />
-      {badge ? <ReadyBadge /> : mode === 'workshop' && <ReadyBadge problemsOnly />}
+      <span className="ready-anchor">
+        {badge ? <ReadyBadge /> : mode === 'workshop' && <ReadyBadge problemsOnly />}
+        <EditNote />
+      </span>
       {!sketching && (
         <span className="undo-pair">
           <button className="ghost icon-btn" onClick={s.undo} disabled={!s.past.length} title="Ctrl+Z" aria-label={t('top.undo')} data-testid="undo">

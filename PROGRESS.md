@@ -2738,6 +2738,27 @@ the ending (*Tuck 90°*). Changing an ending, a length or a fold is one undo ste
 - With the fold slider below 1 or the lid shown open, the handles are hidden (as a grown fold's are).
 - The Nets view has no ending handles yet.
 
+## Fix (5 December): a wall kept at the edge by *Wall to base* no longer runs through its neighbours ✅
+
+Found while fixing `tests/e2e/gizmo.spec.ts` "milestones 23–24": on card, a box of three square fold walls and a fourth
+at 70°; *Wall to base → Tabs and slots* changes the three (they stand 1.55 mm in for their slots) and keeps the 70°
+wall's fold (counted as kept), but the 70° wall still ran to the base's corners, through the side walls: its two
+edge-on-face joints with them were dropped and `validate` reported two `val.collide`.
+- A grown wall that is no tray's, with no partial width of its own, now ends on the outer face of a neighbour standing
+  further in from the base's edge, where that neighbour's end cannot stand on this wall's face instead (`seatSpan` in
+  `ops.ts`; the corner's inside angle is shared with the tray walls' `insetSpan`). Worked out on every solve, so the
+  wall follows its neighbours back out when they fold again. Rule in `DECISIONS.md` (joint groups).
+- A back wall standing in between upright side walls is unchanged (its ends stand on their faces, the side walls run
+  past it): the `hand-ply-lean` golden is identical.
+
+Verified
+- `tests/leanwall.test.ts`: after the change the 70° wall is 76.9 mm wide, stands on both side walls again (two
+  tabs-and-slots edge-on-face joints), no `validate` message, no volume overlap, and solving again changes nothing;
+  back to folds it is 80 mm again with its joints; a partial width set by hand is kept; an upright wall beside a back
+  wall standing in keeps its full length. Fails before the fix.
+- Typecheck; `npm test` (2138 passed). `tests/e2e/gizmo.spec.ts`: 9 passed with the spec as fixed on
+  `claude/compassionate-dirac-gqsrz8` (on this branch's spec, the same three tests fail with and without this fix).
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

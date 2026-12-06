@@ -703,11 +703,11 @@ function designFaces(d: Design, shown: Posed, drawn = new Set<string>()): Face[]
     const p = d.panels[fo.panelId];
     if (!p) continue;
     const t = matOf(d, p.id).thickness;
-    const { e, x0, x1, q0, q1 } = fo.g.liner;
+    const { e, x0, x1, q0, q1, z0 } = fo.g.liner;
     const dir = segDir(e), inw = segInward(e);
     const at = (u: number, q: number): P2 => ({ x: e.a.x + dir.x * u + inw.x * q, y: e.a.y + dir.y * u + inw.y * q });
     const polys = [[at(x0, q0), at(x1, q0), at(x1, q1), at(x0, q1)], ...fo.g.tabs.map((tb) => [at(tb.x0, q1), at(tb.x1, q1), at(tb.x1 - 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth), at(tb.x0 + 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth)])];
-    const zs: [number, number] = p.frame.side === 1 ? [t, 2 * t] : [-2 * t, -t];
+    const zs: [number, number] = p.frame.side === 1 ? [z0, z0 + t] : [-z0 - t, -z0];
     const M = (shown.xf.get(p.id) ?? IDM).clone().multiply(frameMatrix(p.frame));
     polys.forEach((poly, i) => slabFaces([poly], [], zs, M, matOf(d, p.id).kind, p.id, `liner:${fo.f.id}:${i}`, faces));
     drawn.add(`liner:${fo.f.id}`);

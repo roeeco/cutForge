@@ -155,6 +155,8 @@ export const FEATURES = {
   'solo.guard': 'show',
   /** The cut plan's legend of layers (*Cut · Score · Engrave · Guide*, milestone 89). */
   'plan.legend': 'show',
+  /** The parts list at the stage's bottom corner (Workshop M4): every board by name, Focus, *Show only these*, *Show on sheet*. */
+  'parts.nav': 'hide',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -236,6 +238,7 @@ export const GUIDED = {
   'plan.edit': 'hide',
   'solo.guard': 'show',
   'plan.legend': 'hide',
+  'parts.nav': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**
@@ -256,8 +259,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'drawer-bend': 'drawer',
   'drawer-sheet': 'drawer',
   'drawer-in-use': 'drawer',
-  // a box
-  'extrude-button': null,
+  // a box (the Workshop brief, milestone 2: Add walls all around sits beside the board's title, with Add from an edge and its chooser)
+  'edge-chooser': null,
   'extrude-card': null,
   'tray-card': null,
   'size-as': 'size.as',
@@ -306,6 +309,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'edit2d-section': 'edit2d',
   // milestone 77: a grow that closes the box, what ✓ makes (Workshop; Quick build makes the box's lid)
   'grow-closes': 'grow.advanced',
+  // a lid that follows the walls (5 December 2026): offered on a box wall's top edge in every mode
+  'grow-follow-section': null,
   // shapes and several boards
   'array-section': 'arrays',
   'array-new': 'arrays',

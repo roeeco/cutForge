@@ -6,7 +6,7 @@ import type { Design } from '../../model/types';
 import { isDivider } from '../../model/dividers';
 import { newId } from '../../model/ops';
 import { setAllJoints } from '../../model/ops';
-import { groupKinds, groupShown, type JointGroup } from '../../model/jointDefaults';
+import { groupKinds, groupShown, noGlueOn, type JointGroup } from '../../model/jointDefaults';
 import { bestCell, contentFit, inCell, objectById, OBJECTS } from '../../easy/objects';
 import { workshopOnly, setMode } from '../../easy/mode';
 import { regenerate, templateById } from '../../templates/registry';
@@ -214,12 +214,14 @@ function MoreAboutBox({ d }: { d: Design }) {
           <p className="note">{t('g.more.corners')}</p>
           {paper && groupKinds(d, 'corner').includes('lock') && (
             <label className="check">
-              <input type="checkbox" checked={groupShown(d, 'corner') === 'lock'} onChange={(e) => guidedApply((x) => void setAllJoints(x as Design, 'corner', e.target.checked ? 'lock' : (groupKinds(d, 'corner').find((k) => k !== 'lock') ?? 'glue')))} data-testid="g-no-glue" />
+              <input type="checkbox" checked={noGlueOn(d)} onChange={(e) => guidedApply((x) => void setAllJoints(x as Design, 'corner', e.target.checked ? 'lock' : (groupKinds(d, 'corner').find((k) => k !== 'lock') ?? 'glue')))} data-testid="g-no-glue" />
               {t('g.more.noGlue')}
             </label>
           )}
           {list('base', t('g.more.base'))}
           {list('corner', t('g.more.sides'))}
+          {/* every divider at once (the owner, 5 December 2026), once the box has one */}
+          {d.order.some((id) => d.panels[id]?.divider) && list('divider', t('g.more.dividers'))}
         </div>
       )}
     </div>

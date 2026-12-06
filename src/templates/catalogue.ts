@@ -54,7 +54,7 @@ export type Card = {
   challenges: string[];
   status: 'stable' | 'beta' | 'planned';
   /** Milestone 151: how its pictures look at it (views/illustrate.ts): from where, and how far a tube's bottom flaps hang open. */
-  view?: { dir?: 'front34' | 'high' | 'side34' | 'rear34'; bottomOpen?: number; /** What its pictures show inside it (milestone 155; paper, milestone 162; goods on shelves, milestone 171). */ prop?: 'cup' | 'product' | 'paper' | 'goods' };
+  view?: { dir?: 'front34' | 'high' | 'side34' | 'rear34'; bottomOpen?: number; /** What its pictures show inside it (milestone 155; paper, milestone 162; goods on shelves, milestone 171; sweets in a counter display, so it does not look like a mailer opened, 6 December 2026). */ prop?: 'cup' | 'product' | 'paper' | 'goods' | 'sweets' };
 };
 
 const BOX_G = { width: 120, depth: 80, height: 45, sizeAs: 'inside' };
@@ -68,6 +68,8 @@ export const CATALOGUE: Card[] = [
     variants: [
       { id: 'box', structure: 'box', own: { height: 45 }, match: { body: 'cross', lid: 'none' }, guided: { id: 'box', title: 'g.thing.box', blurb: 'g.thing.box.blurb', words: BOX_G } },
       { id: 'tray', structure: 'tray', own: { height: 30 }, match: { body: 'cross', lid: 'none' } },
+      // after pacxio's tray_lock: corner flaps that lock with tongues through slots (card)
+      { id: 'lockTray', structure: 'box', style: 'lockTray', match: { body: 'cross', lid: 'none', corner: 'lock' } },
       // milestone 177 (beta, plywood; boxes.py's Crate): handle slots and stacking feet
       { id: 'crate', structure: 'box', style: 'crate', match: { body: 'cross', lid: 'none', stack: true } },
     ],
@@ -100,6 +102,8 @@ export const CATALOGUE: Card[] = [
       { id: 'hexLid', structure: 'box', style: 'hexLid', match: { body: 'cross', lid: 'liftoff', footprint: 'poly', sides: 6 } },
       // milestone 171 (BOXES_PLYWOOD_PLAN.md §2.1): a cap as deep as the box (boxes.py's TwoPiece), and a top fixed on (ClosedBox)
       { id: 'twoPiece', structure: 'box', style: 'twoPiece', match: { body: 'cross', lid: 'liftoff', rim: 'full' } },
+      // PACXIO_PORT_PLAN.md §3.3.5 (pacxio's tray_lid, FEFCO 0330): the tray and the lid both rolled, no glue
+      { id: 'rolledTwoPiece', structure: 'box', style: 'rolledTwoPiece', match: { body: 'cross', lid: 'liftoff', rim: 'full', rolled: true } },
       { id: 'closedBox', structure: 'box', style: 'closedBox', match: { body: 'cross', lid: 'fixed' } },
       // milestone 173 (BOXES_PLYWOOD_PLAN.md §2.1): a lid located in the walls by a plug glued under it, or by a brim
       { id: 'plugLid', structure: 'box', style: 'plugLid', match: { body: 'cross', lid: 'liftoff', plug: true } },
@@ -122,7 +126,11 @@ export const CATALOGUE: Card[] = [
   },
   // milestone 155: a tall cup with sides, pencils standing in it; the dice tray (a low hexagon) is a challenge on it
   { id: 'penCup', title: 'card.penCup', group: 'boxes', status: 'stable', challenges: ['dice-tray'], view: { prop: 'cup' }, variants: [{ id: 'penCup', structure: 'box', style: 'penCup', match: { body: 'cross', footprint: 'poly', lid: 'none' } }] },
-  { id: 'drawerBox', title: 'card.drawerBox', group: 'boxes', status: 'stable', challenges: [], variants: [{ id: 'drawer', structure: 'drawer', match: { body: 'cross', relation: 'drawer' } }] },
+  { id: 'drawerBox', title: 'card.drawerBox', group: 'boxes', status: 'stable', challenges: [], variants: [
+    { id: 'drawer', structure: 'drawer', match: { body: 'cross', relation: 'drawer' } },
+    // PACXIO_PORT_PLAN.md §3.3.5 (pacxio's drawer): the drawer's front and back rolled, no glue in it
+    { id: 'rolledDrawer', structure: 'drawer', style: 'rolledDrawer', match: { body: 'cross', relation: 'drawer', rolled: true } },
+  ] },
   // milestone 157 (beta): a box whose side walls slope down to a low front
   { id: 'magazineFile', title: 'card.magazineFile', group: 'boxes', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [
     { id: 'magazineFile', structure: 'magazineFile', match: { body: 'cross', lid: 'none', slope: true } },
@@ -140,20 +148,44 @@ export const CATALOGUE: Card[] = [
       { id: 'rte', structure: 'carton', style: 'rte', match: { body: 'tube', top: 'tuck', bottom: 'tuck' } },
       { id: 'ste', structure: 'carton', style: 'ste', match: { body: 'tube', top: 'tuck', bottom: 'tuckBack' } },
       { id: 'autoBottom', structure: 'carton', style: 'autoBottom', match: { body: 'tube', top: 'tuck', bottom: 'crash' } },
+      // after pacxio: hanger cartons (a hang tab on the back, the top's tuck off the front)
+      { id: 'rteHanger', structure: 'carton', style: 'rteHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuckBack', hanger: true } },
+      { id: 'steHanger', structure: 'carton', style: 'steHanger', match: { body: 'tube', top: 'tuck', bottom: 'tuck', hanger: true } },
+      { id: 'snapHanger', structure: 'carton', style: 'snapHanger', match: { body: 'tube', top: 'tuck', bottom: 'snap', hanger: true } },
     ],
   },
+  // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display): a tray with rolled side walls, its back carried up into a header card
+  { id: 'counterDisplay', title: 'card.counterDisplay', word: 'card.counterDisplay.word', group: 'cartons', status: 'stable', challenges: [], view: { dir: 'high', prop: 'sweets' }, variants: [{ id: 'counterDisplay', structure: 'box', style: 'counterDisplay', match: { body: 'cross', lid: 'none', rolled: true, header: true } }] },
   { id: 'gableBox', title: 'card.gableBox', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'gable', structure: 'carton', style: 'gable', match: { body: 'tube', top: 'roof' } }] },
   {
     id: 'flappedBox', title: 'card.flappedBox', word: 'card.flappedBox.word', group: 'cartons', status: 'stable', view: { bottomOpen: 1.35 }, challenges: [],
     variants: [
       { id: 'sealed', structure: 'carton', style: 'sealed', match: { body: 'tube', top: 'seal', bottom: 'seal' } },
       { id: 'rsc', structure: 'carton', style: 'rsc', match: { body: 'tube', top: 'rsc', bottom: 'rsc' } },
+      { id: 'osc', structure: 'carton', style: 'osc', match: { body: 'tube', top: 'overlap', bottom: 'overlap' } },
+      { id: 'hsc', structure: 'carton', style: 'hsc', match: { body: 'tube', top: null, bottom: 'rsc' } },
+      { id: 'crashRsc', structure: 'carton', style: 'crashRsc', match: { body: 'tube', top: 'rsc', bottom: 'crash' } },
       { id: 'fol', structure: 'carton', style: 'fol', match: { body: 'tube', top: 'full', bottom: 'full' } },
     ],
   },
-  { id: 'sleeve', title: 'card.sleeve', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'sleeve', structure: 'sleeve', match: { body: 'tube', top: null, bottom: null } }] },
+  {
+    id: 'sleeve', title: 'card.sleeve', group: 'cartons', status: 'stable', challenges: [],
+    variants: [
+      { id: 'sleeve', structure: 'sleeve', own: { height: 60 }, match: { body: 'tube', top: null, bottom: null } },
+      // after pacxio's belly_band: the sleeve, short along its tube
+      { id: 'bellyBand', structure: 'sleeve', style: 'bellyBand', match: { body: 'tube', top: null, bottom: null, band: true } },
+    ],
+  },
   // milestone 157 (beta): one wrap, its lid tucked in behind the front
-  { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [{ id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } }] },
+  { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [
+    { id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } },
+    // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427): rolled side walls and a cover that locks with ears, no glue; and
+    // pacxio's other mailers on the same body: an inner tuck, a front lock, a tear-off seal
+    { id: 'rollEnd', structure: 'box', style: 'rollEndMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'roll' } },
+    { id: 'rollTuck', structure: 'box', style: 'tuckMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'tuck' } },
+    { id: 'rollLock', structure: 'box', style: 'lockMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'lock' } },
+    { id: 'rollTear', structure: 'box', style: 'tearMailer', match: { body: 'cross', lid: 'hinged', rolled: true, close: 'tear' } },
+  ] },
   // flat pieces
   {
     id: 'envelope', title: 'card.envelope', word: 'card.envelope.word', group: 'flat', status: 'stable', challenges: [],
@@ -165,6 +197,14 @@ export const CATALOGUE: Card[] = [
   },
   { id: 'folder', title: 'card.folder', group: 'flat', status: 'stable', challenges: [], variants: [{ id: 'folder', structure: 'folder', match: { body: 'folded', boards: 4 } }] },
   { id: 'cardHolder', title: 'card.cardHolder', group: 'flat', status: 'stable', challenges: [], variants: [{ id: 'cardHolder', structure: 'cardHolder', match: { body: 'folded', boards: 2, slits: true } }] },
+  // after pacxio's card and header_card (PACXIO_PORT_PLAN.md §3.7): one board of card, or two folded flat at the top
+  {
+    id: 'flatCard', title: 'card.flatCard', word: 'card.flatCard.word', group: 'flat', status: 'stable', challenges: [],
+    variants: [
+      { id: 'flatCard', structure: 'flatCard', match: { body: 'flat', tag: true } },
+      { id: 'headerCard', structure: 'flatCard', style: 'headerCard', match: { body: 'folded', boards: 2, strip: true, folds: '+180' } },
+    ],
+  },
   // milestone 164 (beta, plywood only): a gabled box with a roof of two boards and a round door
   { id: 'birdHouse', title: 'card.birdHouse', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'birdHouse', structure: 'birdHouse', match: { body: 'cross', lid: 'fixed', roof: true } }] },
   // stands
@@ -256,6 +296,8 @@ export const CATALOGUE: Card[] = [
       { id: 'zProfile', structure: 'insert', style: 'zProfile', match: { body: 'folded', strip: true, folds: '+90,-90' } },
       { id: 'angleGuard', structure: 'insert', style: 'angleGuard', match: { body: 'folded', strip: true, folds: '+90' } },
       { id: 'accordionPad', structure: 'insert', style: 'accordionPad', match: { body: 'folded', strip: true, accordion: true } },
+      // after pacxio's insert_card: the U the other way up, standing on its legs
+      { id: 'insertPlatform', structure: 'insert', style: 'insertPlatform', match: { body: 'folded', strip: true, folds: '-90,-90' } },
     ],
   },
   // milestone 177 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.7): boxes on stacking feet
@@ -591,6 +633,19 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
   const at = variantOfWords(def, p);
   const own = at ? valueOf(at.v) : null;
   const out: { value: Value; v: Variant; params: Params }[] = [];
+  // the structure's own entry beside the style the design is: that style's words back at their off values (kept, it
+  // made the same design and dropped out: a rolled drawer's row, or a compartment box's, offered nothing to go back to)
+  const ownStyle = at?.v.style ? styleById(at.v.style) : undefined;
+  const plain = (q: Params): Params => {
+    // (a style this material does not make, its words kept from another, is not the design)
+    if (!ownStyle || isAlias(ownStyle) || !styleListed(ownStyle, m, q, templateById)) return q;
+    const r = { ...q };
+    for (const k of Object.keys(ownStyle.words)) {
+      const w = def.params.find((x) => x.key === k);
+      if (w) r[k] = w.addon?.off ?? w.default;
+    }
+    return r;
+  };
   if (at && own !== null) {
     const seen = new Set<string>();
     for (const v of at.card.variants) {
@@ -599,7 +654,7 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
       if (value === null) continue;
       // listed for these words (the sentence's own test), its own always
       if (value !== own && v.style && !styleListed(styleById(v.style)!, m, p, templateById)) continue;
-      const c = cachedChoice(value, m, p, own);
+      const c = cachedChoice(value, m, value === def.id ? plain(p) : p, own);
       if (!c || c.id !== def.id) continue;
       // a button that would make another variant (this material cannot make its own: a tuck on 4 mm board settles to
       // a regular carton) is not this variant: picked, it left the strip of another card with nothing picked

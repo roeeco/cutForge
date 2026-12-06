@@ -41,4 +41,16 @@ describe('the variant switch (milestone 151)', () => {
     delete free.template;
     expect(siblingsOf(free)).toEqual([]);
   });
+
+  it("a named style of a structure offers the structure's own entry beside it, its words taken off (PACXIO_PORT_PLAN.md §3.3.5)", () => {
+    const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
+    const own = (id: string) => {
+      const r = chooseStyle(styleById(id)!, PLY, {}, templateById)!;
+      return siblingsOf(generate(templateById(r.id)!, PLY, r.params)).map((s) => s.v.id);
+    };
+    expect(own('stackNotes')).toEqual(['frontOpen', 'stackNotes']);
+    expect(own('scoopBoth')).toEqual(['scoopTray', 'scoopBoth']);
+    expect(own('compartmentBox')).toEqual(['slideBox', 'compartmentBox']);
+    expect(own('unevenFile')).toEqual(['magazineFile', 'unevenFile']);
+  });
 });

@@ -28,7 +28,8 @@ export const OverlayContext = createContext<React.RefObject<HTMLDivElement | nul
  */
 export type KeepInStage = { ref: React.RefObject<HTMLElement | null>; place: 'center' | 'above' | 'below' };
 
-type Free = { x0: number; x1: number; y1: number; left: number; top: number };
+/** `floors`: the bottom chrome, each over its own span (the dock and the parts list sit in the corners, the hint in the middle). */
+type Free = { x0: number; x1: number; y1: number; left: number; top: number; floors: { l: number; r: number; t: number }[] };
 const freeCache: { t: number; el: HTMLCanvasElement | null; r: Free | null } = { t: -1, el: null, r: null };
 /**
  * The part of the 3D stage that the rail, the contextual card and the bottom
@@ -47,14 +48,24 @@ export function freeStage(canvas: HTMLCanvasElement): Free {
     if ((b.left + b.right) / 2 - c.left < c.width / 2) x0 = Math.max(x0, b.right - c.left);
     else x1 = Math.min(x1, b.left - c.left);
   }
-  for (const el of document.querySelectorAll('.view-dock, .stage-bottom')) {
+  const floors: Free['floors'] = [];
+  for (const el of document.querySelectorAll('.view-dock, .stage-bottom, .stage-corner > *')) {
     const b = el.getBoundingClientRect();
-    if (b.width && b.top < c.bottom) y1 = Math.min(y1, b.top - c.top);
+    if (!b.width || b.top >= c.bottom) continue;
+    floors.push({ l: b.left - c.left, r: b.right - c.left, t: b.top - c.top });
+    if (!el.matches('.stage-corner > *')) y1 = Math.min(y1, b.top - c.top);
   }
   freeCache.t = now;
   freeCache.el = canvas;
-  freeCache.r = { x0, x1, y1, left: c.left, top: c.top };
+  freeCache.r = { x0, x1, y1, left: c.left, top: c.top, floors };
   return freeCache.r;
+}
+
+/** The top of the bottom chrome under the span l..r (canvas pixels): the stage's bottom where none is under it. */
+function floorUnder(f: Free, l: number, r: number, bottom: number): number {
+  let y = bottom;
+  for (const q of f.floors) if (q.l < r && q.r > l) y = Math.min(y, q.t);
+  return y;
 }
 
 const projV = new THREE.Vector3();
@@ -94,7 +105,9 @@ export function StageHtml({ keepInStage, hideUnderChrome, ...props }: ComponentP
                 r = l + br.width;
                 b = y + br.bottom - f.top - last.current[1];
               }
-              const out: [number, number] = l < f.x0 || r > f.x1 || b > f.y1 ? [-10000, -10000] : [x, y];
+              // under the bottom chrome only where it is under the label: the dock with the view cube is tall, but in its
+              // corner, and a dimension below the board in the middle is not under it
+              const out: [number, number] = l < f.x0 || r > f.x1 || b > floorUnder(f, l, r, size.height) ? [-10000, -10000] : [x, y];
               last.current = out;
               return out;
             }
@@ -241,6 +254,15 @@ const arrowShape = (k: number) => {
 const ARROW = arrowShape(0);
 const ARROW_RIM = arrowShape(2.6);
 const ARROW_HALO = new THREE.CircleGeometry(26, 24).translate(0, 22, 0);
+/**
+ * Where a press takes the arrow, beside the arrow itself: back over the edge it stands on (its foot is a couple of
+ * pixels past the edge's middle, and the edge is drawn with the board's thickness), so a press on the edge at its
+ * middle takes the arrow (milestone 15), not the board behind it.
+ */
+const ARROW_GRAB = new THREE.CircleGeometry(12, 16);
+
+/** A push-pull arrow being dragged: Shift down (no snapping), and the millimetres a screen pixel covers at the arrow. */
+export type PushDrag = { shift: boolean; mmPerPx: number };
 
 export function PushPull(props: {
   at: V3;
@@ -251,10 +273,13 @@ export function PushPull(props: {
   min?: number;
   max?: number;
   color?: string;
-  onPreview: (v: number) => void;
+  /** `drag`: while dragged (not typed), whether Shift is down and the millimetres a pixel covers at the arrow (for snapping). */
+  onPreview: (v: number, drag?: PushDrag) => void;
   onCommit: () => void;
   onCancel: () => void;
   testId?: string;
+  /** The drag snaps (the hint says so, and that Shift does not). */
+  snaps?: boolean;
 }) {
   // A double-headed arrow (out and in) with a white rim, so it reads as "drag to resize" on wood and on the grey
   // stage alike (the editor review, 20 November: a 14 px cone was not clear). A click without a drag opens a field
@@ -270,6 +295,7 @@ export function PushPull(props: {
   // height from above) a 3D arrow flattened into a diamond
   const g = useRef<THREE.Group>(null);
   const angle = useRef(0);
+  const pxmm = useRef(1);
   const { size: viewSize } = useThree();
   useFrame(({ camera }) => {
     const grp = g.current;
@@ -281,7 +307,7 @@ export function PushPull(props: {
     if (Math.hypot(dx, dy) > 1e-6) angle.current = Math.atan2(dy, dx) - Math.PI / 2;
     grp.position.copy(P);
     grp.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle.current));
-    grp.scale.setScalar(mmPerPx(camera, viewSize.height, P));
+    grp.scale.setScalar((pxmm.current = mmPerPx(camera, viewSize.height, P)));
   });
   // the field changed the size (a preview to commit or put back)
   const previewed = useRef(false);
@@ -294,7 +320,7 @@ export function PushPull(props: {
       if (!s.moved && Math.hypot(ev.clientX - s.x, ev.clientY - s.y) < 4) return;
       s.moved = true;
       const v = closestOnLine(ray(ev.clientX, ev.clientY), s.base, axis) - s.grab;
-      props.onPreview(clamp(Math.round(v)));
+      props.onPreview(clamp(Math.round(v)), { shift: ev.shiftKey, mmPerPx: pxmm.current });
     },
     end: (cancel) => {
       const clicked = !!start.current && !start.current.moved;
@@ -342,6 +368,7 @@ export function PushPull(props: {
           userData={{ noAO: true, testId: props.testId }}
         >
           {/* the arrow on a white rim, and a soft halo while hovered */}
+          <mesh geometry={ARROW_GRAB} visible={false} raycast={priorityRaycast} />
           <mesh geometry={ARROW_HALO} renderOrder={18} raycast={priorityRaycast}>
             <meshBasicMaterial color="white" opacity={hover ? 0.5 : 0} side={THREE.DoubleSide} {...onTop} />
           </mesh>
@@ -357,7 +384,7 @@ export function PushPull(props: {
         <StageHtml position={props.at} zIndexRange={HTML_Z}>
           {typing === null ? (
             <span className="pp-hint" data-testid={props.testId ? `${props.testId}-hint` : undefined}>
-              {t('stage.ppHint')}
+              {t(props.snaps ? 'stage.ppHintSnap' : 'stage.ppHint')}
             </span>
           ) : (
             <span className="w-dim pp-field" dir="ltr">
@@ -621,6 +648,18 @@ export function useGrazing(n: V3, p: V3): boolean {
   return g;
 }
 
+/** The millimetres a screen pixel covers at p, followed as the camera moves (a new value only when it changes by a tenth). */
+export function useMmPerPx(p: V3): number {
+  const { camera, size } = useThree();
+  const [k, setK] = useState(0);
+  const P = useMemo(() => new THREE.Vector3(...p), [p[0], p[1], p[2]]);
+  useFrame(() => {
+    const now = mmPerPx(camera, size.height, P);
+    if (Math.abs(now - k) > 0.1 * k) setK(now);
+  });
+  return k;
+}
+
 /** A drag mapped from pointer pixels to a display-space move. */
 export interface ScreenMap {
   move: (dxPx: number, dyPx: number) => THREE.Vector3;
@@ -691,6 +730,10 @@ export function Gizmo(props: {
   testId?: string;
   /** The turn ring's colour: the axis it turns about (milestone 141, REPORT.md #4: three rings in one yellow). */
   ringColor?: string;
+  /** Seen nearly edge-on, the ring is not shown (no screen-facing ring in its place): one of several rings at one centre. */
+  hideEdgeOn?: boolean;
+  /** The ring's radius on screen (px; default 64): rings about different axes at one centre nest, each one grabbed alone. */
+  ringRadius?: number;
 }) {
   const { camera, gl } = useThree();
   const [hover, setHover] = useState<GizmoMode | null>(null);
@@ -873,11 +916,11 @@ export function Gizmo(props: {
     onPointerOut: () => setHover((h) => (h === m ? null : h)),
     onPointerDown: begin(m),
   });
-  const R = 64;
+  const R = props.ringRadius ?? 64;
   const shownAt = frozenAt ?? props.at;
   return (
     <group userData={{ noAO: true }}>
-      {modes.includes('ring') && grazing && (
+      {modes.includes('ring') && grazing && !props.hideEdgeOn && (
         <ScreenSized position={shownAt}>
           <CameraFacing>
             <group {...handlers('ring')} userData={{ testId: props.testId ? `${props.testId}-ring` : undefined, proxy: true }}>
@@ -894,7 +937,7 @@ export function Gizmo(props: {
         </ScreenSized>
       )}
       <ScreenSized position={shownAt} quaternion={quat}>
-        {modes.includes('ring') && grazing && (
+        {modes.includes('ring') && grazing && !props.hideEdgeOn && (
           // the turn's axis through the centre, so a screen-facing ring still says what it turns about
           <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={22} raycast={() => null} userData={{ testId: props.testId ? `${props.testId}-axis` : undefined }}>
             <cylinderGeometry args={[1.2, 1.2, 44, 6]} />

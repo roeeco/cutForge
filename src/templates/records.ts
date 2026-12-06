@@ -6,10 +6,16 @@
 import type { Design, Tray } from '../model/types';
 import { endSpec, endStyleOf, trayRing } from '../model/cartons';
 import { boxLid, capRimOf } from '../easy/lid';
+import { lidOn } from '../model/lid';
 import { dividersOn } from '../model/dividers';
 import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
 import { stacks } from '../model/stack';
+import { hasHeaderCard, hasRollEnds } from '../model/rollEnd';
+import { isBellyBand } from '../model/cartonRules';
+import { boxSize } from '../model/boxSize';
+import { matOf } from '../model/materials';
+import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
 import { flexDoors, isStripBand } from '../model/stripTrim';
@@ -33,6 +39,14 @@ export type PresetRecord = {
   lid?: string;
   /** How a box's walls meet at its corners (milestone 154): the tray's corner joint (`gusset`, `glue`, `finger`, …). */
   corner?: string;
+  /** PACXIO_PORT_PLAN.md §3.7: a sleeve at most half as long along its tube as its smaller side (pacxio's belly band). */
+  band?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.3.4: the box's side walls rolled (folded over at the top, locked into the base: pacxio's `fefco_0427`). */
+  rolled?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.7: a rolled tray's back carried up past it into a header card (pacxio's counter display). */
+  header?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.3.4: how a hinged lid over rolled side walls closes (`ClosureStyle`: `roll`, `tuck`, `lock`, `tear`, …). */
+  close?: string;
   /** Another part it is sized from: a drawer's sleeve. */
   relation?: 'drawer' | null;
   /** It has dividers. */
@@ -41,6 +55,8 @@ export type PresetRecord = {
   lean?: boolean;
   /** Cut slits on a board (a card holder's corners, a folder's card slits). */
   slits?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.7: one board of card with no flaps, slits or slots (holes and rounded corners allowed): a flat card or tag (pacxio's `card`). */
+  tag?: boolean;
   /** Milestone 155: a window cut in a wall (a rectangle or circle in its lower part, not a handle or finger notch). */
   window?: boolean;
   /** Milestone 155: how many boards lean on a stand's base (a phone stand has one). */
@@ -84,6 +100,8 @@ export type PresetRecord = {
   bends?: boolean;
   /** Milestone 171: holes to hang it by (keyholes) on one of its boards: it hangs on a wall. */
   hang?: boolean;
+  /** After pacxio: a carton with a hang tab standing up off its back wall (`Tray.hanger`). */
+  hanger?: boolean;
   /** Milestone 171: square holes for a clamp's jaws through a box's walls (a clamping square). */
   jig?: boolean;
   /** Milestone 173: a lid that lifts off with a board glued under its top that fits inside the walls (a plug lid). */
@@ -729,6 +747,10 @@ export function recordOf(d: Design): PresetRecord {
     if (tube) {
       rec.top = endOf(d, t, 'top');
       rec.bottom = endOf(d, t, 'bottom');
+      if (t.hanger && t.top === 'tuck') rec.hanger = true;
+      // a sleeve short along its tube: a belly band (after pacxio)
+      const s = !rec.top && !rec.bottom ? boxSize(d, t.id, 'inside') : null;
+      if (s && isBellyBand(s.w, s.d, s.h)) rec.band = true;
     } else {
       const lid = boxLid(d, t.id);
       rec.lid = lid.kind;
@@ -738,6 +760,15 @@ export function recordOf(d: Design): PresetRecord {
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
       rec.corner = t.cornerKind;
+      // and a cap's too where it has one (pacxio's tray_lid, FEFCO 0330: base and lid both rolled)
+      const cap = lid.kind === 'liftoff' && lid.style === 'cap' ? lidOn(d, t.id) : undefined;
+      if (hasRollEnds(d, t.id) && (!cap || hasRollEnds(d, cap.id))) rec.rolled = true;
+      // or a drawer's front and back (after pacxio's drawer)
+      if (hasRollEnds(d, t.id, true)) rec.rolled = true;
+      // and its back carried up into a header card (after pacxio's counter display)
+      if (rec.rolled && hasHeaderCard(d, t.id)) rec.header = true;
+      const seal = rec.rolled && lid.kind === 'hinged' ? sealOf(d, lid.lid) : null;
+      if (seal) rec.close = closureStyleOf(d, seal, closureOf(d, seal.lid));
       rec.spaces = dividersOn(d, t.baseId).length > 0;
     }
     rec.relation = ts.length === 2 && ts.some((x) => x !== t && x.base === 'open' && !x.top && !x.bottom) ? 'drawer' : null;
@@ -782,7 +813,8 @@ export function recordOf(d: Design): PresetRecord {
   // milestone 178: a pegboard is one board too, its slots and keyholes said
   if (ids.length === 1) {
     const pegs = cutsOf(d.panels[ids[0]]).pegs, hang = hangs(d);
-    return { body: 'flat', ...(flaps ? { flaps } : {}), ...(slits ? { slits } : {}), ...(pegs ? { pegs } : {}), ...(pegs && hang ? { hang } : {}) };
+    const tag = !flaps && !slits && !pegs && matOf(d, ids[0]).kind === 'card';
+    return { body: 'flat', ...(flaps ? { flaps } : {}), ...(slits ? { slits } : {}), ...(pegs ? { pegs } : {}), ...(pegs && hang ? { hang } : {}), ...(tag ? { tag } : {}) };
   }
   const grown = Object.values(d.connections).filter((c) => c.grown);
   // milestone 175: a wall of living hinge round side plates whose ends are doors (a flex-door box)
@@ -820,7 +852,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

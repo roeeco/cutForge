@@ -1,0 +1,277 @@
+// Fold checks (PACXIO_PORT_PLAN.md §3 step 4): what the box shows once folded that its flat net does not. A glue flap,
+// folded onto the board it is glued to, covers part of a hole cut there (a window half shut); reaches past that board
+// (out of the box, where it shows); or lies where another glue flap lies on the same board (one runs into the other).
+// The flaps that come in as the box closes are checked the same way in the plane they come to (a dust flap under its
+// lid, a tuck's ear in its side wall's pocket, a carton's end flaps across its end), and against the dividers: a
+// divider standing where one of them comes stops the box closing.
+import polygonClipping from 'polygon-clipping';
+import type { Design, Frame, P2 } from './types';
+import { sketchRing } from './edges';
+import { isOutlineShape } from './outline';
+import { detailInstances, shapeContours } from './geometry';
+import { flattenContour } from '../geom/vec';
+import { constructionSet } from './place';
+import { tOf } from './materials';
+import { matDir, toWorld } from './frame';
+import { v3dot, v3sub } from '../geom/v3';
+import { partRoles } from './names';
+import { closingFlapFrames, DIVIDER_CLEAR, insidePoly, TOUCH } from './flapRoom';
+export { DIVIDER_CLEAR };
+/** How far apart a divider's outline is sampled for the flaps in its way (mm). */
+const STEP = 0.5;
+
+/** Less than this (mm²) is a touch, not an overlap: flaps meet their boards' edges and each other edge to edge. */
+const AREA = 1;
+/**
+ * How far a flap may reach past its board unnamed (mm): 1 mm, or the board's thickness (its edge hides as much).
+ */
+const slack = (t: number) => Math.max(1, t);
+/**
+ * Two flaps on each other are named when they share a fifth of the smaller one, more than 2 mm (and two boards'
+ * thickness) wide: flaps that meet at a corner overlap there (a mailer's, a folded shape's, a few tenths to two
+ * millimetres, a twentieth to a sixth of a flap) and stack, thin; supports glued side by side lay a third of their
+ * flaps on each other, 3.5 mm wide.
+ */
+const STACK = { share: 0.2, wide: (t: number) => Math.max(2, 2 * t) };
+const polyArea = (q: P2[]) => Math.abs(q.reduce((s, p, i) => s + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0) / 2);
+
+/**
+ * A flap folded onto a board: its joint, the board it comes off, the board it lies on, its outline there and its slab.
+ * `kind`: none for a glue flap; `dust` for one that comes in as the box closes, in another board's plane (a dust flap
+ * or a lid's tab under the lid, a tuck's ear in its side wall's pocket); `tuck` for a lid's tuck inside its front wall;
+ * `end` for a carton's end flap across its end, in its base's coordinates. `i`: its place among its joint's flaps.
+ */
+export type GluedFlap = { conn: string; owner: string; panel: string; poly: P2[]; z0: number; z1: number; kind?: 'dust' | 'tuck' | 'end'; i?: number };
+
+/** The glue flaps folded flat onto boards (a lock's too: a glue flap whose tongues go through slits), not those folded into another board's plane. */
+export function gluedFlaps(d: Design): GluedFlap[] {
+  const guides = constructionSet(d);
+  const out: GluedFlap[] = [];
+  for (const c of Object.values(d.connections)) {
+    if ((c.kind !== 'glue' && c.kind !== 'lock') || !c.geom) continue;
+    for (const f of c.geom.flaps3d) {
+      if (f.frame || f.planeOf || f.endOf || !d.panels[f.panelId] || guides.has(f.panelId) || f.poly.length < 3) continue;
+      const owner = f.owner ?? (c.a.panelId === f.panelId ? c.b.panelId : c.a.panelId);
+      out.push({ conn: c.id, owner, panel: f.panelId, poly: f.poly, z0: Math.min(f.z0, f.z1), z1: Math.max(f.z0, f.z1) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The flaps that come in as the box closes, in the plane of a board (`planeOf`: a dust flap under its lid, a tuck's
+ * ear in its side wall; or a tuck inside the front wall, in that wall's frame) or across a carton's end (`endOf`, in
+ * its base's coordinates; the base may be only the box's footprint). An end flap names the wall it comes off: its
+ * joint lists its flaps in the order of their outlines.
+ */
+export function closingFlaps(d: Design): GluedFlap[] {
+  const out: GluedFlap[] = [];
+  for (const c of Object.values(d.connections)) {
+    const g = c.geom;
+    if (!g) continue;
+    g.flaps3d.forEach((f, i) => {
+      // a closure's flap lying on a board it does not come off, in that board's plane: a tuck inside its front wall
+      const tuck = c.kind === 'closure' && !!f.owner && f.owner !== f.panelId && !!d.panels[f.panelId] && (!f.frame || samePlane(f.frame, d.panels[f.panelId].frame));
+      const panel = f.planeOf ?? (f.endOf || tuck ? f.panelId : null);
+      if (!panel || !d.panels[panel] || f.poly.length < 3) return;
+      const owner = f.owner ?? (f.endOf && g.adds.length === g.flaps3d.length ? g.adds[i].panelId : f.panelId);
+      out.push({ conn: c.id, owner, panel, poly: f.poly, z0: Math.min(f.z0, f.z1), z1: Math.max(f.z0, f.z1), kind: f.endOf ? 'end' : f.planeOf ? 'dust' : 'tuck', i });
+    });
+  }
+  return out;
+}
+
+const samePlane = (a: Frame, b: Frame) => [a.o, a.u, a.v].every((x, k) => x.every((q, j) => Math.abs(q - [b.o, b.u, b.v][k][j]) < 1e-6));
+
+type Poly = [number, number][];
+const ring = (pts: P2[]): Poly => pts.map((p) => [Math.round(p.x * 1e6) / 1e6, Math.round(p.y * 1e6) / 1e6]);
+function area(mp: ReturnType<typeof polygonClipping.intersection>): number {
+  let a = 0;
+  for (const poly of mp)
+    poly.forEach((rg, i) => {
+      let s = 0;
+      for (let k = 0; k < rg.length - 1; k++) s += rg[k][0] * rg[k + 1][1] - rg[k + 1][0] * rg[k][1];
+      a += (i === 0 ? 1 : -1) * Math.abs(s / 2);
+    });
+  return a;
+}
+/** The widest of the pieces an overlap is made of, as twice its area over its perimeter (a strip w wide: about w). */
+function width(mp: ReturnType<typeof polygonClipping.intersection>): number {
+  let w = 0;
+  for (const poly of mp) {
+    const a = area([poly]);
+    const rg = poly[0];
+    let per = 0;
+    for (let k = 0; k < rg.length - 1; k++) per += Math.hypot(rg[k + 1][0] - rg[k][0], rg[k + 1][1] - rg[k][1]);
+    if (per > 0) w = Math.max(w, (2 * a) / per);
+  }
+  return w;
+}
+const safe = (f: () => number) => {
+  try {
+    return f();
+  } catch {
+    return 0;
+  }
+};
+/** How much of `a` lies on `b` (mm²). */
+export const overlap = (a: P2[], b: P2[]) => safe(() => area(polygonClipping.intersection([ring(a)], [ring(b)])));
+/** How wide the overlap of `a` and `b` is (mm). */
+export const overlapWidth = (a: P2[], b: P2[]) => safe(() => width(polygonClipping.intersection([ring(a)], [ring(b)])));
+/** How much of `a` lies off `b` (mm²). */
+export const outside = (a: P2[], b: P2[]) => safe(() => area(polygonClipping.difference([ring(a)], [ring(b)])));
+
+export type FoldIssue =
+  // one member a key, so that a test of the key tells them apart
+  | { key: 'val.flapCovers'; flap: GluedFlap; detail: string }
+  | { key: 'val.dustCovers'; flap: GluedFlap; detail: string }
+  | { key: 'val.flapPast'; flap: GluedFlap; by: number }
+  | { key: 'val.dustPast'; flap: GluedFlap; by: number }
+  | { key: 'val.flapsCollide'; flap: GluedFlap; other: GluedFlap }
+  | { key: 'val.dustCollide'; flap: GluedFlap; other: GluedFlap }
+  | { key: 'val.flapHitsDivider'; flap: GluedFlap; divider: string; by: number }
+  | { key: 'val.flapHitsDividerEnd'; flap: GluedFlap; divider: string };
+
+/** How far a flap reaches past its board's outline, at most (mm), across the outline's nearest edge. */
+function reachPast(f: GluedFlap, board: P2[]): number {
+  let worst = 0;
+  for (const q of f.poly) {
+    if (insidePoly(q, board)) continue;
+    let near = Infinity;
+    for (let i = 0; i < board.length; i++) near = Math.min(near, segDist(q, board[i], board[(i + 1) % board.length]));
+    worst = Math.max(worst, near);
+  }
+  return worst;
+}
+function segDist(q: P2, a: P2, b: P2): number {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L)) : 0;
+  return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+}
+
+/** The fold checks of a design: each flap against the holes of its board, its board's outline and the flaps beside it; the flaps that come in as the box closes against its dividers. */
+export function foldIssues(d: Design): FoldIssue[] {
+  const out: FoldIssue[] = [];
+  const flaps = gluedFlaps(d);
+  const closing = closingFlaps(d);
+  for (const f of [...flaps, ...closing]) {
+    const P = d.panels[f.panel];
+    const board = sketchRing(P).map((e) => e.a);
+    const t = tOf(d, f.panel);
+    // (a tuck may reach past its wall on purpose: a tear strip's pull tab beside it)
+    if (f.kind !== 'tuck' && outside(f.poly, board) > AREA) {
+      const by = reachPast(f, board);
+      if (by > slack(t) + 1e-6) out.push({ key: f.kind ? 'val.dustPast' : 'val.flapPast', flap: f, by: Math.round(by * 10) / 10 });
+    }
+    // an end flap is in its base's coordinates, not on it: the base's holes are at the other end, or none
+    if (f.kind === 'end') continue;
+    for (const dt of P.details) {
+      if (dt.op !== 'cut' || isOutlineShape(P, dt.id)) continue;
+      const covers = detailInstances(dt).some((inst) => shapeContours(inst).some((c) => overlap(f.poly, flattenContour(c, 0.1)) > AREA));
+      if (covers) out.push({ key: f.kind ? 'val.dustCovers' : 'val.flapCovers', flap: f, detail: dt.id });
+    }
+  }
+  // closing flaps in one plane run into each other (two dust flaps under a lid, two end flaps in one layer), whichever joint they are from
+  for (let i = 0; i < closing.length; i++)
+    for (let j = i + 1; j < closing.length; j++) {
+      const a = closing[i], b = closing[j];
+      if (a.panel !== b.panel || Math.min(a.z1, b.z1) <= Math.max(a.z0, b.z0) + 1e-6) continue;
+      // a carton's top end and its bottom end are both in its base's coordinates, each flap a layer of its own: the
+      // two stacks meet only on paper (a 20 mm carton on 4 mm board), never in the box
+      if (a.kind === 'end' && b.kind === 'end' && a.conn !== b.conn) continue;
+      const o = overlap(a.poly, b.poly);
+      if (o > AREA && o >= STACK.share * Math.min(polyArea(a.poly), polyArea(b.poly)) && overlapWidth(a.poly, b.poly) > STACK.wide(tOf(d, a.panel)) + 1e-6) out.push({ key: 'val.dustCollide', flap: a, other: b });
+    }
+  out.push(...dividerHits(d));
+  for (let i = 0; i < flaps.length; i++)
+    for (let j = i + 1; j < flaps.length; j++) {
+      const a = flaps[i], b = flaps[j];
+      if (a.panel !== b.panel || a.conn === b.conn) continue;
+      if (Math.min(a.z1, b.z1) <= Math.max(a.z0, b.z0) + 1e-6) continue;
+      const o = overlap(a.poly, b.poly);
+      if (o > AREA && o >= STACK.share * Math.min(polyArea(a.poly), polyArea(b.poly)) && overlapWidth(a.poly, b.poly) > STACK.wide(tOf(d, a.panel)) + 1e-6) out.push({ key: 'val.flapsCollide', flap: a, other: b });
+    }
+  return out;
+}
+
+/**
+ * Dividers in the way of the flaps that come in as the box closes (a dust flap or a lid's tab under the lid, a tuck
+ * going down inside the front wall, a carton's end flaps; not those closing the floor it stands on): a divider's
+ * outline, sampled every half millimetre on its two faces and its middle, in a flap's slab where the flap's outline is,
+ * or through it. `by`: how much lower the divider must be to clear it (and DIVIDER_CLEAR more). Where that would leave
+ * it under 5 mm tall (a tuck coming up from the floor at its end), `val.flapHitsDividerEnd`: it must move, or end short.
+ * `only`: that divider alone.
+ */
+export function dividerHits(d: Design, only?: string): FoldIssue[] {
+  const roles = partRoles(d);
+  const dividers = d.order.filter((id) => d.panels[id] && roles.get(id) === 'divider' && (!only || id === only));
+  if (!dividers.length) return [];
+  const flaps = closingFlapFrames(d);
+  if (!flaps.length) return [];
+  const out: FoldIssue[] = [];
+  for (const id of dividers) {
+    const D = d.panels[id];
+    const t = tOf(d, id);
+    const ring = sketchRing(D).map((e) => e.a);
+    const pts: P2[] = [];
+    ring.forEach((a, k) => {
+      const b = ring[(k + 1) % ring.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / STEP));
+      for (let s = 0; s < n; s++) pts.push({ x: a.x + ((b.x - a.x) * s) / n, y: a.y + ((b.y - a.y) * s) / n });
+    });
+    const yLo = Math.min(...ring.map((q) => q.y)), yHi = Math.max(...ring.map((q) => q.y));
+    // the divider's down, in the world: lowering it moves its outline this way
+    const o = toWorld(D.frame, 0, 0, 0), up = v3sub(toWorld(D.frame, 0, 1, 0), o);
+    const host = D.place?.host;
+    for (const fl of flaps) {
+      const { frame, ...f } = fl;
+      // the flaps closing the floor it stands on lie under it, as it is meant to
+      if (f.owner === id || f.panel === id || (host && f.panel === host)) continue;
+      const n = matDir(frame);
+      // how a flap's depth (z) changes as the divider goes down 1 mm
+      const dz = -v3dot(up, n);
+      const across = Math.abs(dz) >= 0.2;
+      let worst = -Infinity;
+      // a flap along its way down (a tuck inside the wall it ends at): a lower divider keeps its foot where it is, so
+      // it must end under the lowest of its points in the flap
+      let low = Infinity;
+      for (const q of pts)
+        for (const z of [0, t / 2, t]) {
+          const w = v3sub(toWorld(D.frame, q.x, q.y, z), frame.o);
+          const fz = v3dot(w, n);
+          if (across) {
+            // a flap across its way down: in the box it is clear past the flap's inner face; a divider in the flap, or
+            // through it and out of the box (taller than the box), hits it
+            const past = dz > 0 ? f.z1 - fz : fz - f.z0;
+            if (past <= TOUCH || past > D.h + f.z1 - f.z0) continue;
+          } else if (fz < f.z0 - TOUCH || fz > f.z1 - TOUCH) continue;
+          if (!insidePoly({ x: v3dot(w, frame.u), y: v3dot(w, frame.v) }, f.poly)) continue;
+          // how far down it must go to be clear of the flap on the inside of the box
+          if (across) worst = Math.max(worst, (dz > 0 ? f.z1 - fz : fz - f.z0) / Math.abs(dz));
+          else low = Math.min(low, q.y);
+        }
+      if (!across) {
+        // where its face crosses the middle of the flap's slab (a slab thinner than the sampling falls between the
+        // outline's points): up its height
+        const zm = (f.z0 + f.z1) / 2;
+        const fzAt = (x: number, y: number, z: number) => v3dot(v3sub(toWorld(D.frame, x, y, z), frame.o), n);
+        for (const z of [0, t / 2, t]) {
+          const c0 = fzAt(0, 0, z), ax = fzAt(1, 0, z) - c0, ay = fzAt(0, 1, z) - c0;
+          if (Math.abs(ax) < 1e-6) continue;
+          for (let y = yLo; y <= yHi; y += STEP) {
+            const x = (zm - c0 - ay * y) / ax;
+            if (y >= low || !insidePoly({ x, y }, ring)) continue;
+            const w = v3sub(toWorld(D.frame, x, y, z), frame.o);
+            if (insidePoly({ x: v3dot(w, frame.u), y: v3dot(w, frame.v) }, f.poly)) low = y;
+          }
+        }
+      }
+      // (sampled every half millimetre: the flap may begin that much lower)
+      if (!across && low < Infinity) worst = low - STEP <= 0 ? Infinity : D.h - low + STEP;
+      if (worst === -Infinity) continue;
+      if (worst === Infinity || worst + DIVIDER_CLEAR >= D.h - 5) out.push({ key: 'val.flapHitsDividerEnd', flap: f, divider: id });
+      else out.push({ key: 'val.flapHitsDivider', flap: f, divider: id, by: Math.ceil((worst + DIVIDER_CLEAR) * 10) / 10 });
+    }
+  }
+  return out;
+}

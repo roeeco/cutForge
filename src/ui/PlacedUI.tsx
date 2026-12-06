@@ -1,10 +1,17 @@
 // A placed panel's card (milestone 29): what it is on (*On panel 3, inner
 // face*), Flat or Standing, Flip side for a standing one (milestone 42), and
 // Construction for any panel's net.
-import { useStore, useT } from '../store/store';
+import { useState } from 'react';
+import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { NumField, Segmented } from './NumField';
-import { flipPlacedSide, normDeg, rotatePlaced, setConstruction, setDividerOffset, setPlacedPose, solve } from '../model/ops';
+import { dividerCrossing, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
+import { TURN_MAX } from '../model/turn';
+import { groupKinds, groupMix, groupShown } from '../model/jointDefaults';
+import { shown as featureShown, useFeature } from '../easy/features';
+import { jointResultText } from './jointNote';
+import type { ConnectionKind } from '../model/types';
 import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/dividers';
+import { duplicateDivider, rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
 import { Icon } from './icons';
 import { faceOut, isConstruction } from '../model/place';
 import { panelLabel } from '../model/names';
@@ -58,6 +65,30 @@ export function PlacedSection({ panelId }: { panelId: string }) {
 }
 
 /**
+ * A placed board's turns off its host (the owner, 5 December 2026: "rotate added boards and dividers in all axes"):
+ * its tilt about its own line (the red ring) and its side tilt, one end lifted (the blue ring).
+ */
+export function TurnFields({ panelId }: { panelId: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const pl = d.panels[panelId]?.place;
+  if (!pl) return null;
+  const deg = t('unit.deg');
+  return (
+    <>
+      <NumField label={t('insp.tilt')} value={pl.tilt ?? 0} unit={deg} min={-TURN_MAX} max={TURN_MAX} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="panel-tilt" />
+      <NumField label={t('insp.roll')} value={pl.roll ?? 0} unit={deg} min={-TURN_MAX} max={TURN_MAX} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { roll: v }))} testId="panel-roll" />
+      {!!(pl.tilt || pl.roll) && (
+        <p className="note" data-testid="turn-help">
+          {t(pl.pose === 'standing' ? 'insp.turnHelpStanding' : 'insp.turnHelpFlat')}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
  * A divider's card section (milestone 44): the clear size behind it (typed,
  * it moves the divider along its normal), its angle, and what each end
  * meets, with ‹ › to stop a board sooner or reach one further.
@@ -66,10 +97,13 @@ export function DividerSection({ panelId }: { panelId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
+  const fJoints = featureShown(useFeature('settings.joints'));
   const p = d.panels[panelId];
   const row = dividerRow(d, panelId);
   const ends = dividerEnds(d, panelId);
+  const [noRoom, setNoRoom] = useState(false);
   if (!p?.divider || !row) return null;
+  const nRow = rowCompartments(d, panelId), maxRow = rowMaxCompartments(d, panelId);
   const [behind] = rowGaps(row);
   const mm = t('unit.mm');
   // shown 0–180°: a line has no sense
@@ -88,6 +122,48 @@ export function DividerSection({ panelId }: { panelId: string }) {
         onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
         testId="div-angle"
       />
+      {/* the owner, 5 December 2026: leaning on its bottom line (the red ring); one crossing another stands upright */}
+      <NumField label={t('div.lean')} value={p.place?.tilt ?? 0} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!p.place?.tilt && dividerCrossing(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
+      {!p.place?.tilt && dividerCrossing(d, panelId) && (
+        <p className="note" data-testid="div-tilt-crossing">
+          {t('div.leanCrossing')}
+        </p>
+      )}
+      {/* the owner, 5 December 2026: what a divider can do that a board cannot */}
+      <div className="field div-row" data-testid="div-row">
+        <span className="label">{t('div.row')}</span>
+        <span className="stepper-row">
+          <button disabled={nRow <= 2} onClick={() => apply((x) => void setRowCompartments(x, panelId, nRow - 1))} title={t('div.rowLess')} aria-label={t('div.rowLess')} data-testid="div-row-less">
+            −
+          </button>
+          <span className="num" data-testid="div-row-n">
+            {nRow}
+          </span>
+          <button disabled={nRow >= maxRow} onClick={() => apply((x) => void setRowCompartments(x, panelId, nRow + 1))} title={t('div.rowMore')} aria-label={t('div.rowMore')} data-testid="div-row-more">
+            +
+          </button>
+        </span>
+      </div>
+      <div className="field">
+        <button
+          className="pill"
+          title={t('div.repeatHelp')}
+          onClick={() => {
+            let id: string | null = null;
+            apply((x) => void (id = duplicateDivider(x, panelId)));
+            setNoRoom(!id);
+            if (id) useStore.getState().select({ kind: 'panel', id });
+          }}
+          data-testid="div-repeat"
+        >
+          {t('div.repeat')}
+        </button>
+        {noRoom && (
+          <span className="note warn-text" data-testid="div-repeat-no">
+            {t('div.repeatNo')}
+          </span>
+        )}
+      </div>
       {ends && (
         <div className="div-ends" data-testid="div-ends">
           <span className="label">{t('div.ends')}</span>
@@ -114,7 +190,60 @@ export function DividerSection({ panelId }: { panelId: string }) {
             {t('div.slanted')}
           </p>
         )}
+      {fJoints && <DividerJoints />}
       <p className="note">{t('div.note')}</p>
+      <p className="note" data-testid="div-keys">
+        {t('div.keys')}
+      </p>
     </div>
+  );
+}
+
+/**
+ * *Joints of every divider* (the owner, 5 December 2026: "all divisions attached with a glue flap, without redefining
+ * each division's joint"): the settings card's *Dividers* list, on the card a divider is chosen with. Every divider's
+ * joints take the kind where they can, and new dividers take it too; the walls keep theirs.
+ */
+function DividerJoints() {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const [result, setResult] = useState<({ design: unknown } & JointChange) | null>(null);
+  const kinds = groupKinds(d, 'divider');
+  const cur = groupShown(d, 'divider');
+  if (kinds.length < 2 && cur !== undefined) return null;
+  const short_ = (k: ConnectionKind) => t(`conn.short.${k}` as 'conn.short.fold');
+  const choose = (kind: ConnectionKind) => {
+    let r: JointChange = { changed: 0, kept: 0, held: 0, dividers: 0, other: 0 };
+    const before = useStore.getState().design;
+    apply((x) => void (r = setAllJoints(x, 'divider', kind)));
+    // the note belongs to the design as it now is: any later edit clears it
+    const report = () => setResult({ design: useStore.getState().design, ...r });
+    if (refusedOn(before)) return setResult(null), whenKept(before, report);
+    report();
+  };
+  return (
+    <>
+      <div className="field" title={t('div.jointsHelp')}>
+        <label htmlFor="div-joints">{t('div.joints')}</label>
+        <select id="div-joints" value={cur ?? ''} onChange={(e) => e.target.value && choose(e.target.value as ConnectionKind)} data-testid="div-joints" data-mixed={cur === undefined || undefined}>
+          {cur === undefined && (
+            <option value="" disabled>
+              {t('settings.mixed', { mix: groupMix(d, 'divider').map((x) => `${x.n} ${short_(x.kind)}`).join(', ') })}
+            </option>
+          )}
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {t(`conn.${k}` as 'conn.fold')}
+            </option>
+          ))}
+        </select>
+      </div>
+      {result && result.design === d && (
+        <p className="note" data-testid="div-joints-result" data-changed={result.changed} data-kept={result.kept} data-held={result.held}>
+          {jointResultText(t, result)}
+        </p>
+      )}
+    </>
   );
 }

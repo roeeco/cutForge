@@ -214,3 +214,21 @@ export function largestOk(cacheKey: string, lo: number, hi: number, ok: (v: numb
   bisectCache.set(cacheKey, res);
   return res;
 }
+
+/**
+ * A size's limit as one sheet sets it, for a template's `limits` (milestone 185's pattern, now every structure's): the
+ * largest that cuts clean is worked out (`largestOk`, up to `steps` builds) only when `max` is read; `holds` asks one
+ * build whether a size is inside it, which is all checking a sentence's words needs. `max` is at least `least`.
+ */
+export function sheetLimit(cacheKey: string, lo: number, hi: number, ok: (v: number) => boolean, least: number, why: MsgKey, min?: number): Limit {
+  let max: number | undefined;
+  return {
+    ...(min !== undefined ? { min } : {}),
+    get max() {
+      if (max === undefined) max = Math.max(least, largestOk(cacheKey, lo, hi, ok, 9, 0.5));
+      return max;
+    },
+    why,
+    holds: (v: number) => v <= hi + 1e-9 && ok(v),
+  };
+}

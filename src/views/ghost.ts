@@ -7,14 +7,16 @@ import { closeAsRecipe, closeChoice, closeChoices, wallClosesBox } from '../easy
 import { closeBoxGo } from '../easy/actions';
 import { checkHinge } from '../model/hinge';
 import { fromHinge } from '../model/hinge';
-import { defaultOffset, growPanel, seatingOf } from '../model/ops';
+import { defaultOffset, growPanel, MIN_PANEL, seatingOf } from '../model/ops';
 import { connectionsFor, matOf } from '../model/materials';
 import { designKind } from '../model/jointDefaults';
 import { netOverlaps } from '../model/pieces';
 import type { ConnectionKind } from '../model/types';
 import { adaptiveSketch, edgeFreeSpans, edgeHasRoom, ghostNeighbours, ghostPanel } from '../model/adapt';
 import { edgeLength } from '../model/frame';
-import { findEdge } from '../model/edges';
+import { findEdge, isCurveKey, panelEdges, segLength } from '../model/edges';
+import type { MsgKey } from '../i18n';
+import { followChoice, followGo, followPreview, type FollowChoice } from './follow';
 
 export type EffectiveGrow = {
   kind: ReturnType<typeof growKind>;
@@ -134,10 +136,18 @@ export type GrowConfirm = {
   over: string[];
   own: () => void;
   blocked: boolean;
+  /** Off a box wall's top edge: the lid that follows the walls, offered (and, when `on`, what ✓ makes). */
+  follow: FollowChoice | null;
 };
 export function growConfirm(d: Design, panelId: string, edge: string, grow: GrowOptions, advanced: boolean): GrowConfirm | null {
   const parent = d.panels[panelId];
   if (!parent || !edgeHasRoom(d, panelId, edge)) return null;
+  // a lid that follows the walls (5 December 2026): ✓ makes it, whatever the ghost's height and angle
+  const follow = followChoice(d, panelId, edge, grow);
+  if (follow?.on) {
+    const made = !!followPreview(d, panelId, edge, follow.lock).made;
+    return { ok: () => void followGo(panelId, edge, follow.lock), disabled: !made, closes: null, closesW: null, closeAs: null, over: [], own: () => undefined, blocked: false, follow };
+  }
   const eg = effectiveGrow(d, panelId, edge, grow);
   if (!eg.ghost) return null;
   const check = checkHinge(d, panelId, edge, grow.angle, grow.height);
@@ -155,5 +165,50 @@ export function growConfirm(d: Design, panelId: string, edge: string, grow: Grow
     over,
     own: () => void doGrow(panelId, edge, ownGrowKind(d, panelId)),
     blocked,
+    follow,
   };
 }
+
+/** The edges a board can grow a new one from (the Edges list, the edge chooser, the stage's edge handles): long enough, straight, with room. */
+export function growableEdges(d: Design, panelId: string): string[] {
+  const p = d.panels[panelId];
+  if (!p) return [];
+  return panelEdges(p)
+    .filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, panelId, e.key, MIN_PANEL))
+    .map((e) => e.key);
+}
+
+/**
+ * What a grow makes, in the student's words (the Workshop brief, 5 December 2026, milestone 2): a lid when it closes a
+ * box, a wall when it stands (or hangs) straight, else an extension of the board, flat or at an angle. Its size field
+ * is named for it: *Height*, *Depth* or *Extension*.
+ */
+export type GrowResult = 'wall' | 'lid' | 'ext';
+export function growResult(ghost: Pick<Panel, 'frame'> | null, closes: boolean): GrowResult {
+  if (closes) return 'lid';
+  const v = ghost?.frame.v;
+  return v && Math.abs(v[1]) > 0.985 ? 'wall' : 'ext';
+}
+
+/**
+ * How the grown board will be joined, as the grow summary words it: one piece with a fold (a living hinge in plywood),
+ * a separate piece and its joint, or a lid of its own. `shut`: a board jointed across a box's top closes it for good.
+ */
+export function growJoin(d: Design, panelId: string, kind: ConnectionKind, closeAs: CloseAs | null): { key: MsgKey; joint?: ConnectionKind; style?: string; shut?: boolean } {
+  const ply = matOf(d, panelId).kind === 'plywood';
+  if (closeAs === 'liftoff') return { key: 'grow.join.liftoff' };
+  if (closeAs?.startsWith('style:')) return { key: 'grow.join.foldStyle', style: closeAs.slice(6) };
+  if (closeAs === 'hinged' || (kind === 'fold' && closeAs !== 'fixed')) return { key: ply ? 'grow.join.living' : 'grow.join.fold' };
+  return { key: OWN_JOIN[kind] ?? 'grow.join.other', joint: kind, shut: closeAs === 'fixed' };
+}
+const OWN_JOIN: Partial<Record<ConnectionKind, MsgKey>> = {
+  finger: 'grow.join.finger',
+  tabslot: 'grow.join.tabslot',
+  glue: 'grow.join.glue',
+  lean: 'grow.join.lean',
+  halflap: 'grow.join.halflap',
+  lock: 'grow.join.lock',
+};
+
+/** The words on a grow's ✓ (canvas and card alike): *Add wall*, *Add lid* or *Add board*. */
+export const growAddKey = (r: GrowResult): MsgKey => (r === 'wall' ? 'grow.add.wall' : r === 'lid' ? 'grow.add.lid' : 'grow.add.board');
