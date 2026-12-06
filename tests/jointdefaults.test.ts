@@ -91,6 +91,29 @@ describe('setAllJoints', () => {
     expect(d.connections[lean.connectionId].kind).toBe('fold');
   });
 
+  it('a wall kept at 70° stays joined to side walls that stand in: cut back to their faces, no collision', () => {
+    // as gizmo.spec's settings-card test: three square walls and one leaning in at 70°, folds
+    const d = createDesign(CARD);
+    const b = addRootPanel(d, -40, 30, 80, 60);
+    const [right, , left] = [1, 2, 3].map((e) => growPanel(d, b, e, { height: 40, angle: 90, dir: 'up', kind: 'fold' })!.panelId);
+    const lean = growPanel(d, b, 0, { height: 30, angle: 70, dir: 'up', kind: 'fold' })!;
+    autoConnect(d);
+    // its ends stand on the side walls' faces
+    const ends = () => conns(d).filter((c) => !c.grown && c.a.panelId === lean.panelId && c.b.edge === 'face').map((c) => [c.b.panelId, c.kind, c.broken]).sort();
+    const both = [[left, 'tabslot', false], [right, 'tabslot', false]].sort();
+    expect(ends()).toEqual(both);
+    expect(validate(d)).toEqual([]);
+    // tabs and slots: the side walls stand in 1.55 mm, the 70° wall keeps its fold at the base's edge, its ends now
+    // that far past their outer faces; it is still joined to them, cut back to their faces
+    const r = setAllJoints(d, 'base', 'tabslot');
+    autoConnect(d);
+    expect(r).toMatchObject({ changed: 3, kept: 1 });
+    expect(d.connections[lean.connectionId].kind).toBe('fold');
+    expect(ends()).toEqual(both);
+    expect(validate(d)).toEqual([]);
+    for (const x of [36, -41]) expect(maxOverlap(d, [x, 0, 18], [x + 5, 31, 31], 0.2)).toBe(1);
+  });
+
   it('a later angle change that allows the design kind picks it up', () => {
     const d = createDesign(CARD);
     const b = addRootPanel(d, 0, 0, 60, 40);
