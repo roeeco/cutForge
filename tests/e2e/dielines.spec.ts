@@ -1,6 +1,7 @@
 // PACXIO_PORT_PLAN.md §4, Part B: a box built by hand is offered the known packaging styles that fit it. On the base's
 // card, once the design is still, a badge says how many; it opens the list (a picture, what each does better and costs
-// more); *Use this style* swaps the box for it at the same inside sizes, says so, and one undo brings the box back.
+// more); *Use this style* swaps the box for it at the same inside sizes, its dividers in it, says so, and one undo
+// brings the box back.
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -19,13 +20,14 @@ for (const lang of ['en', 'he'] as const)
     if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
     await page.getByTestId('mat-card-0.5').click();
     await page.getByTestId('start-go').click();
-    // a base and walls grown all round it, its card open
+    // a base and walls grown all round it, a divider across it, its card open
     const base = await S<string>(page, () => {
       const cf = (window as any).__cutforge;
       let base = '';
       cf.store.getState().apply((d: any) => {
         base = cf.ops.addRootPanel(d, -60, 40, 120, 80);
         cf.ops.addTray(d, base, 50);
+        cf.ops.addDividerLine(d, base, { x: 60, y: 2 }, { x: 60, y: 78 }, 40);
       });
       cf.store.getState().select({ kind: 'panel', id: base });
       return base;
@@ -46,12 +48,15 @@ for (const lang of ['en', 'he'] as const)
     await page.screenshot({ path: test.info().outputPath(`dielines-list-${lang}.png`) });
     // used: the design is the style now, its base selected, the note says so
     await page.getByTestId('dieline-use-lockTray').click();
-    const now = await S<{ tpl: string | null; past: number; sel: string | null; base: string | null }>(page, () => {
+    const now = await S<{ tpl: string | null; past: number; sel: string | null; base: string | null; dividers: number }>(page, () => {
       const s = (window as any).__cutforge.store.getState();
       const t = Object.values(s.design.trays)[0] as any;
-      return { tpl: s.design.template?.id ?? null, past: s.past.length, sel: s.selection?.id ?? null, base: t?.baseId ?? null };
+      const dividers = Object.values(s.design.panels).filter((p: any) => p.divider && p.place?.host === t?.baseId).length;
+      return { tpl: s.design.template?.id ?? null, past: s.past.length, sel: s.selection?.id ?? null, base: t?.baseId ?? null, dividers };
     });
     expect(now.tpl).toBe('box');
+    // the divider came along, standing on the new base
+    expect(now.dividers).toBe(1);
     expect(now.sel).toBe(now.base);
     expect(now.base).not.toBe(base);
     await expect(page.getByTestId('dieline-used')).toContainText(TEXT[lang].used);

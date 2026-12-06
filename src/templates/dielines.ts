@@ -25,14 +25,22 @@ import { constructionSet } from '../model/place';
 import { foldsAsCarton } from '../model/materials';
 import { toWorld } from '../model/frame';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
-import { solve } from '../model/ops';
-import type { V3 } from '../model/types';
+import { addDividerRec, solve } from '../model/ops';
+import { dividersOn } from '../model/dividers';
+import { jointsOf, patchJoints } from '../model/jointDefaults';
+import type { DividerRec, V3 } from '../model/types';
 
 /** What a box's opening is: open at the top, or closed (by a lid, a tuck, flaps, a roof or a sleeve). */
 export type Opening = 'open' | 'closed';
 
-/** A box as read for the offer: its main tray, inside sizes, footprint and opening, in its material. */
-export type BoxRead = { tray: string; w: number; d: number; h: number; opening: Opening; material: MaterialProfile; record: PresetRecord };
+/** A box as read for the offer: its main tray, inside sizes, footprint and opening, in its material; the dividers in it. */
+export type BoxRead = { tray: string; w: number; d: number; h: number; opening: Opening; material: MaterialProfile; record: PresetRecord; dividers?: DividerCarry[] };
+
+/**
+ * A divider as a swap carries it from box to box: what was drawn on the base, its middle measured from the base's
+ * middle (both boxes keep their inside there); its height, side, material and name; the student's shapes on it.
+ */
+export type DividerCarry = { id: string; name: string; rec: DividerRec; h: number; side: 1 | -1; material?: string; w: number; shapes: Detail[] };
 
 /** The structures whose styles are boxes a design can be swapped for (not a stand, a shelf or a bookend). */
 const BOX_STRUCTURES = new Set(['box', 'tray', 'carton', 'drawer']);
@@ -58,7 +66,53 @@ export function readBox(d: Design): BoxRead | null {
   if (r.body === 'tube' && !r.bottom) return null;
   const i = boxSize(d, tray, 'inside');
   if (!i) return null;
-  return { tray, w: i.w, d: i.d, h: i.h, opening: openingOf(r), material: d.material, record: r };
+  return { tray, w: i.w, d: i.d, h: i.h, opening: openingOf(r), material: d.material, record: r, dividers: dividersOf(d, tray, null) };
+}
+
+/** The dividers standing on a box's base, as a swap carries them (`fresh`: the design as its template made it, to tell the student's shapes). */
+function dividersOf(d: Design, tray: string, fresh: Design | null): DividerCarry[] {
+  const B = d.panels[d.trays[tray]?.baseId];
+  if (!B) return [];
+  return dividersOn(d, B.id).map((id) => {
+    const P = d.panels[id];
+    const r = P.divider!;
+    return {
+      id,
+      name: P.name,
+      rec: { at: { x: r.at.x - B.w / 2, y: r.at.y - B.h / 2 }, rot: r.rot, reach: [r.reach[0], r.reach[1]] },
+      h: P.h,
+      side: P.place?.side ?? 1,
+      ...(P.material ? { material: P.material } : {}),
+      w: P.w,
+      shapes: mine(d, id, fresh),
+    };
+  });
+}
+
+/**
+ * Stand the dividers in a box as they stood in the old one: the same line from the base's middle, the same height
+ * (no taller than the box's inside), side and material. Each runs to the walls as drawn dividers do. Those that find
+ * no place (a box without a base of its own, or a line it cannot lay out) are named.
+ */
+function placeDividers(d: Design, xs: DividerCarry[]): { placed: { from: DividerCarry; id: string }[]; left: DividerCarry[] } {
+  const tray = mainTray(d);
+  const t = tray ? d.trays[tray] : undefined;
+  const B = t && t.base !== 'open' ? d.panels[t.baseId] : undefined;
+  const inside = tray ? boxSize(d, tray, 'inside') : null;
+  const placed: { from: DividerCarry; id: string }[] = [], left: DividerCarry[] = [];
+  for (const x of xs) {
+    const rec: DividerRec = { at: { x: x.rec.at.x + (B?.w ?? 0) / 2, y: x.rec.at.y + (B?.h ?? 0) / 2 }, rot: x.rec.rot, reach: [x.rec.reach[0], x.rec.reach[1]] };
+    const id = B ? addDividerRec(d, B.id, rec, Math.min(x.h, inside?.h ?? x.h), x.side) : null;
+    if (!id) {
+      left.push(x);
+      continue;
+    }
+    d.panels[id].name = x.name;
+    if (x.material && x.material !== d.panels[id].material) d.panels[id].material = x.material;
+    placed.push({ from: x, id });
+  }
+  if (placed.some((p) => p.from.material)) solve(d);
+  return { placed, left };
 }
 
 /** What a box is good for (phase 5), said in words of its structure; no load figure is claimed. */
@@ -219,16 +273,19 @@ const built = new Map<string, Built | null>();
 export function buildStyle(s: StyleDef, box: BoxRead): Built | null {
   const p = paramsFor(s, box);
   if (!p) return null;
-  const key = JSON.stringify([s.id, box.material, p, box.opening]);
+  const divs = box.dividers ?? [];
+  const key = JSON.stringify([s.id, box.material, p, box.opening, divs.map((x) => [x.rec, x.h, x.side, x.material])]);
   if (built.has(key)) return built.get(key) ?? null;
   let out: Built | null = null;
   try {
     const d = generate(templateById(s.structure)!, box.material, p);
+    // the box's dividers stand in it too: it is measured and checked with them (a box that has no room for them is not offered)
+    const kept = divs.length ? placeDividers(d, divs) : { left: [] };
     const tray = mainTray(d);
     const i = tray ? boxSize(d, tray, 'inside') : null;
     const r = recordOf(d);
     const fits = !!i && Math.abs(i.w - box.w) <= 0.1 && Math.abs(i.d - box.d) <= 0.1 && Math.abs(i.h - box.h) <= 0.1;
-    if (fits && openingOf(r) === box.opening && (r.footprint ?? 'rect') === 'rect' && !(r.body === 'tube' && !r.bottom) && validate(d).every((x) => NOTE_KEYS.has(x.key)))
+    if (fits && !kept.left.length && openingOf(r) === box.opening && (r.footprint ?? 'rect') === 'rect' && !(r.body === 'tube' && !r.bottom) && validate(d).every((x) => NOTE_KEYS.has(x.key)))
       out = { style: s, design: d, measure: measure(d), variant: recognise(d)?.v.id ?? null, record: recordKey(r) };
   } catch {
     out = null;
@@ -330,7 +387,7 @@ function mine(d: Design, id: string, fresh: Design | null): Detail[] {
   return fresh ? studentDetails(P.details, fresh.panels[id]?.details ?? []).mine : P.details;
 }
 
-/** What a swap cannot take along: boards outside the box, and shapes on a board the new box has no place for. */
+/** What a swap cannot take along (boards by id in the old design): boards outside the box, and shapes on a board the new box has no place for. */
 export type LeftBehind = { boards: string[]; shapes: { board: string; n: number }[] };
 
 /** What using `params` of `structure` for the design would leave behind (named before the swap). */
@@ -338,7 +395,23 @@ export function leftBehind(d: Design, structure: string, params: Params): LeftBe
   const def = templateById(structure);
   if (!def) return { boards: [], shapes: [] };
   const next = generate(def, d.material, params);
-  return carry(d, next).left;
+  const divs = oldDividers(d);
+  const { left } = carry(d, next, divs);
+  left.boards.push(...withDividerJoint(d, next, () => placeDividers(next, divs)).left.map((x) => x.id));
+  return left;
+}
+
+/** The dividers in a design's box, as a swap carries them. */
+function oldDividers(d: Design): DividerCarry[] {
+  const tray = mainTray(d);
+  return tray ? dividersOf(d, tray, freshOf(d)) : [];
+}
+
+/** The joint the student chose for dividers goes with them (one material, so it is one the new box can make). */
+function withDividerJoint<T>(old: Design, next: Design, fn: () => T): T {
+  const j = jointsOf(old)?.divider;
+  if (j && jointsOf(next)?.divider !== j) patchJoints(next, { divider: j });
+  return fn();
 }
 
 /** The design as it was made by its template at its words (its own shapes), when it was made by one. */
@@ -347,24 +420,25 @@ function freshOf(d: Design): Design | null {
   return t ? generate(t, d.material, d.template!.params) : null;
 }
 
-function carry(old: Design, next: Design): { moves: { to: string; shapes: Detail[] }[]; left: LeftBehind } {
+function carry(old: Design, next: Design, divs: DividerCarry[]): { moves: { to: string; shapes: Detail[] }[]; left: LeftBehind } {
   const fresh = freshOf(old);
   const from = rolesOf(old), to = rolesOf(next);
-  const inBox = boxBoards(old);
+  // the box's dividers are carried on their own (placeDividers)
+  const inBox = new Set([...boxBoards(old), ...divs.map((x) => x.id)]);
   const left: LeftBehind = { boards: [], shapes: [] };
   const moves: { to: string; shapes: Detail[] }[] = [];
   for (const id of old.order) {
     const P = old.panels[id];
     if (!P || inBox.has(id)) continue;
     // a board the student added (a template's own boards go with its box)
-    if (!fresh || !fresh.panels[id]) left.boards.push(P.name || id);
+    if (!fresh || !fresh.panels[id]) left.boards.push(id);
   }
   for (const [role, id] of from) {
     const shapes = mine(old, id, fresh);
     if (!shapes.length) continue;
     const q = to.get(role);
     if (!q) {
-      left.shapes.push({ board: old.panels[id].name || role, n: shapes.length });
+      left.shapes.push({ board: id, n: shapes.length });
       continue;
     }
     const P = old.panels[id], Q = next.panels[q];
@@ -410,8 +484,18 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   }
   // what goes inside it stands on the new base
   if (old.contents && nt) d.contents = old.contents.map((c) => ({ ...c, baseId: d.trays[nt].baseId }));
-  const { moves, left } = carry(old, d);
+  const divs = oldDividers(old);
+  const { moves, left } = carry(old, d, divs);
   for (const m of moves) d.panels[m.to].details.push(...m.shapes.map((x, i) => ({ ...x, id: `${x.id}-m${i}` })));
+  solve(d);
+  // the dividers stand in the new box where they stood in the old, the student's shapes on them the same place from
+  // their middle; one that finds no place there is named with what is left behind
+  const pd = withDividerJoint(old, d, () => placeDividers(d, divs));
+  for (const { from, id } of pd.placed) {
+    const Q = d.panels[id];
+    if (from.shapes.length) Q.details.push(...from.shapes.map((x, i) => ({ ...JSON.parse(JSON.stringify(x)), id: `${x.id}-m${i}`, cx: x.cx - from.w / 2 + Q.w / 2, cy: x.cy - from.h / 2 + Q.h / 2 })));
+  }
+  left.boards.push(...pd.left.map((x) => x.id));
   // one box was asked for as many times as the old one's base
   const q = ot ? old.pieces[old.trays[ot].baseId]?.quantity : undefined;
   if (q && q > 1) for (const id of d.order) d.pieces[id] = { ...(d.pieces[id] ?? {}), quantity: q } as Design['pieces'][string];

@@ -7,7 +7,9 @@ import '../src/templates/registry';
 import { MATERIALS } from '../src/model/materials';
 import { generate, templateById } from '../src/templates/registry';
 import { styleById } from '../src/templates/styles';
-import { addDetail, addRootPanel, addTray, createDesign, solve } from '../src/model/ops';
+import { addDetail, addDividerLine, addRootPanel, addTray, createDesign, solve } from '../src/model/ops';
+import { dividersOn } from '../src/model/dividers';
+import { validate } from '../src/model/validate';
 import { setBoxSize, boxSize } from '../src/model/boxSize';
 import { setBoxLid } from '../src/easy/lid';
 import { trayRing } from '../src/model/cartons';
@@ -182,6 +184,71 @@ describe('using one', () => {
     expect(moved[0].cx - G.w / 2).toBeCloseTo(10, 6);
     expect(moved[0].cy - G.h / 2).toBeCloseTo(-5, 6);
     expect(r.left).toEqual({ boards: [], shapes: [] });
+  }, 60000);
+  /** A hand-built box with two dividers crossing in its middle, and a hole in the first one away from the crossing. */
+  function divided(m: MaterialProfile, lid?: 'hinged' | 'liftoff') {
+    const { d, t } = handBox(m, 120, 80, 50, lid);
+    const B = d.panels[d.trays[t].baseId];
+    const a = addDividerLine(d, B.id, { x: B.w / 2 - 10, y: 2 }, { x: B.w / 2 - 10, y: B.h - 2 }, 40)!;
+    const c = addDividerLine(d, B.id, { x: 2, y: B.h / 2 + 5 }, { x: B.w - 2, y: B.h / 2 + 5 }, 40)!;
+    expect(a && c).toBeTruthy();
+    const A = d.panels[a];
+    addDetail(d, a, 'circle', 'cut', A.w / 4, A.h / 2, 8, 8);
+    solve(d);
+    return { d, t, ids: [a, c] };
+  }
+  /** Each divider on a box's base: its line from the base's middle, its height and the 8 mm holes on it. */
+  const lines = (d: Design) => {
+    const B = d.panels[d.trays[mainTray(d)!].baseId];
+    return dividersOn(d, B.id).map((id) => {
+      const P = d.panels[id];
+      return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
+    });
+  };
+  it("the dividers come along: the same lines from the base's middle, as tall, the student's shapes on them", () => {
+    const { d } = divided(CARD, 'liftoff');
+    const before = lines(d);
+    expect(before.length).toBe(2);
+    const issues = validate(d).map((x) => x.key);
+    for (const id of ['hingedTray', 'trayLid', 'tuckMailer']) {
+      const s = styleById(id)!;
+      const r = swapForDieline(d, s.structure, paramsFor(s, readBox(d)!)!)!;
+      const after = lines(r.design);
+      expect(after.length, id).toBe(2);
+      after.forEach((x, i) => {
+        expect(x.x, id).toBeCloseTo(before[i].x, 6);
+        expect(x.y, id).toBeCloseTo(before[i].y, 6);
+        expect(x.rot, id).toBeCloseTo(before[i].rot, 6);
+        expect(x.h, id).toBeCloseTo(before[i].h, 6);
+        expect(x.holes.length, id).toBe(before[i].holes.length);
+        x.holes.forEach((q, k) => {
+          expect(q[0], id).toBeCloseTo(before[i].holes[k][0], 6);
+          expect(q[1], id).toBeCloseTo(before[i].holes[k][1], 6);
+        });
+      });
+      expect(r.left, id).toEqual({ boards: [], shapes: [] });
+      expect(leftBehind(d, s.structure, paramsFor(s, readBox(d)!)!), id).toEqual({ boards: [], shapes: [] });
+      // they cross and meet the walls as in the old box: no new trouble
+      expect(validate(r.design).map((x) => x.key).filter((k) => !issues.includes(k)), id).toEqual([]);
+    }
+  }, 120000);
+  it('a candidate is built and measured with the dividers in it', () => {
+    const { d } = divided(CARD);
+    const box = readBox(d)!;
+    expect(box.dividers!.length).toBe(2);
+    const b = buildStyle(styleById('lockTray')!, box)!;
+    expect(b).toBeTruthy();
+    expect(lines(b.design).length).toBe(2);
+    expect(b.measure.pieces).toBeGreaterThanOrEqual(measure(handBox(CARD, 120, 80, 50).d).pieces);
+  }, 60000);
+  it('a carton with no base of its own names the dividers it cannot take', () => {
+    const { d, ids } = divided(CARD, 'liftoff');
+    const s = styleById('rte')!;
+    const p = paramsFor(s, readBox(d)!)!;
+    expect(leftBehind(d, s.structure, p).boards).toEqual(ids);
+    const r = swapForDieline(d, s.structure, p)!;
+    expect(r.left.boards).toEqual(ids);
+    expect(Object.values(r.design.panels).filter((x) => x.divider).length).toBe(0);
   }, 60000);
   it('what cannot come along is named first: a board outside the box, shapes on a base the new box has none of', () => {
     const { d, t } = handBox(C16, 120, 80, 50);

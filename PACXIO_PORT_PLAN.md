@@ -301,8 +301,12 @@ hinged tray (a piece fewer, 8% less board); a plywood tray, nothing. Different f
 less drawbacks, not by what the student asked for (nothing asks yet); no folded-flat size (the trait instead);
 plywood's candidates are the box styles that make plywood (the hinged tray, tray and lid, closed box, pin hinge,
 brim lid, drawer, two-piece), not the board presets. Not yet: **Preview** (a ghost on the stage); walls joined board
-by board are not read as one box until they are a tray (`adoptTray`, N1); a box with dividers is offered styles
-without them (the dividers are named as left behind).
+by board are not read as one box until they are a tray (`adoptTray`, N1). *Done since (dividers):* a box's dividers
+come along: each is drawn again on the new base, the same line from the base's middle, as tall (no taller than the
+inside), the same side and material, the student's shapes on it at the same place from its middle, and the joint
+chosen for dividers with them. Candidates are built and measured with the dividers in them, so a style with no room
+for them is not offered, and pieces, board and cut compare like with like. A box with no base of its own (a tube
+carton) names the dividers it cannot take as left behind, as *Divider 1*, not by a bare number.
 
 ## 5. Tests
 

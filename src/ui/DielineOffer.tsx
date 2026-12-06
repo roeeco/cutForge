@@ -9,6 +9,7 @@ import { buildStyle, candidateStyles, leftBehind, measure, offer, ownVariant, re
 import { mainTray } from '../templates/structures/box';
 import { styleName } from '../templates/styles';
 import { variantPicture } from './TemplateUI';
+import { panelLabel } from '../model/names';
 import type { MsgKey } from '../i18n';
 
 /** How long the design is still before the styles are built, and how long one step of building may take (ms). */
@@ -93,7 +94,7 @@ export function DielineOffer({ trayId, title }: { trayId: string; title: string 
           {shown.map((c, i) => {
             const id = c.variant ?? c.style.id;
             const lb = left[i];
-            const lost = lb ? [...lb.boards, ...lb.shapes.map((s) => t('dl.leftShapes', { n: s.n, board: s.board }))] : [];
+            const lost = lb ? [...lb.boards.map((b) => panelLabel(d, b, t)), ...lb.shapes.map((s) => t('dl.leftShapes', { n: s.n, board: panelLabel(d, s.board, t) }))] : [];
             return (
               <div className="dieline-item" key={id} data-testid={`dieline-${id}`}>
                 {(() => {
