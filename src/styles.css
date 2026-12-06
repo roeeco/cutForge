@@ -109,6 +109,13 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .loading { height: 100%; display: grid; place-items: center; }
+/* phones are not supported yet: one notice over everything (src/ui/MobileNotice.tsx) */
+.mobile-blocked #root > :not(.mobile-notice) { display: none; }
+.mobile-notice { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: var(--bg-shell); }
+.mobile-notice-card { max-width: 360px; border: 1px solid var(--line); padding: 20px 22px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-float); text-align: start; }
+.mobile-notice-card h2 { margin: 0 0 8px; font-size: 19px; }
+.mobile-notice-card p { margin: 0 0 16px; line-height: 1.45; color: var(--ink); }
+.mobile-notice-card button { min-height: 44px; padding: 0 16px; }
 /* a part that takes a moment to load shows it is coming (exploratory test report, finding 11): after 400 ms, so a
    quick load does not flash a spinner */
 .loading::after {

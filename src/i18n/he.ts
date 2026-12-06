@@ -1357,6 +1357,10 @@ export const he: Record<MsgKey, string> = {
   'lib.otherTab': "העיצוב הזה השתנה בכרטיסייה אחרת.",
   'lib.reload': "טעינה מחדש",
   'lib.keepMine': "להשאיר את שלי",
+  // phones are not supported yet (the owner, 6 December 2026)
+  'mobile.title': "עדיין אין תמיכה בטלפונים",
+  'mobile.body': "בינתיים {name} עובד במחשב: נייד או נייח, עם עכבר או משטח מגע. כדאי לפתוח את הדף הזה שם.",
+  'mobile.continue': "להמשיך בכל זאת",
   'lib.isOpen': "פתוח עכשיו",
   'ann.dims': "מידות",
   'plan.mode': "הצגה",

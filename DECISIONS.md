@@ -1227,3 +1227,9 @@ The owner: "user designs cannot be swapped with more efficient fefco ones (somet
 - **Designs already made keep the joints they have**: only new joints, trays and *Fold it* take the new default. A file's joints are stored; nothing re-chooses them on open.
 - **A joint kind is offered where the design's construction takes it, tried on a copy**, not only where the material and the angle allow it: at least one joint of the list must take it and the checks must find nothing new. The alternative, a rule per construction (a carton's corners, a tray's net, a board-built box), would have to be kept in step with every construction; the copy asks the engine that builds them. A kind greyed shows why under the list; the kind the joints have is always offered, so a design that already has a problem can still be changed.
 - **Greyed, not hidden**: a student who expected *Tabs and slots* sees it is there and why it is not offered here, as the lid pictures do.
+
+## Phones are told they are not supported yet (the owner, 6 December 2026)
+
+- A phone is a touch screen with no hover and a coarse pointer whose shorter side is under 600 CSS px; tablets and touch laptops are not phones, as the app works there with a mouse or a keyboard.
+- The notice is mounted beside the app, not in it, so every route has it; the app is hidden behind it, because its computer layout is wider than a phone and would push a fixed notice off the screen.
+- *Continue anyway* is kept for the tab (sessionStorage): a student who chose to look is not asked on every reload, but is told again next visit.

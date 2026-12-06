@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { profileById } from './model/boards';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { MobileNotice } from './ui/MobileNotice';
 import './styles.css';
 import { useStore } from './store/store';
 import * as ops from './model/ops';
@@ -41,5 +42,7 @@ if (import.meta.env.DEV || location.search.includes('test'))
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    {/* phones are not supported yet: said once a visit, over every route */}
+    <MobileNotice />
   </StrictMode>,
 );

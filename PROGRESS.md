@@ -3482,6 +3482,29 @@ Found in the merge and fixed:
 - `follow-lid.spec.ts:99` (a plywood Best-fit lid's undo step) and `preset-sheet.spec.ts:11` (a new look-alike pair,
   the scoop organiser and scoop tray in plywood) fail on main as it was before the merge, and still fail.
 
+## 6 December (the owner): phones are told they are not supported yet ✅
+
+What a student sees: on a phone's browser, before the app, one notice: *Phones are not supported yet. For now
+CutForge works on a computer: a laptop or a desktop, with a mouse or a trackpad. Please open this page there.* and
+*Continue anyway*, which shows the app and is not asked again until the tab is closed. A tablet, a laptop with a touch
+screen and a computer see nothing.
+
+How it is kept: `src/ui/MobileNotice.tsx` (`isPhone`: no hover and a coarse pointer, the screen's shorter side under
+600 px), mounted beside the app in `src/main.tsx`, so it covers every route (the teacher's view too). The app is hidden
+behind it while it is open (`.mobile-blocked`). Strings `mobile.*` in both languages. No feature row: it is the device,
+not the level.
+
+**Verified**
+- `tests/mobileNotice.test.ts` (new): a phone upright and turned; not a tablet, a touch laptop or a narrow desktop
+  window; worded in both languages.
+- `tests/e2e/mobile-notice.spec.ts` (new): a Pixel 5 sees the notice, *Continue anyway* shows the app and a reload
+  does not ask again; Hebrew; a Galaxy Tab S4 and the desktop see none.
+- Typecheck; `npm test` (UNIT). Looked at on a Pixel 5 in English and Hebrew.
+
+**Limitations**
+- The app itself is unchanged on a phone: *Continue anyway* shows the computer's layout.
+- A phone held sideways whose shorter side is 600 px or more (a few large phones) counts as a tablet.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

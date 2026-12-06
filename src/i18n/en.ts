@@ -1355,6 +1355,10 @@ export const en = {
   'lib.otherTab': "This design was changed in another tab.",
   'lib.reload': "Reload",
   'lib.keepMine': "Keep mine",
+  // phones are not supported yet (the owner, 6 December 2026)
+  'mobile.title': "Phones are not supported yet",
+  'mobile.body': "For now {name} works on a computer: a laptop or a desktop, with a mouse or a trackpad. Please open this page there.",
+  'mobile.continue': "Continue anyway",
   'lib.isOpen': "Open now",
   'ann.dims': "Dimensions",
   'plan.mode': "Show",
