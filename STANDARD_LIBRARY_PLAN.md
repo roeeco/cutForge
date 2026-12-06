@@ -560,6 +560,26 @@ stop anywhere. The owner's aim (question 8) is the student packages first: rows 
 row 9; rows 8 and 10 and the rest of row 9 wait for a later decision. S is about a day of this kind of work, M two or three, L a week or more; the *up to* counts assume
 every code of the family builds clean, which the families' own tests decide.
 
+### Where it stands (6 December 2026, end of session)
+
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 183 packages;
+the coverage table lists 166 of the 417 codes in scope (all 130 ECMA, 36 FEFCO) and 38 out of scope.
+
+**The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
+0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
+
+1. **Trays (L9):** 0425 with its inner ears, 0403, 0416, 0435, 0436, 0444. They build on the tray's parts (corners,
+   rolled walls, ears); new corner and rim kinds as words of the box.
+2. **A tube on its side (L8):** 0411.
+3. **Slotted cases (L8):** the handle and hanger tops 0217, 0241 and 0242 (new parts), the gusset flaps of 0226, and
+   0228's joint in the middle of a wall with dividers (the owner: *an interesting way to learn how to mix in
+   dividers*).
+4. **Lid and base sets (L10):** 0307, 0314. A set (parts sized to fit each other) is not in the engine yet.
+5. **Displays (L10):** 0840, 0841, 0842, 0847, 0854, 0861, 0873; stands with shelves, also sets.
+
+**Then the rest of L8–L10** as the coverage table counts it. **Packshots:** a numbered prompt for every package (1–203) in
+`STANDARD_PACKSHOTS.md`; the pictures are not made.
+
 ## 7. Not in this plan
 
 Pouches and labels. The 25 book families dielinegenerator plans and does not draw (§1.5). Curved walls and the
