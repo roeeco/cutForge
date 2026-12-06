@@ -1749,3 +1749,12 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .net-tile-swap.left { left: 16px; }
 .net-tile-swap.right { right: 16px; }
 .net-tile.above-parts:not(.swapped), .net-tile-swap.above-parts { bottom: 72px; }
+
+/* ONE_FRAME_PLAN.md U8: one question on an edge, below it on the stage */
+.edge-menu { padding: 8px 10px; border-radius: 14px; width: 300px; box-sizing: border-box; transform: translate(-50%, 28px); box-shadow: 0 6px 22px rgba(15, 23, 42, 0.16); }
+.edge-menu .pictures-field { margin: 0; }
+.edge-menu .pictures button { padding: 4px 6px; }
+.edge-menu .pic-label { font-size: 12px; }
+.edge-menu-why { margin: 6px 0 0; font-size: 12px; color: var(--muted, #64748b); line-height: 1.35; }
+.edge-menu-why strong { color: var(--accent, #0f766e); font-weight: 600; }
+.edge-menu .link { font-size: 12px; margin-top: 4px; }

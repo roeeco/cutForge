@@ -167,6 +167,8 @@ export const FEATURES = {
   'parts.nav': 'hide',
   /** The flat pieces' tile in the 3D stage's corner (ONE_FRAME_PLAN.md U9): on at every level unless a view setting turns it off. */
   'net.tile': 'show',
+  /** One question on a picked free edge (ONE_FRAME_PLAN.md U8): Wall, Lid and Flap as pictures on the stage (Workshop adds More…). */
+  'edge.menu': 'show',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -254,6 +256,7 @@ export const GUIDED = {
   'plan.legend': 'hide',
   'parts.nav': 'hide',
   'net.tile': 'show',
+  'edge.menu': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**

@@ -6,6 +6,7 @@ import { NumField, Segmented, Stepper } from './NumField';
 import { AngleDial, hingeText } from './AngleDial';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { Icon } from './icons';
+import { PictureChoice, type PicName } from './Pictures';
 import { Section } from './Section';
 import { edgeLabel, panelLabel } from '../model/names';
 import { FACE } from '../model/edges';
@@ -58,6 +59,36 @@ function jointLength(d: Design, c: Connection): number {
   return f ? f.s1 - f.s0 : 0;
 }
 
+/** The joint kinds that have a drawing (ONE_FRAME_PLAN.md U8); a fold in plywood is a living hinge. */
+export function jointPic(d: Design, c: Connection, k: ConnectionKind): PicName | null {
+  if (k === 'fold') return matOf(d, c.a.panelId).kind === 'plywood' ? 'jointLiving' : 'jointFold';
+  return ({ finger: 'jointFinger', tabslot: 'jointTabslot', lock: 'jointLock', glue: 'jointGlue' } as Partial<Record<ConnectionKind, PicName>>)[k] ?? null;
+}
+
+/**
+ * A joined edge's one question (U8): its joint kinds as small drawings, at most four (the one it is now among them);
+ * the list under them has every kind (its *More…*). The same edit as the list's.
+ */
+function JointPictures({ d, c, kinds }: { d: Design; c: Connection; kinds: ConnectionKind[] }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  let pics = kinds.filter((k) => jointPic(d, c, k));
+  if (pics.length > MAX_PICS) pics = pics.includes(c.kind) && pics.indexOf(c.kind) >= MAX_PICS ? [...pics.slice(0, MAX_PICS - 1), c.kind] : pics.slice(0, MAX_PICS);
+  if (pics.length < 2) return null;
+  return (
+    <PictureChoice
+      label={t('edge.connection')}
+      hideLabel
+      value={pics.includes(c.kind) ? c.kind : null}
+      options={pics.map((k) => ({ value: k, label: t(connKindKey(d, c, k)), pic: jointPic(d, c, k)!, testId: `joint-pic-${k}` }))}
+      onChange={(k) => apply((x) => setConnection(x, c.id, { kind: k }))}
+      testId="joint-pics"
+    />
+  );
+}
+/** At most four pictures in a row (ONE_FRAME_PLAN.md decision 7). */
+const MAX_PICS = 4;
+
 /** Settings of one connection (inspector joint row and the seam pill card). */
 export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: string }) {
   const t = useT();
@@ -81,6 +112,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
           {t('conn.angleGap', { angle: fmtNum(ang, 0), gap: fmtNum(d.material.thickness * Math.abs(1 / Math.tan((ang * Math.PI) / 180)), 1) })}
         </p>
       )}
+      {kinds.length > 1 && <JointPictures d={d} c={c} kinds={kinds} />}
       {kinds.length > 1 && (
         <div className="field">
           <label htmlFor={`k-${c.id}`}>{t('edge.connection')}</label>

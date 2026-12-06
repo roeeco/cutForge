@@ -73,6 +73,7 @@ import { placePart, placePartBoard } from '../ui/partActions';
 import { closeChoice, closeChoices, heightMarks, wallClosesBox } from '../easy/lid';
 import { closeLabel } from '../ui/EdgeBar';
 import { NetTile, useNetTile } from './NetTile';
+import { EdgeMenu } from './EdgeMenu';
 import { isBoxBase, quickWallHeight } from '../easy/recipes';
 import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
@@ -830,6 +831,10 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
       {selEdge && !folded && !jointsOn && (fEdges || previewGhost) && <GrowGhost d={design} panelId={selEdge.panelId} edge={selEdge.edge} m={display.xf.get(selEdge.panelId) ?? IDM} />}
+      {/* ONE_FRAME_PLAN.md U8: the edge's one question, on the stage below it */}
+      {selEdge && !folded && !jointsOn && fEdges && !inPreviewStage && design.panels[selEdge.panelId] && (
+        <EdgeMenu d={design} panelId={selEdge.panelId} edge={selEdge.edge} at={edgeMid(design, design.panels[selEdge.panelId], selEdge.edge, display.xf.get(selEdge.panelId) ?? IDM)} />
+      )}
       {selPanel && design.panels[selPanel] && tool === 'select' && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
       )}
@@ -1711,6 +1716,12 @@ function DetailHit({ c, z, onDown }: { c: ReturnType<typeof detailContour>; z: n
  * would when the panel is seen from above.
  */
 const knobAt = (w: number) => Math.min(w * 0.2, 40);
+
+/** The middle of a board's edge, on its material's middle, in display space. */
+function edgeMid(d: Design, p: Panel, edge: string, m: THREE.Matrix4): V3 {
+  const [a, b] = edgeLocal(p, edge);
+  return W(m, p.frame, (a.x + b.x) / 2, (a.y + b.y) / 2, tOf(d, p.id) / 2);
+}
 
 /** Hinge point (at the knob's place along the edge) and its 0° / 90° directions (into the parent, out of its material face), in display space. */
 function hingeBasis(d: Design, parent: Panel, edge: string, m: THREE.Matrix4, s0 = 0, w?: number) {

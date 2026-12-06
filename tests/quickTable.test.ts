@@ -102,6 +102,8 @@ describe('the feature table (rule 3)', () => {
       // U10: the Cut step's card
       'cut.card',
       'cutplan',
+      // U8: one question on an edge
+      'edge.menu',
       'export.spec',
       'foldSlider',
       'gizmo',
