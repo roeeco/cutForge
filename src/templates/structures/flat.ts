@@ -2,10 +2,11 @@
 // flaps or a pocket), a presentation folder and a gift-card holder; and (after
 // pacxio's card and header card) a flat card, or one folded over at its top. All card:
 // boards folded flat or nearly so, the envelope's flaps 112's shaped flaps
-// turned over the board, the folder's pockets and the holder's second face
-// boards grown at an angle (a grown board folds flat and exports clean at any
-// angle: D7's first question, answered by this milestone's spike), slits as
-// milestone 83's cut lines.
+// turned over the board, the folder's pockets grown folded flat onto their
+// covers and the holder's second face grown open (a grown board exports clean
+// at any angle: D7's first question, answered by this milestone's spike; but a
+// fold a few degrees short of flat lays its crease far out, so the pockets
+// fold at 0°), slits as milestone 83's cut lines.
 import type { Design, EdgeFlap, MaterialProfile } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { Limit, ParamDef, Params, TemplateDef } from '../types';
@@ -160,13 +161,17 @@ function generateFolder(d: Design, p: Params, role: (name: string, id: string) =
     const L = segLength(ce);
     const spineAtEnd = distTo(d, cover, ce.b, spine) < distTo(d, cover, ce.a, spine);
     const gap = 6;
-    const g = growPanel(d, cover, edge, { height: P, angle: 3, dir: 'up', kind: 'fold', span: spineAtEnd ? [0, L - gap] : [gap, L] });
+    // folded exactly flat: a fold a few degrees open lays its crease where the two mid-planes meet, about
+    // t / tan(angle) past the edge (at 3° on card, the score 9.5 mm out and the pocket 79.5 mm tall)
+    const g = growPanel(d, cover, edge, { height: P, angle: 0, dir: 'up', kind: 'fold', span: spineAtEnd ? [0, L - gap] : [gap, L] });
     if (!g) continue;
     role(name, g.panelId);
     const pk0 = d.panels[g.panelId];
     const outer = (['e1', 'e3'] as const).map((e) => ({ e, at: findEdge(pk0, e)! })).sort((a, b) => distTo(d, g.panelId, mid(b.at), spine) - distTo(d, g.panelId, mid(a.at), spine))[0].e;
     addEdgeFlap(d, g.panelId, outer, { shape: 'glue', len: 12 });
-    setEdgeFlap(d, g.panelId, outer, { angle: 178 });
+    // turned under the pocket, onto the cover the pocket lies flat on: a degree short of flat so the 3D view does not
+    // draw it in the pocket's own faces, its tip 12 · sin 1° ≈ 0.2 mm into the cover (at 178°, 0.4: through a thinner card)
+    setEdgeFlap(d, g.panelId, outer, { angle: 179 });
     // slits for a business card (90 × 50) on the right pocket
     const pk = d.panels[g.panelId];
     if (name === 'pocket-right' && pk.w > 110 && pk.h > 45) cardSlits(d, g.panelId, pk.w / 2, pk.h * 0.55, 90, 50);
