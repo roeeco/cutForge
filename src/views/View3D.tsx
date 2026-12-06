@@ -21,7 +21,9 @@ import { SNAP_PX } from '../geom/types';
 import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
 import { contourLinePoints, contourShapeGeometry, faceSlits, faceZ, slabOutline, flapGeometry, frameMatrix, panelGeometry, panelShape, shapeGeometry, shapeKey } from './three-geom';
 import { fmtNum, translate } from '../i18n';
-import { STAGE, boardColors, partColors } from './palette';
+import { STAGE, partColors, stageColors, type StageRole } from './palette';
+import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, hideNotSolid, notSolid } from './stageLook';
+import { partRoles } from '../model/names';
 import { BandObject } from './bandMesh';
 import { bandOf, bandPose, bandWorld } from '../model/bands';
 import { connKindKey } from '../ui/connLabel';
@@ -740,11 +742,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#cfd6e0', 1.35]} />
-      <directionalLight position={[300, 600, 400]} intensity={1.5} />
-      <directionalLight position={[-400, 250, -300]} intensity={0.45} />
+      <StageLights />
       {quality !== 'rich' && <FloorGrid />}
-      {/* no contact shadow (BUGFIX_PLAN U2): drei's one-frame capture drew it away from the boxes */}
+      {/* the floor's soft shadow (after pacxio's preview), drawn from the parts as they are each frame: drei's
+          one-frame capture drew it away from the boxes (BUGFIX_PLAN U2) */}
+      {quality !== 'rich' && <GroundShadow />}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         onPointerDown={onGroundDown}
@@ -922,13 +924,30 @@ function acesFilmic(c: [number, number, number], exposure: number): [number, num
   return o.map((x) => Math.min(1, Math.max(0, x))) as [number, number, number];
 }
 
-/** The linear colour that comes out of the renderer's tone mapping as `target` (searched; ACES only). */
+/** three.js's Neutral tone mapping (Khronos PBR Neutral, tonemapping_pars_fragment), on a linear colour. */
+function neutral(c: [number, number, number], exposure: number): [number, number, number] {
+  const start = 0.8 - 0.04, desat = 0.15;
+  let v = c.map((x) => x * exposure);
+  const lo = Math.min(...v);
+  const offset = lo < 0.08 ? lo - 6.25 * lo * lo : 0.04;
+  v = v.map((x) => x - offset);
+  const peak = Math.max(...v);
+  if (peak < start) return v as [number, number, number];
+  const d = 1 - start;
+  const top = 1 - (d * d) / (peak + d - start);
+  v = v.map((x) => (x * top) / peak);
+  const g = 1 - 1 / (desat * (peak - top) + 1);
+  return v.map((x) => Math.min(1, Math.max(0, x + (top - x) * g))) as [number, number, number];
+}
+
+/** The linear colour that comes out of the renderer's tone mapping as `target` (searched; ACES and Neutral). */
 export function untoneMapped(target: THREE.Color, toneMapping: THREE.ToneMapping, exposure = 1): THREE.Color {
-  if (toneMapping !== THREE.ACESFilmicToneMapping) return target.clone();
+  const map = toneMapping === THREE.ACESFilmicToneMapping ? acesFilmic : toneMapping === THREE.NeutralToneMapping ? neutral : null;
+  if (!map) return target.clone();
   const want: [number, number, number] = [target.r, target.g, target.b];
   let x: [number, number, number] = [...want];
   for (let i = 0; i < 200; i++) {
-    const got = acesFilmic(x, exposure);
+    const got = map(x, exposure);
     x = x.map((v, k) => Math.max(0, v + (want[k] - got[k]) * 1.5)) as [number, number, number];
   }
   return new THREE.Color(x[0], x[1], x[2]);
@@ -951,6 +970,7 @@ function FloorGrid() {
       infiniteGrid
       raycast={() => null}
       userData={{ noAO: true }}
+      ref={gridKeepsNoDepth}
     />
   );
 }
@@ -978,7 +998,7 @@ function AOEffects() {
     (ao as unknown as { _overrideVisibility: () => void })._overrideVisibility = () => {
       ov();
       scene.traverse((o) => {
-        if (o.visible && (o.userData.noAO || ((o as THREE.Mesh).material as THREE.Material | undefined)?.transparent)) {
+        if (o.visible && notSolid(o)) {
           o.visible = false;
           hidden.push(o);
         }
@@ -1017,26 +1037,24 @@ function AOEffects() {
     const auto = gl.autoClear;
     gl.autoClear = false;
     gl.clearDepth();
-    const hidden: THREE.Object3D[] = [];
-    scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      const mm = Array.isArray(m) ? m[0] : m;
-      if (o.visible && (o.userData.noAO || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (mm && (mm.transparent || !mm.depthWrite || !mm.depthTest)))) {
-        o.visible = false;
-        hidden.push(o);
-      }
-    });
+    const show = hideNotSolid(scene);
     const back = scene.background;
     scene.background = null;
     scene.overrideMaterial = depthOnly;
     gl.render(scene, camera);
     scene.overrideMaterial = null;
     scene.background = back;
-    hidden.forEach((o) => (o.visible = true));
+    show();
     gl.render(gridScene, camera);
     gl.autoClear = auto;
   }, 1);
-  return createPortal(<FloorGrid />, gridScene);
+  // the floor's shadow with the grid, over it
+  return (
+    <>
+      {createPortal(<FloorGrid />, gridScene)}
+      <GroundShadow into={gridScene} />
+    </>
+  );
 }
 
 export function PanelObject(props: {
@@ -1082,10 +1100,12 @@ export function PanelObject(props: {
   useEffect(() => () => geom.dispose(), [geom]);
   useEffect(() => () => outline?.dispose(), [outline]);
   const lift = props.emphasis === 1 ? 0.07 : props.emphasis === 0.5 ? 0.025 : props.emphasis === -1 ? -0.03 : 0;
+  // card by its part in the box, as pacxio's preview colours it (its base green, a lid blue, a divider mint)
+  const role = partRoles(d).get(p.id) ?? 'body';
   const mats = useMemo(() => {
-    const c = boardColors(d, p.id, props.index, lift);
-    return [new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.88, metalness: 0 }), new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 })];
-  }, [d.material, d.materials, p.material, props.index, lift]);
+    const c = stageColors(d, p.id, props.index, role, lift);
+    return [groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0 })), groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 }))];
+  }, [d.material, d.materials, p.material, props.index, lift, role]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   const free = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, p.id, e.key, MIN_PANEL));
   // *Add from an edge* (the Workshop brief, milestone 2): this board's free edges are lit and named while its chooser is open
@@ -1117,7 +1137,7 @@ export function PanelObject(props: {
       {props.through && tool === 'select' && !props.inert && <ThroughLinks p={p} hit={props.through} z0={z0} z1={z1} />}
       {outline && !props.selected && (
         <lineSegments geometry={outline} raycast={() => null}>
-          <lineBasicMaterial color={STAGE.outline} transparent opacity={props.emphasis === -1 ? 0.35 : 0.62} />
+          <lineBasicMaterial color={STAGE.outline} transparent opacity={props.emphasis === -1 ? STAGE.outlineOpacity * 0.55 : STAGE.outlineOpacity} />
         </lineSegments>
       )}
       <FaceSlits d={d} p={p} zs={[z0 - 0.12, z1 + 0.12]} />
@@ -1438,7 +1458,10 @@ function GuardOverlay({ d, panelId, xf }: { d: Design; panelId?: string; xf: Map
 /** Rounded bend along a fold, with the crease (score line) on its outside. */
 export function BendBead({ b, d, index, outlines }: { b: Bend; d: Design; index: number; outlines: boolean }) {
   const q = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.axis), [b.axis]);
-  const color = useMemo(() => boardColors(d, b.panelId, Math.max(0, index)).face, [d.material, d.materials, d.panels[b.panelId]?.material, b.panelId, index]);
+  const role = partRoles(d).get(b.panelId) ?? 'body';
+  const color = useMemo(() => stageColors(d, b.panelId, Math.max(0, index), role).face, [d.material, d.materials, d.panels[b.panelId]?.material, b.panelId, index, role]);
+  const beadMat = useMemo(() => groundShaded(new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide })), [color]);
+  useEffect(() => () => beadMat.dispose(), [beadMat]);
   const crease = useMemo(() => {
     const p0 = b.pivot.clone().addScaledVector(b.crease, b.radius * 1.04).addScaledVector(b.axis, -b.length / 2);
     const p1 = p0.clone().addScaledVector(b.axis, b.length);
@@ -1453,7 +1476,7 @@ export function BendBead({ b, d, index, outlines }: { b: Bend; d: Design; index:
     <>
       <mesh position={b.pivot} quaternion={q} raycast={() => null}>
         <cylinderGeometry args={[b.radius, b.radius, b.length, 20, 1, true]} />
-        <meshStandardMaterial color={color} roughness={0.9} side={THREE.DoubleSide} />
+        <primitive object={beadMat} attach="material" />
       </mesh>
       {outlines && <primitive object={crease} raycast={() => null} />}
     </>
@@ -1519,7 +1542,10 @@ function NetOverlapMarks({ d, xf }: { d: Design; xf: Map<string, THREE.Matrix4> 
 
 export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number }) {
   const items = useMemo(() => {
-    const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string }[] = [];
+    const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string; mat: THREE.Material }[] = [];
+    const roles = partRoles(d);
+    // card's flaps as pacxio's preview colours them: a glue flap lavender, a dust flap pale yellow, a tuck peach
+    const mat = (owner: string, index: number, role: StageRole) => groundShaded(new THREE.MeshStandardMaterial({ color: stageColors(d, owner, index, role, -0.04).face, roughness: 0.9 }));
     for (const c of Object.values(d.connections)) {
       c.geom?.flaps3d.forEach((f, i) => {
         const p = d.panels[f.panelId];
@@ -1527,25 +1553,26 @@ export function Flaps({ d, xf, foldT, shut, selected, closeK }: { d: Design; xf:
         const owner = f.owner && d.panels[f.owner] ? f.owner : f.panelId;
         // milestone 152: a tray's top flaps stand open like its lid (stageFlapT)
         const t = stageFlapT(d, c.id, f, { foldT, shut, selected: selected ? selected.split(' ') : [], closeK });
-        if (p) out.push({ key: `${c.id}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, t), index: d.order.indexOf(owner), owner, on: f.panelId });
+        const role: StageRole = c.kind === 'glue' || c.kind === 'lock' || c.kind === 'gusset' ? 'glue' : f.endOf || f.planeOf ? 'dust' : c.kind === 'closure' ? 'tuck' : roles.get(owner) ?? 'body';
+        const index = d.order.indexOf(owner);
+        if (p) out.push({ key: `${c.id}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, t), index, owner, on: f.panelId, mat: mat(owner, index, role) });
       });
     }
     // shaped flaps folded about their crease (milestone 112)
     for (const h of edgeFeatures(d))
       h.out.hinged.forEach((f, i) => {
         const p = d.panels[f.panelId];
-        if (p) out.push({ key: `${h.panelId}:${h.key}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, foldT), index: d.order.indexOf(p.id), owner: p.id, on: p.id });
+        const index = d.order.indexOf(f.panelId);
+        if (p) out.push({ key: `${h.panelId}:${h.key}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, foldT), index, owner: p.id, on: p.id, mat: mat(p.id, index, roles.get(p.id) ?? 'body') });
       });
     return out;
-  }, [d.connections, d.panels, d.order, d.trays, xf, foldT, shut, selected, closeK]);
-  useEffect(() => () => items.forEach((x) => x.geom.dispose()), [items]);
+  }, [d.connections, d.panels, d.order, d.trays, d.material, d.materials, xf, foldT, shut, selected, closeK]);
+  useEffect(() => () => items.forEach((x) => (x.geom.dispose(), x.mat.dispose())), [items]);
   return (
     <>
       {items.map((x) => (
         <group key={x.key} matrixAutoUpdate={false} matrix={x.matrix}>
-          <mesh geometry={x.geom} raycast={() => null} userData={{ flapOwner: x.owner, flapOn: x.on }}>
-            <meshStandardMaterial color={boardColors(d, x.owner, x.index, -0.06).face} roughness={0.9} />
-          </mesh>
+          <mesh geometry={x.geom} material={x.mat} raycast={() => null} userData={{ flapOwner: x.owner, flapOn: x.on }} />
         </group>
       ))}
     </>
@@ -3289,7 +3316,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                             : 'tool.hint.shape';
   return (
     <div className="view3d" dir="ltr" data-testid="view3d" ref={wrap}>
-      <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>
+      <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }} className={`tool-${tool}`}>
         <color attach="background" args={[STAGE.bg]} />
         <OverlayContext.Provider value={overlay}>
           <Scene setLabel={setLabel} quality={quality} layer={layer} />

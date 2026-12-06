@@ -308,6 +308,31 @@ chosen for dividers with them. Candidates are built and measured with the divide
 for them is not offered, and pieces, board and cut compare like with like. A box with no base of its own (a tube
 carton) names the dividers it cannot take as left behind, as *Divider 1*, not by a bare number.
 
+### The stage's look, after pacxio's 3D preview (`src/views/stageLook.tsx`)
+
+pacxio's preview reads as light and see-through without being transparent: pastel colours by part, a soft daylight
+that wraps round the faces, a board a little darker near the floor, a soft shadow on the floor and no hard light. Its
+legacy viewer (`viewer3d-legacy.js`), which most structures use, was read for the numbers; the 3D view and the start
+screen's picture now have:
+
+- **Light:** a hemisphere of pacxio's sky (0.64, 0.66, 0.70) over its warm ground bounce (0.36, 0.33, 0.29), a warm key
+  light from the front left (−360, 650, 380), part of its wrap as light from everywhere, and a faint cool fill from the
+  back right. Neutral tone mapping (exposure 1.04) instead of ACES, which turned white card grey; Rich quality's
+  background is worked back through it as before.
+- **Near the floor:** each board's material is 78 % as bright at the floor, full again over a fifth of the height (at
+  most 30 mm), with 10 % over the whole height (`groundShaded`), as pacxio's shader.
+- **Floor shadow:** the solid parts drawn from below into a small picture, darker the nearer the floor, blurred a little
+  for the line where they touch (3 % of the size) and a lot, a quarter the size, for a wide shade (10 %) that falls 4 %
+  away from the key light; strength 0.42 and 0.26, at most 0.6, as pacxio's. Drawn again only when something moved.
+  The floor grid keeps no depth, so the shadow just over it does not flicker through its lines. It replaces drei's
+  contact shadow that was drawn away from the boxes (BUGFIX_PLAN U2); `stageLook.spec.ts` checks it lies on every side.
+- **Colours:** card by its part (`partRoles`, `stageColors`): the base a soft green, a lid blue, a divider mint, the rest
+  the card's warm white; its flaps: a glue flap lavender, a dust flap pale yellow, a tuck or lip peach (pacxio's
+  `ROLE_RGB`). Corrugated and plywood keep their own colours. The cut plan keeps the material tints.
+- **Stage:** a warm paper-white floor (#f5f5f3) with a lighter grid, and softer outlines (40 %).
+
+Not taken: pacxio's narrower lens (30°) and three-quarter default view, which would move every e2e spec's clicks.
+
 ## 5. Tests
 
 - Part A: per style, unit tests of the sizes against pacxio's formulas at 2 sizes and 2 materials, a clean check,

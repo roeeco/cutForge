@@ -97,6 +97,43 @@ export function panelLabel(d: Design, id: string, t: T): string {
   return t('part.panel', { n: d.order.indexOf(id) + 1 });
 }
 
+/** What a board is in its box, for its colour on the stage: its base, a lid (with its rim and lip), a lid's tuck, a divider, or the rest. */
+export type PartRole = 'base' | 'lid' | 'tuck' | 'divider' | 'body';
+const ROLE_KEY: T = (key) => key;
+const roleCache = new WeakMap<Design, Map<string, PartRole>>();
+
+/** Every board's role in a design (worked out once for each design). */
+export function partRoles(d: Design): Map<string, PartRole> {
+  let m = roleCache.get(d);
+  if (m) return m;
+  m = new Map();
+  const conns = Object.values(d.connections);
+  const bases = new Set(Object.values(d.trays ?? {}).filter((x) => !x.lidOf && d.panels[x.baseId]).map((x) => x.baseId));
+  const isDivider = (c: (typeof conns)[number]) => c.offset > defaultOffset(d, c.kind) + 1e-6;
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p) continue;
+    const tr = /^t:(lid)?(base|divX\d+|divY\d+)$/.exec(id);
+    const lid = lidRole(d, id, ROLE_KEY);
+    const parent = conns.find((c) => c.grown && c.b.panelId === id);
+    m.set(
+      id,
+      // a shaped box's own boards (the mailer's lid and its tuck) by their template names
+      id === 't:tuck'
+        ? 'tuck'
+        : (tr && tr[1]) || id === 't:lid' || (lid && lid !== 'part.hangTab')
+        ? 'lid'
+        : p.divider || (tr && tr[2] !== 'base') || (parent && isDivider(parent))
+          ? 'divider'
+          : bases.has(id) || id === 't:base'
+            ? 'base'
+            : 'body',
+    );
+  }
+  roleCache.set(d, m);
+  return m;
+}
+
 /**
  * An edge's place among the board's own straight edges, for *Wall 3*, *Lid rim 3*: the facets of a curve and the edges
  * of shapes added to the board's outline (`<shape>.<edge>`) are not counted (exploratory test report, finding 18: rims

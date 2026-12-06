@@ -8,6 +8,7 @@ import { Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Design } from '../model/types';
 import { STAGE } from './palette';
+import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth } from './stageLook';
 import { foldDisplay } from './foldView';
 import { applyLidPoses } from './lidPose';
 import { openWrapOnStage, shownBox } from './pose';
@@ -131,14 +132,12 @@ export function Preview3D({ design, fallback }: { design: Design | null; fallbac
         frameloop="demand"
         camera={{ position: ISO.clone().multiplyScalar(1200).toArray(), zoom: 1, near: 1, far: 40000 }}
         dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }}
         fallback={fallback}
         data-testid="preview3d"
       >
         <color attach="background" args={[STAGE.bg]} />
-        <hemisphereLight args={['#ffffff', '#cfd6e0', 1.35]} />
-        <directionalLight position={[300, 600, 400]} intensity={1.5} />
-        <directionalLight position={[-400, 250, -300]} intensity={0.45} />
+        <StageLights />
         <Grid
           position={[0, -0.08, 0]}
           args={[2, 2]}
@@ -152,7 +151,9 @@ export function Preview3D({ design, fallback }: { design: Design | null; fallbac
           fadeStrength={1.4}
           infiniteGrid
           raycast={() => null}
+          ref={gridKeepsNoDepth}
         />
+        <GroundShadow />
         {design && <Model d={design} />}
         {/* turned like a turntable: from above down to level with the floor, never from under it */}
         <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={false} minPolarAngle={0.05} maxPolarAngle={Math.PI / 2 - 0.02} />

@@ -8,7 +8,9 @@ import type { Design, P2, Panel } from '../model/types';
 import type { FoldOverGeom } from '../model/foldover';
 import { segDir, segInward } from '../model/edges';
 import { flapGeometry, frameMatrix } from './three-geom';
-import { boardColors } from './palette';
+import { stageColors } from './palette';
+import { groundShaded } from './stageLook';
+import { partRoles } from '../model/names';
 import { tOf } from '../model/materials';
 
 export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Panel; g: FoldOverGeom; m: THREE.Matrix4; foldT: number; index: number }) {
@@ -23,8 +25,9 @@ export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Pan
     return { liner, tabs };
   }, [p, g, t]);
   useEffect(() => () => (parts.liner.dispose(), parts.tabs.forEach((x) => x.dispose())), [parts]);
-  const color = useMemo(() => boardColors(d, p.id, index, -0.02), [d.material, d.materials, p.material, index]);
-  const mats = useMemo(() => [new THREE.MeshStandardMaterial({ color: color.face, roughness: 0.88 }), new THREE.MeshStandardMaterial({ color: color.edge, roughness: 0.92 })], [color]);
+  const role = partRoles(d).get(p.id) ?? 'body';
+  const color = useMemo(() => stageColors(d, p.id, index, role, -0.02), [d.material, d.materials, p.material, index, role]);
+  const mats = useMemo(() => [groundShaded(new THREE.MeshStandardMaterial({ color: color.face, roughness: 0.86 })), groundShaded(new THREE.MeshStandardMaterial({ color: color.edge, roughness: 0.92 }))], [color]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   // frame-matrix coordinates: z along the plane normal, the material at side·z
   const side = p.frame.side;

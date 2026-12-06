@@ -13,7 +13,8 @@ export const MATERIAL_COLORS: Record<MaterialKind, { face: string; edge: string;
   card: { face: '#f8f4ec', edge: '#cdbfa6', sheet: '#f7f3ec' },
 };
 
-export const STAGE = { bg: '#eef1f5', gridMinor: '#dfe4eb', gridMajor: '#c9d1dc', outline: '#3a3530', selected: '#1fb8ac', hover: '#5fd3c9', ghost: '#13897f', ghostEdge: '#0b4f4a', ghostOpacity: 0.5, blocked: '#f0a020' };
+// the stage after pacxio's 3D preview: a warm paper-white floor, its grid a shade darker, outlines soft
+export const STAGE = { bg: '#f5f5f3', gridMinor: '#e7e6e2', gridMajor: '#d9d7d1', outline: '#3a3530', outlineOpacity: 0.4, selected: '#1fb8ac', hover: '#5fd3c9', ghost: '#13897f', ghostEdge: '#0b4f4a', ghostOpacity: 0.5, blocked: '#f0a020' };
 
 function jitter(index: number): { dl: number; dh: number } {
   // golden-ratio sequence: consecutive parts land far apart
@@ -22,12 +23,12 @@ function jitter(index: number): { dl: number; dh: number } {
   return { dl: (a * 2 - 1) * 0.06, dh: (b * 2 - 1) * 0.011 };
 }
 
-function shift(hex: string, index: number, extraL = 0): THREE.Color {
+function shift(hex: string, index: number, extraL = 0, k = 1): THREE.Color {
   const c = new THREE.Color(hex);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
   const { dl, dh } = jitter(index);
-  return new THREE.Color().setHSL((hsl.h + dh + 1) % 1, hsl.s, Math.min(0.97, Math.max(0.05, hsl.l + dl + extraL)));
+  return new THREE.Color().setHSL((hsl.h + dh * k + 1) % 1, hsl.s, Math.min(0.97, Math.max(0.05, hsl.l + dl * k + extraL)));
 }
 
 export function partColors(kind: MaterialKind, index: number, lift = 0): { face: THREE.Color; edge: THREE.Color } {
@@ -48,6 +49,35 @@ export function partTintCss(kind: MaterialKind, index: number): string {
 export function boardColors(d: Design, panelId: string, index: number, lift = 0): { face: THREE.Color; edge: THREE.Color } {
   const m = matOf(d, panelId);
   return partColors(m.kind, index, lift - 0.06 * thicknessRank(d, m));
+}
+
+/**
+ * What a card board is in its box, for its colour on the stage (after pacxio's 3D preview, `ROLE_RGB`): the base a
+ * soft green, a lid a soft blue, a divider mint, the walls and the rest the card's own white. Its flaps: a tuck or a
+ * lid's lip peach, a dust flap pale yellow, a glue flap lavender.
+ */
+export type StageRole = 'body' | 'base' | 'lid' | 'divider' | 'tuck' | 'dust' | 'glue';
+export const ROLE_TINT: Record<StageRole, string> = {
+  body: '#f6f2ea',
+  base: '#d8e8cc',
+  lid: '#cedeee',
+  divider: '#d0e6e0',
+  tuck: '#f2d6be',
+  dust: '#f4eabe',
+  glue: '#e2d0ec',
+};
+
+/**
+ * A board's colours on the 3D stage: card by its role in the box (a smaller shift per part, so its parts still
+ * part from each other), corrugated and plywood in their material's own colours (`boardColors`).
+ */
+export function stageColors(d: Design, panelId: string, index: number, role: StageRole, lift = 0): { face: THREE.Color; edge: THREE.Color } {
+  const m = matOf(d, panelId);
+  if (m.kind !== 'card') return boardColors(d, panelId, index, lift);
+  const l = lift - 0.06 * thicknessRank(d, m);
+  const face = shift(ROLE_TINT[role], index, l, 0.5);
+  // a cut edge is the card a shade darker (pacxio: × 0.78)
+  return { face, edge: face.clone().multiplyScalar(0.8) };
 }
 
 /** CSS tint of a board (cut plan), in its own material. */

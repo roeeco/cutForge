@@ -13,6 +13,8 @@ async function organiser(page: Page) {
   await page.goto('/');
   await startTemplate(page, 'organiser', 'ply-3');
   await expect(page.getByTestId('view3d')).toBeVisible();
+  // the stage's test hooks come with its first frame
+  await page.waitForFunction(() => typeof (window as any).__cutforge.panelEdges === 'function');
   return design(page);
 }
 
@@ -178,8 +180,8 @@ test('Rich quality draws the stage in its own colour, not tone-mapped grey', asy
   await expect(page.getByTestId('quality')).toHaveAttribute('data-quality', 'rich');
   await page.waitForTimeout(800);
   const rich = await stagePixel();
-  // #eef1f5 in both (it came out about #dddedf in Rich)
-  for (const px of [simple, rich]) for (const [i, v] of [238, 241, 245].entries()) expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(6);
+  // #f5f5f3 in both (it came out about #dddedf in Rich)
+  for (const px of [simple, rich]) for (const [i, v] of [245, 245, 243].entries()) expect(Math.abs(px[i] - v)).toBeLessThanOrEqual(6);
 });
 
 test('Rich quality draws the floor grid as Simple does: every fine line, in its own colour', async ({ page }) => {
@@ -198,7 +200,7 @@ test('Rich quality draws the floor grid as Simple does: every fine line, in its 
       let lines = 0, tinted = 0;
       for (let i = 0; i < d.length; i += 4) {
         const [r, gg, b] = [d[i], d[i + 1], d[i + 2]];
-        if (r + gg + b < 238 + 241 + 245 - 12) lines++;
+        if (r + gg + b < 245 + 245 + 243 - 12) lines++;
         if (Math.max(r, gg, b) - Math.min(r, gg, b) > 24) tinted++;
       }
       return { lines, tinted };
