@@ -29,3 +29,36 @@ export function coverage(): Coverage {
   return out;
 }
 
+/**
+ * Why a code is not listed yet, by how pacxio builds it, and the milestone that plans it (§5): for the owner's dev
+ * page, in English (never shown to students).
+ */
+export function notYet(r: PacxioRow): { milestone: string; why: string } {
+  if (r.catalogue === 'ECMA') {
+    const [b, t] = [r.code.slice(1, 3), r.code.slice(4, 6)];
+    if (['10', '11', '40'].includes(b) || ['10', '11', '40'].includes(t)) return { milestone: 'L6', why: 'a closure CutForge lacks (10 four overlapping flaps, 11 reduced flaps, 40 side tuck)' };
+    return { milestone: 'L5', why: 'closures the engine has, on another wall or with the bottom open' };
+  }
+  const n = Number(r.code.slice(0, 4));
+  switch (r.table) {
+    case 'SHEETS':
+    case 'INSERTS':
+      return { milestone: 'L7', why: 'a strip folded on parallel creases: a row of the folded-strip table' };
+    case 'SETS':
+      if (n >= 930 && n <= 935) return { milestone: 'L7', why: 'a slotted kit on the grid insert' };
+      return { milestone: 'L10', why: 'several parts sized to fit each other (a set)' };
+    case 'STYLES':
+      if (r.series === '02') return { milestone: 'L8', why: "a slotted case: pacxio's flap rules the carton does not have yet" };
+      return { milestone: 'L10', why: 'a ready-glued or display tube (crash-lock, tuck-lock, glued triangles)' };
+    case 'SLEEVES':
+    case 'FOLDERS':
+      return { milestone: 'L8', why: 'a tube on its side (a folder or a sleeve along another size)' };
+    case 'TRAYS':
+    case 'MAILERS':
+      return { milestone: 'L9', why: 'a tray: its corners, rims, double walls or lid are not yet words of the box' };
+    case 'NATIVE':
+      return { milestone: 'L10', why: 'a polygonal tube' };
+    default:
+      return { milestone: '?', why: 'not planned' };
+  }
+}

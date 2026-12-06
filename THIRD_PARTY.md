@@ -55,6 +55,45 @@ the belly band and the sleeve's thumb notch from `src/pacxio/styles/sleeve.py` (
 both, mirrored about the fold) after `src/pacxio/styles/flat.py`, their hang hole's 3 mm margin from
 `src/pacxio/styles/components/holes.py` (`src/templates/structures/flat.ts`, `flatCard`, `flatCardHole`).
 
+The library of standard packages (`STANDARD_LIBRARY_PLAN.md`; pacxio read at `378fcc1`): pacxio's index of codes as
+data, `src/standards/pacxioIndex.json`, written by `tools/pacxio-index.py`, which reads `src/pacxio/engine/fefco.py`
+(its `STYLES`, `SLEEVES`, `FOLDERS`, `TRAYS`, `MAILERS`, `SETS`, `SHEETS`, `INSERTS` and `NATIVE` tables),
+`src/pacxio/engine/ecma.py` (`PUBLIC_A`), `src/pacxio/engine/catalog.py` (`COMMON`) and
+`src/pacxio/engine/catalog_en.yaml` (the series' names, the ECMA closures' names and the codes' English descriptions)
+as text; pacxio is not imported or run, and the app reads only the JSON. Each code, its series, the table it is built
+from, its recipe where that is a literal (else the recipe's source text) and pacxio's own English description; the
+descriptions are pacxio's wording, not the FEFCO or ECMA catalogue's. The library's order follows `COMMON`. The codes
+the library lists were checked against these tables (`src/standards/entries.ts`, `src/templates/styles.ts`): FEFCO 0200,
+0201, 0202, 0203, 0210, 0211, 0212, 0215, 0216, 0221, 0240 and 0711 (`STYLES`), 0330 and 0933 (`SETS`), 0422 (`TRAYS`),
+0427 (`MAILERS`), 0501 (`SLEEVES`), 0951 and 0970 (`INSERTS`), and the ECMA codes against the grammar of `ecma.py`, whose
+closure 21 is numbered by the wall its hanger stands on (`src/templates/ecma.ts`, `endOf`).
+
+pacxio's licence, as in its repository:
+
+```
+MIT License
+
+Copyright (c) 2026 The pacxio authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).
 
