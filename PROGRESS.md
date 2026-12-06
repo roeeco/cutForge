@@ -3499,7 +3499,7 @@ not the level.
   window; worded in both languages.
 - `tests/e2e/mobile-notice.spec.ts` (new): a Pixel 5 sees the notice, *Continue anyway* shows the app and a reload
   does not ask again; Hebrew; a Galaxy Tab S4 and the desktop see none.
-- Typecheck; `npm test` (UNIT). Looked at on a Pixel 5 in English and Hebrew.
+- Typecheck; `npm test` (2639 passed). Browser: this spec with `crash`, `edge-menu` and `make-fold` (14 passed). Looked at on a Pixel 5 in English and Hebrew.
 
 **Limitations**
 - The app itself is unchanged on a phone: *Continue anyway* shows the computer's layout.
