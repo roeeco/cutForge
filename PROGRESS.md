@@ -3121,16 +3121,16 @@ in `PartTools`.
 ## U9 The flat pieces beside the model (`ONE_FRAME_PLAN.md` §6 U9) ✅
 
 What a student sees:
-- **Flat pieces**, a small tile at the foot of the 3D stage on the tool rail's side (left in English, right in Hebrew),
+- **2D layout** (*פריסה* in Hebrew), a small tile at the foot of the 3D stage on the tool rail's side (left in English, right in Hebrew),
   at every level: every piece of the design drawn flat, as it will be cut (a card box's net as one piece with its
   folds dashed; a plywood box's five boards in rows). Copies of a piece are drawn once.
 - **One selection.** A board selected on the stage lights its piece in the tile (in a net of several boards, that
   board's own part of it). Pressing a piece in the tile selects the board under the pointer and turns the model to
   it; neither adds an undo step.
 - **Expand** (the corner button) goes to the Cut step.
-- **Under 1200 px wide** the tile is a *Flat pieces* button that swaps the pieces in for the model, with *Show the
+- **Under 1200 px wide** the tile is a *2D layout* button that swaps the pieces in for the model, with *Show the
   model* to swap back (as the Net view's preview does).
-- **A view setting turns it off:** *Flat pieces beside the model* in the stage's view settings, kept per browser. It is
+- **A view setting turns it off:** *2D layout beside the model* in the stage's view settings, kept per browser. It is
   on by default at all three levels (the plan's question 5).
 - In Workshop it sits above the *Parts* button and steps aside while the parts list is open.
 

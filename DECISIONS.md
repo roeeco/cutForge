@@ -1144,6 +1144,7 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - Its corner is the tool rail's side of the stage's foot, so it never meets the view dock; in Workshop it sits above the *Parts* button and is hidden while the parts list is open.
 - Pressing a piece selects the board under the pointer (the piece's own board outside any of them) and frames it on the stage (`showParts`, a view change, no undo step). *Expand* is the Cut step.
 - The fold slider does not fold the tile: it shows the pieces as they are cut.
+- The tile is called *2D layout* (*פריסה* in Hebrew), the owner's name for it; *Flat pieces* stays the name of a group of templates.
 
 ## One question on an edge (ONE_FRAME_PLAN.md U8, 6 December 2026)
 
