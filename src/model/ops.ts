@@ -16,13 +16,14 @@ import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconci
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
+import { v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
-import { edgeLength, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
+import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
@@ -164,25 +165,71 @@ function insetSpan(d: Design, parent: Panel, edge: string, offset: number, trayI
   if (!e || !nb || isCurveKey(e.key)) return null;
   const L = segLength(e);
   const walled = (k: string) => Object.values(d.connections).some((x) => x.grown && x.trayId === trayId && x.a.panelId === parent.id && x.offset > 1e-6 && (x.a.edge === k || findEdge(parent, x.a.edge)?.key === k));
-  const dir = (s: EdgeSeg) => {
-    const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, n = Math.hypot(dx, dy) || 1;
-    return { x: dx / n, y: dy / n };
-  };
-  const u = dir(e);
-  // the outline's turning direction (counter-clockwise: +1), so a turn reads as an inside angle either way
-  const orient = Math.sign(panelEdgesOf(parent).reduce((a, x) => a + x.a.x * x.b.y - x.b.x * x.a.y, 0)) || 1;
   // the inset at one end: from the turn between the edge and its neighbour there
   const cut = (other: EdgeSeg, before: boolean) => {
     if (isCurveKey(other.key) || !walled(other.key)) return 0;
-    const v = dir(other);
-    const [p, q] = before ? [v, u] : [u, v];
-    const turn = Math.atan2(p.x * q.y - p.y * q.x, p.x * q.x + p.y * q.y);
-    const inside = Math.PI - turn * orient;
-    if (inside >= Math.PI - 1e-6 || inside <= 1e-6) return 0;
+    const inside = insideAngle(parent, e, other, before);
+    if (inside === null) return 0;
     return offset / Math.tan(inside / 2);
   };
   const s0 = cut(nb[0], true), s1 = L - cut(nb[1], false);
   return s1 - s0 > MIN_PANEL && (Math.abs(s0) > 1e-6 || Math.abs(L - s1) > 1e-6) ? [s0, s1] : null;
+}
+
+/**
+ * The base's inside angle (radians) at the corner between edge `e` and its neighbour `other` (the edge `before` it, or
+ * after it). Null at an inside (reflex) corner, or where the two edges run on in line.
+ */
+function insideAngle(parent: Panel, e: EdgeSeg, other: EdgeSeg, before: boolean): number | null {
+  const dir = (s: EdgeSeg) => {
+    const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, n = Math.hypot(dx, dy) || 1;
+    return { x: dx / n, y: dy / n };
+  };
+  const u = dir(e), v = dir(other);
+  // the outline's turning direction (counter-clockwise: +1), so a turn reads as an inside angle either way
+  const orient = Math.sign(panelEdgesOf(parent).reduce((a, x) => a + x.a.x * x.b.y - x.b.x * x.a.y, 0)) || 1;
+  const [p, q] = before ? [v, u] : [u, v];
+  const turn = Math.atan2(p.x * q.y - p.y * q.x, p.x * q.x + p.y * q.y);
+  const inside = Math.PI - turn * orient;
+  return inside >= Math.PI - 1e-6 || inside <= 1e-6 ? null : inside;
+}
+
+/**
+ * A wall that is no tray's and spans its whole edge ends on a neighbour standing further in from the base's edge
+ * than it does (tabs and slots into the base), where that neighbour rises from the same face, reaches the corner and
+ * cannot end on this wall's face instead (its end edge is not in this wall's plane: this wall leans across it): at
+ * the line of that neighbour's outer face, as it ended on the neighbour's outer face while both stood at the edge.
+ * Otherwise it would run on through the neighbour (a wall kept at the edge by a design-wide change, such as a card
+ * wall at 70° between two side walls changed to tabs and slots: the two collided and lost their edge-on-face joints).
+ * Worked out on every solve, so the wall follows its neighbours back out. Null: the whole edge.
+ */
+function seatSpan(d: Design, parent: Panel, c: Connection): [number, number] | null {
+  if (c.trayId || isDividerOffset(d, c)) return null;
+  const e = findEdge(parent, c.a.edge), nb = edgeNeighbours(parent, c.a.edge);
+  if (!e || !nb || isCurveKey(e.key)) return null;
+  const L = segLength(e);
+  const pull = (other: EdgeSeg, before: boolean) => {
+    if (isCurveKey(other.key)) return 0;
+    const n = Object.values(d.connections).find(
+      (x) => x.grown && x !== c && x.a.panelId === parent.id && x.dir === c.dir && d.panels[x.b.panelId] && (x.a.edge === other.key || findEdge(parent, x.a.edge)?.key === other.key),
+    );
+    if (!n || n.offset <= c.offset + 1e-6 || isDividerOffset(d, n)) return 0;
+    // the neighbour reaches this corner (a tray wall runs to it unless its own next wall stands in too)
+    if (!n.trayId && n.span) {
+      const Ln = edgeLength(parent, n.a.edge), [a, b] = spanOf(parent, n.a.edge, n.span);
+      if (before ? b < Ln - 1e-6 : a > 1e-6) return 0;
+    }
+    // the neighbour's end edge lies in this wall's plane (both upright, or it leans between upright walls): its end
+    // stands on this wall's face, and this wall runs on past it as before (a back wall standing in between side walls)
+    const t = tOf(d, parent.id);
+    if (Math.abs(v3dot(frameNormal(growFrame(parent, c.a.edge, c.angle, c.dir, t)), growFrame(parent, n.a.edge, n.angle, n.dir, t).v)) < 1e-3) return 0;
+    const inside = insideAngle(parent, e, other, before);
+    if (inside === null) return 0;
+    // where this wall's line (in by its own offset) meets the neighbour's outer face (in by its offset)
+    return (n.offset + c.offset * Math.cos(inside)) / Math.sin(inside);
+  };
+  const s0 = pull(nb[0], true), s1 = L - pull(nb[1], false);
+  return s1 - s0 > MIN_PANEL && (s0 > 1e-6 || L - s1 > 1e-6) ? [s0, s1] : null;
 }
 
 function extensionInputs(d: Design): string {
@@ -280,7 +327,7 @@ function solveOnce(d: Design) {
       // part of the edge (a partial width); a tray wall standing in from the edge spans the inset ring's edge, so
       // its ends meet its neighbours' instead of running past them (QA 2026-11-20 J-a: with tabs and slots into
       // the base, the walls stood 3 mm in at full length, crossed at the corners and became half-laps)
-      const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : c.span;
+      const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : (c.span ?? seatSpan(d, parent, c));
       child.frame = spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind), c.offset, span, tOf(d, child.id));
       const [s0, s1] = spanOf(parent, c.a.edge, span);
       child.w = s1 - s0;
