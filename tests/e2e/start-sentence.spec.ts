@@ -98,6 +98,8 @@ test(`every structure the sentence lists starts, in every material that lists it
   {
     await fresh(page);
     await page.getByTestId(`mat-${m}`).click();
+    // the sentence checks its words again for the material first (a click while it does was lost, under load)
+    await expect(page.getByTestId('sen-out')).not.toHaveText(/Checking/, { timeout: 15_000 });
     await page.getByTestId('sen-structure').click();
     await expect(page.getByTestId('sen-structure-list').locator('[role=option]').nth(1)).toBeVisible();
     const ids = await page.getByTestId('sen-structure-list').locator('[role=option]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('sen-structure-opt-', '')));

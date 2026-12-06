@@ -3,7 +3,7 @@
 // many things to fix, each with one button that fixes it.
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
-import { validate } from '../model/validate';
+import { validateOrNull } from '../model/validate';
 import { sheetUse } from './sheet';
 import { blocking } from './fix';
 import { IssueRows } from './IssueRows';
@@ -18,11 +18,12 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
   const live = useStore((s) => s.design);
   const d = useDeferredValue(live);
   const [open, setOpen] = useState(false);
-  const issues = useMemo(() => (d.order.length ? validate(d) : []), [d]);
-  const use = useMemo(() => (d.order.length ? sheetUse(d) : null), [d]);
-  const blockers = issues.filter(blocking);
+  const issues = useMemo(() => (d.order.length ? validateOrNull(d) : []), [d]);
+  const use = useMemo(() => (d.order.length && issues ? sheetUse(d) : null), [d, issues]);
+  const blockers = (issues ?? []).filter(blocking);
   const ok = blockers.length === 0;
-  if (!d.order.length) return null;
+  // a design that cannot be checked cannot be drawn either: the editor's recovery card says so (BUGFIX_PLAN B4)
+  if (!d.order.length || !issues) return null;
   if (problemsOnly && ok) return null;
   return (
     <div className="ready-wrap">

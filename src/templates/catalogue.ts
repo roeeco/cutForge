@@ -54,7 +54,7 @@ export type Card = {
   challenges: string[];
   status: 'stable' | 'beta' | 'planned';
   /** Milestone 151: how its pictures look at it (views/illustrate.ts): from where, and how far a tube's bottom flaps hang open. */
-  view?: { dir?: 'front34' | 'high' | 'side34' | 'rear34'; bottomOpen?: number; /** What its pictures show inside it (milestone 155; paper, milestone 162; goods on shelves, milestone 171). */ prop?: 'cup' | 'product' | 'paper' | 'goods' };
+  view?: { dir?: 'front34' | 'high' | 'side34' | 'rear34'; bottomOpen?: number; /** What its pictures show inside it (milestone 155; paper, milestone 162; goods on shelves, milestone 171; sweets in a counter display, so it does not look like a mailer opened, 6 December 2026). */ prop?: 'cup' | 'product' | 'paper' | 'goods' | 'sweets' };
 };
 
 const BOX_G = { width: 120, depth: 80, height: 45, sizeAs: 'inside' };
@@ -155,7 +155,7 @@ export const CATALOGUE: Card[] = [
     ],
   },
   // PACXIO_PORT_PLAN.md §3.7 (pacxio's counter_display): a tray with rolled side walls, its back carried up into a header card
-  { id: 'counterDisplay', title: 'card.counterDisplay', word: 'card.counterDisplay.word', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'counterDisplay', structure: 'box', style: 'counterDisplay', match: { body: 'cross', lid: 'none', rolled: true, header: true } }] },
+  { id: 'counterDisplay', title: 'card.counterDisplay', word: 'card.counterDisplay.word', group: 'cartons', status: 'stable', challenges: [], view: { dir: 'high', prop: 'sweets' }, variants: [{ id: 'counterDisplay', structure: 'box', style: 'counterDisplay', match: { body: 'cross', lid: 'none', rolled: true, header: true } }] },
   { id: 'gableBox', title: 'card.gableBox', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'gable', structure: 'carton', style: 'gable', match: { body: 'tube', top: 'roof' } }] },
   {
     id: 'flappedBox', title: 'card.flappedBox', word: 'card.flappedBox.word', group: 'cartons', status: 'stable', view: { bottomOpen: 1.35 }, challenges: [],

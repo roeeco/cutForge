@@ -118,6 +118,10 @@ test('a divider leans, from its card or its red ring; it has no blue ring; one c
     });
     cf.store.getState().select({ kind: 'panel', id: b });
   }, ids.b);
+  // the leaning one and the new one run into each other (no slots across a lean): the edit is refused, and made anyway
+  await expect(page.getByTestId('edit-note')).toHaveAttribute('data-kind', 'refused');
+  await expect(page.getByTestId('edit-note')).toContainText('run into each other');
+  await page.getByTestId('edit-keep').click();
   await expect(page.getByTestId('div-tilt')).toBeDisabled();
   await expect(page.getByTestId('div-tilt-crossing')).toBeVisible();
   expect(await handle(page, 'placed-tilt-ring')).toBeNull();

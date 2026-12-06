@@ -42,6 +42,19 @@ export function minWeb(d: Design, panelId?: string): number {
   return materialMinWeb(panelId ? matOf(d, panelId) : d.material);
 }
 
+/**
+ * The design's problems, or null when it cannot be checked (a board the editor cannot draw either, BUGFIX_PLAN B4). For
+ * what shows outside the editor's recovery card, the top bars: a design that cannot be drawn shows that card, and the
+ * bar stays, instead of the whole app going blank.
+ */
+export function validateOrNull(d: Design): Issue[] | null {
+  try {
+    return validate(d);
+  } catch {
+    return null;
+  }
+}
+
 export function validate(d: Design): Issue[] {
   // a sculpture with its own hooks runs their checks only (milestone 120)
   const hooks = d.kind === 'waffle' ? outcomeHooks(d) : null;
