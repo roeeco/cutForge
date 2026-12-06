@@ -24,7 +24,8 @@ import { isCurveKey, panelEdges, segLength } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
 import { boltCount, seamKinds, tabLocks } from '../model/seams';
 import { edgeLabel } from '../model/names';
-import type { ConnectionKind, TabLock } from '../model/types';
+import type { Connection, ConnectionKind, TabLock } from '../model/types';
+import type { MsgKey } from '../i18n';
 import { Gate } from '../easy/Gate';
 import { TrayCorners, TrayEnds } from './CornersUI';
 import { CartonBottom } from './LidUI';
@@ -88,12 +89,18 @@ export function TraySection({ panelId }: { panelId: string }) {
   if (!tray || tray.baseId !== panelId) return null;
   const mm = t('unit.mm');
   const bm = matOf(d, panelId);
-  // what the tray's joints are, not only what it was last given (milestone 135): one kind, or mixed
+  // what the tray's joints are, not only what it was last given (milestone 135): one kind, or mixed. A fold the app cut
+  // so the net fits its sheet (milestone 69) is still a fold here: the line under the list says it was cut, and why
+  const toFit = (c: Connection) => !!(c.split && c.autoCut && !c.cut);
   const now = (walls: boolean) => {
     const n = new Map<ConnectionKind, number>();
-    for (const c of Object.values(d.connections)) if (c.trayId === tray.id && !c.wing && c.kind !== 'closure' && (walls ? c.grown && c.a.panelId === tray.baseId : !c.grown)) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
+    for (const c of Object.values(d.connections)) if (c.trayId === tray.id && !c.wing && c.kind !== 'closure' && (walls ? c.grown && c.a.panelId === tray.baseId : !c.grown)) {
+      const k = toFit(c) ? 'fold' : c.kind;
+      n.set(k, (n.get(k) ?? 0) + 1);
+    }
     return [...n].sort((a, b) => b[1] - a[1]);
   };
+  const cutToFit = Object.values(d.connections).filter((c) => c.trayId === tray.id && c.grown && toFit(c));
   const wallNow = now(true), cornerNow = now(false);
   // a kind the tray's joints have is always listed (an open carton's walls stand edge to edge)
   const wallKinds = [...new Set([...connectionsFor(bm, 90).filter((k) => k !== 'butt'), ...wallNow.map(([k]) => k)])];
@@ -116,6 +123,11 @@ export function TraySection({ panelId }: { panelId: string }) {
       <RoundCorners trayId={tray.id} />
       <Gate f="tray.joints">
       <TrayKindSelect tray={tray} which="wallKind" label={t('tray.wallJoint')} kinds={wallKinds} now={wallNow} testId="tray-wall-kind" />
+      {cutToFit.length > 0 && (
+        <p className="note" dir="auto" data-testid="tray-cut-to-fit">
+          {t('tray.cutToFit', { n: cutToFit.length, joint: t(`conn.${cutToFit[0].kind}` as MsgKey) })}
+        </p>
+      )}
       <TrayKindSelect tray={tray} which="cornerKind" label={t('tray.cornerJoint')} kinds={cornerKinds} now={cornerNow} testId="tray-corner-kind" />
       {tray.cornerKind === 'tabslot' && (
         <div className="field">

@@ -25,6 +25,8 @@ async function setup(page: Page, lang: 'en' | 'he') {
 }
 
 async function growFrom(page: Page, base: string, edge: string): Promise<string> {
+  // 60 mm walls, as these were written for (a grown wall starts at 40 since 6 December 2026)
+  await S(page, () => (window as any).__cutforge.store.getState().setGrow({ height: 60 }));
   await S(page, (a: { id: string; e: string }) => (window as any).__cutforge.store.getState().select({ kind: 'edge', panelId: a.id, edge: a.e }), { id: base, e: edge });
   await expect(page.getByTestId('grow-ghost-bar')).toBeVisible();
   await page.getByTestId('grow-go').click();

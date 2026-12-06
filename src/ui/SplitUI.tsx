@@ -1,7 +1,7 @@
 // Splitting and nesting in the interface (milestone 69, PACKAGING_PLAN.md §9):
 // a fold's Keep whole / Cut here, the cut plan's yield report with Nest and
 // Save material, and the design's split setting.
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { Segmented } from './NumField';
 import { canCut, boxPlan, measureYield, planSaveMaterial, splitMode, yieldReport, type SavePlan } from '../model/split';
@@ -48,10 +48,13 @@ export function YieldBar() {
   const y = useMemo(() => (d.order.length ? yieldReport(d) : null), [d]);
   const [plan, setPlan] = useState<SavePlan | null | 'none'>(null);
   const [less, setLess] = useState<LessBoard | null>(null);
+  const steps = useRef<HTMLDetailsElement>(null);
   const fYield = shown(useFeature('yield')), fSteps = shown(useFeature('saveBoard.steps')), fLess = shown(useFeature('saveBoard'));
   if (!y) return null;
   const nested = Object.values(d.placements).some((p) => p.nested);
-  const doNest = () => useStore.getState().apply((x) => void (x.placements = nest(x)));
+  // a step chosen closes the steps' pop-up (its answer has a pop-up of its own)
+  const shut = () => steps.current?.removeAttribute('open');
+  const doNest = () => (shut(), useStore.getState().apply((x) => void (x.placements = nest(x))));
   const look = () => {
     const st = useStore.getState().design;
     const p = planSaveMaterial(st, solve, (x) => measureYield(x, boxPlan));
@@ -72,22 +75,28 @@ export function YieldBar() {
         </button>
       )}
       {/* two kinds of saving, told apart (Workshop M5): placing the cut pieces closer changes nothing in the design;
-          cutting along other folds changes the pieces */}
+          cutting along other folds changes the pieces. They are *Use less board* in two steps, so they sit folded under
+          it (the walkthrough of 6 December 2026: four buttons side by side that all seemed to save board) */}
       {fSteps && (
-        <span className="yield-group" data-testid="yield-arrange">
-          <span className="yield-cap">{t('yield.arrange')}</span>
-          <button onClick={doNest} title={t('yield.nestHelp')} data-testid="nest" className={nested ? 'on' : ''}>
-            {t('yield.nest')}
-          </button>
-        </span>
-      )}
-      {fSteps && splitMode(d) !== 'never' && (
-        <span className="yield-group" data-testid="yield-change">
-          <span className="yield-cap">{t('yield.change')}</span>
-          <button onClick={() => (setLess(null), look())} title={t('yield.saveHelp')} data-testid="save-material">
-            {t('yield.save')}
-          </button>
-        </span>
+        <details className="yield-steps" ref={steps} data-testid="yield-steps">
+          <summary title={t('yield.stepsHelp')}>{t('yield.steps')}</summary>
+          <div className="yield-steps-pop card">
+            <span className="yield-group" data-testid="yield-arrange">
+              <span className="yield-cap">{t('yield.arrange')}</span>
+              <button onClick={doNest} title={t('yield.nestHelp')} data-testid="nest" className={nested ? 'on' : ''}>
+                {t('yield.nest')}
+              </button>
+            </span>
+            {splitMode(d) !== 'never' && (
+              <span className="yield-group" data-testid="yield-change">
+                <span className="yield-cap">{t('yield.change')}</span>
+                <button onClick={() => (shut(), setLess(null), look())} title={t('yield.saveHelp')} data-testid="save-material">
+                  {t('yield.save')}
+                </button>
+              </span>
+            )}
+          </div>
+        </details>
       )}
       {less && (
         <div className="save-pop card" role="dialog" aria-label={t('less.button')} data-testid="less-pop">

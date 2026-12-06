@@ -223,7 +223,8 @@ function handOff(before: Design, after: Design): Design {
 }
 
 /** `onKept`: a refused edit's card, told when *Do it anyway* makes it (it then says what the edit did). */
-export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; onKept?: () => void };
+/** `cut`: the folds the edit had cut so the net fits its sheet (kind 'cut'). */
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed' | 'cut'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; cut?: string[]; onKept?: () => void };
 
 /**
  * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
@@ -239,6 +240,8 @@ function checked(before: Design, after: Design): Design | null {
   }
   // walls all around a board made one box (src/model/adoptBox.ts): said, with what was mended with it
   if (c.boxed.length) useStore.setState({ editNote: { kind: 'boxed', issues: c.mended, at: Date.now(), trays: c.boxed } });
+  // the net no longer fits its sheet and was cut at folds (with what was mended with it)
+  else if (c.cut.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'cut', issues: c.mended, at: Date.now(), cut: c.cut } }));
   else if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
   return c.design;
 }
@@ -835,7 +838,9 @@ export const useStore = create<State>()((set, get) => ({
   soloPanel: null,
   prevView: '3d',
   lang: initialLang(),
-  grow: { height: 60, angle: 90 },
+  // one wall height for *Add from an edge* and *Add walls all around*, the last one used (the walkthrough of 6 December
+  // 2026: one started at 60 mm, the other at 40)
+  grow: { height: 40, angle: 90 },
   needsMaterial: true,
   saveState: 'idle',
   exportOpen: false,

@@ -2862,6 +2862,29 @@ Verified
   `tests/e2e/box-joint-lists.spec.ts` (Tabs and slots on a hand-built card box: "4 joints are Tabs and slots now.";
   the hexagon's gusset greyed with why), `tests/e2e/close-fixed.spec.ts`.
 
+## 6 December (the owner): the rest of the walkthrough ✅
+
+The owner: "fix the remaining issues from the bug walkthrough".
+
+- A taller box whose net no longer fits its sheet says so (the walls cut off, the joint they take, how to keep it
+  whole), and the box card's wall joint list no longer reads *Mixed (2 Glue flap, 2 …* cut short (`newlyCut` in
+  `src/easy/afterEdit.ts`, the `cut` note in `src/ui/EditNote.tsx`, `tray-cut-to-fit` in `src/ui/TrayUI.tsx`).
+- The view frames the design again when an edit makes it bigger than the stage shows (a taller box, a lid put down
+  beside the box under the card) (`CameraRig` in `src/views/View3D.tsx`).
+- The cut plan: *Use less board* is the one action, *Nest* and *Save material* under *Step by step*, *Repack sheets*
+  only with an arrangement to undo; the sheet fits beside the open parts list; the figures stay on one line.
+- One remembered wall height (40 mm to start) for *Add from an edge* and *Add walls all around*; the wall's ✓ bar
+  above its height arrow, off the wall and the angle's label.
+- Stage size labels show inside or crease sizes as the card does, with Hebrew letters in Hebrew; one name per material;
+  *D twice*; Guided's demo card in the corner; the shape kernel loads in a copy of the tree with linked packages.
+
+Verified
+- Unit: `tests/afterEdit.test.ts` (a card box made 200 mm tall: two walls cut, named; 210: only the third is news; back
+  to 40: nothing). Full suite passed.
+- In the browser (screenshots at 1440 and 1024, English and Hebrew): the note on a 200 mm box, the lift-off lid in view,
+  the cut plan at 1024 with the parts list open, the ✓ bar above the arrow, Guided's card in the corner, the inside sizes
+  on the stage in Hebrew; *Build from shapes* in a copy of the tree, failing before the change and loading after.
+
 ## 6 December (the owner's report): interface bugs and confusing limits ✅
 
 The owner: "currently there are many interface bugs and operational limitations that makes this platform confusing".

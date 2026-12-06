@@ -101,6 +101,8 @@ test(`a piece placed by hand off its sheet: the badge's row shows it on the shee
   await expect(page.locator('.piece.sel')).toHaveCount(1);
   // the cut plan: Repack says what it does; arranging the pieces, apart from changing the folds
   await expect(page.getByTestId('repack')).toHaveAttribute('title', /pieces you placed by hand are placed again too/);
+  // the two kinds of saving are Use less board's steps, under Step by step (6 December 2026)
+  await page.getByTestId('yield-steps').locator('summary').click();
   await expect(page.getByTestId('yield-arrange')).toContainText('Arrange cut pieces:');
   await expect(page.getByTestId('yield-arrange').getByTestId('nest')).toBeVisible();
   await expect(page.getByTestId('yield-change')).toContainText('Change folds to use less material:');

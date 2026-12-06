@@ -64,7 +64,7 @@ export function GrowEntry({ panelId }: { panelId: string }) {
         </button>
       )}
       {walls && (
-        <button onClick={() => !opened && useStore.getState().set({ extrude: { baseId: panelId, height: 40 }, edgePick: null })} aria-pressed={opened} disabled={opened} data-testid="extrude">
+        <button onClick={() => !opened && useStore.getState().set({ extrude: { baseId: panelId, height: useStore.getState().grow.height }, edgePick: null })} aria-pressed={opened} disabled={opened} data-testid="extrude">
           <Icon name="box" size={16} /> {t('tray.addAround')}
         </button>
       )}

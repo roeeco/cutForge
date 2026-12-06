@@ -162,7 +162,8 @@ test.describe('Workshop', () => {
     await page.getByTestId('lid-select').click();
     await expect(page.getByTestId('closure-lip')).toBeVisible();
     await page.getByTestId('view-2d').click();
-    await expect(page.getByTestId('nest')).toBeVisible();
     await expect(page.getByTestId('use-less')).toBeVisible();
+    await page.getByTestId('yield-steps').locator('summary').click();
+    await expect(page.getByTestId('nest')).toBeVisible();
   });
 });

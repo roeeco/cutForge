@@ -1,9 +1,21 @@
-import { defineConfig } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
+import { realpathSync } from 'node:fs';
+
+// a copy of the tree with node_modules linked to another (parallel test runs) serves the packages' own files, such as
+// the shape kernel's WASM, from where the link points; the dev server must be allowed to (else it answers with a page,
+// and the browser refuses it as WASM)
+const modules = (() => {
+  try {
+    return [realpathSync('node_modules')];
+  } catch {
+    return [];
+  }
+})();
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5199, proxy: { '/api': 'http://localhost:8787' } },
+  server: { port: 5199, proxy: { '/api': 'http://localhost:8787' }, fs: { allow: [searchForWorkspaceRoot(process.cwd()), ...modules] } },
   build: {
     rollupOptions: {
       output: {
