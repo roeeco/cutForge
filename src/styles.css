@@ -1697,3 +1697,14 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 /* ONE_FRAME_PLAN.md U2: the sides left open, each with Close */
 .make-open-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
 .make-open-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+/* the two ways to make the form, each with its picture and one line (ONE_FRAME_PLAN.md U5) */
+.make-outcome-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block-start: 4px; }
+.make-outcome {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 7px; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: center;
+}
+.make-outcome:hover:not(:disabled) { border-color: var(--accent); }
+.make-outcome .mo-pic { width: 100%; aspect-ratio: 10 / 7; display: grid; place-items: center; background: var(--surface-sunk); border-radius: var(--r-sm); overflow: hidden; }
+.make-outcome .mo-pic img { width: 100%; height: 100%; object-fit: contain; }
+.make-outcome strong { font-size: 13px; }
+.make-outcome small { color: var(--ink-muted); font-size: 12px; line-height: 1.3; }

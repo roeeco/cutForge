@@ -683,6 +683,11 @@ export type Shape3 = {
   n2?: number;
   /** Group (milestone 121): the hull of its solid members, not their union. */
   hull?: true;
+  /**
+   * The shape it stands on (ONE_FRAME_PLAN.md U5), in the same list: it stays on that shape's top when the shape's
+   * height changes, until it is dragged off it or lifted. Absent: it stands where it was put.
+   */
+  on?: string;
   /** Box and prism: footprint corner radii by corner index (absent or 0 = sharp). */
   corners?: number[];
   /** Extrude and revolve: the outline. */

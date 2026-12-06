@@ -102,8 +102,10 @@ export const FEATURES = {
   endings: 'hide',
   /** The material drawer's *More boards…* and its board grades (116). */
   'drawer.grades': 'hide',
-  /** The welcome screen's *Shapes* (a sculpture design: the shape stage, *Fold it*, *Build from boards*; 120). */
-  'start.shapes': 'hide',
+  /** The welcome screen's *Shapes* (a sculpture design: the shape stage, *Fold it*, *Build from boards*; 120). Quick build too (ONE_FRAME_PLAN.md U5). */
+  'start.shapes': 'show',
+  /** The workbench's Sketch and Radius tools and the protractor (ONE_FRAME_PLAN.md U5): Quick build's rail is Select and Shapes. */
+  'sculpt.tools': 'hide',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
   'plan.nets': 'hide',
   /** Building in *Nets*: the ghost, its height handle and ✓, the flap and board handles (114). */
@@ -213,6 +215,7 @@ export const GUIDED = {
   endings: 'hide',
   'drawer.grades': 'hide',
   'start.shapes': 'hide',
+  'sculpt.tools': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
   match: 'hide',
@@ -294,7 +297,7 @@ export const SECTIONS: Record<string, Feature | null> = {
   // a grown board's edge endings (milestone 161)
   'endings-section': 'endings',
   'drawer-grades': 'drawer.grades',
-  // milestone 120: the shape stage's cards (a sculpture design; Workshop only, by 'start.shapes')
+  // milestone 120: the shape stage's cards (a sculpture design; Workshop and Quick build, by 'start.shapes')
   'sculpt-combine-section': null,
   'sketch-plane-section': null,
   'sketch-bar': null,
@@ -303,8 +306,10 @@ export const SECTIONS: Record<string, Feature | null> = {
   'sketch-board-makes': null,
   // milestone 130: a made board's face left open (Workshop only: made models come from Shapes)
   'made-face-section': null,
-  // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (Workshop only, by 'start.shapes')
+  // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (by 'start.shapes')
   'open-sides': null,
+  // ONE_FRAME_PLAN.md U5: the two ways to make the form, each with its picture and one line (by 'start.shapes')
+  'make-outcomes': null,
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
   // milestone 104: the outline being edited in the 2D view

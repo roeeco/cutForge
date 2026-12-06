@@ -3,6 +3,7 @@
 // and *Build from boards* are greyed while there is nothing to make (since 126 they work
 // once there is a shape).
 import { test, expect, type Page } from '@playwright/test';
+import { QUICK_STATE } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shapes = (page: Page) => S<{ kind: string; hole?: boolean }[]>(page, () => Object.values((window as any).__cutforge.store.getState().design.sculpt?.shapes ?? {}).map((s: any) => ({ kind: s.kind, hole: s.hole })));
@@ -94,4 +95,69 @@ test('open a side on the shape: click its top, Open this side, Fold it leaves it
   await page.getByTestId('make-fold').click();
   await expect.poll(() => S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length), { timeout: 20_000 }).toBe(6);
   expect(errors).toEqual([]);
+});
+
+// ONE_FRAME_PLAN.md U5: Build from shapes in Quick build. The empty workbench's one first action; Select and Shapes on
+// the rail; a shape added while another is selected stands on it and follows it; with nothing selected, the two ways
+// to make it, each with a picture and one line, from a dry run that changes nothing
+test.describe('Quick build', () => {
+  test.use({ storageState: QUICK_STATE });
+  test('the workbench in Quick build: Add your first shape, a shape on a shape, the two ways to make it shown', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('tpl-shapes').click();
+    await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
+    // the rail: Select and Shapes; Sketch and Radius are Workshop's, and their keys do nothing here
+    await expect(page.getByTestId('sculpt-tool-select')).toBeVisible();
+    await expect(page.getByTestId('sculpt-tool-shapes')).toBeVisible();
+    await expect(page.getByTestId('sculpt-tool-sketch')).toHaveCount(0);
+    await expect(page.getByTestId('sculpt-tool-radius')).toHaveCount(0);
+    await page.keyboard.press('k');
+    expect(await S<string>(page, () => (window as any).__cutforge.store.getState().tool)).toBe('select');
+    // the card is the design's own; the stage has one first action, which opens the tiles
+    await expect(page.getByTestId('sculpt-overview-title')).toHaveText('Untitled design');
+    await expect(page.getByTestId('first-shape')).toBeVisible();
+    await page.getByTestId('first-shape-add').click();
+    await expect(page.getByTestId('shapes-card')).toBeVisible();
+    await expect(page.getByTestId('first-shape')).toHaveCount(0);
+    await page.getByTestId('shape-tile-box').click();
+    await page.getByTestId('shape-h').fill('50');
+    await page.getByTestId('shape-h').press('Enter');
+    // the box still selected: Shapes, a cylinder; it stands in the middle of the box's top
+    await page.getByTestId('sculpt-tool-shapes').click();
+    await page.getByTestId('shape-tile-cylinder').click();
+    const pair = () =>
+      S<{ base: any; top: any }>(page, () => {
+        const sc = (window as any).__cutforge.store.getState().design.sculpt;
+        const [a, b] = sc.order.map((id: string) => sc.shapes[id]);
+        return { base: a, top: b };
+      });
+    const p = await pair();
+    expect(p.top.kind).toBe('cylinder');
+    expect(p.top.on).toBe(p.base.id);
+    expect(p.top.at).toEqual([p.base.at[0], 50, p.base.at[2]]);
+    // the box made taller: the cylinder goes up with it
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'shape', id, ids: [id] }), p.base.id);
+    await page.getByTestId('shape-h').fill('70');
+    await page.getByTestId('shape-h').press('Enter');
+    expect((await pair()).top.at[1]).toBe(70);
+    // nothing selected: the two ways to make it, shown without a change to the design
+    const past = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('make-outcomes')).toBeVisible();
+    await expect(page.getByTestId('make-outcome-line-fold')).toHaveText(/^\d+ pieces? · card$/, { timeout: 20_000 });
+    await expect(page.getByTestId('make-outcome-line-boards')).toHaveText(/^\d+ boards · plywood$/, { timeout: 20_000 });
+    await expect(page.getByTestId('make-pick-fold').locator('img')).toBeVisible();
+    await expect(page.getByTestId('make-pick-boards').locator('img')).toBeVisible();
+    expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past);
+    expect(await S<string | null>(page, () => (window as any).__cutforge.store.getState().design.outcome ?? null)).toBe(null);
+    // a press is the stage bar's: Fold it
+    await page.getByTestId('make-pick-fold').click();
+    await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+    expect(await S<string>(page, () => (window as any).__cutforge.store.getState().design.outcome)).toBe('fold');
+    expect(errors).toEqual([]);
+  });
 });

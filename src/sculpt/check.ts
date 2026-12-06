@@ -1,7 +1,7 @@
 // Reading a waffle design from a file or autosave: every field the shape code
 // reads is checked; a bad shape is dropped rather than failing the whole file.
 import type { Design, Sculpt, Shape3 } from '../model/types';
-import { isSculpture, KINDS } from './ops';
+import { isSculpture, KINDS, restack } from './ops';
 import { outlineToGraph } from './round';
 import { OUTCOMES } from './outcomes';
 import { migrateFaces } from '../make/faces';
@@ -94,6 +94,9 @@ export function checkSculpt(d: Design) {
   sc.order = visit(Array.isArray(sc.order) ? sc.order : []);
   // shapes no list reaches are dropped
   for (const id of Object.keys(sc.shapes)) if (!placed.has(id)) delete sc.shapes[id];
+  // a shape standing on another (ONE_FRAME_PLAN.md U5): a shape's id; one that names no shape, or itself, stands on nothing
+  for (const s of Object.values(sc.shapes)) if (s.on !== undefined && (typeof s.on !== 'string' || s.on === s.id || !sc.shapes[s.on])) delete s.on;
+  restack(sc);
   d.sculpt = sc;
   // a file from the waffle's branch keeps its `waffle` field untouched, for when the waffle joins
   if (d.outcome !== undefined && !OUTCOMES.includes(d.outcome)) delete d.outcome;

@@ -9,8 +9,18 @@ import type { MsgKey } from '../i18n';
 import { shapesChanged } from '../make/can';
 import { switchLabel } from '../make/ask';
 
-const NAME: Record<string, MsgKey> = { fold: 'make.fold', boards: 'make.boards' };
-const HELP: Record<string, MsgKey> = { fold: 'make.foldHelp', boards: 'make.boardsHelp' };
+export const NAME: Record<string, MsgKey> = { fold: 'make.fold', boards: 'make.boards' };
+export const HELP: Record<string, MsgKey> = { fold: 'make.foldHelp', boards: 'make.boardsHelp' };
+
+/**
+ * A Make button pressed (the stage bar's, or one of the workbench card's two ways, U5): the made model as it is, unless
+ * the shapes changed since; then it is made again (U1, T2: the old model was shown).
+ */
+export function pressOutcome(id: OutcomeId) {
+  const st = useStore.getState;
+  if (st().design.outcome === id && !shapesChanged(st().design)) return (st().setSculpt({ stage: 'make' }), st().select(null));
+  outcomeUi(id)?.make?.();
+}
 
 export function ShapeStageBar() {
   const t = useT();
@@ -26,11 +36,7 @@ export function ShapeStageBar() {
   useEffect(() => onOutcomes(() => bump((n) => n + 1)), []);
   const st = useStore.getState;
   const toShape = () => (st().setSculpt({ stage: 'shape' }), st().setView('3d'), st().select(null));
-  const press = (id: OutcomeId) => {
-    // the made model as it is, unless the shapes changed since: then it is made again (U1, T2: the old model was shown)
-    if (outcome === id && !shapesChanged(st().design)) return (st().setSculpt({ stage: 'make' }), st().select(null));
-    outcomeUi(id)?.make?.();
-  };
+  const press = pressOutcome;
   return (
     <div className="seg stage-seg" role="radiogroup" aria-label={t('stage.label')} data-testid="stage-stepper">
       <button role="radio" aria-checked={stage === 'shape'} className={stage === 'shape' ? 'on' : ''} disabled={sketching} onClick={toShape} data-testid="stage-shape">

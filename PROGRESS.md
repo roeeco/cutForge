@@ -2876,6 +2876,55 @@ older version still opens the same faces, and an older file's `make.open` is rea
   sides are picked through its members.
 - The open fill is drawn over the face, not cut from the solid: from inside, the shape still looks closed.
 
+## U5 A first action on the workbench, and shapes in Quick build (`ONE_FRAME_PLAN.md` §5 U5) ✅
+
+What a student sees:
+- **An empty workbench** has one button in the middle of the stage, **Add your first shape**, with one line under it
+  and the material; it opens the shape tiles. It goes once there is a shape, or while another tool is in use.
+- **The card's title is the design's name** (*Untitled design* until it has one), not *Your sculpture*; a selected
+  shape's card has the name above the shape's.
+- **A shape on a shape.** With one shape selected, a tile clicked puts the new shape in the middle of its top. A tile
+  dragged onto a shape's top, or a base drawn there with the Shapes tool, stands there too. A shape standing on another
+  follows it when that shape is made taller or shorter, in the same undo step. Dragged off the top, lifted or lowered,
+  or its base turned or deleted, it stays where it is and stands on nothing from then on.
+- **The two ways to make it, shown.** With at least one shape and nothing selected, the card shows *Two ways to make
+  it*: **Fold it** and **Build from boards**, each with a small picture of this form made that way and one line
+  (*1 piece · card*, *18 boards · plywood*). It is a dry run of Make on a copy, a quarter of a second after the shapes
+  stop changing; the design is not changed and there is no undo step. A press is the top bar's button.
+- **Quick build** offers *Build from shapes* on the welcome screen. Its rail is Select and Shapes (with Solid / Hole
+  and Group); Sketch, Radius and the protractor (P) are Workshop's, and their keys do nothing in Quick build. Guided
+  keeps its two ready shapes.
+
+How it is kept: `Shape3.on` names the shape it stands on (same list, optional; an older file reads as before, and a
+newer one in an older version stands where it was put). The store sets each standing shape on its base's top with
+every edit and preview (`restack`). The dry run is `src/make/preview.ts` (`dryMake`), kept for its shapes, open sides,
+board and Make.
+
+**Verified**
+- `tests/workbench.test.ts` (new): the feature rows; a primitive's top and the shapes that have none (turned, extruded);
+  a cylinder on a box follows the box up and down in one undo step and in a preview; a stack of three; moved on the
+  top it stays, off it, lifted or with its base deleted it lets go, and lifted with its base it stays on; `on` saved
+  and read back, a bad one and a loop dropped; the dry run of a box gives 1 piece of card and 6 boards of plywood with
+  the design unchanged and no undo step, and the count is the one Fold it then makes; the dry run's key follows the
+  shapes and the open sides, not the name.
+- `tests/quickTable.test.ts`: Quick build shows `start.shapes`; `sculpt.tools` is hidden in Quick build and Guided.
+- `tests/e2e/shapes-port.spec.ts` (new test, Quick build): Select and Shapes on the rail, no Sketch or Radius, K does
+  nothing; *Untitled design* on the card; *Add your first shape* opens the tiles; a cylinder added with the box
+  selected stands in the middle of its top and goes up with it; the two ways show their pictures and lines with no
+  undo step; *Fold it* there makes the model.
+- Typecheck; `npm test` (2527 passed); goldens unchanged. Browser: shapes-port, make-fold, quick, shapes, start-sentence pass. Looked
+  at in English and Hebrew at 1400 × 850.
+
+**Limitations**
+- Only a top-level primitive that is not turned can be stood on (not a group, an extrusion or a revolve, and not
+  inside a group being edited); a shape put on any other top stands there but does not follow it.
+- The two ways are on the workbench's card, shown while nothing is selected; the top bar's Make buttons keep their
+  words (U6 moves them to the Shape step's add bar and the Make card).
+- A dry run of *Build from boards* on a large form takes as long as the Make itself, on the main thread; it starts
+  only once the shapes have stopped changing for a quarter of a second, and each answer is kept.
+- The welcome screen in Quick build now has three ways in beside the sentence; on a short window the third is below
+  the fold.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

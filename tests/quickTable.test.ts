@@ -123,6 +123,8 @@ describe('the feature table (rule 3)', () => {
       'stage.panelWidgets',
       'stage.placedGizmo',
       'stage.shapeGizmo',
+      // ONE_FRAME_PLAN.md U5: Build from shapes in Quick build too, with Select and Shapes on its rail
+      'start.shapes',
       'tray.wallIt',
       'viewSettings',
     ]);
@@ -152,9 +154,9 @@ describe('the feature table (rule 3)', () => {
       'rail.ops',
       'rail.tools',
       'saveBoard.steps',
+      'sculpt.tools',
       'size.as',
       'sizes',
-      'start.shapes',
       'transform.sides',
       'tray.ends',
       'tray.keepWhole',

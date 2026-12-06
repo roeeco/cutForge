@@ -1097,3 +1097,11 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - A hole's side is never opened.
 - Opening or closing a side after Make is a change to the shapes: a Make button makes the model again.
 - A face key is split into parts only where a new `<shapeId>:` starts (`keyParts`): roles hold `+` themselves.
+
+## The workbench's first action, standing shapes and the two ways shown (ONE_FRAME_PLAN.md U5, 6 December 2026)
+
+- An empty workbench offers one first action, *Add your first shape* (the Shapes tool and its tiles), as an empty board stage offers *Draw your first board*. The workbench's card is titled with the design's name.
+- A shape stands on another only when it was put there on purpose: a tile clicked with one shape selected, a tile dropped on a top, a base drawn on a top. It is kept as `Shape3.on` and set on its base's top with every edit, so it adds no undo step; moving it off the top's footprint, lifting or lowering it alone, or a base that can no longer be stood on ends it.
+- Only a top-level primitive that is not turned can be stood on: its top is its height above its origin, worked out without the kernel.
+- The two ways to make the form are shown from a dry run of Make on a copy (`dryMake`): the design is never changed by looking. They are shown on the workbench's card while nothing is selected, and a press there is the top bar's button.
+- Quick build has the workbench (*Build from shapes*), with Select and Shapes on its rail; Sketch, Radius and the protractor are Workshop's (`sculpt.tools`). Guided keeps its two ready shapes.

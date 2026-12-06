@@ -25,7 +25,7 @@ import { snapBox, snapContext } from '../model/snap';
 import { translate, type Lang, type MsgKey } from '../i18n';
 import { fromHinge } from '../model/hinge';
 import { reachFrom } from '../model/edges';
-import { isSculpture, type Heights } from '../sculpt/ops';
+import { isSculpture, restack, type Heights } from '../sculpt/ops';
 import type { SketchPlane } from '../sculpt/sketch';
 import { draftOf, finishBlock, planeFrame, shapeFrame, writeSketch } from '../sculpt/session';
 
@@ -261,6 +261,8 @@ function checked(before: Design, after: Design): Design | null {
 }
 
 function guarded(d: Design, base: Design) {
+  // shapes standing on shapes follow them, in the same edit (ONE_FRAME_PLAN.md U5)
+  if (isSculpture(d) && d.sculpt) restack(d.sculpt);
   // a sculpture before Make has no boards to solve or join (milestone 120)
   if (isSculpture(d) && !d.outcome) return;
   if (!keepsCuttable(useStore.getState().viewPrefs.mode)) {

@@ -25,6 +25,8 @@ export function setMode(m: Mode) {
   if (st.viewPrefs.modeLocked && st.viewPrefs.mode && st.viewPrefs.mode !== m) return;
   // a tool of the other mode stops (nothing it made is kept unconfirmed)
   st.setTool('select');
+  // the protractor is Workshop's (ONE_FRAME_PLAN.md U5)
+  if (m !== 'workshop' && st.sculpt.protractor) st.setSculpt({ protractor: null });
   if (m === 'guided') {
     // Workshop's views do not follow into Guided (milestone 105): no joints view, no outline mode, no 2D editing,
     // no face-on view (setTool above already dropped anything waiting for ✓)

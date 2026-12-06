@@ -9,7 +9,7 @@ import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } fro
 import type { Design, Shape3, V3 } from '../../model/types';
 import { buildShape, shapeMatrix } from '../build';
 import { kernelNow } from '../kernel';
-import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, primitiveHeightArg, primitiveShape, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
+import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, primitiveHeightArg, primitiveShape, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
 import { ScaleFrame } from './ScaleFrame';
 import { m4, m4Mul, qRot, Q_ID } from '../xform';
 import { holeMaterial, shapeColor, snapLift, snapMove, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
@@ -25,6 +25,7 @@ import { outcomeOf, outcomeUi } from '../outcomes';
 import { leaveGroup } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
+import { FirstShapeCard } from './FirstShape';
 import { FaceCard, OpenFaces, faceAt, refOf, stagePoly, type FacePickState } from './FacePick';
 import { isHoleRef, refsOf } from '../../make/faces';
 
@@ -205,12 +206,22 @@ function ShapeGhostBar({ d, id }: { d: Design; id: string }) {
   );
 }
 
+/** The nearest shape's face a ray meets, when it faces up: the shape and the point (U5: a tile dropped on a top). */
+function topHit(scene: THREE.Object3D, r: THREE.Ray): { id: string; p: THREE.Vector3 } | null {
+  const rc = new THREE.Raycaster(r.origin, r.direction);
+  const h = rc.intersectObjects(scene.children, true).find((x) => typeof x.object.userData?.shapeId === 'string');
+  const n = h?.face?.normal.clone().transformDirection(h.object.matrixWorld);
+  return h && n && n.y > 0.7 ? { id: h.object.userData.shapeId as string, p: h.point } : null;
+}
+
 /** A shape dragged from its tile: a see-through copy at the pointer's floor point; released over the stage, it is placed there. */
 function TileDrag({ kind }: { kind: Primitive }) {
   const ray = useRayFromScreen();
-  const { gl, invalidate } = useThree();
+  const { gl, invalidate, scene } = useThree();
   const [at, setAt] = useState<V3 | null>(null);
   const atRef = useRef<V3 | null>(null);
+  // the shape whose top it is over (ONE_FRAME_PLAN.md U5): dropped there, it stands on it
+  const onRef = useRef<string | null>(null);
   const shape = useMemo(() => {
     const st = useStore.getState();
     return defaultPrimitive(kind, [0, 0, 0], st.sculpt.heights);
@@ -226,8 +237,13 @@ function TileDrag({ kind }: { kind: Primitive }) {
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const over = (ev: PointerEvent) => document.elementFromPoint(ev.clientX, ev.clientY) === gl.domElement;
     const move = (ev: PointerEvent) => {
-      const hit = over(ev) ? ray(ev.clientX, ev.clientY).intersectPlane(floor, new THREE.Vector3()) : null;
-      const p: V3 | null = hit ? [gridSnap(hit.x, ev), 0, gridSnap(hit.z, ev)] : null;
+      const r = over(ev) ? ray(ev.clientX, ev.clientY) : null;
+      // over a shape's top: on that top (on the shape when it can stand there), else on the floor
+      const top = r ? topHit(scene, r) : null;
+      const hit = top?.p ?? r?.intersectPlane(floor, new THREE.Vector3()) ?? null;
+      const p: V3 | null = hit ? [gridSnap(hit.x, ev), top ? Math.round(hit.y * 100) / 100 : 0, gridSnap(hit.z, ev)] : null;
+      const sc = useStore.getState().design.sculpt;
+      onRef.current = p && top && sc && !useStore.getState().sculpt.focus ? standBase(sc, top.id, p[1]) : null;
       atRef.current = p;
       setAt(p);
       invalidate();
@@ -237,7 +253,7 @@ function TileDrag({ kind }: { kind: Primitive }) {
       move(ev);
       const p = atRef.current;
       stop();
-      if (p) placePrimitive(kind, p);
+      if (p) placePrimitive(kind, p, onRef.current);
     };
     const key = (ev: KeyboardEvent) => ev.key === 'Escape' && stop();
     window.addEventListener('pointermove', move);
@@ -258,7 +274,7 @@ function TileDrag({ kind }: { kind: Primitive }) {
 }
 
 /** Add a primitive at a floor point (a tile clicked or dropped): selected, with the Select tool. */
-export function placePrimitive(kind: Primitive, at: V3) {
+export function placePrimitive(kind: Primitive, at: V3, on?: string | null) {
   const st = useStore.getState();
   let id = '';
   st.cancelPending();
@@ -266,7 +282,9 @@ export function placePrimitive(kind: Primitive, at: V3) {
   const w = st.sculpt.work;
   st.apply((x) => {
     const base = defaultPrimitive(kind, w ? w.o : at, st.sculpt.heights);
-    id = addShape(x as Design, { ...base, ...(w ? { at: [...w.o] as V3, q: upTo(w.n) } : {}), color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true as const } : {}) }, st.sculpt.focus);
+    // standing on a shape's top (ONE_FRAME_PLAN.md U5): it follows that shape's height
+    const stand = !w && on ? { on } : {};
+    id = addShape(x as Design, { ...base, ...(w ? { at: [...w.o] as V3, q: upTo(w.n) } : {}), ...stand, color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true as const } : {}) }, st.sculpt.focus);
   });
   if (!id) return;
   st.setTool('select');
@@ -285,7 +303,7 @@ function OutcomeBar() {
   return B ? <B /> : null;
 }
 
-type Draw = { y: number; a: THREE.Vector3; b: THREE.Vector3; moved: boolean; px: { x: number; y: number }; into: string | null };
+type Draw = { y: number; a: THREE.Vector3; b: THREE.Vector3; moved: boolean; px: { x: number; y: number }; into: string | null; on: string | null };
 
 /** The workplane (milestone 121): a see-through square on it, with its normal. */
 function WorkplaneMark({ o, n }: { o: V3; n: V3 }) {
@@ -375,7 +393,7 @@ function SculptScene() {
       st.cancelPending();
       st.apply((x) => {
         const shape = primitiveShape(kind, { x: cx, z: cz, w, d: dd, y: g.y }, primitiveHeightArg(kind, h, w, dd));
-        id = addShape(x as Design, { ...shape, color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true } : {}) }, g.into);
+        id = addShape(x as Design, { ...shape, ...(g.on ? { on: g.on } : {}), color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true } : {}) }, g.into);
       });
       if (!id) return;
       st.select(shapeSel([id]));
@@ -392,12 +410,13 @@ function SculptScene() {
     };
   }, [!!draw]);
 
-  const startDraw = (e: ThreeEvent<PointerEvent>, y: number) => {
+  const startDraw = (e: ThreeEvent<PointerEvent>, y: number, on: string | null = null) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const p = new THREE.Vector3(gridSnap(e.point.x, e.nativeEvent), y, gridSnap(e.point.z, e.nativeEvent));
     if (controls) controls.enabled = false;
-    setDraw({ y, a: p, b: p.clone(), moved: false, px: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }, into: useStore.getState().sculpt.focus });
+    const focus = useStore.getState().sculpt.focus;
+    setDraw({ y, a: p, b: p.clone(), moved: false, px: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }, into: focus, on: focus ? null : on });
   };
 
   /**
@@ -436,9 +455,12 @@ function SculptScene() {
       return;
     }
     if (tool === 'shapes') {
-      // on a shape's top: the footprint is drawn there, so the new shape stands on it
+      // on a shape's top: the footprint is drawn there, so the new shape stands on it (and follows it, U5)
       const n = e.face?.normal.clone().transformDirection(e.object.matrixWorld);
-      if (n && n.y > 0.7) return startDraw(e, Math.round(e.point.y * 100) / 100);
+      if (n && n.y > 0.7) {
+        const y = Math.round(e.point.y * 100) / 100;
+        return startDraw(e, y, st.design.sculpt ? standBase(st.design.sculpt, id, y) : null);
+      }
       return startDraw(e, 0);
     }
     if (tool !== 'select' || dim) return;
@@ -675,6 +697,7 @@ export function SculptView3D() {
   const focus = useStore((s) => s.sculpt.focus);
   const focusName = useStore((s) => (s.sculpt.focus ? s.design.sculpt?.shapes[s.sculpt.focus] : undefined));
   const empty = useStore((s) => !s.design.sculpt?.order.length);
+  const tour = useStore((s) => !!s.tour);
   const ghost = useStore((s) => s.pending?.kind === 'sculpt');
   const [fit, setFit] = useState(0);
   const follow = useStore((s) => s.viewPrefs.follow !== false);
@@ -725,6 +748,8 @@ export function SculptView3D() {
         </div>
       )}
       {stage === 'make' && <OutcomeBar />}
+      {/* the empty workbench's one first action (ONE_FRAME_PLAN.md U5) */}
+      {ready && empty && stage === 'shape' && tool === 'select' && !focus && !tour && <FirstShapeCard />}
       <div className="view-dock" dir="auto">
         <div className="cluster">
           <button className={`txt ${follow ? 'on' : ''}`} aria-pressed={follow} onClick={() => useStore.getState().setPrefs({ follow: !follow })} title={t('view.followHelp')} data-testid="follow-view">

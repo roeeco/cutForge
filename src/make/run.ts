@@ -93,7 +93,7 @@ function unfoldSpec(d: Design, P: Polyhedron, spec: MakeSpec): { spec: Omit<Unfo
 }
 
 /** Unfold off the main thread when the form is large and Workers exist; else here. */
-async function unfoldFor(d: Design, P: Polyhedron, spec: MakeSpec): Promise<Unfolding | undefined> {
+export async function unfoldFor(d: Design, P: Polyhedron, spec: MakeSpec): Promise<Unfolding | undefined> {
   if (spec.as !== 'fold') return undefined;
   const { spec: us, flaps } = unfoldSpec(d, P, spec);
   if (Object.keys(P.faces).length <= WORKER_FACES || typeof Worker === 'undefined') return unfold(P, { ...us, flap: (e) => flaps[e.key] ?? 0 });

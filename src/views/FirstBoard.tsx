@@ -57,7 +57,7 @@ export function addExactBoard(): string | null {
  * The middle of the stage's free strip across (px from the stage's left), between the tool rail and the card on
  * either side (Hebrew puts them the other way round); null before the stage is laid out.
  */
-function freeMiddle(stage: HTMLElement): number | null {
+export function freeMiddle(stage: HTMLElement): number | null {
   const c = stage.getBoundingClientRect();
   if (!c.width) return null;
   let left = 0, right = c.width;
