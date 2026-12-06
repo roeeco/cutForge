@@ -36,7 +36,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `fefco_0200`, `0202` | — | **missing**: open top (half-slotted), overlapping flaps |
 | `fefco_0203` | `fol` | — |
 | `crashlock_rsc` (0711) | — | **missing** on corrugated |
-| `fefco_0427` mailer | `mailer` (glued wrap) | **missing glue-free** roll-end mailer (rolled double ends, lugs) |
+| `fefco_0427` mailer | `mailer` (glued wrap), `rollEndMailer` | *done:* rolled double side walls, lugs, held ears, tuck with locking ears |
 | `mailer_tuck`, front-lock, tear-seal | — | **missing** |
 | `tray_lid` (0422 parts) | `trayLid`, `twoPiece` (glued corners) | **missing glue-free** ear-corner trays |
 | `drawer` | `drawerBox` | clearance 1.0, notch rule |
@@ -87,7 +87,21 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       lies (one tongue, two on a flap 60 or longer, as before). The style `lockTray` (*a locking tray*, no trade code:
       pacxio names none), recognised by the record's `corner: 'lock'`. A style is now listed only where every word it
       names shows on that material;
-   4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures;
+   4. the glue-free roll-end mailer (0427) and its tuck, front-lock and tear-seal closures; *done (the mailer and its
+      tuck):* the box word *rolled double side walls that lock into the base, no glue* (card and corrugated, straight
+      walls) folds each side wall over at its top, its inner layer down to the base and locked with lugs through
+      pacxio's lug slot (max(5, t + 2, 1.75t) across on corrugated, max(1, 2t + 0.5, 1.75t) on card), the front's and
+      the back's ears (0.4 of the inside width, 15 to half of it less 2) held between the layers: no glue, the plan
+      says so on the corner and the cut plan writes *glue* on none of them. A hinged lid over rolled walls gets the
+      closure *tuck with locking ears* (offered first, and only there): the lid sits between the rolls, its tuck
+      (the front's height less t + 1) goes behind the front with two ears (0.89 of the tuck less 3.5) into the rolls'
+      pockets, and its two dust flaps (min(front − t, 0.8 of the inside width), tapered 20°) go down inside the rolls.
+      The style `rollEndMailer` (*a roll-end mailer*, FEFCO 0427, checked against pacxio), recognised by the record's
+      `rolled`. The old advice that a fold-over's clearance is under 0.75t is retired (the slots are now wide
+      enough). Different from pacxio: the tuck goes inside the front (pacxio wraps it outside), the dust flaps'
+      corners are cut square (pacxio rounds them, r = min(15, H/4)), the lug slots are in the base set back for a
+      web (pacxio cuts them on the crease). *Still to do:* the front-lock and tear-seal closures (`mailer_closures.py`)
+      and pacxio's `mailer_tuck`;
    5. the ear-corner tray and lid (0422 parts), and the drawer's sleeve on it;
    6. the crash-lock slotted container on corrugated (with `CRASH_LOCK_OFFERED`);
    7. belly band, insert platform, card divider kit, counter display, flat cards.

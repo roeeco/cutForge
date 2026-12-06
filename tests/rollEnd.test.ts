@@ -12,6 +12,15 @@ import { findEdge, segInward } from '../src/model/edges';
 import { pieceCopies } from '../src/model/pack';
 import { annotations } from '../src/export/annotate';
 import { buildPieces } from '../src/model/pieces';
+import { closureOf, closureStyles, sealOf } from '../src/model/closures';
+import { linerRect, pocketOf } from '../src/model/foldover';
+import { rollCover } from '../src/model/cartonRules';
+import { matDir, toWorld } from '../src/model/frame';
+import { v3dot, v3sub } from '../src/geom/v3';
+import { segLength } from '../src/model/edges';
+import { setClosure } from '../src/model/ops';
+import { recognise } from '../src/templates/catalogue';
+import { STYLES, styleListed } from '../src/templates/styles';
 
 const [CARD, CORR16] = MATERIALS;
 const box = templateById('box')!;
@@ -74,5 +83,96 @@ describe('rolled side walls', () => {
     const S = d.panels[c.b.panelId];
     S.foldOvers![0].lock = 'glue';
     expect(heldBy(d, c)).toBe(null);
+  });
+});
+
+describe("the roll-end mailer's cover (pacxio's fefco_0427)", () => {
+  const mailer = (m: typeof CARD) => {
+    const d = generate(box, m, { ...defaults(box), lid: 'hinged', double: 'sides', width: 160, depth: 110, height: 45 });
+    const tray = Object.keys(d.trays)[0];
+    const lid = Object.keys(d.panels).find((id) => id.endsWith('/top'))!;
+    const s = sealOf(d, lid)!;
+    return { d, tray, lid, s, c: d.connections[`close:${lid}`] };
+  };
+  it('offered first, and only, over rolled side walls', () => {
+    expect(closureStyles('corrugated', true)[0]).toBe('roll');
+    expect(closureStyles('card', true)[0]).toBe('roll');
+    expect(closureStyles('corrugated')).not.toContain('roll');
+    expect(closureStyles('plywood', true)).toEqual(['rest']);
+  });
+  for (const m of [CORR16, CARD])
+    it(`on ${m.id}: the lid between the rolls, its tuck behind the front with ears in the pockets, its dust flaps inside the rolls`, () => {
+      const { d, lid, s, c } = mailer(m);
+      const t = m.thickness, clr = m.clearance;
+      expect(closureOf(d, lid).style).toBe('roll');
+      expect(s.sides.length).toBe(2);
+      const L = d.panels[lid], W = d.panels[s.wall], F = d.panels[s.front];
+      // narrower than the back wall: between the rolls, a dust flap and the clearance clear of their inner layers
+      expect(L.w).toBeLessThan(W.w - 4 * t);
+      for (const x of s.sides) {
+        const S = d.panels[x.panelId];
+        const f = S.foldOvers![0];
+        const lr = linerRect(d, S, f)!;
+        // the roll's pocket takes the front's (or back's) ear and the tuck's ear
+        expect(pocketOf(d, S)).toBeCloseTo(2 * t, 9);
+        // the lid's nearer end: the liner's inner face, a dust flap and the clearance in from the wall's outer face
+        const ends = [0, L.w].map((x0) => v3dot(v3sub(toWorld(L.frame, x0, 0, 0), S.frame.o), matDir(S.frame)));
+        expect(Math.min(...ends.map(Math.abs))).toBeCloseTo(lr.z0 + t + t + clr, 6);
+      }
+      const g = c.geom!;
+      const cover = rollCover(F.h, t, L.h - t, null);
+      expect(cover.tuck).toBeCloseTo(F.h - t - 1, 9);
+      // the tuck, its two ears and the lid's two dust flaps, all on the lid
+      expect(g.adds.filter((a) => a.panelId === lid).length).toBe(5);
+      expect(g.adds.every((a) => a.panelId === lid)).toBe(true);
+      // the tuck reaches down F.h − t − 1, wider than the lid
+      const tuck = g.adds[0].poly;
+      expect(Math.max(...tuck.map((q) => q.y)) - L.h).toBeCloseTo(cover.tuck, 6);
+      expect(Math.min(...tuck.map((q) => q.x))).toBeLessThan(0);
+      expect(Math.max(...tuck.map((q) => q.x))).toBeGreaterThan(L.w);
+      // in 3D: each ear in its side wall's pocket, in front of the liner and behind the wall's own ear
+      const ears = g.flaps3d.filter((f) => f.planeOf && f.panelId === F.id);
+      expect(ears.length).toBe(2);
+      for (const e of ears) {
+        const S = d.panels[e.planeOf!];
+        const lr = linerRect(d, S, S.foldOvers![0])!;
+        expect(e.z0).toBeGreaterThanOrEqual(t + t - 1e-6);
+        expect(e.z1).toBeLessThanOrEqual(lr.z0 + 1e-6);
+        for (const q of e.poly) expect(q.x).toBeGreaterThanOrEqual(-1e-6), expect(q.x).toBeLessThanOrEqual(S.w + 1e-6);
+      }
+      // each dust flap down inside its roll, between the liner and the lid's end
+      const dust = g.flaps3d.filter((f) => f.planeOf && f.panelId !== F.id);
+      expect(dust.length).toBe(2);
+      for (const f of dust) {
+        const S = d.panels[f.planeOf!];
+        const lr = linerRect(d, S, S.foldOvers![0])!;
+        expect(f.z0).toBeGreaterThanOrEqual(lr.z0 + t - 1e-6);
+        expect(f.opensWith).toBe(lid);
+        for (const q of f.poly) expect(q.y).toBeGreaterThan(0), expect(q.y).toBeLessThanOrEqual(S.h + 1e-6);
+      }
+      expect(validate(d).map((i) => i.key)).toEqual([]);
+      expect(recognise(d)?.v.id).toBe('rollEnd');
+      expect(recognise(d)?.v.style).toBe('rollEndMailer');
+    });
+  it('the inner layer stops short of the front by the tuck, not of the back', () => {
+    const { d, s } = mailer(CORR16);
+    const S = d.panels[s.sides[0].panelId];
+    const lr = linerRect(d, S, S.foldOvers![0])!;
+    const ends = [lr.x0, segLength(lr.e) - lr.x1].sort((a, b) => a - b);
+    expect(ends[1] - ends[0]).toBeCloseTo(CORR16.thickness + CORR16.clearance, 6);
+  });
+  it('another closure on rolled walls: no dust flaps on the rolls, the lip between their inner layers', () => {
+    const { d, lid, s } = mailer(CORR16);
+    setClosure(d, lid, { style: 'tab' });
+    const g = d.connections[`close:${lid}`].geom!;
+    expect(g.adds.some((a) => s.sides.some((x) => x.panelId === a.panelId))).toBe(false);
+    expect(d.panels[lid].w).toBeCloseTo(d.panels[s.wall].w, 6);
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+  });
+  it('a listed style on card and corrugated, not on plywood', () => {
+    const st = STYLES.find((x) => x.id === 'rollEndMailer')!;
+    expect(styleListed(st, CARD, defaults(box), templateById)).toBe(true);
+    expect(styleListed(st, CORR16, defaults(box), templateById)).toBe(true);
+    expect(styleListed(st, MATERIALS.find((x) => x.kind === 'plywood')!, defaults(box), templateById)).toBe(false);
   });
 });

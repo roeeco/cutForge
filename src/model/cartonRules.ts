@@ -120,7 +120,23 @@ export function lockTongue(base: number, t: number) {
  * the lugs on the inner side walls through slots in the base max(5, t + 2) across, here also at least 1.75t (a fold-over
  * tab's clearance of 0.75t), and on card max(1, 2t + 0.5) as a locking corner's slot.
  */
-export const ROLL = { earRatio: 0.4, earMin: 15, earClear: 2, slotMin: 5, slotExtra: 2 } as const;
+export const ROLL = { earRatio: 0.4, earMin: 15, earClear: 2, slotMin: 5, slotExtra: 2, shoulder: 1, chamfer: 2.5, tuckEar: 0.89, tuckEarMin: 10, lidFlap: 0.8, lidFlapMin: 10, lidFlapTaper: 20 } as const;
+
+/**
+ * The roll-end mailer's cover (pacxio's `fefco_0427`): a tuck as deep as the front wall, its wider parts 1 from the
+ * lid's crease and its free corners chamfered 2.5; at each of its ends an ear 0.89 of its depth along the crease (the
+ * tuck's depth less the shoulder and the chamfer) long, at least 10; on each of the lid's ends a dust flap min(the
+ * height less t, 0.8 of the inside width) deep, at least 10, its ends tapered 20°. Here the tuck goes in behind the
+ * front wall rather than round it (CutForge's tucks do), its ears into the side walls' pockets as pacxio's do; the
+ * tuck ears are also kept within half the inside width less 2, as the ears are.
+ */
+export function rollCover(frontH: number, t: number, wi: number, lip?: number | null) {
+  const tuck = lip ?? Math.max(10, frontH - t - 1);
+  const earH = tuck - ROLL.shoulder - ROLL.chamfer;
+  const earL = Math.min(ROLL.tuckEar * earH, 0.5 * wi - ROLL.earClear);
+  const flap = Math.min(frontH - t, ROLL.lidFlap * wi);
+  return { tuck, earH, earL: earL >= ROLL.tuckEarMin && earH >= 4 ? earL : 0, flap: flap >= ROLL.lidFlapMin ? flap : 0 };
+}
 
 /** A roll-end mailer's ear depth for an inside width `wi` (along the side wall). */
 export const earDepth = (wi: number) => Math.max(Math.min(ROLL.earMin, 0.5 * wi - ROLL.earClear), Math.min(0.5 * wi - ROLL.earClear, Math.max(ROLL.earMin, ROLL.earRatio * wi)));

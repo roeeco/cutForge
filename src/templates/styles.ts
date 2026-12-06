@@ -99,6 +99,9 @@ export const STYLES: StyleDef[] = [
   { id: 'rsc', structure: 'carton', words: { top: 'rsc', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0201', codeChecked: true, status: 'stable' },
   // after pacxio (PACXIO_PORT_PLAN.md §3.3.1): the outer flaps overlapping by 20 mm, and a slotted box with its top open
   { id: 'osc', structure: 'carton', words: { top: 'overlap', bottom: 'overlap' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0202', codeChecked: true, status: 'stable' },
+  // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427, its code there): the roll-end mailer, a box whose side walls are
+  // rolled and whose hinged lid locks with ears in their pockets; no glue
+  { id: 'rollEndMailer', structure: 'box', words: { lid: 'hinged', double: 'sides' }, sizes: { height: 45 }, group: 'shipping', uses: ['shipping', 'gift'], code: 'FEFCO 0427', codeChecked: true, status: 'stable' },
   { id: 'hsc', structure: 'carton', words: { top: 'open', bottom: 'rsc' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0200', codeChecked: true, status: 'stable' },
   // milestone 149: the first style that is only a list of flaps (END_STYLES.full)
   { id: 'fol', structure: 'carton', words: { top: 'full', bottom: 'full' }, group: 'shipping', uses: ['shipping'], code: 'FEFCO 0203', codeChecked: true, status: 'stable' },

@@ -27,7 +27,8 @@ open-top slotted containers (FEFCO 0202, 0200) from `src/pacxio/styles/slotted_v
 and hang holes from `src/pacxio/styles/hanger.py` and `src/pacxio/styles/components/holes.py`; the carton's tear strip
 from `src/pacxio/styles/carton.py` and its perforations from `src/pacxio/styles/mailer_closures.py` (`_perf`); the
 card slit lock's flap, tongue and slot from the locking tray in `src/pacxio/styles/regular_tray.py` (`tray_lock`); the
-roll-end mailer's ear depth and lug slot from `src/pacxio/styles/fefco_0427.py` (`src/model/cartonRules.ts`, `ROLL`).
+roll-end mailer's ear depth and lug slot, and its cover's tuck, tuck ears and lid dust flaps from
+`src/pacxio/styles/fefco_0427.py` (`src/model/cartonRules.ts`, `ROLL` and `rollCover`; drawn in `src/model/closures.ts`).
 
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).

@@ -10,6 +10,7 @@ import { dividersOn } from '../model/dividers';
 import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
 import { stacks } from '../model/stack';
+import { hasRollEnds } from '../model/rollEnd';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
 import { flexDoors, isStripBand } from '../model/stripTrim';
@@ -33,6 +34,8 @@ export type PresetRecord = {
   lid?: string;
   /** How a box's walls meet at its corners (milestone 154): the tray's corner joint (`gusset`, `glue`, `finger`, …). */
   corner?: string;
+  /** PACXIO_PORT_PLAN.md §3.3.4: the box's side walls rolled (folded over at the top, locked into the base: pacxio's `fefco_0427`). */
+  rolled?: boolean;
   /** Another part it is sized from: a drawer's sleeve. */
   relation?: 'drawer' | null;
   /** It has dividers. */
@@ -741,6 +744,7 @@ export function recordOf(d: Design): PresetRecord {
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
       rec.corner = t.cornerKind;
+      if (hasRollEnds(d, t.id)) rec.rolled = true;
       rec.spaces = dividersOn(d, t.baseId).length > 0;
     }
     rec.relation = ts.length === 2 && ts.some((x) => x !== t && x.base === 'open' && !x.top && !x.bottom) ? 'drawer' : null;

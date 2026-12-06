@@ -15,6 +15,7 @@ import { knucklesOf, pinLidBoards } from '../model/pinHinge';
 import { archLids, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
 import { topLidId, trayRing } from '../model/cartons';
+import { hasRollEnds } from '../model/rollEnd';
 import { bendOf, matOf } from '../model/materials';
 import { keepingStatedSizes } from '../model/boxSize';
 import { removePanelRecord } from '../model/place';
@@ -336,7 +337,7 @@ export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pic
     // one that opens comes first
     return { tray: tr, options: why ? ['liftoff', 'hinged', 'fixed'] : ['hinged', 'liftoff', 'fixed'], why: why ? { hinged: why } : {} };
   }
-  return { tray: tr, options: [...closureStyles(kind).map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
+  return { tray: tr, options: [...closureStyles(kind, hasRollEnds(d, tr)).map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
 }
 
 /** Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. */

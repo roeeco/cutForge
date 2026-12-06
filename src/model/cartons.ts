@@ -13,6 +13,7 @@ import { matOf, tOf } from './materials';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { reachFor } from './closures';
 import { autoFlap } from './seams';
+import { linerRect, rollLidOver } from './foldover';
 
 /** A tray's walls in its base's edge order, with the edge each stands on. */
 export function trayRing(d: Design, t: Tray): { wall: string; edge: string }[] {
@@ -120,7 +121,40 @@ export function reconcileTopLids(d: Design) {
     const cur = d.connections[cid];
     if (!cur || cur.a.panelId !== back.wall)
       d.connections[cid] = { id: cid, kind: 'fold', pref: 'fold', a: { panelId: back.wall, edge: 'e2' }, b: { panelId: id, edge: 'e0' }, grown: true, angle: 90, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley' };
+    // a lid that closes the roll-end way fits between the rolls (pacxio's fefco_0427); otherwise the whole edge
+    const c = d.connections[cid];
+    const span = rollLidSpan(d, id, W);
+    if (!span) delete c.span;
+    else if (!c.span || Math.abs(c.span[0] - span[0]) > 1e-6 || Math.abs(c.span[1] - span[1]) > 1e-6) c.span = span;
   }
+}
+
+/**
+ * Where a roll-closing lid lies on its hinge wall's top edge (distances along the edge): between the two side walls'
+ * rolls, its ends a dust flap's thickness and the clearance clear of their inner layers, so the dust flaps fold down
+ * inside them. Null when the lid does not close that way (or the walls are not placed yet).
+ */
+export function rollLidSpan(d: Design, lidId: string, W: Panel): [number, number] | null {
+  const L = d.panels[lidId];
+  const e = findEdge(W, 'e2');
+  if (!L || !e) return null;
+  const sides = d.connections[`close:${lidId}`]?.covers?.slice(1) ?? [];
+  if (sides.length !== 2 || sides.some((id) => !d.panels[id] || rollLidOver(d, d.panels[id]) !== lidId)) return null;
+  const tL = tOf(d, lidId), clr = matOf(d, lidId).clearance;
+  const dir = { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, n = Math.hypot(dir.x, dir.y) || 1;
+  const at = sides.map((id) => {
+    const S = d.panels[id];
+    const f = S.foldOvers!.find((x) => x.edge === 'e2' && x.depth === null)!;
+    const lr = linerRect(d, S, f);
+    if (!lr) return NaN;
+    // the liner's inner face, then the dust flap and the clearance, as a point on the hinge wall's plane
+    const z = lr.z0 + tOf(d, id) + tL + clr;
+    const q = toLocal(W.frame, v3add(S.frame.o, v3mul(matDir(S.frame), z)));
+    return ((q.x - e.a.x) * dir.x + (q.y - e.a.y) * dir.y) / n;
+  });
+  if (at.some((x) => !Number.isFinite(x))) return null;
+  const s0 = Math.min(...at), s1 = Math.max(...at), len = segLength(e);
+  return s0 > 0 && s1 < len && s1 - s0 > 20 ? [s0, s1] : null;
 }
 
 /** A header's outline: its top corners rounded (points along its top edge trace the arcs). */
@@ -374,7 +408,7 @@ const empty = (): ConnGeom => ({ edges: [], holes: [], adds: [], scores: [], fla
  * folded flap back by its 90° about it (as `flapMatrix` does with the fold slider, or a picture's pose) lays it in
  * line with its wall, past the edge (`out`: 1 past the top, -1 past the bottom).
  */
-export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld: V3[], t: number): Pick<Flap3d, 'owner' | 'hinge' | 'angle'> {
+export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld: V3[], t: number, outDir?: V3): Pick<Flap3d, 'owner' | 'hinge' | 'angle'> {
   const h0: V3 = [e.a.x, e.a.y, t / 2], h1: V3 = [e.b.x, e.b.y, t / 2];
   if (!foldedWorld.length) return {};
   const W0 = toWorld(P.frame, ...h0), W1 = toWorld(P.frame, ...h1);
@@ -385,7 +419,8 @@ export function endHinge(P: Panel, e: { a: P2; b: P2 }, out: number, foldedWorld
   // turned by -90° about k: r' = -(k × r) + k (k · r)
   const kr = v3dot(k, r);
   const turned = v3add(v3mul(v3cross(k, r), -1), v3mul(k, kr));
-  const outW = v3mul(P.frame.v, out);
+  // (`outDir`: past an edge that is not a top or a bottom, the direction in world, e.g. past a lid's end)
+  const outW = outDir ?? v3mul(P.frame.v, out);
   return { owner: P.id, angle: 90, hinge: v3dot(turned, outW) >= 0 ? [h0, h1] : [h1, h0] };
 }
 

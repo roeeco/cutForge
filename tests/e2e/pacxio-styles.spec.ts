@@ -3,6 +3,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
+const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 async function fresh(page: Page, lang: 'en' | 'he') {
   await page.goto('/');
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('cutforge'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
@@ -187,5 +188,56 @@ for (const lang of ['en', 'he'] as const)
     expect(corners.map((c: any) => c.kind)).toEqual(['lock', 'lock', 'lock', 'lock']);
     for (const c of corners as any[]) expect(c.geom.holes.length).toBeGreaterThanOrEqual(1);
     await page.screenshot({ path: test.info().outputPath(`lock-tray-${lang}.png`) });
+    expect(errors).toEqual([]);
+  });
+
+// PACXIO_PORT_PLAN.md §3.3.4: the roll-end mailer (pacxio's fefco_0427), from the start sentence on 1.6 mm corrugated
+const ROLL_END = { en: 'roll-end mailer', he: 'קופסת משלוח עם קצוות מגולגלים' };
+const HELD = { en: 'holds this flap in its pocket', he: 'מחזיקה את הדש בכיס שלה' };
+for (const lang of ['en', 'he'] as const)
+  test(`rolled side walls under a hinged lid name the roll-end mailer: ears held in the rolls, a cover that locks, no glue (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-corr-1.6').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
+    for (const [k, v] of [['lid', 'hinged'], ['double', 'sides']]) {
+      if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
+        await page.getByTestId('sen-more').click();
+        await page.getByTestId(`sen-more-opt-${k}`).click();
+      }
+      await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId(`sen-${k}`).click();
+      await page.getByTestId(`sen-${k}-opt-${v}`).click();
+    }
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLL_END[lang]);
+    // and listed as a first word of its own
+    await page.getByTestId('sen-structure').click();
+    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rollEndMailer')).toContainText(ROLL_END[lang]);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'box', params: { lid: 'hinged', double: 'sides' } });
+    // the side walls rolled, locked with tabs; every corner an ear of the front or the back, on a side wall
+    const tray = Object.values(d.trays)[0] as any;
+    const rolled = Object.values(d.panels).filter((p: any) => p.foldOvers?.some((f: any) => f.edge === 'e2' && f.lock === 'tabs'));
+    expect(rolled.length).toBe(2);
+    const corners = Object.values(d.connections).filter((c: any) => !c.grown && c.trayId === tray.id) as any[];
+    expect(corners.map((c) => c.kind)).toEqual(['glue', 'glue', 'glue', 'glue']);
+    for (const c of corners) expect(rolled.map((p: any) => p.id)).toContain(c.b.panelId);
+    // the cover: the lid's tuck, its ears and its dust flaps
+    const lid = Object.keys(d.panels).find((id) => id.endsWith('/top'))!;
+    expect(d.connections[`close:${lid}`].geom.adds.length).toBe(5);
+    await page.screenshot({ path: test.info().outputPath(`roll-end-${lang}.png`) });
+    // a corner's joint card: the double wall holds its ear, no glue
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), corners[0].a.panelId);
+    await page.getByTestId('joints-advanced').click();
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().set({ openJoint: id }), corners[0].id);
+    await expect(page.getByTestId('conn-held')).toContainText(HELD[lang]);
+    // the lid's card: its closure is the roll-end cover
+    await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), lid);
+    await expect(page.getByTestId('closure-section')).toBeVisible();
+    if (await page.getByTestId('closure-style').isVisible()) await expect(page.getByTestId('closure-style')).toHaveValue('roll');
     expect(errors).toEqual([]);
   });

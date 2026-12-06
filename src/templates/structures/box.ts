@@ -15,6 +15,7 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
+import { setRollEnds } from '../../model/rollEnd';
 import { addBasePlate, addLidHandle, addPinLid, addWallInsert, connectSeams, createDesign, growPanel, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers } from '../../model/lid';
@@ -294,8 +295,19 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   out.push({
     key: 'cornerLock', label: 'sen.cornerLock', type: 'choice', default: 'glue', addon: { off: 'glue' },
     options: [{ value: 'glue', label: 'sen.cornerLock.glue' }, { value: 'lock', label: 'sen.cornerLock.lock' }],
-    when: (p, m) => m.kind === 'card' && p.shape !== 'round',
+    when: (p, m) => m.kind === 'card' && p.shape !== 'round' && p.double !== 'sides',
     allowed: (v, p, m) => v === 'glue' || (m.kind === 'card' && p.shape !== 'round' && cleanWith(def(), m, p, 'cornerLock', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  // after pacxio's fefco_0427 (PACXIO_PORT_PLAN.md §3.3.4): the side walls folded over at the top, their inner layer
+  // locked into the base with lugs, the front's and the back's ears held between the layers: no glue (card and
+  // corrugated, a box of four straight walls; the locking corners give way to it)
+  out.push({
+    key: 'double', label: 'sen.double', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.double.none' }, { value: 'sides', label: 'sen.double.sides' }],
+    when: (p, m) => rollable(p, m),
+    allowed: (v, p, m) => v === 'none' || (rollable(p, m) && cleanWith(def(), m, p, 'double', v)),
     why: () => 'sen.why.engine',
     affects: ['walls'],
   });
@@ -447,9 +459,14 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     addEuroRails(d, tray);
   }
   // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
-  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
+  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
+  // rolled side walls (after pacxio's fefco_0427): the box's own, not a lid's
+  if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
   nameRoles(d, role);
 }
+
+/** Can these words roll a box's side walls (card or corrugated, a box of four straight walls)? */
+const rollable = (p: Params, m: Pick<MaterialProfile, 'kind'>) => (m.kind === 'card' || m.kind === 'corrugated') && p.shape === 'rect';
 
 /** The pin's diameter these words ask for (milestone 176): the board's own, or the one said. */
 export const pinOf = (p: Params, m: Pick<MaterialProfile, 'thickness'>) => (p.pin === undefined || p.pin === 'auto' ? pinFor(m.thickness) : Number(p.pin));

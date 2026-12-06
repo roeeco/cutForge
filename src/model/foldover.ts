@@ -44,7 +44,35 @@ export function isCornerFlap(c: Connection): boolean {
 export function pocketOf(d: Design, p: Panel): number {
   let pk = 0;
   for (const c of Object.values(d.connections)) if (c.b.panelId === p.id && onInnerFace(d, p, c)) pk = Math.max(pk, tOf(d, c.a.panelId));
-  return pk;
+  // and behind them the ear of a roll-closing lid's tuck (pacxio's fefco_0427: the roll holds two layers)
+  const lid = rollLidOver(d, p);
+  return pk + (lid ? tOf(d, lid) : 0);
+}
+
+/** Is a wall rolled: its top edge folded over down to the base (pacxio's `fefco_0427` side walls)? */
+export const rolledTop = (p: Panel | undefined) => !!p?.foldOvers?.some((f) => f.edge === 'e2' && f.depth === null);
+
+/**
+ * The lid that closes the roll-end way over this side wall (pacxio's `fefco_0427` cover: its tuck's ear goes into the
+ * wall's pocket), or null: a lid whose closure covers two rolled side walls, of card or corrugated, its style the roll
+ * (the default there).
+ */
+export function rollLidOver(d: Design, p: Panel): string | null {
+  for (const c of Object.values(d.connections)) {
+    if (c.kind !== 'closure' || !c.id.startsWith('close:') || !c.covers?.slice(1).includes(p.id)) continue;
+    const sides = c.covers.slice(1);
+    if (sides.length !== 2 || !sides.every((id) => rolledTop(d.panels[id]))) continue;
+    const lid = c.a.panelId, k = matOf(d, lid).kind;
+    if ((k === 'card' || k === 'corrugated') && (d.closures?.[lid]?.style ?? 'roll') === 'roll') return lid;
+  }
+  return null;
+}
+
+/** The wall a roll-closing lid's tuck goes in behind (its closure's front), when this side wall is under it. */
+function rollFront(d: Design, p: Panel): { front: string; t: number } | null {
+  const lid = rollLidOver(d, p);
+  const c = lid ? d.connections[`close:${lid}`] : undefined;
+  return lid && c?.covers?.[0] ? { front: c.covers[0], t: tOf(d, lid) } : null;
 }
 
 /** Does this corner flap fold onto the wall's inner face, where its liner lies? A flap folds onto the face its owner stands at. */
@@ -118,8 +146,11 @@ function linerEnds(d: Design, p: Panel, e: EdgeSeg): [number, number] {
     if (!N) return tP;
     const tN = tOf(d, N.id);
     const own = c.a.panelId === p.id && isCornerFlap(c) ? tN + tP : 0;
-    return Math.max(own, tN + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0));
+    // a roll-closing lid's tuck comes down inside the front wall, in front of this liner's end (fefco_0427)
+    const tuck = rf && rf.front === N.id ? rf.t + matOf(d, p.id).clearance : 0;
+    return Math.max(own, tN + tuck + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0));
   };
+  const rf = rollFront(d, p);
   // the edge before this one ends at its start, the one after starts at its end
   return [at(nb[0]), at(nb[1])];
 }

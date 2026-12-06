@@ -161,7 +161,11 @@ export const CATALOGUE: Card[] = [
   },
   { id: 'sleeve', title: 'card.sleeve', group: 'cartons', status: 'stable', challenges: [], variants: [{ id: 'sleeve', structure: 'sleeve', match: { body: 'tube', top: null, bottom: null } }] },
   // milestone 157 (beta): one wrap, its lid tucked in behind the front
-  { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [{ id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } }] },
+  { id: 'mailer', title: 'card.mailer', group: 'cartons', status: 'beta', challenges: [], variants: [
+    { id: 'mailer', structure: 'mailer', match: { body: 'folded', wrap: true } },
+    // PACXIO_PORT_PLAN.md §3.3.4 (pacxio's fefco_0427): rolled side walls and a cover that locks with ears, no glue
+    { id: 'rollEnd', structure: 'box', style: 'rollEndMailer', match: { body: 'cross', lid: 'hinged', rolled: true } },
+  ] },
   // flat pieces
   {
     id: 'envelope', title: 'card.envelope', word: 'card.envelope.word', group: 'flat', status: 'stable', challenges: [],
