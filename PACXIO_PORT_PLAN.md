@@ -43,7 +43,7 @@ and §5.3 N1 (*Better net*) are the first sketch of both; this plan replaces the
 | `drawer` | `drawerBox`, `rolledDrawer` | *done:* the tray's front and back rolled; still clearance 1.0, notch rule |
 | `tray_glued`, `tray_lock`, `hinged_lid` | `openTray`, `lockTray`, `hingedTray` | *done*: the locking tray (card) |
 | `sleeve`, `belly_band` | `openSleeve`, `bellyBand` | *done:* the belly band, the sleeve's thumb notch |
-| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`, `counterDisplay`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated), the counter display; **missing**: cards |
+| `insert_card`, `divider` (0930s), `counter_display`, `card`, `header_card` | `insertPlatform`, `gridInsert`, `counterDisplay`, `flatCard`, `headerCard`; `organiser` (plywood) | *done:* the insert platform, the card divider kit (the grid insert on card and corrugated), the counter display, the flat card and the header card |
 
 Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until checked (`codeChecked`).
 
@@ -194,7 +194,21 @@ Wrong codes elsewhere: `uLiner` is FEFCO 0951, not 0904. No code is shown until 
       the base; the side rims the rolled tray's (pacxio's 3t + 0.5, an ear held in each); not on 4 mm corrugated (the
       header's fold-over runs across the flutes), and on thin corrugated a header that would split the net is refused,
       so its limit there is lower; on card, where the back is cut as its own piece, it is glued to its sides with a
-      flap;
+      flap. *Done (the flat cards):* pacxio's `card` and `header_card` are a new structure, *a flat card* (its own
+      card, *Flat card or tag*), of card only: one board with *rounded corners* (true arcs, at most half its smaller
+      side) and *a hang hole*, a 6 mm round hole or a euro slot 10 below its top, kept with 3 mm round it inside the
+      card (`flatCardHole`, the hanger carton's `HANGER` and `hangHole`). Its word *fold*, *folded over at its top, two
+      layers*, is the header card (the style `headerCard`, a variant of the card, starting 100 × 50 with a euro slot):
+      the back half grown off the front's top edge and folded flat onto it, its outer two corners rounded, the hole
+      through both halves by the fold, the back's turned over so they meet. A lone board of card records as a tag
+      (the record's `tag`), so a card made by hand is recognised as the flat card, not as an envelope with no flaps;
+      the header card is a strip of two folded flat (`+180`). On the way: a fold at a small angle lays its boards
+      far apart in the net (their mid-planes meet t / tan(angle) out: 7 mm a half at 4°), so the header card folds
+      exactly flat; the presentation folder's pockets, grown at 3°, come out about 9.5 mm taller than asked, left for
+      a fix of their own. Different from pacxio: the height is the card's as it stands (a header card's, one half;
+      pacxio's is the flat sheet's); the hole's sizes and place are the hanger carton's (pacxio's are parameters), a
+      euro slot narrowed to fit a narrow card and not offered where its straight part would go; no outline from an
+      SVG (the Shapes tool draws one);
 4. **Fold checks** in the export check, with fix sentences: an end that does not close, a flap past the box, a slot
    nothing goes into, a hole a flap covers, a flap through another.
 5. **What each style is good for**, as data on the style: reclosable, no glue or tape, pieces, locking bottom, double

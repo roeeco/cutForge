@@ -14,6 +14,7 @@ import { stacks } from '../model/stack';
 import { hasHeaderCard, hasRollEnds } from '../model/rollEnd';
 import { isBellyBand } from '../model/cartonRules';
 import { boxSize } from '../model/boxSize';
+import { matOf } from '../model/materials';
 import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
@@ -54,6 +55,8 @@ export type PresetRecord = {
   lean?: boolean;
   /** Cut slits on a board (a card holder's corners, a folder's card slits). */
   slits?: boolean;
+  /** PACXIO_PORT_PLAN.md §3.7: one board of card with no flaps, slits or slots (holes and rounded corners allowed): a flat card or tag (pacxio's `card`). */
+  tag?: boolean;
   /** Milestone 155: a window cut in a wall (a rectangle or circle in its lower part, not a handle or finger notch). */
   window?: boolean;
   /** Milestone 155: how many boards lean on a stand's base (a phone stand has one). */
@@ -810,7 +813,8 @@ export function recordOf(d: Design): PresetRecord {
   // milestone 178: a pegboard is one board too, its slots and keyholes said
   if (ids.length === 1) {
     const pegs = cutsOf(d.panels[ids[0]]).pegs, hang = hangs(d);
-    return { body: 'flat', ...(flaps ? { flaps } : {}), ...(slits ? { slits } : {}), ...(pegs ? { pegs } : {}), ...(pegs && hang ? { hang } : {}) };
+    const tag = !flaps && !slits && !pegs && matOf(d, ids[0]).kind === 'card';
+    return { body: 'flat', ...(flaps ? { flaps } : {}), ...(slits ? { slits } : {}), ...(pegs ? { pegs } : {}), ...(pegs && hang ? { hang } : {}), ...(tag ? { tag } : {}) };
   }
   const grown = Object.values(d.connections).filter((c) => c.grown);
   // milestone 175: a wall of living hinge round side plates whose ends are doors (a flex-door box)

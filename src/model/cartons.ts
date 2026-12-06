@@ -167,20 +167,26 @@ function headerSketch(w: number, h: number): Panel['sketch'] {
   return { kind: 'wall', corners: { tl: { dx: 0, dy: -r }, tr: { dx: 0, dy: -r } }, inserts: [...near, ...far] };
 }
 
-/** A header's hang hole as a detail: centred, `HANGER.top` below its top; null when it does not fit inside its margin. */
-function hangHole(P: Panel, hole: 'euro' | 'round'): Detail | null {
+/**
+ * A hang hole as a detail: centred, `HANGER.top` below a board's top (`fromBottom`: above its bottom, the slot's rise
+ * towards it; a folded header card's back half, its crease at its bottom); null when it does not fit inside its margin.
+ */
+export function hangHole(P: Panel, hole: 'euro' | 'round', fromBottom = false): Detail | null {
   const m = HANGER.margin;
+  const at = (c: number) => (fromBottom ? P.h - c : c);
   if (hole === 'round') {
     const dd = HANGER.round;
     if (P.w < dd + 2 * m || P.h < HANGER.top + dd + m) return null;
-    return { id: `${P.id}-hole`, shape: 'circle', op: 'cut', cx: P.w / 2, cy: P.h - HANGER.top - dd / 2, w: dd, h: dd };
+    return { id: `${P.id}-hole`, shape: 'circle', op: 'cut', cx: P.w / 2, cy: at(P.h - HANGER.top - dd / 2), w: dd, h: dd };
   }
   const { h, rise } = HANGER.euro, w = Math.min(HANGER.euro.w, P.w - 2 * m - 2 * HANGER.r), tall = h + rise;
   // too narrow for a slot (its straight part gone): a round hole
-  if (w <= h + 2 * rise) return hangHole(P, 'round');
+  if (w <= h + 2 * rise) return hangHole(P, 'round', fromBottom);
   if (P.h < HANGER.top + tall + m) return null;
-  const pts = euroSlot(w, h, rise);
-  return { id: `${P.id}-hole`, shape: 'polygon', op: 'cut', cx: P.w / 2, cy: P.h - HANGER.top - tall / 2, w, h: tall, path: { polys: [pts.map((q) => ({ x: q.x / w, y: q.y / tall }))] } };
+  const pts = euroSlot(w, h, rise).map((q) => ({ x: q.x / w, y: q.y / tall }));
+  // turned over top to bottom (and its points reversed, to keep them counter-clockwise)
+  const poly = fromBottom ? pts.map((q) => ({ x: q.x, y: -q.y })).reverse() : pts;
+  return { id: `${P.id}-hole`, shape: 'polygon', op: 'cut', cx: P.w / 2, cy: at(P.h - HANGER.top - tall / 2), w, h: tall, path: { polys: [poly] } };
 }
 
 /**

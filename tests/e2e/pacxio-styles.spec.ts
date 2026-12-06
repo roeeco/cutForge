@@ -497,3 +497,37 @@ for (const lang of ['en', 'he'] as const)
     expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+const FLAT_CARD = { en: 'flat card', he: 'כרטיס שטוח' };
+const EURO = { en: 'a euro slot', he: 'חריץ אירו' };
+for (const lang of ['en', 'he'] as const)
+  test(`a flat card with a euro slot to hang it by; the row folds it over into a header card, the slot through both layers (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await fresh(page, lang);
+    await page.getByTestId('mat-card-0.5').click();
+    await page.getByTestId('sen-structure').click();
+    await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: FLAT_CARD[lang] }).first().click();
+    await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'flatCard');
+    await page.getByTestId('sen-more').click();
+    await page.getByTestId('sen-more-opt-hangHole').click();
+    await expect(page.getByTestId('sen-hangHole')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('sen-hangHole').click();
+    await page.getByTestId('sen-hangHole-opt-euro').click();
+    await expect(page.getByTestId('sen-hangHole')).toContainText(EURO[lang]);
+    await page.getByTestId('start-sentence').click();
+    const d = await design(page);
+    expect(d.template).toMatchObject({ id: 'flatCard', params: { hangHole: 'euro', fold: 'none' } });
+    expect(d.order).toHaveLength(1);
+    expect(d.panels[d.order[0]].details.map((x: any) => x.shape)).toEqual(['polygon']);
+    expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
+    // the card's row: the header card, folded over at its top
+    await expect(page.getByTestId('variant-headerCard')).toBeVisible();
+    await page.getByTestId('variant-headerCard').click();
+    await expect.poll(async () => (await design(page)).template.params.fold).toBe('half');
+    const h = await design(page);
+    expect(h.order).toHaveLength(2);
+    expect(h.order.map((id: string) => h.panels[id].details.length)).toEqual([1, 1]);
+    expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
+    expect(errors).toEqual([]);
+  });

@@ -1,5 +1,6 @@
 // Flat pieces (milestone C5, SENTENCE_STYLES_PLAN.md): an envelope (pointed
-// flaps or a pocket), a presentation folder and a gift-card holder. All card:
+// flaps or a pocket), a presentation folder and a gift-card holder; and (after
+// pacxio's card and header card) a flat card, or one folded over at its top. All card:
 // boards folded flat or nearly so, the envelope's flaps 112's shaped flaps
 // turned over the board, the folder's pockets and the holder's second face
 // boards grown at an angle (a grown board folds flat and exports clean at any
@@ -8,7 +9,9 @@
 import type { Design, EdgeFlap, MaterialProfile } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { Limit, ParamDef, Params, TemplateDef } from '../types';
-import { addEdgeFlap, addLine, addRootPanel, growPanel, setEdgeFlap, solve } from '../../model/ops';
+import { addEdgeFlap, addLine, addRootPanel, growPanel, normalizeSketch, setEdgeFlap, solve } from '../../model/ops';
+import { hangHole } from '../../model/cartons';
+import { HANGER } from '../../model/cartonRules';
 import { findEdge, segLength } from '../../model/edges';
 import { toWorld } from '../../model/frame';
 import { FLAP_MIN_FAR } from '../../model/edgeFeatures';
@@ -226,3 +229,112 @@ export const cardHolder: TemplateDef = {
 };
 cardHolder.limits = sizeLimits(() => cardHolder, ['width', 'height']);
 cardHolder.accepts = (m, p) => (cleanAll(cardHolder, m, p) ? null : 'sen.why.engineSize');
+
+// ---------------------------------------------------------------------------
+// The flat card (after pacxio's `card` and `header_card`, PACXIO_PORT_PLAN.md §3.7)
+
+/** pacxio's flat card: at least 20 each way; a header card's fold (its back half grown off the front's top edge, folded flat
+ * onto it: at any small angle the halves' mid-planes would meet far off, and the net would lay them that much longer). */
+export const FLAT_CARD = { min: 20, foldAngle: 0 } as const;
+
+/** Round some of a board's four corners (0 at its origin, counter-clockwise) to r: true arcs on its outline. */
+function roundSome(d: Design, id: string, r: number, which: number[]) {
+  const p = d.panels[id];
+  if (!p || r <= 0) return;
+  const pts = [{ x: 0, y: 0 }, { x: p.w, y: 0 }, { x: p.w, y: p.h }, { x: 0, y: p.h }];
+  p.sketch = { kind: 'poly', pts: pts.map((q, i) => (which.includes(i) ? { ...q, curve: 'round' as const, r } : q)), edgeIds: ['e0', 'e1', 'e2', 'e3'] };
+  normalizeSketch(p);
+}
+
+/** The most a flat card's corners can be rounded: half its smaller side; a header card's half, its outer corners only. */
+export function flatCardRadius(w: number, h: number, folded: boolean): number {
+  return folded ? Math.min(w / 2, h) : Math.min(w, h) / 2;
+}
+
+/**
+ * Does a hang hole fit a flat card (pacxio's: the hole and 3 mm round it inside the card)? Its corners taken as all
+ * rounded `r` (a header card's half has two: the hole is by the fold, far from them).
+ */
+export function flatCardHole(w: number, h: number, r: number, hole: 'round' | 'euro'): boolean {
+  const P = { id: 'x', name: '', w, h, sketch: { kind: 'wall' as const }, frame: { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], side: 1 }, details: [] } as unknown as Design['panels'][string];
+  const dt = hangHole(P, hole);
+  // (a slot too narrow for its straight part comes back round: no slot)
+  if (!dt || (hole === 'euro') !== (dt.shape === 'polygon')) return false;
+  const pts =
+    dt.shape === 'circle'
+      ? Array.from({ length: 24 }, (_, k) => ({ x: dt.cx + (dt.w / 2) * Math.cos((k * Math.PI) / 12), y: dt.cy + (dt.h / 2) * Math.sin((k * Math.PI) / 12) }))
+      : (dt.path?.polys[0] ?? []).map((q) => ({ x: dt.cx + q.x * dt.w, y: dt.cy + q.y * dt.h }));
+  // how far inside the rounded rectangle a point is
+  const inside = (q: { x: number; y: number }) => {
+    const ax = Math.abs(q.x - w / 2) - (w / 2 - r), ay = Math.abs(q.y - h / 2) - (h / 2 - r);
+    return -(Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) + Math.min(Math.max(ax, ay), 0) - r);
+  };
+  return pts.every((q) => inside(q) >= HANGER.margin - 1e-6);
+}
+
+function generateFlatCard(d: Design, p: Params, role: (name: string, id: string) => void) {
+  const W = Number(p.width), H = Number(p.height), folded = p.fold === 'half';
+  const r = p.rounded === 'round' ? Math.min(Number(p.cornerR), flatCardRadius(W, H, folded)) : 0;
+  const hole = p.hangHole === 'round' || p.hangHole === 'euro' ? p.hangHole : null;
+  const front = addRootPanel(d, -W / 2, H / 2, W, H);
+  role('front', front);
+  // folded over at its top (pacxio's header card): the back half off the front's top edge, folded down over it, the
+  // hang hole through both layers by the fold
+  const back = folded ? growPanel(d, front, 'e2', { height: H, angle: FLAT_CARD.foldAngle, dir: 'up', kind: 'fold' })?.panelId : undefined;
+  if (back) role('back', back);
+  roundSome(d, front, r, folded ? [0, 1] : [0, 1, 2, 3]);
+  if (back) roundSome(d, back, r, [2, 3]);
+  if (hole) {
+    const a = hangHole(d.panels[front], hole);
+    if (a) d.panels[front].details.push(a);
+    const b = back ? hangHole(d.panels[back], hole, true) : null;
+    if (b) d.panels[back!].details.push(b);
+  }
+  solve(d);
+}
+
+export const flatCard: TemplateDef = {
+  id: 'flatCard',
+  version: 1,
+  name: 'sen.flatCard',
+  description: 'sen.flatCard.desc',
+  word: 'sen.flatCard',
+  status: 'stable',
+  materials: ['card'],
+  canMake: cardOnly,
+  fallback: () => 'box',
+  params: [
+    num('width', 'sen.width', FLAT_CARD.min, 300, 90),
+    num('height', 'sen.height', FLAT_CARD.min, 300, 55),
+    {
+      key: 'rounded', label: 'sen.rounded', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.rounded.none' }, { value: 'round', label: 'sen.rounded.round' }],
+    },
+    { ...num('cornerR', 'sen.cornerRadius', 1, 150, 5), when: (p) => p.rounded === 'round' },
+    {
+      key: 'hangHole', label: 'sen.hangHole', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.hangHole.none' }, { value: 'round', label: 'sen.hangHole.round' }, { value: 'euro', label: 'sen.hangHole.euro' }],
+      allowed: (v, p, m) => {
+        if (v === 'none') return true;
+        const W = Number(p.width), H = Number(p.height), r = p.rounded === 'round' ? Math.min(Number(p.cornerR), flatCardRadius(W, H, p.fold === 'half')) : 0;
+        return flatCardHole(W, H, r, v as 'round' | 'euro') && cleanWith(flatCard, m, p, 'hangHole', v);
+      },
+      why: () => 'sen.why.hangHole',
+    },
+    {
+      key: 'fold', label: 'sen.fold', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.fold.none' }, { value: 'half', label: 'sen.fold.half' }],
+      allowed: (v, p, m) => v === 'none' || cleanWith(flatCard, m, p, 'fold', v),
+      why: () => 'sen.why.engine',
+    },
+  ],
+  generate: generateFlatCard,
+  sentence: { main: 'sen.s.flatCard' },
+};
+/** pacxio's limits: corners rounded no more than half the smaller side (a header card's outer corners: its half). */
+flatCard.limits = (m, p) => {
+  const out = sizeLimits(() => flatCard, ['width', 'height'])(m, p);
+  out.cornerR = { max: Math.max(1, Math.floor(flatCardRadius(Number(p.width), Number(p.height), p.fold === 'half') * 2) / 2), why: 'sen.why.cornerHalf' };
+  return out;
+};
+flatCard.accepts = (m, p) => (cleanAll(flatCard, m, p) ? null : 'sen.why.engineSize');

@@ -197,6 +197,14 @@ export const CATALOGUE: Card[] = [
   },
   { id: 'folder', title: 'card.folder', group: 'flat', status: 'stable', challenges: [], variants: [{ id: 'folder', structure: 'folder', match: { body: 'folded', boards: 4 } }] },
   { id: 'cardHolder', title: 'card.cardHolder', group: 'flat', status: 'stable', challenges: [], variants: [{ id: 'cardHolder', structure: 'cardHolder', match: { body: 'folded', boards: 2, slits: true } }] },
+  // after pacxio's card and header_card (PACXIO_PORT_PLAN.md §3.7): one board of card, or two folded flat at the top
+  {
+    id: 'flatCard', title: 'card.flatCard', word: 'card.flatCard.word', group: 'flat', status: 'stable', challenges: [],
+    variants: [
+      { id: 'flatCard', structure: 'flatCard', match: { body: 'flat', tag: true } },
+      { id: 'headerCard', structure: 'flatCard', style: 'headerCard', match: { body: 'folded', boards: 2, strip: true, folds: '+180' } },
+    ],
+  },
   // milestone 164 (beta, plywood only): a gabled box with a roof of two boards and a round door
   { id: 'birdHouse', title: 'card.birdHouse', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'birdHouse', structure: 'birdHouse', match: { body: 'cross', lid: 'fixed', roof: true } }] },
   // stands
