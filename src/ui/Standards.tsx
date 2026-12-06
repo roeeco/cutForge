@@ -15,6 +15,7 @@ import { generate } from '../templates/registry';
 import type { Params } from '../templates/types';
 import type { Trait } from '../templates/dielines';
 import { Icon } from './icons';
+import { packshotOf } from '../standards/packshots';
 import { NumField } from './NumField';
 
 /** Cards drawn at first; *Show more* draws the rest. */
@@ -68,7 +69,12 @@ function usePicture(key: string, make: () => string | null): string | null {
 }
 
 const pictureKey = (e: StdEntry, m: MaterialProfile, sizes: Params | undefined, w: number) => JSON.stringify([e.id, m.id, m.thickness, sizes ?? null, w]);
-function StdPicture({ e, m, sizes, w, h }: { e: StdEntry; m: MaterialProfile; sizes?: Params; w: number; h: number }) {
+/** A package's picture: its packshot when it has one and `shot` (a card, a tile), else drawn on this board and these sizes. */
+function StdPicture({ e, m, sizes, w, h, shot = false }: { e: StdEntry; m: MaterialProfile; sizes?: Params; w: number; h: number; shot?: boolean }) {
+  const photo = shot ? packshotOf(e.id) : null;
+  return photo ? <img src={photo} alt="" className="std-shot" /> : <DrawnPicture e={e} m={m} sizes={sizes} w={w} h={h} />;
+}
+function DrawnPicture({ e, m, sizes, w, h }: { e: StdEntry; m: MaterialProfile; sizes?: Params; w: number; h: number }) {
   const src = usePicture(pictureKey(e, m, sizes, w), () => {
     const d = buildStd(e, m, sizes);
     return d ? designPicture(d, w, h) : null;
@@ -80,7 +86,7 @@ function StdPicture({ e, m, sizes, w, h }: { e: StdEntry; m: MaterialProfile; si
 export function StdWayArt({ m }: { m: MaterialProfile }) {
   const e = STD_ORDER.find((x) => x.id === 'fefco-0427')!;
   const board = boardsFor(e).find((b) => b.kind === m.kind) ?? boardsFor(e)[0];
-  return board ? <StdPicture e={e} m={board} w={290} h={150} /> : null;
+  return board ? <StdPicture e={e} m={board} w={290} h={150} shot /> : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,7 +222,7 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
                       {e.code ?? t('std.noCode')}
                     </span>
                     <span className="art" aria-hidden>
-                      {m && <StdPicture e={e} m={m} w={260} h={160} />}
+                      {m && <StdPicture e={e} m={m} w={260} h={160} shot />}
                     </span>
                     <span className="cap">
                       <span className="std-kicker">
@@ -247,7 +253,7 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
 function FamilyPicture({ family }: { family: StdFamily }) {
   const e = STD_ORDER.find((x) => x.family === family);
   const m = e ? boardsFor(e)[0] : undefined;
-  return e && m ? <StdPicture e={e} m={m} w={120} h={80} /> : null;
+  return e && m ? <StdPicture e={e} m={m} w={120} h={80} shot /> : null;
 }
 
 /** The picked package in a sheet over the cards, at the page's end side; Escape or the scrim closes it. */

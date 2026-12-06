@@ -10,6 +10,7 @@ import { ecmaCode, ecmaOfWords } from '../src/templates/ecma';
 import { traitsOf } from '../src/templates/dielines';
 import { styleById, styleCode } from '../src/templates/styles';
 import { validate } from '../src/model/validate';
+import { PACKSHOT_NO } from '../src/standards/packshots';
 import type { Params } from '../src/templates/types';
 
 const CARD = MATERIALS.find((m) => m.id === 'card-0.5')!;
@@ -130,5 +131,14 @@ describe('sizes', () => {
     expect(boardsFor(stdById('fefco-0215')!).map((m) => m.id)).toEqual(['corr-1.6']);
     // defaults of the structure are where it starts
     expect(resolveStd(stdById('flatCard')!, CARD)!.params.width).toBe(defaults(templateById('flatCard')!).width);
+  });
+});
+
+describe('packshots', () => {
+  it('every package has a number of its own, for good (a new one takes the next)', () => {
+    const nums = STD_ENTRIES.map((e) => PACKSHOT_NO[e.id]);
+    expect(nums.every((n) => Number.isInteger(n) && n > 0), 'a package without a number').toBe(true);
+    expect(new Set(nums).size).toBe(nums.length);
+    expect(Object.keys(PACKSHOT_NO).length).toBe(STD_ENTRIES.length);
   });
 });
