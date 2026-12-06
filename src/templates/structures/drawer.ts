@@ -6,7 +6,6 @@
 // It has a thumb notch at each open end, by pacxio's rule; it is cut lying beside
 // the tray as a tube standing on end.
 import type { Design, MaterialProfile } from '../../model/types';
-import type { MsgKey } from '../../i18n';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
 import { addRootPanel, addTray, autoConnect, solve } from '../../model/ops';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
@@ -14,7 +13,7 @@ import { boxRecipe, holeRecipe } from '../../easy/recipes';
 import { trayRing } from '../../model/cartons';
 import { cleanAll, cleanWith, drawerShell, frontWall, mainTray } from './box';
 export { drawerShell };
-import { largestOk } from '../../sentence/resolve';
+import { sheetLimit } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
 import { setRollEnds } from '../../model/rollEnd';
 import { DRAWER_SLEEVE, sleeveNotch } from '../../model/cartonRules';
@@ -143,8 +142,7 @@ drawer.limits = (m: MaterialProfile, p: Params): Record<string, Limit> => {
         const own = params.find((x) => x.key === key) as Extract<ParamDef, { max: number }>;
         // from a size a drawer is known to cut clean at (sizes go down to SIZE_MIN; see box.ts SEARCH_FROM)
         const lo = Math.max(own.min, { width: 30, depth: 30, height: 15 }[key]);
-        const v = largestOk(ck, lo, own.max, (x) => cleanWith(drawer, m, { ...p, [key]: x }, key, x), 9, 0.5);
-        return { max: Math.max(own.min, v), why: 'sen.why.sheet' as MsgKey };
+        return sheetLimit(ck, lo, own.max, (x) => cleanWith(drawer, m, { ...p, [key]: x }, key, x), own.min, 'sen.why.sheet');
       },
     });
   return out;

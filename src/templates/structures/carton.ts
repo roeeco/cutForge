@@ -5,7 +5,6 @@
 // fold, a carton becomes a box with a lid that lifts off.
 import { CRASH_LOCK_OFFERED } from '../../model/cartons';
 import type { Design, MaterialProfile, TrayBottom, TrayTop } from '../../model/types';
-import type { MsgKey } from '../../i18n';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
 import { addRootPanel, addTray, addWallInsert, autoConnect, createDesign, growPanel, setClosure, solve } from '../../model/ops';
 import { closingFlaps } from '../../model/foldChecks';
@@ -15,7 +14,7 @@ import { HANGER, sleeveNotch, TEAR } from '../../model/cartonRules';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { holeRecipe } from '../../easy/recipes';
 import { cleanAll, cleanWith, frontWall, mainTray, nameRoles } from './box';
-import { largestOk } from '../../sentence/resolve';
+import { sheetLimit } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
 
 /** A carton (milestone 68): an open base, its walls one strip glued at one corner, its ends closed. The golden designs are made with this. */
@@ -83,8 +82,7 @@ function sizeLimits(def: TemplateDef) {
           const ck = JSON.stringify([def.id, m, { ...p, [key]: null }, key]);
           // a gable top (C4) needs some depth: its roofs' glue flaps would overlap the peaks in the flat on a shallow box
           const lo = key === 'depth' && p.top === 'gable' ? GABLE_MIN_DEPTH : 20;
-          const v = largestOk(ck, lo, Math.min(m.sheetW, m.sheetH) - 10, (x) => cleanWith(def, m, { ...p, [key]: x }, key, x), 9, 0.5);
-          return { ...(lo > 20 ? { min: lo } : {}), max: Math.max(lo, v), why: 'sen.why.sheet' as MsgKey };
+          return sheetLimit(ck, lo, Math.min(m.sheetW, m.sheetH) - 10, (x) => cleanWith(def, m, { ...p, [key]: x }, key, x), lo, 'sen.why.sheet', lo > 20 ? lo : undefined);
         },
       });
     return out;

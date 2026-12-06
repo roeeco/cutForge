@@ -16,7 +16,7 @@ import { findEdge, segLength } from '../../model/edges';
 import { toWorld } from '../../model/frame';
 import { FLAP_MIN_FAR } from '../../model/edgeFeatures';
 import { cleanAll, cleanWith } from './box';
-import { largestOk } from '../../sentence/resolve';
+import { sheetLimit } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
 
 // card that folds flat (milestone 116: not greyboard)
@@ -46,8 +46,7 @@ function sizeLimits(def: () => TemplateDef, keys: string[]) {
         get: () => {
           const own = def().params.find((x) => x.key === key) as Extract<ParamDef, { max: number }>;
           const ck = JSON.stringify([def().id, m, { ...p, [key]: null }, key]);
-          const v = largestOk(ck, own.min, own.max, (x) => cleanWith(def(), m, { ...p, [key]: x }, key, x), 9, 0.5);
-          return { max: Math.max(own.min, v), why: 'sen.why.sheet' as MsgKey };
+          return sheetLimit(ck, own.min, own.max, (x) => cleanWith(def(), m, { ...p, [key]: x }, key, x), own.min, 'sen.why.sheet');
         },
       });
     return out;

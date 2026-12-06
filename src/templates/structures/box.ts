@@ -23,7 +23,7 @@ import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
 import { tOf } from '../../model/materials';
-import { largestOk } from '../../sentence/resolve';
+import { largestOk, sheetLimit } from '../../sentence/resolve';
 import { addStack, stackLeast } from '../../model/stack';
 import { addEuroRails, addRackFront, addScrewTop, blockRoom, EURO_DEPTH, fittingsOf, rackFits, type RackKind } from './enclosure';
 
@@ -371,8 +371,7 @@ function boxLimits(def: TemplateDef) {
       const lo = Math.max(SEARCH_FROM[key], Number(def.params.find((x) => x.key === key)!.type === 'choice' ? 0 : (def.params.find((x) => x.key === key) as { min: number }).min));
       const base: Params = { ...p, shape: 'rect' };
       const ck = JSON.stringify([def.id, m, { ...base, [key]: null }, key]);
-      const v = largestOk(ck, lo, hi, (x) => cleanWith(def, m, { ...base, [key]: x }, key, x), 9, 0.5);
-      return { max: Math.max(lo, v), why: 'sen.why.sheet' };
+      return sheetLimit(ck, lo, hi, (x) => cleanWith(def, m, { ...base, [key]: x }, key, x), lo, 'sen.why.sheet');
     };
     const out: Record<string, Limit> = {};
     Object.defineProperty(out, 'width', { enumerable: true, get: () => sheetMax('width', Math.floor(big - k * (ins?.walls.w ?? 0))) });
@@ -386,8 +385,15 @@ function boxLimits(def: TemplateDef) {
         get: (): Limit => {
           const most = Math.floor(HEADER.perDepth * (ins?.d ?? Number(p.depth)));
           const ck = JSON.stringify([def.id, m, { ...p, headerH: null }, 'headerH']);
-          const v = largestOk(ck, HEADER.min, most, (x) => cleanWith(def, m, { ...p, headerH: x }, 'headerH', x), 9, 0.5);
-          return v < most - 0.5 ? { max: Math.max(HEADER.min, v), why: 'sen.why.sheet' } : { max: most, why: 'sen.why.headerTall' };
+          const ok = (x: number) => cleanWith(def, m, { ...p, headerH: x }, 'headerH', x);
+          // the largest only when it is asked for (as `sheetLimit`); a height that holds is under it
+          let r: Limit | undefined;
+          const at = (): Limit => {
+            if (r) return r;
+            const v = largestOk(ck, HEADER.min, most, ok, 9, 0.5);
+            return (r = v < most - 0.5 ? { max: Math.max(HEADER.min, v), why: 'sen.why.sheet' } : { max: most, why: 'sen.why.headerTall' });
+          };
+          return { get max() { return at().max; }, get why() { return at().why; }, holds: (x) => x <= most + 1e-9 && ok(x) };
         },
       });
     if (ins) {
