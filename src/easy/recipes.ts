@@ -8,7 +8,6 @@ import { addRoundPanel, addRoundedRect, addDetail, addDividerRec, addPathShape, 
 import { validate } from '../model/validate';
 import { planDividerRec, rowAt, rowGaps, type DividerSpan, type DividerWhy } from '../model/dividers';
 import { matDir, toLocal, toWorld } from '../model/frame';
-import { underFlaps } from '../model/flapRoom';
 import { foldsAsCarton, tOf } from '../model/materials';
 import { effectiveGrow, growWith } from '../views/ghost';
 import { heightTargets } from '../model/adapt';
@@ -267,7 +266,8 @@ export function planDividerLine(d: Design, baseId: string, a: P2, b: P2, fallbac
   const row = rowAt(d, baseId, rec.at, rec.rot, t);
   // as tall as the walls allow, under the flaps that come in as the box closes; what the ghost shows is what ✓ makes (BUGFIX_PLAN B19)
   const walls = Math.max(MIN_PANEL, dividerHeight(d, baseId) ?? fallbackHeight);
-  const height = underFlaps(d, baseId, { o: rec.at, dir: plan.span.dir, t0: plan.span.t0, t1: plan.span.t1 }, t, walls, MIN_PANEL);
+  // grooved for the flaps that come in as the box closes once it is made (addDividerRec), not lowered for them
+  const height = walls;
   return { kind: 'divider', a, b, rec, span: plan.span, height, gaps: row ? rowGaps(row) : null };
 }
 

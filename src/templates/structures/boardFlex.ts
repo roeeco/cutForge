@@ -464,7 +464,8 @@ export function flexLayout(doors: Doors, W: number, H: number, D: number, R: num
   if (R - t < 2 || W < 2 * R + 2 * (len + from + 3) || H < 2 * R + 10) return { why: 'sen.why.flexRoom' };
   // each door's straight part takes its latch; the plates' straight sides their tabs
   if (split - gap / 2 - R < len + from + 3) return { why: 'sen.why.flexRoom' };
-  const path: FlexPath = { pts: [{ x: split - gap / 2, y: H }, { x: 0, y: H }, { x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: split + gap / 2, y: H }], Ro: R, t, k: 0.5, turn: 1 };
+  // k 0: the slit corners develop at their inner radius, as boxes.py's flex boxes and every plywood band (flatK)
+  const path: FlexPath = { pts: [{ x: split - gap / 2, y: H }, { x: 0, y: H }, { x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: split + gap / 2, y: H }], Ro: R, t, k: 0, turn: 1 };
   if (D < 2 * inset + 2 * t + 10) return { why: 'sen.why.flexRoom' };
   return { doors, W, H, D, R, t, path, inset, drop, fit, split, gap, tab: { len, from } };
 }

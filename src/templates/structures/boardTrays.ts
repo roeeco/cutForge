@@ -133,10 +133,13 @@ function generateScoopOrganiser(d: Design, p: Params, role: Role) {
   // a ramp in each space, from the front wall's top to the base, between the partitions (or the side walls)
   const rise = top - ins.floor;
   const a = Math.max((SCOOP_SLANT * Math.PI) / 180, Math.atan(rise / (run * 0.6)));
-  const len = rise / Math.sin(a);
+  // its top face meets the front wall's inside at the wall's top (boxes.py audit, 6 December 2026: its underside
+  // started there, so its top stood t·cos a proud of the wall), its underside still down to the base
+  const drop = t / Math.cos(a);
+  const len = (rise - drop) / Math.sin(a);
   for (let i = 0; i < n; i++) {
     const x = ins.xL + i * (sw + t);
-    ids.push(addFreePanel(d, { frame: { o: [x, top, ins.zF], u: [1, 0, 0], v: [0, -Math.sin(a), -Math.cos(a)] }, side: 1, outer: rect(sw, len) }));
+    ids.push(addFreePanel(d, { frame: { o: [x, top - drop, ins.zF], u: [1, 0, 0], v: [0, -Math.sin(a), -Math.cos(a)] }, side: 1, outer: rect(sw, len) }));
     names.push(`ramp-${i + 1}`);
   }
   solve(d);

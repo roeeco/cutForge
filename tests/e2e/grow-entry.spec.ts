@@ -144,7 +144,7 @@ test('walls all around, then a lid from the back wall: the summary and the butto
   const past = s.past;
   // Add walls all around: the count, height and joints, before Add walls; Cancel leaves the design as it was
   await page.getByTestId('extrude').click();
-  await expect(page.getByTestId('extrude-summary')).toContainText('4 walls, 40 mm high');
+  await expect(page.getByTestId('extrude-summary')).toContainText('4 walls, the box 40 mm high outside');
   await expect(page.getByTestId('extrude-card-go')).toHaveText('Add walls');
   await expect(page.getByTestId('extrude-go')).toHaveText('Add walls');
   await page.getByTestId('extrude-card-cancel').click();

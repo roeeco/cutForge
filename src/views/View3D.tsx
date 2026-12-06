@@ -57,6 +57,7 @@ import { followPreview } from './follow';
 import { sketchRing, wallCorners } from '../model/edges';
 import { closedAt, handlePlane, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
+import { statedField } from '../ui/BoxSizeUI';
 import { allowedKinds, newTrayKinds } from '../model/jointDefaults';
 import { isOutlineShape } from '../model/outline';
 import { allFoldOvers } from '../model/foldover';
@@ -1787,7 +1788,8 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const ghostTop = pushPullAnchors(ghost.p).height;
   const warn = blocked || over.length > 0;
   const color = warn ? STAGE.blocked : STAGE.ghost;
-  // the ✓ bar sits a little below the height arrow (which points up from the top edge), never on it
+  // the ✓ bar stands above the height arrow (which points up from the top edge), off the wall: below the top it lay on
+  // the wall and, on a low one, on the angle's label at its foot (the walkthrough of 6 December 2026)
   const barAt = W(m, f, w / 2, ghostTop.y, th / 2);
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(camera, size.height, new THREE.Vector3(...p));
   // span ends along the parent edge
@@ -1815,7 +1817,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
       </group>
       <ConfirmBar
         at={barAt}
-        below
+        far
         onOk={() => gc?.ok()}
         onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
         okDisabled={!gc || gc.disabled}
@@ -1884,7 +1886,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
       />
       {eg.offset === 0 && advanced &&
         ([0, 1] as const).map((i) => <SpanEnd key={i} at={edgeW(sp[i])} base={edgeW(0)} dir={Wdir(m, [parent.frame.u[0] * dir.x + parent.frame.v[0] * dir.y, parent.frame.u[1] * dir.x + parent.frame.v[1] * dir.y, parent.frame.u[2] * dir.x + parent.frame.v[2] * dir.y])} onMove={(s, ev) => setEnd(i, s, ev)} testId={`ghost-span-${i}`} />)}
-      <DimLabel at={W(m, f, w, grow.height / 2, th / 2)} k="H" value={grow.height} unit={t('unit.mm')} ghost onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
+      <DimLabel at={W(m, f, w, grow.height / 2, th / 2)} k={t('dim.h')} value={grow.height} unit={t('unit.mm')} ghost onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
       {grow.editGhost && advanced && <GhostOutlineHandles ghost={ghost.p} m={m} th={th} />}
       <SpanPickLabel panelId={panelId} edge={edge} L={L} at={edgeW} />
     </>
@@ -2175,7 +2177,7 @@ function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height
         onCancel={() => undefined}
         testId="tray-ghost-height"
       />
-      <DimLabel at={W(m, first.frame, first.w, first.h / 2, th / 2)} k="H" value={height} unit={t('unit.mm')} ghost onCommit={setH} testId="tray-ghost-dim" />
+      <DimLabel at={W(m, first.frame, first.w, first.h / 2, th / 2)} k={t('dim.h')} value={height} unit={t('unit.mm')} ghost onCommit={setH} testId="tray-ghost-dim" />
       <ConfirmBar
         at={W(m, first.frame, first.w / 2, first.h, th / 2)}
         below
@@ -2798,6 +2800,11 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const offB = sides.includes('bottom') ? off + 48 * k : off, offL = sides.includes('left') ? off + 80 * k : off;
   // seen nearly edge-on the labels pile up on the panel (and on its gizmo): hidden until the view turns
   const grazing = useGrazing(Wdir(m, frameNormal(p.frame)), Wv(p.w / 2, p.h / 2));
+  // a box's base whose sizes are stated inside or crease to crease shows them so, as its card does (the walkthrough of
+  // 6 December 2026: the stage said D 43.2 where the card said Depth inside 40), with letters in the student's language
+  const box = trayOf(d, p.id);
+  const stated = box && box.baseId === p.id && (d.sizeAs ?? 'outside') !== 'outside' ? { w: statedField(d, box.id, 'w'), d: statedField(d, box.id, 'd') } : null;
+  const dimK = (k: 'w' | 'd' | 'h', inside: unknown) => (inside ? t('dim.stated', { k: t(`dim.${k}`), as: t(`dim.as.${d.sizeAs === 'crease' ? 'crease' : 'inside'}`) }) : t(`dim.${k}`));
   const pushPull = (testId: string, q: { x: number; y: number }, axis: V3, value: number, offset: number, onPreview: (v: number, g?: PushDrag) => void) => (
     <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any} />
   );
@@ -2811,9 +2818,9 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
         <>
           <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
           <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -offB)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
+          <DimLabel at={Wv(p.w / 2, -offB)} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <DimLabel at={Wv(-offL, p.h / 2)} k={liesLevel(d, p) ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          <DimLabel at={Wv(-offL, p.h / 2)} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
         </>
       )}
     </>
@@ -3020,6 +3027,8 @@ function freeStageX(width: number): { left: number; right: number } {
   keep('.parts-nav.open', 120);
   // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
   keep('.shape-card', 80);
+  // Guided's first-use demo card stands in the corner
+  keep('.g-demo', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
 }
 
@@ -3144,6 +3153,33 @@ function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; f
     const id = setTimeout(onAutoFit, 150);
     return () => clearTimeout(id);
   }, [designId]);
+  // an edit that makes the design bigger past what the stage shows (a box made taller off the top, a lid that lifts off
+  // put down beside the box under the card: the walkthrough of 6 December 2026) frames it again, once the edit is
+  // made (not during a drag); one that makes it smaller leaves the view as the student had it
+  const design = useStore((s) => s.design);
+  const lastBox = useRef<{ id: string; box: THREE.Box3 } | null>(null);
+  useEffect(() => {
+    if (preview) return;
+    const id = setTimeout(() => {
+      const st = useStore.getState();
+      if (st.txnBase || !size.width) return;
+      const hide = isolationHides(st);
+      const box = shownBox(st.design, st.lidShut, hide.length ? st.design.order.filter((x) => !hide.includes(x)) : undefined);
+      const prev = lastBox.current;
+      lastBox.current = box.isEmpty() ? null : { id: st.design.id, box: box.clone() };
+      if (box.isEmpty() || !prev || prev.id !== st.design.id || prev.box.clone().expandByScalar(1).containsBox(box)) return;
+      camera.updateMatrixWorld();
+      const free = freeStageX(size.width);
+      const out = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
+        const v = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(camera);
+        const x = ((v.x + 1) / 2) * size.width;
+        const offX = x + 4 < free.left || x - 4 > free.right;
+        return offX || Math.abs(v.y) >= 1.02;
+      });
+      if (out) onAutoFit();
+    }, 250);
+    return () => clearTimeout(id);
+  }, [design]);
   // a view that shows none of the design (after a view switch, a new template
   // or a material change) frames it again by itself
   useEffect(() => {

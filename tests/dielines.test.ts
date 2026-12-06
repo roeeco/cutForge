@@ -129,9 +129,10 @@ describe('candidates for a box built by hand', () => {
     expect(c).toBeTruthy();
     expect(kinds(c!.advantages)).toEqual(expect.arrayContaining(['noGlue', 'trait:cornerLocks']));
   }, 60000);
-  it('corrugated, open: one with fewer joints', () => {
+  // its corners are glued since 6 December 2026 (glue flaps by default on corrugated): fewer glued joints, or none
+  it('corrugated, open: one with less glue', () => {
     const cs = sound(handBox(C16, 120, 80, 50).d);
-    expect(cs.some((c) => c.advantages.some((a) => a.kind === 'fewerJoints'))).toBe(true);
+    expect(cs.some((c) => c.advantages.some((a) => a.kind === 'lessGlue' || a.kind === 'noGlue'))).toBe(true);
   }, 60000);
   for (const [w, dd, h] of [
     [120, 80, 50],
@@ -148,6 +149,52 @@ describe('candidates for a box built by hand', () => {
     expect(kinds(c?.advantages ?? [])).toEqual(expect.arrayContaining(['fewerPieces', 'lessBoard']));
   }, 60000);
   it('plywood, open: nothing does better than a finger-jointed tray', () => expect(sound(handBox(PLY, 120, 80, 50).d)).toEqual([]), 60000);
+  // 6 December 2026 (the owner): "user designs cannot be swapped with more efficient fefco ones (sometimes one option is
+  // available)": a box glued from five boards read the same as its tray folded from one piece, so it was never offered it
+  for (const m of [CARD, C16, mat('corr-4')])
+    it(`${m.id}, open, walls glued on as their own boards: its own tray folded from one piece is offered, as better`, () => {
+      const d = createDesign(m);
+      const b = addRootPanel(d, 0, 0, 120, 80);
+      const t = addTray(d, b, 50, { wallKind: 'glue' })!;
+      setBoxSize(d, t, { w: 120, d: 80, h: 50 }, 'inside');
+      solve(d);
+      const cs = sound(d);
+      const c = find(cs, 'openTray');
+      expect(c, cs.map((x) => x.style.id).join()).toBeTruthy();
+      expect(c!.same).toBe(true);
+      expect(c!.better).toBe(true);
+      expect(kinds(c!.advantages)).toEqual(expect.arrayContaining(['fewerPieces', 'lessGlue']));
+      expect(cs.length).toBeGreaterThanOrEqual(2);
+    }, 60000);
+  it('folded from one piece already, the tray is not offered to itself', () => {
+    const cs = candidatesFor(handBox(CARD, 120, 80, 50).d, undefined, undefined, { all: true });
+    expect(cs.map((c) => c.style.id)).not.toContain('openTray');
+  }, 60000);
+  it('with all: the better ones first, then the others that fit, each with its trade-off', () => {
+    const d = handBox(CARD, 120, 80, 50).d;
+    const cs = candidatesFor(d, undefined, undefined, { all: true });
+    const firstOther = cs.findIndex((c) => !c.better);
+    expect(cs.slice(0, firstOther < 0 ? cs.length : firstOther).every((c) => c.better)).toBe(true);
+    expect(cs.slice(firstOther).every((c) => !c.better)).toBe(true);
+    // the better ones are the default offer
+    expect(cs.filter((c) => c.better).map((c) => c.style.id)).toEqual(candidatesFor(d).map((c) => c.style.id));
+    // a card tray: the counter display fits too, at a cost
+    const other = find(cs as ReturnType<typeof sound>, 'counterDisplay');
+    expect(other?.better).toBe(false);
+    expect(other!.drawbacks.length).toBeGreaterThan(0);
+    // every one keeps the box's sizes and opening
+    const box = readBox(d)!;
+    for (const c of cs) expect(readBox(buildStyle(c.style, box)!.design)!.opening, c.style.id).toBe('open');
+  }, 60000);
+  it('with all, one that lacks what the box is good for comes after those that keep it, and says what it lacks', () => {
+    const d = handBox(CARD, 120, 80, 50, 'liftoff').d;
+    const cs = candidatesFor(d, undefined, undefined, { all: true });
+    const lacking = cs.filter((c) => c.loses.length);
+    expect(lacking.length).toBeGreaterThan(0);
+    for (const c of lacking) expect(c.better).toBe(false);
+    const i = cs.findIndex((c) => c.loses.length);
+    expect(cs.slice(i).every((c) => c.loses.length > 0)).toBe(true);
+  }, 60000);
   it('a known style is not offered itself, nor one that reads the same', () => {
     const d = styled('rte', CARD);
     const cs = sound(d);
@@ -203,17 +250,18 @@ describe('using one', () => {
     const B = d.panels[d.trays[mainTray(d)!].baseId];
     return dividersOn(d, B.id).map((id) => {
       const P = d.panels[id];
-      return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
+      return { x: P.divider!.at.x - B.w / 2, y: P.divider!.at.y - B.h / 2, rot: P.divider!.rot, h: P.h, grooves: P.details.filter((x) => x.id.startsWith('groove:')).length, holes: P.details.filter((x) => x.w === 8).map((x) => [x.cx - P.w / 2, x.cy - P.h / 2]) };
     });
   };
-  it("the dividers come along: the same lines from the base's middle, as tall (under the new lid's flaps), the student's shapes on them", () => {
+  it("the dividers come along: the same lines from the base's middle, as tall (grooved for the new lid's flaps), the student's shapes on them", () => {
     const { d } = divided(CARD, 'liftoff');
     const before = lines(d);
     expect(before.length).toBe(2);
     const issues = validate(d).map((x) => x.key);
     // the hinged tray's lid tucks in inside the front wall, where the first one ends; the mailer's also has ears inside
-    // the side walls, where the second one ends: those go just under them; the lift-off lid has no flaps
-    const lowered: Record<string, boolean[]> = { hingedTray: [true, false], trayLid: [false, false], tuckMailer: [true, true] };
+    // the side walls, where the second one ends: those are grooved for them, as tall (6 December 2026: they were made
+    // lower); the lift-off lid has no flaps
+    const grooved: Record<string, boolean[]> = { hingedTray: [true, false], trayLid: [false, false], tuckMailer: [true, true] };
     for (const id of ['hingedTray', 'trayLid', 'tuckMailer']) {
       const s = styleById(id)!;
       const r = swapForDieline(d, s.structure, paramsFor(s, readBox(d)!)!)!;
@@ -224,8 +272,8 @@ describe('using one', () => {
         expect(x.x, id).toBeCloseTo(before[i].x, 6);
         expect(x.y, id).toBeCloseTo(before[i].y, 6);
         expect(x.rot, id).toBeCloseTo(before[i].rot, 6);
-        if (lowered[id][i]) expect(x.h, `${id} ${i}`).toBeLessThan(before[i].h - 5);
-        else expect(x.h, `${id} ${i}`).toBeCloseTo(before[i].h, 6);
+        expect(x.h, `${id} ${i}`).toBeCloseTo(before[i].h, 6);
+        expect(x.grooves > 0, `${id} ${i}`).toBe(grooved[id][i]);
         expect(x.holes.length, id).toBe(before[i].holes.length);
         x.holes.forEach((q, k) => {
           expect(q[0], id).toBeCloseTo(before[i].holes[k][0], 6);

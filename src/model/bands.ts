@@ -4,15 +4,15 @@
 // envelope and everything built on it do not move: each panel is cut back by
 // the arc's tangent length from where their outer faces meet, and the band
 // spans the gap. In the flat net the band is a strip of its developed length,
-// θ·(r + k·t), carrying its bend pattern.
+// θ·(r + k·t), carrying its bend pattern (plywood's slit bands: k 0, the inner face, as boxes.py).
 //
 // Everything is worked out in the fold's cross-section: the plane through the
 // parent's edge across it, with axes `dIn` (from the edge into the parent) and
 // `up` (the face the child rises from), the edge's start at the origin.
 import type { Connection, Design, MaterialProfile, Panel, V3 } from './types';
-import { edgeInwardLocal, edgeLength, edgeWorld, matDir } from './frame';
+import { edgeInwardLocal, edgeLength, edgeWorld, matDir, toLocal } from './frame';
 import { findEdge, panelEdges } from './edges';
-import { bendOf, matOf, tOf } from './materials';
+import { bendOf, flatK, matOf, tOf } from './materials';
 import { v3add, v3dot, v3mul, v3norm, v3sub, v3cross } from '../geom/v3';
 import { bandPattern, type BandPattern } from './bendPatterns';
 import polygonClipping from 'polygon-clipping';
@@ -25,7 +25,7 @@ export type Band = {
   parent: string;
   child: string;
   edge: string;
-  /** Inner radius, thickness, neutral-line factor (mm). */
+  /** Inner radius, thickness (mm), and where across it the flat length is measured (flatK: 0 the inner face). */
   r: number;
   t: number;
   k: number;
@@ -95,7 +95,7 @@ export function bandOf(d: Design, c: Connection): Band | null {
   const P = d.panels[c.a.panelId], Ch = d.panels[c.b.panelId];
   if (!P || !Ch || !findEdge(P, c.a.edge)) return null;
   const m: MaterialProfile = matOf(d, P.id);
-  const t = m.thickness, k = bendOf(m).k;
+  const t = m.thickness, k = flatK(m);
   const r = foldRadius(d, c), Ro = r + t;
   const a = (c.angle * Math.PI) / 180, phi = Math.PI - a;
   const [A, B] = edgeWorld(P, c.a.edge);
@@ -234,6 +234,41 @@ function cornerPastFaces(corner: C2[], m: number): C2[] {
 export function bandCrossings(d: Design, b: Band): { panelId: string; poly: { x: number; y: number }[] }[] {
   const out: { panelId: string; poly: { x: number; y: number }[] }[] = [];
   const corner = bandCorner(b);
+  const m = Math.max(5, 4 * b.t);
+  // the band's own boards past it, in the cross-section: the parent from the band on, the child from the band to its
+  // far end; a board they cross and are not joined to stands clear of them too (the owner, 6 December 2026: a plywood
+  // arched lid's top and front flap ran 1.5 mm into its end walls)
+  const P = d.panels[b.parent], Ch = d.panels[b.child];
+  const yP = b.T1.y, a = Math.PI - b.phi;
+  const V2 = { x: Math.cos(a), y: Math.sin(a) }, nIn = { x: Math.sin(b.phi), y: Math.cos(b.phi) };
+  const lenC = Ch ? Ch.h - b.trimC : 0, depP = P ? depthFrom(P, b.edge) : 0;
+  // (each starts a millimetre back inside the band's corner, so the two outlines overlap and join as one)
+  const pSlab: C2[] = [{ x: b.T1.x - 1, y: yP - m }, { x: depP, y: yP - m }, { x: depP, y: yP + b.t }, { x: b.T1.x - 1, y: yP + b.t }];
+  const at = (q: C2, k: number, n: number) => ({ x: q.x + V2.x * k + nIn.x * n, y: q.y + V2.y * k + nIn.y * n });
+  const cSlab: C2[] = [at(b.T2, -1, -m), at(b.T2, lenC, -m), at(b.T2, lenC, b.t), at(b.T2, -1, b.t)];
+  const joined = (x: string, y: string) => Object.values(d.connections).some((c) => c.kind !== 'closure' && ((c.a.panelId === x && c.b.panelId === y) || (c.a.panelId === y && c.b.panelId === x)));
+  // a box's own plywood lid lies on walls lowered for it, with tabs up into it (`restsOnWalls`): they are left whole
+  const rests = Object.values(d.trays ?? {}).some((t) => t.top === 'tuck' && `${t.id}/top` === b.child);
+  // rigid board only: card and corrugated lids meet the walls' tops by design (dust flaps fold in under them there)
+  const rigid = matOf(d, b.parent).kind === 'plywood';
+  // a child with a free far end (an arched lid's front flap) yields instead: it is narrowed between the boards past
+  // the band (a notch in a wall there would cut through its joint with the front)
+  // (only one hanging down: a lid lying across the walls' tops stays whole, and the walls are cut under it)
+  const down = v3dot(v3sub(bandWorld(b, at(b.T2, 1, 0), 0), bandWorld(b, b.T2, 0)), [0, 1, 0]) < -0.5;
+  const childYields = !!Ch && !rests && down && !Object.values(d.connections).some((c) => c.grown && c.a.panelId === Ch.id);
+  const cutFor = (id: string): C2[] => {
+    const slabs = !rigid ? [] : [...(P && depP > b.T1.x + 1e-6 && !joined(id, P.id) ? [pSlab] : []), ...(Ch && lenC > 1e-6 && !rests && !childYields && !joined(id, Ch.id) ? [cSlab] : [])];
+    const base = cornerPastFaces(corner, m);
+    if (!slabs.length) return base;
+    try {
+      const R = (q: C2[]) => [q.map((p) => [p.x, p.y] as [number, number])];
+      const u = polygonClipping.union(R(base), ...slabs.map(R));
+      if (u.length !== 1) return base;
+      return u[0][0].slice(0, -1).map(([x, y]) => ({ x, y }));
+    } catch {
+      return base;
+    }
+  };
   for (const id of d.order) {
     const p = d.panels[id];
     if (!p || id === b.parent || id === b.child) continue;
@@ -260,7 +295,16 @@ export function bandCrossings(d: Design, b: Band): { panelId: string; poly: { x:
       area = 0;
     }
     if (area < 0.01) continue;
-    out.push({ panelId: id, poly: cornerPastFaces(corner, Math.max(5, 4 * t)).map(local) });
+    out.push({ panelId: id, poly: cutFor(id).map(local) });
+    if (rigid && childYields && lenC > 1e-6 && !joined(id, Ch.id)) {
+      // the board's slab across the child, from just inside the band (its trim, so no edge lands on the trim's) on past
+      // its far end, with the clearance either side
+      const clr = matOf(d, Ch.id).clearance;
+      const q = [lo - clr, hi + clr].flatMap((sAt) => [-1, lenC + 1].flatMap((k) => [-1, b.t + 1].map((n) => toLocal(Ch.frame, bandWorld(b, at(b.T2, k, n), sAt)))));
+      const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      out.push({ panelId: Ch.id, poly: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
+    }
   }
   return out;
 }

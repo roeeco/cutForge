@@ -10,6 +10,7 @@
 import { dustDepth, frontLock, MAILER, mailerTuck, perfCuts, ROLL, rollCover, tearSeal, tuckLength, tuckRadius } from './cartonRules';
 import { flatLidGeom } from './lid';
 import { pinLidCovers } from './pinHinge';
+import { chestCovers } from './chestHinge';
 import type { Closure, ClosureStyle, ConnGeom, Connection, Design, Flap3d, MaterialKind, P2, Panel, V3 } from './types';
 import { findEdge, panelEdges, segLength } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
@@ -209,7 +210,10 @@ export function reachFor(d: Design, L: Pick<Panel, 'id' | 'w' | 'h' | 'frame'>, 
   // (not on a box with rolled walls: its lid closes between the rolls)
   const lipSides = sides.some((x) => rolledTop(d.panels[x.panelId])) ? [] : (['e1', 'e3'] as const).filter((e) => sides.some((x) => x.under === e));
   if (!lipSides.length) return seal;
-  const on = d.closures?.[L.id]?.lipOn;
+  // (only a closure with a lip: a lid that rests on its walls, as plywood's does, keeps its walls as they are)
+  const cl = d.closures?.[L.id];
+  const lipped = cl?.style ? ['tuck', 'tuckLock', 'tab', 'glued'].includes(cl.style) : matOf(d, L.id in d.panels ? L.id : parentId).kind !== 'plywood';
+  const on = lipped ? cl?.lipOn : undefined;
   const out = { ...seal, lipSides };
   return on === 'e1' || on === 'e3' ? lipOnSide(out, on) ?? out : out;
 }
@@ -335,6 +339,8 @@ export function closureCovers(d: Design): Set<string> {
   }
   // a lid hinged on pins (milestone 176) rests on every wall of its box, held by its knuckles
   for (const [lid, w] of pinLidCovers(d)) add(lid, w);
+  // an integrated hinge (6 December 2026): the lid's walls on the box's, its pins in the discs, the discs in the knuckles
+  for (const [a, b] of chestCovers(d)) add(a, b);
   // a lid that follows the walls (5 December 2026): each of its boards lies on, or locks into, the walls of its box
   for (const [b, w] of followCovers(d)) add(b, w);
   // a hanger carton's tuck lid closes under its header (after pacxio): it rests against it
@@ -584,6 +590,8 @@ export function closureGeom(d: Design, c: Connection): ConnGeom | null {
       g.flaps3d.push({ panelId: S.id, owner: S.id, planeOf: L.id, frame: { o: [...L.frame.o], u: [...L.frame.u], v: [...L.frame.v], side: L.frame.side }, poly: folded, z0: tL, z1: tL + tS, ...hinge, opensWith: L.id });
     }
   }
+  // a plywood lid lying on its walls (`restsOnWalls`): a tab on each side wall's top closes into it
+  if (style === 'rest' && mL.kind === 'plywood' && boxTopLid(d, s.lid)) restTabs(d, g, s);
   // a thumb notch in the front wall's top, at its middle
   if (cl.thumb && eF && (style === 'tuck' || style === 'tuckLock' || style === 'tab' || style === 'roll')) {
     const ev = turnF ? { a: turnF.view(eF.a), b: turnF.view(eF.b) } : eF;
@@ -615,6 +623,47 @@ function edgeView(P: Panel, e: { a: P2; b: P2 }): EdgeView | null {
   const ys = panelEdges(P).flatMap((x) => [view(x.a).y, view(x.b).y]);
   const lo = Math.min(...ys), hi = Math.max(...ys);
   return { view, toP, out: view(e.a).y >= (lo + hi) / 2 ? 1 : -1, h: hi - lo, turned: !flat };
+}
+
+/**
+ * The friction tabs of a plywood lid lying on its walls (the owner, 6 December 2026, after boxes.py's flex boxes): one
+ * on each side wall's top edge, a board tall (flush with the lid's top), in the front part of the wall (clear of the
+ * hinge's band and of the front wall's joint), and a notch for it in the lid (a slot when the wall stands in from the
+ * lid's edge). The notch is the tab's length exactly, so the closed lid holds by friction; across the board it has the
+ * material's clearance, so the lid drops on.
+ */
+function restTabs(d: Design, g: ConnGeom, s: Seal) {
+  const L = d.panels[s.lid], W = d.panels[s.wall];
+  const tL = tOf(d, L.id), clr = matOf(d, L.id).clearance;
+  const hb = bandOf(d, d.connections[s.hinge]);
+  const nW = v3norm(v3cross(W.frame.u, W.frame.v));
+  for (const side of s.sides) {
+    const S = d.panels[side.panelId];
+    const e = S && findEdge(S, 'e2');
+    if (!S || !e) continue;
+    const tS = tOf(d, S.id), len = segLength(e);
+    const nearW = (x: number) => Math.abs(v3dot(v3sub(toWorld(S.frame, x, S.h, 0), W.frame.o), nW));
+    const hingeAtZero = nearW(0) < nearW(len);
+    // its free run: past the band's curve (or the hinge wall's board), short of the front wall's joint
+    const from = (hb ? hb.Ro : tL) + 2, to = len - tOf(d, s.front) - 2;
+    const tw = Math.min(4 * tS + 8, (to - from) / 2);
+    if (tw < 2 * tS) continue;
+    // two thirds of the way along, away from the hinge (where the closing lid comes down square)
+    const at = from + ((to - from) * 2) / 3;
+    const c = hingeAtZero ? at : len - at;
+    const x0 = c - tw / 2, x1 = c + tw / 2, y0 = e.a.y;
+    g.adds.push({ panelId: S.id, poly: [{ x: x0, y: y0 - 0.01 }, { x: x1, y: y0 - 0.01 }, { x: x1, y: y0 + tL }, { x: x0, y: y0 + tL }], flat: true });
+    // the tab in the lid's coordinates: its notch, open past the lid's edge when the wall is flush with it
+    const q = [x0, x1].flatMap((x) => [0, tS].map((z) => toLocal(L.frame, toWorld(S.frame, x, y0, z))));
+    let lx = Math.min(...q.map((p) => p.x)), hx = Math.max(...q.map((p) => p.x));
+    const ly = Math.min(...q.map((p) => p.y)), hy = Math.max(...q.map((p) => p.y));
+    const atLeft = lx < 0.5, atRight = hx > L.w - 0.5;
+    lx = atLeft ? -1 : lx - (atRight ? clr : clr / 2);
+    hx = atRight ? L.w + 1 : hx + (atLeft ? clr : clr / 2);
+    const poly = [{ x: lx, y: ly }, { x: hx, y: ly }, { x: hx, y: hy }, { x: lx, y: hy }];
+    if (atLeft || atRight) g.cuts = [...(g.cuts ?? []), { panelId: L.id, poly }];
+    else g.holes.push({ panelId: L.id, poly });
+  }
 }
 
 /** A polygon counter-clockwise (positive area). */

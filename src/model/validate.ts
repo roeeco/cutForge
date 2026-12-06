@@ -103,10 +103,21 @@ export function validate(d: Design): Issue[] {
       if (k) issues.push({ key: k, vars: k === 'val.tooThin' ? { panel: p.name, min } : { panel: p.name }, target: { kind: 'detail', id: dt.id } });
     }
     const outline = panelOutline(p, notches);
+    // with what joints add in the board's own plane (an integrated hinge's knuckle round its disc's hole)
+    const flat = Object.values(d.connections).flatMap((c) => c.geom?.adds ?? []).filter((a) => a.flat && a.panelId === p.id);
+    let outlines = [outline];
+    if (flat.length) {
+      const ring = (pts: P2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
+      try {
+        outlines = polygonClipping.union([[ring(outline)]], ...flat.map((a) => [[ring(a.poly)]] as [number, number][][][])).map((poly) => poly[0].slice(0, -1).map(([x, y]) => ({ x, y })));
+      } catch {
+        outlines = [outline];
+      }
+    }
     for (const h of panelExtras(d, p).holes) {
       // a slot must lie inside the manufactured outline with at least a web of material around it
-      const inside = h.every((q) => pointInPolygon(q, outline));
-      if (!inside || webTo(h, outline) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
+      const o = outlines.find((r) => h.every((q) => pointInPolygon(q, r)));
+      if (!o || webTo(h, o) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
     }
   }
   issues.push(...foldOverIssues(d));
@@ -541,16 +552,25 @@ function sheetIssues(d: Design): Issue[] {
  */
 /** Contacts shorter than this (mm) are reported as too short to join (a corner grazing another panel). */
 const SHORT_CONTACT = 10;
+/** How far a rigid lid may sit in a wall it covers before it is reported as running into it (mm): a clearance's worth. */
+const RIGID_OVERLAP = 0.2;
 
 function contactIssues(d: Design, already: Issue[]): Issue[] {
   const name = (id: string) => d.panels[id]?.name ?? '?';
   // a lid's closure joins it to every wall it covers (milestone 67)
-  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...closureCovers(d)]);
+  const covered = closureCovers(d);
+  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered]);
   const named = new Set(already.filter((i) => i.pair).map((i) => pairKey(i.pair![0], i.pair![1])));
   const unjoined = new Set(d.noAutoSeams ?? []);
   const out: Issue[] = [];
   for (const c of panelContacts(d)) {
     const k = pairKey(c.a, c.b);
+    // a lid lies on the walls it covers; a rigid lid that runs into one of them does not close (the owner, 6 December
+    // 2026: a plywood hinged lid ran into its side walls' tops, with no message)
+    if (covered.has(k) && !named.has(k) && c.depth > RIGID_OVERLAP && [c.a, c.b].every((id) => matOf(d, id).kind === 'plywood')) {
+      out.push({ key: 'val.collide', vars: { a: name(c.a), b: name(c.b), angle: Math.round(c.angle), len: Math.round(c.extent) }, target: { kind: 'panel', id: c.a }, pair: [c.a, c.b] });
+      continue;
+    }
     if (joined.has(k) || named.has(k)) continue;
     // faces of a shape folded from card that meet only at a corner of the shape: the card bends there, so they do not
     // run into each other (the owner's report of 20 November: a 4-to-8 loft folded with four "run into each other"

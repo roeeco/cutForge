@@ -39,8 +39,9 @@ function shape(c: Connection) {
 /** A corrugated carton's side seam turned to glue (its default is tabs and slots). */
 function glued(m: MaterialProfile) {
   const d = styled('rsc', m);
-  const c = Object.values(d.connections).find((x) => !x.grown && x.kind === 'tabslot' && d.trays[x.trayId!]?.base === 'open')!;
-  setConnection(d, c.id, { kind: 'glue' });
+  // the side seam: glued by default on corrugated board too since 6 December 2026 (it took tabs before)
+  const c = Object.values(d.connections).find((x) => !x.grown && (x.kind === 'tabslot' || x.kind === 'glue') && d.trays[x.trayId!]?.base === 'open')!;
+  if (c.kind !== 'glue') setConnection(d, c.id, { kind: 'glue' });
   solve(d);
   return d;
 }

@@ -46,6 +46,27 @@ export function holdsLean(m: MaterialProfile): boolean {
   return m.kind === 'plywood' || (m.kind === 'corrugated' && m.thickness >= 3 - 1e-9);
 }
 
+/**
+ * Does this board take glue flaps by default where it is glued to another: card and corrugated board, every
+ * thickness (the owner, 6 December 2026: "default joint option for cardboard and cardstock should be glue flaps";
+ * 26 November it was card and corrugated under 3 mm, 4 mm board keeping tabs). Its corners, the edges that stand on a
+ * face (dividers, walls cut as their own pieces) and the seams *Fold it* makes start as glue flaps; tabs and slots
+ * stay one choice away. Plywood keeps its fingers.
+ */
+export function gluesByDefault(m: Pick<MaterialProfile, 'kind' | 'thickness'>): boolean {
+  return m.kind === 'card' || m.kind === 'corrugated';
+}
+
+/**
+ * The play a part that slides on another needs each side (mm; boxes.py audit, 6 December 2026): a cap's rim over its
+ * box, a drawer in its sleeve. Plywood's clearance (0.1 on 3 mm) is a joint's press fit, and a laser-cut plywood part
+ * that slides needs more: 0.15 of the board, at least 0.3 (0.45 on 3 mm, 0.9 on 6). Card and corrugated keep their own
+ * clearance: they give. A starting value for the test cut, as every fit is.
+ */
+export function slideFit(m: Pick<MaterialProfile, 'kind' | 'thickness' | 'clearance'>): number {
+  return m.kind === 'plywood' ? Math.max(m.clearance, 0.3, 0.15 * m.thickness) : m.clearance;
+}
+
 /** Smallest safe web of material between a cut and an edge (mm). */
 export function minWeb(m: MaterialProfile): number {
   return m.kind === 'plywood' ? 2 : m.kind === 'corrugated' ? 3 : 1.5;
@@ -163,6 +184,13 @@ export function bendDefaults(kind: MaterialKind, t: number): BendLimits {
   if (kind === 'corrugated') return t >= 3 ? { smoothR: 60, patternR: 20, pitch: 7, k: 1 } : { smoothR: 25, patternR: 8, pitch: 3.5, k: 1 };
   return { smoothR: Math.max(150, 50 * t), patternR: Math.max(25, 10 * t), pitch: 2, k: 0.5, strain: 0.016 };
 }
+
+/**
+ * Where across the board a bend's flat length is measured (0 its inside face, 1 its outside): its k, except plywood's
+ * living hinges, which develop at their inner radius as boxes.py's flex boxes do (the slits open on the outside; the
+ * inside face keeps its length). The slit spacing still works from k.
+ */
+export const flatK = (m: MaterialProfile) => (m.kind === 'plywood' ? 0 : bendOf(m).k);
 
 /** A material's bend limits: its own, else its kind's. */
 export function bendOf(m: MaterialProfile): BendLimits {

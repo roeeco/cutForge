@@ -117,6 +117,8 @@ export const CATALOGUE: Card[] = [
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
       // milestone 176 (beta, plywood; boxes.py's IntegratedHingeBox): the lid on pin hinges, knuckles and a pin behind the back wall
       { id: 'pinHinge', structure: 'box', style: 'pinHinge', match: { body: 'cross', lid: 'hinged', pins: true } },
+      // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
+      { id: 'chestHinge', structure: 'box', style: 'chestHinge', match: { body: 'cross', lid: 'hinged', chest: true } },
     ],
   },
   {

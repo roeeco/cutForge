@@ -29,6 +29,8 @@ export function extrudeGo() {
   // a carton (milestone 68), or a box with its automatic lid made with it (LIDS_LINES_PROJECTS_PLAN.md §3.2)
   st.apply((x) => void boxTray(x, ex.baseId, ex.height, kind));
   st.set({ extrude: null, boxHeight: ex.height });
+  // Workshop's walls all around and its walls from an edge start at the same height, the last one used
+  if (!fromBox) st.setGrow({ height: ex.height });
   const g = useStore.getState().pending;
   if (g && g.ids.includes(ex.baseId)) {
     // the Box: base and walls together

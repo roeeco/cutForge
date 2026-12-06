@@ -13,6 +13,7 @@ import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec,
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
+import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
@@ -22,9 +23,10 @@ import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
+import { flapClashes, GROOVE } from './foldChecks';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
 import { patternWhy } from './bendPatterns';
@@ -39,7 +41,7 @@ import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
-import { underFlaps } from './flapRoom';
+import { grooveUnderFlaps } from './settleDivider';
 
 /** Deep copy that also works on immer drafts (structuredClone cannot clone a draft). */
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -347,6 +349,8 @@ function solveOnce(d: Design) {
   reconcileFlatLids(d, (t) => trayRing(d, t).map((r) => r.wall));
   // milestone 176: pin-hinged lids on their boxes, their knuckles on the hinge line
   reconcilePinLids(d);
+  // an integrated hinge's discs in their knuckles (6 December 2026)
+  reconcileChestDiscs(d);
   reconcileClosures(d);
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
@@ -377,6 +381,8 @@ function solveOnce(d: Design) {
   }
   // a carton's tear strip on its walls (after pacxio), once its glue seam's kind is known (the band keeps clear of its flap)
   reconcileTearStrips(d);
+  // an integrated hinge's knuckles, pins and clearances, on the joints just worked out
+  applyChestHinges(d, (id) => parentConnection(d, id) ?? null);
   applyTrims(d);
 }
 
@@ -695,6 +701,40 @@ export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles
 }
 
 /**
+ * A lid on an integrated hinge (the owner, 6 December 2026; src/model/chestHinge.ts, after boxes.py's
+ * IntegratedHingeBox): a shallow tray of the box's own outline, `h` mm tall, standing on its walls, hinged on knuckles
+ * at the side walls' back top corners, with a disc in each. Plywood, a walled rectangle. Returns the lid tray's id, or
+ * null when the box already has a lid or is not such a box.
+ */
+export function addChestLid(d: Design, trayId: string, h?: number): string | null {
+  const box = d.trays?.[trayId];
+  if (!box || box.lidOf || lidOn(d, trayId) || !d.panels[box.baseId] || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  if (matOf(d, box.baseId).kind !== 'plywood' || !chestFrame(d, trayId)) return null;
+  const B = d.panels[box.baseId];
+  const t = tOf(d, B.id);
+  const id = addRootPanel(d, 0, 0, B.w, B.h);
+  if (B.material) d.panels[id].material = B.material;
+  // made beside the box, as a cap is, so its walls join only each other and its top; then put on the box
+  placeLid(d, d.panels[id], box);
+  const mc = matOf(d, B.id).clearance;
+  const tid = addTray(d, id, Math.max(chestMinLid(t, mc), h ?? chestLidHeight(t, mc)));
+  if (!tid) return null;
+  d.trays[tid].lidOf = trayId;
+  d.trays[tid].chest = { open: CHEST_OPEN };
+  // the discs, one in each side wall's knuckle, with the slot the lid's pin sits in (placed by `solve`)
+  for (const side of ['left', 'right'] as const) {
+    const did = addFreePanel(d, { frame: { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] }, side: 1, outer: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }] });
+    if (!did) continue;
+    const D = d.panels[did];
+    if (B.material) D.material = B.material;
+    D.disc = { lid: tid, side };
+    D.details.push({ id: `${did}:slot`, shape: 'rect', op: 'cut', cx: 5, cy: 5, w: 1, h: 1 });
+  }
+  solve(d);
+  return tid;
+}
+
+/**
  * A handle on a lid's top (milestone 173, UniversalBox's lid handle; plywood): a board standing across the lid's
  * middle, held in slots, its top corners rounded and a hand hole through it. Returns its id, or null.
  */
@@ -972,6 +1012,10 @@ export function connectSeam(d: Design, seam: OpenSeam, kind?: ConnectionKind, au
   const mk = matOf(d, seam.a.panelId).kind;
   const divider = isDividerBoard(d, seam.a.panelId) || isDividerBoard(d, seam.b.panelId);
   if (!kind && seam.type !== 'cross') kind = (divider ? designKind(d, 'divider', kinds, mk) : undefined) ?? designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, mk);
+  // a board leaning in angled slots is held by tabs in its side walls (`leanSupported`), whatever the material's first
+  // kind (6 December 2026: glue flaps first on every corrugated board, 4 mm too)
+  const leaning = [seam.a.panelId, seam.b.panelId].some((id) => parentConnection(d, id)?.kind === 'lean');
+  if (!kind && leaning && kinds.includes('tabslot')) kind = 'tabslot';
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
   const cid = newId('c');
   // fingers: `a` must be the earlier panel, which owns the corners
@@ -1009,17 +1053,20 @@ export function jointWorks(d: Design, c: Connection): boolean {
 const netState = (d: Design) => JSON.stringify(Object.values(d.trays ?? {}).map((t) => [t.id, t.fixes ?? null]));
 
 /**
- * Try the next kind in FACE_ORDER (among `allowed`) while the joint cannot be
- * made, or while it makes a tray's net need changing to lie flat (`nets`: the
- * nets before it was added).
+ * Try the next kind in the face order of the joint's board (`faceOrder`: a glue flap first on card and corrugated,
+ * tabs and slots first otherwise; among `allowed`) while the joint cannot be
+ * made, while it makes a tray's net need changing to lie flat (`nets`: the
+ * nets before it was added), or while its glue flap lands on another or over a
+ * hole (`flapClashes`).
  */
 export function fallBack(d: Design, cid: string, allowed: ConnectionKind[], nets?: string) {
   const c = d.connections[cid];
   if (!c) return;
-  const chain = FACE_ORDER.filter((k) => allowed.includes(k));
+  const chain = faceOrder(ownerMaterial(d, c)).filter((k) => allowed.includes(k));
   let i = chain.indexOf(c.kind);
   if (i < 0) return;
-  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets);
+  // a glue flap that lands on another or over a hole is no fit either (6 December 2026: glue first on card and corrugated)
+  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets) && !(d.connections[cid].kind === 'glue' && flapClashes(d, cid));
   while (!fits() && ++i < chain.length) {
     d.connections[cid].kind = chain[i];
     d.connections[cid].pref = chain[i];
@@ -1144,6 +1191,8 @@ export function addDividerRec(d: Design, baseId: string, rec: DividerRec, height
   solve(d);
   connectSeams(d, id);
   dividerFallBack(d, id, nets);
+  // a groove for each flap that comes in as the box closes in its way (6 December 2026: it was made lower instead)
+  if (grooveUnderFlaps(d, id)) solve(d);
   return id;
 }
 
@@ -1158,7 +1207,7 @@ export function addDividerLine(d: Design, baseId: string, a: P2, b: P2, height: 
   return addDividerRec(d, baseId, dividerFromLine(a, b), height);
 }
 
-/** A divider's joint with its base: the next kind along FACE_ORDER while it cannot be made. */
+/** A divider's joint with its base: the next kind along its face order while it cannot be made. */
 function dividerFallBack(d: Design, panelId: string, nets?: string) {
   const baseId = d.panels[panelId]?.place?.host;
   const c = baseJointOf(d, panelId);
@@ -1230,7 +1279,8 @@ export function planDividerBetween(d: Design, a: FacePick, b: FacePick): Between
   const sp = dividerSpan(d, base.id, rec, t, 1, before);
   if (!sp || !sp.ends.every((e) => e.board === A.id || e.board === B.id)) return { ok: false, reason: 'notFacing' };
   // under the flaps that come in as the box closes
-  return { ok: true, baseId: base.id, rec, height: underFlaps(d, base.id, { o: rec.at, dir: sp.dir, t0: sp.t0, t1: sp.t1 }, t, height, MIN_PANEL) };
+  // as tall as the walls let it be: grooved for the flaps that come in as the box closes once it is made (addDividerRec)
+  return { ok: true, baseId: base.id, rec, height };
 }
 
 /**
@@ -1357,6 +1407,9 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else scaleSketch(p, Math.max(MIN_PANEL, w), p.h);
   }
   if (h !== undefined) {
+    // a divider's grooves for flaps run down from its top edge: they go up and down with it (6 December 2026)
+    const was = p.h;
+    const grooves = p.details.filter((x) => x.id.startsWith(GROOVE));
     const pc = parentConnection(d, panelId);
     const tray = pc?.trayId ? d.trays?.[pc.trayId] : undefined;
     // push-pull on a tray wall changes the whole tray, unless the wall has its own height
@@ -1364,6 +1417,7 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else if (pc) p.h = Math.max(MIN_PANEL, h);
     else if (p.sketch.kind === 'poly' && p.sketch.round) remakeRound(p, p.sketch.round.shape === 'circle' ? Math.max(MIN_PANEL, h) : p.w, Math.max(MIN_PANEL, h));
     else scaleSketch(p, p.w, Math.max(MIN_PANEL, h));
+    for (const g of grooves) g.cy += p.h - was;
   }
   solve(d);
 }

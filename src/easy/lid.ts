@@ -7,16 +7,21 @@
 // open). `boxLid` reads what a box has; `setBoxLid` replaces it with another,
 // in one edit, carrying the shapes on the old lid's top to the new one. Both
 // modes and Quick build's Wall / lid use these, so a lid is made one way.
-import type { ClosureStyle, Design, Detail, FollowLock, Panel } from '../model/types';
+import type { ClosureStyle, ConnectionKind, Design, Detail, FollowLock, Panel } from '../model/types';
 import type { CloseAs } from '../store/store';
-import { ARCH_STRIP, addArchedLid, addDropinLid, addFlatLid, addLayeredLid, addLid, parentConnection, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
+import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addFlatLid, addLayeredLid, addLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
 import { knucklesOf, pinLidBoards } from '../model/pinHinge';
+import { chestFrame, chestSizes, chestTurning } from '../model/chestHinge';
 import { archLids, boxOf, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
-import { topLidId, trayRing } from '../model/cartons';
+import { backAndFront, topLidId, trayRing } from '../model/cartons';
 import { hasRollEnds } from '../model/rollEnd';
-import { bendOf, matOf } from '../model/materials';
+import { bendOf, connectionsFor, gluesByDefault, matOf, minWeb } from '../model/materials';
+import { designKind } from '../model/jointDefaults';
+import { ghostPanel } from '../model/adapt';
+import { validate } from '../model/validate';
+import { NOTE_KEYS } from './notes';
 import { boxSize, setBoxSize } from '../model/boxSize';
 import { removePanelRecord } from '../model/place';
 import { toLocal, toWorld } from '../model/frame';
@@ -29,7 +34,7 @@ export type BoxLid =
   /** A lid of its own that lifts off: in milestone 73 the cap (a shallow tray over the box). */
   | { kind: 'liftoff'; style: LidStyle; tray?: string; top: string }
   /** Folded off the back wall's top: a tuck or tab lid on card and corrugated, a living hinge on plywood; or (milestone 176) a plywood lid hinged on pins. */
-  | { kind: 'hinged'; lid: string; living: boolean; pins?: true }
+  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string }
   | { kind: 'arched'; lid: string; flap: string }
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
   | { kind: 'fixed'; lid: string }
@@ -38,8 +43,8 @@ export type BoxLid =
   /** A lid that follows the walls (5 December 2026): folded boards off a wall's top, lying on the walls' tops whatever their outline. */
   | { kind: 'follow'; lid: string; lock: FollowLock };
 
-/** What can be chosen in the *Lid* section. */
-export type LidChoice = 'none' | 'liftoff' | 'hinged' | 'arched';
+/** What can be chosen in the *Lid* section (*Fixed*: the box closed for good, Workshop only). */
+export type LidChoice = 'none' | 'liftoff' | 'hinged' | 'arched' | 'fixed';
 /** The kinds of lid that lifts off (milestone 79): a shallow tray over the box, or one board resting on its walls. */
 export type LidStyle = 'cap' | 'flat' | 'dropin' | 'plug' | 'brim';
 export const LID_STYLES: LidStyle[] = ['cap', 'flat', 'dropin'];
@@ -82,6 +87,8 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return { kind: 'none' };
   const cap = lidOn(d, trayId);
+  // an integrated hinge (6 December 2026): a lid tray of the box's outline standing on its walls, hinged at the back
+  if (cap?.chest && d.panels[cap.baseId]) return { kind: 'hinged', lid: cap.baseId, living: false, chest: cap.id };
   if (cap && d.panels[cap.baseId]) return { kind: 'liftoff', style: 'cap', tray: cap.id, top: cap.baseId };
   const flat = flatLidsOf(d, trayId)[0];
   if (flat) return { kind: 'liftoff', style: flat.lidOf!.kind, top: flat.id };
@@ -114,6 +121,7 @@ export function lidParts(d: Design, lid: BoxLid): string[] {
   if (lid.kind === 'none' || lid.kind === 'flaps') return [];
   if (lid.kind === 'liftoff') return [lid.top, ...grownOff(d, lid.top), ...placedOn(d, lid.top)];
   // milestone 176: a pin-hinged lid and its hinges' knuckles, the lid's and the box's
+  if (lid.kind === 'hinged' && lid.chest) return [...new Set([...(d.trays[lid.chest] ? chestTurning(d, d.trays[lid.chest]) : [lid.lid]), ...grownOff(d, lid.lid), ...placedOn(d, lid.lid)])];
   if (lid.kind === 'hinged' && lid.pins) return [...new Set([...pinLidBoards(d, lid.lid), ...knucklesOf(d, lid.lid).map((p) => p.id), ...placedOn(d, lid.lid)])];
   if (lid.kind === 'follow') return [...new Set([...followChain(d, lid.lid), ...placedOn(d, lid.lid)])];
   return [lid.lid, ...grownOff(d, lid.lid)];
@@ -157,10 +165,13 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
   }
   else if (lid.kind === 'flaps') setTrayEnds(d, trayId, { top: 'open' });
   else if (lid.kind !== 'none') {
+    // (its boards found while its tray is still there: an integrated hinge's are its tray's)
+    const parts = lidParts(d, lid);
     if (lid.kind === 'liftoff' && lid.tray) delete d.trays[lid.tray];
+    if (lid.kind === 'hinged' && lid.chest) delete d.trays[lid.chest];
     // a lid that follows the walls gives back what it changed: its hinge wall's height, the slot for its tab
     const fol = lid.kind === 'follow' ? { rec: d.panels[lid.lid].followLid!, hinge: parentConnection(d, lid.lid)?.a.panelId } : null;
-    for (const id of lidParts(d, lid)) removePanelRecord(d, id);
+    for (const id of parts) removePanelRecord(d, id);
     if (fol) followLidGone(d, fol.rec, fol.hinge);
     solve(d);
   }
@@ -173,23 +184,23 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
  * its top go onto the new lid's top where they were (by their place above the
  * box), and those that do not fit are dropped and counted.
  */
-export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
+export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle, hinge?: HingeStyle): { ok: boolean; dropped: number } {
   // a box keeps its inside whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made it 3 mm lower inside,
   // with no note): its walls stay as tall and the lid goes on top, also on a box whose card shows its outside (a box
   // made by hand: its walls lost the lid's thickness, 0.5 mm on card, 4 on thick corrugated)
   // (only its height: a lid changes nothing across, and re-stating a width loses an outline's rounded corners)
   const h = boxSize(d, trayId, 'inside')?.h;
-  const out = setBoxLidAs(d, trayId, choice, style);
+  const out = setBoxLidAs(d, trayId, choice, style, hinge);
   const now = d.trays?.[trayId] ? boxSize(d, trayId, 'inside')?.h : undefined;
   if (h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) setBoxSize(d, trayId, { h }, 'inside');
   return out;
 }
 
-function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
+function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidStyle, hinge?: HingeStyle): { ok: boolean; dropped: number } {
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return { ok: false, dropped: 0 };
   const cur = boxLid(d, trayId);
-  if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style))) return { ok: true, dropped: 0 };
+  if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style)) && (choice !== 'hinged' || !hinge || hingeStyleOf(cur) === hinge)) return { ok: true, dropped: 0 };
   // a carton closes with its tuck top or not at all
   if (t.base === 'open' && choice !== 'hinged' && choice !== 'none') return { ok: false, dropped: 0 };
   const carried = removeLid(d, trayId, cur);
@@ -200,8 +211,10 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     else if (st === 'dropin') addDropinLid(d, trayId);
     else addLid(d, trayId);
   }
+  else if (choice === 'hinged' && hinge === 'chest') addChestLid(d, trayId);
   else if (choice === 'hinged') setTrayEnds(d, trayId, { top: 'tuck' });
   else if (choice === 'arched') addArchedLid(d, trayId);
+  else if (choice === 'fixed') addFixedTop(d, trayId);
   const now = boxLid(d, trayId);
   const top = lidTop(now);
   const P = top ? d.panels[top] : undefined;
@@ -220,7 +233,96 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     P.details.push({ ...dt, cx: q.x, cy: q.y });
   }
   if (carried.length) solve(d);
-  return { ok: now.kind === choice, dropped };
+  return { ok: now.kind === choice && (choice !== 'hinged' || !hinge || hingeStyleOf(now) === hinge), dropped };
+}
+
+/**
+ * How a plywood box's hinged lid turns (the owner, 6 December 2026): on a living hinge folded off the back wall, or on
+ * the integrated hinge (boxes.py's IntegratedHingeBox: knuckles in the side walls, a lid of the box's outline standing
+ * on the walls; no living hinge and nothing bought).
+ */
+export type HingeStyle = 'living' | 'chest';
+export const HINGE_STYLES: HingeStyle[] = ['living', 'chest'];
+
+/** The hinge a box's lid turns on, when it is a plywood hinged lid of one of these kinds. */
+export function hingeStyleOf(lid: BoxLid): HingeStyle | null {
+  if (lid.kind !== 'hinged' || lid.pins) return null;
+  return lid.chest ? 'chest' : lid.living ? 'living' : null;
+}
+
+/** Why a hinge cannot be had on this box (null when it can). */
+export function hingeStyleWhy(d: Design, trayId: string, h: HingeStyle): MsgKey | null {
+  const t = d.trays?.[trayId];
+  if (!t || t.lidOf) return 'lid.why.none';
+  if (matOf(d, t.baseId).kind !== 'plywood') return 'lid.why.chestPly';
+  if (h === 'living') return hingeStyleOf(boxLid(d, trayId)) === 'chest' ? null : lidWhy(d, trayId, 'hinged');
+  if (!chestFrame(d, trayId)) return 'lid.why.chestShape';
+  // the knuckle's corner and the walls' joint with the base below it
+  const m = matOf(d, t.baseId);
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  if (t.height < z.R + 3 * m.thickness - 1e-6) return 'lid.why.chestLow';
+  return null;
+}
+
+/** The numbers the integrated hinge's reasons name: the least box height. */
+export function hingeWhyVars(d: Design, trayId: string): Record<string, number> {
+  const t = d.trays?.[trayId];
+  if (!t) return {};
+  const m = matOf(d, t.baseId);
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  return { h: Math.ceil(z.R + 3 * m.thickness) };
+}
+
+/**
+ * The joint a board grown across a box's top to close it for good takes (26 November): the one the student picked
+ * on the grow card when it does not fold, else the design's *Wall to base* choice that does not fold, else the
+ * material's own: fingers on plywood, a glue flap on card and corrugated board. A fold
+ * would make it a lid that opens (`boxLid`: *hinged*).
+ */
+export function fixedKind(d: Design, wallId: string, picked?: ConnectionKind): ConnectionKind {
+  const m = matOf(d, wallId);
+  const ok: ConnectionKind[] = connectionsFor(m, 90).filter((k) => k !== 'fold');
+  if (picked && ok.includes(picked)) return picked;
+  return designKind(d, 'base', ok, m.kind) ?? (m.kind === 'plywood' ? ok[0] : gluesByDefault(m) ? 'glue' : 'tabslot');
+}
+
+/**
+ * A top fixed on, in any material (26 November; milestone 171's closed top was plywood only): a board grown off the
+ * back wall's top edge with `fixedKind`, as deep as the front wall's outside face, then joined to every wall it meets
+ * (the other three take the design's corner joint: glue flaps on card and corrugated). It does not open.
+ */
+export function addFixedTop(d: Design, trayId: string, picked?: ConnectionKind): string | null {
+  const t = d.trays?.[trayId];
+  const back = t && backAndFront(d, t).back;
+  if (!t || !back || !d.panels[back.wall]) return null;
+  const kind = fixedKind(d, back.wall, picked);
+  // where the front wall's faces are along a board of this joint (a tab-and-slot board stands in by its offset)
+  const offset = defaultOffset(d, kind, back.wall);
+  const probe = ghostPanel(d, back.wall, 'e2', { height: 2000, angle: 90, dir: 'up', kind, offset, seating: seatingOf(kind), span: null });
+  const r = probe && reachFor(d, probe, back.wall, 'ghost');
+  if (!r) return null;
+  const g = growPanel(d, back.wall, 'e2', { height: r.yOut, angle: 90, dir: 'up', kind, pref: kind });
+  if (!g) return null;
+  solve(d);
+  autoConnect(d);
+  return g.panelId;
+}
+
+/**
+ * A board grown across a box's top as *Fixed* (the grow card's ✓): as deep as the front wall's outside face for its
+ * own joint, whatever depth the ghost had within the reach (a glue flap's board sits where a fold's would not), then
+ * joined to every wall it meets.
+ */
+function fitFixedTop(d: Design, id: string) {
+  const L = d.panels[id];
+  const c = parentConnection(d, id);
+  if (!L || !c || c.kind === 'fold') return;
+  const r = reachFor(d, L, c.a.panelId, c.id);
+  // a plain board only: an outline drawn by hand keeps its depth
+  const plain = L.sketch.kind === 'wall' && !Object.keys(L.sketch.corners ?? {}).length && !L.sketch.inserts?.length;
+  if (r && plain && Math.abs(L.h - r.yOut) > 0.05) L.h = r.yOut;
+  solve(d);
+  autoConnect(d);
 }
 
 /**
@@ -237,11 +339,15 @@ export function lidWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | n
   if (choice === 'none') return null;
   const carton = t.base === 'open';
   if (carton && choice !== 'hinged') return 'lid.why.carton';
-  if (choice === 'arched' && t.top) return 'lid.why.arch';
+  // (a top that is the box's own lid, *Hinged*, is taken off first: it is no reason; 6 December 2026, it was greyed
+  // here with the arch's size reason, false on a box of any size)
+  if (choice === 'arched' && t.top && boxLid(d, trayId).kind !== 'hinged') return 'lid.why.arch';
   // a hinged lid is a flat board folded off the back wall: over rounded corners it covers only part of the opening
   // (milestone 138, REPORT.md C1; gated until curved walls are structural, QA_FIX_PLAN.md S6)
   const B = d.panels[t.baseId];
   if (choice === 'hinged' && t.base !== 'open' && B?.sketch.kind === 'poly' && B.sketch.pts.some((q) => q.curve)) return 'lid.why.hingeRound';
+  // a flat board fixed across the top covers no more of a rounded opening (26 November)
+  if (choice === 'fixed' && B?.sketch.kind === 'poly' && (B.sketch.round || B.sketch.pts.some((q) => q.curve))) return 'lid.why.fixedRound';
   if (choice === 'liftoff' || boxLid(d, trayId).kind === choice) return null;
   // what the answer depends on: the box's base, walls, tray settings and material (not shapes, names or other boards)
   const key = boxKey(d, trayId) + '|' + choice;
@@ -281,10 +387,16 @@ function boxKey(d: Design, trayId: string): string {
 
 function probeWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | null {
   const t = d.trays[trayId];
-  const no: MsgKey = choice === 'arched' ? 'lid.why.arch' : matOf(d, t.baseId).kind === 'plywood' ? 'lid.why.hingeSmall' : 'lid.why.cannot';
+  const no: MsgKey = choice === 'arched' ? 'lid.why.arch' : choice === 'fixed' ? 'lid.why.cannot' : matOf(d, t.baseId).kind === 'plywood' ? 'lid.why.hingeSmall' : 'lid.why.cannot';
   const probe = structuredClone(d) as Design;
   if (!setBoxLid(probe, trayId, choice).ok) return no;
   const lid = boxLid(probe, trayId);
+  // a fixed top is joined on every wall it meets, so it is offered only where that leaves no new problem (26 November)
+  if (lid.kind === 'fixed') {
+    const sig = (i: { key: string; vars: unknown }) => `${i.key}|${JSON.stringify(i.vars)}`;
+    const had = new Set(validate(d).filter((i) => !NOTE_KEYS.has(i.key)).map(sig));
+    if (validate(probe).some((i) => !NOTE_KEYS.has(i.key) && !had.has(sig(i)))) return 'lid.why.fixedProblem';
+  }
   // a hinged lid closes the box (it reaches the far wall)
   if (lid.kind === 'hinged' && !sealOf(probe, lid.lid)) return no;
   for (const id of lidParts(probe, lid)) {
@@ -330,7 +442,7 @@ export function boxOfWallTop(d: Design, wallId: string, edge: string): string | 
  * close a box. Whatever the ghost's joint: the box is closed by where the
  * board reaches, not by how it is joined.
  */
-export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pick<Panel, 'id' | 'w' | 'h' | 'frame'> | null): { tray: string | null; options: CloseAs[]; why: Partial<Record<CloseAs, MsgKey>> } | null {
+export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pick<Panel, 'id' | 'w' | 'h' | 'frame'> | null, picked?: ConnectionKind): { tray: string | null; options: CloseAs[]; why: Partial<Record<CloseAs, MsgKey>> } | null {
   const tr = ghost ? boxOfWallTop(d, wallId, edge) : null;
   // a box with no tray (DIELINE_DNA_PLAN.md D4: walls grown one by one, a made model's boards round an open face): the
   // fold with each closure style its board offers; a lid that lifts off, and plywood's *Fixed*, need a tray
@@ -342,24 +454,45 @@ export function closeChoices(d: Design, wallId: string, edge: string, ghost: Pic
   const t = d.trays[tr];
   if (t.base === 'open') return { tray: tr, options: ['hinged'], why: {} };
   const kind = matOf(d, t.baseId).kind;
+  // a fixed top can be greyed with its reason like any lid (a round box, a problem it would leave)
+  const fixedWhy = lidWhy(d, tr, 'fixed');
+  const fw: Partial<Record<CloseAs, MsgKey>> = fixedWhy ? { fixed: fixedWhy } : {};
+  // on card and corrugated, a joint picked on the grow card that does not fold (glue, tabs) asks for a board joined
+  // shut, not a folded lid that opens: *Fixed* comes first (plywood's own joints never fold, so there one that opens
+  // stays first, milestone 77)
+  const asked = kind !== 'plywood' && !!picked && picked !== 'fold' && !fixedWhy;
   if (kind === 'plywood') {
     const why = lidWhy(d, tr, 'hinged');
     // one that opens comes first
-    return { tray: tr, options: why ? ['liftoff', 'hinged', 'fixed'] : ['hinged', 'liftoff', 'fixed'], why: why ? { hinged: why } : {} };
+    const opens: CloseAs[] = why ? ['liftoff', 'hinged'] : ['hinged', 'liftoff'];
+    return { tray: tr, options: asked ? ['fixed', ...opens] : [...opens, 'fixed'], why: { ...(why ? { hinged: why } : {}), ...fw } };
   }
-  // (a grown lid is no box's own hinged lid: the roll-end cover, the front lock and the tear-off seal are that lid's)
-  const styles = closureStyles(kind, hasRollEnds(d, tr)).filter((s) => s !== 'roll' && s !== 'lock' && s !== 'tear');
-  return { tray: tr, options: [...styles.map((s) => `style:${s}` as CloseAs), 'liftoff'], why: {} };
+  // card and corrugated (26 November): the closure styles fold a lid that opens; *Fixed* joins the board shut on every
+  // wall (a grown lid is no box's own hinged lid: the roll-end cover, the front lock and the tear-off seal are that lid's)
+  const styles = closureStyles(kind, hasRollEnds(d, tr))
+    .filter((s) => s !== 'roll' && s !== 'lock' && s !== 'tear')
+    .map((s) => `style:${s}` as CloseAs);
+  return { tray: tr, options: asked ? ['fixed', ...styles, 'liftoff'] : [...styles, 'liftoff', 'fixed'], why: fw };
 }
 
-/** Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. */
-export function closeAsRecipe(d: Design, tray: string | null, choice: CloseAs, grow: () => string | null): string | null {
+/**
+ * Make what a grow that closes a box was chosen to make (one edit): the board made (a lid's top), or null. `grow`
+ * grows the ghost with the joint it is given (a fold for a closure style; for *Fixed*, `fixedKind`: never a fold).
+ * A box with no tray (`tray` null, D4) is offered the closure styles only.
+ */
+export function closeAsRecipe(d: Design, tray: string | null, choice: CloseAs, grow: (own?: ConnectionKind) => string | null, wallId?: string, picked?: ConnectionKind): string | null {
   if (tray && (choice === 'liftoff' || choice === 'hinged')) {
     setBoxLid(d, tray, choice);
     const lid = boxLid(d, tray);
     return lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' ? lid.lid : null;
   }
-  const id = grow();
+  if (choice === 'fixed') {
+    const wall = wallId ?? (tray ? backAndFront(d, d.trays[tray]).back?.wall : undefined);
+    const id = wall ? grow(fixedKind(d, wall, picked)) : null;
+    if (id) fitFixedTop(d, id);
+    return id;
+  }
+  const id = grow('fold');
   if (id && choice.startsWith('style:')) setClosure(d, id, { style: choice.slice(6) as ClosureStyle });
   return id;
 }

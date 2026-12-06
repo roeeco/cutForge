@@ -42,8 +42,8 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   await page.getByTestId('mat-card-0.5').click();
   await page.getByTestId('start-go').click();
   await blank();
-  await expect(page.getByTestId('material-pill')).toContainText('Thick paper / card');
-  await expect(page.getByTestId('first-board-material')).toContainText('Thick paper / card');
+  await expect(page.getByTestId('material-pill')).toContainText('Card 0.5 mm');
+  await expect(page.getByTestId('first-board-material')).toContainText('Card 0.5 mm');
   // a board, named, then the cut plan with the Board tool's Standing set and a shape tool in use
   await S(() => {
     const cf = (window as any).__cutforge;

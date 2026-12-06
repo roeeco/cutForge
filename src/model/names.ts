@@ -164,6 +164,9 @@ function lidRole(d: Design, id: string, t: T): string | null {
     if (id === d.panels[fl].followLid!.lip) return t(matOf(d, id).kind === 'plywood' ? 'part.lip' : 'part.lidFlap');
     return t('part.lidN', { n: followChain(d, fl).indexOf(id) + 1 });
   }
+  // an integrated hinge's disc, turning in a side wall's knuckle
+  const disc = d.panels[id]?.disc;
+  if (disc) return t('part.hingeDisc', { side: t(disc.side === 'left' ? 'part.left' : 'part.right') });
   const trays = Object.values(d.trays ?? {});
   if (trays.some((x) => x.lidOf && x.baseId === id)) return t('part.lid');
   // a Flat lid (milestone 79)

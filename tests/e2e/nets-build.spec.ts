@@ -23,6 +23,9 @@ for (const lang of ['en', 'he'] as const) {
       });
       return w;
     });
+    // a lid at 60 mm to start, as this was written for (a grown wall starts at 40, the box's height, since 6 December
+    // 2026, and the drag would snap to it)
+    await S(page, () => (window as any).__cutforge.store.getState().setGrow({ height: 60 }));
     await page.getByTestId('view-2d').click();
     await page.getByTestId('plan-mode-nets').click();
     await expect(page.getByTestId('net-view')).toBeVisible();

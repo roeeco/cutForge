@@ -1,7 +1,7 @@
 // Milestone C2 (SENTENCE_STYLES_PLAN.md): a straight tuck end, the regular slotted container and the drawer box.
 import { describe, expect, it } from 'vitest';
 import '../src/templates/registry';
-import { MATERIALS } from '../src/model/materials';
+import { MATERIALS, slideFit } from '../src/model/materials';
 import { cartonDesign } from '../src/templates/structures/carton';
 import { drawerShell, mainTray } from '../src/templates/structures/box';
 import { defaults, generate, templateById } from '../src/templates/registry';
@@ -94,14 +94,14 @@ describe('C2', () => {
     expect(i.w - CARD.thickness - o.w).toBeCloseTo(DRAWER_SLEEVE.clearance, 9);
   });
 
-  it('corrugated: its sleeve closed with tabs, nothing inside; 1 of play each way', () => {
+  it('corrugated: its sleeve glued as card\'s is (6 December 2026), the flap inside one side; 1 of play each way', () => {
     const def = templateById('drawer')!;
     for (const m of MATERIALS.filter((x) => x.kind === 'corrugated' && def.canMake!(x))) {
       const d = generate(def, m, defaults(def));
       const shell = drawerShell(d)!;
-      expect(Object.values(d.connections).some((k) => k.trayId === shell && k.kind === 'glue')).toBe(false);
+      expect(Object.values(d.connections).filter((k) => k.trayId === shell && k.kind === 'glue'), m.id).toHaveLength(1);
       const o = boxSize(d, mainTray(d)!, 'outside')!, i = boxSize(d, shell, 'inside')!;
-      expect(i.w).toBeCloseTo(o.w + DRAWER_SLEEVE.clearance, 6);
+      expect(i.w - m.thickness).toBeCloseTo(o.w + DRAWER_SLEEVE.clearance, 6);
       expect(i.d).toBeCloseTo(o.h + DRAWER_SLEEVE.clearance, 6);
       expect(blocking(d), m.id).toEqual([]);
     }
@@ -115,7 +115,7 @@ describe('C2', () => {
   });
 
   // milestone 162: plywood makes a drawer, its sleeve four boards fingered at the corners
-  it('plywood makes a drawer whose sleeve is boards fingered at their corners, with nothing folded', () => {
+  it('plywood makes a drawer whose sleeve is boards fingered at their corners, with nothing folded, the sliding fit round the drawer', () => {
     const def = templateById('drawer')!;
     const ply = MATERIALS.find((m) => m.id === 'ply-3')!;
     expect(templateById('drawer')!.canMake!(ply)).toBe(true);
@@ -126,6 +126,6 @@ describe('C2', () => {
     for (const c of corners) expect(c.kind).toBe('finger');
     expect(Object.values(d.connections).some((c) => c.kind === 'fold')).toBe(false);
     expect(validate(d).filter((x) => !NOTE_KEYS.has(x.key))).toEqual([]);
-    expect(boxSize(d, shell, 'inside')!.w).toBeCloseTo(boxSize(d, mainTray(d)!, 'outside')!.w + 2 * ply.clearance, 6);
+    expect(boxSize(d, shell, 'inside')!.w).toBeCloseTo(boxSize(d, mainTray(d)!, 'outside')!.w + 2 * slideFit(ply), 6);
   });
 });

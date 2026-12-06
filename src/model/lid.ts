@@ -9,7 +9,7 @@ import { placeFrame } from './place';
 import { toLocal, toWorld } from './frame';
 import { findEdge as edgeOf } from './edges';
 import { matDir } from './frame';
-import { matOf, tOf } from './materials';
+import { matOf, slideFit, tOf } from './materials';
 import { roundPts } from './round';
 import { pocketOf, rolledTop } from './foldover';
 import { trayLidFit } from './cartonRules';
@@ -17,10 +17,10 @@ import { trayLidFit } from './cartonRules';
 /** A new lid's rim (mm, its outer height less its top). */
 export const LID_RIM = 12;
 
-/** How far a lid's outline stands out from its box's: the box wall's thickness and the fit clearance. */
+/** How far a lid's outline stands out from its box's: the box wall's thickness and the play it slides on with. */
 export function lidGap(d: Design, box: Tray): number {
   const m = matOf(d, box.baseId);
-  return m.thickness + m.clearance;
+  return m.thickness + slideFit(m);
 }
 
 /** A polygon outline grown outward by g: each straight edge moved out by g, rounded corners' radii grown by g (an offset of an arc is an arc). */
@@ -90,7 +90,9 @@ export function rolledCap(d: Design, lid: Panel): { liner: number; fit: number }
  */
 function lidOutline(d: Design, box: Tray, B: Panel, lid?: Panel): { x0: number; y0: number; pts: SketchPt[]; edgeIds: string[]; round?: RoundShape } {
   const rc = lid && B.sketch.kind === 'poly' && !B.sketch.round ? rolledCap(d, lid) : null;
-  const g = rc ? matOf(d, box.baseId).thickness + rc.fit : lidGap(d, box);
+  // an integrated-hinge lid (6 December 2026) has the box's own outline: it stands on the walls
+  const chest = lid && Object.values(d.trays ?? {}).some((t) => t.baseId === lid.id && t.chest);
+  const g = chest ? 0 : rc ? matOf(d, box.baseId).thickness + rc.fit : lidGap(d, box);
   const r = B.sketch.kind === 'poly' ? B.sketch.round : undefined;
   if (r) {
     // a round base: the same shape, every radius grown by the gap (an offset of a four-centre oval is one), its seam flat kept
@@ -120,7 +122,9 @@ export function lidOnFrame(d: Design, lid: Panel, box: Tray): Panel['frame'] | n
   if (!B || B.sketch.kind !== 'poly') return null;
   const { x0, y0 } = lidOutline(d, box, B, lid);
   const up = matDir(B.frame);
-  const lift = box.height + matOf(d, box.baseId).clearance + tOf(d, lid.id);
+  // an integrated-hinge lid's walls stand on the box's walls' tops (6 December 2026)
+  const chest = Object.values(d.trays ?? {}).find((t) => t.baseId === lid.id && t.chest);
+  const lift = chest ? box.height + chest.height : box.height + matOf(d, box.baseId).clearance + tOf(d, lid.id);
   const f = B.frame;
   const at = (k: number) => f.o[k] + f.u[k] * x0 + f.v[k] * y0 + up[k] * lift;
   return { o: [at(0), at(1), at(2)], u: [...f.u], v: [...f.v], side: (-f.side) as 1 | -1 };
@@ -141,6 +145,12 @@ export function placeLid(d: Design, lid: Panel, box: Tray, at?: { x: number; y: 
   lid.sketch = { kind: 'poly', pts: o.pts, edgeIds: o.edgeIds, ...(o.round ? { round: o.round } : {}) };
   lid.w = Math.max(...o.pts.map((q) => q.x));
   lid.h = Math.max(...o.pts.map((q) => q.y));
+  // an integrated-hinge lid is in place on its box, shut (the 3D view opens it)
+  if (Object.values(d.trays ?? {}).some((t) => t.baseId === lid.id && t.chest)) {
+    const on = lidOnFrame(d, lid, box);
+    if (on) lid.frame = on;
+    return;
+  }
   const p = at ?? box.lidAt ?? lidBesideDefault(d, box);
   const f = B.frame;
   // right side up: local x along the box's u, local y against its v (its front edge, y = h, nearest the box's front)

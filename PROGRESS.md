@@ -2684,6 +2684,74 @@ Forty shapes, simple and awkward booleans, made in one click in card and corruga
 - `tests/makeEngine.test.ts` (+2: a thin cylinder in one piece with one outline on six seeds; an inset through a save and load, and dropped when not a number). `npm test` 2112 passed; typecheck clean; `make-fold`, `make-boards` pass. In the browser: the thin cylinder's net (the tooth beside each cap on the cap's edge, clear of the strip) and its fold.
 - Left: corrugated cylinders and cones at 2 pieces; a corrugated dent's net cuts chips under 2 mm² (old).
 
+## 26 November (the owner's report): a box closed for good, glue flaps on thin board, joints the construction takes ✅
+
+The owner: in Workshop, closing a box without a lid that opens did not work well; 1.6 mm corrugated and card should
+default to glue flaps; and the check that a chosen joint is one the box's construction can make should be stricter.
+
+- **Closing a box for good (*Fixed*), every material.** Found: on card and corrugated, a board grown across a box's
+  top became a folded lid with a closure (*hinged*) whatever joint the grow card had (glue, tabs, butt), and the
+  *Lid* section had no way to close a box for good; on plywood the grow card's *Fixed* left the top overlapping three
+  walls (`val.overlap` ×3) until the next edit joined it. Now *Fixed* is a lid choice like the others in Workshop
+  (`LidChoice`, the *Lid* pictures), made by `addFixedTop` (`easy/lid.ts`): a board off the back wall's top edge with
+  `fixedKind` (the joint picked on the grow card when it does not fold, else the design's *Wall to base* that does not
+  fold, else fingers on plywood, a glue flap on card and 1.6 mm board, tabs on 4 mm board), as deep as the front
+  wall's outside face for that joint, and joined to the three other walls at once. The grow card offers it on card and
+  corrugated too (`closeChoices`), last after the folded lids, or first when the student picked a joint that does not
+  fold; ✓ grows it with that joint, sets its depth to the reach (`fitFixedTop`) and joins it. Refused with a reason on
+  a rounded box (`lid.why.fixedRound`), a carton (it closes with flaps) and where it would leave a problem
+  (`lid.why.fixedProblem`).
+- **Glue flaps by default on card and 1.6 mm board** (`gluesByDefault`, `materials.ts`: card, and corrugated under
+  3 mm): corners (`seamKinds`, `trayKinds`), edges on a face (dividers, `faceOrder`; the fall-back order follows it),
+  walls cut as their own pieces (`ownKind`, `ownGrowKind`) and *Fold it*'s seams (`chooseJoint`; the seam that closes
+  the form last still takes tabs dropped in). 4 mm board keeps tabs and slots first, plywood its fingers. Designs
+  already made keep their joints; a corrugated round box's wall stays its own piece on tabs (milestone 66).
+- **A glue flap on a board leaning on a face is drawn on that face** (`seams.ts`): its 3D flap went along the leaning
+  board's normal, off the face, and short by the lean (`netIn3d` on the scoop organiser's ramps and the honeycomb rack's
+  slats, which glue now). Square joints are drawn as before.
+- **Joint kinds only where the construction takes them** (`easy/jointWhy.ts`; `DesignSettings`, `Connections`): each
+  kind a *Wall to base* / *Corners* list or a joint's card offers is tried on a copy of the design, as a lid is
+  (`lidWhy`): it must be taken by at least one of the joints it is for and leave no new problem in the checks. One that
+  is not is greyed, and a note under the list says why: *the way this box is built keeps its own joints there* (a card
+  carton's three folded corners; 4 mm corrugated magazine file's gussets), or *it would leave a problem* and the check
+  (tabs on a plywood scoop tray: a slot too near an edge; *Edge to edge* on board-built designs: boards overlapping or
+  not joined). Of 948 kinds offered across every template and material, 42 are greyed. The answers are worked out one
+  kind at a time after the card is drawn (`useKindWhys`) and kept per design state, so an edit never waits for them
+  (about 10 ms a kind; the roll-top desk about 250 ms). A joint's card always lists the kind it has (a carton's folded
+  corner showed *Glue flap* before).
+
+**Verified**
+- `tests/closeForGood.test.ts` (6): *Fixed* from the *Lid* section on card, 1.6 and 4 mm board and plywood, one edit,
+  its joint off the back wall, joined to all four walls, no closure, no problem, idempotent, the same after a save; back
+  to *None*; the shapes on a hinged lid's top carried onto it; refused on a rounded box and a carton.
+- `tests/jointWhy.test.ts` (7): which boards glue; corners, edges on a face, trays and dividers glued on card and
+  1.6 mm, tabs on 4 mm, fingers on plywood; a card and a 1.6 mm box with a divider glued throughout and clean; a card
+  carton's folded corners hold every other kind; tabs on a plywood scoop tray greyed for `val.slotEdge`; every kind
+  still offered in every template and material taken by its joints with no new problem.
+- `tests/growCloses.test.ts` (+3): *Fixed* last on card and corrugated, first when glue or tabs were picked; *Fixed*
+  made on card, 1.6 and 4 mm board, joined to four walls; plywood's *Fixed* joined at once.
+- Updated for the new defaults (each kept to what it tests): `trays`, `joints` (4 mm dividers on tabs, 1.6 mm glued),
+  `dividers`, `templates` (organiser), `jointChoice`, `jointdefaults` (an older file's corners set to tabs first),
+  `locktabs` (card's divider ends asked for as tabs), `nest` (the corrugated trays keep the tab corners they were
+  measured with: glued, the deep tray's net no longer nests eight to a sheet). Golden exports regenerated for the nine
+  card and 1.6 mm designs whose output changed (glue flaps for tabs and their slots); none of plywood or 4 mm changed.
+- `npm test`: 2153 passed, 8 skipped, none failed. `npm run typecheck`: clean.
+- E2E (`pw-app.config.ts`): new `close-fixed.spec` (5); `lids`, `closures`, `grow-cleanup`, `settings`, `joints`,
+  `gizmo`, `maintenance`, `dividers`, `trays`, `walls`, `quick`, `quick-revised`, `flaps`, `foldover`, `endings`,
+  `boards`, `make-fold`, `make-boards`, `nets`, `nets-build`, `templates`, `round`, `bands`, `wings`, `editing`,
+  `guided`: 101 passed, 9 failed, all of which fail the same way on the commit before this one (`gizmo.spec:50`,
+  `:252`, `:376`, `maintenance.spec:104`, `quick.spec:13`, `quick-revised.spec:92` en and he, `round.spec:27`,
+  `templates.spec:8`).
+- Looked at in the browser: the grow card on a card box with *Glue flap* picked (*Fixed* first, ✓ closes it), the box's
+  *Lid* pictures with *Fixed*, the plywood scoop tray's joints list with two kinds greyed and why, a card carton's
+  folded corner with every other kind greyed on one line.
+
+**Limitations**
+- The grow card's own *Connection* list is not tried this way (the ghost is not in the design yet).
+- *Fixed* grows off the back wall; on a box with no back wall (a polygon whose edges face no way) it is refused.
+- A kind taken by some of a group's joints and held back by the construction on others stays offered; the note after
+  choosing says how many were held, as before.
+
 ## Milestones 161–163 (edge endings of a grown board, `GROW_ENDINGS_PLAN.md`; their own lane, the numbers overlap the boxes lane above) ✅
 
 What a student sees (Workshop): press ✓ on a grow and the new board's card has **Edge endings** right under its
@@ -3268,6 +3336,127 @@ base; a made model's boards); `reachFor` then finds the walls under a lid withou
 - *A lid by a cut* on boards has no locating lip yet (U3 item 5).
 - D4 item 4 (a warning for a lid that does not reach its box, `val.lidLoose`) is not built.
 - The closure's help still says *front wall* when the lip is on a side.
+
+## 6 December (the owner's report): better packaging styles with reasons, joint lists that say why, glue by default ✅
+
+The owner: "user designs cannot be swapped with more efficient fefco ones (sometimes one option is available). also,
+user needs to know why another option is better. many times joints cannot be changed globally and user doesn't get any
+feedback why the change didn't happen although the option is still there default joint option for cardboard and
+cardstock should be glue flaps but it isn't."
+
+Merged `claude/focused-curie-8xabzb` first (26 November's report: *Fixed* lids, glue flaps on thin board, joint kinds
+greyed with why in the design-wide lists).
+
+- **Why "one option".** The offer skipped every style of the box's own FEFCO/ECMA record (a box glued from five
+  boards is the same record as the tray folded from one piece), showed only styles that keep every trait and lose
+  nothing, and its badge sat in the tray heading far down the card. Now (`offer` in `src/templates/dielines.ts`,
+  `src/ui/DielineOffer.tsx`): a style of the same record is offered when it improves something; the better ones come
+  first and every other style that fits follows with its trade-off (one that loses a trait last, saying what); each
+  says why it is better in words and in a small table beside the box as it is (pieces, board, cutting, glue, tabs,
+  sheets); the banner is the first thing on the base's card, with the style's code.
+- **The box card's own joint lists** (*Wall to base* and *Corners* on the tray card) grey a kind none of the box's
+  joints can take, with why (`trayKindWhy` in `src/easy/jointWhy.ts`, tried on a copy), and after a choice say how many
+  joints took it and why the rest did not (`TrayKindSelect` in `src/ui/TrayUI.tsx`). The design-wide lists had this
+  from the merged branch; the box card's changed nothing in silence (a hexagonal box has no gusset corners).
+- **Glue flaps by default on every card and corrugated board, 4 mm included** (`gluesByDefault`). Where a glue flap
+  would fail a fold check (past its board, over a hole, on another flap) the joint steps to the next kind
+  (`flapClashes` in `fallBack`); a leaning board's seams take tabs (they hold it up); the board-built presets keep tabs
+  (`boardJoints`); a cut shape keeps off glue flaps on its board (the guard's `flapsOn`).
+
+Verified
+- Unit: `tests/dielines.test.ts` (glued boxes on card, 1.6 and 4 mm offered the tray folded from one piece; better
+  first, the rest after; a style that loses a trait last), `tests/jointWhy.test.ts` (the box card's lists on card,
+  1.6 and 4 mm; the hexagon's gusset greyed as held), and the tests that assumed tabs on 4 mm board made to ask for
+  them where tabs are what they check. Full suite: 2522 passed. Goldens regenerated (the 4 mm designs now glued).
+- e2e: `tests/e2e/dielines.spec.ts` (badge above the tray card, why, the comparison table, the other styles),
+  `tests/e2e/box-joint-lists.spec.ts` (Tabs and slots on a hand-built card box: "4 joints are Tabs and slots now.";
+  the hexagon's gusset greyed with why), `tests/e2e/close-fixed.spec.ts`.
+
+## 6 December (the owner): the rest of the walkthrough ✅
+
+The owner: "fix the remaining issues from the bug walkthrough".
+
+- A taller box whose net no longer fits its sheet says so (the walls cut off, the joint they take, how to keep it
+  whole), and the box card's wall joint list no longer reads *Mixed (2 Glue flap, 2 …* cut short (`newlyCut` in
+  `src/easy/afterEdit.ts`, the `cut` note in `src/ui/EditNote.tsx`, `tray-cut-to-fit` in `src/ui/TrayUI.tsx`).
+- The view frames the design again when an edit makes it bigger than the stage shows (a taller box, a lid put down
+  beside the box under the card) (`CameraRig` in `src/views/View3D.tsx`).
+- The cut plan: *Use less board* is the one action, *Nest* and *Save material* under *Step by step*, *Repack sheets*
+  only with an arrangement to undo; the sheet fits beside the open parts list; the figures stay on one line.
+- One remembered wall height (40 mm to start) for *Add from an edge* and *Add walls all around*; the wall's ✓ bar
+  above its height arrow, off the wall and the angle's label.
+- Stage size labels show inside or crease sizes as the card does, with Hebrew letters in Hebrew; one name per material;
+  *D twice*; Guided's demo card in the corner; the shape kernel loads in a copy of the tree with linked packages.
+
+Verified
+- Unit: `tests/afterEdit.test.ts` (a card box made 200 mm tall: two walls cut, named; 210: only the third is news; back
+  to 40: nothing). Full suite passed.
+- In the browser (screenshots at 1440 and 1024, English and Hebrew): the note on a 200 mm box, the lift-off lid in view,
+  the cut plan at 1024 with the parts list open, the ✓ bar above the arrow, Guided's card in the corner, the inside sizes
+  on the stage in Hebrew; *Build from shapes* in a copy of the tree, failing before the change and loading after.
+
+## 6 December (the owner's report): interface bugs and confusing limits ✅
+
+The owner: "currently there are many interface bugs and operational limitations that makes this platform confusing".
+A walk through the app (both languages) found these, now fixed:
+
+- Keys behind a dialog: Delete or Backspace with the export or submit dialog open deleted the selected board; Esc did
+  not close either dialog (`useEscape`, and the workspace keys skip while a modal is open).
+- The lid card: *Arched* greyed with a reason that did not apply to a hinged lid; the padlock option showed on card
+  and corrugated, where it cannot be cut; a lid choice that changed the box's height did so in silence (now a note
+  says by how much, inside or outside); "Best fit would make …" read as a heading with no subject.
+- The tray card: the crease-loop note showed on boxes without folded corners and outside its section; *Height* said
+  neither inside nor outside (now "Box height, outside", and the walls-all-around entry says the same).
+- The settings card showed a glue flap width and *Auto* on a design with no glued joint.
+- *Grow* showed *Walls all around* enabled on a base that already had them (now pressed and disabled).
+- The inspector called a tray wall's height *Height* where the box's height is meant elsewhere (now *Board height*).
+- A carton whose top is its tuck lid says so on the corners card; *Lip* in endings is called *Glue flap*, as
+  everywhere else; Hebrew *settings.flap* names the glue flap.
+
+Verified: `tests/e2e/dialog-keys.spec.ts` (new), `follow-lid`, `grow-entry`, `lids`, `lid-shots`, `dielines`; the
+full e2e run (301 passed; the 6 failures were specs that assumed tabs on corrugated and card, updated, and three
+shape-kernel specs that fail only in a copy of the tree and pass on it).
+
+## 6 December (the owner): a divider under a closing flap gets a groove ✅
+
+The owner: "also fix the auto divider height algorythm - currently if a lid flap is in the way of the divider, the
+engine limits the divider's height, but it just make a groove for the flap instead".
+
+- A divider made by the Divider tool, + Divider, a recipe, a paste or a switch of packaging style keeps the height it
+  was given; each flap that folds in over it cuts a groove from its top edge (`flapGrooves`, `grooveUnderFlaps`). The
+  export check's *Fix* for `val.flapHitsDivider` grooves first and lowers only where a groove does not fit. The
+  messages say so in both languages. The old ceiling (`flapCeiling`, `underFlaps` in `src/model/flapRoom.ts`) is gone.
+
+Verified
+- Unit: `tests/closingFlaps.test.ts` (a hinged tray on 4 mm board: full height, grooves under 12 mm deep across the
+  top; the mailer's two grooves run off both ends; a pasted divider grooved; *Fix* grooves and keeps the height),
+  `tests/dielines.test.ts` (dividers carried to the hinged tray and the mailer keep their height, grooved),
+  `tests/afterEdit.test.ts`. Full suite: 2522 passed; goldens unchanged.
+
+## 6 December (the owner): a plywood lid lies on its walls; the level on the welcome screen ✅
+- A box's plywood hinged lid rests on the front and side walls, a board lower than the hinge wall, reaching the front's outside face; a friction tab on each side wall's top closes into a notch in the lid (`restTabs`). The 3 mm the lid stood in each side wall is gone.
+- Boards a band crosses are cut clear of the band's straight boards too; an arched lid's front flap is narrowed between the end walls below the arch. The 1.5 mm a plywood arched lid stood in its end walls is gone.
+- The export check reports a plywood lid that runs into a wall it covers (`val.collide`); contacts leave out joint cuts.
+- Welcome screens (Workshop/Quick build's and Guided's) carry the Guided / Quick build / Workshop switch.
+- Tests: `tests/hingedRest.test.ts`, `tests/lids.test.ts` (the arched flap narrowed), `tests/e2e/start-modes.spec.ts`. Plywood goldens with a lid grown off a wall on a radius updated on purpose (`band-ply-*`, `pattern-ply-*`): their side walls are cut a board lower under the lid.
+
+## 6 December (boxes.py audit): living hinges as boxes.py cuts them ✅
+- A plywood living hinge's slits run out through the band's edges, every other column through one edge and the rest through the other (boxes.py's FlexEdge), on lids, corners, round boxes and slit strips; no edge is left a solid strip that would have to bend like plain plywood. Diamonds stay closed inside.
+- Plywood bands develop at their inner radius (`flatK`), as boxes.py's flex boxes do: a hinged lid's flat length is 2.4 mm shorter on 3 mm, so the lid's notch lands over the wall's tab once bent.
+- Tests: `tests/bands.test.ts` (columns open at alternate edges). Plywood band goldens updated on purpose.
+
+## 6 December (the owner): an integrated hinge, after boxes.py's IntegratedHingeBox ✅
+- A plywood box's hinged lid can turn on an *Integrated hinge* instead of a living hinge (Hinge, under Hinged on the box's Lid section; the box sentence's *a lid on an integrated hinge*; the *Integrated-hinge box* preset under Hinged box). The lid is a shallow box of the same size standing on the walls; a knuckle at the top back corner of each side wall holds a disc, and pins on the lid's back wall sit in the discs' slots. No living hinge, nothing to buy, two extra pieces (the discs).
+- The lid opens past upright touching nothing (`tests/chestHinge.test.ts` turns it in 5° steps to its open angle and checks every board it is not joined to); shut, it stands on the walls.
+- Greyed with why on card and corrugated, on a box that is not four straight walls, and on a box too low for the knuckle above the walls' joint with the base.
+- Tests: `tests/chestHinge.test.ts`; `tests/e2e/lids.spec.ts` (the Hinge choice, and back).
+
+## 6 December (boxes.py audit): inside heights, sliding fits, the drawer's back, the scoops' ramps ✅
+- A closed top and a top screwed on corner blocks keep the box's inside as stated (they lie inside the walls' tops; the box said 80 inside was 77 on 3 mm).
+- Plywood parts that slide (a cap's rim, a drawer in its sleeve) have a sliding fit of 0.15 of the board, at least 0.3 mm, not the joints' 0.1.
+- A plywood drawer's sleeve has a back fingered to its walls, so the drawer stops on it; card and corrugated sleeves stay open tubes.
+- The scoop tray's and the scoop organiser's ramps no longer stand above the wall they start from.
+- Tests: `tests/boxesAudit.test.ts`; `tests/lids.test.ts` and `tests/c2.test.ts` updated to the sliding fit. No golden changed.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

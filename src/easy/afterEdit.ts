@@ -34,8 +34,19 @@ export const BREAKS = new Set([
 /** Problems an edit makes that are put right as it is made, as the student would: their fix changes nothing else. */
 export const MENDS = new Set(['val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
 
-/** `boxed`: the boxes (tray ids) the edit's walls made. */
-export type EditCheck = { design: Design; mended: Issue[]; broke: Issue[]; boxed: string[] };
+/**
+ * `boxed`: the boxes (tray ids) the edit's walls made. `cut`: the folds the edit had the app cut so the net fits its
+ * sheet (`Connection.autoCut`, milestone 69): the walls they held are pieces of their own now, and the student is told
+ * (the walkthrough of 6 December 2026: a box made taller split its net in silence).
+ */
+export type EditCheck = { design: Design; mended: Issue[]; broke: Issue[]; boxed: string[]; cut: string[] };
+
+/** The folds of `after` cut to fit the sheet that were not in `before`. */
+export function newlyCut(before: Design, after: Design): string[] {
+  return Object.values(after.connections)
+    .filter((c) => c.split && c.autoCut && !c.cut && !(before.connections[c.id]?.split && before.connections[c.id]?.autoCut))
+    .map((c) => c.id);
+}
 
 /** The blocking problems of a design the store holds (frozen: each is checked once). */
 const seen = new WeakMap<Design, Issue[]>();
@@ -82,5 +93,5 @@ export function checkEdit(before: Design, after: Design): EditCheck {
       boxed = ids;
     }
   }
-  return { design: cur, mended, broke, boxed };
+  return { design: cur, mended, broke, boxed, cut: broke.length ? [] : newlyCut(before, cur) };
 }

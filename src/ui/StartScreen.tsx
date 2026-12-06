@@ -23,6 +23,7 @@ import { migrateDesign } from '../model/serialize';
 import { missionById, startMission, type Mission } from '../easy/missions';
 import { CATALOGUE, catalogueMissions } from '../templates/catalogue';
 import { shown, useFeature, useMode } from '../easy/features';
+import { StartModes } from './StartModes';
 
 const thumbCache = new Map<string, string | null>();
 function missionThumb(id: string, m: MaterialProfile, w: number, h: number): string | null {
@@ -177,6 +178,8 @@ export function StartScreen() {
             {t('lang.toggle')}
           </button>
         </div>
+
+        <StartModes />
 
         {/* keep working: the design open now (opened from the project menu), else the newest one kept here */}
         {(open || recent) && (
