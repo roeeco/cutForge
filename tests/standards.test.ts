@@ -6,11 +6,12 @@ import { defaults, generate, templateById } from '../src/templates/registry';
 import { bareCode, STD_ENTRIES, STD_ORDER, stdById } from '../src/standards/entries';
 import { boardsFor, buildsClean, isEntry, resolveStd, setSize, sizeWords } from '../src/standards/build';
 import { coverage, PACXIO, PACXIO_CODES } from '../src/standards/coverage';
+import { inScope } from '../src/standards/scope';
 import { ecmaCode, ecmaOfWords } from '../src/templates/ecma';
 import { traitsOf } from '../src/templates/dielines';
 import { styleById, styleCode } from '../src/templates/styles';
 import { validate } from '../src/model/validate';
-import { PACKSHOT_NO } from '../src/standards/packshots';
+import { PACKSHOT_NO, PACKSHOT_RETIRED } from '../src/standards/packshots';
 import { standardOf } from '../src/standards/name';
 import type { Params } from '../src/templates/types';
 
@@ -49,12 +50,14 @@ describe('the entries', () => {
     expect(by).toEqual({ '01': 11, '02': 36, '03': 25, '04': 86, '05': 10, '06': 11, '07': 42, '08': 49, '09': 55, A: 130 });
   });
 
-  it('the coverage table: 175 of 455 (all 130 ECMA after L6, 45 FEFCO after L7)', () => {
+  it('the coverage table: 160 of the 417 codes in scope (all 130 ECMA after L6, 30 FEFCO); 38 out of scope', () => {
     const c = coverage();
-    expect([c.listed, c.total]).toEqual([175, 455]);
+    expect([c.listed, c.total, c.outOfScope.length]).toEqual([160, 417, 38]);
     expect(c.ecma).toEqual({ listed: 130, total: 130 });
-    expect(c.fefco).toEqual({ listed: 45, total: 325 });
-    expect(STD_ENTRIES.length).toBe(194);
+    expect(c.fefco).toEqual({ listed: 30, total: 287 });
+    expect(STD_ENTRIES.length).toBe(174);
+    // nothing listed is out of scope
+    expect(STD_ENTRIES.every((e) => !e.code || inScope(bareCode(e)!))).toBe(true);
   });
 });
 
@@ -132,7 +135,7 @@ describe('sizes', () => {
     expect(resolveStd(stdById('ecma-a20-20-03-01')!, CORR)).toBeNull();
     expect(boardsFor(stdById('fefco-0215')!).map((m) => m.id)).toEqual(['corr-1.6']);
     // defaults of the structure are where it starts
-    expect(resolveStd(stdById('flatCard')!, CARD)!.params.width).toBe(defaults(templateById('flatCard')!).width);
+    expect(resolveStd(stdById('openTray')!, CARD)!.params.length).toBe(defaults(templateById(stdById('openTray')!.structure)!).length);
   });
 });
 
@@ -142,5 +145,7 @@ describe('packshots', () => {
     expect(nums.every((n) => Number.isInteger(n) && n > 0), 'a package without a number').toBe(true);
     expect(new Set(nums).size).toBe(nums.length);
     expect(Object.keys(PACKSHOT_NO).length).toBe(STD_ENTRIES.length);
+    // a retired number is not given again
+    expect(nums.some((n) => PACKSHOT_RETIRED.includes(n))).toBe(false);
   });
 });

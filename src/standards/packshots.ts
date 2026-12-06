@@ -3,6 +3,9 @@
 // next one; a number is never reused), and its picture is `src/assets/packshots/NNN.webp` (or .png, .jpg), three
 // digits. A package with no picture is drawn as before. STANDARD_PACKSHOTS.md lists the numbers and a prompt for each.
 
+/** Numbers retired with the packages the library left out (6 December: not containers, sleeves, dividers or displays). */
+export const PACKSHOT_RETIRED = [48, 49, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 90, 94];
+
 /** The packages' numbers, in the table's order when they were given. */
 export const PACKSHOT_NO: Record<string, number> = {
   'ecma-a20-20-03-01': 1,
@@ -52,8 +55,6 @@ export const PACKSHOT_NO: Record<string, number> = {
   'fefco-0427': 45,
   'fefco-0501': 46,
   'fefco-0933': 47,
-  'fefco-0951': 48,
-  'fefco-0970': 49,
   'tuckMailer': 50,
   'lockMailer': 51,
   'tearMailer': 52,
@@ -68,24 +69,8 @@ export const PACKSHOT_NO: Record<string, number> = {
   'rolledDrawer': 61,
   'bellyBand': 62,
   'counterDisplay': 63,
-  'headerCard': 64,
-  'flatCard': 65,
-  'insertPlatform': 66,
-  'zProfile': 67,
-  'accordionPad': 68,
   // L7
   'fefco-0930': 69,
-  'fefco-0110': 70,
-  'fefco-0111': 71,
-  'fefco-0112': 72,
-  'fefco-0113': 73,
-  'fefco-0119': 74,
-  'fefco-0121': 75,
-  'fefco-0122': 76,
-  'fefco-0123': 77,
-  'fefco-0129': 78,
-  'fefco-0900': 79,
-  'fefco-0901': 80,
   'fefco-0902': 81,
   'fefco-0903': 82,
   'fefco-0904': 83,
@@ -95,11 +80,9 @@ export const PACKSHOT_NO: Record<string, number> = {
   'fefco-0908': 87,
   'fefco-0909': 88,
   'fefco-0910': 89,
-  'fefco-0949': 90,
   'fefco-0952': 91,
   'fefco-0953': 92,
   'fefco-0752': 93,
-  'fefco-0880': 94,
   // L6
   'ecma-a01-10-00-01': 95,
   'ecma-a01-10-00-03': 96,

@@ -529,6 +529,12 @@ PDFs, preflight). Its *calibrated* marks: CutForge calibrates on the cutter. A s
 `suggest`); the sentence does that. Guided and Quick build (question 2). Merging the library into the sentence's
 lists.
 
+**Out of scope (the owner, 6 December, after L6):** the library holds containers, sleeves, divider sets and displays
+only. FEFCO 01 (sheets, angles, U channels, the roll and the fanfold), pads, inserts with end tubes, the U liner
+(0951), corner guards (0970–0976) and display headers (0880–0882) are not listed and not planned: 38 codes, named in
+`src/standards/scope.ts` and shown on the dev page as out of scope. The five plain inserts and cards (header card,
+flat card, platform, Z profile, accordion pad) left the library too. The Workshop structures that make them stay.
+
 ## 8. Questions for the owner, and the answers
 
 Answered by the owner on 6 December 2026 unless marked open.

@@ -16,7 +16,7 @@ export function StandardsDev() {
   return (
     <div className="std-dev" data-testid="standards-dev" data-rows={PACXIO.codes.length} data-listed={cov.listed} style={{ padding: 20, fontSize: 13 }}>
       <h1 style={{ fontSize: 20 }}>{`Standard packages: ${pct(cov.listed, cov.total)} of pacxio's codes listed`}</h1>
-      <p>{`ECMA ${pct(cov.ecma.listed, cov.ecma.total)} · FEFCO ${pct(cov.fefco.listed, cov.fefco.total)} · pacxio ${PACXIO.source} at ${PACXIO.commit} (${PACXIO.license}) · ${STD_ENTRIES.length} packages in the library`}</p>
+      <p>{`ECMA ${pct(cov.ecma.listed, cov.ecma.total)} · FEFCO ${pct(cov.fefco.listed, cov.fefco.total)} · pacxio ${PACXIO.source} at ${PACXIO.commit} (${PACXIO.license}) · ${STD_ENTRIES.length} packages in the library · ${cov.outOfScope.length} codes out of scope, not counted`}</p>
       <table style={{ borderCollapse: 'collapse', marginBottom: 16 }} data-testid="standards-dev-series">
         <tbody>
           {Object.entries(cov.bySeries).map(([s, c]) => (
@@ -44,7 +44,7 @@ export function StandardsDev() {
               <tr key={r.code} data-code={r.code} data-listed={e ? 'yes' : 'no'} style={{ borderTop: '1px solid #ddd', background: e ? '#eef8f1' : undefined }}>
                 <td style={{ padding: '3px 8px', whiteSpace: 'nowrap', fontWeight: 600 }} dir="ltr">{`${r.catalogue} ${r.code}`}</td>
                 <td style={{ padding: '3px 8px' }}>{r.table}</td>
-                <td style={{ padding: '3px 8px' }}>{e ? `listed: ${stdText(t, e.name, e.vars)}` : `not yet (${n!.milestone}): ${n!.why}`}</td>
+                <td style={{ padding: '3px 8px' }}>{e ? `listed: ${stdText(t, e.name, e.vars)}` : n!.milestone === 'out' ? n!.why : `not yet (${n!.milestone}): ${n!.why}`}</td>
                 <td style={{ padding: '3px 8px', color: '#666' }}>{r.desc}</td>
               </tr>
             );

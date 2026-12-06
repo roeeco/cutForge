@@ -12,11 +12,12 @@ import type { Trait } from '../templates/dielines';
 import type { Params } from '../templates/types';
 import { styleById } from '../templates/styles';
 import { ecmaWords } from './ecmaWords';
-import { STRIPS, STRIP_LISTED, stripPanelsText } from '../templates/structures/stripTable';
+import { STRIPS, STRIP_CLEAN, stripPanelsText } from '../templates/structures/stripTable';
+import { inScope } from './scope';
 
 export type StdCatalogue = 'FEFCO' | 'ECMA' | 'none';
-export type StdFamily = 'tuck' | 'lockBottom' | 'seal' | 'shipping' | 'mailer' | 'lidBase' | 'hinged' | 'tray' | 'drawerSleeve' | 'display' | 'carrier' | 'insert' | 'card';
-export const STD_FAMILIES: StdFamily[] = ['tuck', 'lockBottom', 'seal', 'shipping', 'mailer', 'lidBase', 'hinged', 'tray', 'drawerSleeve', 'display', 'carrier', 'insert', 'card'];
+export type StdFamily = 'tuck' | 'lockBottom' | 'seal' | 'shipping' | 'mailer' | 'lidBase' | 'hinged' | 'tray' | 'drawerSleeve' | 'display' | 'carrier' | 'insert';
+export const STD_FAMILIES: StdFamily[] = ['tuck', 'lockBottom', 'seal', 'shipping', 'mailer', 'lidBase', 'hinged', 'tray', 'drawerSleeve', 'display', 'carrier', 'insert'];
 
 /** A part of an entry's name: a key in the language, or text that is the same in every language (*W · L · W · L*). */
 export type StdVar = MsgKey | { raw: string };
@@ -111,12 +112,14 @@ function ecmaGrammar(): StdEntry[] {
 }
 
 /**
- * STANDARD_LIBRARY_PLAN.md L7: FEFCO's sheets (01) and the 09 inserts that are one strip, each a row of the folded
- * strip's table (`stripTable.ts`) that folds clean (`STRIP_LISTED`). Named by its kind; its description gives the
+ * STANDARD_LIBRARY_PLAN.md L7: the 09 inserts that are one strip, each a row of the folded strip's table
+ * (`stripTable.ts`) that folds clean (`STRIP_CLEAN`) and is in the library's scope (`scope.ts`: dividers, liners,
+ * holders and the can sleeve; not sheets, channels, pads or guards). Named by its kind; its description gives the
  * panels across the strip and the size its creases run along, in the box's inside sizes L, W and H (and v, a narrow
- * strip), as FEFCO's sheets draw them. 0752 carries cans, 0880 heads a display. Nothing glued, all ship flat
- * (measured, as every entry's traits).
+ * strip), as FEFCO draws them. 0752 carries cans. Nothing glued, all ship flat (measured, as every entry's traits).
  */
+export const STRIP_LISTED = STRIP_CLEAN.filter(inScope);
+
 function strips(): StdEntry[] {
   return STRIP_LISTED.map((code) => {
     const row = STRIPS[code];
@@ -124,7 +127,7 @@ function strips(): StdEntry[] {
       id: F(code),
       code: `FEFCO ${code}`,
       catalogue: 'FEFCO' as const,
-      family: code === '0752' ? 'carrier' : code === '0880' ? 'display' : 'insert',
+      family: code === '0752' ? 'carrier' : 'insert',
       structure: 'foldedStrip',
       words: { code },
       // small enough that a liner round four sides is one piece on a 600 × 400 sheet across its flutes (larger, the
@@ -179,8 +182,6 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0427', 'mailer', 'rollEndMailer', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   fefco('0501', 'drawerSleeve', 'openSleeve', { corrugated: ['noGlue', 'flatPacks'] }),
   fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
-  fefco('0951', 'insert', 'uLiner', { corrugated: ['noGlue', 'flatPacks'] }),
-  fefco('0970', 'insert', 'angleGuard', { corrugated: ['noGlue', 'flatPacks'] }),
   // L7: the cross divider (two boards, one slot each) on the grid insert, and the strips as rows of a table
   { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },
   ...strips(),
@@ -199,11 +200,6 @@ export const STD_ENTRIES: StdEntry[] = [
   plain('rolledDrawer', 'drawerSleeve', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   plain('bellyBand', 'drawerSleeve', [K, C], { card: ['flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
   plain('counterDisplay', 'display', [K, C], { card: ['doubleWalls'], corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
-  plain('headerCard', 'display', [K], { card: ['noGlue', 'flatPacks'] }),
-  { id: 'flatCard', catalogue: 'none', family: 'card', structure: 'flatCard', words: {}, kinds: [K], name: 'sen.flatCard', desc: 'sen.flatCard.desc', traits: { card: ['noGlue', 'flatPacks'] } },
-  plain('insertPlatform', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
-  plain('zProfile', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
-  plain('accordionPad', 'insert', [K, C], { card: ['noGlue', 'flatPacks'], corrugated: ['noGlue', 'flatPacks'] }),
 ];
 
 export const stdById = (id: string) => STD_ENTRIES.find((e) => e.id === id);

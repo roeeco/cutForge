@@ -4,6 +4,7 @@
 import index from './pacxioIndex.json';
 import { bareCode, STD_ENTRIES } from './entries';
 import { STRIPS } from '../templates/structures/stripTable';
+import { OUT_OF_SCOPE } from './scope';
 
 export type PacxioRow = { code: string; catalogue: 'FEFCO' | 'ECMA'; series: string; table: string; built: 'tube' | 'tray' | 'set' | 'strip' | 'polygon'; desc: string; recipe?: { literal?: unknown; source?: string } };
 export const PACXIO = index as unknown as { source: string; license: string; commit: string; series: Record<string, string>; common: string[]; codes: PacxioRow[] };
@@ -12,12 +13,17 @@ export const PACXIO_CODES: ReadonlySet<string> = new Set(PACXIO.codes.map((r) =>
 /** The codes the library lists (bare: *0427*, *A20.20.03.01*). */
 export const listedCodes = (): Set<string> => new Set(STD_ENTRIES.map(bareCode).filter((c): c is string => !!c));
 
-export type Coverage = { total: number; listed: number; ecma: { total: number; listed: number }; fefco: { total: number; listed: number }; bySeries: Record<string, { total: number; listed: number }>; notListed: string[] };
+/** Counted over the codes in the library's scope (`scope.ts`); those left out are only listed, in `outOfScope`. */
+export type Coverage = { total: number; listed: number; outOfScope: string[]; ecma: { total: number; listed: number }; fefco: { total: number; listed: number }; bySeries: Record<string, { total: number; listed: number }>; notListed: string[] };
 
 export function coverage(): Coverage {
   const on = listedCodes();
-  const out: Coverage = { total: 0, listed: 0, ecma: { total: 0, listed: 0 }, fefco: { total: 0, listed: 0 }, bySeries: {}, notListed: [] };
+  const out: Coverage = { total: 0, listed: 0, outOfScope: [], ecma: { total: 0, listed: 0 }, fefco: { total: 0, listed: 0 }, bySeries: {}, notListed: [] };
   for (const r of PACXIO.codes) {
+    if (OUT_OF_SCOPE.has(r.code)) {
+      out.outOfScope.push(r.code);
+      continue;
+    }
     const hit = on.has(r.code);
     const c = r.catalogue === 'ECMA' ? out.ecma : out.fefco;
     const s = (out.bySeries[r.series] ??= { total: 0, listed: 0 });
@@ -35,6 +41,7 @@ export function coverage(): Coverage {
  * page, in English (never shown to students).
  */
 export function notYet(r: PacxioRow): { milestone: string; why: string } {
+  if (OUT_OF_SCOPE.has(r.code)) return { milestone: 'out', why: 'out of scope: not a container, sleeve, divider set or display (the owner, 6 December)' };
   if (r.catalogue === 'ECMA') {
     // L6: every class A code is built (the carton's words, `ecmaWords`); one not listed is a slip
     return { milestone: '?', why: "a class A code the carton's words should say" };

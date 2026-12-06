@@ -4,9 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS } from '../src/model/materials';
 import { defaults, generate, templateById } from '../src/templates/registry';
-import { STRIPS, STRIP_LISTED, stripPanelsText, stripUses, stripV, stripValue } from '../src/templates/structures/foldedStrip';
+import { STRIPS, STRIP_CLEAN, stripPanelsText, stripUses, stripV, stripValue } from '../src/templates/structures/foldedStrip';
 import { buildsClean } from '../src/standards/build';
-import { STD_ENTRIES, stdById } from '../src/standards/entries';
+import { STD_ENTRIES, STRIP_LISTED, stdById } from '../src/standards/entries';
+import { OUT_OF_SCOPE } from '../src/standards/scope';
 import { coverage, notYet, PACXIO } from '../src/standards/coverage';
 import { standardOf } from '../src/standards/name';
 import { validate } from '../src/model/validate';
@@ -70,10 +71,10 @@ describe('the table', () => {
   });
 });
 
-describe('the rows that fold clean are the ones listed', () => {
+describe('the rows that fold clean are the ones in STRIP_CLEAN', () => {
   for (const code of Object.keys(STRIPS))
     it(code, () => {
-      expect(clean(code), `${code} builds clean: is it in STRIP_LISTED?`).toBe(STRIP_LISTED.includes(code));
+      expect(clean(code), `${code} builds clean: is it in STRIP_CLEAN?`).toBe(STRIP_CLEAN.includes(code));
     }, 60_000);
 });
 
@@ -99,12 +100,19 @@ describe('in the library', () => {
     expect(at(3, 2)).toBe('FEFCO 0933');
   });
 
-  it('the strip codes left out are counted, each with its reason (L7: 57 strips, 27 listed with 0951 and 0970)', () => {
+  it('the library lists the clean rows in its scope: dividers, liners, bottle holders and the can sleeve', () => {
+    expect(STRIP_LISTED).toEqual(STRIP_CLEAN.filter((c) => !OUT_OF_SCOPE.has(c)));
+    expect(STRIP_LISTED).toEqual(['0902', '0903', '0904', '0905', '0906', '0907', '0908', '0909', '0910', '0952', '0953', '0752']);
+  });
+
+  it('the strip codes left out are counted, each with its reason; sheets, channels, pads and guards are out of scope', () => {
     const strips = PACXIO.codes.filter((r) => r.table === 'SHEETS' || r.table === 'INSERTS');
     const listed = new Set(STD_ENTRIES.map((e) => e.code?.replace('FEFCO ', '')));
     const out = strips.filter((r) => !listed.has(r.code));
-    expect([strips.length, strips.length - out.length, out.length]).toEqual([57, 27, 30]);
+    expect([strips.length, strips.length - out.length, out.filter((r) => OUT_OF_SCOPE.has(r.code)).length]).toEqual([57, 12, 38]);
     expect(out.every((r) => notYet(r).milestone !== 'L7')).toBe(true);
-    expect(coverage().bySeries['01']).toEqual({ total: 11, listed: 9 });
+    expect(out.filter((r) => OUT_OF_SCOPE.has(r.code)).every((r) => notYet(r).milestone === 'out')).toBe(true);
+    // FEFCO 01 is all out of scope
+    expect(coverage().bySeries['01']).toBeUndefined();
   });
 });

@@ -100,9 +100,9 @@ export const stripPanelsText = (row: StripRow) => row.panels.map((p) => p.replac
 
 /**
  * The rows the engine folds clean on card and corrugated at two sizes (tests/foldedStrip.test.ts builds every row and
- * checks this list both ways); the library lists these. The others are counted for the owner: a tube closed on itself
+ * checks this list both ways); the library lists those in its scope (`standards/scope.ts`). The others are counted for the owner: a tube closed on itself
  * with its ends overlapping (0914), a liner with a divider or an S (0920, 0921), layers folded flat onto each other
  * (fanfolds, double dividers and pads, double guards), and tubes and triangles folded into each other (0939–0948, 0950,
  * 0973–0976), which the strip builder cannot fold yet without one board running into another.
  */
-export const STRIP_LISTED = ['0110', '0111', '0112', '0113', '0119', '0121', '0122', '0123', '0129', '0900', '0901', '0902', '0903', '0904', '0905', '0906', '0907', '0908', '0909', '0910', '0949', '0952', '0953', '0752', '0880'];
+export const STRIP_CLEAN = ['0110', '0111', '0112', '0113', '0119', '0121', '0122', '0123', '0129', '0900', '0901', '0902', '0903', '0904', '0905', '0906', '0907', '0908', '0909', '0910', '0949', '0952', '0953', '0752', '0880'];
