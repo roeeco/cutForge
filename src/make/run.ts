@@ -12,6 +12,7 @@ import { unfold, type Unfolding, type UnfoldSpec } from '../model/unfold';
 import { setMaterial } from '../model/ops';
 import { canMake, materialFor, shapesChanged } from './can';
 import { okToSwitch } from './ask';
+import { facesFromKeys, isOpenKey, LID_OPEN } from './faces';
 import { mergePoly, movePoly, polyBounds, type Polyhedron } from '../model/polyhedron';
 import { create } from 'zustand';
 import { playAssembly } from '../easy/assemble';
@@ -82,7 +83,7 @@ export function polyFor(d: Design, spec: Pick<MakeSpec, 'as' | 'facets' | 'lid'>
   return { P: mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -cut, 0])) };
 }
 /** The faces a lid by a cut leaves open. */
-export const LID_OPEN = ['cut', 'lid/cut'];
+export { LID_OPEN };
 
 /** Forms with more faces than this unfold in a Worker. */
 const WORKER_FACES = 40;
@@ -137,18 +138,22 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   const prev = d0.make?.as === as ? d0.make : undefined;
   // what belongs to the shape, not to one kind of Make, comes along when the kind changes (U1, T4: faces left open
   // were closed again by a change from Fold it to Build from boards): its openings and its lid by a cut
-  const kept: Partial<MakeSpec> = d0.make && !prev ? { ...(d0.make.open ? { open: d0.make.open } : {}), ...(d0.make.lid ? { lid: d0.make.lid } : {}) } : {};
+  // (the open faces are the design's own, `Design.faces`, since U2: they come along by themselves)
+  const kept: Partial<MakeSpec> = d0.make && !prev ? { ...(d0.make.lid ? { lid: d0.make.lid } : {}) } : {};
   // the shapes' key when made (milestone 129): Update from shape shows when it changes
   const spec: MakeSpec = { ...(prev ?? kept), ...over, as, shapeKey: solidKey(d0.sculpt) };
-  // a lid by a cut leaves both cut faces open
-  const open = new Set([...(spec.open ?? []).filter((k) => !LID_OPEN.includes(k)), ...(spec.lid ? LID_OPEN : [])]);
-  if (open.size) spec.open = [...open];
-  else delete spec.open;
+  // the faces left open (ONE_FRAME_PLAN.md U2): an `open` list asked for in this call is the whole list, and becomes
+  // the design's faces; otherwise the design's faces, opened before Make on the shape or after it on a board
+  const faces = over.open ? facesFromKeys(over.open) : d0.faces;
   // the material: the design's when it can make this, else card or plywood 3 mm (decision 0)
   const swap = materialFor(as, d0.material);
   const d1: Design = swap ? { ...JSON.parse(JSON.stringify(d0)), material: { ...swap } } : d0;
   const { P, lidMiss } = polyFor(d1, spec);
   if (!P || !Object.keys(P.faces).length) return false;
+  // each made face open when any of the parts it joins is, and a lid by a cut's two cut faces
+  const open = new Set([...Object.keys(P.faces).filter((k) => !LID_OPEN.includes(k) && isOpenKey({ faces }, k)), ...(spec.lid ? LID_OPEN : [])]);
+  if (open.size) spec.open = [...open];
+  else delete spec.open;
   useMake.setState({ busy: true });
   const u = await unfoldFor(d1, P, spec);
   // another design opened while it worked: this Make is not for it
@@ -157,6 +162,10 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   let lost: Lost | undefined;
   st.apply((d) => {
     if (swap) setMaterial(d as Design, swap);
+    // the faces as made: the open ones that are on this model (one undo step with the Make)
+    const f = facesFromKeys(spec.open ?? []);
+    if (f) (d as Design).faces = f;
+    else delete (d as Design).faces;
     const r = reassemble(d as Design, P, spec, u);
     issues = r.issues;
     lost = r.lost;

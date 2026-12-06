@@ -49,3 +49,49 @@ test('shapes: a box with a cylinder hole, combined; the two Make buttons wait fo
   await expect(page.getByTestId('mode-toggle')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+// ONE_FRAME_PLAN.md U2: a side of the selected shape, clicked on the stage, is left open by Make; its card and the
+// shape's card close it again
+test('open a side on the shape: click its top, Open this side, Fold it leaves it open; Close on the shape’s card', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  const id: string = await S(page, async () => {
+    const { addShape, primitiveShape } = await import('/src/sculpt/ops.ts' as string);
+    const st = (window as any).__cutforge.store.getState();
+    let sid = '';
+    st.apply((d: any) => void (sid = addShape(d, primitiveShape('box', { x: 0, z: 0, w: 70, d: 70 }, 50))));
+    st.select({ kind: 'shape', id: sid, ids: [sid] });
+    return sid;
+  });
+  await expect(page.getByTestId('open-sides-help')).toBeVisible();
+  await page.getByTestId('fit-view').click();
+  await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  // the top's middle, clicked: its card
+  const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
+  await page.mouse.click(at.x, at.y);
+  await expect(page.getByTestId('face-card')).toBeVisible();
+  await expect(page.getByTestId('face-card')).toContainText('Top');
+  await page.getByTestId('face-open').click();
+  await expect(page.getByTestId('face-card')).toHaveCount(0);
+  const faces = () => S<Record<string, unknown> | null>(page, () => (window as any).__cutforge.store.getState().design.faces ?? null);
+  expect(await faces()).toEqual({ [`${id}:top`]: { state: 'open' } });
+  // the shape's card lists it, by name
+  await expect(page.getByTestId('open-side')).toHaveText(/Top/);
+  // Fold it: five boards, no top
+  await page.getByTestId('make-fold').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(5);
+  await expect(page.getByTestId('make-open-side')).toHaveText(/Top/);
+  // back on the shape: Close on its card, and the Make button makes it again, closed
+  await page.getByTestId('stage-shape').click();
+  await S(page, (sid: string) => (window as any).__cutforge.store.getState().select({ kind: 'shape', id: sid, ids: [sid] }), id);
+  await page.getByTestId('open-side-close').click();
+  expect(await faces()).toBeNull();
+  await page.getByTestId('make-fold').click();
+  await expect.poll(() => S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length), { timeout: 20_000 }).toBe(6);
+  expect(errors).toEqual([]);
+});

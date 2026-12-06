@@ -303,6 +303,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'sketch-board-makes': null,
   // milestone 130: a made board's face left open (Workshop only: made models come from Shapes)
   'made-face-section': null,
+  // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (Workshop only, by 'start.shapes')
+  'open-sides': null,
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
   // milestone 104: the outline being edited in the 2D view

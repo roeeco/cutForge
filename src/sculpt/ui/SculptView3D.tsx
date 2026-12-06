@@ -25,6 +25,8 @@ import { outcomeOf, outcomeUi } from '../outcomes';
 import { leaveGroup } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
+import { FaceCard, OpenFaces, faceAt, refOf, stagePoly, type FacePickState } from './FacePick';
+import { isHoleRef, refsOf } from '../../make/faces';
 
 /** The shapes on the stage: the top level, or the members of the group being worked inside. */
 export function visibleShapes(d: Design, focus: string | null): { id: string; dim: boolean }[] {
@@ -47,7 +49,7 @@ const NO_RAYCAST = () => null;
  * `pickable` false: a shape dimmed outside the group being worked inside. It is not clicked and does not stand in front
  * of the group's own shapes (exploratory test report, finding 9).
  */
-function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, onDown, onDouble }: { d: Design; id: string; index: number; dim: boolean; pickable?: boolean; selected: boolean; ghost: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void; onDouble: (e: ThreeEvent<MouseEvent>) => void }) {
+function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, onDown, onDouble, onMove, onOut }: { d: Design; id: string; index: number; dim: boolean; pickable?: boolean; selected: boolean; ghost: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void; onDouble: (e: ThreeEvent<MouseEvent>) => void; onMove?: (e: ThreeEvent<PointerEvent>) => void; onOut?: () => void }) {
   const sc = d.sculpt!;
   const s = sc.shapes[id];
   const k = kernelNow()!;
@@ -61,7 +63,7 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, onDown
   const color = selected ? STAGE.selected : s.color ?? shapeColor(index);
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
-      <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
+      <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} onPointerMove={onMove} onPointerOut={onOut} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
         {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={0.75} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? '#0b4f4a' : '#000000'} emissiveIntensity={selected ? 0.25 : 0} />}
       </mesh>
       {(selected || ghost) && (
@@ -314,6 +316,31 @@ function SculptScene() {
   const ids = selectedShapeIds(sel);
   const ghostIds = pending?.kind === 'sculpt' ? pending.ids : [];
   const shown = visibleShapes(d, ui.focus);
+  // ONE_FRAME_PLAN.md U2: the side of the selected shape under the pointer, and the one clicked (its card)
+  const [facePick, setFacePick] = useState<FacePickState | null>(null);
+  const [faceHover, setFaceHover] = useState<string | null>(null);
+  const selKey = ids.join(',');
+  useEffect(() => {
+    setFacePick(null);
+    setFaceHover(null);
+  }, [selKey, ui.stage]);
+  const sidesOn = (id: string) => ui.stage === 'shape' && tool === 'select' && ids.length === 1 && ids[0] === id && !ghostIds.length && !ui.picking && !ui.protractor;
+  /** The side a hit on a shape is on: its face of the graph Make builds, the part of it that is this shape's. */
+  const sideAt = (e: ThreeEvent<PointerEvent>, id: string): FacePickState | null => {
+    const n0 = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
+    if (!n0) return null;
+    const at: V3 = [e.point.x, e.point.y, e.point.z];
+    if (sc?.shapes[id]?.hole) return { key: '', ref: `hole:${id}:`, at, hole: true };
+    const P = stagePoly(useStore.getState().design);
+    const f = P ? faceAt(P, at, [n0.x, n0.y, n0.z]) : null;
+    if (!f) return null;
+    return { key: f.key, ref: refOf(f, id), at, hole: refsOf(f.key).every(isHoleRef) };
+  };
+  const onShapeMove = (id: string) => (e: ThreeEvent<PointerEvent>) => {
+    if (!sidesOn(id) || e.intersections[0]?.object !== e.object) return;
+    const k = sideAt(e, id)?.key || null;
+    if (k !== faceHover) setFaceHover(k);
+  };
 
   // drawing a footprint: window listeners while the pointer is down
   useEffect(() => {
@@ -416,7 +443,19 @@ function SculptScene() {
     }
     if (tool !== 'select' || dim) return;
     e.stopPropagation();
-    st.clickShape(id, e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey);
+    const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
+    // the selected shape, clicked again: its side's card (U2), on release where it was pressed (a drag turns the view)
+    if (!additive && sidesOn(id)) {
+      const pick = sideAt(e, id);
+      const x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY;
+      const up = (ev: PointerEvent) => {
+        window.removeEventListener('pointerup', up);
+        if (pick && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) setFacePick(pick);
+      };
+      window.addEventListener('pointerup', up);
+      return;
+    }
+    st.clickShape(id, additive);
   };
   const onShapeDouble = (id: string) => (e: ThreeEvent<MouseEvent>) => {
     const s = sc?.shapes[id];
@@ -449,7 +488,7 @@ function SculptScene() {
       </mesh>
       {shown.map(({ id, dim }, i) =>
         sc.shapes[id] ? (
-          <ShapeMesh key={id} d={d} id={id} index={sc.order.indexOf(id) >= 0 ? sc.order.indexOf(id) : i} dim={dim || ui.stage === 'make'} pickable={!dim} selected={ids.includes(id) && !ghostIds.includes(id)} ghost={ghostIds.includes(id)} onDown={onShapeDown(id, dim)} onDouble={onShapeDouble(id)} />
+          <ShapeMesh key={id} d={d} id={id} index={sc.order.indexOf(id) >= 0 ? sc.order.indexOf(id) : i} dim={dim || ui.stage === 'make'} pickable={!dim} selected={ids.includes(id) && !ghostIds.includes(id)} ghost={ghostIds.includes(id)} onDown={onShapeDown(id, dim)} onDouble={onShapeDouble(id)} onMove={onShapeMove(id)} onOut={() => faceHover && setFaceHover(null)} />
         ) : null,
       )}
       {footBox && (
@@ -464,6 +503,8 @@ function SculptScene() {
       {ghostIds.length === 1 && <ShapeGhostBar d={d} id={ghostIds[0]} />}
       {ui.stage === 'shape' && <SketchLayer />}
       {ui.stage === 'make' && <OutcomeLayer />}
+      {ui.stage === 'shape' && (d.faces || faceHover) && <OpenFaces d={d} hover={faceHover} />}
+      {facePick && ui.stage === 'shape' && <FaceCard pick={facePick} onClose={() => setFacePick(null)} />}
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
     </>
   );
@@ -588,6 +629,24 @@ function FitRig({ signal }: { signal: number }) {
  * floor grid is drawn from the start, before the kernel has loaded (ONE_FRAME_PLAN.md U1, T10: the empty workbench had
  * no grid until something else made it draw): a frame each time the canvas element is sized.
  */
+/** Test hook: the screen point of a world point on the shapes' stage (ONE_FRAME_PLAN.md U2: clicking a side). */
+function ProjectHook() {
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    const w = window as unknown as { __cutforge?: Record<string, unknown> };
+    if (!w.__cutforge) return;
+    const fn = (x: number, y: number, z: number) => {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      const r = gl.domElement.getBoundingClientRect();
+      return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    };
+    w.__cutforge.projectSculpt = fn;
+    // a stage mounted after this one has its own: only this one's is taken away
+    return () => void (w.__cutforge?.projectSculpt === fn && delete w.__cutforge.projectSculpt);
+  }, [camera, gl]);
+  return null;
+}
+
 function Invalidate() {
   const { invalidate, camera, controls, gl } = useThree() as unknown as { invalidate: () => void; camera: THREE.Camera; controls: { target: THREE.Vector3 } | null; gl: THREE.WebGLRenderer };
   useFrame(() => {
@@ -649,6 +708,7 @@ export function SculptView3D() {
         <OrbitControls makeDefault enableDamping={false} />
         {ready && <FitRig signal={fit} />}
         <Invalidate />
+        <ProjectHook />
       </Canvas>
       <div className="stage-overlay" ref={overlay} />
       {!ready && (

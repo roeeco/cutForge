@@ -1089,3 +1089,11 @@ The brief: a collapsible parts navigator listing the named boards, with select, 
 - A joint's reason is shown only while it is the chooser's; a joint the student changes says *Your choice*.
 - The Make card counts flaps to glue and slit locks apart; above 16 on a curved form it suggests fewer faces.
 - An assembly step's own pick of boards keeps the Make card (`stepSel`); any other pick shows the board's card.
+
+## Open sides belong to the design (ONE_FRAME_PLAN.md U2, 6 December 2026)
+
+- A side left open is the design's choice (`Design.faces`, by `<shapeId>:<role>`), made on the shape before Make or on a board after it; Make reads it for either kind and writes `make.open` from it for older versions.
+- A made face that joins several parts is open when any part is; closing it closes every part.
+- A hole's side is never opened.
+- Opening or closing a side after Make is a change to the shapes: a Make button makes the model again.
+- A face key is split into parts only where a new `<shapeId>:` starts (`keyParts`): roles hold `+` themselves.

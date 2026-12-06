@@ -606,7 +606,16 @@ export type Design = {
   outcome?: OutcomeKind;
   /** Milestone 126: how the shapes were made into boards (the Make card's settings and the student's choices by key). Absent: not made. */
   make?: MakeSpec;
+  /**
+   * ONE_FRAME_PLAN.md U2: what the student chose for a shape's faces, by `FaceRef` (`<shapeId>:<role>`, a lid by a
+   * cut's `lid/<shapeId>:<role>`), before or after Make. A made face that joins several parts is open when any of
+   * its parts is. Absent: every face closed. Make writes `make.open` from it, so an older version still reads it.
+   */
+  faces?: Record<string, FaceChoice>;
 };
+
+/** A face's choice (ONE_FRAME_PLAN.md U2): left open. */
+export type FaceChoice = { state: 'open' };
 
 /** How a sculpture is made (SHAPES_TO_DIELINES_PLAN.md §4.5). Keys are the face graph's (`FaceKey`, `EdgeKey`). */
 export type MakeSpec = {

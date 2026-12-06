@@ -17,6 +17,7 @@ import { canGroup, canUngroup, deleteSelected, duplicateSelected, groupSelected,
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
 import { alignShapes, mirrorShapes } from '../arrange';
+import { OpenSidesList } from './FacePick';
 
 type T = ReturnType<typeof useT>;
 const st = () => useStore.getState();
@@ -300,6 +301,8 @@ function ShapeCard({ id }: { id: string }) {
       {(s.kind === 'box' || s.kind === 'prism') && !s.taper && <ChamferFields s={s} />}
       {(s.kind === 'box' || s.kind === 'prism') && <CornerFields s={s} t={t} />}
       <SketchShapeFields s={s} />
+      {/* ONE_FRAME_PLAN.md U2: the sides left open, each with Close; or how to open one */}
+      {!s.hole && s.kind !== 'group' && <OpenSidesList id={id} />}
       {s.kind === 'group' && (
         <div className="subsection" data-testid="sculpt-combine-section">
           <p className="note">{t('sculpt.members', { n: s.children?.length ?? 0 })}</p>

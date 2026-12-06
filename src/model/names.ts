@@ -11,6 +11,7 @@ import { matOf } from './materials';
 import { isCurveKey, isRectSketch, panelEdges, rectEdgeIndex, segLength } from './edges';
 import type { MsgKey } from '../i18n';
 import { frameNormal } from './frame';
+import { keyParts } from './polyhedron';
 import type { V3 } from './types';
 
 type T = (key: MsgKey, vars?: Record<string, string | number>) => string;
@@ -249,10 +250,7 @@ const FACET = /^(f\d|corner\d|seg:.*\/f\d|a-?\d)/;
 /** A made board's face key, in parts: whether it is the lid's (a lid by a cut), and each (shape, role) it merges. */
 function faceParts(face: string) {
   const lid = face.startsWith('lid/');
-  const parts = face
-    .replace(/^lid\//, '')
-    .replace(/\*\d+$/, '')
-    .split('+')
+  const parts = keyParts(face.replace(/^lid\//, '').replace(/\*\d+$/, ''))
     .map((q) => {
       const hole = q.startsWith('hole:');
       const r = hole ? q.slice(5) : q;
@@ -286,14 +284,21 @@ function sideOf(x: number, z: number): number {
 export function madeNames(d: Design): Map<string, Named> {
   let m = madeCache.get(d);
   if (m) return m;
-  m = new Map();
+  m = faceNames(d.order.filter((id) => d.panels[id]?.src).map((id) => ({ id, face: d.panels[id].src!.face, n: outward(d.panels[id]) })));
+  madeCache.set(d, m);
+  return m;
+}
+
+/**
+ * Names for faces of a made model or of the shapes' face graph (ONE_FRAME_PLAN.md U2: the sides left open, which have
+ * no board), each by its face key and outward normal, as `madeNames` names boards.
+ */
+export function faceNames(items: { id: string; face: string; n: V3 }[]): Map<string, Named> {
+  const m = new Map<string, Named>();
   type Entry = { id: string; lid: boolean; n: V3; fixed?: { key: MsgKey; vars?: Record<string, string> }; family?: string; hole?: boolean };
   const entries: Entry[] = [];
-  for (const id of d.order) {
-    const p = d.panels[id];
-    if (!p?.src) continue;
-    const { lid, parts } = faceParts(p.src.face);
-    const n = outward(p);
+  for (const { id, face, n } of items) {
+    const { lid, parts } = faceParts(face);
     const e: Entry = { id, lid, n };
     const shape = parts[0]?.shape ?? '';
     if (parts.every((x) => x.hole)) (e.family = `hole:${shape}`), (e.hole = true);
@@ -339,7 +344,6 @@ export function madeNames(d: Design): Map<string, Named> {
       return numbered ? t('part.numbered', { name, n: k }) : name;
     });
   }
-  madeCache.set(d, m);
   return m;
 }
 

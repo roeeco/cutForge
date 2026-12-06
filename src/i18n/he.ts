@@ -2502,6 +2502,13 @@ export const he: Record<MsgKey, string> = {
   'make.leaveOpen': "להשאיר את הפאה הזו פתוחה",
   'make.openFaces': '{n} {n|פאה פתוחה|פאות פתוחות}',
   'make.closeAll': "לסגור את כולן",
+  'make.openSide': "צד פתוח",
+  'make.closeSide': "לסגור",
+  'face.open': "להשאיר את הצד הזה פתוח",
+  'face.close': "לסגור את הצד הזה",
+  'face.hole': "זה חור",
+  'face.openSides': "צדדים פתוחים",
+  'face.openHelp': "לחיצה על צד של הצורה הנבחרת משאירה אותו פתוח.",
   'make.lid': "מכסה בחיתוך",
   'make.lidDepth': "מכסה, מלמעלה",
   // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route

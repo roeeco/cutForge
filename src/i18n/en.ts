@@ -2519,6 +2519,13 @@ export const en = {
   'make.leaveOpen': "Leave this face open",
   'make.openFaces': '{n} {n|face|faces} left open',
   'make.closeAll': "Close them all",
+  'make.openSide': "Open side",
+  'make.closeSide': "Close",
+  'face.open': "Open this side",
+  'face.close': "Close this side",
+  'face.hole': "This is a hole",
+  'face.openSides': "Open sides",
+  'face.openHelp': "Click a side of the selected shape to leave it open.",
   'make.lid': "A lid by a cut",
   'make.lidDepth': "Lid, from the top",
   // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route

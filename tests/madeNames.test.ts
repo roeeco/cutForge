@@ -2,7 +2,7 @@
 // is carried across a remake by the face's key.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { kernel, type Kernel } from '../src/sculpt/kernel';
-import { addShape, createWaffleDesign, primitiveShape } from '../src/sculpt/ops';
+import { addShape, createWaffleDesign, groupShapes, primitiveShape } from '../src/sculpt/ops';
 import { shapePolyhedron, splitPolyhedra } from '../src/sculpt/polyhedron';
 import { mergePoly, movePoly, polyBounds } from '../src/model/polyhedron';
 import { reassemble } from '../src/model/reassemble';
@@ -96,6 +96,18 @@ describe('made boards are named by where they face', () => {
     expect(all).toContain('Front wall');
     expect(all).toContain('Base');
     expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+describe('a hole’s walls', () => {
+  it('a square hole through a box: its four walls are the hole’s sides; the box keeps its own names', () => {
+    const d = createWaffleDesign(MATERIALS[0]);
+    groupShapes(d, [addShape(d, primitiveShape('box', { x: 0, z: 0, w: 80, d: 80 }, 40)), addShape(d, { ...primitiveShape('box', { x: 0, z: 0, w: 30, d: 30 }, 40), hole: true })]);
+    reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'fold' });
+    const all = names(d);
+    for (let i = 1; i <= 4; i++) expect(all).toContain(`Hole, side ${i} of 4`);
+    expect(all).toContain('Front wall');
+    expect(all).toContain('Top');
   });
 });
 

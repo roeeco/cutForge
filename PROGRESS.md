@@ -2840,6 +2840,42 @@ What a student sees:
   12 2*).
 - The reason line shows only for a made model's joints (`joint.why.*`); hand-built boxes' joints have no reasons yet.
 
+## U2 Open a side, before or after Make (`ONE_FRAME_PLAN.md` §5 U2) ✅
+
+What a student sees:
+- **On the shape:** with one shape selected, the side under the pointer is outlined. A click on it opens a small card
+  on the stage with the side's name and **Open this side** (or **Close this side**); Esc or ✕ closes the card. A side
+  left open is drawn with a dashed outline over a shadowed fill. The shape's card lists its open sides by name, each
+  with **Close**, or says how to open one.
+- **Make leaves it open,** in Fold it and Build from boards alike, and after a switch between them. Opening or closing
+  a side after the model was made counts as a change: the Make button makes it again.
+- **After Make:** *Leave this face open* on a board's card and the Make card's **Close** for each open side (named, as
+  *Top* or *Front wall*) write the same choice; *Close them all* stays.
+- **Merged sides:** a side that joins two shapes' faces (two boxes' tops side by side) is open when either part is;
+  closing it closes both.
+- **Holes:** a hole's side cannot be opened; its card and a hole wall's board card say *This is a hole*.
+
+How it is kept: `Design.faces` holds the choice by face (`<shapeId>:<role>`); Make writes `make.open` from it, so an
+older version still opens the same faces, and an older file's `make.open` is read into `faces`.
+
+**Verified**
+- `tests/openSides.test.ts` (new): a side opened before Make is left open by Fold it and by Build from boards after it;
+  closed on the shape, the Make buttons know and the next Make closes it; a hole's side is refused; *Leave this face
+  open* and its Close write and clear `faces`; two boxes' merged top opened by one part and closed whole; a click on a
+  box's top and front picks those faces; `faces` saved and read back, an older file's `make.open` read into it.
+- `tests/madeNames.test.ts`: a square hole through a box names its four walls *Hole, side n of 4* (a face key's roles
+  hold `+`, as in `+z`; keys are now split only where a new part starts, `keyParts`, in both places that split them).
+- `tests/e2e/shapes-port.spec.ts`: a box's top clicked on the stage, *Open this side*, listed on the shape's card, Fold
+  it makes five boards and the Make card names *Top*; Close on the shape's card and Fold it makes six.
+- Typecheck; `npm test` (2517 passed, then the i18n check's one finding fixed); goldens unchanged. Browser:
+  shapes-port, make-fold, make-boards, guided, shapes pass.
+
+**Limitations**
+- The pick needs the face graph (the kernel): before it loads, a click on the selected shape does nothing.
+- A side is picked on the shape's own surface; a face no shape shows (inside a union) cannot be picked, and a group's
+  sides are picked through its members.
+- The open fill is drawn over the face, not cut from the solid: from inside, the shape still looks closed.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

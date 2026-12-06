@@ -14,6 +14,7 @@ import { detach, lostCount, rechooseJoints, type MakeIssue } from '../model/reas
 import { switchLabel } from './ask';
 import { MATERIALS } from '../model/materials';
 import { StepsSection } from './Steps';
+import { faceNames } from '../model/names';
 import { kernelNow } from '../sculpt/kernel';
 import { DEFAULT_FACETS } from '../sculpt/polyhedron';
 import { askConfirm } from '../ui/AppDialog';
@@ -35,6 +36,27 @@ function fewerFaces(d: Design, spec: MakeSpec) {
 }
 /** Above this many flaps to glue, the Make card says fewer sides would be easier (ONE_FRAME_PLAN.md U4). */
 const MANY_FLAPS = 16;
+
+/** The sides left open, each named (*Top*, *Front wall*) with its own **Close** (ONE_FRAME_PLAN.md U2). */
+function OpenSides({ spec }: { spec: MakeSpec }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const P = useMemo(() => polyOf(d, spec), [d.sculpt, d.material, spec]);
+  const names = useMemo(() => (P ? faceNames(Object.values(P.faces).map((f) => ({ id: f.key, face: f.key, n: f.n }))) : null), [P]);
+  const open = (spec.open ?? []).filter((k) => !LID_OPEN.includes(k));
+  return (
+    <ul className="make-open-list">
+      {open.map((k) => (
+        <li key={k} data-testid="make-open-side" data-face={k}>
+          <span dir="auto">{names?.get(k)?.(t) ?? t('make.openSide')}</span>
+          <button className="link" onClick={() => void makeNow(spec.as, { open: (spec.open ?? []).filter((x) => x !== k) }, { play: false })} data-testid="make-close-side">
+            {t('make.closeSide')}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** One problem and its fix buttons. */
 function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
@@ -253,6 +275,8 @@ export function MakeCard() {
       {(spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length > 0 && (
         <div className="make-open" data-testid="make-open">
           <p className="note">{t('make.openFaces', { n: (spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length })}</p>
+          {/* ONE_FRAME_PLAN.md U2: each open side by its name, with its own Close */}
+          <OpenSides spec={spec} />
           <button className="link" onClick={() => redo({ open: (spec.open ?? []).filter((k) => LID_OPEN.includes(k)) })} data-testid="make-close-all">
             {t('make.closeAll')}
           </button>
