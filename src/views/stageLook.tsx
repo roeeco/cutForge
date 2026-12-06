@@ -42,6 +42,11 @@ export const gridKeepsNoDepth = (m: THREE.Mesh | null) => {
 /** The height of what stands on the stage (mm), for the shading near the floor; set each frame by `GroundShadow`. */
 const STAGE_H = { value: 100 };
 
+/** A three.js shader chunk's include line. */
+function chunk(name: string) {
+  return ['#include <', name, '>'].join('');
+}
+
 /**
  * A board's material on the stage: a little darker near the floor, as pacxio's preview (the floor takes some of the
  * sky): 78 % at the floor, back to full over a fifth of the height (at most 30 mm), and a gentle 10 % over the whole
@@ -52,10 +57,10 @@ export function groundShaded<M extends THREE.MeshStandardMaterial>(m: M): M {
     sh.uniforms.uStageH = STAGE_H;
     sh.vertexShader = sh.vertexShader
       .replace('void main() {', 'varying float vGroundY;\nvoid main() {')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vGroundY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      .replace(chunk('project_vertex'), `${chunk('project_vertex')}\n  vGroundY = (modelMatrix * vec4(transformed, 1.0)).y;`);
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uStageH;\nvarying float vGroundY;\nvoid main() {').replace(
-      '#include <aomap_fragment>',
-      `#include <aomap_fragment>
+      chunk('aomap_fragment'),
+      `${chunk('aomap_fragment')}
   float gAO = mix(0.78, 1.0, smoothstep(0.0, max(min(0.2 * uStageH, 30.0), 0.01), vGroundY)) * mix(0.9, 1.0, clamp(vGroundY / max(uStageH, 1.0), 0.0, 1.0));
   reflectedLight.directDiffuse *= gAO;
   reflectedLight.indirectDiffuse *= gAO;`,
