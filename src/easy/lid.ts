@@ -17,7 +17,7 @@ import { followLidGone } from '../model/followLid';
 import { topLidId, trayRing } from '../model/cartons';
 import { hasRollEnds } from '../model/rollEnd';
 import { bendOf, matOf } from '../model/materials';
-import { keepingStatedSizes } from '../model/boxSize';
+import { boxSize, setBoxSize } from '../model/boxSize';
 import { removePanelRecord } from '../model/place';
 import { toLocal, toWorld } from '../model/frame';
 import { bandOf, foldRadius } from '../model/bands';
@@ -174,10 +174,14 @@ function removeLid(d: Design, trayId: string, lid: BoxLid): { dt: Detail; at: [n
  * box), and those that do not fit are dropped and counted.
  */
 export function setBoxLid(d: Design, trayId: string, choice: LidChoice, style?: LidStyle): { ok: boolean; dropped: number } {
-  // a box stated by its inside keeps that size whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made
-  // it 3 mm lower inside, with no note)
-  let out = { ok: false, dropped: 0 };
-  keepingStatedSizes(d, () => void (out = setBoxLidAs(d, trayId, choice, style)));
+  // a box keeps its inside whatever lid it gets (milestone 138, REPORT.md C7: a hinged lid made it 3 mm lower inside,
+  // with no note): its walls stay as tall and the lid goes on top, also on a box whose card shows its outside (a box
+  // made by hand: its walls lost the lid's thickness, 0.5 mm on card, 4 on thick corrugated)
+  // (only its height: a lid changes nothing across, and re-stating a width loses an outline's rounded corners)
+  const h = boxSize(d, trayId, 'inside')?.h;
+  const out = setBoxLidAs(d, trayId, choice, style);
+  const now = d.trays?.[trayId] ? boxSize(d, trayId, 'inside')?.h : undefined;
+  if (h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) setBoxSize(d, trayId, { h }, 'inside');
   return out;
 }
 
