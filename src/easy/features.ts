@@ -104,6 +104,8 @@ export const FEATURES = {
   'drawer.grades': 'hide',
   /** The welcome screen's *Shapes* (a sculpture design: the shape stage, *Fold it*, *Build from boards*; 120). */
   'start.shapes': 'hide',
+  /** The welcome screen's *Pick a standard package* (the library of FEFCO and ECMA packages; STANDARD_LIBRARY_PLAN.md L3): Workshop only. */
+  'start.standards': 'hide',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
   'plan.nets': 'hide',
   /** Building in *Nets*: the ghost, its height handle and ✓, the flap and board handles (114). */
@@ -213,6 +215,7 @@ export const GUIDED = {
   endings: 'hide',
   'drawer.grades': 'hide',
   'start.shapes': 'hide',
+  'start.standards': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
   match: 'hide',

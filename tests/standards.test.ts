@@ -101,6 +101,21 @@ describe('sizes', () => {
     const y = setSize(e, CORR, r.params, 'width', 200);
     expect('refused' in y).toBe(false);
   });
+  it('a size that would lose a word of the package is refused with the range that keeps it', () => {
+    // a hinged lid's net leaves the sheet on 1.6 mm board at 200 × 150
+    const e = stdById('fefco-0427')!;
+    const r0 = resolveStd(e, CORR)!;
+    const w = setSize(e, CORR, r0.params, 'width', 200);
+    if ('refused' in w) throw new Error('refused');
+    const x = setSize(e, CORR, w.params, 'depth', 150);
+    expect('refused' in x).toBe(true);
+    if (!('refused' in x)) return;
+    expect(x.refused.why).toBe('std.why.notEntry');
+    expect(x.refused.max).toBeLessThan(150);
+    expect(x.refused.max).toBeGreaterThanOrEqual(Number(w.params.depth));
+    // its largest is taken
+    expect('refused' in setSize(e, CORR, w.params, 'depth', x.refused.max)).toBe(false);
+  });
   it('a size that would make another package is refused (a sleeve so short it is a belly band)', () => {
     const e = stdById('ecma-a01-01-00-00')!;
     const r = resolveStd(e, CARD)!;

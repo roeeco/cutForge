@@ -71,8 +71,21 @@ export function setSize(e: StdEntry, m: MaterialProfile, p: Params, key: string,
   const r = choose(def, m, p, key, value);
   if ('refused' in r) return r;
   if (!isEntry(e, def, m, r.params)) {
+    // the range that keeps the package (a hinged lid's net on one sheet): from the size it has now towards the one asked,
+    // by bisection (each step a build), within the sentence's own range
     const g = sizeRange(def, m, p, key);
-    return { refused: { min: g.min, max: g.max, why: 'std.why.notEntry' } };
+    const cur = Number(p[key]);
+    const keeps = (v: number) => {
+      const x = choose(def, m, p, key, v);
+      return !('refused' in x) && isEntry(e, def, m, x.params);
+    };
+    let ok = cur, bad = value;
+    for (let i = 0; i < 9 && Math.abs(bad - ok) > 0.5; i++) {
+      const mid = Math.round(((ok + bad) / 2) * 2) / 2;
+      if (keeps(mid)) ok = mid;
+      else bad = mid;
+    }
+    return { refused: value > cur ? { min: g.min, max: ok, why: 'std.why.notEntry' } : { min: ok, max: g.max, why: 'std.why.notEntry' } };
   }
   return r;
 }
