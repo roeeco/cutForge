@@ -29,6 +29,7 @@ import { flattenContour } from '../geom/vec';
 import { v3add, v3dot, v3mul, v3sub } from '../geom/v3';
 import { memo } from './derived';
 import { lugSlot } from './cartonRules';
+import { STACK_CLEAR, stackTabSpan } from './stackTab';
 
 const parentConn = (d: Design, id: string) => Object.values(d.connections).find((c) => c.grown && c.b.panelId === id);
 
@@ -284,8 +285,17 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
   // rim strip, then the liner (narrower where neighbours meet it)
   g.adds.push({ panelId: p.id, poly: [at(r0, 0), at(r1, 0), at(r1, rim), at(r0, rim)] });
   g.adds.push({ panelId: p.id, poly: [at(cs, rim), at(L - ce, rim), at(L - ce, rim + liner), at(cs, rim + liner)] });
+  // a stacking tab standing up from the wall's top (stackTab.ts): the rim and liner notched round it, a clearance each
+  // side and above, and the creases broken across the notch
+  const tab = stackTabSpan(p, f.edge);
+  const gap: [number, number] | null = tab && p.stackTab ? [tab[0] - STACK_CLEAR, tab[1] + STACK_CLEAR] : null;
+  if (tab && gap && p.stackTab) {
+    const top = p.stackTab.h + STACK_CLEAR;
+    (g.cuts ??= []).push({ panelId: p.id, poly: [at(gap[0], 0), at(tab[0], 0), at(tab[0], p.stackTab.h), at(tab[1], p.stackTab.h), at(tab[1], 0), at(gap[1], 0), at(gap[1], top), at(gap[0], top)] });
+  }
   // each crease in the middle of its corner: half a thickness past the wall's top and before the liner's (the rim is 2t, plus any fold allowance and the pocket)
-  g.scores.push({ panelId: p.id, a: at(r0, t / 2), b: at(r1, t / 2), toward: 1 }, { panelId: p.id, a: at(r0, rim - t / 2), b: at(r1, rim - t / 2), toward: 1 });
+  for (const o of [t / 2, rim - t / 2])
+    for (const [s0, s1] of gap ? [[r0, gap[0]], [gap[1], r1]] : [[r0, r1]]) if (s1 - s0 > 1e-6) g.scores.push({ panelId: p.id, a: at(s0, o), b: at(s1, o), toward: 1 });
   // a point of the wall as folded (on the liner) to its place on the flat liner (folding maps inward q to outward
   // rim + q − t); null where the liner does not reach it (`tol` over its sides: < 0 for strictly inside)
   const flat = (q: P2, tol: number): P2 | null => {

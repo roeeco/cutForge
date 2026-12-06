@@ -19,6 +19,7 @@ import { tearBand, trayRing } from '../../model/cartons';
 import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
 import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
 import { setTopFlaps } from '../../model/topFlaps';
+import { setStackTabs } from '../../model/fruitTray';
 import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
@@ -358,6 +359,8 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   // top flaps (the owner's list, L9; FEFCO 0416, 0403): two half-width lid flaps on the long walls' tops, meeting in the
   // middle, dust ears at their ends folding down inside the end walls; an open box of four straight walls, front full height
   const flapped = (p: Params, m: MaterialProfile) => rollable(p, m) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none';
+  // the top flaps hinge on the long walls' tops, so not where a finger cut takes the front's top away
+  const lidded = (p: Params, m: MaterialProfile) => flapped(p, m) && (p.finger ?? 'none') === 'none';
   // open corners (FEFCO 0403): the walls only stand edge to edge, no corner flaps, held by the rolls and the top flaps
   out.push({
     key: 'cornerJoin', label: 'sen.cornerJoin', type: 'choice', default: 'joined', addon: { off: 'joined' },
@@ -367,11 +370,20 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     why: () => 'sen.why.engine',
     affects: ['walls'],
   });
+  // a fruit tray's stacking tabs (FEFCO 0435, 0436): one in the middle of each end wall's top, a hole in the base under it
+  out.push({
+    key: 'stackTab', label: 'sen.stackTab', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.stackTab.none' }, { value: 'center', label: 'sen.stackTab.center' }],
+    when: flapped,
+    allowed: (v, p, m) => v === 'none' || (flapped(p, m) && cleanWith(def(), m, p, 'stackTab', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
   out.push({
     key: 'topFlaps', label: 'sen.topFlaps', type: 'choice', default: 'none', addon: { off: 'none' },
-    options: [{ value: 'none', label: 'sen.topFlaps.none' }, { value: 'half', label: 'sen.topFlaps.half' }],
-    when: flapped,
-    allowed: (v, p, m) => v === 'none' || (flapped(p, m) && cleanWith(def(), m, p, 'topFlaps', v)),
+    options: [{ value: 'none', label: 'sen.topFlaps.none' }, { value: 'half', label: 'sen.topFlaps.half' }, { value: 'narrow', label: 'sen.topFlaps.narrow' }],
+    when: lidded,
+    allowed: (v, p, m) => v === 'none' || (lidded(p, m) && cleanWith(def(), m, p, 'topFlaps', v)),
     why: () => 'sen.why.engine',
     affects: ['walls'],
   });
@@ -579,7 +591,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // and top flaps over it (FEFCO 0416, 0403), last: they hinge on the long walls as the corners and rolls left them
   if (p.cornerJoin === 'open' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none' && p.cornerLock !== 'lock') setTrayKinds(d, tray, { cornerKind: 'butt' });
-  if (p.topFlaps === 'half' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setTopFlaps(d, tray);
+  if (p.stackTab === 'center' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setStackTabs(d, tray);
+  if ((p.topFlaps === 'half' || p.topFlaps === 'narrow') && (p.finger ?? 'none') === 'none' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setTopFlaps(d, tray, p.topFlaps);
   // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
   // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
   if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);

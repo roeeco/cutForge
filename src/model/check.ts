@@ -199,6 +199,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   // a board made from a shape's face (milestone 123)
   if (x.src !== undefined && !(isObj(x.src) && typeof x.src.face === 'string')) delete x.src;
   // stacking edges (milestone 177): a bad one is dropped, the board kept
+  if (x.stackTab !== undefined && !(isObj(x.stackTab) && ['h', 'w'].every((k) => Number.isFinite(x.stackTab[k]) && x.stackTab[k] > 0 && x.stackTab[k] < 1000))) delete x.stackTab;
   if (x.stack !== undefined && !(isObj(x.stack) && ['h', 'w', 'inset', 'play'].every((k) => Number.isFinite(x.stack[k]) && x.stack[k] >= 0 && x.stack[k] < 1000))) delete x.stack;
   // a pin-hinged lid and its knuckles (milestone 176): a bad record is dropped, the board kept
   if (x.pinLid !== undefined && !(isObj(x.pinLid) && typeof x.pinLid.tray === 'string' && ['pin', 'knuckles', 'play', 'open'].every((k) => Number.isFinite(x.pinLid[k]) && x.pinLid[k] > 0 && x.pinLid[k] < 1000))) delete x.pinLid;

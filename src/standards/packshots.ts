@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Packshots of the library's packages (STANDARD_LIBRARY_PLAN.md L3): pictures the owner makes of each package, shown on
 // its card and its family's tile in place of the drawn one. Each package has a number for good (a new package takes the
 // next one; a number is never reused), and its picture is `src/assets/packshots/NNN.webp` (or .png, .jpg), three
@@ -195,6 +196,8 @@ export const PACKSHOT_NO: Record<string, number> = {
   ringBox: 203,
   'fefco-0416': 204,
   'fefco-0403': 205,
+  'fefco-0435': 206,
+  'fefco-0436': 207,
 };
 
 const files = import.meta.glob('../assets/packshots/*.{webp,png,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;

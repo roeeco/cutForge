@@ -256,6 +256,13 @@ Packages that are listed on both boards (050–068) show one board in their pict
 | 204 | FEFCO 0416 | Tray with two half lids | Kraft corrugated tray, two half-width lid flaps hinged on the long walls, one closed and one standing open, small trapezoid ears at their ends folded down inside the end walls. |
 | 205 | FEFCO 0403 | Tray with rolled ends and two half lids | Kraft corrugated tray, the short end walls rolled over into thick two-layer walls, the corners open, two half-width lid flaps on the long walls meeting in the middle. |
 
+## FEFCO fruit trays (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 206 | FEFCO 0435 | Stacking fruit tray | Kraft corrugated open tray, its short end walls rolled over into thick two-layer walls, a small square tab standing up from the middle of each end wall's top, a matching notch in the base's edge below it. |
+| 207 | FEFCO 0436 | Stacking fruit tray with rims | Kraft corrugated open tray, a narrow flat rim folded inward along each long wall's top, a small square stacking tab standing up from the middle of each short end wall. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |

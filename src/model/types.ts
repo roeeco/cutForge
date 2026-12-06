@@ -202,6 +202,13 @@ export type Panel = {
    */
   stack?: PanelStack;
   /**
+   * A fruit tray's stacking tab (the owner's list, FEFCO 0435, 0436; after pacxio's `tray_stack.py`): the middle of this
+   * wall's top edge carried up `h` mm, `w` wide, standing straight up as the wall does; a fold-over on that edge is
+   * notched round it, and the base under the wall has a hole at its crease that takes the tab of the tray below
+   * (src/model/stackTab.ts). Absent: none.
+   */
+  stackTab?: { w: number; h: number };
+  /**
    * Milestone 176 (BOXES_PLYWOOD_PLAN.md E5): this board is a box's lid hinged on pins (src/model/pinHinge.ts). It
    * lies on the walls' tops; knuckle boards on its top face and on the back wall's outer face interleave along the
    * hinge line, a pin (a dowel or a wire, `pin` mm across) through them all. Its place and its knuckles' follow the

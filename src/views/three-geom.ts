@@ -12,6 +12,7 @@ import type { P2 } from '../model/types';
 import { frameNormal } from '../model/frame';
 import { profileOf, tOf } from '../model/materials';
 import { stackPolys } from '../model/stack';
+import { stackTabPolys } from '../model/stackTab';
 
 /**
  * Matrix taking panel-local (x, y, z) to world, with z measured along the
@@ -77,7 +78,7 @@ export function panelShape(d: Design, p: Panel, opts: { joints?: boolean } = {})
   const extraHoles: Vec2[][] = [];
   // milestone 177: stacking feet and a tongue (stack.ts), added after the joints; a joint's notch above a foot is
   // closed by it into a slot, a hole the union keeps
-  const stackAdds = opts.joints === false || !p.stack ? [] : stackPolys(p);
+  const stackAdds = opts.joints === false ? [] : [...(p.stack ? stackPolys(p) : []), ...stackTabPolys(p)];
   if (stackAdds.length) {
     const ring = (pts: Vec2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
     const res = robustClip('union', rings.map((r) => [ring(r)]), stackAdds.map((k) => [ring(k)]));

@@ -562,8 +562,8 @@ every code of the family builds clean, which the families' own tests decide.
 
 ### Where it stands (6 December 2026, end of session)
 
-**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 183 packages;
-the coverage table lists 166 of the 417 codes in scope (all 130 ECMA, 36 FEFCO) and 38 out of scope.
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 187 packages;
+the coverage table lists 170 of the 417 codes in scope (all 130 ECMA, 40 FEFCO) and 38 out of scope.
 
 **The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
 0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
@@ -587,6 +587,14 @@ the coverage table lists 166 of the 417 codes in scope (all 130 ECMA, 36 FEFCO) 
   walls only meet). 0416 is the end walls carrying the glued corner flaps plus the top flaps; 0403 the end walls rolled
   and locked into the base, open corners and the top flaps. As built, 0403's inner end walls lock into the base with
   tabs where pacxio presses their foot flat (`end_foot`).
+- **0435, 0436** (packshots 206, 207): the fruit trays. A new word, *stacking* (`stackTab`): a tab up from the middle of
+  each end wall's top and a notch in the base's edge under it for the tray below (`src/model/stackTab.ts`,
+  `src/model/fruitTray.ts`), a rolled wall's rim and liner notched round it; and a third kind of top flap, *narrow
+  rims* (a fifth of the inside across, at most 40 mm). 0435 is 0422 with the tabs; 0436 the end walls carrying the glued
+  corner flaps, the narrow rims and the tabs. As built: 0435's inner walls keep their two lock tabs where pacxio has
+  one (`lug_count: 1`); the hole in the base is a notch from its edge; 0436's rims end in the top flaps' dust ears, not
+  pacxio's chamfered drop tongues. The top flaps are not offered with a finger cut in the front (it would cut the
+  hinge).
 
 ## 7. Not in this plan
 
