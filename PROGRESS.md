@@ -3548,6 +3548,10 @@ What a student sees:
 - Browser: `make-fold.spec.ts` (a box top's hinge tapped; a gable lid hinged by a tap, folded in one piece; a lid by a
   cut's lips and the shallow lid's note), `closures.spec.ts` (the side lip's help names no front wall; the loose lid's
   note and its fix), `follow-lid.spec.ts`, `preset-sheet.spec.ts`. Looked at the face card on a gable and a box top.
+- Typecheck. `npm test`: 2646 passed; of the 3 that failed, two timed out at 5 s while the browser suite ran beside it
+  and pass alone, and `closures.test.ts` now expects the loose-lid note on a card lid that rests.
+- Browser, every spec but `classroom` (3 workers): 327 passed, 62 skipped, 2 failed: `sentence.spec.ts:13` (keyboard
+  focus, en and he), which pass when run alone.
 
 **Limitations**
 - A lid by a cut's lip fits the lid's walls with no play across (its outer face is their inner face): on plywood that
