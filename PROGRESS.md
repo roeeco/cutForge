@@ -3560,6 +3560,13 @@ What a student sees:
   outline turns back past its hinge is left open.
 - The note for a loose lid is for card and corrugated lids folded off a wall; a plywood lid resting on its walls is how
   plywood lids close, and is not said.
+- The note is for a lid folded off a level edge (a wall's top). A board folded off an upright edge that only rests (the
+  folder box's end walls) is taken for an end wall held by what closes over it, and is not said.
+
+**Merged with main (7 December, after the standard-package library)**: no conflicts in the files. One clash in what
+they do: the folder boxes (FEFCO 0443, 0444) rest their end walls against the front, and the new check called them
+loose lids; it now asks for a level hinge. Every template in every board it is made of (126) and every library entry
+(252) builds with no such note. `npm test` on the merge: 3264 passed (the 2 that failed were that clash, fixed).
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
