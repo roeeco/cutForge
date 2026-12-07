@@ -40,11 +40,18 @@ export function foldDisplay(d: Design, foldT: number): { xf: Map<string, THREE.M
   };
   // every corner's bands are shown, whatever joins their end
   for (const c of Object.values(d.connections)) if (c.wing && c.kind !== 'fold') chain(c);
+  // walls hinged one off the next all round (every corner of a card tray made a fold): the ring is cut at the first
+  // visited, which stands on its base, and the rest turn off it in turn
+  const busy = new Set<string>();
   const visit = (id: string): THREE.Matrix4 => {
     const have = xf.get(id);
     if (have) return have;
-    const h = hinged.get(id);
+    const h = busy.has(id) ? undefined : hinged.get(id);
+    if (h) busy.add(id);
     const hm = h && hingeMatrix(d, h, id, foldT, visit);
+    if (h) busy.delete(id);
+    const closed = xf.get(id);
+    if (closed) return closed;
     if (hm) {
       xf.set(id, hm);
       return hm;

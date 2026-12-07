@@ -9,6 +9,7 @@ import { boxSize, type BoxDims, type SizeAs } from '../model/boxSize';
 import { validate } from '../model/validate';
 import { choose } from '../sentence/resolve';
 import { mainTray } from './structures/box';
+import { isRectSketch } from '../model/edges';
 import { regenerate, templateById } from './registry';
 
 const DIMS: (keyof BoxDims)[] = ['w', 'd', 'h'];
@@ -21,8 +22,9 @@ const issueKeys = (d: Design) => validate(d).map((i) => `${i.key}:${i.target.id}
 /**
  * `edited`: the design as the hand edit leaves it (`before` resized by its field). If `before` is still its template's
  * and the edit changed one of its main box's sizes, the design made again from its settings with that size, when it
- * comes out at the edited size and the other two as they were; or, where the hand edit would break the box, with the
- * others as the template makes them for it (a heart's depth follows its width). Else null.
+ * comes out at the edited size and the other two as they were; or, where the hand edit would break the box or only
+ * stretch a shaped base, with the others as the template makes them for it (a heart's depth follows its width). Else
+ * null.
  */
 export function sizeByTemplate(before: Design, edited: Design): Design | null {
   const tpl = before.template && templateById(before.template.id);
@@ -37,6 +39,9 @@ export function sizeByTemplate(before: Design, edited: Design): Design | null {
   const shaped = moved.length === 2 && !moved.includes('h');
   if (moved.length !== 1 && !shaped) return null;
   const k = moved[0];
+  // a base drawn as a shape (a heart, a round-ended box), which a hand edit only stretches
+  const base = before.panels[before.trays[tray].baseId];
+  const shapedBase = base?.sketch.kind === 'poly' && !isRectSketch(base);
   const params = before.template.params;
   const before0 = new Set(issueKeys(before));
   const clean = (d: Design) => issueKeys(d).every((x) => before0.has(x));
@@ -45,9 +50,11 @@ export function sizeByTemplate(before: Design, edited: Design): Design | null {
     return p && (p.type === 'number' || p.type === 'int') && Number.isFinite(Number(params[key]));
   });
   const attempt = (key: string, strict: boolean): Design | null => {
-    // the setting moves as the size does (a setting stated inside or outside, a step or two to land on it exactly)
-    let guess = Number(params[key]) + (want[k] - was[k]);
-    for (let i = 0; i < 3; i++) {
+    // the setting moves as the size does (a setting stated inside or outside, a step or two to land on it exactly);
+    // each next step by the rate the last one showed (a round-ended box's width moves its outside by about half as much)
+    let last = Number(params[key]), lastGot = was[k];
+    let guess = last + (want[k] - was[k]);
+    for (let i = 0; i < 4; i++) {
       const c = choose(tpl, before.material, params, key, guess);
       if ('refused' in c) return null;
       // only the size: a change that moved other settings with it is not this edit
@@ -60,12 +67,16 @@ export function sizeByTemplate(before: Design, edited: Design): Design | null {
       const t2 = mainTray(d);
       const got = t2 ? boxSize(d, t2, as) : null;
       if (!got) return null;
-      // the others as they were; loosely, those the hand edit kept
-      if (!DIMS.every((q) => q === k || (!strict && moved.includes(q)) || Math.abs(got[q] - was[q]) <= TOL)) return null;
+      // the others as they were; loosely, those the hand edit kept (and a shaped board's other way across, which its
+      // template draws with it: a heart as deep as it is wide)
+      if (!DIMS.every((q) => q === k || (!strict && (moved.includes(q) || (shapedBase && q !== 'h'))) || Math.abs(got[q] - was[q]) <= TOL)) return null;
       if (Math.abs(got[k] - want[k]) <= TOL) return clean(d) ? d : null;
       // the setting did not move this size at all: not its setting
       if (Math.abs(got[k] - was[k]) <= TOL) return null;
-      guess += want[k] - got[k];
+      const rate = (got[k] - lastGot) / (guess - last);
+      last = guess;
+      lastGot = got[k];
+      guess += (want[k] - got[k]) / (Number.isFinite(rate) && rate > 0.1 && rate < 10 ? rate : 1);
     }
     return null;
   };
@@ -74,7 +85,7 @@ export function sizeByTemplate(before: Design, edited: Design): Design | null {
       const d = attempt(key, true);
       if (d) return d;
     }
-  if (clean(edited)) return null;
+  if (clean(edited) && !shapedBase) return null;
   for (const key of keys) {
     const d = attempt(key, false);
     if (d) return d;

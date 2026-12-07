@@ -1511,8 +1511,34 @@ function scaleSketch(p: Panel, w: number, h: number) {
   const s = sketchOf(p);
   if (s.kind === 'poly') {
     const ow = p.w, oh = p.h;
-    s.pts = s.pts.map((q) => ({ x: (q.x / ow) * w, y: (q.y / oh) * h }));
+    const pts0 = s.pts;
+    // each point keeps what it carries (a rounded corner's curve and radius: the bug hunt, 7 December 2026, found a
+    // round-ended box's corners made sharp by a resize)
+    const at = (sx: number, sy: number) => pts0.map((q) => ({ ...q, x: q.x * sx, y: q.y * sy }));
+    let sx = w / ow, sy = h / oh;
+    s.pts = pts0.map((q) => ({ ...q, x: (q.x / ow) * w, y: (q.y / oh) * h }));
     p.sketch = s;
+    if (pts0.some((q) => q.curve)) {
+      // a rounded corner keeps its radius, so the outline does not grow as its points do (a round-ended box asked 20 mm
+      // wider came out 36 mm wider): each next step by the rate the last one showed, to the size asked
+      const extent = () => {
+        const ring = sketchRing(p).map((e) => e.a);
+        return [Math.max(...ring.map((q) => q.x)) - Math.min(...ring.map((q) => q.x)), Math.max(...ring.map((q) => q.y)) - Math.min(...ring.map((q) => q.y))];
+      };
+      let px = 1, py = 1, pw = ow, ph = oh;
+      for (let i = 0; i < 6; i++) {
+        const [mw, mh] = extent();
+        if (Math.abs(mw - w) < 1e-6 && Math.abs(mh - h) < 1e-6) break;
+        const rx = (mw - pw) / (sx - px), ry = (mh - ph) / (sy - py);
+        [px, py, pw, ph] = [sx, sy, mw, mh];
+        if (Math.abs(mw - w) >= 1e-6 && Number.isFinite(rx) && rx > 1e-6) sx += (w - mw) / rx;
+        if (Math.abs(mh - h) >= 1e-6 && Number.isFinite(ry) && ry > 1e-6) sy += (h - mh) / ry;
+        s.pts = at(sx, sy);
+        p.sketch = s;
+      }
+      // its outline starts at the board's origin again (the frame moves with it, so the left and front stay put)
+      normalizeSketch(p);
+    }
   }
   p.w = w;
   p.h = h;

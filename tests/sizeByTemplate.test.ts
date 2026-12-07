@@ -55,4 +55,30 @@ describe('a template box resized in the Workshop', () => {
     const { e: e2 } = resized({ ...d, template: undefined } as Design, 'w', 10);
     expect(sizeByTemplate({ ...d, template: undefined } as Design, e2)).toBeNull();
   });
+  it("a round-ended box's width, whose outside moves about half as fast as the setting: landed on exactly", () => {
+    const d = made('roundTrapBox');
+    for (const by of [20, -10]) {
+      const { e, want, as, tr } = resized(d, 'w', by);
+      // by hand too: its corners stay round, and its outline is as wide as asked (it came out 36 mm wider for 20)
+      const B = e.panels[e.trays[tr].baseId];
+      expect(B.sketch.kind === 'poly' && B.sketch.pts.every((q) => q.curve === 'round')).toBe(true);
+      expect(boxSize(e, tr, as)!.w).toBeCloseTo(want, 3);
+      const r = sizeByTemplate(d, e)!;
+      expect(r).toBeTruthy();
+      expect(boxSize(r, tr, as)!.w).toBeCloseTo(want, 1);
+      expect(validate(r)).toEqual([]);
+    }
+  });
+  it("a corrugated scoop tray made lower: its ramp slides in, as the template makes it at that height", () => {
+    const C4 = MATERIALS.find((m) => m.id === 'corr-4')!;
+    const t = templateById('scoopTray')!;
+    const d = generate(t, C4, defaults(t));
+    const { e, want, as, tr } = resized(d, 'h', -8);
+    const r = sizeByTemplate(d, e)!;
+    expect(r).toBeTruthy();
+    expect(boxSize(r, tr, as)!.h).toBeCloseTo(want, 1);
+    expect(validate(r)).toEqual([]);
+    const fresh = generate(t, C4, r.template!.params);
+    for (const c of Object.values(fresh.connections)) expect(r.connections[c.id]?.kind, c.id).toBe(c.kind);
+  });
 });
