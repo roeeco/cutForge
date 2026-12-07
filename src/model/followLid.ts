@@ -12,7 +12,7 @@
 import type { Design, FollowLock, MaterialKind, Panel, V3, WallInsert } from './types';
 import { deletePanel, growPanel, MIN_PANEL, newId, parentConnection, setConnection, setWallCorner, solve } from './ops';
 import { trayRing } from './cartons';
-import { findEdge, panelEdges } from './edges';
+import { findEdge, panelEdges, segDir, segLength } from './edges';
 import { toLocal, toWorld } from './frame';
 import { fromHinge, hingeOf } from './hinge';
 import { matOf, tOf } from './materials';
@@ -321,7 +321,10 @@ function addLip(d: Design, plan: FollowPlan, last: string, prev: number, lock: F
   const len = lock === 'tab' ? Math.min(most, room - TONGUE - 1) : Math.min(most, room);
   if (len < MIN_PANEL || (lock === 'tab' && end - len > plan.frontTop - 3)) return null;
   const h = lock === 'lip' ? fromHinge(90) : fromHinge(180 + (-90 - prev));
-  const g = growPanel(d, last, 'e2', { height: len, angle: h.angle, dir: h.dir, kind: lock === 'lip' ? 'finger' : 'fold' });
+  // a plywood lip stands inside the box: between the side walls, a fit's clearance off each (a lid lying on them is as
+  // wide as the box, and a lip as wide would run through them)
+  const span = lock === 'lip' ? betweenSides(d, S, last, m.clearance) : null;
+  const g = growPanel(d, last, 'e2', { height: len, angle: h.angle, dir: h.dir, kind: lock === 'lip' ? 'finger' : 'fold', ...(span ? { span } : {}) });
   if (!g) return null;
   solve(d);
   // its face against the far wall: inside it (tuck, lip) or outside it (tab), the fit clearance off
@@ -333,6 +336,32 @@ function addLip(d: Design, plan: FollowPlan, last: string, prev: number, lock: F
     solve(d);
   }
   return g.panelId;
+}
+
+/**
+ * The part of a board's far edge (`e2`) between the side walls' inner faces, `gap` off each, as a span along the edge;
+ * null when no side wall stands under it (the edge is inside them already).
+ */
+function betweenSides(d: Design, S: Setup, id: string, gap: number): [number, number] | null {
+  const B = d.panels[id];
+  const e = findEdge(B, 'e2');
+  if (!e) return null;
+  const L = segLength(e), u = segDir(e);
+  const along = (p: V3) => {
+    const q = toLocal(B.frame, p);
+    return (q.x - e.a.x) * u.x + (q.y - e.a.y) * u.y;
+  };
+  let lo = 0, hi = L;
+  for (const w of S.sides) {
+    const X = d.panels[w];
+    if (!X) continue;
+    for (const z of [0, tOf(d, w)]) {
+      const s = along(toWorld(X.frame, 0, 0, z));
+      if (s > 0 && s < L / 2) lo = Math.max(lo, s + gap);
+      else if (s < L && s >= L / 2) hi = Math.min(hi, s - gap);
+    }
+  }
+  return (lo > 1e-3 || hi < L - 1e-3) && hi - lo >= MIN_PANEL ? [lo, hi] : null;
 }
 
 /** Take back what was made: the boards, and the hinge wall lowered as much as it was raised. */

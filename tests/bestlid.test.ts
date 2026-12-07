@@ -8,6 +8,8 @@ import { trayRing } from '../src/model/cartons';
 import { applyBestLid, bestLid, hasBestLid } from '../src/easy/bestLid';
 import { boxLid, setBoxLid } from '../src/easy/lid';
 import type { Design } from '../src/model/types';
+import { checkEdit } from '../src/easy/afterEdit';
+import { validate } from '../src/model/validate';
 
 const M = (id: string) => MATERIALS.find((m) => m.id === id)!;
 const copy = (d: Design): Design => JSON.parse(JSON.stringify(d));
@@ -109,6 +111,20 @@ describe('tops that are not level', () => {
   it('plywood: a lid that follows them with a lip inside the front wall', () => {
     const B = sloped('ply-3');
     expect(bestLid(B.d, B.tr)).toMatchObject({ make: 'follow', follow: { wall: B.back, lock: 'lip' } });
+  });
+
+  it('plywood: the lip stands between the side walls, so the edit is not refused', () => {
+    const B = sloped('ply-3');
+    const before = copy(B.d);
+    expect(applyBestLid(B.d, B.tr, bestLid(B.d, B.tr)!)).toBe(true);
+    const c = checkEdit(before, B.d);
+    expect(c.broke).toEqual([]);
+    expect(validate(B.d).filter((i) => i.key === 'val.collide')).toEqual([]);
+    // a fit's clearance short of the inside between the side walls (120 less two walls of 3 mm)
+    const lid = Object.values(B.d.panels).find((p) => p.followLid)!;
+    const lip = B.d.panels[lid.followLid!.lip!];
+    expect(lip.w).toBeLessThan(120 - 2 * 3);
+    expect(lip.w).toBeGreaterThan(120 - 2 * 3 - 2);
   });
 
   it('sloping up to the front: hinged on the front wall, the higher one', () => {
