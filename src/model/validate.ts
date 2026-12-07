@@ -21,7 +21,7 @@ import { templateIssues } from '../templates/registry';
 import { detailInstances, detailPolys, shapeContours, textBox } from './geometry';
 import { flattenContour, pointInPolygon, segDistPoint } from '../geom/vec';
 import { pack, pieceCopies, placementXform } from './pack';
-import { netOverlaps, pieceRoot } from './pieces';
+import { foldHolds, netOverlaps, pieceRoot } from './pieces';
 import { applyX } from '../geom/vec';
 import polygonClipping from 'polygon-clipping';
 import { outlineText } from '../text/outline';
@@ -167,7 +167,8 @@ export function lidLooseIssues(d: Design): Issue[] {
   const folded = new Set(
     Object.values(d.connections)
       .filter((c) => {
-        if (!c.grown || c.kind !== 'fold' || !d.panels[c.a.panelId]) return false;
+        // a fold whose edge a cut or a deleted point took away does not fold (it is shown broken): no lid
+        if (!c.grown || !foldHolds(d, c)) return false;
         const [a, b] = edgeWorld(d.panels[c.a.panelId], c.a.edge);
         const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         return len > 1e-6 && Math.abs(b[1] - a[1]) / len < 0.5;
