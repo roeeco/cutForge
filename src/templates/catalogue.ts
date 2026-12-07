@@ -208,7 +208,7 @@ export const CATALOGUE: Card[] = [
   ] },
   // the owner's list (L9, beta, card and corrugated): the folder box with end walls off the back wall, the lid on the
   // back (FEFCO 0443) or the front (0444)
-  { id: 'folderBox', title: 'card.folderBox', word: 'card.folderBox.word', group: 'boxes', status: 'beta', challenges: [], variants: [
+  { id: 'folderBox', title: 'card.folderBox', word: 'card.folderBox.word', group: 'boxes', status: 'beta', view: { dir: 'rear34' }, challenges: [], variants: [
     { id: 'folderBox', structure: 'folderBox', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust' } },
     { id: 'folderBoxFront', structure: 'folderBox', style: 'folderBoxFront', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust' } },
   ] },

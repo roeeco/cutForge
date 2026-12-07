@@ -3566,7 +3566,10 @@ What a student sees:
 **Merged with main (7 December, after the standard-package library)**: no conflicts in the files. One clash in what
 they do: the folder boxes (FEFCO 0443, 0444) rest their end walls against the front, and the new check called them
 loose lids; it now asks for a level hinge. Every template in every board it is made of (126) and every library entry
-(252) builds with no such note. `npm test` on the merge: 3264 passed (the 2 that failed were that clash, fixed).
+(252) builds with no such note. `npm test` on the merge: 3264 passed (the 2 that failed were that clash, fixed). A second clash, in the
+pictures: the folder box's looked like the plain box's at list size (`preset-sheet.spec`); it is drawn from behind now
+(`view: rear34`), where its end walls and lid show. Browser, every spec but `classroom`: 329 passed, 62 skipped; of the
+3 that failed, `boards.spec:500` and `outline-mode.spec:17` pass when run alone, and the pictures pass with that view.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
