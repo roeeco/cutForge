@@ -107,6 +107,8 @@ wings' sizes and how they share the plane inside the end walls are CutForge's ow
 ends, folded into the side walls' pockets, which then hold four layers (pacxio's `END_INNER_LAYERS_WITH_EARS`); the
 ears as deep as the outer ones, their free corners cut back 15° (pacxio's `et`) (`src/model/foldover.ts`, `setInnerEars`
 in `src/model/rollEnd.ts`).
+0217 after `STYLES`' entry (`{kind: gable}` with a snap bottom): built as the carton's own gable top and snap-lock bottom
+on corrugated; the depth it needs on corrugated is CutForge's own.
 
 pacxio's licence, as in its repository:
 

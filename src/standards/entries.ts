@@ -201,6 +201,8 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0216', 'lockBottom', 'rscSnap', { corrugated: ['noGlue', 'lockingBottom', 'flatPacks'] }),
   fefco('0221', 'lockBottom', 'openSnap', { corrugated: ['noGlue', 'lockingBottom', 'flatPacks'] }),
   fefco('0240', 'lockBottom', 'snapHanger', { corrugated: ['reclosable', 'noGlue', 'lockingBottom', 'hangs', 'flatPacks'] }),
+  // the owner's list: a gable top with a handle on a snap-lock bottom (0217), on corrugated as deep as its roofs need
+  { id: F('0217'), code: 'FEFCO 0217', catalogue: 'FEFCO', family: 'carrier', structure: 'carton', words: { top: 'gable', bottom: 'snap' }, sizes: { width: 120, depth: 80, height: 100 }, kinds: [C], name: 'std.gableCase', desc: 'std.gableCase.desc', traits: { corrugated: ['lockingBottom', 'flatPacks'] } },
   fefco('0711', 'lockBottom', 'crashRsc', { corrugated: ['lockingBottom', 'flatPacks'] }),
   fefco('0330', 'lidBase', 'rolledTwoPiece', { corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   fefco('0422', 'tray', 'rolledTray', { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),

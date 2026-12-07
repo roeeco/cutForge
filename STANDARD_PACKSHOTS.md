@@ -277,6 +277,12 @@ Packages that are listed on both boards (050–068) show one board in their pict
 |---|---|---|---|
 | 210 | FEFCO 0425 | Tray double on all four walls, inner ears | Kraft corrugated open tray, every wall rolled over into a thick two-layer wall with a rounded top edge, small lock tabs showing under the base; seen from above at an angle, the corners neat and closed. |
 
+## FEFCO cases with a handle (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 212 | FEFCO 0217 | Case with a gable top and handle | Kraft corrugated upright case, its top two sloping roof panels meeting over the peaked end walls, a handle slot in each roof near the ridge; a snap-lock bottom; seen at an angle from slightly above. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |

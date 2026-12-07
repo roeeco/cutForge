@@ -33,7 +33,7 @@ export function cartonDesign(m: MaterialProfile, top: TrayTop, bottom: TrayBotto
  * A carton end this board makes (C2): shipping flaps on corrugated only; every other end on board thin enough to tuck.
  * The crash-lock bottom on card that folds and on any corrugated (pacxio's `crashlock_rsc`), while it is offered.
  */
-const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && (m.kind === 'corrugated' || (m.kind === 'card' && foldsAsCarton(m, 0))) : v === 'gable' ? m.kind === 'card' && foldsAsCarton(m, 0) : folds(m, 2));
+const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && (m.kind === 'corrugated' || (m.kind === 'card' && foldsAsCarton(m, 0))) : v === 'gable' ? (m.kind === 'card' && foldsAsCarton(m, 0)) || (m.kind === 'corrugated' && folds(m, 4)) : folds(m, 2));
 
 /** Folds: card, and corrugated thin enough to tuck. */
 // (milestone 116: card up to 1 mm; greyboard is card, and does not fold into a carton)
@@ -83,8 +83,9 @@ function sizeLimits(def: TemplateDef) {
         enumerable: true,
         get: () => {
           const ck = JSON.stringify([def.id, m, { ...p, [key]: null }, key]);
-          // a gable top (C4) needs some depth: its roofs' glue flaps would overlap the peaks in the flat on a shallow box
-          const lo = key === 'depth' && p.top === 'gable' ? GABLE_MIN_DEPTH : 20;
+          // a gable top (C4) needs some depth: its roofs' glue flaps would overlap the peaks in the flat on a shallow box (more
+          // on corrugated, whose flaps are wider)
+          const lo = key === 'depth' && p.top === 'gable' ? gableMinDepth(m) : 20;
           return sheetLimit(ck, lo, Math.min(m.sheetW, m.sheetH) - 10, (x) => cleanWith(def, m, { ...p, [key]: x }, key, x), lo, 'sen.why.sheet', lo > 20 ? lo : undefined);
         },
       });
@@ -92,8 +93,13 @@ function sizeLimits(def: TemplateDef) {
   };
 }
 
-/** The shallowest box a gable top is offered on (mm, inside). */
+/** The shallowest box a gable top is offered on (mm, inside), on card. */
 export const GABLE_MIN_DEPTH = 50;
+/**
+ * On this board (FEFCO 0217, the owner's list: corrugated too): card's 50 mm; corrugated's glue flaps are wider and
+ * overlap the peaks until 64 + 4t (found by building, `tests/c4.test.ts`).
+ */
+export const gableMinDepth = (m: Pick<MaterialProfile, 'kind' | 'thickness'>) => (m.kind === 'corrugated' ? Math.ceil(64 + 4 * m.thickness) : GABLE_MIN_DEPTH);
 
 /**
  * A gable top (milestone C4): the side walls peaked to a ridge half the
