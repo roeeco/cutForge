@@ -30,6 +30,20 @@ const [CARD, CORR16, CORR4, PLY] = MATERIALS;
 const box = templateById('box')!;
 
 /** Assert every vertex attribute is finite, normals are unit-length, FrontSide winding is 100% consistent, aCreaseAO is in (0, 1], and groups cover [0, 1]. */
+/** A flap's bend hugs its crease: no vertex farther than `reach` from the line through its two farthest points. */
+function assertTightBend(g: THREE.BufferGeometry, reach: number) {
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const pts = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i));
+  expect(pts.length).toBeGreaterThan(0);
+  const farFrom = (o: THREE.Vector3) => pts.reduce((b, p) => (p.distanceTo(o) > b.distanceTo(o) ? p : b), o);
+  const B = farFrom(pts[0]), A = farFrom(B);
+  const ax = B.clone().sub(A).normalize();
+  for (const p of pts) {
+    const v = p.clone().sub(A);
+    expect(v.addScaledVector(ax, -v.dot(ax)).length()).toBeLessThan(reach);
+  }
+}
+
 function assertValidFilletGeom(g: THREE.BufferGeometry, minDot = 0.9) {
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const norm = g.getAttribute('normal') as THREE.BufferAttribute;
@@ -418,8 +432,10 @@ describe('buildFoldFillets across fold states & flap filtering', () => {
         const { xf } = foldDisplay(d, foldT);
         const items = buildFoldFillets(d, xf, foldT, undefined, pb);
         if (d !== flapD) expect(items.length).toBeGreaterThan(0);
-        else expect(items.length).toBe(0);
+        // a lone tuck flap: nothing while flat, its bend (the board rolled over its edge) once turned
+        else if (foldT === 0) expect(items.length).toBe(0);
         for (const it of items) {
+          if (it.key.startsWith('flap:')) assertTightBend(it.geom, 2.5 * tOf(d, it.panelA));
           assertValidFilletGeom(it.geom, 0.9);
           expect(Number.isFinite(it.apexLine[0].x)).toBe(true);
           expect(Number.isFinite(it.apexLine[1].z)).toBe(true);
@@ -429,7 +445,7 @@ describe('buildFoldFillets across fold states & flap filtering', () => {
     }
   });
 
-  it('skips secondary slit-lock tongues and roll-end side ears while skipping un-trimmed overlapping flap fillets', () => {
+  it('skips secondary slit-lock tongues and roll-end side ears; closed flaps get only tight bends', () => {
     // 1. Slit-lock polyhedron: each lock connection has 1 main flap + 1+ secondary tongues in flaps3d
     const dLock = createDesign(CARD);
     const P = boxSolid(60, 60, 60);
@@ -470,8 +486,8 @@ describe('buildFoldFillets across fold states & flap filtering', () => {
 
     const { xf: xfRoll } = foldDisplay(dRoll, 1);
     const rollFillets = buildFoldFillets(dRoll, xfRoll, 1);
-    // Un-trimmed closure flaps already meet/overlap tightly -> zero coplanar penetrating flap fillets
-    expect(rollFillets.filter((x) => x.key.startsWith(`flap:${closeConn.id}:`)).length).toBe(0);
+    // closed, a closure flap's bend is only the board rolled over its lid's edge
+    for (const x of rollFillets.filter((x) => x.key.startsWith(`flap:${closeConn.id}:`))) assertTightBend(x.geom, 2.5 * tOf(dRoll, x.panelA));
     expect(rollFillets.length).toBeGreaterThan(0);
     for (const x of rollFillets) {
       assertValidFilletGeom(x.geom, 0.9);
@@ -479,7 +495,7 @@ describe('buildFoldFillets across fold states & flap filtering', () => {
     }
   });
 
-  it('4 mm hinged-lid corrugated box at closed pose (foldT = 1) emits zero flap fillets penetrating owner panel or flap', () => {
+  it('4 mm hinged-lid corrugated box at closed pose (foldT = 1) emits only tight flap bends', () => {
     const d4 = generate(box, CORR4, { ...defaults(box), lid: 'hinged', width: 120, depth: 90, height: 45 });
     const pb = computeFoldPullbacks(d4);
     const { xf } = foldDisplay(d4, 1);
@@ -489,10 +505,9 @@ describe('buildFoldFillets across fold states & flap filtering', () => {
     const panelFillets = items.filter((x) => !x.key.startsWith('flap:'));
     expect(panelFillets.length).toBeGreaterThanOrEqual(5);
 
-    // Every flap on the 4 mm closed-lid box (glue flaps, tuck lip, dust flaps) already meets/overlaps
-    // its owner panel tightly with no empty corner void -> zero penetrating flap fillets are emitted
-    const flapFillets = items.filter((x) => x.key.startsWith('flap:'));
-    expect(flapFillets.length).toBe(0);
+    // Every flap on the 4 mm closed-lid box (glue flaps, tuck lip, dust flaps) lies tight at its owner's edge:
+    // its bend, where it has one, is only the board rolled over that edge
+    for (const x of items.filter((x) => x.key.startsWith('flap:'))) assertTightBend(x.geom, 2.5 * tOf(d4, x.panelA));
 
     for (const it of items) {
       assertValidFilletGeom(it.geom, 0.9);

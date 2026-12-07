@@ -17,7 +17,7 @@ import { panelNotches } from '../model/geometry';
 import { partRoles } from '../model/names';
 import { STACK_CLEAR, stackTabSpan } from '../model/stackTab';
 import { openBases } from '../model/place';
-import { flapMatrix } from './foldView';
+import { flapMatrix, flapSeat, type FlapSeat } from './foldView';
 import { stageColors, type StageRole } from './palette';
 
 /** Inner bend radius as a fraction of material thickness (r = 0.35t, Ro = 1.35t). */
@@ -790,6 +790,85 @@ function twisted(g: THREE.BufferGeometry): boolean {
   return false;
 }
 
+/**
+ * The bend of a flap that turns about its seat (`flapSeat`): its root swept back about the seat to where the net has
+ * it, on its owner's edge. The root's chord is turned through `turn` radians in `steps`; the outside is traced by the
+ * chord's point farthest from the seat's axis and the inside by its nearest, the sides by the chord itself. Built in
+ * the owner's unposed space and carried by `mO`. Its two ends lie on the flap's root and the owner's edge, so it has
+ * none of its own there. None at all where every point of it lies `hidden` (in the owner's board or the flap's).
+ */
+function sweptBend(
+  seat: FlapSeat,
+  ends: [THREE.Vector3, THREE.Vector3][],
+  turn: number,
+  mO: THREE.Matrix4 | undefined,
+  colorFlap: THREE.Color,
+  colorOwner: THREE.Color,
+  hidden: (p: THREE.Vector3) => boolean,
+): FilletMeshResult | null {
+  const { pivot, axis } = seat;
+  const steps = Math.max(2, Math.ceil((FILLET_SEGMENTS * Math.abs(turn)) / (Math.PI / 2)));
+  const radial = (p: THREE.Vector3) => {
+    const v = p.clone().sub(pivot);
+    return v.addScaledVector(axis, -v.dot(axis));
+  };
+  const nAx = mO ? new THREE.Matrix3().getNormalMatrix(mO) : null;
+  const dirOut = (v: THREE.Vector3) => (nAx ? v.clone().applyMatrix3(nAx) : v.clone()).normalize();
+  const put = (p: THREE.Vector3) => (mO ? p.clone().applyMatrix4(mO) : p.clone());
+  const rots = Array.from({ length: steps + 1 }, (_, k) => {
+    const r = new THREE.Matrix4().makeRotationAxis(axis, (turn * k) / steps);
+    return new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+  });
+  type Trace = { far: THREE.Vector3[]; near: THREE.Vector3[]; other: THREE.Vector3[] | null; nFar: THREE.Vector3[]; nNear: THREE.Vector3[] };
+  const traces: Trace[] = [];
+  let shown = false;
+  for (const [a, b] of ends) {
+    const ra = radial(a).length(), rb = radial(b).length();
+    const far = ra >= rb ? a : b, end = ra >= rb ? b : a;
+    // the chord's point nearest the axis: its foot where that falls inside it, else its nearer end
+    const v = radial(end).sub(radial(far));
+    const u = v.lengthSq() > 1e-12 ? clamp(-radial(far).dot(v) / v.lengthSq(), 0, 1) : 1;
+    const near = far.clone().lerp(end, u);
+    const other = u < 0.999 ? end : null;
+    const tr: Trace = { far: [], near: [], other: other ? [] : null, nFar: [], nNear: [] };
+    for (const R of rots) {
+      const f = far.clone().applyMatrix4(R), n = near.clone().applyMatrix4(R);
+      if (!shown && (!hidden(f) || !hidden(n) || !hidden(f.clone().add(n).multiplyScalar(0.5)))) shown = true;
+      tr.far.push(put(f));
+      tr.near.push(put(n));
+      tr.other?.push(put(other!.clone().applyMatrix4(R)));
+      const rf = radial(f), rn = radial(n);
+      tr.nFar.push(dirOut(rf.lengthSq() > 1e-12 ? rf : rn.clone().negate()));
+      tr.nNear.push(dirOut(rn.lengthSq() > 1e-12 ? rn.negate() : rf.clone().negate()));
+    }
+    traces.push(tr);
+  }
+  if (!shown) return null;
+  const [e0, e1] = traces;
+  const colors = Array.from({ length: steps + 1 }, (_, k) => colorFlap.clone().lerp(colorOwner, k / steps));
+  const ao = Array.from({ length: steps + 1 }, (_, k) => 1 - 0.22 * Math.sin((Math.PI * k) / steps));
+  const builder = new FilletBuilder(true);
+  for (let k = 0; k < steps; k++) {
+    const c0 = colors[k], c1 = colors[k + 1];
+    builder.pushQuad(e0.far[k], e0.far[k + 1], e1.far[k + 1], e1.far[k], e0.nFar[k], e0.nFar[k + 1], e1.nFar[k + 1], e1.nFar[k], 1, 1, 1, 1, c0, c1, c1, c0);
+    builder.pushQuad(e0.near[k], e0.near[k + 1], e1.near[k + 1], e1.near[k], e0.nNear[k], e0.nNear[k + 1], e1.nNear[k + 1], e1.nNear[k], ao[k], ao[k + 1], ao[k + 1], ao[k], c0, c1, c1, c0);
+  }
+  const faces = builder.vertexCount;
+  const side = dirOut(axis.clone());
+  for (const [tr, sgn] of [[e0, e0.far[0].clone().sub(e1.far[0]).dot(side) >= 0 ? 1 : -1], [e1, e1.far[0].clone().sub(e0.far[0]).dot(side) >= 0 ? 1 : -1]] as const) {
+    const n = side.clone().multiplyScalar(sgn);
+    for (let k = 0; k < steps; k++) {
+      const c0 = colors[k], c1 = colors[k + 1];
+      builder.pushQuad(tr.far[k], tr.far[k + 1], tr.near[k + 1], tr.near[k], n, n, n, n, 1, 1, 1, 1, c0, c1, c1, c0);
+      if (tr.other) builder.pushQuad(tr.near[k], tr.near[k + 1], tr.other[k + 1], tr.other[k], n, n, n, n, 1, 1, 1, 1, c0, c1, c1, c0);
+    }
+  }
+  if (builder.vertexCount === 0) return null;
+  const mid = steps >> 1;
+  const apex = (tr: Trace) => tr.far[mid].clone().addScaledVector(tr.nFar[mid], 0.06);
+  return { geom: builder.build(faces), apexLine: [apex(e0), apex(e1)] };
+}
+
 function posedPt(p: Panel, m: THREE.Matrix4 | undefined, x: number, y: number, zMat: number): THREE.Vector3 {
   const w = toWorld(p.frame, x, y, zMat);
   const v = new THREE.Vector3(w[0], w[1], w[2]);
@@ -1086,6 +1165,40 @@ export function buildFoldFillets(
     const phi = Math.acos(clamp(TA.dot(TB), -1, 1));
     if (phi <= (SOFT_FOLD_DEG * Math.PI) / 180) return;
 
+    const idxA = indexOf.get(O.id) ?? 0;
+    const roleA: StageRole = roles.get(O.id) ?? 'body';
+    const colorA = stageColors(d, O.id, idxA, roleA).face;
+    const colorB = stageColors(d, O.id, idxA, flapRole, -0.04).face;
+    const matLive = posedDir(mO, matDir(O.frame));
+    const mountain = TB.dot(matLive) < 0;
+
+    // a flap that turns about its seat: its bend is its root swept back to its owner's edge, where any of that sweep
+    // shows outside the two boards (a closed carton's flaps lie tight in their walls' tops: none there)
+    const seat = flapSeat(d, f);
+    if (seat) {
+      const mU = flapMatrix(d, f, idMap, fT);
+      const r0 = [flapPt(mU, b0, f.z0), flapPt(mU, b0, f.z1)] as [THREE.Vector3, THREE.Vector3];
+      const r1 = [flapPt(mU, b1, f.z0), flapPt(mU, b1, f.z1)] as [THREE.Vector3, THREE.Vector3];
+      const n = new THREE.Vector3(...matDir(O.frame));
+      const oW = new THREE.Vector3(...O.frame.o);
+      const away = flatInDir.clone();
+      const edge = f0_z0_flat.clone().add(f0_z1_flat).multiplyScalar(0.5);
+      const mUi = mU.clone().invert();
+      const fzLo = Math.min(zSign * f.z0, zSign * f.z1), fzHi = Math.max(zSign * f.z0, zSign * f.z1);
+      const eps = 0.08 * tO;
+      const hidden = (p: THREE.Vector3) => {
+        const z = p.clone().sub(oW).dot(n);
+        if (z > -eps && z < tO + eps && p.clone().sub(edge).dot(away) < eps) return true;
+        const l = p.clone().applyMatrix4(mUi);
+        return l.z > fzLo - eps && l.z < fzHi + eps && (l.x - b0.x) * flapInLoc.x + (l.y - b0.y) * flapInLoc.y > -eps;
+      };
+      const turn = (-(f.angle! * fT) * Math.PI) / 180;
+      const res = sweptBend(seat, [r0, r1], turn, mO, colorB, colorA, hidden);
+      if (!res) return;
+      out.push({ key: `flap:${flapKey}`, geom: res.geom, apexLine: res.apexLine, panelA: O.id, panelB: f.panelId, roleA, roleB: flapRole, indexA: idxA, indexB: idxA, mountain });
+      return;
+    }
+
     const A0_out = posedPt(O, mO, o0Loc.x, o0Loc.y, 0);
     const A1_out = posedPt(O, mO, o1Loc.x, o1Loc.y, 0);
     const A0_in = posedPt(O, mO, o0Loc.x, o0Loc.y, tO);
@@ -1144,10 +1257,6 @@ export function buildFoldFillets(
     // standing off: a straight web from the edge to the root (a bend's tangents would loop back through the boards)
     const web = !corner ? MB0.clone().sub(MA0).addScaledVector(ax, -MB0.clone().sub(MA0).dot(ax)).normalize() : null;
 
-    const idxA = indexOf.get(O.id) ?? 0;
-    const roleA: StageRole = roles.get(O.id) ?? 'body';
-    const colorA = stageColors(d, O.id, idxA, roleA).face;
-    const colorB = stageColors(d, O.id, idxA, flapRole, -0.04).face;
     const concavity = clamp(phi / (Math.PI / 2), 0, 1);
 
     const build = (dir: THREE.Vector3 | null) => buildFilletMeshGeometry({
@@ -1185,8 +1294,6 @@ export function buildFoldFillets(
       return;
     }
 
-    const matLive = posedDir(mO, matDir(O.frame));
-    const mountain = TB.dot(matLive) < 0;
     out.push({
       key: `flap:${flapKey}`,
       geom: res.geom,

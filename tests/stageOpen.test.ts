@@ -29,7 +29,9 @@ function closureFlaps(d: Design): { key: string; f: Flap3d; conn: string }[] {
 const at = (d: Design, f: Flap3d, foldT: number, t = foldT) => {
   const r = foldDisplay(d, foldT);
   const M = flapMatrix(d, f, r.xf, t);
-  return f.poly.map((q) => new THREE.Vector3(q.x, q.y, (f.z0 + f.z1) / 2).applyMatrix4(M));
+  // its material's mid-plane: z along u × v when its frame's side is 1, against it otherwise
+  const zs = (f.frame ?? d.panels[f.panelId].frame).side === 1 ? 1 : -1;
+  return f.poly.map((q) => new THREE.Vector3(q.x, q.y, (zs * (f.z0 + f.z1)) / 2).applyMatrix4(M));
 };
 /** Distance of points from a board's plane (as shown at a fold fraction). */
 const offPlane = (d: Design, id: string, pts: THREE.Vector3[], foldT: number) => {
@@ -57,8 +59,8 @@ describe('closures shown on the stage (milestone 160)', () => {
         // folded as before: the lid's lip inside the front wall, a dust flap under the lid (unchanged by the hinge)
         const shut = at(d, x.f, 1);
         expect(shut.every((q) => Number.isFinite(q.x))).toBe(true);
-        // laid out: in line with the board it folds off (within a board's thickness)
-        expect(offPlane(d, x.f.owner!, at(d, x.f, 1, 0), 1), x.key).toBeLessThan(2 * m.thickness + 0.5);
+        // laid out: in the board it folds off (its mid-plane within that board)
+        expect(offPlane(d, x.f.owner!, at(d, x.f, 1, 0), 1), x.key).toBeLessThan(m.thickness);
       }
     });
 
