@@ -104,7 +104,8 @@ describe('closures', () => {
       const s = sealOf(d, lid)!;
       expect(g.adds.filter((a) => s.sides.some((x) => x.panelId === a.panelId))).toEqual([]);
       expect(g.adds.filter((a) => a.panelId === lid)).toHaveLength(style === 'glued' ? 1 : 0);
-      expect(issues(d)).toEqual([]);
+      // a card lid that only rests is said, as advice: nothing holds it shut (DIELINE_DNA_PLAN.md D4 item 4)
+      expect(issues(d).map((i) => i.key)).toEqual(style === 'rest' ? ['val.lidLoose'] : []);
     }
   });
 

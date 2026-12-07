@@ -3,7 +3,7 @@
 // sheet. `fixIssue` changes only what its issue is about.
 import type { Design } from '../model/types';
 import type { Issue } from '../model/validate';
-import { findDetail, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
+import { findDetail, setClosure, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
 import { bandOf, foldRadius } from '../model/bands';
 import { cornerOf, endPass } from '../model/wings';
 import { forgetRoles } from '../model/names';
@@ -11,7 +11,8 @@ import { matOf, tOf } from '../model/materials';
 import { findEdge } from '../model/edges';
 import { FLAP_MIN_FAR, flapFarWidth } from '../model/edgeFeatures';
 import { fitShape } from './guard';
-import { validate } from '../model/validate';
+import { lidLooseIssues, validate } from '../model/validate';
+import { closureStyles, sealOf, styleFits } from '../model/closures';
 import { pieceCopies } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
 import { profileOf } from '../model/materials';
@@ -123,7 +124,7 @@ import { grooveUnderFlaps } from '../model/settleDivider';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.lidLoose']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -190,6 +191,17 @@ export function fixAll(d: Design): Issue[] {
 /** The fix itself, in place; false when there is none or it did not work. */
 function applyFix(d: Design, i: Issue): boolean {
   switch (i.key) {
+    case 'val.lidLoose': {
+      // a tuck flap into the box, or where it does not fit there its material's next closure that holds the lid (the
+      // rest of its closure as the student had it)
+      const id = i.target.id;
+      const s = d.panels[id] ? sealOf(d, id) : null;
+      const style = s && (['tuck', 'tuckLock', 'tab'] as const).find((x) => closureStyles(matOf(d, id).kind).includes(x) && styleFits(d, s, x));
+      if (!style) return false;
+      setClosure(d, id, { style });
+      solve(d);
+      return !lidLooseIssues(d).some((x) => x.target.id === id);
+    }
     case 'val.holeOutside':
     case 'val.tooThin':
     case 'val.shapesOverlap':

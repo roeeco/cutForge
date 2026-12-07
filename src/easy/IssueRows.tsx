@@ -67,6 +67,15 @@ export function IssueRows({
             {notes.map((i, k) => (
               <li key={k} className="note" dir="auto" data-testid={`${prefix}-note`} data-key={i.key}>
                 {t(i.key, issueVars(d, i, t))}
+                {/* a note with a fix (a lid nothing holds shut: a tuck flap) offers it, as a problem's row does */}
+                {canFix(i) && (
+                  <>
+                    {' '}
+                    <button className="link" onClick={() => useStore.getState().fix(i)} data-testid={`${prefix}-note-fix`}>
+                      {t(fixLabel(i))}
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

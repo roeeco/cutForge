@@ -29,7 +29,7 @@ import type { FontId } from '../text/fonts';
 import { constructionSet } from './place';
 import { bandOf, foldRadius } from './bands';
 import { cornerOf, wingBands } from './wings';
-import { closureCovers } from './closures';
+import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
 import { foldIssues } from './foldChecks';
@@ -148,10 +148,29 @@ export function validate(d: Design): Issue[] {
   issues.push(...contactIssues(d, issues));
   issues.push(...bendIssues(d, guides));
   issues.push(...foldCheckIssues(d));
+  issues.push(...lidLooseIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });
   return issues;
+}
+
+/**
+ * DIELINE_DNA_PLAN.md D4 item 4: a card or corrugated board folded over its box's opening, closing it, that only rests
+ * on the walls (closure *Rests*) with no flap on any free edge: nothing holds it shut. Advice (a note), with the fix
+ * *Give it a tuck flap*.
+ */
+export function lidLooseIssues(d: Design): Issue[] {
+  const out: Issue[] = [];
+  // only a board folded off another can seal its box
+  const folded = new Set(Object.values(d.connections).filter((c) => c.grown && c.kind === 'fold').map((c) => c.b.panelId));
+  for (const id of d.order) {
+    const L = folded.has(id) ? d.panels[id] : undefined;
+    if (!L || L.edgeFlaps?.length || matOf(d, id).kind === 'plywood' || !sealOf(d, id)) continue;
+    if (closureOf(d, id).style !== 'rest') continue;
+    out.push({ key: 'val.lidLoose', vars: { panel: L.name }, target: { kind: 'panel', id } });
+  }
+  return out;
 }
 
 /**

@@ -3505,6 +3505,58 @@ not the level.
 - The app itself is unchanged on a phone: *Continue anyway* shows the computer's layout.
 - A phone held sideways whose shorter side is 600 px or more (a few large phones) counts as a tablet.
 
+## 7 December (the owner): the last lid issues, two failing specs, help text ✅
+
+The owner: "tackle the two remaining bugs, non rectangular lid, lid hinge availability, all other lid issues you
+mentioned, and inconsistencies in help text".
+
+What a student sees:
+- **A plywood lid that follows sloped walls** now works with *Best fit*: its lip stands between the side walls, a fit's
+  clearance off each, instead of running through them, which the edit's check refused (`follow-lid.spec:99`). *Best
+  fit* offers no lid the check would refuse (`followBest` tries each on a copy with `checkEdit`).
+- **The scoop organiser's picture** is drawn from behind, where its partitions show; at list size it looked like the
+  scoop tray's (`preset-sheet.spec:11`).
+- **Any face can be a lid** (ONE_FRAME_PLAN.md U3 item 3). A face that is not a rectangle (a gable, a hexagon's top, a
+  house end) is a hinged flap drawn to the face's outline off the side it hinges on (`traceFace` in
+  `src/model/reassemble.ts`: the board's corners and wall inserts, checked against the face's own corners). On card and
+  corrugated its edge farthest from the hinge ends in a tuck flap (the endings of milestones 161–163); on plywood it
+  rests on the boards round it (`Panel.restsOn`, covered by `closureCovers` as a closure's walls are). A face with a
+  hole in it cannot be a lid, and the face card says why; a face whose outline cannot be drawn off its hinge is left open
+  and said (`make.p.lidShape`).
+- **The hinge is picked on the shape** (U3 item 4): while a face is a lid its edges are drawn on the stage, the hinge
+  solid green and the others dashed; a tap on one hinges the lid there (one undo step). The list on the face card stays.
+  The card is laid out in rows and stands beside the face, on the first side with room, clear of the edges to tap.
+- **A lid by a cut on boards has a lip** (U3 item 5): on plywood and corrugated a strip is glued face to face inside each
+  of the box's walls at the cut, standing up past it into the lid, as a telescoping lid's rim does. Each stops two
+  thicknesses and 1 mm short of the walls across its ends, half on the wall and half above, no higher than the lid's
+  inside (`lidLips`). A lid too shallow for one gets none. The Make card says which; the strips are *Lip · Front wall* …
+- **Nothing holds this lid shut** (DIELINE_DNA_PLAN.md D4 item 4, `val.lidLoose`): a card or corrugated board folded
+  over its box's opening that only rests on it (closure *Rests*), with no flap on any free edge. A note, not a problem
+  (the design is still ready to cut), with the fix *Give it a tuck flap* (the first of tuck, tuck with slit locks or tab
+  lock that fits). Notes with a fix now show its button.
+- **Help text**: the closure's help said *front wall* and *side walls* when its lip was moved to a side; it now says *the
+  wall it closes into* and *the other walls under the lid* (help, dust flaps, thumb notch, tab lock, glued). *Make a
+  lid* on the shapes bar says that a side can be hinged as a lid instead.
+
+**Verified**
+- `tests/bestlid.test.ts`: a plywood lip between the side walls, the edit not refused.
+- `tests/openings.test.ts`: a gable, a hexagon top and a house end on card and corrugated (outline, tuck flap, one
+  piece, no overlaps, no problems); the same on plywood; a face with a hole left open; a plywood lid by a cut with four
+  lips glued inside the walls (where they stand, no problems, named); corrugated; too shallow, none.
+- `tests/lidLoose.test.ts` (new): card and corrugated, said as advice and fixed; a flap on a free edge holds it;
+  plywood not said.
+- Browser: `make-fold.spec.ts` (a box top's hinge tapped; a gable lid hinged by a tap, folded in one piece; a lid by a
+  cut's lips and the shallow lid's note), `closures.spec.ts` (the side lip's help names no front wall; the loose lid's
+  note and its fix), `follow-lid.spec.ts`, `preset-sheet.spec.ts`. Looked at the face card on a gable and a box top.
+
+**Limitations**
+- A lid by a cut's lip fits the lid's walls with no play across (its outer face is their inner face): on plywood that
+  is thick or swollen it may need sanding.
+- A traced lid's hinge must be one straight edge of the face, with the rest of its outline beyond it; a face whose
+  outline turns back past its hinge is left open.
+- The note for a loose lid is for card and corrugated lids folded off a wall; a plywood lid resting on its walls is how
+  plywood lids close, and is not said.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

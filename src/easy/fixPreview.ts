@@ -69,6 +69,7 @@ export const issueEffect = (i: Issue): MsgKey | null => EFFECT[i.key] ?? null;
 /** A fix by what it does. */
 const FIX_LABEL: Record<string, MsgKey> = {
   'val.offSheet': 'fix.repack',
+  'val.lidLoose': 'fix.tuckFlap',
   'val.piecesOverlap': 'fix.repack',
   'val.tooBig': 'fix.shrink',
   'val.tooBigGrain': 'fix.turn',
