@@ -8,6 +8,7 @@ import { validate } from '../src/model/validate';
 import { blocking, canFix, fixIssue } from '../src/easy/fix';
 import { fixLabel } from '../src/easy/fixPreview';
 import { translate } from '../src/i18n';
+import { defaults, generate, templateById } from '../src/templates/registry';
 
 const [CARD, CORR16, , PLY] = MATERIALS;
 
@@ -62,6 +63,11 @@ describe('a lid nothing holds shut (val.lidLoose)', () => {
     expect(setEnding(d, lid, 'e1', 'tuck') || setEnding(d, lid, 'e3', 'tuck')).toBeTruthy();
     solve(d);
     expect(loose(d)).toEqual([]);
+  });
+
+  it('a folder box (FEFCO 0443, 0444): its end walls rest against the front, held by the lid; nothing is said', () => {
+    const fb = templateById('folderBox')!;
+    for (const hinge of ['back', 'front']) for (const m of [CARD, CORR16]) expect(loose(generate(fb, m, { ...defaults(fb), hinge }))).toEqual([]);
   });
 
   it('plywood: a lid resting on its box is how plywood lids close, and is not said', () => {

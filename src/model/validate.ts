@@ -4,7 +4,7 @@ import { lineOutside, lineSplits } from './lines';
 import type { Design, P2, Panel, V3 } from './types';
 import { allFoldOvers, foldOverDims } from './foldover';
 import { findEdge, segDir, segInward } from './edges';
-import { toWorld } from './frame';
+import { edgeWorld, toWorld } from './frame';
 import { instancePolys, isOutlineShape, ownOutline } from './outline';
 import { throughHits, throughRegions } from './through';
 import { isRectSketch, segLength, sketchRing } from './edges';
@@ -158,12 +158,22 @@ export function validate(d: Design): Issue[] {
 /**
  * DIELINE_DNA_PLAN.md D4 item 4: a card or corrugated board folded over its box's opening, closing it, that only rests
  * on the walls (closure *Rests*) with no flap on any free edge: nothing holds it shut. Advice (a note), with the fix
- * *Give it a tuck flap*.
+ * *Give it a tuck flap*. A lid is folded off a level edge (a wall's top); a board folded off a wall's upright end that
+ * rests against the next wall is an end wall, held by what closes over it (a folder box's ends, FEFCO 0443).
  */
 export function lidLooseIssues(d: Design): Issue[] {
   const out: Issue[] = [];
-  // only a board folded off another can seal its box
-  const folded = new Set(Object.values(d.connections).filter((c) => c.grown && c.kind === 'fold').map((c) => c.b.panelId));
+  // only a board folded off another, on a level edge, can be a lid
+  const folded = new Set(
+    Object.values(d.connections)
+      .filter((c) => {
+        if (!c.grown || c.kind !== 'fold' || !d.panels[c.a.panelId]) return false;
+        const [a, b] = edgeWorld(d.panels[c.a.panelId], c.a.edge);
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        return len > 1e-6 && Math.abs(b[1] - a[1]) / len < 0.5;
+      })
+      .map((c) => c.b.panelId),
+  );
   for (const id of d.order) {
     const L = folded.has(id) ? d.panels[id] : undefined;
     if (!L || L.edgeFlaps?.length || matOf(d, id).kind === 'plywood' || !sealOf(d, id)) continue;
