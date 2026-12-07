@@ -366,7 +366,13 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     affects: ['walls'],
   });
   out.push(display('display', 'none', ['none', 'low']));
-  out.push(display('flapsOn', 'auto', ['auto', 'long', 'end']));
+  // which walls carry the corner flaps: an open tray's, or (FEFCO 0307) a lift-off lid's and its box's alike
+  const cornered = (p: Params, m: MaterialProfile) => shown(p, m) || (rollable(p, m) && p.lid === 'liftoff' && (p.rim ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock');
+  out.push({ ...display('flapsOn', 'auto', ['auto', 'long', 'end']), when: cornered, allowed: (v, p, m) => v === 'auto' || (cornered(p, m) && cleanWith(def(), m, p, 'flapsOn', v)) });
+  // and glued outside the other walls (the owner's list, after pacxio's `corner_side: out`; FEFCO 0873, 0307), once it
+  // is said which walls carry them
+  const sided = (p: Params, m: MaterialProfile) => cornered(p, m) && (p.flapsOn === 'long' || p.flapsOn === 'end');
+  out.push({ ...display('flapSide', 'in', ['in', 'out']), when: sided, allowed: (v, p, m) => v === 'in' || (sided(p, m) && cleanWith(def(), m, p, 'flapSide', v)) });
   out.push(display('backWall', 'single', ['single', 'double']));
   // top flaps (the owner's list, L9; FEFCO 0416, 0403): two half-width lid flaps on the long walls' tops, meeting in the
   // middle, dust ears at their ends folding down inside the end walls; an open box of four straight walls, front full height
@@ -599,8 +605,14 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // walls carry the corner flaps, then the back rolled double
   if (rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock') {
     if (p.display === 'low') setLowFront(d, tray);
-    if (p.flapsOn === 'long' || p.flapsOn === 'end') setFlapsOn(d, tray, p.flapsOn);
+    if (p.flapsOn === 'long' || p.flapsOn === 'end') setFlapsOn(d, tray, p.flapsOn, p.flapSide === 'out');
     if (p.backWall === 'double') setDoubleBack(d, tray);
+  }
+  // a lift-off lid's corners and its box's (FEFCO 0307): the box's first, so the lid stands out past its flaps
+  if (rollable(p, d.material) && p.lid === 'liftoff' && (p.rim ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock' && (p.flapsOn === 'long' || p.flapsOn === 'end')) {
+    const lidTray = Object.keys(d.trays).find((t) => t !== tray);
+    setFlapsOn(d, tray, p.flapsOn, p.flapSide === 'out');
+    if (lidTray) setFlapsOn(d, lidTray, p.flapsOn, p.flapSide === 'out');
   }
   // and top flaps over it (FEFCO 0416, 0403), last: they hinge on the long walls as the corners and rolls left them
   if (p.cornerJoin === 'open' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none' && p.cornerLock !== 'lock') setTrayKinds(d, tray, { cornerKind: 'butt' });

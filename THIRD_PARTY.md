@@ -112,6 +112,10 @@ on corrugated; the depth it needs on corrugated is CutForge's own.
 0242 after `STYLES`' entry (`{kind: hang_mid}` with a snap bottom): the two hang plates folded back to back, the hole
 through both, as a second plate off the carton's header (`reconcileHangers` in `src/model/cartons.ts`); the back flaps,
 the plate over the front half and the lid's slot are left out.
+The outside corner flaps (FEFCO 0873, 0307) after `TRAYS`' and `SETS`' `corner_side: out`: the carrying wall to the other
+wall's outer face, the other cut back to its inner face, the flap round the corner (`Connection.flapOut` in
+`src/model/seams.ts`); 0307's lid a board further out for them (`lidGap`). 0854 after `KITS`' entry (a slope-mouthed box
+with one long and two cross dividers), as the display tray with the box's grid.
 
 pacxio's licence, as in its repository:
 

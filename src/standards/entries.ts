@@ -215,6 +215,13 @@ export const STD_ENTRIES: StdEntry[] = [
   fefco('0933', 'insert', 'gridInsert', { corrugated: ['noGlue', 'flatPacks'] }),
   // the owner's list (L9's display trays): a low front, the end walls sloping down to it, after pacxio's extend_display
   ...displayTrays(),
+  // the owner's list: pacxio's 0307 set, a base and a lift-off lid, both trays with the long walls' corner flaps glued
+  // outside the end walls
+  { id: F('0307'), code: 'FEFCO 0307', catalogue: 'FEFCO', family: 'lidBase', structure: 'box', words: { lid: 'liftoff', flapsOn: 'long', flapSide: 'out' }, sizes: { width: 160, depth: 110, height: 60 }, kinds: [C], name: 'std.flapLidBase', desc: 'std.flapLidBase.desc', traits: { corrugated: ['reclosable'] } },
+  // the owner's list: pacxio's magazine rack, 0802 with the end walls' corner flaps glued outside the long walls
+  { id: F('0873'), code: 'FEFCO 0873', catalogue: 'FEFCO', family: 'display', structure: 'tray', words: { display: 'low', flapsOn: 'end', flapSide: 'out', backWall: 'double' }, sizes: { width: 200, depth: 120, height: 70 }, kinds: [C], name: 'std.magazineTray', desc: 'std.magazineTray.desc', traits: { corrugated: ['doubleWalls'] } },
+  // the owner's list: pacxio's 0854 kit, a slope-mouthed display box with one long divider and two cross dividers
+  { id: F('0854'), code: 'FEFCO 0854', catalogue: 'FEFCO', family: 'display', structure: 'tray', words: { display: 'low', backWall: 'single', spacesBy: 'count', nx: 3, ny: 2 }, sizes: { width: 200, depth: 120, height: 80 }, kinds: [C], name: 'std.displayGrid', desc: 'std.displayGrid.desc', traits: { corrugated: [] } },
   // the owner's list: the open tray rolled double on its front and back (0423, 0422 turned round) or on all four walls,
   // the outer walls carrying the corner ears (0425.1)
   { id: F('0423'), code: 'FEFCO 0423', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'ends' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.ends', desc: 'std.rolled.ends.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },

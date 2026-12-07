@@ -387,6 +387,12 @@ export type Connection = {
   /** Broken because the panels still meet but too briefly for the joint (a cut took the contact). */
   thin?: boolean;
   /**
+   * A glued corner's flap on the receiver's outside (the owner's list, after pacxio's `corner_side: out`; FEFCO 0873,
+   * 0307): the owner runs on to the receiver's outer face, the receiver is cut back to the owner's inner face, and the
+   * flap wraps round the corner onto it. Absent: inside, the owner cut back to the receiver's inner face.
+   */
+  flapOut?: boolean;
+  /**
    * Tab-and-slot: tabs flush with the receiver's far face (default), or long
    * enough to pass through and fold under (`lockDepth` mm past the far face,
    * null = max(4, 1.5t)), with a score where they leave the slot; or

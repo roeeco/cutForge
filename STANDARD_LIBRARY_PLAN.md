@@ -562,8 +562,8 @@ every code of the family builds clean, which the families' own tests decide.
 
 ### Where it stands (6 December 2026, end of session)
 
-**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 193 packages;
-the coverage table lists 176 of the 417 codes in scope (all 130 ECMA, 46 FEFCO) and 38 out of scope.
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 196 packages;
+the coverage table lists 179 of the 417 codes in scope (all 130 ECMA, 49 FEFCO) and 38 out of scope.
 
 **The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
 0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
@@ -632,6 +632,25 @@ the coverage table lists 176 of the 417 codes in scope (all 130 ECMA, 46 FEFCO) 
     glues inside the opposite wall. The tube's seam is always at a corner, and nothing grows off a seam across the box;
     dividers stand on a base, which a slotted case has not. It needs a seam at a point along a wall, and a board grown
     off it: the owner's *mixing in dividers* is a milestone of its own.
+- **0873** (packshot 215): a new word of the tray's corner flaps, *glued outside* (`flapSide`; `Connection.flapOut`,
+  the glue corner in `src/model/seams.ts`): the carrying wall runs on to the other's outer face, the other is cut back
+  to the carrier's inner face, and the flap wraps round the corner onto its outside. 0873 is 0802 with it (pacxio's
+  magazine rack). As built: the catalogue's U cut in the front is not drawn (pacxio's neither).
+- **0307** (packshot 216): the box's lift-off lid with the corner words on both trays: the long walls' flaps glued
+  outside the end walls, base and lid alike, the lid a board further out to clear the base's flaps (`lidGap`). As
+  built: pacxio's 0457 trays hook their flaps in place; here they are glued.
+- **0854** (packshot 214): the display tray's low front with the box's grid, three spaces by two: one long divider and
+  two cross dividers slotted together. As built: a tray's base where pacxio's 0801 box has an auto-lock bottom, and the
+  dividers rectangular at the box's height, not following the end walls' slope.
+- **Left out, not forced** (`LEFT_OUT`):
+  - **0314:** a sleeve with a cap at each end, three parts of two structures sized to each other; the engine's sets
+    are a box and its own lid.
+  - **0840, 0842, 0847:** floor stands, a shell with shelves or racks (0842 a slope-mouthed case under two shelves),
+    parts sized to the shell that the engine has no structure for.
+  - **0841:** a tube with a sloped mouth, closed at its foot with half flaps: the carton has no sloped mouth, and the
+    box's sloped display tray would be 0817 again.
+  - **0861:** the catalogue's tube of twisted triangles; pacxio reads it as a square tube, open at the top, its
+    bottom flaps glued, which is the open-top case (0200) again.
 
 ## 7. Not in this plan
 

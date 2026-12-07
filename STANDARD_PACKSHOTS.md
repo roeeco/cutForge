@@ -284,6 +284,14 @@ Packages that are listed on both boards (050–068) show one board in their pict
 | 212 | FEFCO 0217 | Case with a gable top and handle | Kraft corrugated upright case, its top two sloping roof panels meeting over the peaked end walls, a handle slot in each roof near the ridge; a snap-lock bottom; seen at an angle from slightly above. |
 | 213 | FEFCO 0242 | Case with a folded hang tab | Kraft corrugated upright case, a double-thickness hang tab standing up off its back with a euro slot through it, the lid off the front tucked in just in front of the tab; a snap-lock bottom; seen at an angle from the front. |
 
+## FEFCO displays and a set with outside corner flaps (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 214 | FEFCO 0854 | Display box with dividers | Kraft corrugated open display box, its front low and the end walls sloping down to it, a grid of one long and two cross dividers slotted together into six spaces; seen from the front at an angle. |
+| 215 | FEFCO 0873 | Magazine display tray | Kraft corrugated display tray, a low front, the end walls sloping up to a tall double back rolled over at the top; small trapezoid corner flaps glued on the outside of the front and back; seen from the front at an angle. |
+| 216 | FEFCO 0307 | Lid and base with outside corner flaps | Two kraft corrugated trays, a deep base and a shallow lid lifted off and leaning against it, on both the corner flaps of the long walls glued on the outside of the end walls; seen at an angle. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |

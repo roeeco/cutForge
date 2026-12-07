@@ -45,11 +45,17 @@ export const LEFT_OUT: Record<string, string> = {
   '0241': 'its hang plates stand on the end flaps, back to back up through a slit in a full lid: the engine has no lid slit with boards through it (the header on the back wall would be 0242 again)',
   '0226': "its end flaps join the long flaps through triangles folded flat between them, a loop of creases: the carton's flaps are cut apart by slots, and the gusset is a wall corner standing at 90°",
   '0228': 'its seam is in the middle of a long wall, a partition folded in off one half and glued inside the other wall: the seam is always at a corner, and nothing grows off a seam across the box',
+  '0314': "a sleeve with a cap at each end, three parts of two structures sized to each other: the engine's sets are a box and its own lid",
+  '0840': 'a floor stand, a shell with four shelves: parts sized to the shell that the engine has no structure for',
+  '0842': 'a slope-mouthed case under two shelves: shelves sized to the case that the engine has no structure for',
+  '0847': 'a shell with rows of holes and two racks: parts sized to the shell that the engine has no structure for',
+  '0841': "a tube with a sloped mouth, closed at its foot with half flaps: the carton has no sloped mouth, and the box's sloped display tray would be 0817 again",
+  '0861': "the catalogue's tube of twisted triangles; pacxio's square reading (open top, glued bottom flaps) would be the open-top case, 0200, again",
 };
 
 export function notYet(r: PacxioRow): { milestone: string; why: string } {
   if (OUT_OF_SCOPE.has(r.code)) return { milestone: 'out', why: 'out of scope: not a container, sleeve, divider set or display (the owner, 6 December)' };
-  if (r.code in LEFT_OUT) return { milestone: 'L8 (left out)', why: LEFT_OUT[r.code] };
+  if (r.code in LEFT_OUT) return { milestone: r.code.startsWith('02') ? 'L8 (left out)' : 'L10 (left out)', why: LEFT_OUT[r.code] };
   if (r.catalogue === 'ECMA') {
     // L6: every class A code is built (the carton's words, `ecmaWords`); one not listed is a slip
     return { milestone: '?', why: "a class A code the carton's words should say" };

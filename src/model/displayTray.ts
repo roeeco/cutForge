@@ -72,7 +72,7 @@ export function longWalls(d: Design, trayId: string): [string, string] | null {
  * Glued corners whose flaps the long walls carry (`long`, glued to the end walls) or the end walls carry (`end`, glued
  * to the long walls). The flap is carried by a joint's `a` board.
  */
-export function setFlapsOn(d: Design, trayId: string, on: 'long' | 'end'): boolean {
+export function setFlapsOn(d: Design, trayId: string, on: 'long' | 'end', out = false): boolean {
   const w = ringOf(d, trayId);
   const long = longWalls(d, trayId);
   if (!w || !long) return false;
@@ -81,6 +81,9 @@ export function setFlapsOn(d: Design, trayId: string, on: 'long' | 'end'): boole
   for (const c of Object.values(d.connections)) {
     if (c.grown || c.trayId !== trayId || c.kind !== 'glue' || c.b.edge === FACE) continue;
     if (!carriers.includes(c.a.panelId) && carriers.includes(c.b.panelId)) [c.a, c.b] = [c.b, c.a];
+    // glued on the other walls' outside (FEFCO 0873)
+    if (out) c.flapOut = true;
+    else delete c.flapOut;
   }
   solve(d);
   return true;
