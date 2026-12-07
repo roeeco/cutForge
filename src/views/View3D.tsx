@@ -46,7 +46,8 @@ import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
 import { boxBaseOf, splitAt } from '../easy/dividerTools';
 import { DivideBox, SplitHover } from './divideTool';
-import { FLOOR_FRAME, faceOut, hostFrame, liesLevel, placeFrame } from '../model/place';
+import { ownOutline } from '../model/outline';
+import { FLOOR_FRAME, faceOut, hostFrame, liesLevel, openBases, placeFrame } from '../model/place';
 import { edgeLabel, panelLabel } from '../model/names';
 import { gestureHint } from './gestureHint';
 import { Segmented } from '../ui/NumField';
@@ -57,7 +58,7 @@ import { closeAsGo, doGrow, effectiveGrow, growAddKey, growConfirm, growOverlap,
 import { followPreview } from './follow';
 import { sketchRing, wallCorners } from '../model/edges';
 import { closedAt, handlePlane, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
-import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
+import { boxCardOf, MIN_EDGE, trayOf, wallHeight } from '../model/trays';
 import { statedField } from '../ui/BoxSizeUI';
 import { allowedKinds, newTrayKinds } from '../model/jointDefaults';
 import { isOutlineShape } from '../model/outline';
@@ -750,6 +751,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   // several panels selected (milestone 31): the group gizmo instead of one panel's widgets
   const multi = selAlso.length > 1;
   const selPanel = sel?.kind === 'panel' && !multi ? sel.id : null;
+  const guideBases = useMemo(() => openBases(design), [design]);
   const selDetailPanels = useMemo(() => new Set(selectedDetailIds(sel).map((id) => findDetail(design, id)?.panel.id)), [sel, design]);
   const focus = selPanel;
   const selGrown = selPanel ? parentConnection(design, selPanel) : undefined;
@@ -783,6 +785,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {design.order.map((id, index) => {
         const p = design.panels[id];
         if (!p || hiddenIds.has(id) || bowIds.includes(id)) return null;
+        // a carton's or sleeve's open base is no board: only its footprint, while the card with its box settings is open
+        if (guideBases.has(id)) return selPanel && (selPanel === id || boxCardOf(design, id) === selPanel) ? <BaseFootprint key={id} p={p} m={display.xf.get(id) ?? IDM} /> : null;
         const selected = selPanel === id || selAlso.includes(id) || selDetailPanels.has(id) || selEdge?.panelId === id;
         return (
           <PanelObject
@@ -1081,6 +1085,28 @@ function AOEffects() {
       {createPortal(<FloorGrid />, gridScene)}
       <GroundShadow into={gridScene} />
     </>
+  );
+}
+
+/** The footprint of an open tray's base (it only places the walls): a dashed outline on the floor of the box. */
+function BaseFootprint({ p, m }: { p: Panel; m: THREE.Matrix4 }) {
+  const line = useMemo(() => {
+    const ring = ownOutline(p).rings[0] ?? [];
+    const pts = ring.map((e) => new THREE.Vector3(e.a.x, e.a.y, 0.3));
+    if (pts.length) pts.push(pts[0].clone());
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color: STAGE.selected, dashSize: 6, gapSize: 4, transparent: true }));
+    l.computeLineDistances();
+    l.userData.noAO = true;
+    l.raycast = () => null;
+    return l;
+  }, [p]);
+  useEffect(() => () => (line.geometry.dispose(), (line.material as THREE.Material).dispose()), [line]);
+  const matrix = useMemo(() => m.clone().multiply(frameMatrix(p.frame)), [m, p.frame]);
+  return (
+    <group matrixAutoUpdate={false} matrix={matrix}>
+      <primitive object={line} />
+    </group>
   );
 }
 

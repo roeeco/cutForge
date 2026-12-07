@@ -18,6 +18,7 @@ import { BandObject } from './bandMesh';
 import { BendBead, Flaps, PanelObject } from './View3D';
 import { pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
+import { openBases } from '../model/place';
 
 const IDM = new THREE.Matrix4();
 const NOOP = () => {};
@@ -36,12 +37,13 @@ function Model({ d }: { d: Design }) {
   // a pillow pack bowed open (L13), in place of its two boards and their flaps
   const pillow = useMemo(() => pillowOf(d), [d]);
   const bowIds = pillow ? pillow.boards.map((b) => b.id) : [];
+  const guides = openBases(d);
   return (
     <>
       {pillow && <BowObject d={d} pl={pillow} xf={display.xf} k={1} />}
       {d.order.map((id, index) => {
         const p = d.panels[id];
-        if (!p || bowIds.includes(id)) return null;
+        if (!p || bowIds.includes(id) || guides.has(id)) return null;
         return (
           <PanelObject
             key={id}

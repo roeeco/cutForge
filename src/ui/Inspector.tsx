@@ -27,7 +27,7 @@ import type { DetailOp } from '../model/types';
 import { fmtNum } from '../i18n';
 import { edgeLabel, isAutoName, panelLabel } from '../model/names';
 import { frameNormal } from '../model/frame';
-import { liesLevel } from '../model/place';
+import { liesLevel, openBases } from '../model/place';
 import { sketchFillets, sketchMaxRadius } from '../model/edges';
 import { KEEP_STRAIGHT } from '../geom/fillet';
 import { Icon } from './icons';
@@ -50,7 +50,7 @@ import { setMode, workshopOnly } from '../easy/mode';
 import { LazySculptCard } from '../sculpt/ui/lazy';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
-import { boxBaseOf, trayOf } from '../model/trays';
+import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
 import { DielineOffer } from './DielineOffer';
 import { PartFields, partTitle } from './PartUI';
@@ -240,17 +240,24 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
     if (p) {
       const pc = parentConnection(d, id);
       const parent = pc ? d.panels[pc.a.panelId] : undefined;
-      const boxTray = boxOfBase(d, id);
-      const growable = growableEdges(d, id).map((key) => ({ key }));
+      // a carton's or sleeve's open base is no board (never cut, not drawn): one of its folding walls carries the box's
+      // settings instead (the owner, 7 December 2026), and the base's own card, reached only by an old link, is just those
+      const guides = openBases(d);
+      const guideBase = guides.has(id);
+      const role = baseRoleOf(d, id);
+      const cardBase = role ?? id;
+      const boxTray = boxOfBase(d, cardBase);
+      const growable = guideBase ? [] : growableEdges(d, id).map((key) => ({ key }));
       body = (
         <section data-testid="inspector-panel" key={id}>
           {/* the Workshop brief, milestone 3: the part's identity and the tool at work stay in view while the card scrolls */}
           <div className="card-pin" data-testid="card-pin">
-          <p className="kicker" data-testid="panel-kicker">{placedWhere(d, id, t) ?? t('insp.part')}</p>
+          <p className="kicker" data-testid="panel-kicker">{guideBase ? t('box.kicker') : (placedWhere(d, id, t) ?? t('insp.part'))}</p>
           {/* a box's settings are on its base's card: every other board of the box links there (the owner, 5 December 2026) */}
           {(() => {
-            const b = boxBaseOf(d, id);
-            return b ? (
+            const b0 = boxBaseOf(d, id);
+            const b = b0 && boxCardOf(d, b0);
+            return b && b !== id && !role ? (
               <button className="link box-link" onClick={() => useStore.getState().select({ kind: 'panel', id: b })} title={t('box.linkHelp')} data-testid="box-link">
                 {t('box.link')}
               </button>
@@ -258,9 +265,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           })()}
           <div className="card-head">
             <PartTitle panelId={id} />
-            <button className="ghost icon-btn" onClick={() => useStore.getState().openSolo(id)} aria-label={t('solo.open')} title={t('solo.open')} data-testid="open-solo">
+            {!guideBase && <button className="ghost icon-btn" onClick={() => useStore.getState().openSolo(id)} aria-label={t('solo.open')} title={t('solo.open')} data-testid="open-solo">
               <Icon name="solo" />
-            </button>
+            </button>}
             <button className="ghost icon-btn danger" onClick={() => apply((x) => deletePanel(x, id))} aria-label={t('insp.delete')} title={t('insp.delete')} data-testid="delete-panel">
               <Icon name="trash" />
             </button>
@@ -270,8 +277,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {/* known packaging styles that fit the box, at the top of its card where they are seen (6 December 2026: under
               the tray's heading, far down the card, they were missed) */}
           {(() => {
-            const tr = trayOf(d, id);
-            return tr && tr.baseId === id && !tr.lidOf && mainTray(d) === tr.id ? <DielineOffer trayId={tr.id} /> : null;
+            const tr = trayOf(d, cardBase);
+            return tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id ? <DielineOffer trayId={tr.id} /> : null;
           })()}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {p.divider ? (
@@ -288,7 +295,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               );
             })()
           )}
-          {parent && <p className="note">{t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
+          {parent && !role && <p className="note">{guides.has(parent.id) ? t('insp.widthOwnedBox') : t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
           {(() => {
             const f = boxTray ? statedField(d, boxTray, 'd') : null;
             // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
@@ -318,20 +325,24 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {!parent && !p.divider && (
             <NumField label={t('insp.rotation')} value={panelYaw(p)} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, id, v))} testId="panel-yaw" />
           )}
+          {role && <NumField label={t('insp.rotation')} value={panelYaw(d.panels[role])} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, role, v))} testId="panel-yaw" />}
           {!parent && !p.divider && p.place && <TurnFields panelId={id} />}
-          <Gate f="hinge">
-            <PanelHinge panelId={id} />
-          </Gate>
+          {/* a wall standing on an open base is not hinged to anything real */}
+          {!(parent && guides.has(parent.id)) && (
+            <Gate f="hinge">
+              <PanelHinge panelId={id} />
+            </Gate>
+          )}
           {/* milestone 161: how each edge of a grown board ends, right under its fold (✓ selects the new board) */}
           <EndingsSection panelId={id} />
           <Gate f="hinge">
-            {pc?.kind === 'fold' && <BendSection c={pc} />}
-            {pc && <CutChoice c={pc} />}
+            {pc?.kind === 'fold' && !guides.has(pc.a.panelId) && <BendSection c={pc} />}
+            {pc && !guides.has(pc.a.panelId) && <CutChoice c={pc} />}
           </Gate>
           {/* how a lid closes its box is on the lid's card in Quick build too (PACKAGING_PLAN.md decision 8); it was behind More… */}
           <ClosureSection panelId={id} />
           {/* one rule for which outlines can be edited (milestone 101), shared with outline mode */}
-          {!outlineWhy(d, id) && view === '3d' && (
+          {!guideBase && !outlineWhy(d, id) && view === '3d' && (
             <button
               className={editOutline === id || outlineMode ? 'on' : ''}
               aria-pressed={editOutline === id || outlineMode}
@@ -347,11 +358,11 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <PointCurve panelId={id} />
             </Gate>
           )}
-          <TraySection panelId={id} />
+          <TraySection panelId={cardBase} />
           <LidSection panelId={id} />
-          <LinesSection panelId={id} />
+          {!guideBase && <LinesSection panelId={id} />}
           {/* cut and print: pictures printed on this board */}
-          <PrintsSection panelId={id} />
+          {!guideBase && <PrintsSection panelId={id} />}
           <InsideSection panelId={id} />
           <ClearSizes panelId={id} />
           {/* only the edges a board can still grow from: a row of greyed buttons for the walled ones was noise */}
@@ -378,7 +389,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </div>
           )}
           {/* the editor review (21 November): what a part rarely needs, folded under one header (remembered per browser) */}
-          <Section
+          {!guideBase && <Section
             id="partMore"
             className="subsection part-more"
             testId="part-more"
@@ -416,7 +427,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   <JointsAdvanced panelId={id} />
                 </Gate>
               </>
-          </Section>
+          </Section>}
         </section>
       );
     }

@@ -55,6 +55,20 @@ export function trayWalls(d: Design, trayId: string): string[] {
   return d.order.filter((id) => Object.values(d.connections).some((c) => c.grown && c.trayId === trayId && c.b.panelId === id));
 }
 
+/** The board that carries an open tray's box settings (a carton or sleeve: its base only places the walls, is never cut
+ *  and is not drawn, so the first of its folding walls stands in for it); the base itself for any other box. */
+export function boxCardOf(d: Design, baseId: string): string {
+  const t = Object.values(d.trays ?? {}).find((x) => x.baseId === baseId && !x.lidOf);
+  if (!t || t.base !== 'open') return baseId;
+  return trayWalls(d, t.id).find((id) => d.panels[id]) ?? baseId;
+}
+
+/** The open base whose box settings this board carries (see boxCardOf), or null. */
+export function baseRoleOf(d: Design, id: string): string | null {
+  for (const t of Object.values(d.trays ?? {})) if (t.base === 'open' && !t.lidOf && d.panels[t.baseId] && t.baseId !== id && boxCardOf(d, t.baseId) === id) return t.baseId;
+  return null;
+}
+
 /** Wall height for a tray of outer height H: walls standing on the base lose its thickness. */
 export function wallHeight(d: Design, kind: ConnectionKind, H: number, baseId?: string): number {
   return kind === 'finger' ? H : H - (baseId ? tOf(d, baseId) : d.material.thickness);

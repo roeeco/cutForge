@@ -10,6 +10,7 @@ import { bandGeometry } from './bandMesh';
 import { matOf } from '../model/materials';
 import { boxBases, compartments } from '../easy/objects';
 import { trayRing } from '../model/cartons';
+import { openBases } from '../model/place';
 import { flapMatrix } from './foldView';
 import { autoPose, boxOf, posedDisplay, sideOfFlaps, type Pose, type PoseProp, type Posed } from './pose';
 import { edgeFeatures } from '../model/edgeFeatures';
@@ -753,9 +754,10 @@ function designFaces(d: Design, shown: Posed, drawn = new Set<string>()): Face[]
       drawn.add(`board:${b.id}`);
     });
   }
+  const guides = openBases(d);
   for (const id of d.order) {
     const p = d.panels[id];
-    if (!p || bowed.has(id)) continue;
+    if (!p || bowed.has(id) || guides.has(id)) continue;
     const M = (shown.xf.get(id) ?? IDM).clone().multiply(frameMatrix(p.frame));
     boardFaces(d, id, M, matOf(d, id).kind, faces, floors.has(id), drawn);
     drawn.add(`board:${id}`);
@@ -820,7 +822,8 @@ export function pictureCoverage(design: Design): { want: string[]; drawn: string
   const drawn = new Set<string>();
   designFaces(d, shown, drawn);
   const want: string[] = [];
-  for (const id of d.order) if (d.panels[id]) want.push(`board:${id}`);
+  const guides = openBases(d);
+  for (const id of d.order) if (d.panels[id] && !guides.has(id)) want.push(`board:${id}`);
   for (const b of shown.bands) if (d.panels[b.band.parent]) want.push(`band:${b.band.id}`);
   for (const c of Object.values(d.connections)) c.geom?.flaps3d.forEach((f, i) => f.poly.length >= 3 && d.panels[f.panelId] && want.push(`flap:${c.id}:${i}`));
   for (const h of edgeFeatures(d)) h.out.hinged.forEach((_, i) => want.push(`flap:${h.panelId}:${h.key}:${i}`));

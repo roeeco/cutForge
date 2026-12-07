@@ -7,6 +7,7 @@ import { boardColors } from './palette';
 import { foldDisplay } from './foldView';
 import { bandGeometry } from './bandMesh';
 import { bowGeometry, bowLift, bulgeSigns, pillowOf } from './bowMesh';
+import { openBases } from '../model/place';
 
 let renderer: THREE.WebGLRenderer | null = null;
 
@@ -34,9 +35,10 @@ export function renderThumbnail(d: Design, w: number, h: number): string | null 
   const signs = pl ? bulgeSigns(d, pl, shown.xf) : null;
   const bowed = pl ? new Map(pl.boards.map((b, i) => [b.id, bowGeometry(d, d.panels[b.id], b, 1, signs![i])])) : null;
   const lift = new THREE.Matrix4().makeTranslation(0, pl && bowed ? bowLift(d, pl, shown.xf, [...bowed.values()]) : 0, 0);
+  const guides = openBases(d);
   d.order.forEach((id, i) => {
     const p = d.panels[id];
-    if (!p) return;
+    if (!p || guides.has(id)) return;
     const g = bowed?.get(id) ?? panelGeometry(d, p);
     const c = boardColors(d, id, i);
     const mats = [new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.9 })];
