@@ -106,7 +106,7 @@ function PrintMesh({ it, own, shape, z }: { it: Item; own: boolean; shape: Panel
   }, [it.print, it.xf, it.own, shape, z]);
   useEffect(() => () => geom.g.dispose(), [geom]);
   const mat = useMemo(
-    () => (tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : new THREE.MeshStandardMaterial({ color: pv === 'missing' ? '#c9c2b8' : '#e8e2d8', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
+    () => (tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) : new THREE.MeshStandardMaterial({ color: pv === 'missing' ? '#c9c2b8' : '#e8e2d8', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
     [tex, pv === 'missing'],
   );
   useEffect(() => () => mat.dispose(), [mat]);

@@ -15,7 +15,8 @@ import { openWrapOnStage, shownBox } from './pose';
 import { allFoldOvers } from '../model/foldover';
 import { FoldOverObject } from './foldOver3d';
 import { BandObject } from './bandMesh';
-import { BendBead, Flaps, PanelObject } from './View3D';
+import { Flaps, FoldFillets, PanelObject } from './View3D';
+import { computeFoldPullbacks } from './foldFillet';
 import { pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
 
@@ -32,10 +33,12 @@ function Model({ d }: { d: Design }) {
     openWrapOnStage(d, r, { shut: NO_SHUT, selected: [], foldT: 1 });
     return r;
   }, [d]);
+  const foldData = useMemo(() => computeFoldPullbacks(d), [d]);
   const foldOvers = useMemo(() => allFoldOvers(d), [d]);
   // a pillow pack bowed open (L13), in place of its two boards and their flaps
   const pillow = useMemo(() => pillowOf(d), [d]);
-  const bowIds = pillow ? pillow.boards.map((b) => b.id) : [];
+  const bowIds = useMemo(() => (pillow ? pillow.boards.map((b) => b.id) : []), [pillow]);
+  const hiddenSet = useMemo(() => new Set(bowIds), [bowIds]);
   return (
     <>
       {pillow && <BowObject d={d} pl={pillow} xf={display.xf} k={1} />}
@@ -49,6 +52,8 @@ function Model({ d }: { d: Design }) {
             p={p}
             index={index}
             m={display.xf.get(id) ?? IDM}
+            extraNotches={foldData.extraNotches.get(id)}
+            skipSegments={foldData.skipSegments.get(id)}
             selected={false}
             emphasis={0}
             hover={false}
@@ -66,13 +71,11 @@ function Model({ d }: { d: Design }) {
           />
         );
       })}
-      <Flaps d={d} xf={display.xf} foldT={1} shut={NO_SHUT} selected="" hidden={bowIds.join(',')} />
+      <Flaps d={d} xf={display.xf} foldT={1} shut={NO_SHUT} selected="" hidden={bowIds.join(',')} outlines />
       {foldOvers.map((fo) => (
         <FoldOverObject key={fo.f.id} d={d} p={d.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={1} index={d.order.indexOf(fo.panelId)} />
       ))}
-      {display.bends.map((b) => (
-        <BendBead key={b.id} b={b} d={d} index={d.order.indexOf(b.panelId)} outlines />
-      ))}
+      <FoldFillets d={d} xf={display.xf} foldT={1} shut={NO_SHUT} selected="" pullbacks={foldData} hidden={hiddenSet} outlines />
       {display.bands.map((s) => (
         <BandObject key={s.band.id} s={s} d={d} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={d.order.indexOf(s.band.parent)} outlines />
       ))}
@@ -135,6 +138,7 @@ export function Preview3D({ design, fallback }: { design: Design | null; fallbac
         className="preview3d"
         onDoubleClick={() => setHome((h) => h + 1)}
         orthographic
+        shadows
         frameloop="demand"
         camera={{ position: ISO.clone().multiplyScalar(1200).toArray(), zoom: 1, near: 1, far: 40000 }}
         dpr={[1, 2]}
@@ -143,7 +147,7 @@ export function Preview3D({ design, fallback }: { design: Design | null; fallbac
         data-testid="preview3d"
       >
         <color attach="background" args={[STAGE.bg]} />
-        <StageLights />
+        <StageLights shadows />
         <Grid
           position={[0, -0.08, 0]}
           args={[2, 2]}
