@@ -1,7 +1,11 @@
 // The 2D editor, used for the cut plan (every piece flat on its sheets) and
 // for the solo panel view (one panel face-on). Both edit the same panels as
 // the 3D workspace, with the same tools, selection and history.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PlanPrints, PrintGizmo } from './prints2d';
+import { isImageFile, putImage, retryMissing } from '../io/images';
+import { addPrint, findPrint, hasPrints, newPrintAt } from '../model/prints';
+import { selectPrint } from '../store/store';
 import { foldChips, ghostInNet, netEdges, type NetEdge } from './netPick';
 import type { Selection as StoreSelection } from '../store/store';
 import { Handles, Marquee, RotRing, useViewBox, type Box, type VB } from './canvas2d';
@@ -45,7 +49,7 @@ import { materialName } from '../ui/materialName';
 import { snapAngle } from './widgets';
 import { ConfirmBarHtml, PendingBarHtml } from './panelTool';
 import { Icon } from '../ui/icons';
-import { askConfirm } from '../ui/AppDialog';
+import { askConfirm, tellUser } from '../ui/AppDialog';
 
 const GAP = 40;
 const grid = (x: number, ev?: { altKey: boolean } | null) => gridSnap(x, ev);
@@ -80,6 +84,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const svgRef = useRef<SVGSVGElement>(null);
   const solo = soloPanel ? d.panels[soloPanel] : undefined;
   const dims = useStore((s) => !!s.viewPrefs.planDims);
+  const printsOn = useStore((s) => s.viewPrefs.printsPlan !== false);
   const dashedUsed = useMemo(() => d.order.some((id) => d.panels[id]?.lines?.some((l) => l.type === 'perf' || l.type === 'cutcrease')) || Object.values(d.connections).some((c) => c.crease && c.crease !== 'score') || Object.values(d.trays ?? {}).some((x) => x.lidOf), [d]);
   // milestone 113: the nets one beside another, picked edge by edge (no sheets)
   const net = !solo && planMode === 'net';
@@ -223,6 +228,41 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   };
   /** First placed copy showing a panel (where its shapes are edited). */
   const placedOf = (panelId: string) => layout.placed.find((p) => p.copy.copy === 0 && p.copy.panels.some((n) => n.panelId === panelId));
+  // cut and print: the selected picture's piece, and pictures dropped on the plan
+  const printSel = useStore((s) => s.printSel);
+  const printAt = useMemo(() => {
+    const f = printSel ? findPrint(d, printSel) : null;
+    const pl = f ? placedOf(f.panelId) : undefined;
+    return f && pl ? { panelId: f.panelId, pl } : null;
+  }, [printSel, d, layout]);
+  const [dropOver, setDropOver] = useState(false);
+  /** The board under a point of the plan (a first copy's), and the point on it. */
+  const boardAt = (q: Vec2): { panelId: string; at: Vec2 } | null => {
+    for (const pl of [...layout.placed].sort((a, b) => a.copy.copy - b.copy.copy)) {
+      const pq = toPiece(pl, q);
+      if (pq.x < pl.copy.origin.x - 0.5 || pq.y < pl.copy.origin.y - 0.5 || pq.x > pl.copy.origin.x + pl.copy.w + 0.5 || pq.y > pl.copy.origin.y + pl.copy.h + 0.5) continue;
+      const panelId = panelAt(pl, q);
+      if (!d.panels[panelId]) continue;
+      // every copy of a piece is the same boards: the point on the board
+      return { panelId, at: toLocal(pl, panelId, q) };
+    }
+    return null;
+  };
+  const dropPicture = async (file: File, q: Vec2) => {
+    const hit = boardAt(q);
+    if (!hit) return void tellUser(t('print.dropOnPiece'));
+    let img: Awaited<ReturnType<typeof putImage>>;
+    try {
+      img = await putImage(file);
+    } catch {
+      return void tellUser(t('print.badFile', { name: file.name }));
+    }
+    retryMissing();
+    const st = useStore.getState();
+    let id: string | null = null;
+    st.apply((dd) => void (id = addPrint(dd, hit.panelId, newPrintAt(dd, hit.panelId, img, hit.at))));
+    if (id) selectPrint(id);
+  };
   // milestone 114: building in the flat (the grow ghost, its ✓, the flap and board handles)
   const buildOk = shown(useFeature('net.build'));
   const growAdvanced = shown(useFeature('grow.advanced'));
@@ -738,11 +778,31 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         onWheel={onWheel}
         onPointerDown={onBackDown}
         onContextMenu={(e) => e.preventDefault()}
-        className={shapeTool ? 'drawing' : ''}
+        // a picture dropped on a piece is printed on the board under it (cut and print)
+        onDragOver={(e) => {
+          if (!planEdit || !Array.from(e.dataTransfer.items ?? []).some((it) => it.kind === 'file')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!dropOver) setDropOver(true);
+        }}
+        onDragLeave={() => dropOver && setDropOver(false)}
+        onDrop={(e) => {
+          setDropOver(false);
+          const file = Array.from(e.dataTransfer.files ?? []).find(isImageFile);
+          if (!file || !planEdit) return;
+          e.preventDefault();
+          void dropPicture(file, svgPoint(e));
+        }}
+        className={[shapeTool ? 'drawing' : '', dropOver ? 'drop-over' : ''].filter(Boolean).join(' ')}
       >
         <defs>
           <pattern id="flutes" width="4" height="4" patternUnits="userSpaceOnUse">
             <line x1="0" y1="0" x2="0" y2="4" stroke="#7a5a30" strokeOpacity="0.07" strokeWidth="0.6" />
+          </pattern>
+          {/* a printed picture this browser does not have (cut and print: pictures are kept locally) */}
+          <pattern id="print-missing" width="0.08" height="0.08" patternUnits="userSpaceOnUse">
+            <rect width="0.08" height="0.08" fill="#00000012" />
+            <line x1="0" y1="0" x2="0.08" y2="0.08" stroke="#00000030" strokeWidth="0.01" />
           </pattern>
           <pattern id="flutes-x" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
             <line x1="0" y1="0" x2="0" y2="4" stroke="#7a5a30" strokeOpacity="0.07" strokeWidth="0.6" />
@@ -791,7 +851,14 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
               }}
               onPointerLeave={() => useStore.getState().hoverPart === pl.copy.pieceKey && useStore.getState().set({ hoverPart: null })}
             >
+              {(['outer', 'rest'] as const).map((pass) => (
+              <Fragment key={pass}>
+              {/* printed pictures (cut and print): over the piece's fill, under its lines */}
+              {pass === 'rest' && (
+                <PlanPrints d={d} copyKey={pl.copy.key} panels={pl.copy.panels} contours={pl.copy.contours} pathOf={(c) => contourPathD(xformContour(pl.xf, c), pl.H, pl.ox, 0)} toSvg={(pid, q) => toSvg(pl, pid, q)} />
+              )}
               {pl.copy.contours.map((c, i) => {
+                if ((c.role === 'outer') !== (pass === 'outer')) return null;
                 const dpath = contourPathD(xformContour(pl.xf, c.contour), pl.H, pl.ox, 0);
                 if (c.role === 'outer')
                   return (
@@ -825,6 +892,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                   />
                 );
               })}
+              </Fragment>
+              ))}
               {pl.copy.copy === 0 &&
                 (pl.copy.frag?.i ?? 1) === 1 &&
                 pl.copy.panels.flatMap((n) => {
@@ -1072,6 +1141,10 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
             </g>
           );
         })()}
+        {/* the selected printed picture's frame (cut and print): move, resize, turn */}
+        {printAt && (
+          <PrintGizmo d={d} panelId={printAt.panelId} mirror={!!netXf(printAt.pl, printAt.panelId).mirror} toSvg={(pid, q) => toSvg(printAt.pl, pid, q)} toLocal={(pid, q) => toLocal(printAt.pl, pid, q)} svgPoint={svgPoint} px={px} />
+        )}
         {label && (
           <text x={label.x + px * 12} y={label.y - px * 12} className="dim-text" fontSize={px * 13}>
             {label.text} {t('unit.mm')}
@@ -1143,6 +1216,12 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           // milestone 89: blank sizes and glue areas on the pieces
           <button className={dims ? 'on' : ''} aria-pressed={dims} onClick={() => useStore.getState().setPrefs({ planDims: !dims })} data-testid="plan-dims">
             {t('ann.dims')}
+          </button>
+        )}
+        {/* cut and print: the printed pictures, see-through, on or off */}
+        {hasPrints(d) && (
+          <button className={printsOn ? 'on' : ''} aria-pressed={printsOn} onClick={() => useStore.getState().setPrefs({ printsPlan: printsOn ? false : undefined })} data-testid="plan-prints-toggle">
+            {t('print.show')}
           </button>
         )}
         {/* milestone 113: the sheets, or the nets one by one */}

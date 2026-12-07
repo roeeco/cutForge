@@ -1,3 +1,4 @@
+import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
 import { isSculpture } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
@@ -8,7 +9,7 @@ import { libraryChannel, loadLocal, saveLocal, TAB } from './persist';
 import { migrateDesign } from '../model/serialize';
 import { deletePanel } from '../model/ops';
 import { deleteDetails, duplicateDetails, moveDetailsVisual } from '../model/edit';
-import { designToSave, detailSel, selectedDetailIds, type Tool } from './store';
+import { designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } from './store';
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
@@ -191,6 +192,24 @@ export function handleKey(e: KeyboardEvent) {
       if (clip && mod && e.key.toLowerCase() === 'd' && divSel) {
         e.preventDefault();
         return void madeDivider((d) => duplicateDivider(d, divSel));
+      }
+      // a printed picture (cut and print): the arrows move it on the sheet (Shift: 10 mm), Delete removes it, Esc lets it go
+      if (s.printSel && !mod) {
+        const id = s.printSel;
+        if (e.key.startsWith('Arrow')) {
+          const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+          s.apply((d) => void nudgePrint(d, id, dx, dy));
+          e.preventDefault();
+          return;
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          s.apply((d) => void deletePrint(d, id));
+          e.preventDefault();
+          return;
+        }
+        if (e.key === 'Escape') return void selectPrint(null);
       }
       if (divSel && !mod && !e.altKey && e.key.startsWith('Arrow')) {
         const step = e.shiftKey ? 10 : 1;

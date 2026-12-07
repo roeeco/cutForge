@@ -1,3 +1,4 @@
+import { PanelPrints } from './prints3d';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
@@ -1167,6 +1168,8 @@ export function PanelObject(props: {
         </lineSegments>
       )}
       <FaceSlits d={d} p={p} zs={[z0 - 0.12, z1 + 0.12]} />
+      {/* printed pictures (cut and print) on the face that is printed, cut to the board's outline */}
+      <PanelPrints d={d} p={p} shape={shape} z0={z0} z1={z1} />
       {p.lines?.length ? <BoardLines p={p} zs={[z0 - 0.14, z1 + 0.14]} /> : null}
       {p.details.map((dt) => {
         const isSel = selDetails.includes(dt.id);
@@ -3294,6 +3297,9 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
       </label>
       <label className="check">
         <input type="checkbox" checked={prefs.dims} onChange={(e) => setPrefs({ dims: e.target.checked })} data-testid="pref-dims" /> {t('viewset.dims')}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={prefs.prints3d !== false} onChange={(e) => setPrefs({ prints3d: e.target.checked ? undefined : false })} data-testid="pref-prints3d" /> {t('viewset.prints')}
       </label>
       {tileOk && (
         // ONE_FRAME_PLAN.md U9: the flat pieces beside the model, on unless turned off here

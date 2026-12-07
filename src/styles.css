@@ -1896,3 +1896,15 @@ table.dieline-cmp tbody th { color: var(--ink-muted); }
 table.dieline-cmp td.gain { color: var(--accent-hover); font-weight: 600; }
 table.dieline-cmp td.loss { color: var(--ink-muted); }
 button.dieline-badge:not(.better) { background: var(--surface-sunk); border-color: var(--line); color: var(--ink); }
+
+/* cut and print: a board's printed pictures on its card, and the cut plan while a picture is dragged over it */
+.prints-section .print-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.prints-section .print-head { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start; padding: 4px 6px; }
+.prints-section .print-head.on { outline: 2px solid #1fb8ac; outline-offset: -2px; }
+.prints-section .print-thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; flex: none; background: #0000000d; }
+.prints-section .print-thumb.missing { background: repeating-linear-gradient(45deg, #0000000d 0 4px, #00000022 4px 8px); }
+.prints-section .print-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prints-section .print-edit { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 4px; }
+.cutplan svg.drop-over { outline: 3px dashed #1fb8ac; outline-offset: -6px; }
+.export-prints .field { margin-top: 6px; }
+.prints-section .part-actions .danger { color: var(--danger, #c0392b); }

@@ -1,4 +1,5 @@
 import type { Issue } from '../model/validate';
+import { findPrint } from '../model/prints';
 import { outlineWhy } from '../model/outlineWhy';
 import type { Edit2D } from '../sketch/edit2d';
 // Editor store: the design, transactions with undo/redo, shared selection and UI state.
@@ -328,6 +329,9 @@ export type ViewPrefs = {
   growMore?: boolean;
   /** The cut plan shows blank sizes and glue areas (milestone 89). */
   planDims?: boolean;
+  /** Printed pictures (cut and print): shown see-through in the cut plan and on the boards' faces on the stage, unless turned off. */
+  printsPlan?: boolean;
+  prints3d?: boolean;
   /** The cut plan shows the sheets (absent) or the nets one by one (milestone 113). */
   planMode?: 'sheets' | 'nets';
   /** The folded preview beside the Net view (absent: shown, milestone 113). */
@@ -470,6 +474,8 @@ type State = {
   /** Design at the start of an open transaction (drag in progress). */
   txnBase: Design | null;
   selection: Selection;
+  /** The printed picture selected (cut and print): its board is selected with it; its frame is on the cut plan. */
+  printSel: string | null;
   tool: Tool;
   shapeOp: DetailOp;
   /** The Shapes tool (milestone 75): the footprint drawn, and whether it makes a board (the operator *Board*) or works on one (`shapeOp`). */
@@ -832,6 +838,7 @@ export const useStore = create<State>()((set, get) => ({
   future: [],
   txnBase: null,
   selection: null,
+  printSel: null,
   tool: 'select',
   shapeOp: 'cut',
   shapeFoot: 'rect',
@@ -1307,4 +1314,21 @@ export function useT() {
  */
 export function uiDir(): 'rtl' | 'ltr' {
   return useStore.getState().lang === 'he' ? 'rtl' : 'ltr';
+}
+
+// a printed picture stays selected only while its board is the selection (and it is still there)
+useStore.subscribe((s) => {
+  if (!s.printSel) return;
+  const f = findPrint(s.design, s.printSel);
+  if (!f || s.selection?.kind !== 'panel' || s.selection.id !== f.panelId || s.selection.ids?.length) useStore.setState({ printSel: null });
+});
+
+/** Select a printed picture (and its board). */
+export function selectPrint(id: string | null) {
+  const st = useStore.getState();
+  if (!id) return void (st.printSel && useStore.setState({ printSel: null }));
+  const f = findPrint(st.design, id);
+  if (!f) return;
+  if (!(st.selection?.kind === 'panel' && st.selection.id === f.panelId && !st.selection.ids?.length)) st.select({ kind: 'panel', id: f.panelId });
+  useStore.setState({ printSel: id });
 }

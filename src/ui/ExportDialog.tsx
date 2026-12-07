@@ -19,7 +19,11 @@ import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
 import { useNoFix } from '../easy/ReadyBadge';
 import { Icon } from './icons';
-import { downloadText, safeName } from './download';
+import { downloadBlob, downloadText, safeName } from './download';
+import { allPrints, hasPrints } from '../model/prints';
+import { sheetPng, withMarks, type Drawable, type PrintImage } from '../export/prints';
+import { imageBitmap, imageDataUrl } from '../io/images';
+import { tellUser } from './AppDialog';
 import { fmtNum } from '../i18n';
 import type { Prepared } from '../export/prepare';
 
@@ -112,20 +116,60 @@ export function ExportDialog() {
   const [paper, setPaper] = useState<Paper>('A4');
   const lang = useStore((s) => s.lang);
   const printSpec = () => printPlan(d, paper, t, lang);
-  const go = () => {
+  // cut and print: where the printed pictures go, the PNG's resolution, and the registration marks
+  const withPrints = hasPrints(d);
+  const [printOut, setPrintOut] = useState<'svg' | 'png' | 'both' | 'none'>('svg');
+  const [dpi, setDpi] = useState(300);
+  const [marks, setMarks] = useState(true);
+  const printsTo = !withPrints || printOut === 'none' ? { svg: false, png: false } : { svg: format === 'svg' && (printOut === 'svg' || printOut === 'both'), png: printOut === 'png' || printOut === 'both' || format === 'dxf' };
+  const anyPrints = printsTo.svg || printsTo.png;
+  const backPrints = withPrints && allPrints(d).some((x) => x.print.face === 'back');
+  const go = async () => {
     if (scope === 'project' && project) return goProject();
     goSizes();
     if (sizes.length && sizeOn.master === false) return close();
+    // the pictures' files, read once: data: URLs for the SVG, decoded pictures for the PNG
+    const ids = [...new Set(prepared.sheets.flatMap((s) => (s.prints ?? []).map((p) => p.image)))];
+    const svgImages = new Map<string, PrintImage>(), bitmaps = new Map<string, Drawable>();
+    const missing = new Set<string>();
+    if (anyPrints)
+      for (const id of ids) {
+        const name = prepared.sheets.flatMap((s) => s.prints ?? []).find((p) => p.image === id)?.name ?? id;
+        try {
+          if (printsTo.svg) {
+            const r = await imageDataUrl(id);
+            if (r) svgImages.set(id, r);
+            else missing.add(name);
+          }
+          if (printsTo.png) {
+            const b = await imageBitmap(id);
+            if (b) bitmaps.set(id, b as Drawable);
+            else missing.add(name);
+          }
+        } catch {
+          missing.add(name);
+        }
+      }
+    const svgPrints = printsTo.svg ? { images: svgImages, marks } : undefined;
     for (const f of files) {
-      const sheets = f.sheets;
+      // the cut file carries the marks too (GUIDE layer), at the same places as on the print
+      const sheets = anyPrints && marks ? f.sheets.map(withMarks) : f.sheets;
       const base = f.base;
+      if (printsTo.png)
+        for (const [i, s] of f.sheets.entries())
+          for (const face of ['front', 'back'] as const) {
+            const png = await sheetPng(s, face, bitmaps, dpi, marks);
+            if (png) downloadBlob(`${base}${f.sheets.length > 1 ? `-sheet${i + 1}` : ''}-print${face === 'back' ? '-back' : ''}-${dpi}dpi.png`, png);
+          }
       if (format === 'dxf') {
         if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.dxf`, sheetsToDxf([s]), 'application/dxf'));
         else downloadText(`${base}.dxf`, sheetsToDxf(sheets), 'application/dxf');
-      } else if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.svg`, sheetToSvg(s), 'image/svg+xml'));
-      else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0]) : sheetsToSvg(sheets), 'image/svg+xml');
+      } else if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.svg`, sheetToSvg(s, svgPrints), 'image/svg+xml'));
+      else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0], svgPrints) : sheetsToSvg(sheets, 20, svgPrints), 'image/svg+xml');
     }
+    for (const b of bitmaps.values()) if ('close' in b && typeof b.close === 'function') b.close();
     close();
+    if (missing.size) void tellUser(t('export.printsMissing', { list: [...missing].join(', ') }));
   };
   return (
     <div className="modal-back" onClick={close}>
@@ -157,6 +201,40 @@ export function ExportDialog() {
             {issues.some(blocking) && <strong>{t('export.problems')}</strong>}
             <IssueRows d={d} issues={listed} prefix="export" onShow={close} fallback={noFix && ((i) => (noFix(i), close()))} />
           </div>
+        )}
+        {withPrints && (
+          // cut and print: the pictures in the SVG or in a PNG for the printer, and the marks that line the two up
+          <fieldset className="export-prints" data-testid="export-prints">
+            <legend>{t('export.prints')}</legend>
+            {(['svg', 'png', 'both', 'none'] as const)
+              .filter((v) => format === 'svg' || v === 'png' || v === 'none')
+              .map((v) => (
+                <label key={v}>
+                  <input type="radio" name="prints" checked={format === 'dxf' && (printOut === 'svg' || printOut === 'both') ? v === 'png' : printOut === v} onChange={() => setPrintOut(v)} data-testid={`export-prints-${v}`} /> {t(v === 'svg' ? 'export.printsSvg' : v === 'png' ? 'export.printsPng' : v === 'both' ? 'export.printsBoth' : 'export.printsNone')}
+                </label>
+              ))}
+            {printsTo.png && (
+              <div className="field">
+                <span className="label">{t('export.dpi')}</span>
+                <span className="seg" role="group" aria-label={t('export.dpi')}>
+                  {[150, 300, 600].map((v) => (
+                    <button key={v} type="button" className={dpi === v ? 'on' : ''} aria-pressed={dpi === v} onClick={() => setDpi(v)} data-testid={`export-dpi-${v}`}>
+                      {v} dpi
+                    </button>
+                  ))}
+                </span>
+              </div>
+            )}
+            {printsTo.png && backPrints && <p className="note">{t('export.printsBack')}</p>}
+            {anyPrints && (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={marks} onChange={(e) => setMarks(e.target.checked)} data-testid="export-marks" /> {t('export.marks')}
+                </label>
+                {marks && <p className="note">{t('export.marksNote')}</p>}
+              </>
+            )}
+          </fieldset>
         )}
         {/* U10: format, files, kerf, sizes, names and the printed plan, folded under one line saying what is chosen */}
         <button className="settings-fold export-more" aria-expanded={more} onClick={() => setMore(!more)} data-testid="export-more">
@@ -257,7 +335,7 @@ export function ExportDialog() {
         )}
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
-          <button className="primary" onClick={go} data-testid="export-go" disabled={!d.order.length || blocked}>
+          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!d.order.length || blocked}>
             {issues.length && d.order.length ? t('export.anyway') : t('export.go')}
           </button>
         </div>

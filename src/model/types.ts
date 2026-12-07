@@ -91,6 +91,15 @@ export type Detail = {
   labelOf?: string;
 };
 
+/**
+ * A picture printed on a board (cut and print): placed like a shape, in the board's own coordinates (centre `cx`,
+ * `cy`, `w` × `h` mm, turned `rot`° counter-clockwise), and cut to the outline of the piece it lies on. Its pixels are
+ * kept in this browser only (src/io/images.ts, by `image`); the design holds the reference, its file name and pixel
+ * size. `face`: which face of the sheet it is printed on, as the cut plan shows the sheet: the face up (`front`,
+ * absent) or the face down (`back`, seen through the sheet in the plan, mirrored).
+ */
+export type Print = { id: string; image: string; name: string; px: [number, number]; cx: number; cy: number; w: number; h: number; rot?: number; face?: 'front' | 'back' };
+
 export type DetailArray = { nx: number; ny: number; dx: number; dy: number };
 
 /** A wall inserted point: at fraction t along a free edge, pushed `off` mm outward. */
@@ -153,6 +162,8 @@ export type Panel = {
   sketch: Sketch;
   frame: Frame;
   details: Detail[];
+  /** Pictures printed on the board (cut and print), drawn over its face; never part of what is cut (src/model/prints.ts). */
+  prints?: Print[];
   /** Tray walls on edges that a cut removed, kept (with their shapes) until the edge returns. */
   broken?: boolean;
   /** A tray wall with its own height instead of the tray's. */

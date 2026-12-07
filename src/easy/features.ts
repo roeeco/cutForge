@@ -291,6 +291,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'lid-section': 'lid',
   // milestone 84: a board's drawn lines, shown and deleted in both modes
   'lines-section': null,
+  // cut and print: a board's printed pictures, added, placed and removed in every mode
+  'prints-section': null,
   'inside-section': null,
   // a board
   'bend-section': 'bend',
