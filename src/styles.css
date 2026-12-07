@@ -877,6 +877,7 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 .joint-menu .note { font-size: 11px; margin: 4px 8px; }
 /* below its anchor (the top of a ghost whose height arrow points up from there) */
 .ghost-bar.below { transform: translate(-50%, 38px); }
+.ghost-bar.mid { transform: translate(-50%, -50%); }
 .ghost-bar.far { transform: translate(-50%, calc(-100% - 56px)); }
 /* The Panel tool's second click: flat or standing */
 .joint-menu-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: grid; gap: 2px; }
@@ -1787,6 +1788,11 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .edge-menu .link { font-size: 12px; margin-top: 4px; }
 /* ONE_FRAME_PLAN.md U3: a side made a lid picks the side it hinges on */
 .face-card .face-hinges { display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 340px; }
+/* a lid's card: rows (its name, the sides it can hinge on, the notes), its ✕ in the corner */
+.face-card.lid { flex-direction: column; align-items: flex-start; gap: 6px; width: 320px; box-sizing: border-box; padding: 8px 36px 10px 12px; border-radius: 14px; white-space: normal; }
+.face-card.lid .face-name { font-weight: 600; font-size: 13px; }
+.face-card.lid .face-hinges { max-width: none; }
+.face-card.lid > .cancel { position: absolute; top: 6px; inset-inline-end: 6px; }
 .face-card .face-hinges button.on { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; border-color: var(--accent); }
 
 /* the known packaging styles at the top of a box's card (6 December 2026): a banner, the list under it */

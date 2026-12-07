@@ -174,6 +174,19 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   await page.getByTestId('face-hinges').locator(`[data-face="${id}:+x"]`).click();
   expect((await faces())![`${id}:top`].hinge).toBe(`${id}:+x`);
   await page.getByTestId('face-hinges').locator(`[data-face="${id}:-z"]`).click();
+  // or tapped on the stage (U3 item 4): the top's right edge, then its back edge; one undo step each
+  await expect(page.getByTestId('face-lid-tap')).toBeVisible();
+  const tap = async (x: number, y: number, z: number) => {
+    const p = await S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectSculpt(a[0], a[1], a[2]), [x, y, z]);
+    await page.mouse.click(p.x, p.y);
+  };
+  const before = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
+  await tap(35, 50, 0);
+  await expect.poll(async () => (await faces())![`${id}:top`].hinge).toBe(`${id}:+x`);
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(before + 1);
+  await expect(page.getByTestId('face-hinges').getByRole('radio', { checked: true })).toHaveAttribute('data-face', `${id}:+x`);
+  await tap(0, 50, -25);
+  await expect.poll(async () => (await faces())![`${id}:top`].hinge).toBe(`${id}:-z`);
   await page.getByTestId('face-card-x').click();
   // the shape's card lists it
   await expect(page.getByTestId('lid-side')).toContainText('Top');
@@ -197,5 +210,53 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   const svg = await S<string>(page, () => (window as any).__cutforge.svg());
   expect(partsInSvg(svg)).toBe(1);
   expect((await faces())![`${id}:top`]).toEqual({ state: 'lid', hinge: `${id}:-z` });
+  expect(errors).toEqual([]);
+});
+
+test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by a tap on its bottom edge; Fold it, one piece', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  const id: string = await S(page, async () => {
+    const { addShape, primitiveShape } = await import('/src/sculpt/ops.ts' as string);
+    const st = (window as any).__cutforge.store.getState();
+    let sid = '';
+    st.apply((d: any) => void (sid = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60 }, 50))));
+    st.select({ kind: 'shape', id: sid, ids: [sid] });
+    return sid;
+  });
+  await page.getByTestId('fit-view').click();
+  await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  const tap = async (x: number, y: number, z: number) => {
+    const p = await S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectSculpt(a[0], a[1], a[2]), [x, y, z]);
+    await page.mouse.click(p.x, p.y);
+  };
+  // the gable's card: a lid can be made of it, and it says what it will be
+  await tap(40, 15, 5);
+  await expect(page.getByTestId('face-card')).toHaveAttribute('data-face', `${id}:+x`);
+  await expect(page.getByTestId('face-lid')).toBeEnabled();
+  await expect(page.getByTestId('face-lid-why')).toHaveCount(0);
+  await page.getByTestId('face-lid').click();
+  await expect(page.getByTestId('face-lid-flap')).toContainText('Not a rectangle: a hinged flap, closed by a tuck flap on its far edge');
+  // hinged on its bottom edge, tapped on the stage
+  await tap(40, 0, 10);
+  const faces = () => S<Record<string, any> | null>(page, () => (window as any).__cutforge.store.getState().design.faces ?? null);
+  await expect.poll(async () => (await faces())?.[`${id}:+x`]?.hinge).toBe(`${id}:bottom`);
+  await page.getByTestId('face-card-x').click();
+  await page.getByTestId('make-fold').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('make-problem')).toHaveCount(0);
+  const r = await S<{ corners: number; flaps: string[] }>(page, (face: string) => {
+    const d = (window as any).__cutforge.store.getState().design;
+    const lid = d.order.find((x: string) => d.panels[x].src?.face === face);
+    const p = lid && d.panels[lid];
+    return { corners: p ? 3 + (p.sketch.inserts?.length ?? 0) : 0, flaps: (p?.edgeFlaps ?? []).map((f: any) => f.shape) };
+  }, `${id}:+x`);
+  expect(r).toEqual({ corners: 3, flaps: ['tuck'] });
+  const svg = await S<string>(page, () => (window as any).__cutforge.svg());
+  expect(partsInSvg(svg)).toBe(1);
   expect(errors).toEqual([]);
 });

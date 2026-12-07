@@ -194,6 +194,11 @@ export type Panel = {
   /** Milestone 123 (SHAPES_TO_DIELINES_PLAN.md §4.3): a free board made from a face of a shape (`FaceKey`). Absent: a hand-made board. */
   src?: { face: string };
   /**
+   * A face of any outline made a lid (ONE_FRAME_PLAN.md U3 item 3): the made boards round it that it closes on, its
+   * hinge's board apart. It is a hinged flap with no closure of its own, so these are the walls it covers.
+   */
+  restsOn?: string[];
+  /**
    * Milestone 177 (BOXES_PLYWOOD_PLAN.md E6): stacking edges on an upright board. Feet reach `h` mm below its bottom
    * edge (local y = 0) at each end, `w` mm along it and `inset` mm in from the end, their inner flanks at 60°; a tongue
    * rises over the middle of its top edge (local y = the board's `h`) that fits between the feet of the same board on a

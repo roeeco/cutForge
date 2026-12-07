@@ -26,7 +26,7 @@ import { leaveGroup } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
-import { FaceCard, OpenFaces, faceAt, refOf, stagePoly, type FacePickState } from './FacePick';
+import { FaceCard, LidHinges, OpenFaces, faceAt, refOf, stagePoly, type FacePickState } from './FacePick';
 import { isHoleRef, refsOf } from '../../make/faces';
 
 /** The shapes on the stage: the top level, or the members of the group being worked inside. */
@@ -527,6 +527,8 @@ function SculptScene() {
       {ui.stage === 'make' && <OutcomeLayer />}
       {ui.stage === 'shape' && (d.faces || faceHover) && <OpenFaces d={d} hover={faceHover} />}
       {facePick && ui.stage === 'shape' && <FaceCard pick={facePick} onClose={() => setFacePick(null)} />}
+      {/* U3 item 4: a lid's edges, tapped to hinge it there, while its card is open */}
+      {facePick && ui.stage === 'shape' && <LidHinges d={d} faceKey={facePick.key} />}
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
     </>
   );

@@ -2,7 +2,8 @@
 // click on it opens a small card with **Open this side** (or **Close this side**); a side left open is drawn as an
 // outline over a pale fill, so it reads as empty. The face graph is the one Make uses, so a side picked here is the
 // face Make leaves open.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Design, V3 } from '../../model/types';
@@ -16,7 +17,7 @@ import { canMake } from '../../make/can';
 import { isHoleRef, isOpenKey, lidOfKey, lidRefs, openRefs, refsOf, setFaceLid, setFacesOpen, shapeOfRef, type FaceRef } from '../../make/faces';
 import { faceIsRect } from '../../model/reassemble';
 import { faceNames } from '../../model/names';
-import { StageHtml } from '../../views/widgets';
+import { freeStage, mmPerPx, StageHtml } from '../../views/widgets';
 import { useStore, useT } from '../../store/store';
 import { Icon } from '../../ui/icons';
 
@@ -154,10 +155,75 @@ export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
   );
 }
 
+/** How wide a lid's edge is to tap (px on screen). */
+const HINGE_HIT_PX = 14;
+
+/**
+ * A lid's edges on the stage while its card is open (U3 item 4): each a side it can hinge on, tapped to hinge it there
+ * (one undo step); the hinge drawn solid, the others dashed, the one under the pointer brighter. The card's list of
+ * sides does the same from the keyboard.
+ */
+export function LidHinges({ d, faceKey }: { d: Design; faceKey: string }) {
+  const P = stagePoly(d);
+  const lid = lidOfKey(d, faceKey);
+  const nbrs = useMemo(() => (P ? faceNeighbours(P, faceKey) : []), [P, faceKey]);
+  const [hover, setHover] = useState<string | null>(null);
+  const hits = useRef<(THREE.Mesh | null)[]>([]);
+  // the targets keep their width on screen as the view turns and zooms
+  useFrame(({ camera, size }) => {
+    for (const m of hits.current) {
+      if (!m) continue;
+      const r = (HINGE_HIT_PX / 2) * mmPerPx(camera, size.height, m.position);
+      m.scale.set(r, m.scale.y, r);
+    }
+  });
+  useEffect(() => () => void (document.body.style.cursor = ''), []);
+  if (!P || !lid) return null;
+  return (
+    <group data-testid="lid-hinges">
+      {nbrs.map((n, i) => {
+        const on = refsOf(n.key).includes(lid.lid.hinge);
+        const p = new THREE.Vector3(...n.p), q = new THREE.Vector3(...n.q);
+        const len = p.distanceTo(q);
+        const mid = p.clone().add(q).multiplyScalar(0.5);
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize());
+        return (
+          <group key={n.key}>
+            <Line points={[n.p, n.q]} color={on ? '#0f5d59' : hover === n.key ? '#e0a21b' : '#c77d12'} lineWidth={on ? 6 : hover === n.key ? 5 : 3} dashed={!on} dashSize={4} gapSize={3} raycast={() => null} depthTest={false} renderOrder={9} />
+            <mesh
+              ref={(m) => void (hits.current[i] = m)}
+              position={mid}
+              quaternion={quat}
+              scale={[1, len, 1]}
+              userData={{ hinge: n.key }}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setHover(n.key);
+                document.body.style.cursor = 'pointer';
+              }}
+              onPointerOut={() => {
+                setHover((h) => (h === n.key ? null : h));
+                document.body.style.cursor = '';
+              }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (!on) useStore.getState().apply((x) => void setFaceLid(x as Design, lid.ref, n.ref, lid.lid.closure));
+              }}
+            >
+              <cylinderGeometry args={[1, 1, 1, 8]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 /**
  * The card a click on a side opens: Open this side (or Close this side), and Make this a lid (U3), which then asks
- * which side it hinges on (the back first) or takes the lid away; greyed, with the reason, on a hole or a side that is no
- * rectangle.
+ * which side it hinges on (the back first) or takes the lid away; greyed, with the reason, on a hole or a side with a
+ * hole in it. A side that is no rectangle is a hinged flap, and the card says so.
  */
 export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () => void }) {
   const t = useT();
@@ -171,6 +237,36 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
   const lid = lidOfKey(d, pick.key);
   const nbrs = useMemo(() => (P && f ? faceNeighbours(P, f.key) : []), [P, f]);
   const rect = !!f && faceIsRect(f);
+  // while it is a lid, the card stands beside the face on screen (right, left, above or below, the first with room),
+  // clear of the edges it is hinged by with a tap (U3 item 4); otherwise above the point clicked
+  const canvas = useThree((s) => s.gl.domElement);
+  const [side, setSide] = useState<V3 | null>(null);
+  useFrame(({ camera, size }) => {
+    if (!lid || !f) return void (side && setSide(null));
+    const v = new THREE.Vector3();
+    let l = Infinity, r = -Infinity, tp = Infinity, bt = -Infinity, z = 0;
+    for (const q of f.outer) {
+      v.set(...faceWorld(f, q)).project(camera);
+      const x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height;
+      (l = Math.min(l, x)), (r = Math.max(r, x)), (tp = Math.min(tp, y)), (bt = Math.max(bt, y)), (z += v.z / f.outer.length);
+    }
+    const w = box.current?.offsetWidth || 320, h = box.current?.offsetHeight || 220, gap = 16, m = 8;
+    const fr = freeStage(canvas), top = 64;
+    const cy = Math.min(fr.y1 - m - h / 2, Math.max(top + h / 2, (tp + bt) / 2));
+    const cx = Math.min(fr.x1 - m - w / 2, Math.max(fr.x0 + m + w / 2, (l + r) / 2));
+    const tries: [number, number, boolean][] = [
+      [r + gap + w / 2, cy, r + gap + w <= fr.x1 - m],
+      [l - gap - w / 2, cy, l - gap - w >= fr.x0 + m],
+      [cx, tp - gap - h / 2, tp - gap - h >= top],
+      [cx, bt + gap + h / 2, bt + gap + h <= fr.y1 - m],
+    ];
+    const [x, y] = (tries.find((q) => q[2]) ?? tries[0]).slice(0, 2) as [number, number];
+    const at = new THREE.Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, z).unproject(camera);
+    const next: V3 = [at.x, at.y, at.z];
+    if (!side || next.some((c, i) => Math.abs(c - side[i]) > 1e-3)) setSide(next);
+  });
+  // a side with a hole in it cannot be a lid; any other outline is a hinged flap (U3 item 3)
+  const holed = !!f && f.holes.length > 0;
   useEffect(() => {
     const key = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
     window.addEventListener('keydown', key);
@@ -183,10 +279,11 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
   };
   // a lid, hinged on the back unless picked (one undo step each); the card stays to pick the hinge
   const makeLid = (hinge: FaceRef | null) => useStore.getState().apply((x) => void setFaceLid(x as Design, lid?.ref ?? pick.ref, hinge, lid?.lid.closure));
-  const lidWhy = pick.hole ? null : !rect ? t('face.lidShape') : null;
+  const lidWhy = pick.hole ? null : holed ? t('face.lidShape') : null;
+  const boards = (d.make?.as ?? (canMake('fold', d.material) ? 'fold' : 'boards')) === 'boards';
   return (
-    <StageHtml position={pick.at} zIndexRange={[70, 60]} keepInStage={{ ref: box, place: 'above' }}>
-      <div ref={box} className="ghost-bar face-card" dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
+    <StageHtml position={lid && side ? side : pick.at} zIndexRange={[70, 60]} keepInStage={{ ref: box, place: lid && side ? 'center' : 'above' }}>
+      <div ref={box} className={`ghost-bar face-card${lid ? ' lid' : ''}${lid && side ? ' mid' : ''}`} dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
         {name && <span className="face-name">{name(t)}</span>}
         {lid ? (
           <>
@@ -200,6 +297,14 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
                 </button>
               ))}
             </div>
+            <span className="note" data-testid="face-lid-tap">
+              {t('face.lidTap')}
+            </span>
+            {!rect && (
+              <span className="note" data-testid="face-lid-flap">
+                {t(boards ? 'face.lidFlapBoards' : 'face.lidFlap')}
+              </span>
+            )}
             <button className="link" onClick={() => makeLid(null)} data-testid="face-lid-off">
               {t('face.lidOff')}
             </button>
@@ -210,7 +315,7 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
               {t(open ? 'face.close' : 'face.open')}
             </button>
             {!open && (
-              <button disabled={pick.hole || !rect || !nbrs.length} title={lidWhy ?? undefined} onClick={() => P && f && makeLid(backNeighbour(P, f.key))} data-testid="face-lid">
+              <button disabled={pick.hole || holed || !nbrs.length} title={lidWhy ?? undefined} onClick={() => P && f && makeLid(backNeighbour(P, f.key))} data-testid="face-lid">
                 {t('face.makeLid')}
               </button>
             )}

@@ -343,6 +343,8 @@ export function closureCovers(d: Design): Set<string> {
   for (const [a, b] of chestCovers(d)) add(a, b);
   // a lid that follows the walls (5 December 2026): each of its boards lies on, or locks into, the walls of its box
   for (const [b, w] of followCovers(d)) add(b, w);
+  // a face of a made model drawn to its own outline and made a lid (U3 item 3): it lies on the boards round it
+  for (const p of Object.values(d.panels)) for (const w of p.restsOn ?? []) if (d.panels[w]) add(p.id, w);
   // a hanger carton's tuck lid closes under its header (after pacxio): it rests against it
   for (const t of Object.values(d.trays ?? {})) if (t.hanger && t.top === 'tuck' && d.panels[hangerId(t)] && d.panels[topLidId(t)]) add(topLidId(t), hangerId(t));
   return out;

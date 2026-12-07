@@ -1,7 +1,7 @@
 // Milestone 130 (Shapes R11): openings, and a lid by a cut.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { kernel, type Kernel } from '../src/sculpt/kernel';
-import { addShape, createWaffleDesign, primitiveShape } from '../src/sculpt/ops';
+import { addShape, createWaffleDesign, groupShapes, primitiveShape } from '../src/sculpt/ops';
 import { shapePolyhedron, splitPolyhedra } from '../src/sculpt/polyhedron';
 import { mergePoly, movePoly, polyBounds } from '../src/model/polyhedron';
 import { reassemble } from '../src/model/reassemble';
@@ -12,6 +12,8 @@ import { toWorld } from '../src/model/frame';
 import type { Design } from '../src/model/types';
 import { closureId, closureOf, sealOf } from '../src/model/closures';
 import { validate } from '../src/model/validate';
+import { blocking } from '../src/easy/fix';
+import { panelEdges } from '../src/model/edges';
 import { panelLabel } from '../src/model/names';
 import { translate } from '../src/i18n';
 
@@ -257,7 +259,7 @@ describe('a face that is a lid (U3)', () => {
     expect(closureOf(t.d, lidOf(t.d, `${t.id}:top`)!).style).toBe('tuckLock');
   });
 
-  it('a roof slope made a lid folds off the ridge, a hinged flap with its edges free; a face that is no rectangle is left open and said', () => {
+  it('a roof slope made a lid folds off the ridge, a hinged flap with its edges free', () => {
     const d = createWaffleDesign(MATERIALS[0]);
     const id = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60 }, 50));
     const r = reassemble(d, shapePolyhedron(k, d.sculpt!), { as: 'fold', lids: { [`${id}:slopeFront`]: { hinge: `${id}:slopeBack` } } });
@@ -265,11 +267,85 @@ describe('a face that is a lid (U3)', () => {
     const lid = lidOf(d, `${id}:slopeFront`)!;
     expect(Object.values(d.connections).filter((c) => c.a.panelId === lid || c.b.panelId === lid).map((c) => c.kind)).toEqual(['fold']);
     expect(buildPieces(d)).toHaveLength(1);
+  });
+
+  // U3 item 3: a face of any other outline is the same board drawn to its outline, a hinged flap
+  // `ends`: a merged face, found by its parts (their order in its key is the graph's)
+  const traced = (mat: number, make: (d: Design) => { face: string; hinge: string; ends?: string[] }) => {
+    const d = createWaffleDesign(MATERIALS[mat]);
+    const made = make(d);
+    const P = shapePolyhedron(k, d.sculpt!);
+    const face = made.ends ? Object.keys(P.faces).find((x) => made.ends!.every((e) => x.split('+').includes(e)))! : made.face;
+    const hinge = made.hinge;
+    const r = reassemble(d, P, { as: MATERIALS[mat].kind === 'plywood' ? 'boards' : 'fold', lids: { [face]: { hinge } } });
+    const lid = lidOf(d, face);
+    // the board's corners are the face's, seen from the board
+    const corners = lid ? panelEdges(d.panels[lid]).map((e) => toWorld(d.panels[lid].frame, e.a.x, e.a.y, 0)) : [];
+    const f = P.faces[face];
+    const faceCorners = f.outer.map((q) => [0, 1, 2].map((i) => f.frame.o[i] + f.frame.u[i] * q.x + f.frame.v[i] * q.y));
+    const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1.5 * MATERIALS[mat].thickness + 0.1;
+    return { d, r, lid, P, f, matches: corners.length === faceCorners.length && faceCorners.every((c) => corners.some((q) => near(c, q))) };
+  };
+  const blockers = (d: Design) => validate(d).filter(blocking).map((i) => i.key);
+
+  it('a gable, a hexagon’s top, a house’s end: each a hinged flap drawn to its outline, with a tuck on its far edge on card; one piece, clean', () => {
+    const gable = traced(0, (d) => {
+      const id = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60 }, 50));
+      return { face: `${id}:+x`, hinge: `${id}:bottom` };
+    });
+    const hex = traced(0, (d) => {
+      const id = addShape(d, primitiveShape('prism', { x: 0, z: 0, w: 80, d: 80 }, 50));
+      return { face: `${id}:top`, hinge: `${id}:side0` };
+    });
+    const house = traced(1, (d) => {
+      const b = addShape(d, primitiveShape('box', { x: 0, z: 0, w: 80, d: 60 }, 40));
+      const r = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60, y: 40 }, 30));
+      return { face: '', hinge: `${b}:bottom`, ends: [`${r}:-x`, `${b}:-x`] };
+    });
+    for (const [name, x, n] of [['gable', gable, 3], ['hexagon', hex, 6], ['house', house, 5]] as const) {
+      expect(x.r.issues.filter((i) => i.kind === 'lidFace'), name).toEqual([]);
+      expect(x.lid, name).toBeTruthy();
+      expect(panelEdges(x.d.panels[x.lid!]).length, name).toBe(n);
+      expect(x.matches, name).toBe(true);
+      // a tuck on the edge farthest from the hinge; it lies on the boards round it
+      expect(x.d.panels[x.lid!].edgeFlaps?.map((f) => f.shape), name).toEqual(['tuck']);
+      expect(x.d.panels[x.lid!].restsOn?.length, name).toBe(n - 1);
+      expect(buildPieces(x.d), name).toHaveLength(1);
+      expect(netOverlaps(x.d), name).toEqual([]);
+      expect(blockers(x.d), name).toEqual([]);
+    }
+  });
+
+  it('plywood: a gable and a house’s end rest on the boards round them, clean', () => {
+    for (const make of [
+      (d: Design) => {
+        const id = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60 }, 50));
+        return { face: `${id}:+x`, hinge: `${id}:bottom` };
+      },
+      (d: Design) => {
+        const b = addShape(d, primitiveShape('box', { x: 0, z: 0, w: 80, d: 60 }, 40));
+        const r = addShape(d, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60, y: 40 }, 30));
+        return { face: '', hinge: `${b}:bottom`, ends: [`${r}:-x`, `${b}:-x`] };
+      },
+    ]) {
+      const x = traced(3, make);
+      expect(x.r.issues.filter((i) => i.kind === 'lidFace')).toEqual([]);
+      expect(x.matches).toBe(true);
+      expect(x.d.panels[x.lid!].edgeFlaps).toBeUndefined();
+      expect(blockers(x.d)).toEqual([]);
+    }
+  });
+
+  it('a face with a hole in it is left open and said', () => {
     const g = createWaffleDesign(MATERIALS[0]);
-    const gid = addShape(g, primitiveShape('roof', { x: 0, z: 0, w: 80, d: 60 }, 50));
-    const rg = reassemble(g, shapePolyhedron(k, g.sculpt!), { as: 'fold', lids: { [`${gid}:+x`]: { hinge: `${gid}:bottom` } } });
-    expect(rg.issues).toContainEqual({ kind: 'lidFace', face: `${gid}:+x`, why: 'shape' });
-    expect(lidOf(g, `${gid}:+x`)).toBeUndefined();
+    groupShapes(g, [addShape(g, primitiveShape('box', { x: 0, z: 0, w: 80, d: 80 }, 40)), addShape(g, { ...primitiveShape('box', { x: 0, z: 0, w: 30, d: 30 }, 40), hole: true })]);
+    const P = shapePolyhedron(k, g.sculpt!);
+    const top = Object.keys(P.faces).find((x) => P.faces[x].n[1] > 0.99 && P.faces[x].holes.length)!;
+    expect(top).toBeTruthy();
+    const back = Object.keys(P.faces).find((x) => P.faces[x].n[2] < -0.99 && !P.faces[x].holes.length)!;
+    const rg = reassemble(g, P, { as: 'fold', lids: { [top]: { hinge: back } } });
+    expect(rg.issues).toContainEqual({ kind: 'lidFace', face: top, why: 'shape' });
+    expect(lidOf(g, top)).toBeUndefined();
   });
 
   it('kept across a remake: the lid made again, the student’s shape on it carried', () => {
