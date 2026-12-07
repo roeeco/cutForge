@@ -29,6 +29,10 @@ import { flattenContour } from '../geom/vec';
 import { v3add, v3dot, v3mul, v3sub } from '../geom/v3';
 import { memo } from './derived';
 import { lugSlot } from './cartonRules';
+import { STACK_CLEAR, stackTabSpan } from './stackTab';
+
+/** The slope of an ear's free corners: 15° (pacxio's `et`). */
+export const EAR_TAN = Math.tan((15 * Math.PI) / 180);
 
 const parentConn = (d: Design, id: string) => Object.values(d.connections).find((c) => c.grown && c.b.panelId === id);
 
@@ -44,9 +48,37 @@ export function isCornerFlap(c: Connection): boolean {
 export function pocketOf(d: Design, p: Panel): number {
   let pk = 0;
   for (const c of Object.values(d.connections)) if (c.b.panelId === p.id && onInnerFace(d, p, c)) pk = Math.max(pk, tOf(d, c.a.panelId));
+  // and in front of them the ears of the neighbours' liners (pacxio's 0425 inner ears: four layers in all)
+  pk += earsInto(d, p);
   // and behind them the ear of a roll-closing lid's tuck (pacxio's fefco_0427: the roll holds two layers)
   const lid = rollLidOver(d, p);
   return pk + (lid && rollStyleOf(d, lid) === 'roll' ? tOf(d, lid) : 0);
+}
+
+/** The walls beside this one (joined to it at a corner, not grown from it). */
+function besides(d: Design, p: Panel): Panel[] {
+  const out: Panel[] = [];
+  for (const c of Object.values(d.connections)) {
+    if (c.grown || c.kind === 'closure' || c.b.edge === FACE) continue;
+    const o = c.a.panelId === p.id ? c.b.panelId : c.b.panelId === p.id ? c.a.panelId : null;
+    const N = o ? d.panels[o] : undefined;
+    if (N && !out.includes(N)) out.push(N);
+  }
+  return out;
+}
+
+/** Ears of a fold-over's liner (`FoldOver.ears`), when it has them. */
+const earsOf = (p: Panel) => p.foldOvers?.find((f) => (f.ears ?? 0) > 0)?.ears ?? 0;
+
+/**
+ * How much the ears of its neighbours' liners add to a folded-over wall's pocket: the thickest of them (each lies at
+ * one end, so they are one layer). 0 where the wall has no fold-over of its own to hold them.
+ */
+export function earsInto(d: Design, p: Panel): number {
+  if (!p.foldOvers?.some((f) => f.depth === null)) return 0;
+  let t = 0;
+  for (const N of besides(d, p)) if (earsOf(N) > 0) t = Math.max(t, tOf(d, N.id));
+  return t;
 }
 
 /** Is a wall rolled: its top edge folded over down to the base (pacxio's `fefco_0427` side walls)? */
@@ -150,9 +182,9 @@ export function lockTabs(d: Design, L: number, count: number | null, panelId?: s
  * behind it its own liner and pocket where it has a fold-over; at an end where this wall folds a corner flap onto the
  * other, that flap too (it lies on the other's inner face, beside this liner's end).
  */
-function linerEnds(d: Design, p: Panel, e: EdgeSeg): { ends: [number, number]; rises: [boolean, boolean] } {
+function linerEnds(d: Design, p: Panel, e: EdgeSeg, ears = 0): { ends: [number, number]; rises: [boolean, boolean]; eared: [boolean, boolean] } {
   const nb = edgeNeighbours(p, e.key);
-  if (!nb) return { ends: [0, 0], rises: [false, false] };
+  if (!nb) return { ends: [0, 0], rises: [false, false], eared: [false, false] };
   const tP = tOf(d, p.id);
   const inw = segInward(e);
   // a neighbour standing up past this edge by more than the rim's own thickness (a counter display's back, carried up
@@ -162,28 +194,30 @@ function linerEnds(d: Design, p: Panel, e: EdgeSeg): { ends: [number, number]; r
       const q = toLocal(p.frame, toWorld(N.frame, x, y, 0));
       return -((q.x - e.a.x) * inw.x + (q.y - e.a.y) * inw.y) > tP + 1e-6;
     });
-  const at = (side: EdgeSeg): [number, boolean] => {
+  const at = (side: EdgeSeg): [number, boolean, boolean] => {
     const c = Object.values(d.connections).find((x) => !x.grown && ((x.a.panelId === p.id && findEdge(p, x.a.edge)?.key === side.key) || (x.b.panelId === p.id && x.b.edge !== FACE && findEdge(p, x.b.edge)?.key === side.key)));
-    if (!c) return [0, false];
+    if (!c) return [0, false, false];
     const N = d.panels[c.a.panelId === p.id ? c.b.panelId : c.a.panelId];
-    if (!N) return [tP, false];
+    if (!N) return [tP, false, false];
     const tN = tOf(d, N.id);
+    // ears into a folded-over neighbour's pocket: the liner runs on to the pocket's last layer, its ear folded there
+    if (ears > 0 && N.foldOvers?.some((f) => f.depth === null)) return [tN + pocketOf(d, N) - tP, rises(N), true];
     const own = c.a.panelId === p.id && isCornerFlap(c) ? tN + tP : 0;
     // a roll-closing lid's tuck comes down inside the front wall, in front of this liner's end (fefco_0427)
     const tuck = rf && rf.front === N.id ? rf.t + matOf(d, p.id).clearance : 0;
-    return [Math.max(own, tN + tuck + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0)), rises(N)];
+    return [Math.max(own, tN + tuck + (N.foldOvers?.length ? tN + pocketOf(d, N) : 0)), rises(N), false];
   };
   const rf = rollFront(d, p);
   // the edge before this one ends at its start, the one after starts at its end
   const a = at(nb[0]), b = at(nb[1]);
-  return { ends: [a[0], b[0]], rises: [a[1], b[1]] };
+  return { ends: [a[0], b[0]], rises: [a[1], b[1]], eared: [a[2], b[2]] };
 }
 
 /**
  * A fold-over's liner as it lies folded on the wall's inner face, in the wall's coordinates: x0..x1 along the edge,
  * q0..q1 in from it, its back face z0 deep (behind the wall, z 0..t, and the pocket), its front face z0 + t.
  */
-export type LinerRect = { e: EdgeSeg; x0: number; x1: number; q0: number; q1: number; z0: number; r0: number; r1: number };
+export type LinerRect = { e: EdgeSeg; x0: number; x1: number; q0: number; q1: number; z0: number; r0: number; r1: number; ears: [number, number] };
 
 /**
  * `r0..r1`: the rim's stretch along the edge, the whole edge except at an end where the neighbouring wall stands up
@@ -194,9 +228,10 @@ export function linerRect(d: Design, p: Panel, f: FoldOver): LinerRect | null {
   const e = findEdge(p, f.edge);
   if (!e) return null;
   const { t, liner, pocket } = foldOverDims(d, p, f);
-  const { ends: [cs, ce], rises } = linerEnds(d, p, e);
+  const ed = f.depth === null ? (f.ears ?? 0) : 0;
+  const { ends: [cs, ce], rises, eared } = linerEnds(d, p, e, ed);
   const L = segLength(e);
-  return { e, x0: cs, x1: L - ce, q0: t, q1: t + liner, z0: t + pocket, r0: rises[0] ? cs : 0, r1: rises[1] ? L - ce : L };
+  return { e, x0: cs, x1: L - ce, q0: t, q1: t + liner, z0: t + pocket, r0: rises[0] ? cs : 0, r1: rises[1] ? L - ce : L, ears: [eared[0] ? ed : 0, eared[1] ? ed : 0] };
 }
 
 /** How much deeper a wall is for a liner down to its foot: the pocket and the liner (0 for none, or only a hem). */
@@ -284,8 +319,26 @@ export function foldOverGeom(d: Design, p: Panel, f: FoldOver): FoldOverGeom | n
   // rim strip, then the liner (narrower where neighbours meet it)
   g.adds.push({ panelId: p.id, poly: [at(r0, 0), at(r1, 0), at(r1, rim), at(r0, rim)] });
   g.adds.push({ panelId: p.id, poly: [at(cs, rim), at(L - ce, rim), at(L - ce, rim + liner), at(cs, rim + liner)] });
+  // the liner's ears (pacxio's 0425 inner ears): beyond each end, scored there, clear of the neighbour's rim at the top
+  // and their free corners cut back 15° (pacxio's `et`)
+  for (const [k, ed] of lr.ears.entries()) {
+    if (!(ed > 0)) continue;
+    const s0 = k === 0 ? cs : L - ce, out = k === 0 ? -ed : ed;
+    const g0 = t + c, ch = ed * EAR_TAN;
+    g.adds.push({ panelId: p.id, poly: [at(s0, rim + g0), at(s0 + out, rim + g0 + ch), at(s0 + out, rim + liner - ch), at(s0, rim + liner)] });
+    g.scores.push({ panelId: p.id, a: at(s0, rim + g0), b: at(s0, rim + liner) });
+  }
+  // a stacking tab standing up from the wall's top (stackTab.ts): the rim and liner notched round it, a clearance each
+  // side and above, and the creases broken across the notch
+  const tab = stackTabSpan(p, f.edge);
+  const gap: [number, number] | null = tab && p.stackTab ? [tab[0] - STACK_CLEAR, tab[1] + STACK_CLEAR] : null;
+  if (tab && gap && p.stackTab) {
+    const top = p.stackTab.h + STACK_CLEAR;
+    (g.cuts ??= []).push({ panelId: p.id, poly: [at(gap[0], 0), at(tab[0], 0), at(tab[0], p.stackTab.h), at(tab[1], p.stackTab.h), at(tab[1], 0), at(gap[1], 0), at(gap[1], top), at(gap[0], top)] });
+  }
   // each crease in the middle of its corner: half a thickness past the wall's top and before the liner's (the rim is 2t, plus any fold allowance and the pocket)
-  g.scores.push({ panelId: p.id, a: at(r0, t / 2), b: at(r1, t / 2), toward: 1 }, { panelId: p.id, a: at(r0, rim - t / 2), b: at(r1, rim - t / 2), toward: 1 });
+  for (const o of [t / 2, rim - t / 2])
+    for (const [s0, s1] of gap ? [[r0, gap[0]], [gap[1], r1]] : [[r0, r1]]) if (s1 - s0 > 1e-6) g.scores.push({ panelId: p.id, a: at(s0, o), b: at(s1, o), toward: 1 });
   // a point of the wall as folded (on the liner) to its place on the flat liner (folding maps inward q to outward
   // rim + q − t); null where the liner does not reach it (`tol` over its sides: < 0 for strictly inside)
   const flat = (q: P2, tol: number): P2 | null => {

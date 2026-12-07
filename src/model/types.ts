@@ -207,6 +207,13 @@ export type Panel = {
    */
   stack?: PanelStack;
   /**
+   * A fruit tray's stacking tab (the owner's list, FEFCO 0435, 0436; after pacxio's `tray_stack.py`): the middle of this
+   * wall's top edge carried up `h` mm, `w` wide, standing straight up as the wall does; a fold-over on that edge is
+   * notched round it, and the base under the wall has a hole at its crease that takes the tab of the tray below
+   * (src/model/stackTab.ts). Absent: none.
+   */
+  stackTab?: { w: number; h: number };
+  /**
    * Milestone 176 (BOXES_PLYWOOD_PLAN.md E5): this board is a box's lid hinged on pins (src/model/pinHinge.ts). It
    * lies on the walls' tops; knuckle boards on its top face and on the back wall's outer face interleave along the
    * hinge line, a pin (a dowel or a wire, `pin` mm across) through them all. Its place and its knuckles' follow the
@@ -304,6 +311,11 @@ export type FoldOver = {
   locks: number | null;
   /** Tab reach past the liner's end (null = t + max(4, 1.5t)). */
   lockDepth: number | null;
+  /**
+   * Ears on the liner's two ends (mm deep; absent: none), after pacxio's 0425 `inner_ears`: where the wall meets a
+   * folded-over neighbour, each folds square into that neighbour's pocket, behind its liner.
+   */
+  ears?: number;
 };
 
 /** An edge of a panel by key (see src/model/edges.ts); 'face' means the panel's face. */
@@ -381,6 +393,12 @@ export type Connection = {
   trayId?: string;
   /** Broken because the panels still meet but too briefly for the joint (a cut took the contact). */
   thin?: boolean;
+  /**
+   * A glued corner's flap on the receiver's outside (the owner's list, after pacxio's `corner_side: out`; FEFCO 0873,
+   * 0307): the owner runs on to the receiver's outer face, the receiver is cut back to the owner's inner face, and the
+   * flap wraps round the corner onto it. Absent: inside, the owner cut back to the receiver's inner face.
+   */
+  flapOut?: boolean;
   /**
    * Tab-and-slot: tabs flush with the receiver's far face (default), or long
    * enough to pass through and fold under (`lockDepth` mm past the far face,
@@ -473,8 +491,12 @@ export type P2 = { x: number; y: number };
  * cut net, to where it is folded. Older files without them draw it on the
  * receiver.
  */
-/** A flap's shape (milestone 112): plain (milestone 67's lip), a tuck, a dust flap, a glue flap or a hang tab. */
-export type FlapShape = 'plain' | 'tuck' | 'dust' | 'glue' | 'hang';
+/**
+ * A flap's shape (milestone 112): plain (milestone 67's lip), a tuck, a dust flap, a glue flap or a hang tab; L12: a
+ * lens, the piece beyond a crease along an arc (`arcFold.ts`): its crease bulges into the board by `sag`, its outer
+ * edge out by `sag`, across the whole edge. Made by a structure (the pillow pack), not offered by hand.
+ */
+export type FlapShape = 'plain' | 'tuck' | 'dust' | 'glue' | 'hang' | 'lens';
 /**
  * A flap on a free edge (milestone 67; shaped in 112). Only `id`, `edge` and
  * `len` are stored for a plain flap made by hand; every other field, when
@@ -495,6 +517,10 @@ export type EdgeFlap = {
   dir?: 'in' | 'out';
   /** A hang tab's hole. */
   hole?: 'round' | 'euro';
+  /** L12, a lens flap: how far its arc crease goes into the board at the middle, and its outer edge out (mm; absent: `len`). */
+  sag?: number;
+  /** L13, a lens flap: a thumb notch dipping into the middle of its outer edge, this radius (mm; after dielinegenerator's pillow). */
+  notch?: number;
   /** Milestone 161: its length follows its board (re-worked out by `solve` from its shape's starting length) until one is set. */
   auto?: true;
 };
@@ -810,9 +836,16 @@ export type Tray = {
   /**
    * After pacxio's hanger cartons (PACXIO_PORT_PLAN.md §3.3.2): a header standing straight up off the back wall's top,
    * `h` mm, with a hang hole (a euro slot, a round hole, or none); the tuck top then folds off the front wall. Only with
-   * a tuck top.
+   * a tuck top. `folded` (STANDARD_LIBRARY_PLAN.md, FEFCO 0242): a second plate off the header's top, folded flat down
+   * behind it, the hang hole through both (pacxio's two hang plates back to back).
    */
-  hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
+  hanger?: { h: number; hole: 'euro' | 'round' | 'none'; folded?: boolean };
+  /**
+   * STANDARD_LIBRARY_PLAN.md L5: a tuck top turned front to back: its lid folds off the front (`front`), or under a
+   * hanger the header stands on the front and the lid folds off the back. It is the wall ECMA numbers the top by.
+   * Absent: the back.
+   */
+  topWall?: 'front';
   /**
    * After pacxio's tear strip (PACXIO_PORT_PLAN.md §3.3.2): two perforation lines `w` mm apart around a carton's body,
    * centred `y` mm above its bottom crease (absent: half way up), with a pull tab on the front wall (`TEAR`). The lines
@@ -854,24 +887,33 @@ export type Tray = {
 };
 
 /** How a carton's top closes (milestones 68, C2). */
-export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap';
+export type TrayTop = 'tuck' | 'seal' | 'rsc' | 'full' | 'overlap' | FlapEnd;
+/**
+ * STANDARD_LIBRARY_PLAN.md L6, ECMA's two other flap closures: `fullLong` (10) the front and back flaps right across,
+ * the side flaps slotted, the front's outside; `reduced` (11, glued) the front's right across over reduced flaps; each
+ * `…Back` with the back's outside instead (the wall the code numbers); `sideTuck` (40) a lid off the front whose wings
+ * tuck down inside the side walls, over an inner flap off the back, no dust flaps (`sideTuckBack`: the lid off the back).
+ */
+export type FlapEnd = 'fullLong' | 'fullLongBack' | 'reduced' | 'reducedBack' | 'sideTuck' | 'sideTuckBack';
+export const FLAP_ENDS: FlapEnd[] = ['fullLong', 'fullLongBack', 'reduced', 'reducedBack', 'sideTuck', 'sideTuckBack'];
 
 /**
  * Milestone 149 (DIELINE_GENERATOR_ANALYSIS.md §3.2): an end of a tube closed by flaps is one flap per wall, each of
  * a kind. `half` meets the flap opposite in the middle; `rsc` is half the box's smaller side deep; `full` reaches
  * right across (FEFCO 0203); `dust` is a side flap under a tuck; `tuck` reaches across with a lip that turns up inside
  * the wall opposite; `lock`, `hook` and `tongue` are the snap-lock's back, sides and front; `crash` is an automatic
- * bottom's front or back flap with its glue triangle; `none` leaves the wall's end bare. `gap` is how far short of the
- * middle a `half` side flap stops (mm).
+ * bottom's front or back flap with its glue triangle; `reduced` (L6, ECMA 11) is 0.4 of the depth deep, glued under a
+ * `full` one; `sideTuck` (ECMA 40) reaches across with a wing at each end tucking down inside the side wall, over an
+ * `inner` flap, tapered, off the wall opposite; `none` leaves the wall's end bare. `gap` is how far short of the middle a `half` side flap stops (mm).
  */
-export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash';
+export type EndFlapKind = 'none' | 'half' | 'rsc' | 'overlap' | 'full' | 'dust' | 'tuck' | 'lock' | 'hook' | 'tongue' | 'crash' | 'reduced' | 'sideTuck' | 'inner';
 export type EndFlap = { kind: EndFlapKind; gap?: number };
 /** An end's flaps by wall: the front (the base's first edge), the back, and the sides on the left and right seen from the front. */
-export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap };
+export type EndSpec = { front: EndFlap; back: EndFlap; left: EndFlap; right: EndFlap; /** L6: the back's flap folds last, outside the front's (absent: the front's is outside). */ outside?: 'back' };
 /** How a carton's open base closes (milestones 68, C2). */
-export type TrayBottom = 'seal' | 'snap' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap';
-export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc'];
-export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'tuck', 'tuckBack', 'rsc', 'crash'];
+export type TrayBottom = 'seal' | 'snap' | 'snapBack' | 'tuck' | 'tuckBack' | 'rsc' | 'crash' | 'full' | 'overlap' | FlapEnd;
+export const TRAY_TOPS: TrayTop[] = ['tuck', 'seal', 'rsc', 'full', 'overlap', ...FLAP_ENDS];
+export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', 'tuckBack', 'rsc', 'crash', 'full', 'overlap', ...FLAP_ENDS];
 
 /** How a tray wall was changed so its net lies flat: its glue flap trimmed, hinged off its neighbour, or cut as its own piece. */
 export type TrayFix = 'trim' | 'hinge' | 'own';

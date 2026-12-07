@@ -158,7 +158,7 @@ export function TrayEnds({ tray }: { tray: Tray }) {
       )}
       {tray.base === 'open' && tray.tear && <TearFields tray={tray} />}
       {tray.base === 'open' && <p className="note">{t('carton.openHelp')}</p>}
-      {tray.bottom === 'snap' && <p className="note" data-testid="tray-snap-note">{t('carton.snapHelp')}</p>}
+      {(tray.bottom === 'snap' || tray.bottom === 'snapBack') && <p className="note" data-testid="tray-snap-note">{t('carton.snapHelp')}</p>}
     </div>
   );
 }

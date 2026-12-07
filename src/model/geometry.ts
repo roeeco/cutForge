@@ -10,6 +10,7 @@ import { normalizeNotches } from './seams';
 import './outline';
 import { edgeFeatures } from './edgeFeatures';
 import { stackPolys } from './stack';
+import { stackTabHole, stackTabPolys } from './stackTab';
 import { isPiece } from './parts';
 export { edgeFlapGeom, flapOn } from './edgeFeatures';
 import { memo } from './derived';
@@ -88,6 +89,15 @@ export function extrasByPanel(d: Design, only?: string): Map<string, PanelExtras
     const p = d.panels[id];
     if (!p?.stack || !want(id)) continue;
     for (const poly of stackPolys(p)) at(id).adds.push(poly);
+  }
+  // a fruit tray's stacking tab on a wall's top, and the hole at the base's crease under it (stackTab.ts)
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p?.stackTab) continue;
+    if (want(id)) for (const poly of stackTabPolys(p)) at(id).adds.push(poly);
+    const h = stackTabHole(d, p);
+    // (a notch in the base's edge, not a hole: it opens the crease, as pacxio's does)
+    if (h && want(h.panelId)) at(h.panelId).cuts.push(h.poly);
   }
   for (const c of Object.values(d.connections)) {
     if (!c.geom) continue;

@@ -37,6 +37,7 @@ const GuidedApp = preloadable(() => import('./guided/GuidedApp').then((m) => m.G
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
+const StandardsDev = lazy(() => import('./dev/StandardsDev').then((m) => ({ default: m.StandardsDev })));
 /** What shows while a part loads: the same quiet placeholder as the app's own first load, a spinner if it takes long. */
 const Loading = () => <div className="loading" aria-busy="true" />;
 import { EditorBoundary } from './ui/ErrorBoundary';
@@ -115,6 +116,13 @@ export function App() {
     return (
       <Suspense fallback={<Loading />}>
         <IllustrateDev />
+      </Suspense>
+    );
+  // the library's coverage of pacxio's codes (STANDARD_LIBRARY_PLAN.md L2), in development: `?standards`
+  if (import.meta.env.DEV && location.search.includes('standards'))
+    return (
+      <Suspense fallback={<Loading />}>
+        <StandardsDev />
       </Suspense>
     );
   // the presets' contact sheet (milestone 146), in development: `?presets&mat=<id>`

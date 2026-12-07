@@ -3031,7 +3031,7 @@ export function setTrayEnds(d: Design, trayId: string, patch: { base?: 'cut' | '
  * with this wall's flap changed; `null` goes back to the named style. A list that is a named style again keeps the list
  * (it is drawn the same); `endStyleOf` names it.
  */
-export function setEndFlap(d: Design, trayId: string, end: 'top' | 'bottom', role: keyof EndSpec, flap: EndFlap | null) {
+export function setEndFlap(d: Design, trayId: string, end: 'top' | 'bottom', role: Exclude<keyof EndSpec, 'outside'>, flap: EndFlap | null) {
   const t = d.trays[trayId];
   if (!t) return;
   if (flap === null) {

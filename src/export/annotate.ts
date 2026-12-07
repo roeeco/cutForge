@@ -14,6 +14,7 @@ import { seamNumbers } from '../model/assembly';
 import { edgeInwardLocal, edgeLocal } from '../model/frame';
 import { findEdge } from '../model/edges';
 import { heldBy } from '../model/foldover';
+import { heldCode } from '../standards/name';
 
 export type Annotation = { text: string; at: P2; size: number; kind: 'name' | 'size' | 'glue' | 'seam' };
 
@@ -64,8 +65,10 @@ export function annotations(d: Design, c: PieceCopy, name: (panelId: string) => 
       if (xb) out.push({ text: String(num), at: shift(applyX(xb, edgeMark(d.panels[conn.b.panelId], conn.b.edge))), size: 3, kind: 'seam' });
     }
   }
-  // the blank's overall size, at its bottom left, inside it
-  out.push({ text: `${fmtNum(c.w)} × ${fmtNum(c.h)} ${unit}`, at: { x: 2, y: 2 }, size: 2.5, kind: 'size' });
+  // the blank's overall size, at its bottom left, inside it; after the trade code while the design is still that
+  // package (STANDARD_LIBRARY_PLAN.md L4)
+  const code = heldCode(d);
+  out.push({ text: `${code ? `${code} · ` : ''}${fmtNum(c.w)} × ${fmtNum(c.h)} ${unit}`, at: { x: 2, y: 2 }, size: 2.5, kind: 'size' });
   return out;
 }
 

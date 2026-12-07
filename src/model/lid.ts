@@ -17,10 +17,14 @@ import { trayLidFit } from './cartonRules';
 /** A new lid's rim (mm, its outer height less its top). */
 export const LID_RIM = 12;
 
-/** How far a lid's outline stands out from its box's: the box wall's thickness and the play it slides on with. */
+/**
+ * How far a lid's outline stands out from its box's: the box wall's thickness and the play it slides on with, and a
+ * board more where the box's corner flaps are glued on its outside (`Connection.flapOut`, FEFCO 0307), to clear them.
+ */
 export function lidGap(d: Design, box: Tray): number {
   const m = matOf(d, box.baseId);
-  return m.thickness + slideFit(m);
+  const out = Object.values(d.connections).some((c) => c.flapOut && !c.grown && c.trayId === box.id);
+  return m.thickness + slideFit(m) + (out ? m.thickness : 0);
 }
 
 /** A polygon outline grown outward by g: each straight edge moved out by g, rounded corners' radii grown by g (an offset of an arc is an arc). */

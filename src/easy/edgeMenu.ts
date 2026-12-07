@@ -80,7 +80,7 @@ export function flapRow(d: Design, panelId: string, edge: string): EdgeMenu['fla
   if (edgeFeatureKind('flap').blocked!(d, p, edge)) return null;
   const why: Partial<Record<Ending, MsgKey>> = { foldover: 'endings.why.notGrown' };
   const f = p.edgeFlaps?.find((x) => x.edge === edge);
-  return { first: FIRST, more: MORE, why, chosen: advice.ending, reason: advice.why, now: f ? ((f.shape ?? 'plain') as FlapShape) : 'none' };
+  return { first: FIRST, more: MORE, why, chosen: advice.ending, reason: advice.why, now: f && f.shape !== 'lens' ? ((f.shape ?? 'plain') as Exclude<FlapShape, 'lens'>) : 'none' };
 }
 
 /** What a free edge offers at this level; null when it has no room to grow and takes no flap. */

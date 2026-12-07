@@ -165,6 +165,8 @@ describe('the feature table (rule 3)', () => {
       'sculpt.tools',
       'size.as',
       'sizes',
+      // STANDARD_LIBRARY_PLAN.md decision 2: the library of standard packages is Workshop's
+      'start.standards',
       'transform.sides',
       'tray.ends',
       'tray.keepWhole',

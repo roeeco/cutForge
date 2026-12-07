@@ -112,6 +112,8 @@ export const FEATURES = {
   'part.actions': 'show',
   /** The add bar under the 3D view (ONE_FRAME_PLAN.md U6): the step's tools, each a word, beside the rail. Guided fills its own bar. */
   addbar: 'show',
+  /** The welcome screen's *Pick a standard package* (the library of FEFCO and ECMA packages; STANDARD_LIBRARY_PLAN.md L3): Workshop only. */
+  'start.standards': 'hide',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
   'plan.nets': 'hide',
   /** Building in *Nets*: the ghost, its height handle and ✓, the flap and board handles (114). */
@@ -229,6 +231,7 @@ export const GUIDED = {
   addbar: 'hide',
   'part.actions': 'hide',
   'cut.card': 'hide',
+  'start.standards': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
   match: 'hide',

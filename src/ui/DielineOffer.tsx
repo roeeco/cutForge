@@ -10,7 +10,7 @@ import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import { buildStyle, candidateStyles, leftBehind, measure, offer, ownVariant, readBox, replaceWith, swapForDieline, type Advantage, type Built, type Candidate, type Drawback, type Measure } from '../templates/dielines';
 import { mainTray } from '../templates/structures/box';
-import { styleName } from '../templates/styles';
+import { styleCode, styleName } from '../templates/styles';
 import { variantPicture } from './TemplateUI';
 import { panelLabel } from '../model/names';
 import { fmtNum, type MsgKey } from '../i18n';
@@ -91,7 +91,13 @@ export function DielineOffer({ trayId }: { trayId: string }) {
         <div className="dieline-text">
           <strong>
             {t(styleName(c.style))}
-            {c.style.code && <span className="dieline-code"> · {c.style.code}</span>}
+            {/* the code where this board makes it (L4: styleCode) */}
+            {styleCode(c.style, d.material.kind) && (
+              <span className="dieline-code" dir="ltr" data-testid={`dieline-code-${id}`}>
+                {' · '}
+                {styleCode(c.style, d.material.kind)}
+              </span>
+            )}
           </strong>
           {c.same && <p className="note muted">{t('dl.same')}</p>}
           {c.advantages.length > 0 && (

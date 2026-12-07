@@ -920,8 +920,19 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(tube ? tube.taper(fh) : fh, len / 3);
     const inset = tube ? Math.min(tube.inset, len / 6) : 0;
     const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
-    if (fit.d1 > 1e-9) g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
-    const p = (s: number, u: number) => edgePoint(O, edge, s, fit.d1 - u);
+    // outside (`flapOut`, a corner only): the owner to the receiver's outer face, the receiver cut back to the owner's
+    // inner face, the flap from there round the corner
+    const outFlap = !!c.flapOut && corner;
+    const dE = outFlap ? fit.d0 : fit.d1;
+    if (dE > 1e-9) g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: dE }] });
+    if (outFlap) {
+      const eR = c.a.panelId === receiver ? c.a.edge : c.b.edge;
+      const cf = cornerFit(O, edge, R, eR);
+      if (!cf) return null;
+      const r0 = cf.mapB(fit.s0), r1 = cf.mapB(fit.s1);
+      g.edges.push({ panelId: R.id, edge: eR, notches: [{ s0: Math.min(r0, r1), s1: Math.max(r0, r1), depth: tO }] });
+    }
+    const p = (s: number, u: number) => edgePoint(O, edge, s, dE - u);
     const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
     g.adds.push({ panelId: O.id, poly: flat });
     // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
@@ -948,7 +959,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
         [f1 - taper, fh],
         [f1, 0],
       ].map(([s, u]) => {
-        const lp = edgePoint(O, edge, s, fit.d1);
+        const lp = edgePoint(O, edge, s, dE);
         const w = v3add(toWorld(O.frame, lp.x, lp.y, sign > 0 ? tO : 0), v3mul(along, sign * u));
         return toLocal(R.frame, w);
       });
@@ -964,8 +975,10 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       }
     }
     // the crease in the middle of the corner the owner's end and the folded flap share: half a thickness into the owner
-    g.scores.push({ panelId: O.id, a: p(f0, -tO / 2), b: p(f1, -tO / 2), toward: sign });
-    const zFace = fit.zE + fit.k * fit.d1;
+    // (outside: in the middle of the corner beyond the owner's end, round which the flap wraps)
+    const cr = outFlap ? tO / 2 : -tO / 2;
+    g.scores.push({ panelId: O.id, a: p(f0, cr), b: p(f1, cr), toward: sign });
+    const zFace = fit.zE + fit.k * dE;
     const [z0, z1] = zFace < tR / 2 ? [-tO, 0] : [tR, tR + tO];
     g.flaps3d.push(withFold(tO, O, flat, { panelId: R.id, poly: poly3, z0, z1 }, R));
     return g;

@@ -11,7 +11,10 @@ import type { Design, TrayBottom, TrayTop } from '../src/model/types';
 
 const CARD = MATERIALS.find((m) => m.id === 'card-0.5')!;
 const tray = (d: Design) => Object.values(d.trays)[0];
-const code = (top: TrayTop | undefined, bottom: TrayBottom | undefined) => ecmaCode(tray(cartonDesign(CARD, top as TrayTop, bottom as TrayBottom)));
+const code = (top: TrayTop | undefined, bottom: TrayBottom | undefined) => {
+  const d = cartonDesign(CARD, top as TrayTop, bottom as TrayBottom);
+  return ecmaCode(tray(d), d);
+};
 
 describe('a carton says its ECMA code', () => {
   it('a straight tuck: both lids off the back', () => expect(code('tuck', 'tuckBack')).toEqual({ code: 'A20.20.01.01', listed: true }));
@@ -20,10 +23,18 @@ describe('a carton says its ECMA code', () => {
   it('a tuck top on an auto-lock bottom (no wall of its own)', () => expect(code('tuck', 'crash')).toEqual({ code: 'A60.20.00.01', listed: true }));
   it('a sleeve: both ends open', () => expect(code(undefined, undefined)).toEqual({ code: 'A01.01.00.00', listed: true }));
   it('an open top on a snap-lock bottom', () => expect(code(undefined, 'snap')).toEqual({ code: 'A55.01.03.00', listed: true }));
-  it('a hanger: the top a tuck with a hanger, off the front', () => {
+  it("a hanger: a tuck with a hanger, numbered by the hanger's wall (the back), its lid off the front", () => {
     const d = cartonDesign(CARD, 'tuck', 'tuckBack');
     tray(d).hanger = { h: 35, hole: 'euro' };
-    expect(ecmaCode(tray(d))).toEqual({ code: 'A20.21.01.03', listed: true });
+    expect(ecmaCode(tray(d), d)).toEqual({ code: 'A20.21.01.01', listed: true });
+    const e = cartonDesign(CARD, 'tuck', 'tuck');
+    tray(e).hanger = { h: 35, hole: 'euro' };
+    expect(ecmaCode(tray(e), e)).toEqual({ code: 'A20.21.03.01', listed: true });
+  });
+  it('a gable top has no number (its roofs are not an open top)', () => {
+    const t = templateById('carton')!;
+    const d = generate(t, CARD, { ...defaults(t), top: 'gable', bottom: 'snap', depth: 60 });
+    expect(ecmaCode(tray(d), d)).toBeNull();
   });
   it('seal ends and slotted flaps have none', () => {
     expect(code('seal', 'seal')).toBeNull();
@@ -33,7 +44,7 @@ describe('a carton says its ECMA code', () => {
   it('a box with a base that is cut is not a carton', () => {
     const d = cartonDesign(CARD, 'tuck', 'tuck');
     delete tray(d).base;
-    expect(ecmaCode(tray(d))).toBeNull();
+    expect(ecmaCode(tray(d), d)).toBeNull();
   });
 });
 
@@ -42,14 +53,15 @@ describe('the index', () => {
 });
 
 describe("the named styles' codes", () => {
+  const ecmaStyles = STYLES.filter((x) => x.codeChecked && x.code?.card?.startsWith('ECMA A'));
   it('every checked ECMA code is in the index', () => {
-    for (const s of STYLES.filter((x) => x.codeChecked && x.code?.startsWith('ECMA A'))) expect(ECMA_LISTED.has(s.code!.slice(5))).toBe(true);
+    for (const s of ecmaStyles) expect(ECMA_LISTED.has(s.code!.card!.slice(5))).toBe(true);
   });
-  // each checked ECMA code is the one its own carton says, built from the style's words
-  for (const s of STYLES.filter((x) => x.codeChecked && x.code?.startsWith('ECMA A')))
-    it(`${s.id}: ${s.code}`, () => {
+  // each checked ECMA code is the one its own carton says, built on card from the style's words
+  for (const s of ecmaStyles)
+    it(`${s.id}: ${s.code!.card}`, () => {
       const t = templateById(s.structure)!;
-      const d = generate(t, CARD, { ...defaults(t), ...s.words });
-      expect(`ECMA ${ecmaCode(tray(d))?.code}`).toBe(s.code);
+      const d = generate(t, CARD, { ...defaults(t), ...(s.sizes ?? {}), ...s.words });
+      expect(`ECMA ${ecmaCode(tray(d), d)?.code}`).toBe(s.code!.card);
     });
 });

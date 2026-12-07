@@ -1,8 +1,10 @@
 // First screen of a new design (the welcome redesign of 20 November, docs/welcome-ux-review-2026-11-20): *Keep working*
-// on the last design; the material as chips, for every way in; then three equal ways in: *Describe it* (the sentence, its
-// picture and Start), *Start blank*, and *Build from shapes* (Workshop) or *Follow a mission* (Quick build, which shows
-// its missions in the composer); then the designs kept in this browser. No gallery: the sentence's lists hold the styles,
-// and only one picture is drawn at a time. Guided has its own gallery (GuidedStart).
+// on the last design; the material as chips, for every way in; then the ways in: *Describe it* (the sentence, its
+// picture and Start), *Start blank*, and *Build from shapes* and *Pick a standard package* (Workshop) or *Follow a
+// mission* (Quick build, which shows its missions in the composer); then the designs kept in this browser. The fourth
+// way, the owner's request of 6 December 2026 (STANDARD_LIBRARY_PLAN.md §8, question 1), is the one gallery: the library
+// of standard packages opens in this screen's frame, its header and *Keep working* staying. Guided has its own gallery
+// (GuidedStart).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TOUR_OFFERED } from '../tour/TourNudge';
 import { tourDone, useStore, useT } from '../store/store';
@@ -23,6 +25,7 @@ import { migrateDesign } from '../model/serialize';
 import { missionById, startMission, type Mission } from '../easy/missions';
 import { CATALOGUE, catalogueMissions } from '../templates/catalogue';
 import { shown, useFeature, useMode } from '../easy/features';
+import { Standards, StdWayArt } from './Standards';
 import { StartModes } from './StartModes';
 
 const thumbCache = new Map<string, string | null>();
@@ -72,6 +75,9 @@ export function StartScreen() {
   const mission = missions.find((m) => m.id === missionId);
   // milestone 120: a sculpture design (Workshop only)
   const shapesOk = shown(useFeature('start.shapes'));
+  // STANDARD_LIBRARY_PLAN.md L3: the library of standard packages (Workshop only)
+  const standardsOk = shown(useFeature('start.standards'));
+  const [library, setLibrary] = useState(false);
 
   // the newest design kept in this browser, for *Keep working* when no design is open
   const [recent, setRecent] = useState<DesignMeta | null>(null);
@@ -203,6 +209,10 @@ export function StartScreen() {
           </div>
         )}
 
+        {library && standardsOk ? (
+          <Standards m={mat} onBack={() => setLibrary(false)} />
+        ) : (
+        <>
         <h1 id="start-title">{t('start.title')}</h1>
         <div className="cs-mats">
           <span className="cs-mats-label" aria-hidden>
@@ -236,9 +246,12 @@ export function StartScreen() {
         <div className="cs-ways">
           {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''))}
           {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'))}
+          {standardsOk && way('start-standards', <StdWayArt m={mat} />, t('std.way'), t('std.wayLine'), () => setLibrary(true))}
           {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => setMissionId(missions[0].id))}
         </div>
         </div>
+        </>
+        )}
 
         {/* milestone 158: the presets saved in this browser, each a card of its own, started in the board chosen above */}
         {!quick && <MyPresets material={mat} />}

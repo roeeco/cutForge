@@ -17,6 +17,9 @@ import { allFoldOvers } from '../model/foldover';
 import { segDir, segInward } from '../model/edges';
 import { clippedLine } from '../model/lines';
 import { stackPitch } from '../model/stack';
+import { bowGrid, bulgeSigns, pillowOf, type PillowBoard } from './bowMesh';
+import { faceZ } from './three-geom';
+import { tOf } from '../model/materials';
 import type { Flap3d, P2 } from '../model/types';
 
 export type Prop = PoseProp;
@@ -37,7 +40,9 @@ type Face = {
   /** What of the design it draws (milestone 147: a board, band, flap, liner or line, for the coverage test). */
   part?: string;
   /** Lines drawn on the face in its material's outline colour (a board's cut and perforated lines, milestone 147). */
-  marks?: { pts: THREE.Vector3[]; dashed: boolean }[];
+  marks?: { pts: THREE.Vector3[]; dashed: boolean; /** Its own colour (a bowed board's cells have no outline of their own). */ color?: string }[];
+  /** Stroked in its own shaded fill, so cells of one curved face show no seams (L13). */
+  seamless?: boolean;
 };
 
 /** Each material's look: its face, its cut edge, its outline, and what its edge shows. */
@@ -171,6 +176,64 @@ function slabFaces(rings: { x: number; y: number }[][], holesIn: { x: number; y:
     }
   }
   return sides;
+}
+
+/**
+ * L13: a pillow pack's board and its lens flaps bowed open, as faces (a coarse grid: the painter's sort is quadratic):
+ * its two sides cell by cell, its border's edges, its creases and its cut lines (a tongue's slit) marked on its sides.
+ */
+function bowFaces(d: Design, b: PillowBoard, bulge: 1 | -1, M: THREE.Matrix4, out: Face[], drawn?: Set<string>) {
+  const p = d.panels[b.id];
+  const kind = matOf(d, b.id).kind, look = LOOK[kind];
+  const [z0, z1] = faceZ(p, tOf(d, b.id));
+  const steps = { across: 10, flap: 2, body: 4 };
+  const { rows, map, cell } = bowGrid(b, 1, bulge, steps);
+  const at = (v: THREE.Vector3, z: number) => new THREE.Vector3(v.x, v.y, v.z + z).applyMatrix4(M);
+  const part = `board:${b.id}`;
+  const quad = (pts: THREE.Vector3[], fill: string, stroke: string): Face | null => {
+    const normal = new THREE.Vector3().crossVectors(pts[1].clone().sub(pts[0]), pts[2].clone().sub(pts[0]));
+    if (normal.lengthSq() < 1e-12) return null;
+    const f: Face = { pts, normal: normal.normalize(), fill, stroke, board: b.id, part, ...(stroke === 'none' ? { seamless: true } : {}) };
+    out.push(f);
+    return f;
+  };
+  const nI = rows.length, nJ = rows[0].length;
+  const sides: (Face | null)[][][] = [];
+  for (let i = 0; i < nI - 1; i++) {
+    sides.push([]);
+    for (let j = 0; j < nJ - 1; j++) {
+      const [A, B, C, D] = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]];
+      sides[i].push([quad([A, B, C, D].map((v) => at(v, z1)), look.face, 'none'), quad([D, C, B, A].map((v) => at(v, z0)), look.face, 'none')]);
+    }
+  }
+  const ring: THREE.Vector3[] = [...rows[0], ...rows.slice(1).map((r) => r[nJ - 1]), ...[...rows[nI - 1]].reverse().slice(1), ...rows.slice(0, -1).reverse().map((r) => r[0])];
+  for (let i = 0; i < ring.length - 1; i++) quad([at(ring[i], z0), at(ring[i + 1], z0), at(ring[i + 1], z1), at(ring[i], z1)], look.edge, look.line);
+  const mark = (i: number, j: number, pts: THREE.Vector3[], dashed: boolean) => {
+    for (const [k, z] of [[0, z1], [1, z0]] as const) {
+      const f = sides[i]?.[j]?.[k];
+      if (f) (f.marks ??= []).push({ pts: pts.map((v) => at(v, z)), dashed, color: look.line });
+    }
+  };
+  // the creases: grid lines, marked on the cells both sides of them (whichever is painted last draws it)
+  for (let i = 0; i < nI - 1; i++)
+    for (const j of [steps.flap, steps.flap + steps.body]) for (const c of [j - 1, j]) mark(i, c, [rows[i][j], rows[i + 1][j]], false);
+  // its cut lines, each piece on the cell it lies in
+  for (const ln of p.lines ?? []) {
+    if (ln.type !== 'cut' && ln.type !== 'perf' && ln.type !== 'cutcrease') continue;
+    for (const pl of clippedLine(p, ln)) {
+      for (let k = 0; k + 1 < pl.length; k++) {
+        const a = pl[k], c = pl[k + 1];
+        const n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 2));
+        for (let s = 0; s < n; s++) {
+          const q0 = { x: a.x + ((c.x - a.x) * s) / n, y: a.y + ((c.y - a.y) * s) / n };
+          const q1 = { x: a.x + ((c.x - a.x) * (s + 1)) / n, y: a.y + ((c.y - a.y) * (s + 1)) / n };
+          const [ci, cj] = cell({ x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 });
+          mark(ci, cj, [map(q0), map(q1)], ln.type !== 'cut');
+        }
+      }
+      drawn?.add(`line:${b.id}:${ln.id}`);
+    }
+  }
 }
 
 function pointIn(q: { x: number; y: number }, r: { x: number; y: number }[]): boolean {
@@ -680,9 +743,19 @@ function designFaces(d: Design, shown: Posed, drawn = new Set<string>()): Face[]
   const faces: Face[] = [];
   const IDM = new THREE.Matrix4();
   const floors = new Set(boxBases(d));
+  // L13: a pillow pack's boards bowed open, their lens flaps with them; its glue strip or tongue lies inside
+  const pl = pillowOf(d);
+  const bowed = new Set(pl ? pl.boards.map((b) => b.id) : []);
+  if (pl) {
+    const signs = bulgeSigns(d, pl, shown.xf);
+    pl.boards.forEach((b, i) => {
+      bowFaces(d, b, signs[i], (shown.xf.get(b.id) ?? IDM).clone().multiply(frameMatrix(d.panels[b.id].frame)), faces, drawn);
+      drawn.add(`board:${b.id}`);
+    });
+  }
   for (const id of d.order) {
     const p = d.panels[id];
-    if (!p) continue;
+    if (!p || bowed.has(id)) continue;
     const M = (shown.xf.get(id) ?? IDM).clone().multiply(frameMatrix(p.frame));
     boardFaces(d, id, M, matOf(d, id).kind, faces, floors.has(id), drawn);
     drawn.add(`board:${id}`);
@@ -690,6 +763,7 @@ function designFaces(d: Design, shown: Posed, drawn = new Set<string>()): Face[]
   const flap = (f: Flap3d, key: string) => {
     const on = d.panels[f.panelId];
     if (!on || f.poly.length < 3) return;
+    if (bowed.has(f.panelId)) return void drawn.add(`flap:${key}`);
     const owner = f.owner && d.panels[f.owner] ? f.owner : f.panelId;
     const side = (f.frame ?? on.frame).side;
     const zs: [number, number] = side === 1 ? [f.z0, f.z1] : [-f.z1, -f.z0];
@@ -828,10 +902,10 @@ function scene(d: Design, shown: Posed, faces: Face[], w: number, h: number, vie
         // big faces outlined in their material's line; cut edges (thin strips) lighter, so joints do not turn to noise
         const edge = !!f.lines || (f.board && f.pts.length === 4 && Math.abs(f.normal.y) < 0.99 && f.fill === LOOK[kindOfEdge(f.fill)].edge);
         const ghost = f.board && shown.ghost.has(f.board) ? ' opacity="0.28"' : '';
-        const shape = `<path d="${pathOf([f.pts, ...(f.holes ?? [])])}" fill="${fill}"${ghost} fill-rule="evenodd" stroke="${f.stroke}" stroke-opacity="${edge ? 0.45 : 0.85}" stroke-width="${f1(px * (edge ? 0.7 : 1.05) * 10) / 10}" stroke-linejoin="round"/>`;
+        const shape = `<path d="${pathOf([f.pts, ...(f.holes ?? [])])}" fill="${fill}"${ghost} fill-rule="evenodd" stroke="${f.seamless ? fill : f.stroke}" stroke-opacity="${edge ? 0.45 : 0.85}" stroke-width="${f1(px * (edge ? 0.7 : 1.05) * 10) / 10}" stroke-linejoin="round"/>`;
         const lines = f.lines?.length ? `<path d="${pathOf(f.lines, false)}" fill="none" stroke="${detailFor(f.fill)}" stroke-width="${f1(px * 0.8 * 10) / 10}" opacity="0.8"/>` : '';
         // a board's slits and tear lines (milestone 147): its outline colour, perforations dashed
-        const marks = (f.marks ?? []).map((mk) => `<path d="${pathOf([mk.pts], false)}" fill="none" stroke="${f.stroke}" stroke-width="${f1(px * 1.1 * 10) / 10}"${mk.dashed ? ` stroke-dasharray="${f1(px * 3)} ${f1(px * 2)}"` : ''} stroke-linecap="round"/>`).join('');
+        const marks = (f.marks ?? []).map((mk) => `<path d="${pathOf([mk.pts], false)}" fill="none" stroke="${mk.color ?? f.stroke}" stroke-width="${f1(px * 1.1 * 10) / 10}"${mk.dashed ? ` stroke-dasharray="${f1(px * 3)} ${f1(px * 2)}"` : ''} stroke-linecap="round"/>`).join('');
         return shape + lines + marks;
       })
       .join('');
