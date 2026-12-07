@@ -225,6 +225,8 @@ export const STD_ENTRIES: StdEntry[] = [
   { id: F('0435'), code: 'FEFCO 0435', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'sides', stackTab: 'center' }, sizes: { height: 45 }, kinds: [C], name: 'std.fruitTray', desc: 'std.fruitTray.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
   { id: F('0436'), code: 'FEFCO 0436', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', flapsOn: 'end', stackTab: 'center', topFlaps: 'narrow' }, sizes: { height: 45 }, kinds: [C], name: 'std.fruitTray.rim', desc: 'std.fruitTray.rim.desc', traits: { corrugated: [] } },
   { id: F('0425.1'), code: 'FEFCO 0425.1', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'all' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.all', desc: 'std.rolled.all.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
+  // with ears on the front's and back's inner layers too (pacxio's `inner_ears`), folded into the sides' pockets
+  { id: F('0425'), code: 'FEFCO 0425', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'all', innerEars: 'ears' }, sizes: { height: 45 }, kinds: [C], name: 'std.rolled.allEars', desc: 'std.rolled.allEars.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
   // L7: the cross divider (two boards, one slot each) on the grid insert, and the strips as rows of a table
   { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },
   ...strips(),

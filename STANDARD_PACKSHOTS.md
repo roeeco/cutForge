@@ -270,6 +270,12 @@ Packages that are listed on both boards (050–068) show one board in their pict
 | 208 | FEFCO 0443 | Folder box with end walls | Kraft corrugated upright box, its lid hinged on the back wall standing half open, a tuck flap on its front edge, small trapezoid dust ears on its sides; the end walls folded off the back wall, a narrow wing from the front wall showing inside each. |
 | 209 | FEFCO 0444 | Folder box, lid on the front | Kraft corrugated upright box, its lid hinged on the front wall and tipped back half open, a tuck flap on its far edge to go down inside the back wall; the end walls folded off the back wall. |
 
+## FEFCO trays double on all four walls (kraft corrugated)
+
+| No. | Code | Package | Prompt |
+|---|---|---|---|
+| 210 | FEFCO 0425 | Tray double on all four walls, inner ears | Kraft corrugated open tray, every wall rolled over into a thick two-layer wall with a rounded top edge, small lock tabs showing under the base; seen from above at an angle, the corners neat and closed. |
+
 ## Pillow packs (card)
 
 | No. | Code | Package | Prompt |

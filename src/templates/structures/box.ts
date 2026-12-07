@@ -19,6 +19,7 @@ import { tearBand, trayRing } from '../../model/cartons';
 import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
 import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
 import { setTopFlaps } from '../../model/topFlaps';
+import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
 import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
@@ -329,6 +330,17 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     why: () => 'sen.why.engine',
     affects: ['walls', 'lid'],
   });
+  // FEFCO 0425 (the owner's list, L9; after pacxio's `inner_ears`): on a tray rolled on all four walls, the front's and
+  // back's liners with ears too, folded into the side walls' pockets
+  const allRolled = (p: Params, m: MaterialProfile) => rollable(p, m) && p.double === 'all' && (p.lid ?? 'none') === 'none';
+  out.push({
+    key: 'innerEars', label: 'sen.innerEars', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.innerEars.none' }, { value: 'ears', label: 'sen.innerEars.ears' }],
+    when: allRolled,
+    allowed: (v, p, m) => v === 'none' || (allRolled(p, m) && cleanWith(def(), m, p, 'innerEars', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
   // after pacxio's counter_display (PACXIO_PORT_PLAN.md §3.7): the back carried up past the box into a header card,
   // folded over at its top and down its inner face to the base, locked there with tabs; over rolled side walls, no lid
   const headed = (p: Params, m: MaterialProfile) => rollable(p, m) && p.double === 'sides' && (p.lid ?? 'none') === 'none';
@@ -579,6 +591,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if ((p.double === 'ends' || p.double === 'all') && rollable(p, d.material) && (p.lid ?? 'none') === 'none') {
     setRollEnds(d, tray, p.double === 'ends');
     if (p.double === 'all') rollFrontBack(d, tray);
+    if (p.double === 'all' && p.innerEars === 'ears') setInnerEars(d, tray);
   }
   // and its back carried up into a header card (after pacxio's counter display)
   if (p.header === 'card' && p.double === 'sides' && rollable(p, d.material) && (p.lid ?? 'none') === 'none') setHeaderCard(d, tray, Number(p.headerH));

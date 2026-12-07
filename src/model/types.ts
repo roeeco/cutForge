@@ -304,6 +304,11 @@ export type FoldOver = {
   locks: number | null;
   /** Tab reach past the liner's end (null = t + max(4, 1.5t)). */
   lockDepth: number | null;
+  /**
+   * Ears on the liner's two ends (mm deep; absent: none), after pacxio's 0425 `inner_ears`: where the wall meets a
+   * folded-over neighbour, each folds square into that neighbour's pocket, behind its liner.
+   */
+  ears?: number;
 };
 
 /** An edge of a panel by key (see src/model/edges.ts); 'face' means the panel's face. */

@@ -562,8 +562,8 @@ every code of the family builds clean, which the families' own tests decide.
 
 ### Where it stands (6 December 2026, end of session)
 
-**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 189 packages;
-the coverage table lists 172 of the 417 codes in scope (all 130 ECMA, 42 FEFCO) and 38 out of scope.
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 190 packages;
+the coverage table lists 173 of the 417 codes in scope (all 130 ECMA, 43 FEFCO) and 38 out of scope.
 
 **The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
 0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
@@ -603,6 +603,11 @@ the coverage table lists 172 of the 417 codes in scope (all 130 ECMA, 42 FEFCO) 
   ears the upper half), so the base, front and lid are a board and a clearance narrower each side than the back, and
   the lid closes between the end walls, not over them. Card's sheet takes it only up to about 160 by 50 by 100; a
   bigger net is cut into glued pieces as any other.
+- **0425** (packshot 210): 0425.1 with *inner ears*, a new word of a tray rolled on all four walls (`innerEars`): the
+  front's and back's liners run on into the side walls' pockets and carry an ear at each end, as deep as the corner
+  flaps, folded square there (`FoldOver.ears`; `src/model/foldover.ts`, `setInnerEars`). A side's pocket is two boards
+  deep (the corner flap and the ear), four layers in all, as pacxio's. The library's code for a design is now the entry
+  that names the most of its words (0425 over 0425.1).
 
 ## 7. Not in this plan
 

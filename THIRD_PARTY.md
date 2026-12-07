@@ -101,6 +101,10 @@ The folder boxes (FEFCO 0443, 0444) after `TRAYS`' `corners: strip` recipes: bas
 walls on the back wall's ends, wings on the front wall's ends and half-depth wings on the base's, the lid's trapezoid
 dust ears and tuck, the lid on the back (0443) or the front (0444) (`src/templates/structures/folderBox.ts`). The
 wings' sizes and how they share the plane inside the end walls are CutForge's own.
+0425's inner ears after `engine/tray_roll.py`'s `inner_ears`: the front's and back's inner layers carry ears at both
+ends, folded into the side walls' pockets, which then hold four layers (pacxio's `END_INNER_LAYERS_WITH_EARS`); the
+ears as deep as the outer ones, their free corners cut back 15° (pacxio's `et`) (`src/model/foldover.ts`, `setInnerEars`
+in `src/model/rollEnd.ts`).
 
 pacxio's licence, as in its repository:
 

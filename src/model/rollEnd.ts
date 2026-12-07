@@ -75,6 +75,32 @@ export function rollFrontBack(d: Design, trayId: string): boolean {
 }
 
 /**
+ * The front's and back's liners with ears (after pacxio's 0425 `inner_ears`, on a tray rolled on all four walls:
+ * `rollFrontBack`): at each end an ear as deep as the corner flaps, folded square into the side wall's pocket behind
+ * its liner, so the side walls' pockets hold four layers in all. False when the front and back are not rolled.
+ */
+export function setInnerEars(d: Design, trayId: string): boolean {
+  const ends = rollSides(d, trayId, true);
+  if (!ends || !hasRollEnds(d, trayId, true)) return false;
+  // as deep as the ears the front and back carry outside (their corner flaps)
+  const flaps = Object.values(d.connections).filter((c) => !c.grown && c.trayId === trayId && c.kind === 'glue' && ends.includes(c.a.panelId));
+  const ed = Math.min(...flaps.map((c) => c.flap ?? Infinity));
+  if (!Number.isFinite(ed)) return false;
+  for (const s of ends) {
+    const f = d.panels[s].foldOvers?.find((x) => x.edge === 'e2');
+    if (!f) return false;
+    updateFoldOver(d, s, f.id, { ears: ed });
+  }
+  return true;
+}
+
+/** Do a tray's front and back liners carry ears into the side walls' pockets (`setInnerEars`)? */
+export function hasInnerEars(d: Design, trayId: string): boolean {
+  const ends = rollSides(d, trayId, true);
+  return !!ends && ends.every((id) => (d.panels[id].foldOvers?.find((f) => f.edge === 'e2')?.ears ?? 0) > 0);
+}
+
+/**
  * After pacxio's counter display: a tray's back carried up `h` past its other walls into a header card, folded over at
  * its top and down its inner face to the base, locked there with tabs (a fold-over): the header two layers thick, its
  * face the same on both sides. The side walls' rims stop short of it (`linerRect`).

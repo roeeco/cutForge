@@ -25,7 +25,9 @@ function ecmaEntry(code: string | null | undefined, holds: boolean): StandardNam
  * is the cross divider, 0930, not the grid insert's 0933).
  */
 function wordsEntry(id: string, p: Params, kind: MaterialKind, styleWords: number): StandardName | null {
-  const e = STD_ENTRIES.find((x) => !x.style && x.catalogue === 'FEFCO' && x.structure === id && x.kinds.includes(kind) && Object.entries(x.words).every(([k, v]) => String(p[k]) === String(v)));
+  // (the one naming the most words: 0425 is 0425.1 with one word more)
+  const e = STD_ENTRIES.filter((x) => !x.style && x.catalogue === 'FEFCO' && x.structure === id && x.kinds.includes(kind) && Object.entries(x.words).every(([k, v]) => String(p[k]) === String(v)))
+    .reduce<(typeof STD_ENTRIES)[number] | undefined>((best, x) => (!best || Object.keys(x.words).length > Object.keys(best.words).length ? x : best), undefined);
   return e && Object.keys(e.words).length > styleWords ? { code: e.code!, name: e.name, vars: e.vars, holds: true } : null;
 }
 

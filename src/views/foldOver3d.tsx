@@ -5,7 +5,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Design, P2, Panel } from '../model/types';
-import type { FoldOverGeom } from '../model/foldover';
+import { EAR_TAN, type FoldOverGeom } from '../model/foldover';
 import { segDir, segInward } from '../model/edges';
 import { flapGeometry, frameMatrix } from './three-geom';
 import { stageColors } from './palette';
@@ -22,9 +22,22 @@ export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Pan
     // behind the wall (z 0..t) and the pocket where its neighbours' corner flaps are tucked
     const liner = flapGeometry(p, [at(x0, q0), at(x1, q0), at(x1, q1), at(x0, q1)], z0, z0 + t);
     const tabs = g.tabs.map((tb) => flapGeometry(p, [at(tb.x0, q1), at(tb.x1, q1), at(tb.x1 - 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth), at(tb.x0 + 0.18 * (tb.x1 - tb.x0), q1 + t + tb.depth)], z0, z0 + t));
-    return { liner, tabs };
+    // the liner's ears (pacxio's 0425 inner ears): folded, square at its ends into the neighbours' pockets (a board's
+    // thickness along the edge, out from the liner's front face as deep as the ear); while it swings, flat beyond its
+    // ends, as in the net
+    const ears = g.liner.ears.flatMap((ed, k) => {
+      if (!(ed > 0)) return [];
+      const s0 = k === 0 ? x0 : x1 - t, sx = k === 0 ? x0 : x1, out = k === 0 ? -ed : ed, ch = ed * EAR_TAN;
+      return [{
+        sx,
+        out,
+        folded: flapGeometry(p, [at(s0, q0 + t), at(s0 + t, q0 + t), at(s0 + t, q1), at(s0, q1)], z0 + t, z0 + t + ed),
+        flat: flapGeometry(p, [at(sx, q0 + t), at(sx + out, q0 + t + ch), at(sx + out, q1 - ch), at(sx, q1)], z0, z0 + t),
+      }];
+    });
+    return { liner, tabs, ears };
   }, [p, g, t]);
-  useEffect(() => () => (parts.liner.dispose(), parts.tabs.forEach((x) => x.dispose())), [parts]);
+  useEffect(() => () => (parts.liner.dispose(), parts.tabs.forEach((x) => x.dispose()), parts.ears.forEach((x) => (x.folded.dispose(), x.flat.dispose()))), [parts]);
   const role = partRoles(d).get(p.id) ?? 'body';
   const color = useMemo(() => stageColors(d, p.id, index, role, -0.02), [d.material, d.materials, p.material, index, role]);
   const mats = useMemo(() => [groundShaded(new THREE.MeshStandardMaterial({ color: color.face, roughness: 0.86 })), groundShaded(new THREE.MeshStandardMaterial({ color: color.edge, roughness: 0.92 }))], [color]);
@@ -42,6 +55,17 @@ export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Pan
     return new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, th)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
   }, [e, inw.x, inw.y, side, t, r, foldT]);
   const linerMatrix = useMemo(() => base.clone().multiply(swing), [base, swing]);
+  // an ear swings square about its crease (at sx along the edge, across the liner) as the liner folds, towards the
+  // wall's inside (deeper than the liner), the way it goes into the neighbour's pocket
+  const earSwing = (sx: number, out: number) => {
+    const pivot = new THREE.Vector3(e.a.x + dir.x * sx, e.a.y + dir.y * sx, side * (z0 + t));
+    const axis = new THREE.Vector3(inw.x, inw.y, 0).normalize();
+    const turn = (th: number) => new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, th)).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    // the way that takes its free end deeper
+    const tip = new THREE.Vector3(pivot.x + dir.x * out, pivot.y + dir.y * out, pivot.z).applyMatrix4(turn(Math.PI / 2));
+    const sign = side * (tip.z - pivot.z) > 0 ? 1 : -1;
+    return turn((sign * foldT * Math.PI) / 2);
+  };
   // the rim: a rounded bead along the edge (its stretch r0..r1: short of a neighbour standing up past it), over the
   // wall, the pocket and the liner (radius t with no pocket)
   const L = r1 - r0, m0 = (r0 + r1) / 2;
@@ -65,6 +89,15 @@ export function FoldOverObject({ d, p, g, m, foldT, index }: { d: Design; p: Pan
         {parts.tabs.map((tg, i) => (
           <mesh key={i} geometry={tg} material={mats} raycast={() => null} />
         ))}
+        {parts.ears.map((eg, i) =>
+          foldT > 0.98 ? (
+            <mesh key={`ear${i}`} geometry={eg.folded} material={mats} raycast={() => null} />
+          ) : (
+            <group key={`ear${i}`} matrixAutoUpdate={false} matrix={earSwing(eg.sx, eg.out)}>
+              <mesh geometry={eg.flat} material={mats} raycast={() => null} />
+            </group>
+          ),
+        )}
       </group>
     </>
   );

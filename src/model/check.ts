@@ -239,6 +239,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
       oneOf(f.lock, ['glue', 'tabs'] as const, `${w}.lock`);
       if (f.locks !== null) num(f.locks, `${w}.locks`, { min: 0, max: 100 });
       if (f.lockDepth !== null) num(f.lockDepth, `${w}.lockDepth`, { min: 0 });
+      if (f.ears !== undefined) num(f.ears, `${w}.ears`, { min: 0, max: 1000 });
     });
   }
   if (x.ext !== undefined) {
