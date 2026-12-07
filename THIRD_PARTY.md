@@ -91,6 +91,8 @@ The trays with two half lids (the owner's list; FEFCO 0416, 0403) after `TRAYS`'
 flap: long}`: two half-width flaps on the long walls' tops meeting in the middle, their dust ears folded inside the end
 walls (`src/model/topFlaps.ts`); 0403's open corners (`corners: open`) as walls that only meet edge to edge. The flaps'
 sizes are CutForge's own (half the inside across, a board and a clearance short of the end walls).
+0411 after `FOLDERS`' entry (a slotted case on its side, its top split into two half-width lids, no lap): built as the
+open box with the top flaps and the corner flaps on the long walls.
 The fruit trays (FEFCO 0435, 0436) after `TRAYS`' recipes with `stack: center` and `engine/tray_stack.py`: a tab standing
 up from the middle of each end wall's top (pacxio's sizes: a fifth of the wall wide, 20 to 45 mm, max(3t, 8) tall), the
 roll notched round it 1.5 mm clear, and a cut 2 mm wider each side and 2t + 1 deep in the base's edge under it

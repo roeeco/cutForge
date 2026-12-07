@@ -1722,6 +1722,8 @@ export const en = {
   'std.topFlaps.desc': "Two half-width flaps on the long walls close it, meeting in the middle, their ears folded inside the ends; the end walls' corner flaps glued inside the long walls.",
   'std.topFlaps.rolled': "Tray with rolled ends and two half lids",
   'std.topFlaps.rolled.desc': "The end walls rolled over into two layers locked into the base, the corners open, and two half-width flaps on the long walls to close it. No glue.",
+  'std.topFlaps.side': "Case on its side, top split in two",
+  'std.topFlaps.side.desc': "A slotted case laid on its side: its top two half lids on the side walls, meeting in the middle; each end the base's flap, the sides' flaps glued inside it and the lids' ears.",
   'std.fruitTray': "Stacking fruit tray",
   'std.fruitTray.desc': "0422's rolled ends, each with a tab standing up from the middle of its top; the tab goes into the notch in the base of the tray stacked on it. No glue.",
   'std.fruitTray.rim': "Stacking fruit tray with rims",

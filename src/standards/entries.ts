@@ -219,6 +219,9 @@ export const STD_ENTRIES: StdEntry[] = [
   // end walls carry the corner flaps (0416), or whose end walls are rolled and whose corners are open (0403)
   { id: F('0416'), code: 'FEFCO 0416', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', flapsOn: 'end', topFlaps: 'half' }, sizes: { height: 45 }, kinds: [C], name: 'std.topFlaps', desc: 'std.topFlaps.desc', traits: { corrugated: [] } },
   { id: F('0403'), code: 'FEFCO 0403', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', double: 'sides', cornerJoin: 'open', topFlaps: 'half' }, sizes: { height: 45 }, kinds: [C], name: 'std.topFlaps.rolled', desc: 'std.topFlaps.rolled.desc', traits: { corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] } },
+  // a slotted case on its side (0411): the top split into two half lids on the side walls, the ends of the base's end
+  // flaps, the sides' flaps glued inside them and the lids' ears
+  { id: F('0411'), code: 'FEFCO 0411', catalogue: 'FEFCO', family: 'tray', structure: 'box', words: { lid: 'none', flapsOn: 'long', topFlaps: 'half' }, sizes: { height: 45 }, kinds: [C], name: 'std.topFlaps.side', desc: 'std.topFlaps.side.desc', traits: { corrugated: [] } },
   // the owner's list: fruit trays, a stacking tab up from the middle of each end wall's top and a notch in the base's end
   // under it for the tray below: on 0422's rolled ends (0435), or on corner flaps glued inside the long walls with a
   // narrow rim on each long wall's top, its ears folded down inside the ends (0436)

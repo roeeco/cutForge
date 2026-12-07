@@ -19,10 +19,12 @@ const at = (id: string) => MATERIALS.find((m) => m.id === id)!;
 const CARD = at('card-0.5'), CORR = at('corr-1.6'), CORR4 = at('corr-4');
 const W0416 = { lid: 'none', flapsOn: 'end', topFlaps: 'half' };
 const W0403 = { lid: 'none', double: 'sides', cornerJoin: 'open', topFlaps: 'half' };
+// (0411, a slotted case on its side: the corner flaps on the long walls, its sides)
+const W0411 = { lid: 'none', flapsOn: 'long', topFlaps: 'half' };
 
 describe('top flaps', () => {
   for (const m of [CARD, CORR, CORR4])
-    for (const [name, w] of [['0416', W0416], ['0403', W0403]] as const)
+    for (const [name, w] of [['0416', W0416], ['0403', W0403], ['0411', W0411]] as const)
       for (const s of [{ width: 160, depth: 110, height: 45 }, { width: 120, depth: 90, height: 40 }, { width: 200, depth: 120, height: 60 }])
         it(`${name} on ${m.id} at ${s.width}×${s.depth}×${s.height} builds clean`, () => {
           const d = generate(box, m, { ...defaults(box), ...w, ...s });
@@ -70,8 +72,8 @@ describe('top flaps', () => {
 });
 
 describe('in the library', () => {
-  it('0416 and 0403 are their codes on corrugated', () => {
-    for (const [code, w] of [['0416', W0416], ['0403', W0403]] as const) {
+  it('0416, 0403 and 0411 are their codes on corrugated', () => {
+    for (const [code, w] of [['0416', W0416], ['0403', W0403], ['0411', W0411]] as const) {
       const e = stdById(`fefco-${code}`)!;
       expect(e.words).toEqual(w);
       const params = { ...defaults(box), ...e.sizes, ...e.words };
