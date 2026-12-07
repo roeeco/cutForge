@@ -1,7 +1,7 @@
 // Contextual card: shows only what belongs to the current selection. Nothing
 // selected → the design's settings (template sizes, joints, material and fit,
 // snapping); an edge selected → the grow card on the stage takes over.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
 import { canMatch, copyOutlineFrom, leaderOf, matchWall, ownOutline } from '../model/ops';
@@ -54,6 +54,7 @@ import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
 import { DielineOffer } from './DielineOffer';
 import { PartFields, partTitle } from './PartUI';
+import { CLOSED_STOP, hasStageLid, snapFoldSlider } from '../views/foldPhase';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
 
@@ -555,26 +556,128 @@ function PointCurve({ panelId }: { panelId: string }) {
 export function FoldSlider() {
   const t = useT();
   const foldT = useStore((s) => s.foldT);
+  const design = useStore((s) => s.design);
+  const hasLid = useMemo(() => hasStageLid(design), [design]);
+  const rafRef = useRef<number>(0);
+
+  const cancelAnim = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+  };
+  useEffect(() => cancelAnim, []);
+
+  const runSegments = (segs: { from: number; to: number; ms: number }[]) => {
+    cancelAnim();
+    let idx = 0;
+    let t0 = performance.now();
+    const step = (now: number) => {
+      while (idx < segs.length && now - t0 >= segs[idx].ms) {
+        useStore.getState().set({ foldT: segs[idx].to });
+        t0 += segs[idx].ms;
+        idx++;
+      }
+      if (idx >= segs.length) {
+        rafRef.current = 0;
+        return;
+      }
+      const seg = segs[idx];
+      const k = seg.ms > 0 ? Math.min(1, (now - t0) / seg.ms) : 1;
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      useStore.getState().set({ foldT: seg.from + (seg.to - seg.from) * e });
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  const animateTo = (target: number, duration = 450) => {
+    const from = useStore.getState().foldT;
+    if (Math.abs(from - target) < 1e-4) {
+      cancelAnim();
+      useStore.getState().set({ foldT: target });
+      return;
+    }
+    runSegments([{ from, to: target, ms: duration }]);
+  };
+
   const play = () => {
     const from = useStore.getState().foldT;
-    const to = from > 0.5 ? 0 : 1;
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 600);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      useStore.getState().set({ foldT: from + (to - from) * e });
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+    if (!hasLid) {
+      runSegments([{ from, to: from > 0.5 ? 0 : 1, ms: 600 }]);
+      return;
+    }
+    if (from > CLOSED_STOP + 0.05) {
+      runSegments([
+        { from, to: CLOSED_STOP, ms: 380 },
+        { from: CLOSED_STOP, to: CLOSED_STOP, ms: 180 },
+        { from: CLOSED_STOP, to: 0, ms: 650 },
+      ]);
+    } else if (from < CLOSED_STOP - 0.05) {
+      runSegments([
+        { from, to: CLOSED_STOP, ms: 700 },
+        { from: CLOSED_STOP, to: CLOSED_STOP, ms: 220 },
+        { from: CLOSED_STOP, to: 1, ms: 420 },
+      ]);
+    } else {
+      runSegments([{ from, to: 1, ms: 420 }]);
+    }
   };
+
+  const playLabel = hasLid
+    ? foldT > CLOSED_STOP + 0.05
+      ? t('fold.unfold')
+      : foldT < CLOSED_STOP - 0.05
+        ? t('fold.fold')
+        : t('fold.open')
+    : foldT > 0.5
+      ? t('fold.unfold')
+      : t('fold.fold');
+
   return (
     <div className="field" data-testid="fold-slider">
       <label htmlFor="fold-t">{t('fold.label')}</label>
       <span className="row" dir="ltr">
-        <button className="ghost icon-btn" onClick={play} aria-label={foldT > 0.5 ? t('fold.unfold') : t('fold.fold')} title={foldT > 0.5 ? t('fold.unfold') : t('fold.fold')} data-testid="fold-play">
+        <button className="ghost icon-btn" onClick={play} aria-label={playLabel} title={playLabel} data-testid="fold-play">
           <Icon name="play" />
         </button>
-        <input id="fold-t" type="range" min={0} max={1} step={0.01} value={foldT} onChange={(e) => useStore.getState().set({ foldT: Number(e.target.value) })} data-testid="fold-range" />
+        <div className={hasLid ? 'fold-track has-lid' : 'fold-track'}>
+          <div className="fold-range-wrap">
+            <input
+              id="fold-t"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={foldT}
+              onChange={(e) => {
+                cancelAnim();
+                useStore.getState().set({ foldT: snapFoldSlider(useStore.getState().design, Number(e.target.value)) });
+              }}
+              data-testid="fold-range"
+            />
+            {hasLid && <span className="fold-tick" style={{ left: `${CLOSED_STOP * 100}%` }} aria-hidden="true" />}
+          </div>
+          {hasLid && (
+            <div className="fold-stops">
+              <button type="button" className={`fold-stop fold-stop-start${foldT <= 0.02 ? ' on' : ''}`} onClick={() => animateTo(0)} data-testid="fold-stop-flat">
+                {t('fold.flat')}
+              </button>
+              <button
+                type="button"
+                className={`fold-stop fold-stop-mid${Math.abs(foldT - CLOSED_STOP) <= 0.02 ? ' on' : ''}`}
+                style={{ left: `${CLOSED_STOP * 100}%` }}
+                onClick={() => animateTo(CLOSED_STOP)}
+                data-testid="fold-stop-closed"
+              >
+                {t('fold.closed')}
+              </button>
+              <button type="button" className={`fold-stop fold-stop-end${foldT >= 0.98 ? ' on' : ''}`} onClick={() => animateTo(1)} data-testid="fold-stop-open">
+                {t('fold.open')}
+              </button>
+            </div>
+          )}
+        </div>
       </span>
     </div>
   );

@@ -8,7 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
-import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
+import type { Connection, Content, Design, Detail, Flap3d, FollowLock, Frame, LineType, Notch, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
@@ -18,9 +18,9 @@ import { edgeLength, edgeLocal, frameNormal, growFrame, matDir, toLocal, toWorld
 import { detailBBox, detailContour, detailContours, detailCorners } from '../model/geometry';
 import { edgeFeatures } from '../model/edgeFeatures';
 import { snapBox, snapContext, snapFloor, snapPoint, type Guide } from '../model/snap';
-import { SNAP_PX } from '../geom/types';
+import { SNAP_PX, type Vec2 } from '../geom/types';
 import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
-import { contourLinePoints, contourShapeGeometry, faceSlits, faceZ, slabOutline, flapGeometry, frameMatrix, panelGeometry, panelShape, shapeGeometry, shapeKey } from './three-geom';
+import { contourLinePoints, contourShapeGeometry, faceSlits, faceZ, slabOutline, flapGeometry, flapOutline, frameMatrix, panelGeometry, panelShape, shapeGeometry, shapeKey } from './three-geom';
 import { fmtNum, translate } from '../i18n';
 import { STAGE, partColors, stageColors, type StageRole } from './palette';
 import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, hideNotSolid, notSolid } from './stageLook';
@@ -81,13 +81,16 @@ import { isBoxBase, quickWallHeight } from '../easy/recipes';
 import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
 import { bundleSize, contentFit, objectById } from '../easy/objects';
-import { assembleClose, assembleFold, assembleLift, playAssembly } from '../easy/assemble';
+import { assembleLift, playAssembly } from '../easy/assemble';
 import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
 import { TOUR_STEPS } from '../tour/steps';
 import { bowSplit, pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
+import { buildFoldFillets, computeFoldPullbacks, flapBaseEdge, type PanelFoldData } from './foldFillet';
+import { topLidId } from '../model/cartons';
+import { CLOSED_STOP, foldPhases, lidCloseProgress } from './foldPhase';
 
 /** Where the view cube sits from the stage's corner (px): over the view cluster's slot (milestone 78). */
 const CUBE_MARGIN = [82, 112] as const;
@@ -237,19 +240,28 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const selKey = selectedPanelIds(useStore((s) => s.selection)).join(' ');
   // the pillow pack (L13): the first half of the fold slider folds it shut, the second bows it open
   const pillow = useMemo(() => pillowOf(design), [design]);
-  const rawT = assemble !== null ? assembleFold(assemble) : foldT;
+  const phases = useMemo(() => foldPhases(design, foldT, assemble), [design, foldT, assemble]);
+  // a lid taken away (or a lidless box made of a lidded one) while the slider stood at Closed or past it: the slider's
+  // value meant a folded box, and is one again (0.72 of a lidless box's fold would leave it standing half open)
+  const hadLid = useRef(phases.hasLid);
+  useEffect(() => {
+    if (hadLid.current && !phases.hasLid && assemble === null && foldT >= CLOSED_STOP - 0.03 && foldT < 1) useStore.getState().set({ foldT: 1 });
+    hadLid.current = phases.hasLid;
+  }, [phases.hasLid, foldT, assemble]);
+  const rawT = phases.bodyFold;
   const bow = pillow ? bowSplit(rawT) : null;
   const shownT = bow ? bow.fold : rawT;
   const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
   const display = useMemo(() => {
     const r = foldDisplay(design, shownT);
+    const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
     // lids beside their box or opened back (milestone 76): shown so, not changed
-    const away = applyLidPoses(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT, assembling: assemble !== null, ...(assemble !== null ? { closeK: assembleClose(assemble) } : {}) });
+    const away = applyLidPoses(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, assembling: assemble !== null, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) });
     // milestone 160: a wrap's lid (the mailer) opened too, so its inside can be worked in
-    for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: assemble !== null ? assembleFold(assemble) : foldT, ...(assemble !== null ? { closeK: assembleClose(assemble) } : {}) })) away.add(id);
+    for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) })) away.add(id);
     if (assemble !== null) for (const [id, m] of assembleLift(design, assemble)) r.xf.set(id, m.multiply(r.xf.get(id) ?? new THREE.Matrix4()));
     return { ...r, away };
-  }, [design, foldT, shownT, assemble, lidShut, selKey]);
+  }, [design, phases, shownT, assemble, lidShut, selKey]);
   const folded = foldT < 0.999 || assemble !== null;
   /** Snap tolerance in mm at a world point: a fixed number of screen pixels at any zoom. */
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(three.camera, three.gl.domElement.clientHeight || 600, new THREE.Vector3(...p));
@@ -746,6 +758,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const cutHits = useMemo(() => (activeThrough ? new Set(panelsCutBy(design, activeThrough.detail.id)) : null), [activeThrough, design]);
   const throughMap = useMemo(() => throughHits(design), [design]);
   const foldOvers = useMemo(() => allFoldOvers(design), [design]);
+  const foldData = useMemo(() => computeFoldPullbacks(design), [design]);
+  const bowKey = bowIds.join(',');
+  const filletHidden = useMemo(() => (bowIds.length ? new Set([...hiddenIds, ...bowIds]) : hiddenIds), [hiddenIds, bowKey]);
   const selEdge = sel?.kind === 'edge' ? sel : null;
   const selAlso = selectedPanelIds(sel);
   // several panels selected (milestone 31): the group gizmo instead of one panel's widgets
@@ -760,7 +775,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
 
   return (
     <>
-      <StageLights />
+      <StageLights shadows />
       {quality !== 'rich' && <FloorGrid />}
       {/* the floor's soft shadow (after pacxio's preview), drawn from the parts as they are each frame: drei's
           one-frame capture drew it away from the boxes (BUGFIX_PLAN U2) */}
@@ -834,18 +849,28 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             inert={(!!editOutline && !outlineMode) || display.away.has(id)}
             cutHit={!!cutHits?.has(id)}
             through={throughMap.get(id)}
+            extraNotches={foldData.extraNotches.get(id)}
+            skipSegments={foldData.skipSegments.get(id)}
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={assemble !== null ? assembleClose(assemble) : undefined} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} />
+      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} />
       {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
       {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
-        <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={foldT} index={design.order.indexOf(fo.panelId)} />
+        <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={shownT} index={design.order.indexOf(fo.panelId)} />
       ))}
-      {display.bends.filter((b) => !hiddenIds.has(b.panelId)).map((b) => (
-        <BendBead key={b.id} b={b} d={design} index={design.order.indexOf(b.panelId)} outlines={prefs.outlines} />
-      ))}
+      <FoldFillets
+        d={design}
+        xf={display.xf}
+        foldT={shownT}
+        shut={lidShut}
+        selected={selKey}
+        closeK={phases.closeK}
+        pullbacks={foldData}
+        hidden={filletHidden}
+        outlines={prefs.outlines}
+      />
       {display.bands.filter((s) => !hiddenIds.has(s.band.parent)).map((s) => (
         <BandObject key={s.band.id} s={s} d={design} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={design.order.indexOf(s.band.parent)} outlines={prefs.outlines} />
       ))}
@@ -1143,16 +1168,20 @@ export function PanelObject(props: {
   cutHit?: boolean;
   /** Through-cuts from other panels that reach this one. */
   through?: ThroughHit;
+  /** View-only fold pullback notches trimmed along folded edges so curved fillets bridge flush. */
+  extraNotches?: Record<string, Notch[]>;
+  /** View-only outline segments suppressed along folded edges covered by curved fillets. */
+  skipSegments?: { a: Vec2; b: Vec2 }[];
 }) {
   const { d, p, selDetails, selEdge, tool } = props;
   const t = tOf(d, p.id);
   // the slab is rebuilt whenever its outline changes, whatever changed it: its
   // joints, a neighbour's slots, a fold-over's lock slots, a through-cut
-  const shape = useMemo(() => panelShape(d, p), [d, p]);
+  const shape = useMemo(() => panelShape(d, p, props.extraNotches ? { extraNotches: props.extraNotches } : {}), [d, p, props.extraNotches]);
   const shapeSig = useMemo(() => shapeKey(shape), [shape]);
   const geom = useMemo(() => shapeGeometry(shape), [shapeSig]);
   const removed = useMemo(() => !!props.through && removedByCut(d, p.id), [d, p.id, props.through]);
-  const outline = useMemo(() => (props.outlines ? slabOutline(shape, 25) : null), [shapeSig, props.outlines]);
+  const outline = useMemo(() => (props.outlines ? slabOutline(shape, 25, props.skipSegments) : null), [shapeSig, props.outlines, props.skipSegments]);
   const matrix = useMemo(() => props.m.clone().multiply(frameMatrix(p.frame)), [p.frame, props.m]);
   const [z0, z1] = faceZ(p, t);
   useEffect(() => () => geom.dispose(), [geom]);
@@ -1160,10 +1189,17 @@ export function PanelObject(props: {
   const lift = props.emphasis === 1 ? 0.07 : props.emphasis === 0.5 ? 0.025 : props.emphasis === -1 ? -0.03 : 0;
   // card by its part in the box, as pacxio's preview colours it (its base green, a lid blue, a divider mint)
   const role = partRoles(d).get(p.id) ?? 'body';
+  const isTopLid = Object.values(d.trays ?? {}).some((tr) => tr.top === 'tuck' && topLidId(tr) === p.id);
   const mats = useMemo(() => {
     const c = stageColors(d, p.id, props.index, role, lift);
-    return [groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0 })), groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 }))];
-  }, [d.material, d.materials, p.material, props.index, lift, role]);
+    const mKind = matOf(d, p.id).kind;
+    const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
+    const lidOffset = isTopLid ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {};
+    return [
+      groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0, ...lidOffset })),
+      groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0, ...lidOffset }), { edgeKind }),
+    ];
+  }, [d.material, d.materials, d.connections, p.id, p.material, props.index, lift, role, isTopLid]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   const free = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, p.id, e.key, MIN_PANEL));
   // *Add from an edge* (the Workshop brief, milestone 2): this board's free edges are lit and named while its chooser is open
@@ -1173,6 +1209,8 @@ export function PanelObject(props: {
       <mesh
         geometry={geom}
         material={mats}
+        castShadow
+        receiveShadow
         onPointerDown={props.onPanelDown}
         raycast={props.inert ? NO_RAYCAST : THREE.Mesh.prototype.raycast}
         onPointerOver={(e) => {
@@ -1543,6 +1581,167 @@ export function BendBead({ b, d, index, outlines }: { b: Bend; d: Design; index:
   );
 }
 
+/** Smooth curved fillets bridging folded panels, tray corners, seams, and hinged flaps. */
+export function FoldFillets({
+  d,
+  xf,
+  foldT,
+  shut,
+  selected,
+  closeK,
+  pullbacks,
+  hidden,
+  outlines,
+}: {
+  d: Design;
+  xf: Map<string, THREE.Matrix4>;
+  foldT: number;
+  shut: Record<string, boolean>;
+  selected: string;
+  closeK?: number;
+  pullbacks?: PanelFoldData;
+  hidden?: Set<string>;
+  outlines: boolean;
+}) {
+  const faceMat = useMemo(
+    () =>
+      groundShaded(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.86,
+          metalness: 0,
+        }),
+        { creaseAO: true },
+      ),
+    [],
+  );
+  useEffect(() => () => faceMat.dispose(), [faceMat]);
+
+  const edgePool = useMemo(() => {
+    const cache = new Map<string, THREE.MeshStandardMaterial>();
+    return {
+      get(kind: 'plain' | 'corrugated' | 'plywood', color: THREE.Color): THREE.MeshStandardMaterial {
+        const key = `${kind}:${color.getHexString()}`;
+        let m = cache.get(key);
+        if (!m) {
+          m = groundShaded(
+            new THREE.MeshStandardMaterial({
+              color,
+              vertexColors: false,
+              roughness: 0.92,
+              metalness: 0,
+            }),
+            { edgeKind: kind },
+          );
+          cache.set(key, m);
+        }
+        return m;
+      },
+      dispose() {
+        cache.forEach((m) => m.dispose());
+        cache.clear();
+      },
+    };
+  }, [d.material, d.materials, d.panels, d.connections]);
+  useEffect(() => () => edgePool.dispose(), [edgePool]);
+
+  const items = useMemo(() => {
+    const selList = selected ? selected.split(' ') : [];
+    const flapTByKey = new Map<string, number>();
+    for (const c of Object.values(d.connections)) {
+      c.geom?.flaps3d.forEach((f, i) => {
+        flapTByKey.set(`${c.id}:${i}`, stageFlapT(d, c.id, f, { foldT, shut, selected: selList, closeK }));
+      });
+    }
+    for (const h of edgeFeatures(d)) {
+      h.out.hinged.forEach((_, i) => {
+        flapTByKey.set(`${h.panelId}:${h.key}:${i}`, foldT);
+      });
+    }
+    const built = buildFoldFillets(d, xf, foldT, flapTByKey, pullbacks);
+    if (!hidden?.size) return built;
+    const kept = [];
+    for (const item of built) {
+      if (hidden.has(item.panelA) || hidden.has(item.panelB)) item.geom.dispose();
+      else kept.push(item);
+    }
+    return kept;
+  }, [d, xf, foldT, shut, selected, closeK, pullbacks, hidden]);
+  useEffect(() => () => items.forEach((x) => x.geom.dispose()), [items]);
+
+  const rendered = useMemo(
+    () =>
+      items.map((item) => {
+        const mKind = matOf(d, item.panelA).kind;
+        const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
+        const edgeColor = stageColors(d, item.panelA, item.indexA, item.roleA).edge;
+        return { item, mats: [faceMat, edgePool.get(edgeKind, edgeColor)] as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] };
+      }),
+    [items, d, faceMat, edgePool],
+  );
+
+  const unfolding = foldT < 0.999;
+  const creaseLines = useMemo(() => {
+    if (!outlines || !items.length) return [];
+    if (!unfolding) {
+      const pts: number[] = [];
+      for (const it of items) {
+        const [a, b] = it.apexLine;
+        pts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const m = new THREE.LineBasicMaterial({ color: STAGE.outline, transparent: true, opacity: 0.22 });
+      const ls = new THREE.LineSegments(g, m);
+      ls.raycast = NO_RAYCAST;
+      ls.userData.noAO = true;
+      return [ls];
+    }
+    const mPts: number[] = [];
+    const vPts: number[] = [];
+    for (const it of items) {
+      const [a, b] = it.apexLine;
+      (it.mountain ? mPts : vPts).push(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    const out: THREE.LineSegments[] = [];
+    const make = (pts: number[], dashSize: number) => {
+      if (!pts.length) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const m = new THREE.LineDashedMaterial({ color: '#2f6feb', dashSize, gapSize: 2, transparent: true, opacity: 0.35 });
+      const ls = new THREE.LineSegments(g, m);
+      ls.computeLineDistances();
+      ls.raycast = NO_RAYCAST;
+      ls.userData.noAO = true;
+      out.push(ls);
+    };
+    make(mPts, 6);
+    make(vPts, 3);
+    return out;
+  }, [items, outlines, unfolding]);
+  useEffect(
+    () => () => {
+      for (const ls of creaseLines) {
+        ls.geometry.dispose();
+        (ls.material as THREE.Material).dispose();
+      }
+    },
+    [creaseLines],
+  );
+
+  return (
+    <>
+      {rendered.map(({ item, mats }) => (
+        <mesh key={item.key} geometry={item.geom} material={mats} castShadow receiveShadow raycast={NO_RAYCAST} />
+      ))}
+      {creaseLines.map((ls, i) => (
+        <primitive key={i} object={ls} raycast={NO_RAYCAST} />
+      ))}
+    </>
+  );
+}
+
 type GuideState = { panelId: string; guides: Guide[]; targets: { x: number; y: number }[] };
 
 /** Snap guides and the active target, drawn on the panel's outer faces. */
@@ -1600,44 +1799,109 @@ function NetOverlapMarks({ d, xf }: { d: Design; xf: Map<string, THREE.Matrix4> 
   );
 }
 
-export function Flaps({ d, xf, foldT, shut, selected, closeK, hidden = '' }: { d: Design; xf: Map<string, THREE.Matrix4>; foldT: number; shut: Record<string, boolean>; selected: string; closeK?: number; hidden?: string }) {
-  const all = useMemo(() => {
-    const out: { key: string; geom: THREE.BufferGeometry; matrix: THREE.Matrix4; index: number; owner: string; on: string; mat: THREE.Material }[] = [];
+export function Flaps({
+  d,
+  xf,
+  foldT,
+  shut,
+  selected,
+  closeK,
+  hidden = '',
+  outlines = true,
+}: {
+  d: Design;
+  xf: Map<string, THREE.Matrix4>;
+  foldT: number;
+  shut: Record<string, boolean>;
+  selected: string;
+  closeK?: number;
+  hidden?: string;
+  outlines?: boolean;
+}) {
+  const staticFlaps = useMemo(() => {
+    const out: {
+      key: string;
+      f: Flap3d;
+      connId: string | null;
+      owner: string;
+      on: string;
+      geom: THREE.BufferGeometry;
+      outline: THREE.BufferGeometry | null;
+      mats: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
+    }[] = [];
     const roles = partRoles(d);
     // card's flaps as pacxio's preview colours them: a glue flap lavender, a dust flap pale yellow, a tuck peach
-    const mat = (owner: string, index: number, role: StageRole) => groundShaded(new THREE.MeshStandardMaterial({ color: stageColors(d, owner, index, role, -0.04).face, roughness: 0.9 }));
+    const makeMats = (owner: string, index: number, role: StageRole): [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] => {
+      const c = stageColors(d, owner, index, role, -0.04);
+      const mKind = matOf(d, owner).kind;
+      const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
+      return [
+        groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.88, metalness: 0 }), { cavity: 0.95 }),
+        groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0 }), { edgeKind, cavity: 0.95 }),
+      ];
+    };
+    const pushFlap = (key: string, f: Flap3d, connId: string | null, p: Panel, owner: string, role: StageRole) => {
+      const index = d.order.indexOf(owner);
+      const fp = f.frame ? { ...p, frame: f.frame } : p;
+      const skipEdge = flapBaseEdge(d, f) ?? undefined;
+      const geom = flapGeometry(fp, f.poly, f.z0, f.z1);
+      const outlineGeom = flapOutline(f.poly, fp, f.z0, f.z1, skipEdge);
+      const outline = outlineGeom.getAttribute('position').count > 0 ? outlineGeom : (outlineGeom.dispose(), null);
+      out.push({ key, f, connId, owner, on: f.panelId, geom, outline, mats: makeMats(owner, index, role) });
+    };
     for (const c of Object.values(d.connections)) {
       c.geom?.flaps3d.forEach((f, i) => {
         const p = d.panels[f.panelId];
+        if (!p) return;
         // coloured as the panel it is cut from, moving with it in the fold view
         const owner = f.owner && d.panels[f.owner] ? f.owner : f.panelId;
-        // milestone 152: a tray's top flaps stand open like its lid (stageFlapT)
-        const t = stageFlapT(d, c.id, f, { foldT, shut, selected: selected ? selected.split(' ') : [], closeK });
         const role: StageRole = c.kind === 'glue' || c.kind === 'lock' || c.kind === 'gusset' ? 'glue' : f.endOf || f.planeOf ? 'dust' : c.kind === 'closure' ? 'tuck' : roles.get(owner) ?? 'body';
-        const index = d.order.indexOf(owner);
-        if (p) out.push({ key: `${c.id}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, t), index, owner, on: f.panelId, mat: mat(owner, index, role) });
+        pushFlap(`${c.id}:${i}`, f, c.id, p, owner, role);
       });
     }
     // shaped flaps folded about their crease (milestone 112)
-    for (const h of edgeFeatures(d))
+    for (const h of edgeFeatures(d)) {
       h.out.hinged.forEach((f, i) => {
         const p = d.panels[f.panelId];
-        const index = d.order.indexOf(f.panelId);
-        if (p) out.push({ key: `${h.panelId}:${h.key}:${i}`, geom: flapGeometry(f.frame ? { ...p, frame: f.frame } : p, f.poly, f.z0, f.z1), matrix: flapMatrix(d, f, xf, foldT), index, owner: p.id, on: p.id, mat: mat(p.id, index, roles.get(p.id) ?? 'body') });
+        if (!p) return;
+        pushFlap(`${h.panelId}:${h.key}:${i}`, f, null, p, p.id, roles.get(p.id) ?? 'body');
       });
+    }
     return out;
-  }, [d.connections, d.panels, d.order, d.trays, d.material, d.materials, xf, foldT, shut, selected, closeK]);
-  useEffect(() => () => all.forEach((x) => (x.geom.dispose(), x.mat.dispose())), [all]);
+  }, [d.connections, d.panels, d.order, d.trays, d.material, d.materials]);
+  useEffect(
+    () => () => {
+      for (const x of staticFlaps) {
+        x.geom.dispose();
+        x.outline?.dispose();
+        x.mats.forEach((m) => m.dispose());
+      }
+    },
+    [staticFlaps],
+  );
   // a hidden board's flaps go with it (the parts list's *Show only these*)
-  const items = useMemo(() => {
-    const off = new Set(hidden ? hidden.split(',') : []);
-    return off.size ? all.filter((x) => !off.has(x.owner) && !off.has(x.on)) : all;
-  }, [all, hidden]);
+  const posedFlaps = useMemo(() => {
+    const off = hidden ? new Set(hidden.split(',')) : null;
+    const selList = selected ? selected.split(' ') : [];
+    const out: ((typeof staticFlaps)[number] & { matrix: THREE.Matrix4 })[] = [];
+    for (const x of staticFlaps) {
+      if (off && (off.has(x.owner) || off.has(x.on))) continue;
+      // milestone 152: a tray's top flaps stand open like its lid (stageFlapT)
+      const t = x.connId !== null ? stageFlapT(d, x.connId, x.f, { foldT, shut, selected: selList, closeK }) : foldT;
+      out.push({ ...x, matrix: flapMatrix(d, x.f, xf, t) });
+    }
+    return out;
+  }, [staticFlaps, d, xf, foldT, shut, selected, closeK, hidden]);
   return (
     <>
-      {items.map((x) => (
+      {posedFlaps.map((x) => (
         <group key={x.key} matrixAutoUpdate={false} matrix={x.matrix}>
-          <mesh geometry={x.geom} material={x.mat} raycast={() => null} userData={{ flapOwner: x.owner, flapOn: x.on }} />
+          <mesh geometry={x.geom} material={x.mats} castShadow receiveShadow raycast={NO_RAYCAST} userData={{ flapOwner: x.owner, flapOn: x.on }} />
+          {outlines !== false && x.outline && (
+            <lineSegments geometry={x.outline} raycast={NO_RAYCAST}>
+              <lineBasicMaterial color={STAGE.outline} transparent opacity={STAGE.outlineOpacity * 0.8} />
+            </lineSegments>
+          )}
         </group>
       ))}
     </>
@@ -3442,9 +3706,14 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // the outline help names the card's point controls only where the card has them (milestone 138: Quick build's
   // said "Make a point a curve in the card", and its card has no such control)
   const fCurves = shown(useFeature('curves'));
+  const phase = useStore((s) => foldPhases(s.design, foldT, s.assemble).phase);
   const hint =
     foldT < 0.999
-      ? 'fold.hint'
+      ? phase === 'closed'
+        ? 'fold.closedHint'
+        : phase === 'lid'
+          ? 'fold.lidHint'
+          : 'fold.hint'
       : choosing && tool === 'select'
         ? 'grow.chooseEdge'
       : outlineModeOn && tool === 'select'
@@ -3482,7 +3751,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                             : 'tool.hint.shape';
   return (
     <div className="view3d" dir="ltr" data-testid="view3d" ref={wrap}>
-      <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }} className={`tool-${tool}`}>
+      <Canvas shadows="percentage" frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }} className={`tool-${tool}`}>
         <color attach="background" args={[STAGE.bg]} />
         <OverlayContext.Provider value={overlay}>
           <Scene setLabel={setLabel} quality={quality} layer={layer} />

@@ -3,7 +3,7 @@
 // board a little darker near the floor, and a soft shadow on the floor round what stands on it: a dark line where
 // it touches, and a wide faint shade thrown away from the light. Nothing on the stage is a real shadow-casting
 // light: the floor's shadow is drawn from a picture of the solid parts seen from below, blurred.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -15,20 +15,89 @@ export const STAGE_TONE = {
 
 /** The key light's place: front left, high (its direction gives the floor shade's offset). */
 const KEY: [number, number, number] = [-360, 650, 380];
+const KEY_DIR = new THREE.Vector3(...KEY).normalize();
 const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 // pacxio's daylight, in light units (three divides a light by π on a matte face)
 const SKY = lin(0.64, 0.66, 0.7);
 const GROUND = lin(0.36, 0.33, 0.29);
 const SUN = lin(1, 0.97, 0.92);
 
-/** The stage's lights. */
-export function StageLights() {
+/** Per-scene registry of the active shadow-casting key light so `GroundShadow` fits and refreshes it on demand. */
+const STAGE_KEY_LIGHTS = new WeakMap<THREE.Scene, THREE.DirectionalLight>();
+
+const _shadowCenter = new THREE.Vector3();
+const _shadowSize = new THREE.Vector3();
+
+/** Fit a directional key light's orthographic shadow frustum tightly around `box` along `KEY`. */
+export function fitStageShadowLight(light: THREE.DirectionalLight, box: THREE.Box3): void {
+  box.getCenter(_shadowCenter);
+  box.getSize(_shadowSize);
+  const radius = Math.max(_shadowSize.length() * 0.5, 20);
+  const pad = radius * 1.15 + 4;
+  light.target.position.copy(_shadowCenter);
+  light.target.updateMatrixWorld();
+  light.position.copy(_shadowCenter).addScaledVector(KEY_DIR, radius * 2.5 + 40);
+  light.updateMatrixWorld();
+  const sc = light.shadow.camera;
+  sc.left = -pad;
+  sc.right = pad;
+  sc.top = pad;
+  sc.bottom = -pad;
+  sc.near = Math.max(1, radius * 1.2);
+  sc.far = radius * 4.0 + 80;
+  sc.updateProjectionMatrix();
+}
+
+/**
+ * The stage's lights. When `shadows` is enabled, the key light casts a cached `512 × 512` soft PCF shadow map
+ * that `GroundShadow` fits tightly to the model and updates only when geometry changes (free while orbiting).
+ */
+export function StageLights({ shadows = false }: { shadows?: boolean } = {}) {
+  const { gl, scene, invalidate } = useThree();
+  const keyRef = useRef<THREE.DirectionalLight | null>(null);
+  const keyTarget = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => {
+    const light = keyRef.current;
+    if (!shadows || !light) {
+      STAGE_KEY_LIGHTS.delete(scene);
+      return;
+    }
+    const prevEnabled = gl.shadowMap.enabled;
+    const prevAuto = gl.shadowMap.autoUpdate;
+    const prevType = gl.shadowMap.type;
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFShadowMap;
+    gl.shadowMap.autoUpdate = false;
+    STAGE_KEY_LIGHTS.set(scene, light);
+    invalidate();
+    return () => {
+      STAGE_KEY_LIGHTS.delete(scene);
+      gl.shadowMap.enabled = prevEnabled;
+      gl.shadowMap.autoUpdate = prevAuto;
+      gl.shadowMap.type = prevType;
+      invalidate();
+    };
+  }, [shadows, gl, scene, invalidate]);
+
   return (
     <>
       <hemisphereLight args={[SKY, GROUND, Math.PI]} />
       {/* the key light's wrap (a face turned a little away still gets some): part as light from everywhere */}
       <ambientLight color={SUN} intensity={0.1 * Math.PI} />
-      <directionalLight color={SUN} position={KEY} intensity={0.48 * Math.PI} />
+      <primitive object={keyTarget} />
+      <directionalLight
+        ref={keyRef}
+        target={keyTarget}
+        color={SUN}
+        position={KEY}
+        intensity={0.48 * Math.PI}
+        castShadow={shadows}
+        shadow-mapSize={[512, 512]}
+        shadow-bias={-0.0008}
+        shadow-normalBias={0.6}
+        shadow-radius={3.0}
+      />
       <directionalLight color={SKY} position={[420, 300, -360]} intensity={0.1 * Math.PI} />
     </>
   );
@@ -47,26 +116,111 @@ function chunk(name: string) {
   return ['#include <', name, '>'].join('');
 }
 
+/** Extra single-pass shading options for `groundShaded`. */
+export type GroundShadeOpts = {
+  /** Read per-vertex `aCreaseAO` attribute to darken interior folds/creases analytically. */
+  creaseAO?: boolean;
+  /** Lightweight procedural cut-edge variation (anti-aliased via `fwidth`, zero textures). */
+  edgeKind?: 'plain' | 'corrugated' | 'plywood';
+  /** Subtle contact-cavity multiplier (default `1.0`, e.g. `0.94` for tucked flaps/liners). */
+  cavity?: number;
+};
+
 /**
  * A board's material on the stage: a little darker near the floor, as pacxio's preview (the floor takes some of the
  * sky): 78 % at the floor, back to full over a fifth of the height (at most 30 mm), and a gentle 10 % over the whole
- * height.
+ * height, with soft wrap-diffuse terminator fill, optional analytical crease AO, procedural cut-edge detail, and
+ * contact cavity shading.
  */
-export function groundShaded<M extends THREE.MeshStandardMaterial>(m: M): M {
+export function groundShaded<M extends THREE.MeshStandardMaterial>(m: M, opts?: GroundShadeOpts): M {
+  const creaseAO = !!opts?.creaseAO;
+  const edgeKind = opts?.edgeKind ?? 'plain';
+  const cavity = opts?.cavity ?? 1;
+  const hasEdgeDetail = edgeKind === 'corrugated' || edgeKind === 'plywood';
+  const hasCavity = cavity !== 1;
+  const cacheKey = `groundShaded:${creaseAO ? 1 : 0}:${edgeKind}:${hasCavity ? cavity.toFixed(3) : '1'}`;
+
+  const vertDecls = [
+    'varying float vGroundY;',
+    'varying vec3 vWorldNormal;',
+    creaseAO ? 'attribute float aCreaseAO;\nvarying float vCreaseAO;' : '',
+    hasEdgeDetail ? 'varying vec3 vLocalPos;' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const vertBody = [
+    '  vGroundY = (modelMatrix * vec4(transformed, 1.0)).y;',
+    '  vWorldNormal = mat3(modelMatrix) * objectNormal;',
+    creaseAO ? '  vCreaseAO = aCreaseAO;' : '',
+    hasEdgeDetail ? '  vLocalPos = transformed;' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const fragDecls = [
+    'uniform float uStageH;',
+    'varying float vGroundY;',
+    'varying vec3 vWorldNormal;',
+    creaseAO ? 'varying float vCreaseAO;' : '',
+    hasEdgeDetail ? 'varying vec3 vLocalPos;' : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const edgeDetailChunk =
+    edgeKind === 'corrugated'
+      ? `
+  float cfU = vLocalPos.x * 1.45 + vLocalPos.y * 0.85;
+  float cfZ = vLocalPos.z * 2.2;
+  float cfFadeU = 1.0 - smoothstep(0.6, 2.4, fwidth(cfU));
+  float cfFadeZ = 1.0 - smoothstep(0.6, 2.4, fwidth(cfZ));
+  diffuseColor.rgb *= 1.0 + 0.10 * (0.75 * sin(cfU) * cfFadeU + 0.25 * cos(cfZ) * cfFadeZ);`
+      : edgeKind === 'plywood'
+        ? `
+  float plyBand = vLocalPos.z * 2.0944;
+  float plyFine = vLocalPos.z * 6.2832;
+  float plyFadeB = 1.0 - smoothstep(0.6, 2.4, fwidth(plyBand));
+  float plyFadeF = 1.0 - smoothstep(0.6, 2.4, fwidth(plyFine));
+  diffuseColor.rgb *= 1.0 + 0.07 * (0.65 * cos(plyBand) * plyFadeB + 0.35 * cos(plyFine) * plyFadeF);`
+        : '';
+
+  const shadeAOExpr = [
+    '  float shadeAO = gAO;',
+    creaseAO ? '  shadeAO *= vCreaseAO;' : '',
+    hasCavity ? `  shadeAO *= ${cavity.toFixed(4)};` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const keyDirLiteral = `vec3(${KEY_DIR.x.toFixed(5)}, ${KEY_DIR.y.toFixed(5)}, ${KEY_DIR.z.toFixed(5)})`;
+
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uStageH = STAGE_H;
     sh.vertexShader = sh.vertexShader
-      .replace('void main() {', 'varying float vGroundY;\nvoid main() {')
-      .replace(chunk('project_vertex'), `${chunk('project_vertex')}\n  vGroundY = (modelMatrix * vec4(transformed, 1.0)).y;`);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uStageH;\nvarying float vGroundY;\nvoid main() {').replace(
+      .replace('void main() {', `${vertDecls}\nvoid main() {`)
+      .replace(chunk('project_vertex'), `${chunk('project_vertex')}\n${vertBody}`);
+    let frag = sh.fragmentShader.replace('void main() {', `${fragDecls}\nvoid main() {`);
+    if (edgeDetailChunk) {
+      frag = frag.replace(chunk('color_fragment'), `${chunk('color_fragment')}${edgeDetailChunk}`);
+    }
+    frag = frag.replace(
       chunk('aomap_fragment'),
       `${chunk('aomap_fragment')}
+  float gsNLen = length(vWorldNormal);
+  vec3 gsNormal = (gsNLen > 1e-5 ? vWorldNormal / gsNLen : vec3(0.0, 1.0, 0.0)) * (gl_FrontFacing ? 1.0 : -1.0);
+  float gsNdotL = dot(gsNormal, ${keyDirLiteral});
+  float gsWrap = max(0.0, clamp((gsNdotL + 0.45) / 1.45, 0.0, 1.0) - max(gsNdotL, 0.0));
+  float gsBounce = 0.02 * (0.5 + 0.5 * gsNormal.y);
+  reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1.0, 0.97, 0.92) * (0.14 * gsWrap) + vec3(0.95, 0.94, 0.92) * gsBounce);
   float gAO = mix(0.78, 1.0, smoothstep(0.0, max(min(0.2 * uStageH, 30.0), 0.01), vGroundY)) * mix(0.9, 1.0, clamp(vGroundY / max(uStageH, 1.0), 0.0, 1.0));
-  reflectedLight.directDiffuse *= gAO;
-  reflectedLight.indirectDiffuse *= gAO;`,
+${shadeAOExpr}
+  reflectedLight.directDiffuse *= shadeAO;
+  reflectedLight.indirectDiffuse *= shadeAO;`,
     );
+    sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'groundShaded';
+  m.customProgramCacheKey = () => cacheKey;
   return m;
 }
 
@@ -123,8 +277,10 @@ void main() {
 /**
  * The soft shadow on the floor. The solid parts are drawn from below into a small picture (darker the nearer the
  * floor), blurred a little for the line where they touch and a lot, smaller, for the wide shade; a plane just over the
- * grid shows both. It is drawn again only when something moved (turning the view does not change it). `into`: the
- * scene its plane goes in (Rich quality draws it with the grid, after the ambient occlusion).
+ * grid shows both. It is drawn again only when something moved (turning the view does not change it). When cached
+ * self-shadows are active on `StageLights`, it also fits the key light's shadow frustum and marks the shadow map dirty
+ * on the same change check. `into`: the scene its plane goes in (Rich quality draws it with the grid, after the
+ * ambient occlusion).
  */
 export function GroundShadow({ into, strength = 1 }: { into?: THREE.Scene; strength?: number }) {
   const { gl, scene } = useThree();
@@ -175,6 +331,8 @@ export function GroundShadow({ into, strength = 1 }: { into?: THREE.Scene; stren
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade);
     plane.renderOrder = 1;
     plane.raycast = () => {};
+    plane.castShadow = false;
+    plane.receiveShadow = false;
     plane.userData.noAO = true;
     plane.visible = false;
     return {
@@ -234,7 +392,9 @@ export function GroundShadow({ into, strength = 1 }: { into?: THREE.Scene; stren
     const w = span + 2 * (0.35 * big + 12);
     const cx = (box.min.x + box.max.x) / 2,
       cz = (box.min.z + box.max.z) / 2;
-    sig = (sig + w * 0.37 + big) % 1e9;
+    const keyLight = STAGE_KEY_LIGHTS.get(scene);
+    const shadowsActive = !!(keyLight && keyLight.castShadow && gl.shadowMap.enabled);
+    sig = (sig + w * 0.37 + big + (shadowsActive ? 13 : 0)) % 1e9;
     if (sig !== r.sig) {
       r.sig = sig;
       const y0 = -0.04,
@@ -255,9 +415,11 @@ export function GroundShadow({ into, strength = 1 }: { into?: THREE.Scene; stren
         ov = scene.overrideMaterial,
         rt = gl.getRenderTarget(),
         clear = gl.getClearColor(new THREE.Color()),
-        ca = gl.getClearAlpha();
+        ca = gl.getClearAlpha(),
+        smEnabled = gl.shadowMap.enabled;
       const planeShown = r.plane.visible;
       r.plane.visible = false;
+      gl.shadowMap.enabled = false;
       scene.background = null;
       scene.overrideMaterial = r.depth;
       gl.setClearColor(0x000000, 0);
@@ -279,7 +441,13 @@ export function GroundShadow({ into, strength = 1 }: { into?: THREE.Scene; stren
       pass(r.wideB, r.wide, 0, kw / WIDE);
       gl.setRenderTarget(rt);
       gl.setClearColor(clear, ca);
+      gl.shadowMap.enabled = smEnabled;
       r.plane.visible = planeShown;
+      if (shadowsActive && keyLight) {
+        fitStageShadowLight(keyLight, box);
+        gl.shadowMap.autoUpdate = false;
+        gl.shadowMap.needsUpdate = true;
+      }
     }
     show();
     // the wide shade falls away from the key light: 4 % of the size

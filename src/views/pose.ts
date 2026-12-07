@@ -19,6 +19,7 @@ import { frameMatrix } from './three-geom';
 import { stacks } from '../model/stack';
 import { flexDoors } from '../model/stripTrim';
 import { bandChildMove, bandOf } from '../model/bands';
+import { dustCloseProgress, lidCloseProgress } from './foldPhase';
 
 export type PoseProp = 'pencils' | 'dice' | 'sweets' | 'soap' | 'letter' | 'cup' | 'product' | 'paper' | 'goods';
 
@@ -424,7 +425,7 @@ function lidFlapT(d: Design, f: Flap3d, v: { foldT: number; shut: Record<string,
   if (made ? v.shut[madeShutKey(made.lid)] : !t || v.shut[t.id]) return v.foldT;
   const ids = new Set(made ? wrapSub(d, made.lid) : lidParts(d, boxLid(d, t!.id)));
   if (v.selected.some((id) => ids.has(id))) return v.foldT;
-  const k = v.closeK ?? 0;
+  const k = v.closeK === undefined ? 0 : f.owner === f.opensWith ? lidCloseProgress(v.closeK) : dustCloseProgress(v.closeK);
   if (k >= 1) return 1;
   const open = f.owner === f.opensWith ? STAGE_LIP_OPEN : STAGE_ENDS_OPEN;
   return 1 - open * (1 - k);

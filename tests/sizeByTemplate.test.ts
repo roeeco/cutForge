@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { produce } from 'immer';
 import { MATERIALS } from '../src/model/materials';
 import { defaults, generate, templateById } from '../src/templates/registry';
-import { boxSize, setBoxSize, type BoxDims } from '../src/model/boxSize';
+import { boxSize, setBoxSize, type BoxDims, type SizeAs } from '../src/model/boxSize';
 import { mainTray } from '../src/templates/structures/box';
 import { validate } from '../src/model/validate';
 import { addDetail } from '../src/model/ops';
@@ -13,7 +13,7 @@ import type { Design } from '../src/model/types';
 const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
 const made = (id: string) => generate(templateById(id)!, PLY, defaults(templateById(id)!));
 const resized = (d: Design, k: keyof BoxDims, by: number) => {
-  const tr = mainTray(d)!, as = d.sizeAs ?? 'outside';
+  const tr = mainTray(d)!, as: SizeAs = d.sizeAs ?? 'outside';
   const s = boxSize(d, tr, as)!;
   return { e: produce(d, (x) => void setBoxSize(x as Design, tr, { [k]: s[k] + by }, as)), want: s[k] + by, as, tr };
 };
