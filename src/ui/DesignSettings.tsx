@@ -1,9 +1,8 @@
-// The card when nothing is selected (milestone 24): the template's sizes (if
-// any), then design-wide joint kinds, the material's fit values and snapping.
-// View options stay in View settings. Joints, material and snapping are
-// collapsible (milestone 27), each header summing up what is set, so the card
-// fits a short stage; which are open is kept per viewer with the view options.
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// The card when nothing is selected (milestone 24): the design's own facts (ONE_FRAME_PLAN.md U7), the template's
+// sizes (if any), then design-wide joint kinds, the material's fit values and snapping. View options stay in View
+// settings. Each section folds (milestone 27), its header summing up what is set; all but the template's sizes start
+// folded, and which are open is kept per viewer with the view options.
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
 import { setAllJoints, setDefaultFlap } from '../model/ops';
@@ -11,12 +10,17 @@ import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, noGlueOn, t
 import type { JointChange } from '../model/ops';
 import { jointResultText } from './jointNote';
 import { autoFlap } from '../model/seams';
-import type { ConnectionKind } from '../model/types';
+import type { ConnectionKind, Design } from '../model/types';
 import { fmtNum } from '../i18n';
+import { groupKindWhy } from '../easy/jointWhy';
+import { useKindWhys } from './useKindWhys';
+import { KindWhyNote } from './KindWhyNote';
 import { TemplateSection, templateSummary } from './TemplateUI';
 import { PresetEditor, presetSummary } from './PresetEditor';
 import { useMaterialEdit } from './MaterialDrawer';
 import { Icon } from './icons';
+import { Section } from './Section';
+import { DesignFacts } from './DesignFacts';
 import { sizedBox, sizesWhy } from '../model/sizes';
 import { angledTrays } from '../model/trays';
 import { templateById } from '../templates/registry';
@@ -24,8 +28,6 @@ import type { Tray } from '../model/types';
 import { shown, useFeature, useMode } from '../easy/features';
 
 const SECTIONS: SettingsSection[] = ['template', 'joints', 'material', 'snapping', 'sizes'];
-/** Below this stage height (px) the sections start closed. */
-const SHORT_STAGE = 700;
 
 export function DesignSettings() {
   const fSz = useFeature('sizes');
@@ -34,53 +36,24 @@ export function DesignSettings() {
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const prefs = useStore((s) => s.viewPrefs);
+  const sizesFirst = useStore((s) => s.sizesFirst);
   const setPrefs = useStore((s) => s.setPrefs);
   const setM = useMaterialEdit();
   const [result, setResult] = useState<({ group: JointGroup; design: unknown } & JointChange) | null>(null);
-  // Until the viewer opens or closes one, the template's sizes start open, and Joints too as long as
-  // the card fits without scrolling (a short stage, under SHORT_STAGE px, starts with it closed).
-  // A long template keeps its sizes open even when the card then scrolls: they are what it is for.
+  // ONE_FRAME_PLAN.md U7: the design's facts first, then every section folded until the viewer opens it; only the
+  // template's sizes start open, since they are what that card is for
   const ref = useRef<HTMLElement>(null);
-  const [auto, setAuto] = useState<SettingsSection[]>(['template', 'joints']);
-  const saved = prefs.sections;
-  const check = () => {
-    const stage = ref.current?.closest('.card-dock')?.parentElement;
-    const card = ref.current?.closest('.inspector');
-    if (!stage || !card || !stage.clientHeight) return;
-    if (stage.clientHeight < SHORT_STAGE || card.scrollHeight > card.clientHeight + 1) setAuto((a) => (a.includes('joints') ? ['template'] : a));
-  };
-  // a new design or template: start again from the defaults
-  const key = `${d.id}|${d.template?.id ?? ''}`;
-  useLayoutEffect(() => setAuto(['template', 'joints']), [key]);
-  useLayoutEffect(() => {
-    if (saved) return;
-    check();
-    // the stage settles after the start screen: check again when it changes size (not when the content
-    // grows, which would close Joints while it is being used)
-    const stage = ref.current?.closest('.card-dock')?.parentElement;
-    if (!stage || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(check);
-    ro.observe(stage);
-    return () => ro.disconnect();
-  }, [saved, key, auto.length]);
-  const isOpen = (k: SettingsSection) => saved?.[k] ?? auto.includes(k);
+  // the viewer's own choice for any of these sections (other cards keep theirs in the same place)
+  const saved = SECTIONS.some((k) => prefs.sections?.[k] !== undefined) ? prefs.sections : undefined;
+  const isOpen = (k: SettingsSection) => saved?.[k] ?? k === 'template';
   const toggle = (k: SettingsSection) => {
     const all = Object.fromEntries(SECTIONS.map((x) => [x, isOpen(x)])) as Record<SettingsSection, boolean>;
-    setPrefs({ sections: { ...all, [k]: !all[k] } });
+    setPrefs({ sections: { ...prefs.sections, ...all, [k]: !all[k] } });
   };
   const section = (k: SettingsSection, title: string, summary: string, body: ReactNode) => (
-    <div className="subsection" data-testid={`settings-${k}`}>
-      <button className="collapse-head settings-head" aria-expanded={isOpen(k)} onClick={() => toggle(k)} data-testid={`settings-head-${k}`}>
-        <span className="chev">
-          <Icon name="chevRight" size={14} />
-        </span>
-        <span className="head-title">{title}</span>
-        <span className="head-sum" dir="auto" data-testid={`settings-sum-${k}`}>
-          {summary}
-        </span>
-      </button>
-      {isOpen(k) && <div className="section-body">{body}</div>}
-    </div>
+    <Section id={k} open={isOpen(k)} onToggle={() => toggle(k)} title={title} summary={summary} testId={`settings-${k}`} headTestId={`settings-head-${k}`} sumTestId={`settings-sum-${k}`}>
+      <div className="section-body">{body}</div>
+    </Section>
   );
   const tplSum = templateSummary(t, d);
   // milestone 158: a record editor in Workshop only (Quick build keeps to the template's own words)
@@ -105,25 +78,9 @@ export function DesignSettings() {
   // what a group's joints are, for the list: one kind, or *Mixed (3 Tabs, 1 Fingers)* (milestone 135)
   const mixLabel = (group: JointGroup) => groupMix(d, group).map((x) => `${x.n} ${short_(x.kind)}`).join(', ');
   const list = (group: JointGroup, label: string) => {
-    const kinds = groupKinds(d, group);
-    const shown = groupShown(d, group);
     return (
       <>
-        <div className="field">
-          <label htmlFor={`joints-${group}`}>{label}</label>
-          <select id={`joints-${group}`} value={shown ?? ''} onChange={(e) => e.target.value && choose(group, e.target.value as ConnectionKind)} data-testid={`joints-${group}`} data-mixed={shown === undefined || undefined}>
-            {shown === undefined && (
-              <option value="" disabled>
-                {t('settings.mixed', { mix: mixLabel(group) })}
-              </option>
-            )}
-            {kinds.map((k) => (
-              <option key={k} value={k}>
-                {t(`conn.${k}` as 'conn.fold')}
-              </option>
-            ))}
-          </select>
-        </div>
+        <GroupKindSelect d={d} group={group} label={label} mixed={t('settings.mixed', { mix: mixLabel(group) })} onChoose={(k) => choose(group, k)} />
         {(() => {
           const off = inactiveChoice(d, group);
           if (!off) return null;
@@ -152,9 +109,14 @@ export function DesignSettings() {
   const hasDividers = d.order.some((id) => d.panels[id]?.divider) || !!jointsOf(d)?.divider;
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
-  const folded = d.order.length > 0 && !prefs.settingsOpen;
+  // ONE_FRAME_PLAN.md U11: the box the sentence just made shows its sizes, until the card is folded by hand
+  const folded = d.order.length > 0 && !prefs.settingsOpen && !sizesFirst;
+  const foldCard = () => {
+    setPrefs({ settingsOpen: folded });
+    if (sizesFirst) useStore.setState({ sizesFirst: false });
+  };
   const head = (
-    <button className="settings-fold" aria-expanded={!folded} onClick={() => setPrefs({ settingsOpen: folded })} data-testid="settings-toggle">
+    <button className="settings-fold" aria-expanded={!folded} onClick={foldCard} data-testid="settings-toggle">
       <span className="kicker">{t('settings.kicker')}</span>
       <span className="settings-title">
         {t('settings.title')} <Icon name={folded ? 'chevRight' : 'chevDown'} size={16} />
@@ -165,6 +127,7 @@ export function DesignSettings() {
     return (
       <section ref={ref} data-testid="inspector-design" data-folded="true">
         {head}
+        <DesignFacts />
       </section>
     );
   return (
@@ -177,6 +140,7 @@ export function DesignSettings() {
           <h3>{t('settings.title')}</h3>
         </>
       )}
+      <DesignFacts />
       {tplSum !== null && section('template', t('tpl.title'), tplSum, <TemplateSection bare />)}
       {/* milestone 158: the box or carton as a record, its slots as choices, saved as a preset of its own (Workshop) */}
       {presetSum !== null && section('preset', t('custom.title'), presetSum, <PresetEditor />)}
@@ -201,7 +165,8 @@ export function DesignSettings() {
           {list('base', t('settings.jointsBase'))}
           {list('corner', t('settings.jointsCorner'))}
           {hasDividers && list('divider', t('settings.jointsDivider'))}
-          {paper && (
+          {/* no glue flaps to size while *No glue* is on (6 December 2026: it took a value that changed nothing) */}
+          {paper && !noGlueOn(d) && (
             <NumField
               label={t('settings.flap')}
               value={jointsOf(d)?.flap ?? autoFlap(m)}
@@ -212,7 +177,7 @@ export function DesignSettings() {
               testId="settings-flap"
             />
           )}
-          {paper && jointsOf(d)?.flap !== undefined && (
+          {paper && !noGlueOn(d) && jointsOf(d)?.flap !== undefined && (
             <button className="link" onClick={() => apply((x) => setDefaultFlap(x, null))} data-testid="settings-flap-auto">
               {t('settings.flapAuto', { n: fmtNum(autoFlap(m), 1) })}
             </button>
@@ -308,3 +273,35 @@ export function DesignSettings() {
     </section>
   );
 }
+
+/**
+ * A group's kind list (*Wall to base*, *Corners*): every kind its joints may take by material and angle, the ones this
+ * design's construction does not take greyed, with why under the list (26 November, `groupKindWhy`).
+ */
+function GroupKindSelect({ d, group, label, mixed, onChoose }: { d: Design; group: JointGroup; label: string; mixed: string; onChoose: (k: ConnectionKind) => void }) {
+  const t = useT();
+  const kinds = groupKinds(d, group);
+  const shown = groupShown(d, group);
+  const whys = useKindWhys(d, kinds, (k) => groupKindWhy(d, group, k), group);
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={`joints-${group}`}>{label}</label>
+        <select id={`joints-${group}`} value={shown ?? ''} onChange={(e) => e.target.value && onChoose(e.target.value as ConnectionKind)} data-testid={`joints-${group}`} data-mixed={shown === undefined || undefined}>
+          {shown === undefined && (
+            <option value="" disabled>
+              {mixed}
+            </option>
+          )}
+          {kinds.map((k) => (
+            <option key={k} value={k} disabled={!!whys[k]} data-testid={`joints-${group}-${k}`}>
+              {t(`conn.${k}` as 'conn.fold')}
+            </option>
+          ))}
+        </select>
+      </div>
+      <KindWhyNote whys={whys} label={(k) => t(`conn.${k}` as 'conn.fold')} testId={`joints-${group}-why`} />
+    </>
+  );
+}
+

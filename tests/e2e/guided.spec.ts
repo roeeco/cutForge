@@ -1,5 +1,6 @@
 // Guided from the gallery to the file (milestones 105–109): only taps, in English and Hebrew, at 1366 and
 // 1024 px wide. No key is pressed and nothing is right-clicked; Workshop's and Quick build's controls are absent.
+import { pickLevel } from './util';
 import { expect, test, type Page } from '@playwright/test';
 
 const GUIDED = (lang: 'en' | 'he') => ({
@@ -44,7 +45,7 @@ for (const lang of ['en', 'he'] as const)
         await expect(page.getByTestId('goal-fits-pencil')).toHaveAttribute('data-ok', 'true');
         await expect(page.getByTestId('g-lot-pencil')).toHaveAttribute('data-ok', 'true');
         // Decorate: a name on the front
-        await page.getByTestId('g-step-decorate').click();
+        await page.getByTestId('step-details').click();
         await page.getByTestId('g-add-name').click();
         await expect(page.getByTestId('g-deco-side')).toBeVisible();
         await page.getByTestId('g-deco-text').fill(lang === 'he' ? 'מאיה' : 'Maya');
@@ -53,10 +54,10 @@ for (const lang of ['en', 'he'] as const)
         await page.getByTestId('solo-back').click();
         await expect(page.getByTestId('goal-name')).toHaveAttribute('data-ok', 'true');
         // Send: ready, three stars, the file
-        await page.getByTestId('g-step-send').click();
+        await page.getByTestId('view-2d').click();
         await expect(page.getByTestId('g-ready')).toHaveAttribute('data-ok', 'true');
         await expect(page.getByTestId('g-goals')).toHaveAttribute('data-stars', '3');
-        await expect(page.getByTestId('g-send-dot')).toHaveAttribute('data-warn', 'false');
+        await expect(page.getByTestId('step-cut-dot')).toHaveAttribute('data-warn', 'false');
         const download = page.waitForEvent('download');
         await page.getByTestId('g-download').click();
         const file = await download;
@@ -76,7 +77,7 @@ for (const lang of ['en', 'he'] as const)
         await page.getByTestId('g-add-lid').click();
         await page.getByTestId('g-lid-hinged').click();
         await expect(page.getByTestId('g-sheet-lid')).toHaveText(lang === 'he' ? 'על ציר' : 'Hinged');
-        await page.getByTestId('g-undo').click();
+        await page.getByTestId('undo').click();
         await expect(page.getByTestId('g-sheet-lid')).toHaveText(lang === 'he' ? 'מורם' : 'Lifts off');
         await noOtherLevels(page);
       });
@@ -90,13 +91,11 @@ test.describe('between levels', () => {
     await page.getByTestId('g-demo-ok').click();
     const design = () => page.evaluate(() => JSON.stringify((window as any).__cutforge.store.getState().design));
     const before = await design();
-    await page.getByTestId('g-menu').click();
-    await page.getByTestId('g-menu-quick').click();
+    await pickLevel(page, 'quick');
     await expect(page.getByTestId('quick-rail')).toBeVisible();
     await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
     expect(await design()).toBe(before);
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-guided').click();
+    await pickLevel(page, 'guided');
     await expect(page.getByTestId('g-topbar')).toBeVisible();
     await expect(page.getByTestId('g-sheet-inside')).toBeVisible();
     expect(await design()).toBe(before);

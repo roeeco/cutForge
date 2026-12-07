@@ -117,6 +117,20 @@ const PICS = {
   flapTuck: 'M6 18 L36 18 L36 30 L6 30 Z M8 18 L8 9 Q8 6 11 6 L31 6 Q34 6 34 9 L34 18',
   foldOver: 'M6 30 L36 30 M17 30 L17 9 Q17 4 21 4 Q25 4 25 9 L25 26',
   lip: 'M4 12 L22 12 L22 30 L4 30 Z M22 12 L36 6 L36 24 L22 30 M22 14 L17 15.5 L17 27 L22 28',
+  /** What grows from an edge (ONE_FRAME_PLAN.md U8): a board standing up from a flat one's back edge; more of the same. */
+  edgeWall: 'M4 26 L28 26 L38 18 L14 18 Z M14 18 L14 4 L38 4 L38 18',
+  more: 'M10 16 m-2.2 0 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0 M21 16 m-2.2 0 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0 M32 16 m-2.2 0 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0',
+  /** Joints, two boards meeting seen face on (U8): fingers; tabs through slots; a slit lock's tongue; a glue flap behind; a fold's score; a living hinge's slits. */
+  jointFinger: 'M4 6 L18 6 L18 10 L22 10 L22 14 L18 14 L18 18 L22 18 L22 22 L18 22 L18 26 L4 26 Z M18 6 L38 6 L38 26 L18 26',
+  jointTabslot: 'M4 22 L38 22 L38 28 L4 28 Z M12 22 L12 6 L30 6 L30 22 M15 22 L15 25.5 L19 25.5 L19 22 M23 22 L23 25.5 L27 25.5 L27 22',
+  jointLock: 'M4 10 L38 10 L38 26 L4 26 Z M13 18 L29 18 M16 18 L16 14 Q21 10 26 14 L26 18',
+  jointGlue: 'M4 8 L20 8 L20 28 L4 28 Z M20 8 L25 11 L25 25 L20 28 M23 8 L38 8 L38 28 L23 28',
+  jointFold: 'M4 8 L38 8 L38 28 L4 28 Z M21 10 L21 13 M21 16 L21 19 M21 22 L21 25',
+  /** Where a lid's lip is (D4 item 2), the lid from above and in front, its hinge at the back (top): on its front edge; on its right side; on its left. */
+  lipFar: 'M9 4 L33 4 L33 20 L9 20 Z M12 20 L12 25 Q12 27 14 27 L28 27 Q30 27 30 25 L30 20 M13 4 L13 1 M29 4 L29 1',
+  lipRight: 'M8 4 L28 4 L28 26 L8 26 Z M28 7 L33 7 Q35 7 35 9 L35 21 Q35 23 33 23 L28 23 M12 4 L12 1 M24 4 L24 1',
+  lipLeft: 'M14 4 L34 4 L34 26 L14 26 Z M14 7 L9 7 Q7 7 7 9 L7 21 Q7 23 9 23 L14 23 M18 4 L18 1 M30 4 L30 1',
+  jointLiving: 'M4 8 L38 8 L38 28 L4 28 Z M17 10 L17 17 M17 20 L17 26 M21 8 L21 14 M21 17 L21 23 M25 10 L25 17 M25 20 L25 26',
 } as const;
 
 export type PicName = keyof typeof PICS;

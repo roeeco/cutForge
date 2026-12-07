@@ -2684,6 +2684,74 @@ Forty shapes, simple and awkward booleans, made in one click in card and corruga
 - `tests/makeEngine.test.ts` (+2: a thin cylinder in one piece with one outline on six seeds; an inset through a save and load, and dropped when not a number). `npm test` 2112 passed; typecheck clean; `make-fold`, `make-boards` pass. In the browser: the thin cylinder's net (the tooth beside each cap on the cap's edge, clear of the strip) and its fold.
 - Left: corrugated cylinders and cones at 2 pieces; a corrugated dent's net cuts chips under 2 mm² (old).
 
+## 26 November (the owner's report): a box closed for good, glue flaps on thin board, joints the construction takes ✅
+
+The owner: in Workshop, closing a box without a lid that opens did not work well; 1.6 mm corrugated and card should
+default to glue flaps; and the check that a chosen joint is one the box's construction can make should be stricter.
+
+- **Closing a box for good (*Fixed*), every material.** Found: on card and corrugated, a board grown across a box's
+  top became a folded lid with a closure (*hinged*) whatever joint the grow card had (glue, tabs, butt), and the
+  *Lid* section had no way to close a box for good; on plywood the grow card's *Fixed* left the top overlapping three
+  walls (`val.overlap` ×3) until the next edit joined it. Now *Fixed* is a lid choice like the others in Workshop
+  (`LidChoice`, the *Lid* pictures), made by `addFixedTop` (`easy/lid.ts`): a board off the back wall's top edge with
+  `fixedKind` (the joint picked on the grow card when it does not fold, else the design's *Wall to base* that does not
+  fold, else fingers on plywood, a glue flap on card and 1.6 mm board, tabs on 4 mm board), as deep as the front
+  wall's outside face for that joint, and joined to the three other walls at once. The grow card offers it on card and
+  corrugated too (`closeChoices`), last after the folded lids, or first when the student picked a joint that does not
+  fold; ✓ grows it with that joint, sets its depth to the reach (`fitFixedTop`) and joins it. Refused with a reason on
+  a rounded box (`lid.why.fixedRound`), a carton (it closes with flaps) and where it would leave a problem
+  (`lid.why.fixedProblem`).
+- **Glue flaps by default on card and 1.6 mm board** (`gluesByDefault`, `materials.ts`: card, and corrugated under
+  3 mm): corners (`seamKinds`, `trayKinds`), edges on a face (dividers, `faceOrder`; the fall-back order follows it),
+  walls cut as their own pieces (`ownKind`, `ownGrowKind`) and *Fold it*'s seams (`chooseJoint`; the seam that closes
+  the form last still takes tabs dropped in). 4 mm board keeps tabs and slots first, plywood its fingers. Designs
+  already made keep their joints; a corrugated round box's wall stays its own piece on tabs (milestone 66).
+- **A glue flap on a board leaning on a face is drawn on that face** (`seams.ts`): its 3D flap went along the leaning
+  board's normal, off the face, and short by the lean (`netIn3d` on the scoop organiser's ramps and the honeycomb rack's
+  slats, which glue now). Square joints are drawn as before.
+- **Joint kinds only where the construction takes them** (`easy/jointWhy.ts`; `DesignSettings`, `Connections`): each
+  kind a *Wall to base* / *Corners* list or a joint's card offers is tried on a copy of the design, as a lid is
+  (`lidWhy`): it must be taken by at least one of the joints it is for and leave no new problem in the checks. One that
+  is not is greyed, and a note under the list says why: *the way this box is built keeps its own joints there* (a card
+  carton's three folded corners; 4 mm corrugated magazine file's gussets), or *it would leave a problem* and the check
+  (tabs on a plywood scoop tray: a slot too near an edge; *Edge to edge* on board-built designs: boards overlapping or
+  not joined). Of 948 kinds offered across every template and material, 42 are greyed. The answers are worked out one
+  kind at a time after the card is drawn (`useKindWhys`) and kept per design state, so an edit never waits for them
+  (about 10 ms a kind; the roll-top desk about 250 ms). A joint's card always lists the kind it has (a carton's folded
+  corner showed *Glue flap* before).
+
+**Verified**
+- `tests/closeForGood.test.ts` (6): *Fixed* from the *Lid* section on card, 1.6 and 4 mm board and plywood, one edit,
+  its joint off the back wall, joined to all four walls, no closure, no problem, idempotent, the same after a save; back
+  to *None*; the shapes on a hinged lid's top carried onto it; refused on a rounded box and a carton.
+- `tests/jointWhy.test.ts` (7): which boards glue; corners, edges on a face, trays and dividers glued on card and
+  1.6 mm, tabs on 4 mm, fingers on plywood; a card and a 1.6 mm box with a divider glued throughout and clean; a card
+  carton's folded corners hold every other kind; tabs on a plywood scoop tray greyed for `val.slotEdge`; every kind
+  still offered in every template and material taken by its joints with no new problem.
+- `tests/growCloses.test.ts` (+3): *Fixed* last on card and corrugated, first when glue or tabs were picked; *Fixed*
+  made on card, 1.6 and 4 mm board, joined to four walls; plywood's *Fixed* joined at once.
+- Updated for the new defaults (each kept to what it tests): `trays`, `joints` (4 mm dividers on tabs, 1.6 mm glued),
+  `dividers`, `templates` (organiser), `jointChoice`, `jointdefaults` (an older file's corners set to tabs first),
+  `locktabs` (card's divider ends asked for as tabs), `nest` (the corrugated trays keep the tab corners they were
+  measured with: glued, the deep tray's net no longer nests eight to a sheet). Golden exports regenerated for the nine
+  card and 1.6 mm designs whose output changed (glue flaps for tabs and their slots); none of plywood or 4 mm changed.
+- `npm test`: 2153 passed, 8 skipped, none failed. `npm run typecheck`: clean.
+- E2E (`pw-app.config.ts`): new `close-fixed.spec` (5); `lids`, `closures`, `grow-cleanup`, `settings`, `joints`,
+  `gizmo`, `maintenance`, `dividers`, `trays`, `walls`, `quick`, `quick-revised`, `flaps`, `foldover`, `endings`,
+  `boards`, `make-fold`, `make-boards`, `nets`, `nets-build`, `templates`, `round`, `bands`, `wings`, `editing`,
+  `guided`: 101 passed, 9 failed, all of which fail the same way on the commit before this one (`gizmo.spec:50`,
+  `:252`, `:376`, `maintenance.spec:104`, `quick.spec:13`, `quick-revised.spec:92` en and he, `round.spec:27`,
+  `templates.spec:8`).
+- Looked at in the browser: the grow card on a card box with *Glue flap* picked (*Fixed* first, ✓ closes it), the box's
+  *Lid* pictures with *Fixed*, the plywood scoop tray's joints list with two kinds greyed and why, a card carton's
+  folded corner with every other kind greyed on one line.
+
+**Limitations**
+- The grow card's own *Connection* list is not tried this way (the ghost is not in the design yet).
+- *Fixed* grows off the back wall; on a box with no back wall (a polygon whose edges face no way) it is refused.
+- A kind taken by some of a group's joints and held back by the construction on others stays offered; the note after
+  choosing says how many were held, as before.
+
 ## Milestones 161–163 (edge endings of a grown board, `GROW_ENDINGS_PLAN.md`; their own lane, the numbers overlap the boxes lane above) ✅
 
 What a student sees (Workshop): press ✓ on a grow and the new board's card has **Edge endings** right under its
@@ -2758,6 +2826,684 @@ Verified
   wall standing in keeps its full length. Fails before the fix.
 - Typecheck; `npm test` (2138 passed). `tests/e2e/gizmo.spec.ts`: 9 passed with the spec as fixed on
   `claude/compassionate-dirac-gqsrz8` (on this branch's spec, the same three tests fail with and without this fix).
+
+## U1 Trust fixes on the shapes route (`ONE_FRAME_PLAN.md` §5 U1, T1–T10) ✅
+
+What a student sees:
+- **Build from shapes** opens the workbench on the 3D stage with *Select*, even when the design before was left on the
+  Cut plan with a tool in use (T1).
+- After the shapes change, **Fold it** or **Build from boards** makes the model again instead of only showing the old
+  one; the Make card says *The shapes changed since this was made* and puts **Update from shape** first (T2).
+- A Make button the design's material cannot make says which board it switches to (*Build from boards · in Plywood
+  3 mm*), and pressing it asks first, naming both boards. The Make card's *Fold it instead* and *Make it in …* buttons
+  do the same (T3).
+- Switching between Fold it and Build from boards keeps the open sides and the lid (T4). Turning the lid off and on no
+  longer reports the lid's own flaps as lost work (T5).
+- **Grow** starts no taller than the board it grows from (a 7 mm roof slope offers 7 mm, not the last 60 mm); a height
+  typed in is the next grow's starting height, up to that board's size (T6).
+- A wall of a closed made model no longer offers *Extrude walls*; only a board free all round does (T7).
+- A lid by a cut deeper than the shape is tall says so on the Make card, with the deepest lid that fits, a button to
+  make it a third of the height (or as deep as fits), and *No lid* (T8).
+- A board grown by hand off a made board is joined to the same face's board again after a remake; one whose face is
+  gone (opened, or no longer a board) is listed once as lost (T9).
+- The empty workbench shows its grid from the start (T10).
+
+**Verified**
+- `tests/openings.test.ts`: a lid on and off loses nothing; a student's detail on a lid wall is still counted; a grown
+  board is rejoined after the box is made taller, and listed when its face is opened; a lid deeper than the shape gives
+  `{ max: 58, fit: 20 }` on a 60 mm cube; no wall of a closed plywood cube can extrude, a free board can.
+- `tests/store.test.ts`: a grow on a 100 × 7 board starts at 7 on its long edges and 60 on its short ones; a typed 45 is
+  kept.
+- `tests/e2e/make-fold.spec.ts`: shapes changed, Fold it remakes (top at 80, then 90 through *Update from shape* at the
+  top of the card); Build from boards on card shows *· in Plywood 3 mm*, Cancel keeps the card, OK makes plywood boards.
+- `tests/e2e/start-sentence.spec.ts`: Build from shapes from the Cut plan with the rectangle tool opens 3D, Select,
+  nothing selected.
+- `tests/e2e/grow-entry.spec.ts` and `tests/quickrecipes.test.ts` now type or set the lid's depth after the edge is
+  picked (the carried 85 mm was the T6 bug). `tests/linked.test.ts` expects the lost list's new `boards` field.
+- Typecheck; `npm test` (2498 passed, the two tests above fixed after); goldens unchanged. Browser: boards, walls,
+  grow-entry, endings, flaps, lids, closures, follow-lid, trays, workshop-m3, shapes-port, make-boards specs pass.
+
+**Limitations**
+- T10 was a race (the canvas was drawn once at its first size, then resized with no new frame); it is fixed by drawing
+  again on every resize, and could not be reproduced on demand before the fix.
+- A grown board whose face is still there but whose edge changed (a face cut into two by a new shape) is listed as lost
+  rather than moved to the nearest edge.
+- The lid's *fit* is a third of the shape's height; it does not look at where the shape is narrowest.
+
+## U4 Names and reasons (`ONE_FRAME_PLAN.md` §5 U4) ✅
+
+What a student sees:
+- **A made model's boards have names that say where they are:** *Top*, *Base*, *Front wall*, *Right wall*, *Back wall*,
+  *Left wall*; a roof's *Roof, front slope*; other sloping faces *Front slope* …; the faces round a curve *Side 3 of 12*,
+  numbered from the front round to the right; a hole's walls *Hole, side 2 of 4*; a lid by a cut's *Lid* and
+  *Lid · Front wall*. A face that joins several shapes' faces is named by where it faces. Two boards with one name are
+  numbered (*Top 2*). They were *Base* and *Panel 1 … Panel 5*.
+- **A name the student gives a made board is kept** when the model is made again, by its face; a named face that is
+  gone is listed with what could not be kept.
+- **Edges are named by where they lie:** the Grow card and the edge bar read *Front wall · top edge*. On a level board,
+  front, right, back and left; on any other, top, bottom, left and right as seen from outside.
+- **Reasons:** a made model's joint says why it is what it is, in one line under its kind, on its card in the joints
+  list, in its menu on the stage, and in the assembly steps (*Slit lock: this face closes last, so there is no room to
+  press glue*). A joint the student changed says *Your choice* (it kept the app's old reason before).
+- **The Make card's first line** counts what a student does: *1 piece · 9 flaps to glue*, with slit locks counted
+  apart. Over 16 flaps on a curved form it adds *Fewer sides makes this easier* with **Fewer faces**.
+- **The assembly steps stay on the card** while they walk through the model: *Start* picked the step's boards, and the
+  card changed to the board's, so the steps were gone after their first press.
+
+**Verified**
+- `tests/madeNames.test.ts` (new): a box's six names in English and Hebrew; no name twice in boards; a roof's slopes
+  and gables; a cylinder's sides each once, side 1 facing the front; two boxes side by side, the merged front still
+  *Front wall*; a lid by a cut's *Lid* and *Lid · Front wall*; a wall's edges top, bottom, left, right (its right edge at
+  the right wall) and the base's front, right, back, left, in both languages; a renamed wall kept across a taller
+  remake, a renamed top that is then opened listed as lost.
+- `tests/e2e/make-fold.spec.ts`: a folded box's summary *1 piece · n flaps to glue*, its six names, a step's reason,
+  and the steps still on the card after two presses.
+- Typecheck; `npm test` (2509 passed; the copy check's counted-word rule caught one string, fixed); goldens unchanged.
+  Browser: boards, guided-diamond, joints, make-boards, make-fold, overhaul, quick, shapes-port pass.
+
+**Limitations**
+- Names come from the board's direction, not from the shape's own roles: a hexagonal prism's walls that face no side
+  within 8° are *Side n of 6*, and a wedge's slope is *Front slope*, not a named part.
+- Two cylinders in one model number their sides apart, so *Side 1 of 12* can appear twice, then numbered (*Side 1 of
+  12 2*).
+- The reason line shows only for a made model's joints (`joint.why.*`); hand-built boxes' joints have no reasons yet.
+
+## U2 Open a side, before or after Make (`ONE_FRAME_PLAN.md` §5 U2) ✅
+
+What a student sees:
+- **On the shape:** with one shape selected, the side under the pointer is outlined. A click on it opens a small card
+  on the stage with the side's name and **Open this side** (or **Close this side**); Esc or ✕ closes the card. A side
+  left open is drawn with a dashed outline over a shadowed fill. The shape's card lists its open sides by name, each
+  with **Close**, or says how to open one.
+- **Make leaves it open,** in Fold it and Build from boards alike, and after a switch between them. Opening or closing
+  a side after the model was made counts as a change: the Make button makes it again.
+- **After Make:** *Leave this face open* on a board's card and the Make card's **Close** for each open side (named, as
+  *Top* or *Front wall*) write the same choice; *Close them all* stays.
+- **Merged sides:** a side that joins two shapes' faces (two boxes' tops side by side) is open when either part is;
+  closing it closes both.
+- **Holes:** a hole's side cannot be opened; its card and a hole wall's board card say *This is a hole*.
+
+How it is kept: `Design.faces` holds the choice by face (`<shapeId>:<role>`); Make writes `make.open` from it, so an
+older version still opens the same faces, and an older file's `make.open` is read into `faces`.
+
+**Verified**
+- `tests/openSides.test.ts` (new): a side opened before Make is left open by Fold it and by Build from boards after it;
+  closed on the shape, the Make buttons know and the next Make closes it; a hole's side is refused; *Leave this face
+  open* and its Close write and clear `faces`; two boxes' merged top opened by one part and closed whole; a click on a
+  box's top and front picks those faces; `faces` saved and read back, an older file's `make.open` read into it.
+- `tests/madeNames.test.ts`: a square hole through a box names its four walls *Hole, side n of 4* (a face key's roles
+  hold `+`, as in `+z`; keys are now split only where a new part starts, `keyParts`, in both places that split them).
+- `tests/e2e/shapes-port.spec.ts`: a box's top clicked on the stage, *Open this side*, listed on the shape's card, Fold
+  it makes five boards and the Make card names *Top*; Close on the shape's card and Fold it makes six.
+- Typecheck; `npm test` (2517 passed, then the i18n check's one finding fixed); goldens unchanged. Browser:
+  shapes-port, make-fold, make-boards, guided, shapes pass.
+
+**Limitations**
+- The pick needs the face graph (the kernel): before it loads, a click on the selected shape does nothing.
+- A side is picked on the shape's own surface; a face no shape shows (inside a union) cannot be picked, and a group's
+  sides are picked through its members.
+- The open fill is drawn over the face, not cut from the solid: from inside, the shape still looks closed.
+
+## U5 A first action on the workbench, and shapes in Quick build (`ONE_FRAME_PLAN.md` §5 U5) ✅
+
+What a student sees:
+- **An empty workbench** has one button in the middle of the stage, **Add your first shape**, with one line under it
+  and the material; it opens the shape tiles. It goes once there is a shape, or while another tool is in use.
+- **The card's title is the design's name** (*Untitled design* until it has one), not *Your sculpture*; a selected
+  shape's card has the name above the shape's.
+- **A shape on a shape.** With one shape selected, a tile clicked puts the new shape in the middle of its top. A tile
+  dragged onto a shape's top, or a base drawn there with the Shapes tool, stands there too. A shape standing on another
+  follows it when that shape is made taller or shorter, in the same undo step. Dragged off the top, lifted or lowered,
+  or its base turned or deleted, it stays where it is and stands on nothing from then on.
+- **The two ways to make it, shown.** With at least one shape and nothing selected, the card shows *Two ways to make
+  it*: **Fold it** and **Build from boards**, each with a small picture of this form made that way and one line
+  (*1 piece · card*, *18 boards · plywood*). It is a dry run of Make on a copy, a quarter of a second after the shapes
+  stop changing; the design is not changed and there is no undo step. A press is the top bar's button.
+- **Quick build** offers *Build from shapes* on the welcome screen. Its rail is Select and Shapes (with Solid / Hole
+  and Group); Sketch, Radius and the protractor (P) are Workshop's, and their keys do nothing in Quick build. Guided
+  keeps its two ready shapes.
+
+How it is kept: `Shape3.on` names the shape it stands on (same list, optional; an older file reads as before, and a
+newer one in an older version stands where it was put). The store sets each standing shape on its base's top with
+every edit and preview (`restack`). The dry run is `src/make/preview.ts` (`dryMake`), kept for its shapes, open sides,
+board and Make.
+
+**Verified**
+- `tests/workbench.test.ts` (new): the feature rows; a primitive's top and the shapes that have none (turned, extruded);
+  a cylinder on a box follows the box up and down in one undo step and in a preview; a stack of three; moved on the
+  top it stays, off it, lifted or with its base deleted it lets go, and lifted with its base it stays on; `on` saved
+  and read back, a bad one and a loop dropped; the dry run of a box gives 1 piece of card and 6 boards of plywood with
+  the design unchanged and no undo step, and the count is the one Fold it then makes; the dry run's key follows the
+  shapes and the open sides, not the name.
+- `tests/quickTable.test.ts`: Quick build shows `start.shapes`; `sculpt.tools` is hidden in Quick build and Guided.
+- `tests/e2e/shapes-port.spec.ts` (new test, Quick build): Select and Shapes on the rail, no Sketch or Radius, K does
+  nothing; *Untitled design* on the card; *Add your first shape* opens the tiles; a cylinder added with the box
+  selected stands in the middle of its top and goes up with it; the two ways show their pictures and lines with no
+  undo step; *Fold it* there makes the model.
+- Typecheck; `npm test` (2527 passed); goldens unchanged. Browser: shapes-port, make-fold, quick, shapes, start-sentence pass. Looked
+  at in English and Hebrew at 1400 × 850.
+
+**Limitations**
+- Only a top-level primitive that is not turned can be stood on (not a group, an extrusion or a revolve, and not
+  inside a group being edited); a shape put on any other top stands there but does not follow it.
+- The two ways are on the workbench's card, shown while nothing is selected; the top bar's Make buttons keep their
+  words (U6 moves them to the Shape step's add bar and the Make card).
+- A dry run of *Build from boards* on a large form takes as long as the Make itself, on the main thread; it starts
+  only once the shapes have stopped changing for a quarter of a second, and each answer is kept.
+- The welcome screen in Quick build now has three ways in beside the sentence; on a short window the third is below
+  the fold.
+
+## U6 One top bar and three steps (`ONE_FRAME_PLAN.md` §5 U6) ✅
+
+What a student sees:
+- **One top bar at every level.** Guided, Quick build and Workshop have the same bar: home, the design's name and its
+  menu, the material, the level, the three steps, undo and redo, Download and ⋯. Guided's own bar is gone; in Guided
+  undo and redo also carry their words, and there is no Ready badge (its Cut step says it).
+- **The level as three segments**, *Guided · Quick build · Workshop*, on a window at least 1300 px wide; on a narrower
+  one it is the button with the three in a menu, as before. A class that locks the level hides it.
+- **Three steps: Shape · Details · Cut**, numbered, at every level. Shape and Cut are where the 3D and Plan tabs were
+  (and keep their test ids). Outside Guided the step follows the view: the cut plan is Cut, and the 3D view is Shape or
+  Details. In Guided they are its three steps (Build, Decorate, Send renamed), and Cut keeps its amber dot while
+  something needs fixing.
+- **On a shapes design** Shape is the workbench and Details the made model. Details is greyed until there is a shape.
+  Pressing it makes the form the way it was made before (else *Fold it* when the board folds, *Build from boards* when
+  not), or shows the made model as it is when the shapes have not changed. Shape goes back to the shapes. The stage
+  stepper (*1 Shape · 2 Make*) is gone.
+- **One labelled add bar** at the bottom of the 3D view in Quick build and Workshop, each button an icon over a word,
+  beside the rail (which stays as it was):
+  - Shape, on boards: **Board**, **Wall**, **Lid** (the box's Lid section, or the grow that closes it when there is no
+    box yet), **Divider**.
+  - Shape, on a shapes design: **Shape**, **Hole**, **Open a side** (the shape selected, its sides to pick on the
+    stage), **Make a lid** (a third of the shape's height cut off as a lid, and made), then **Fold it** and **Build
+    from boards** (the top bar's Make buttons, moved here).
+  - Details: **Window**, **Text**, **Sticker**, and **Flap** on card when Flaps are shown (it adds a flap on the free
+    edge selected).
+  - A tool pressed again goes back to Select. The stage's hint and fold slider stand above the bar. Cut has none.
+- **A level change leaves nothing behind:** the thing is folded up again, and Guided's space and note are cleared.
+
+How it is kept: the store's `step` (`'shape' | 'details' | 'cut'`) replaces Guided's own; `setStep` turns the view,
+and outside Guided `setView` and the shape stage turn the step. `src/ui/steps.ts` (`goStep`, `stepOpen`) is what a tab
+does; `StepTabs`, `LevelSwitch`, `StepAddBar`, `MakeButtons` and the shared `AddBar` are in `src/ui/`. Nothing is
+saved in the file.
+
+**Verified**
+- `tests/steps.test.ts` (new): the three steps and their ids; the step follows the view outside Guided and a step
+  changed adds no undo step; a new design starts on Shape; a shapes design's Details waits for a shape, makes it as
+  Fold it on card, shows the made model again with no new Make, and makes it again as the same kind when the shapes
+  changed; a level change folds the thing up, Guided starts on Shape and keeps its Cut step while its Cut shows the
+  thing in 3D, and the step follows the view back in Quick build and Workshop.
+- `tests/guidedmode.test.ts`: Guided's step is the store's `step`.
+- `tests/quickTable.test.ts`: the add bar (`addbar`) is shown in Quick build and hidden in Guided.
+- `tests/e2e/steps.spec.ts` (new): the level as segments at 1440 px and as a menu at 1200 px; the steps and the add
+  bar of each on a board design (a tool pressed twice goes back to Select, no undo step for a step, no add bar on Cut);
+  on a shapes design Details greyed until a shape, *Open a side* selects it with the hint, Details makes it as Fold it,
+  Shape goes back and Details again adds no undo step.
+- Browser specs changed for the new ids in the same change: topbar, guided, guided-fence, guided-diamond, classroom,
+  quick, quick-shots, start-sentence, make-fold, make-boards, shapes-port (a `pickLevel` helper picks a level from the
+  segments or the menu).
+- `tests/guidedwords.test.ts`: Guided may use the shared top bar; it still never mounts the other levels' cards or rails.
+- Typecheck; `npm test`: 2531 passed, plus 4 that timed out at 5 s while the browser specs ran beside them and pass on
+  their own (boxLid, counterDisplay, variants); goldens unchanged. Browser: topbar, guided, guided-fence,
+  guided-diamond, steps, shapes-port, make-fold, make-boards, quick, classroom (with the local worker) and a sweep of
+  boards, walls, dividers, divider-tool, editing, gizmo, flaps, lids, grow-entry, shapes, flow, tour, sentence-card,
+  parts-nav, stage-frame, endings and foldover pass. start-sentence's *every structure* test fails before and after
+  this change: it looks for `sen-structure`, which the sentence no longer has.
+- Looked at in English and Hebrew at 1440, 1300, 1280, 1180 and 1024 px wide: the bar fits with nothing pushed off it.
+
+**Limitations**
+- The rails stay as they were: the add bar is a second, labelled way to the same tools. Cards by depth (U7) and the
+  one finish (U10) come later.
+- *Lid* on a board design opens the box's Lid section; it does not add a lid by itself.
+- *Make a lid* always cuts a third of the shape's height; the depth is then set on the Make card.
+- *Flap* acts on the edge selected; with none it is greyed with a line saying so.
+- On a window narrower than about 1380 px with the Ready badge, the steps lose their numbers, and the sheet meter shows
+  its picture without its words.
+
+## U10 One finish (`ONE_FRAME_PLAN.md` §5 U10) ✅
+
+What a student sees:
+- **One Ready badge at every level, always.** *Ready to cut ✓* or *n things to fix*, with the sheet meter, in the top
+  bar in Guided, Quick build and Workshop. Workshop showed it only while something stopped the cut; Guided had none.
+  Guided's amber dot on the Cut tab reads the same state, so the two never disagree. From the badge, a problem with no
+  fix offers *Fix it in Workshop* only in Quick build.
+- **The Cut step's card.** On the Cut plan with nothing selected, the card says first whether the design is ready: *Ready
+  to cut ✓* with one line, or *n things to fix* with each problem named by its parts, what it does, **Show on sheet** or
+  **Show in 3D**, and its one-click fix where there is one (the badge's own rows). **Download for laser** follows, then
+  the design's settings as before.
+- **The download opens on the problems and Download.** The export dialog shows the sheets and pieces, the problems (now
+  at every level; Workshop also lists what is only good to know), then one line, **More options**, saying what is
+  chosen (*SVG · kerf set on the laser (0.15 mm)*). Format, files per sheet, kerf, sizes, the whole project, names and
+  sizes on the file, the printed plan and the kerf notes are folded under it. It stays open once opened.
+
+How it is kept: `src/easy/ready.ts` (`readyOf`, `useReady`) is the one place that decides; the badge, the Cut tab's
+dot and the Cut card (`src/easy/CutCard.tsx`) read it. *More options* open is a view setting (`viewPrefs.exportMore`);
+nothing is saved in the file.
+
+**Verified**
+- `tests/finish.test.ts` (new): nothing to cut is empty with no badge; a board too big for its sheet stops the cut and
+  Fix all makes it ready; a board that fits is ready; the top bar has one badge for every level and the Cut tab's dot
+  reads the same state; the Cut card is Quick build's and Workshop's (`cut.card`); the new words in both languages; the
+  export dialog's problems come before *More options*, and every option is inside it.
+- `tests/quickTable.test.ts`: `cut.card` shown in Quick build, hidden in Guided.
+- `tests/e2e/finish.spec.ts` (new): in Workshop the badge shows when all is well, a board too big turns it to one thing
+  to fix; the Cut card names it, shows it and fixes it, and the badge agrees; Download from the card opens the dialog
+  with Download and the options folded, the line follows the format chosen, and it stays open the next time. In Guided
+  the same badge, the Cut tab's dot agreeing with it, and no way to Workshop from it.
+- Browser specs that set an export option open *More options* first (a helper, `exportOptions`): flow, library, sizes,
+  slice, spec, quick-revised.
+- Typecheck; `npm test` (2543 passed); goldens unchanged. Browser: finish, topbar, flow, library, sizes, slice, spec,
+  quick-revised, boards, issue-rows, closures, wings, quick, guided and steps pass.
+- Looked at in English and Hebrew at 1440 px: the Cut card with one problem, and the export dialog folded.
+
+**Limitations**
+- Guided's Cut (Send) sheet keeps its own list of what to fix; the Cut card is Quick build's and Workshop's.
+- The problems a size of the design has are listed under *More options*, where the sizes are chosen.
+- The badge takes room in Guided's bar; on a window narrower than about 1380 px the steps lose their numbers there too.
+
+## U11 Every way in lands on the same first step (`ONE_FRAME_PLAN.md` §5 U11) ✅
+
+What a student sees:
+- **The same first step from every way in.** *Describe it* (the sentence, or a mission), *Start blank* and *Build from
+  shapes* all open the Shape step in the 3D view with the Select tool on, nothing selected, the thing folded up and
+  nothing left half-made, from whichever view, tool or step the design before was left in. Only Start blank and Build
+  from shapes did that before; the sentence kept the view it was opened over (the Cut plan, say).
+- **One labelled first action for each:**
+  - Start blank: **Draw your first board** in the middle of the stage, now in Quick build too (it was Workshop's;
+    Quick build's empty stage showed nothing).
+  - Build from shapes: **Add your first shape** (U5).
+  - The sentence: the made box, with its sizes open on the card (the template's section), even when the card was
+    folded last time; folded by hand, it stays folded.
+- A described design edited by hand keeps asking as it does today.
+
+How it is kept: the ways in are one function, `startWay` (`src/ui/startWay.ts`), which ends with the store's
+`enterBlank` (now also setting the Shape step). `sizesFirst` (not saved) keeps the sentence's sizes open until the card
+is folded or another design opens.
+
+**Verified**
+- `tests/startWay.test.ts` (new): from a design left on the Cut plan with a board selected, the Board tool on and the
+  fold half open, each way in gives 3D, Shape, Select, nothing selected, folded up, nothing pending and no undo step,
+  in the material chosen; blank gives an empty stage, shapes an empty workbench, the sentence a box with its sizes
+  open; a new design clears that.
+- `tests/firstboard.test.ts`: the empty stage's card shows in Quick build too (it was asserted absent there); still not
+  in Guided, on a sculpture or in the tour.
+- `tests/e2e/steps.spec.ts` (new test, Quick build): the sentence's box with its sizes on the card, folded by hand and
+  kept folded; from the Cut plan, Start blank on Shape with *Draw your first board*; Build from shapes on Shape with
+  *Add your first shape*.
+- Typecheck; `npm test` (2548 passed); goldens unchanged. Browser: steps, quick, quick-revised, quick-shots,
+  start-sentence (but its *every structure* test, as before), sentence-card, templates, tour, boards, grow-entry,
+  closures, dividers, guided-fence, lid-shots, shapes-port, topbar and wings pass.
+- Looked at in English and Hebrew at 1440 px: the sentence's box with its sizes, and Quick build's blank stage.
+
+**Limitations**
+- Quick build's blank stage also keeps its rail's own tip (*Start with a box…*) beside the card.
+- A mission's box opens its sizes the same way; the mission's card is unchanged.
+
+## U7 Cards that open by depth (`ONE_FRAME_PLAN.md` §6 U7) ✅
+
+What a student sees:
+- **Every folding section works the same.** The design's settings, a part's *More for this part*, its joints, a
+  board's endings and Guided's *More about this box* have one header: a chevron, the title, a short summary or a count.
+  Each remembers whether it was open, per browser, by its own name.
+- **A board's card, top to bottom:** its name, its size, then up to four labelled actions: *Open this side* (a board
+  made from a shape's face; it was a section of its own), *Cut a window* (was *Cut a hole*), *Add text*, *Add a
+  divider* on a box's base, and *Sketch on this face* in Workshop, never more than four. *Add from an edge* stays the
+  row above. Then the folded sections.
+- **Nothing selected: the design's facts first.** Two short lines under the title: what it is (the template's name,
+  *Your own design*, or *A model from shapes*) with its size (one box: in the design's own *Sizes are*), then *5 pieces
+  on 1 sheet · 18% used*. Then the template's sizes (open), and *Joints*, *Material and fit*, *Snapping* and *Sizes*
+  folded. Joints used to start open on a tall stage; it now starts folded at every height.
+- **More… at every level.** Quick build's *More* opens a part's card one level deeper (as before); Guided's *More about
+  this box* now opens one level deeper too, in place: the box's facts as Quick build's card shows them, then its corner
+  lists.
+- **Guided obeys its own column.** The gizmos, the view dock, the fold bar, row copies and the copies stepper are asked
+  for where they are mounted (`gizmo`, `viewSettings`, `foldSlider`, `arrays`, `copies`), and the Cut tab asks for
+  `cutplan`, so a shared part mounted in Guided stays hidden there without relying on Guided not mounting it.
+- Fixed on the way (U6): the Shape step's add bar's Divider button had the stage's *+ Divider* test id (`add-divider`),
+  so clicking *+ Divider* between two walls could press the add bar instead. It is `add-divider-tool` now.
+
+How it is kept: `src/ui/Section.tsx` (`Section`, `useSectionOpen`, `setSectionOpen`; open state in
+`viewPrefs.sections`, an older setting read until the section is used); `src/ui/DesignFacts.tsx` (`designFacts`);
+`part.actions` in the feature table (Quick build and Workshop; Guided hides it); `MadeFace.tsx` is gone, its button is
+in `PartTools`.
+
+**Verified**
+- `tests/cards.test.ts` (new): every card uses `Section`; open state kept by id; at most four actions and their
+  feature row; the facts of an empty design, a board of one's own and a template box (its size as typed); every
+  settings section but the template folded, the facts first; the words in both languages; Guided's *More* one level
+  deeper; the shared parts' real gates.
+- `tests/quickTable.test.ts`: `part.actions` in Quick build's list; `Section` test ids found by the sections scanner;
+  only `outline`, `tray.wallIt` and `align` are still hidden in Guided by the shell.
+- Typecheck; `npm test` (2558 passed); goldens unchanged. Browser: boards, closures, editing, endings, finish,
+  gizmo, guided, guided-diamond, guided-fence, joints, lids, make-boards, make-fold, parts-nav, quick, quick-revised,
+  refine, settings, shapes-port, steps, tour and workshop-m3 pass (settings, gizmo, quick-revised and gizmo-shots open
+  *Joints* first, through `openSettings`).
+- Looked at in English and Hebrew at 1366 × 768: the nothing-selected card on the sentence's box, the base's card with
+  its actions, and Guided's *More about this box* open.
+
+**Limitations**
+- Guided's *More about this box* keeps its own corner lists (through Guided's guarded apply); it does not mount Quick
+  build's settings card, whose Material and Snapping Guided keeps elsewhere.
+- The facts show a size only for a design with one box; a design of loose boards shows its pieces and sheets alone.
+- `outline`, `tray.wallIt` and `align` are still hidden in Guided only because Guided never mounts the part's card.
+
+## U9 The flat pieces beside the model (`ONE_FRAME_PLAN.md` §6 U9) ✅
+
+What a student sees:
+- **2D layout** (*פריסה* in Hebrew), a small tile at the foot of the 3D stage on the tool rail's side (left in English, right in Hebrew),
+  at every level: every piece of the design drawn flat, as it will be cut (a card box's net as one piece with its
+  folds dashed; a plywood box's five boards in rows). Copies of a piece are drawn once.
+- **One selection.** A board selected on the stage lights its piece in the tile (in a net of several boards, that
+  board's own part of it). Pressing a piece in the tile selects the board under the pointer and turns the model to
+  it; neither adds an undo step.
+- **Expand** (the corner button) goes to the Cut step.
+- **Under 1200 px wide** the tile is a *2D layout* button that swaps the pieces in for the model, with *Show the
+  model* to swap back (as the Net view's preview does).
+- **A view setting turns it off:** *2D layout beside the model* in the stage's view settings, kept per browser. It is
+  on by default at all three levels (the plan's question 5).
+- In Workshop it sits above the *Parts* button and steps aside while the parts list is open.
+
+How it is kept: `src/views/NetTile.tsx` (`tileLayout`, `boardAt`, `useNetTile`, `NetTile`): an SVG of the pieces'
+outlines, holes and score lines, drawn again only when the design (deferred) or the selection changes, never per frame;
+no second WebGL canvas. Feature `net.tile` (show in every column); `viewPrefs.netTile` (absent: on). `useWide` moved to
+`src/views/useWide.ts` for the Net view and the tile.
+
+**Verified**
+- `tests/netTile.test.ts` (new): no tile without a piece; every piece once, side by side, inside the layout; copies
+  once; a plywood box in more than one row and fewer than five; in a card net, the middle of each board names that
+  board; the feature at every level; the view setting; the words in both languages.
+- `tests/quickTable.test.ts`: `net.tile` in Quick build's and Guided's lists.
+- `tests/e2e/net-tile.spec.ts` (new): a plywood box's five pieces; the stage's selection lit in the tile; a piece
+  pressed selects its board with no undo step; Expand to Cut; the view setting off and on; Guided's tile, a card net as
+  one piece with the selected board lit inside it; at 1024 px the swap button and back.
+- Typecheck; `npm test` (2566 passed); goldens unchanged. Browser, with U8, on 9bdf66c: 25 specs, 196 tests (the
+  classroom specs, which need a production build, and the stale *every structure the sentence lists* left out): 184
+  passed and 8 skipped, after the 8 that failed under four workers were run again with two. 4 still fail, none from
+  U8 or U9: `nets-build`'s height drag, where the Nets *Add board* bar covers the handle (since 24ad6be, before this
+  plan); and three downloads (`offline`, `text-pack` twice) whose specs did not open U10's *More options* (the specs
+  are fixed with U3).
+- Looked at in English (plywood, Quick build, Workshop, Guided) and Hebrew (card) at 1366 × 768, and at 1024 × 768
+  swapped.
+
+**Limitations**
+- The fold slider folds the model only: the tile always shows the pieces flat, as they are cut (the plan's item 3 asked
+  for the slider to drive both).
+- Guided has no view settings, so the tile cannot be turned off there.
+- A shapes design shows the tile only once it is made into boards.
+
+## U8 One question on an edge (`ONE_FRAME_PLAN.md` §6 U8) ✅
+
+What a student sees:
+- **A picked free edge asks one question on the stage**, beside the edge: small pictures of what can grow from it.
+  Workshop shows *Wall · Lid · Flap · More…*; Quick build shows *Wall · Lid · Flap*; Guided shows none.
+- **The app's own choice is marked**, with one line of why under the pictures. A wall's top edge on a box that is open
+  chooses *Lid* ("it closes the box"); an edge with room for a board standing up chooses *Wall*; otherwise *Flap*.
+- **Wall** and **Lid** set the grow preview (upright for a wall, the box's lid for a lid). Nothing is made until the
+  preview's ✓, and choosing a picture adds no undo step. Enter and Esc work as before.
+- **Flap** (card and paper only) opens a second row: *Plain · Tuck · Glue · More…*. The choice for this edge is marked
+  (a tuck for a top, glue for a side, plain otherwise). *More…* shows the unusual endings (dust, hang, fold-over where
+  allowed, no flap). One press is one edit; *Back* returns to the first row. A greyed ending says why.
+- **More…** (Workshop) opens the edge's card at its full depth, as before.
+- **A joined edge's card shows its joint kinds as drawings** (at most four: finger, tabs and slots, edge to edge,
+  slit lock, glue, fold, living hinge on plywood), above the list of every kind. A drawing changes the joint, as the list does.
+
+How it is kept: `src/easy/edgeMenu.ts` (`edgeMenu`, `chooseEdge`, `chooseFlap`) works out the pictures and the choice
+from the existing grow preview (`growResult`, `closeChoices`, the height marks) and the existing flap and ending edits
+(`addEdgeFlap`, `setEdgeFlap`, `setEnding`, `boardEnding`); `endingAdvice` in `src/model/endings.ts` is the ending a
+free edge is advised. `src/views/EdgeMenu.tsx` draws it on the stage under the edge, or above it where the grow
+preview lies below the edge on screen (`data-side`). Feature `edge.menu` (show in Quick
+build and Workshop, hidden in Guided). The joint drawings are `JointPictures` in `src/ui/Connections.tsx`.
+
+**Verified**
+- `tests/edgeMenu.test.ts` (new): a box wall's top on plywood offers Wall, Lid and More…, Lid chosen because it closes
+  the box; card adds Flap, a tuck chosen for a top; a flat board's free edge stands a wall up, with no lid; the pictures
+  by level; a joined edge offers none; Wall and Lid set the grow preview with no undo step and More… opens the card's
+  More; a flap is one edit, taken off with *No flap*; the advised ending for a top, a side and elsewhere; the joint
+  drawings, a living hinge for a fold in plywood; the words in both languages.
+- `tests/quickTable.test.ts`: `edge.menu` in Quick build's list and not Guided's.
+- `tests/e2e/edge-menu.spec.ts` (new): a card box's top edge in Workshop (four pictures, Lid chosen with its why, Wall
+  and Lid previews with no undo step, More… to the card, the flap row with the tuck chosen, its More… and Back); a
+  plywood box with no Flap, whose Lid ✓ makes the lid and ends the menu; Quick build's three pictures with the lid
+  marked, and none in Guided; a joint's card with its drawings, one of which changes the joint.
+- Typecheck; `npm test` (2576 passed; `styles.test` timed out once under load and passed on its own); goldens
+  unchanged. Browser: `edge-menu` (4 passed), and the whole suite with U9 (see U9).
+- Looked at in English and Hebrew (card and plywood, Quick build and Workshop) at 1366 × 768.
+
+**Limitations**
+- Guided has no edge menu, even on a box it has made: its own steps still say what to add.
+- A joined edge's question is in the joint's card, not on the stage.
+- The menu is not shown while the model is folded or its joints are shown, or in a preview of the stage.
+
+## U3 A face that is a lid (`ONE_FRAME_PLAN.md` §5 U3, with `DIELINE_DNA_PLAN.md` D4 items 1–2) ✅
+
+What a student sees:
+- **Make this a lid**, on a shape's face card (next to *Open this side*): the face becomes a lid, hinged on its back
+  edge. The card then lists the face's neighbours, the back one chosen; tapping another moves the hinge there. *Not a
+  lid* puts the face back. A face that is a hole or not a rectangle is greyed, and says why when tapped.
+- On the shape stage a lid face is drawn dashed amber, its hinge edge drawn thick. The shape's card lists it under
+  *Lids* (with the side it hinges on), beside the sides left open.
+- **Fold it** (card, corrugated) makes the lid a board folded off its hinge, its other edges free, closed by the
+  closure its material starts with: a tuck flap and two dust flaps on card, a tab lock on corrugated. It stays one
+  piece. **Build from boards** (plywood) makes it a board on a living-hinge fold, resting on the walls.
+- The made box is shown with its lid **open**, as a box's folded lid is; *Close* on the Make card shows it shut (no
+  undo step). Selecting the lid shows it shut too.
+- The made lid is called **Lid**, and its card has the closure as on a tray's lid (style, lip, dust flaps, thumb
+  notch).
+- **Closing edge** (Workshop, on the lid's closure, D4 item 2): pictures of *Into Front wall*, *Into Left wall*, *Into
+  Right wall*. A side moves the lip there; the wall across from the hinge then gets the one dust flap. Offered
+  wherever a wall stands under the lid's side, on a tray's lid too; not between rolled walls.
+- **A lid on any box** (D4 item 1): walls grown one by one off a base, with no tray, close with a grown lid as a
+  tray's walls do (the Grow card offers *Tuck flap*).
+- A face kept as a lid survives *Update from shape*: Make makes it again with the same hinge and closure.
+
+How it is kept: `Design.faces` gains `{ state: 'lid', hinge, closure? }` (`src/make/faces.ts`: `setFaceLid`,
+`lidOfKey`, `lidsFor`); `MakeSpec.lids` is what Make was asked for. `reassemble`'s `growLids` grows each lid off its
+hinge board with the existing `growPanel` and `setClosure`, after the net is laid; `unfoldSpecOf` cuts the lid face
+loose (`lidEdges`). What a box is, for a lid, is `boxOf` in `src/model/closures.ts` (a tray; the boards grown off a
+base; a made model's boards); `reachFor` then finds the walls under a lid without a tray (`topUnder`), and
+`closureGeom` works on a wall's edge whichever way the wall is drawn (`edgeView`). `Closure.lipOn` and the seal's
+`lipSides`, `rests` and `sealCovers` carry the closing edge. On the stage, `madeLids` and `openWrapOnStage` in
+`src/views/pose.ts`.
+
+**Verified**
+- `tests/openings.test.ts`: a card box's top as a lid hinged on the back: one piece, tuck and two dust flaps, no
+  issues; corrugated's tab, plywood's resting lid, a closure picked is used; a roof slope hinged on the ridge, and a
+  gable that is not a rectangle left open with its reason; kept across a remake; boxes of five sizes, whichever way
+  their walls are drawn, find both side walls, and the lid is named *Lid*.
+- `tests/closures.test.ts`: `boxOf` (a tray; a base and its walls; none for a lid or a base alone); card walls grown
+  one by one with no tray seal with a tuck and two dust flaps, one piece, clean; pulled short it stops sealing; the lip
+  on either side of a tray's lid and of a hand-built box's: into that wall, one dust flap on the far wall, covers all
+  three walls, clean, one piece, stable, round-trips; back on the far edge, byte for byte as before.
+- `tests/growCloses.test.ts`: on card and corrugated walls grown one by one with no tray, the Grow card offers the
+  closure styles only (a tuck first on card), and ✓ makes a lid that closes the box with that style, with no issues.
+- Golden `closure-card-side-lip` (new: a tuck with slit locks and a thumb notch on the lid's side); every other
+  golden unchanged.
+- `tests/e2e/make-fold.spec.ts`: a box's top made a lid, the hinge moved and back, listed on the shape's card; Fold it
+  gives six boards, a tuck covering three walls, one piece in the file, and *Close* with no undo step.
+  `tests/e2e/closures.spec.ts`: the closing edge's three pictures, a side chosen, one undo step back, and the far
+  edge again as it was.
+- `tests/e2e/offline.spec.ts`, `tests/e2e/text-pack.spec.ts`: their downloads open U10's *More options* before
+  choosing a format (they timed out since U10).
+- Typecheck; `npm test` (2588 passed); goldens unchanged except the new one. Browser: `make-fold`, `closures`,
+  `shapes-port`, `lids`, `edge-menu`, `make-boards`, `finish`, `flow`, `slice`, `offline`, `text-pack` (29 passed);
+  `boards`, `box-adopt`, `carton-ends-why`, `endings`, `flaps`, `grow-cleanup`, `grow-entry`, `guided`,
+  `guided-diamond`, `joints`, `net-tile`, `nets`, `pacxio-styles`, `quick`, `quick-revised` (100 passed).
+- Looked at in English and Hebrew at 1366 × 768: the face card, the shape's card, the made box open and closed, the
+  lid's card with its closing edge, a side lip.
+
+**Limitations**
+- Only a rectangular face can be a lid. The plan's other flat faces (a hinged flap with plain or tuck endings) are
+  not built: they are greyed with the reason.
+- The hinge is picked from a list of the face's neighbours on its card, not by tapping the face's edges on the stage.
+- *A lid by a cut* on boards has no locating lip yet (U3 item 5).
+- D4 item 4 (a warning for a lid that does not reach its box, `val.lidLoose`) is not built.
+- The closure's help still says *front wall* when the lip is on a side.
+
+## 6 December (the owner's report): better packaging styles with reasons, joint lists that say why, glue by default ✅
+
+The owner: "user designs cannot be swapped with more efficient fefco ones (sometimes one option is available). also,
+user needs to know why another option is better. many times joints cannot be changed globally and user doesn't get any
+feedback why the change didn't happen although the option is still there default joint option for cardboard and
+cardstock should be glue flaps but it isn't."
+
+Merged `claude/focused-curie-8xabzb` first (26 November's report: *Fixed* lids, glue flaps on thin board, joint kinds
+greyed with why in the design-wide lists).
+
+- **Why "one option".** The offer skipped every style of the box's own FEFCO/ECMA record (a box glued from five
+  boards is the same record as the tray folded from one piece), showed only styles that keep every trait and lose
+  nothing, and its badge sat in the tray heading far down the card. Now (`offer` in `src/templates/dielines.ts`,
+  `src/ui/DielineOffer.tsx`): a style of the same record is offered when it improves something; the better ones come
+  first and every other style that fits follows with its trade-off (one that loses a trait last, saying what); each
+  says why it is better in words and in a small table beside the box as it is (pieces, board, cutting, glue, tabs,
+  sheets); the banner is the first thing on the base's card, with the style's code.
+- **The box card's own joint lists** (*Wall to base* and *Corners* on the tray card) grey a kind none of the box's
+  joints can take, with why (`trayKindWhy` in `src/easy/jointWhy.ts`, tried on a copy), and after a choice say how many
+  joints took it and why the rest did not (`TrayKindSelect` in `src/ui/TrayUI.tsx`). The design-wide lists had this
+  from the merged branch; the box card's changed nothing in silence (a hexagonal box has no gusset corners).
+- **Glue flaps by default on every card and corrugated board, 4 mm included** (`gluesByDefault`). Where a glue flap
+  would fail a fold check (past its board, over a hole, on another flap) the joint steps to the next kind
+  (`flapClashes` in `fallBack`); a leaning board's seams take tabs (they hold it up); the board-built presets keep tabs
+  (`boardJoints`); a cut shape keeps off glue flaps on its board (the guard's `flapsOn`).
+
+Verified
+- Unit: `tests/dielines.test.ts` (glued boxes on card, 1.6 and 4 mm offered the tray folded from one piece; better
+  first, the rest after; a style that loses a trait last), `tests/jointWhy.test.ts` (the box card's lists on card,
+  1.6 and 4 mm; the hexagon's gusset greyed as held), and the tests that assumed tabs on 4 mm board made to ask for
+  them where tabs are what they check. Full suite: 2522 passed. Goldens regenerated (the 4 mm designs now glued).
+- e2e: `tests/e2e/dielines.spec.ts` (badge above the tray card, why, the comparison table, the other styles),
+  `tests/e2e/box-joint-lists.spec.ts` (Tabs and slots on a hand-built card box: "4 joints are Tabs and slots now.";
+  the hexagon's gusset greyed with why), `tests/e2e/close-fixed.spec.ts`.
+
+## 6 December (the owner): the rest of the walkthrough ✅
+
+The owner: "fix the remaining issues from the bug walkthrough".
+
+- A taller box whose net no longer fits its sheet says so (the walls cut off, the joint they take, how to keep it
+  whole), and the box card's wall joint list no longer reads *Mixed (2 Glue flap, 2 …* cut short (`newlyCut` in
+  `src/easy/afterEdit.ts`, the `cut` note in `src/ui/EditNote.tsx`, `tray-cut-to-fit` in `src/ui/TrayUI.tsx`).
+- The view frames the design again when an edit makes it bigger than the stage shows (a taller box, a lid put down
+  beside the box under the card) (`CameraRig` in `src/views/View3D.tsx`).
+- The cut plan: *Use less board* is the one action, *Nest* and *Save material* under *Step by step*, *Repack sheets*
+  only with an arrangement to undo; the sheet fits beside the open parts list; the figures stay on one line.
+- One remembered wall height (40 mm to start) for *Add from an edge* and *Add walls all around*; the wall's ✓ bar
+  above its height arrow, off the wall and the angle's label.
+- Stage size labels show inside or crease sizes as the card does, with Hebrew letters in Hebrew; one name per material;
+  *D twice*; Guided's demo card in the corner; the shape kernel loads in a copy of the tree with linked packages.
+
+Verified
+- Unit: `tests/afterEdit.test.ts` (a card box made 200 mm tall: two walls cut, named; 210: only the third is news; back
+  to 40: nothing). Full suite passed.
+- In the browser (screenshots at 1440 and 1024, English and Hebrew): the note on a 200 mm box, the lift-off lid in view,
+  the cut plan at 1024 with the parts list open, the ✓ bar above the arrow, Guided's card in the corner, the inside sizes
+  on the stage in Hebrew; *Build from shapes* in a copy of the tree, failing before the change and loading after.
+
+## 6 December (the owner's report): interface bugs and confusing limits ✅
+
+The owner: "currently there are many interface bugs and operational limitations that makes this platform confusing".
+A walk through the app (both languages) found these, now fixed:
+
+- Keys behind a dialog: Delete or Backspace with the export or submit dialog open deleted the selected board; Esc did
+  not close either dialog (`useEscape`, and the workspace keys skip while a modal is open).
+- The lid card: *Arched* greyed with a reason that did not apply to a hinged lid; the padlock option showed on card
+  and corrugated, where it cannot be cut; a lid choice that changed the box's height did so in silence (now a note
+  says by how much, inside or outside); "Best fit would make …" read as a heading with no subject.
+- The tray card: the crease-loop note showed on boxes without folded corners and outside its section; *Height* said
+  neither inside nor outside (now "Box height, outside", and the walls-all-around entry says the same).
+- The settings card showed a glue flap width and *Auto* on a design with no glued joint.
+- *Grow* showed *Walls all around* enabled on a base that already had them (now pressed and disabled).
+- The inspector called a tray wall's height *Height* where the box's height is meant elsewhere (now *Board height*).
+- A carton whose top is its tuck lid says so on the corners card; *Lip* in endings is called *Glue flap*, as
+  everywhere else; Hebrew *settings.flap* names the glue flap.
+
+Verified: `tests/e2e/dialog-keys.spec.ts` (new), `follow-lid`, `grow-entry`, `lids`, `lid-shots`, `dielines`; the
+full e2e run (301 passed; the 6 failures were specs that assumed tabs on corrugated and card, updated, and three
+shape-kernel specs that fail only in a copy of the tree and pass on it).
+
+## 6 December (the owner): a divider under a closing flap gets a groove ✅
+
+The owner: "also fix the auto divider height algorythm - currently if a lid flap is in the way of the divider, the
+engine limits the divider's height, but it just make a groove for the flap instead".
+
+- A divider made by the Divider tool, + Divider, a recipe, a paste or a switch of packaging style keeps the height it
+  was given; each flap that folds in over it cuts a groove from its top edge (`flapGrooves`, `grooveUnderFlaps`). The
+  export check's *Fix* for `val.flapHitsDivider` grooves first and lowers only where a groove does not fit. The
+  messages say so in both languages. The old ceiling (`flapCeiling`, `underFlaps` in `src/model/flapRoom.ts`) is gone.
+
+Verified
+- Unit: `tests/closingFlaps.test.ts` (a hinged tray on 4 mm board: full height, grooves under 12 mm deep across the
+  top; the mailer's two grooves run off both ends; a pasted divider grooved; *Fix* grooves and keeps the height),
+  `tests/dielines.test.ts` (dividers carried to the hinged tray and the mailer keep their height, grooved),
+  `tests/afterEdit.test.ts`. Full suite: 2522 passed; goldens unchanged.
+
+## 6 December (the owner): a plywood lid lies on its walls; the level on the welcome screen ✅
+- A box's plywood hinged lid rests on the front and side walls, a board lower than the hinge wall, reaching the front's outside face; a friction tab on each side wall's top closes into a notch in the lid (`restTabs`). The 3 mm the lid stood in each side wall is gone.
+- Boards a band crosses are cut clear of the band's straight boards too; an arched lid's front flap is narrowed between the end walls below the arch. The 1.5 mm a plywood arched lid stood in its end walls is gone.
+- The export check reports a plywood lid that runs into a wall it covers (`val.collide`); contacts leave out joint cuts.
+- Welcome screens (Workshop/Quick build's and Guided's) carry the Guided / Quick build / Workshop switch.
+- Tests: `tests/hingedRest.test.ts`, `tests/lids.test.ts` (the arched flap narrowed), `tests/e2e/start-modes.spec.ts`. Plywood goldens with a lid grown off a wall on a radius updated on purpose (`band-ply-*`, `pattern-ply-*`): their side walls are cut a board lower under the lid.
+
+## 6 December (boxes.py audit): living hinges as boxes.py cuts them ✅
+- A plywood living hinge's slits run out through the band's edges, every other column through one edge and the rest through the other (boxes.py's FlexEdge), on lids, corners, round boxes and slit strips; no edge is left a solid strip that would have to bend like plain plywood. Diamonds stay closed inside.
+- Plywood bands develop at their inner radius (`flatK`), as boxes.py's flex boxes do: a hinged lid's flat length is 2.4 mm shorter on 3 mm, so the lid's notch lands over the wall's tab once bent.
+- Tests: `tests/bands.test.ts` (columns open at alternate edges). Plywood band goldens updated on purpose.
+
+## 6 December (the owner): an integrated hinge, after boxes.py's IntegratedHingeBox ✅
+- A plywood box's hinged lid can turn on an *Integrated hinge* instead of a living hinge (Hinge, under Hinged on the box's Lid section; the box sentence's *a lid on an integrated hinge*; the *Integrated-hinge box* preset under Hinged box). The lid is a shallow box of the same size standing on the walls; a knuckle at the top back corner of each side wall holds a disc, and pins on the lid's back wall sit in the discs' slots. No living hinge, nothing to buy, two extra pieces (the discs).
+- The lid opens past upright touching nothing (`tests/chestHinge.test.ts` turns it in 5° steps to its open angle and checks every board it is not joined to); shut, it stands on the walls.
+- Greyed with why on card and corrugated, on a box that is not four straight walls, and on a box too low for the knuckle above the walls' joint with the base.
+- Tests: `tests/chestHinge.test.ts`; `tests/e2e/lids.spec.ts` (the Hinge choice, and back).
+
+## 6 December (boxes.py audit): inside heights, sliding fits, the drawer's back, the scoops' ramps ✅
+- A closed top and a top screwed on corner blocks keep the box's inside as stated (they lie inside the walls' tops; the box said 80 inside was 77 on 3 mm).
+- Plywood parts that slide (a cap's rim, a drawer in its sleeve) have a sliding fit of 0.15 of the board, at least 0.3 mm, not the joints' 0.1.
+- A plywood drawer's sleeve has a back fingered to its walls, so the drawer stops on it; card and corrugated sleeves stay open tubes.
+- The scoop tray's and the scoop organiser's ramps no longer stand above the wall they start from.
+- Tests: `tests/boxesAudit.test.ts`; `tests/lids.test.ts` and `tests/c2.test.ts` updated to the sliding fit. No golden changed.
+
+## The one-frame branch merged with main (6 December) ✅
+
+The plan's work (U1 to U11) merged with main's work of 6 December. Where both changed the same code they are kept
+together: `closeChoices` and `closeAsRecipe` in `src/easy/lid.ts` take the wall for a box with no tray (U3) and the
+picked joint (main); `reachFor` in `src/model/closures.ts` keeps the closing edge (U3) and main's lid that rests on its
+walls.
+
+Found in the merge and fixed:
+- The edge's menu (U8) opened under the edge, over a lid's preview grown toward the student: the preview's height arrow
+  could not be dragged. It now opens above the edge where the preview lies below it on screen.
+- Specs: `make-fold` expects main's new card name; `nets-build` sets its 60 mm once the edge is picked, which now starts
+  a grow no taller than the wall (U1, T6).
+
+**Verified**
+- `npm test`: 2635 passed, and `styles.test` (its random walks timed out under the browser suite's load) passed on
+  its own. Typecheck.
+- Browser, the whole suite (less `classroom`, which needs a build): 318 passed. `crash` and `sentence` (he) failed under
+  load and passed on their own; `refine` (milestone 19) now checks the menu's side.
+
+**Limitations**
+- `follow-lid.spec.ts:99` (a plywood Best-fit lid's undo step) and `preset-sheet.spec.ts:11` (a new look-alike pair,
+  the scoop organiser and scoop tray in plywood) fail on main as it was before the merge, and still fail.
+
+## 6 December (the owner): phones are told they are not supported yet ✅
+
+What a student sees: on a phone's browser, before the app, one notice: *Phones are not supported yet. For now
+CutForge works on a computer: a laptop or a desktop, with a mouse or a trackpad. Please open this page there.* and
+*Continue anyway*, which shows the app and is not asked again until the tab is closed. A tablet, a laptop with a touch
+screen and a computer see nothing.
+
+How it is kept: `src/ui/MobileNotice.tsx` (`isPhone`: no hover and a coarse pointer, the screen's shorter side under
+600 px), mounted beside the app in `src/main.tsx`, so it covers every route (the teacher's view too). The app is hidden
+behind it while it is open (`.mobile-blocked`). Strings `mobile.*` in both languages. No feature row: it is the device,
+not the level.
+
+**Verified**
+- `tests/mobileNotice.test.ts` (new): a phone upright and turned; not a tablet, a touch laptop or a narrow desktop
+  window; worded in both languages.
+- `tests/e2e/mobile-notice.spec.ts` (new): a Pixel 5 sees the notice, *Continue anyway* shows the app and a reload
+  does not ask again; Hebrew; a Galaxy Tab S4 and the desktop see none.
+- Typecheck; `npm test` (2639 passed). Browser: this spec with `crash`, `edge-menu` and `make-fold` (14 passed). Looked at on a Pixel 5 in English and Hebrew.
+
+**Limitations**
+- The app itself is unchanged on a phone: *Continue anyway* shows the computer's layout.
+- A phone held sideways whose shorter side is 600 px or more (a few large phones) counts as a tablet.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

@@ -22,7 +22,7 @@ export function EditNote() {
   useEffect(() => {
     if (!note || note.kind === 'refused') return;
     const at = note.at;
-    const id = setTimeout(() => st().editNote?.at === at && st().dismissEditNote(), note.kind === 'boxed' ? BOXED : PASSING);
+    const id = setTimeout(() => st().editNote?.at === at && st().dismissEditNote(), note.kind === 'boxed' || note.kind === 'cut' ? BOXED : PASSING);
     return () => clearTimeout(id);
   }, [note, st]);
   if (!note || stale) return null;
@@ -31,6 +31,8 @@ export function EditNote() {
   const more = note.issues.length - 1;
   const show = (i: Issue) => st().select(issueSelection(i));
   // the box's base: its card has the box's height, joints and lid
+  // the folds cut so the net fits its sheet, as they are now
+  const cut = (note.cut ?? []).map((id) => design.connections[id]).filter((c) => c && c.split);
   const boxBase = note.kind === 'boxed' ? note.trays?.map((x) => design.trays?.[x]?.baseId).find((x) => x && design.panels[x]) : undefined;
   return (
     <div className={`edit-note card ${note.kind}`} role="status" aria-live="polite" data-testid="edit-note" data-kind={note.kind} data-key={first?.key ?? ''}>
@@ -66,6 +68,34 @@ export function EditNote() {
             </button>
             <button onClick={() => st().keepAsBoards()} data-testid="edit-unbox">
               {t('edit.unbox')}
+            </button>
+            <button className="primary" onClick={() => st().dismissEditNote()}>
+              {t('edit.ok')}
+            </button>
+          </span>
+        </>
+      )}
+      {note.kind === 'cut' && cut.length > 0 && (
+        <>
+          <strong dir="auto">
+            {t('edit.cut', {
+              n: cut.length,
+              names: cut.map((c) => panelLabel(design, c.b.panelId, t)).join(', '),
+              joint: t(`conn.${cut[0].kind}` as MsgKey),
+            })}
+          </strong>
+          <span dir="auto">{t('edit.cutWhy')}</span>
+          {note.issues.map((i, k) => (
+            <span key={k} dir="auto">
+              {say(i, 'mend.')}
+            </span>
+          ))}
+          <span className="row">
+            <button onClick={() => st().select({ kind: 'edge', panelId: cut[0].b.panelId, edge: cut[0].b.edge })} data-testid="edit-show-cut">
+              {t('edit.showCut')}
+            </button>
+            <button onClick={() => (st().undo(), st().dismissEditNote())} data-testid="edit-undo">
+              {t('edit.undo')}
             </button>
             <button className="primary" onClick={() => st().dismissEditNote()}>
               {t('edit.ok')}

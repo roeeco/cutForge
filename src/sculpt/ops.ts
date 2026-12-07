@@ -189,6 +189,8 @@ export function moveShapes(d: Design, ids: string[], off: V3) {
   for (const id of ids) {
     const s = sc.shapes[id];
     if (!s) continue;
+    // lifted or lowered off the shape it stands on (its base not moved with it): it stands on nothing (U5)
+    if (s.on && Math.abs(off[1]) > 1e-9 && !ids.includes(s.on)) delete s.on;
     const P = parentMatrix(sc, id);
     // a direction: the inverse of the parent's turn and stretch, without its move
     const inv = m4InvAffine(P);
@@ -197,6 +199,60 @@ export function moveShapes(d: Design, ids: string[], off: V3) {
   }
 }
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
+
+/**
+ * Where a shape can stand on another (ONE_FRAME_PLAN.md U5): the middle of a primitive's top, in the frame of the
+ * list it is in, when it is not turned (its top is level); else null. A primitive's origin is the middle of its base,
+ * so its top is its height (stretched) above it.
+ */
+export function standTop(s: Shape3): V3 | null {
+  if (!s.size || s.kind === 'group' || s.kind === 'extrude' || s.kind === 'revolve') return null;
+  if (Math.abs(s.q[0]) + Math.abs(s.q[1]) + Math.abs(s.q[2]) > 1e-9) return null;
+  return [s.at[0], round6(s.at[1] + s.size[1] * (s.stretch?.[1] ?? 1)), s.at[2]];
+}
+
+/**
+ * The shape a new one stands on when it is put on a top at height `y` (U5): `id` when it is a top-level primitive, not
+ * turned, whose top is at that height; else null (the new one stands where it is put, on nothing).
+ */
+export function standBase(sc: Sculpt, id: string, y: number): string | null {
+  const s = sc.shapes[id];
+  if (!s || parentOf(sc, id) !== null) return null;
+  const top = standTop(s);
+  return top && Math.abs(top[1] - y) < 0.5 ? id : null;
+}
+
+/** Is a point (x, z in the list's frame) over a primitive's footprint? */
+function overFoot(base: Shape3, x: number, z: number): boolean {
+  const w = (base.size![0] * Math.abs(base.stretch?.[0] ?? 1)) / 2 + 1e-6;
+  const d = (base.size![2] * Math.abs(base.stretch?.[2] ?? 1)) / 2 + 1e-6;
+  return Math.abs(x - base.at[0]) <= w && Math.abs(z - base.at[2]) <= d;
+}
+
+/**
+ * Shapes standing on others follow them (ONE_FRAME_PLAN.md U5): each shape with `on` is set on its base's top again,
+ * so a base made taller or shorter carries what stands on it, in the same edit. A shape whose middle is no longer
+ * over its base's footprint (dragged off it, or the base moved away), whose base is gone, turned, not a primitive or
+ * in another list, stands on nothing from then on. Runs with every edit and preview, so it adds no undo step.
+ */
+export function restack(sc: Sculpt): void {
+  // each shape once, its base first; a base still being set when it is reached again is a loop, which is broken there
+  const seen = new Map<string, 'busy' | 'done'>();
+  const visit = (id: string): 'busy' | 'done' => {
+    const was = seen.get(id);
+    if (was) return was;
+    const s = sc.shapes[id];
+    if (!s?.on) return seen.set(id, 'done'), 'done';
+    seen.set(id, 'busy');
+    const base = sc.shapes[s.on];
+    const top = base && parentOf(sc, s.on) === parentOf(sc, id) && visit(s.on) === 'done' ? standTop(base) : null;
+    if (!top || !overFoot(base, s.at[0], s.at[2])) delete s.on;
+    else if (Math.abs(s.at[1] - top[1]) > 1e-9) s.at = [s.at[0], top[1], s.at[2]];
+    seen.set(id, 'done');
+    return 'done';
+  };
+  for (const id of Object.keys(sc.shapes)) if (sc.shapes[id].on) visit(id);
+}
 
 /** Put a shape's origin at a world point. */
 export function placeShape(d: Design, id: string, at: V3) {

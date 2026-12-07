@@ -9,13 +9,17 @@ import type { Design, MakeSpec } from '../model/types';
 import { Segmented, NumField } from '../ui/NumField';
 import { Icon } from '../ui/icons';
 import { buildPieces } from '../model/pieces';
-import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
-import { detach, rechooseJoints, type MakeIssue } from '../model/reassemble';
+import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeAsked, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
+import { detach, lostCount, rechooseJoints, type MakeIssue } from '../model/reassemble';
+import { switchLabel } from './ask';
 import { MATERIALS } from '../model/materials';
 import { StepsSection } from './Steps';
+import { faceNames } from '../model/names';
 import { kernelNow } from '../sculpt/kernel';
 import { DEFAULT_FACETS } from '../sculpt/polyhedron';
 import { askConfirm } from '../ui/AppDialog';
+import { refsOf, setFacesOpen } from './faces';
+import { madeLids, madeShutKey } from '../views/pose';
 
 
 
@@ -27,22 +31,62 @@ function useMatName(): string {
   return b ? t(b.nameKey as 'mat.ply3') : t('mat.customNamed', { mm: m.thickness });
 }
 
+/** Make it again with four faces fewer round each curve (the *Fewer faces* fix). */
+function fewerFaces(d: Design, spec: MakeSpec) {
+  const f = facetsFor(spec, d.material).set ?? Math.max(DEFAULT_FACETS.boards, ...facetCounts(d, spec));
+  return void makeNow(spec.as, { facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.max(4, f - 4) } }, { play: false });
+}
+/** Above this many flaps to glue, the Make card says fewer sides would be easier (ONE_FRAME_PLAN.md U4). */
+const MANY_FLAPS = 16;
+
+/** The sides left open, each named (*Top*, *Front wall*) with its own **Close** (ONE_FRAME_PLAN.md U2). */
+function OpenSides({ spec }: { spec: MakeSpec }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const P = useMemo(() => polyOf(d, spec), [d.sculpt, d.material, spec]);
+  const names = useMemo(() => (P ? faceNames(Object.values(P.faces).map((f) => ({ id: f.key, face: f.key, n: f.n }))) : null), [P]);
+  const open = (spec.open ?? []).filter((k) => !LID_OPEN.includes(k));
+  return (
+    <ul className="make-open-list">
+      {open.map((k) => (
+        <li key={k} data-testid="make-open-side" data-face={k}>
+          <span dir="auto">{names?.get(k)?.(t) ?? t('make.openSide')}</span>
+          <button className="link" onClick={() => void makeNow(spec.as, { open: (spec.open ?? []).filter((x) => x !== k) }, { play: false })} data-testid="make-close-side">
+            {t('make.closeSide')}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** One problem and its fix buttons. */
 function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const d = useStore((s) => s.design);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
-  const fewer = () => {
-    const f = facetsFor(spec, d.material).set ?? Math.max(DEFAULT_FACETS.boards, ...facetCounts(d, spec));
-    return redo({ facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.max(4, f - 4) } });
-  };
+  const fewer = () => fewerFaces(d, spec);
   let text = '';
-  const fixes: { key: MsgKey; run: () => void }[] = [];
+  // `label`: the button's words when they are not its key's alone (a switch of board said in it, a number)
+  const fixes: { key: MsgKey; run: () => void; label?: string }[] = [];
+  // Fold it from a board that does not fold says which board it switches to, and asks (U1, T3)
+  const foldInstead = { key: 'make.fix.fold' as MsgKey, run: () => void makeAsked('fold', {}), label: t('make.fix.fold') + switchLabel(lang, 'fold', d.material) };
   if (issue.kind === 'empty') text = t('make.p.empty');
-  else if (issue.kind === 'noLast') {
+  else if (issue.kind === 'lid') {
+    // U1, T8: a lid by a cut deeper than the shape is made with no lid; said, with a depth that fits
+    text = t('make.p.lid', { max: issue.max });
+    if (issue.fit >= 2) fixes.push({ key: 'make.fix.lidFit', run: () => redo({ lid: issue.fit }), label: t('make.fix.lidFit', { n: issue.fit }) });
+    fixes.push({ key: 'make.fix.noLid', run: () => redo({ lid: undefined }) });
+  } else if (issue.kind === 'noLast') {
     text = t('make.p.noLast');
-    fixes.push({ key: 'make.fix.fold', run: () => void makeNow('fold', {}) });
+    fixes.push(foldInstead);
   } else if (issue.kind === 'holeWall') text = t('make.p.holeWall', { n: issue.n });
+  else if (issue.kind === 'lidFace') {
+    // U3: a face made a lid that could not be is left open; said, with a way to leave it open on purpose
+    text = t(issue.why === 'shape' ? 'make.p.lidShape' : 'make.p.lidHinge');
+    fixes.push({ key: 'make.fix.lidOpen', run: () => (useStore.getState().apply((x) => void setFacesOpen(x as Design, refsOf(issue.face), true)), redo({})) });
+  }
   else if (issue.kind === 'overlap') {
     text = t('make.p.overlap');
     fixes.push({ key: 'make.fix.cutThere', run: () => redo({ edges: { ...(spec.edges ?? {}), ...Object.fromEntries(issue.edges.map((e) => [e, 'cut' as const])) } }) });
@@ -50,7 +94,7 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
   else if (issue.kind === 'corner') {
     text = t('make.p.corner', { deg: Math.round(issue.dihedral) });
     if (d.material.kind === 'corrugated') fixes.push({ key: 'make.fix.glue', run: () => redo({ joints: { ...(spec.joints ?? {}), [issue.edge]: 'glue' } }) });
-    fixes.push({ key: 'make.fix.fold', run: () => void makeNow('fold', {}) });
+    fixes.push(foldInstead);
     fixes.push({ key: 'make.fix.fewer', run: fewer });
   } else if (issue.kind === 'unfold') {
     const u = issue.issue;
@@ -80,7 +124,7 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
         <span className="row-buttons">
           {fixes.map((f) => (
             <button key={f.key} className="link" onClick={f.run} data-testid={`make-fix-${f.key.split('.').pop()}`}>
-              {t(f.key)}
+              {f.label ?? t(f.key)}
             </button>
           ))}
         </span>
@@ -107,6 +151,7 @@ function scaleShapes(k: number) {
 
 export function MakeCard() {
   const t = useT();
+  const lang = useStore((s) => s.lang);
   const d = useStore((s) => s.design);
   const spec = d.make;
   const made = useMake();
@@ -144,8 +189,9 @@ export function MakeCard() {
   const counts = useMemo(() => (spec ? facetCounts(d, spec) : []), [d.sculpt, d.material, spec]);
   const curved = counts.length > 0;
   if (!spec) return null;
-  const nFolds = Object.values(d.connections).filter((c) => c.seam && c.kind === 'fold').length;
-  const nFlaps = Object.values(d.connections).filter((c) => c.kind === 'glue' || c.kind === 'lock').length;
+  // what a student does with it (U4): the flaps to glue, and the slit locks apart (they are pushed in, not glued)
+  const nFlaps = Object.values(d.connections).filter((c) => c.kind === 'glue').length;
+  const nLocks = Object.values(d.connections).filter((c) => c.kind === 'lock').length;
   const wrongMaterial = !canMake(spec.as, d.material);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
   const problems = issues.filter((i) => !(i.kind === 'unfold' && i.issue.kind === 'split'));
@@ -154,6 +200,15 @@ export function MakeCard() {
       <div className="card-head">
         <h3>{t(spec.as === 'fold' ? 'make.foldedTitle' : 'make.boardsTitle')}</h3>
       </div>
+      {changedShape && (
+        // U1, T2: the shapes changed since this was made; the update is the card's first thing, never below the fold
+        <div className="combine-box" data-testid="make-changed-shape">
+          <p className="note">{t('make.shapeChanged')}</p>
+          <button className="primary" onClick={() => void makeNow(spec.as, {})} data-testid="make-update">
+            {t('make.update')}
+          </button>
+        </div>
+      )}
       <button className="mat-pill" onClick={() => useStore.getState().set({ drawerOpen: true })} data-testid="make-material">
         <span className={`swatch ${d.material.kind}`} />
         <span className="mat-name">{matName}</span>
@@ -163,12 +218,22 @@ export function MakeCard() {
       {wrongMaterial && (
         <div className="combine-box" data-testid="make-wrong-material">
           <p className="note">{t(spec.as === 'fold' ? 'make.noFold' : 'make.noBoards')}</p>
-          <button onClick={() => void makeNow(spec.as === 'fold' ? 'boards' : 'fold', {})}>{t(spec.as === 'fold' ? 'make.boards' : 'make.fold')}</button>
+          <button onClick={() => void makeAsked(spec.as === 'fold' ? 'boards' : 'fold', {})} data-testid="make-other-kind">
+            {t(spec.as === 'fold' ? 'make.boards' : 'make.fold') + switchLabel(lang, spec.as === 'fold' ? 'boards' : 'fold', d.material)}
+          </button>
         </div>
       )}
       <p className="note" data-testid="make-summary">
-        {spec.as === 'fold' ? t('make.summaryFold', { pieces, folds: nFolds, flaps: nFlaps }) : t('make.summaryBoards', { pieces })}
+        {spec.as === 'fold' ? t('make.summaryFold', { pieces, flaps: nFlaps }) + (nLocks ? t('make.summaryLocks', { n: nLocks }) : '') : t('make.summaryBoards', { pieces })}
       </p>
+      {spec.as === 'fold' && curved && nFlaps + nLocks > MANY_FLAPS && (
+        <div className="combine-box" data-testid="make-many-flaps">
+          <p className="note">{t('make.manyFlaps', { n: nFlaps + nLocks })}</p>
+          <button onClick={() => fewerFaces(d, spec)} data-testid="make-fewer">
+            {t('make.fix.fewer')}
+          </button>
+        </div>
+      )}
       {spec.as === 'fold' && (
         <>
           <Segmented
@@ -217,6 +282,8 @@ export function MakeCard() {
       {(spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length > 0 && (
         <div className="make-open" data-testid="make-open">
           <p className="note">{t('make.openFaces', { n: (spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length })}</p>
+          {/* ONE_FRAME_PLAN.md U2: each open side by its name, with its own Close */}
+          <OpenSides spec={spec} />
           <button className="link" onClick={() => redo({ open: (spec.open ?? []).filter((k) => LID_OPEN.includes(k)) })} data-testid="make-close-all">
             {t('make.closeAll')}
           </button>
@@ -226,6 +293,7 @@ export function MakeCard() {
         <input type="checkbox" checked={!!spec.lid} onChange={(e) => redo({ lid: e.target.checked ? 20 : undefined })} data-testid="make-lid" /> {t('make.lid')}
       </label>
       {!!spec.lid && <NumField label={t('make.lidDepth')} value={spec.lid} unit={t('unit.mm')} min={2} onCommit={(v) => redo({ lid: v })} testId="make-lid-depth" />}
+      <MadeLidPose />
       {busy && <p className="note">{t('make.working')}</p>}
       {/* milestone 131: the seams in the order they close */}
       <StepsSection />
@@ -250,14 +318,10 @@ export function MakeCard() {
       {lost && (
         // milestone 129: what a remake could not keep, said once
         <p className="note warn" data-testid="make-lost">
-          {t('make.lost', { n: lost.faces.length + lost.edges.length })}
+          {t('make.lost', { n: lostCount(lost) })}
         </p>
       )}
-      {changedShape ? (
-        <button className="primary" onClick={() => void makeNow(spec.as, {})} data-testid="make-update">
-          {t('make.update')}
-        </button>
-      ) : (
+      {!changedShape && (
         <button onClick={() => void makeNow(spec.as, {})} data-testid="make-again">
           {t('make.again')}
         </button>
@@ -273,5 +337,23 @@ export function MakeCard() {
         {t('make.detach')}
       </button>
     </section>
+  );
+}
+
+/** A made model's lids (ONE_FRAME_PLAN.md U3) are shown open, as a box's folded lid is: *Close* shows them shut (view only). */
+function MadeLidPose() {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const lidShut = useStore((s) => s.lidShut);
+  const lids = useMemo(() => madeLids(d), [d]);
+  if (!lids.length) return null;
+  const shut = lids.every((x) => lidShut[madeShutKey(x.lid)]);
+  return (
+    <div className="field lid-pose">
+      <span className="note">{t(shut ? 'lid.closed' : 'lid.shownOpen')}</span>
+      <button className="pill" aria-pressed={shut} onClick={() => lids.forEach((x) => useStore.getState().setLidShut(madeShutKey(x.lid), !shut))} data-testid="made-lid-pose">
+        {t(shut ? 'lid.open' : 'lid.close')}
+      </button>
+    </div>
   );
 }

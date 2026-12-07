@@ -26,7 +26,11 @@ export const OverlayContext = createContext<React.RefObject<HTMLDivElement | nul
  * `place` how it sits on its anchor point (its CSS transform): centred on it,
  * above it, or below it (the ghost bar's `below`, 38px down).
  */
-export type KeepInStage = { ref: React.RefObject<HTMLElement | null>; place: 'center' | 'above' | 'below' };
+/** `far`: above, clear of a height arrow that points up from the anchor. */
+/** How far above its anchor a `far` bar stands (px): past a push-pull arrow (src/styles.css, .ghost-bar.far). */
+export const FAR = 56;
+
+export type KeepInStage = { ref: React.RefObject<HTMLElement | null>; place: 'center' | 'above' | 'below' | 'far' };
 
 /** `floors`: the bottom chrome, each over its own span (the dock and the parts list sit in the corners, the hint in the middle). */
 type Free = { x0: number; x1: number; y1: number; left: number; top: number; floors: { l: number; r: number; t: number }[] };
@@ -124,7 +128,7 @@ export function StageHtml({ keepInStage, hideUnderChrome, ...props }: ComponentP
             const lo = f.x0 + w / 2 + m, hi = f.x1 - w / 2 - m;
             if (lo <= hi) x = Math.min(hi, Math.max(lo, x));
             // the box's top and bottom relative to the anchor
-            const [top, bottom] = k.place === 'above' ? [-h, 0] : k.place === 'below' ? [38, 38 + h] : [-h / 2, h / 2];
+            const [top, bottom] = k.place === 'above' ? [-h, 0] : k.place === 'far' ? [-h - FAR, -FAR] : k.place === 'below' ? [38, 38 + h] : [-h / 2, h / 2];
             const ylo = m - top, yhi = f.y1 - m - bottom;
             if (ylo <= yhi) y = Math.min(yhi, Math.max(ylo, y));
             return [x, y];

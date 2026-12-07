@@ -10,6 +10,9 @@ import { followChain, followLidOf, reachFor, sealFor } from './closures';
 import { matOf } from './materials';
 import { isCurveKey, isRectSketch, panelEdges, rectEdgeIndex, segLength } from './edges';
 import type { MsgKey } from '../i18n';
+import { frameNormal, toWorld } from './frame';
+import { keyParts } from './polyhedron';
+import type { V3 } from './types';
 
 type T = (key: MsgKey, vars?: Record<string, string | number>) => string;
 
@@ -39,6 +42,10 @@ function templateRole(t: T, id: string): string | null {
  */
 export function edgeLabel(d: Design, panelId: string, key: string, t: T): string {
   const p = d.panels[panelId];
+  if (p?.src && d.make) {
+    const made = madeEdgeLabel(p, key, t);
+    if (made) return made;
+  }
   const m = /^(e[0-3])(?:#(\d+))?$/.exec(key);
   const i = m ? rectEdgeIndex(m[1]) : null;
   if (p && i !== null && isRectSketch(p)) {
@@ -58,6 +65,9 @@ export function panelLabel(d: Design, id: string, t: T): string {
   if (!isAutoName(p.name)) return p.name;
   const tr = templateRole(t, id);
   if (tr) return tr;
+  // a board made from a shape's face (ONE_FRAME_PLAN.md U4): named by where it faces
+  const made = p.src && d.make ? madeNames(d).get(id) : undefined;
+  if (made) return made(t);
   const conns = Object.values(d.connections);
   // a box's lid (milestone 73): a cap is *Lid* with a *Lid rim*, a lid folded off a wall is *Lid* (they were *Panel 6*, *Wall 1*)
   const lid = lidRole(d, id, t);
@@ -154,6 +164,9 @@ function lidRole(d: Design, id: string, t: T): string | null {
     if (id === d.panels[fl].followLid!.lip) return t(matOf(d, id).kind === 'plywood' ? 'part.lip' : 'part.lidFlap');
     return t('part.lidN', { n: followChain(d, fl).indexOf(id) + 1 });
   }
+  // an integrated hinge's disc, turning in a side wall's knuckle
+  const disc = d.panels[id]?.disc;
+  if (disc) return t('part.hingeDisc', { side: t(disc.side === 'left' ? 'part.left' : 'part.right') });
   const trays = Object.values(d.trays ?? {});
   if (trays.some((x) => x.lidOf && x.baseId === id)) return t('part.lid');
   // a Flat lid (milestone 79)
@@ -226,4 +239,166 @@ function floorFace(d: Design, ids: string[]): string | null {
   const low = Math.min(...all);
   const cand = ids.filter((id) => d.panels[id] && level(id) && mid(id)[1] < low + 1);
   return cand[0] ?? null;
+}
+
+// ---- Names of a model made from shapes (ONE_FRAME_PLAN.md U4) ----
+
+type Named = (t: T) => string;
+const madeCache = new WeakMap<Design, Map<string, Named>>();
+/** Front, right, back, left: the outward directions of SIDE, in world x and z (front is +z). */
+const AXES: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+/** A facet of a curve: a cylinder's or a sphere's, a rounded corner's, a curved sketch segment's. */
+const FACET = /^(f\d|corner\d|seg:.*\/f\d|a-?\d)/;
+
+/** A made board's face key, in parts: whether it is the lid's (a lid by a cut), and each (shape, role) it merges. */
+function faceParts(face: string) {
+  const lid = face.startsWith('lid/');
+  const parts = keyParts(face.replace(/^lid\//, '').replace(/\*\d+$/, ''))
+    .map((q) => {
+      const hole = q.startsWith('hole:');
+      const r = hole ? q.slice(5) : q;
+      const i = r.indexOf(':');
+      return { hole, shape: r.slice(0, i), role: r.slice(i + 1) };
+    });
+  return { lid, parts };
+}
+
+/** A made board's outward normal (its frame's normal points into the solid). */
+const outward = (p: Panel): V3 => frameNormal(p.frame).map((x) => -x) as V3;
+
+/** The side (0 front … 3 left) a horizontal direction points to, when it is within 8° of one; else -1. */
+function sideOf(x: number, z: number): number {
+  const l = Math.hypot(x, z);
+  if (l < 1e-9) return -1;
+  let best = -1, bd = Math.cos((8 * Math.PI) / 180);
+  AXES.forEach(([ax, az], i) => {
+    const dd = (x * ax + z * az) / l;
+    if (dd >= bd) (bd = dd), (best = i);
+  });
+  return best;
+}
+
+/**
+ * Every made board's name, worked out once for each design: *Top*, *Base*, *Front wall* …, *Roof, front slope*,
+ * *Front slope*; the facets round a curve, and walls that face no side, *Side n of N* among their shape's, from the
+ * front round to the right; a hole's walls *Hole, side n of N*; a lid by a cut's boards *Lid* and *Lid · Front wall*.
+ * Merged faces are named by where they face. Two boards with one name are numbered.
+ */
+export function madeNames(d: Design): Map<string, Named> {
+  let m = madeCache.get(d);
+  if (m) return m;
+  const ids = d.order.filter((id) => d.panels[id]?.src);
+  // a face made a lid (U3) is grown off its hinge, its material lying either way: away from the model's middle
+  const lids = new Set(Object.keys(d.make?.lids ?? {}));
+  const mid = (p: Panel) => toWorld(p.frame, p.w / 2, p.h / 2, 0);
+  const all = ids.map((id) => mid(d.panels[id]));
+  const c = [0, 1, 2].map((i) => all.reduce((s, q) => s + q[i], 0) / Math.max(1, all.length)) as V3;
+  const out = (p: Panel): V3 => {
+    const n = outward(p);
+    if (!lids.has(p.src!.face)) return n;
+    const q = mid(p);
+    return n[0] * (q[0] - c[0]) + n[1] * (q[1] - c[1]) + n[2] * (q[2] - c[2]) < 0 ? (n.map((x) => -x) as V3) : n;
+  };
+  m = faceNames(ids.map((id) => ({ id, face: d.panels[id].src!.face, n: out(d.panels[id]), ...(lids.has(d.panels[id].src!.face) ? { lid: true } : {}) })));
+  madeCache.set(d, m);
+  return m;
+}
+
+/**
+ * Names for faces of a made model or of the shapes' face graph (ONE_FRAME_PLAN.md U2: the sides left open, which have
+ * no board), each by its face key and outward normal, as `madeNames` names boards.
+ */
+export function faceNames(items: { id: string; face: string; n: V3; /** a face made a lid (U3): a top is *Lid* */ lid?: boolean }[]): Map<string, Named> {
+  const m = new Map<string, Named>();
+  type Entry = { id: string; lid: boolean; n: V3; fixed?: { key: MsgKey; vars?: Record<string, string> }; family?: string; hole?: boolean };
+  const entries: Entry[] = [];
+  for (const { id, face, n, lid: made } of items) {
+    const { lid: cut, parts } = faceParts(face);
+    const lid = cut || !!made;
+    const e: Entry = { id, lid, n };
+    const shape = parts[0]?.shape ?? '';
+    if (parts.every((x) => x.hole)) (e.family = `hole:${shape}`), (e.hole = true);
+    else if (parts.every((x) => FACET.test(x.role))) e.family = `${lid ? 'lid/' : ''}${shape}`;
+    else if (n[1] > 0.99) e.fixed = { key: lid ? 'part.lid' : 'part.top' };
+    else if (n[1] < -0.99) e.fixed = { key: 'part.base' };
+    else {
+      const side = sideOf(n[0], n[2]);
+      if (side < 0 || n[1] < -0.05) e.family = `${lid ? 'lid/' : ''}${shape}`;
+      else if (Math.abs(n[1]) <= 0.05) e.fixed = { key: 'part.wallSide', vars: { side: SIDE[side] } };
+      else e.fixed = { key: (parts.some((x) => x.role.startsWith('slope')) ? `part.roof.${side}` : `part.slope.${side}`) as MsgKey };
+    }
+    entries.push(e);
+  }
+  // families: numbered round the vertical axis from the front towards the right, then from the bottom up
+  const fams = new Map<string, Entry[]>();
+  for (const e of entries) if (e.family) fams.set(e.family, [...(fams.get(e.family) ?? []), e]);
+  for (const list of fams.values()) {
+    const az = (e: Entry) => {
+      const a = Math.atan2(e.n[0], e.n[2]);
+      return Math.abs(e.n[0]) + Math.abs(e.n[2]) < 1e-6 ? 0 : (a + 2 * Math.PI + 1e-6) % (2 * Math.PI);
+    };
+    list.sort((a, b) => az(a) - az(b) || a.n[1] - b.n[1]);
+    list.forEach((e, i) => (e.fixed = { key: e.hole ? 'part.holeSide' : 'part.sideOf', vars: { n: String(i + 1), total: String(list.length) } }));
+  }
+  // one name twice: numbered in the boards' order
+  const sig = (e: Entry) => `${e.lid}|${e.fixed!.key}|${JSON.stringify(e.fixed!.vars ?? {})}`;
+  const count = new Map<string, number>();
+  for (const e of entries) count.set(sig(e), (count.get(sig(e)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const e of entries) {
+    const s = sig(e);
+    const k = (seen.get(s) ?? 0) + 1;
+    seen.set(s, k);
+    const { key, vars } = e.fixed!;
+    const inLid = e.lid && key !== 'part.lid';
+    const numbered = (count.get(s) ?? 0) > 1;
+    m.set(e.id, (t) => {
+      const v: Record<string, string> = { ...(vars ?? {}) };
+      if (v.side) v.side = t(v.side as MsgKey);
+      let name = t(key, v);
+      if (inLid) name = t('part.lidPart', { part: name });
+      return numbered ? t('part.numbered', { name, n: k }) : name;
+    });
+  }
+  return m;
+}
+
+/**
+ * A made board's edge named by where it lies (ONE_FRAME_PLAN.md U4): on a level board front, right, back or left; on
+ * any other, top, bottom, left or right as seen from outside; numbered when two lie the same way. Null for a key the
+ * board does not have.
+ */
+function madeEdgeLabel(p: Panel, key: string, t: T): string | null {
+  const edges = panelEdges(p).filter((e) => segLength(e) >= 5 || e.key === key);
+  if (!edges.some((e) => e.key === key)) return null;
+  const pts = edges.flatMap((e) => [e.a, e.b]);
+  const cx = (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2;
+  const cy = (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2;
+  const n = outward(p);
+  const { u, v } = p.frame;
+  const level = Math.abs(n[1]) > 0.99;
+  const up: V3 = [-n[0] * n[1], 1 - n[1] * n[1], -n[2] * n[1]];
+  const ul = Math.hypot(...up) || 1;
+  const upN = up.map((x) => x / ul) as V3;
+  const right: V3 = [upN[1] * n[2] - upN[2] * n[1], upN[2] * n[0] - upN[0] * n[2], upN[0] * n[1] - upN[1] * n[0]];
+  const nameOf = (e: (typeof edges)[number]): string => {
+    const dx = (e.a.x + e.b.x) / 2 - cx, dy = (e.a.y + e.b.y) / 2 - cy;
+    const w: V3 = [u[0] * dx + v[0] * dy, u[1] * dx + v[1] * dy, u[2] * dx + v[2] * dy];
+    if (level) {
+      let best = 0, bd = -Infinity;
+      AXES.forEach(([ax, az], i) => {
+        const dd = w[0] * ax + w[2] * az;
+        if (dd > bd) (bd = dd), (best = i);
+      });
+      return `edge.flat.${best}`;
+    }
+    const a = w[0] * upN[0] + w[1] * upN[1] + w[2] * upN[2];
+    const b = w[0] * right[0] + w[1] * right[1] + w[2] * right[2];
+    return `edge.name.${Math.abs(a) >= Math.abs(b) ? (a > 0 ? 2 : 0) : b > 0 ? 1 : 3}`;
+  };
+  const names = edges.map(nameOf);
+  const i = edges.findIndex((e) => e.key === key);
+  const name = t(names[i] as MsgKey);
+  const same = names.filter((x) => x === names[i]).length;
+  return same > 1 ? `${name} (${names.slice(0, i + 1).filter((x) => x === names[i]).length})` : name;
 }

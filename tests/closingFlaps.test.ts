@@ -11,7 +11,7 @@ import { generate, templateById } from '../src/templates/registry';
 import { styleById } from '../src/templates/styles';
 import { paramsFor } from '../src/templates/dielines';
 import { addDetail, addDividerLine, solve } from '../src/model/ops';
-import { closingFlaps, foldIssues } from '../src/model/foldChecks';
+import { closingFlaps, foldIssues, GROOVE } from '../src/model/foldChecks';
 import { validate } from '../src/model/validate';
 import { canFix, fixIssue } from '../src/easy/fix';
 import { dividerLine, planDividerLine } from '../src/easy/recipes';
@@ -73,8 +73,17 @@ describe('a hole under a flap that comes in as the box closes', () => {
   });
 });
 
+// The owner, 6 December 2026: a divider in a flap's way keeps its height and gets a groove for the flap (it was made
+// lower, the whole of it, for one flap).
+const grooves = (d: Design, id: string) => d.panels[id].details.filter((x) => x.id.startsWith(GROOVE));
+/** A divider as it would be without its grooves (made before 6 December 2026, or its flaps moved since). */
+const ungroove = (d: Design, id: string) => {
+  d.panels[id].details = d.panels[id].details.filter((x) => !x.id.startsWith(GROOVE));
+  solve(d);
+};
+
 describe('a divider in the way of a flap that comes in as the box closes', () => {
-  it('the Divider tool starts it under the dust flaps under a hinged lid (thick corrugated: they are 8 mm deep)', () => {
+  it('the Divider tool makes it as tall as the walls, grooved for the dust flaps under a hinged lid (thick corrugated: 8 mm deep)', () => {
     const C4 = mat('corr-4');
     const d = styled('hingedTray', C4);
     const [a, b] = across(d);
@@ -82,15 +91,23 @@ describe('a divider in the way of a flap that comes in as the box closes', () =>
     expect(tall).toBeGreaterThan(90);
     const r = dividerLine(d, baseOf(d).id, a, b)!;
     expect(r).toBeTruthy();
-    expect(d.panels[r.id].h).toBeLessThan(tall);
+    expect(d.panels[r.id].h).toBeCloseTo(tall, 6);
+    const gs = grooves(d, r.id);
+    expect(gs.length).toBeGreaterThan(0);
+    // down from its top edge, a few millimetres deep (the flap and the clearance), not the whole divider
+    for (const g of gs) {
+      expect(g.cy + g.h / 2).toBeGreaterThan(d.panels[r.id].h);
+      expect(g.h).toBeLessThan(12);
+    }
     expect(hits(d)).toEqual([]);
+    expect(validate(d).filter((x) => x.pair?.includes(r.id) || x.target?.id === r.id)).toEqual([]);
   });
-  it('as tall as the walls, it is named on the divider with the board the flap comes from; Fix makes it just lower', () => {
+  it('as tall as the walls, it is named on the divider with the board the flap comes from; Fix grooves it, as tall', () => {
     const C4 = mat('corr-4');
     const d = styled('hingedTray', C4);
     const [a, b] = across(d);
     const id = addDividerLine(d, baseOf(d).id, a, b, wallHigh(d, a, b))!;
-    solve(d);
+    ungroove(d, id);
     const was = d.panels[id].h;
     const i = hits(d)[0];
     expect(i.key).toBe('val.flapHitsDivider');
@@ -99,20 +116,27 @@ describe('a divider in the way of a flap that comes in as the box closes', () =>
     expect(Number(i.vars!.by)).toBeLessThan(10);
     expect(canFix(i)).toBe(true);
     expect(fixIssue(d, i)).toBe(true);
-    expect(d.panels[id].h).toBeCloseTo(was - Number(i.vars!.by), 6);
+    expect(d.panels[id].h).toBeCloseTo(was, 6);
+    expect(grooves(d, id).length).toBeGreaterThan(0);
     expect(hits(d)).toEqual([]);
   });
-  it("a mailer's ears come down inside the side walls: a divider from wall to wall is made lower than they reach", () => {
+  it("a mailer's ears come down inside the side walls: a divider from wall to wall is grooved at its ends where they reach", () => {
     const d = styled('tuckMailer', CARD);
     const [a, b] = across(d);
     const tall = wallHigh(d, a, b);
     const r = dividerLine(d, baseOf(d).id, a, b)!;
-    expect(d.panels[r.id].h).toBeLessThan(tall - 10);
+    expect(d.panels[r.id].h).toBeCloseTo(tall, 6);
+    const gs = grooves(d, r.id);
+    // one at each end, deeper than 10 (the ears reach down), running off the end (no sliver left)
+    expect(gs).toHaveLength(2);
+    for (const g of gs) expect(g.h).toBeGreaterThan(10);
+    expect(Math.min(...gs.map((g) => g.cx - g.w / 2))).toBeLessThan(0);
+    expect(Math.max(...gs.map((g) => g.cx + g.w / 2))).toBeGreaterThan(d.panels[r.id].w);
     expect(hits(d)).toEqual([]);
-    // one made as tall as the walls: Fix brings it under them
+    // one without its grooves: Fix cuts them
     const g = styled('tuckMailer', CARD);
     const id = addDividerLine(g, baseOf(g).id, a, b, tall)!;
-    solve(g);
+    ungroove(g, id);
     const is = hits(g);
     expect(is.length).toBeGreaterThan(0);
     expect(is.every((x) => x.key === 'val.flapHitsDivider' && x.target.id === id)).toBe(true);
@@ -134,7 +158,7 @@ describe('a divider in the way of a flap that comes in as the box closes', () =>
     expect(hits(d)).toEqual([]);
     expect(foldIssues(d)).toEqual([]);
   });
-  it('a divider pasted into a mailer settles under its ears', () => {
+  it('a divider pasted into a mailer is grooved for its ears', () => {
     const src = styled('hingedTray', CARD);
     const [a, b] = across(src);
     const r = dividerLine(src, baseOf(src).id, a, b)!;
@@ -142,7 +166,8 @@ describe('a divider in the way of a flap that comes in as the box closes', () =>
     const d = styled('tuckMailer', CARD);
     const id = pasteDivider(d, clip, baseOf(d).id)!;
     expect(id).toBeTruthy();
-    expect(d.panels[id].h).toBeLessThan(clip.h - 10);
+    expect(d.panels[id].h).toBeCloseTo(clip.h, 6);
+    expect(grooves(d, id).length).toBeGreaterThan(0);
     expect(hits(d)).toEqual([]);
   });
 });

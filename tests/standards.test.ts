@@ -110,19 +110,19 @@ describe('sizes', () => {
     expect('refused' in y).toBe(false);
   });
   it('a size that would lose a word of the package is refused with the range that keeps it', () => {
-    // a hinged lid's net leaves the sheet on 1.6 mm board at 200 × 150
-    const e = stdById('fefco-0427')!;
-    const r0 = resolveStd(e, CORR)!;
-    const w = setSize(e, CORR, r0.params, 'width', 200);
-    if ('refused' in w) throw new Error('refused');
-    const x = setSize(e, CORR, w.params, 'depth', 150);
+    // a sleeve made too short reads as a belly band: the refusal says how short it can go and still be a sleeve
+    // (main splits a net too big for the sheet, so a hinged lid no longer leaves its words at a large size)
+    const e = stdById('ecma-a01-01-00-00')!;
+    const r0 = resolveStd(e, CARD)!;
+    const cur = Number(r0.params.height);
+    const x = setSize(e, CARD, r0.params, 'height', 20);
     expect('refused' in x).toBe(true);
     if (!('refused' in x)) return;
     expect(x.refused.why).toBe('std.why.notEntry');
-    expect(x.refused.max).toBeLessThan(150);
-    expect(x.refused.max).toBeGreaterThanOrEqual(Number(w.params.depth));
-    // its largest is taken
-    expect('refused' in setSize(e, CORR, w.params, 'depth', x.refused.max)).toBe(false);
+    expect(x.refused.min).toBeGreaterThan(20);
+    expect(x.refused.min).toBeLessThanOrEqual(cur);
+    // its smallest is taken
+    expect('refused' in setSize(e, CARD, r0.params, 'height', x.refused.min)).toBe(false);
   });
   it('a size that would make another package is refused (a sleeve so short it is a belly band)', () => {
     const e = stdById('ecma-a01-01-00-00')!;

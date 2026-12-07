@@ -42,8 +42,8 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   await page.getByTestId('mat-card-0.5').click();
   await page.getByTestId('start-go').click();
   await blank();
-  await expect(page.getByTestId('material-pill')).toContainText('Thick paper / card');
-  await expect(page.getByTestId('first-board-material')).toContainText('Thick paper / card');
+  await expect(page.getByTestId('material-pill')).toContainText('Card 0.5 mm');
+  await expect(page.getByTestId('first-board-material')).toContainText('Card 0.5 mm');
   // a board, named, then the cut plan with the Board tool's Standing set and a shape tool in use
   await S(() => {
     const cf = (window as any).__cutforge;
@@ -88,6 +88,31 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   await expect.poll(async () => (await state()).name).toBe('Before blank');
   expect((await state()).boards).toBe(1);
   await expect(page.getByTestId('first-board')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// ONE_FRAME_PLAN.md U1, T1: Build from shapes opened on an empty Cut plan when the design before it was left there. It
+// opens its workbench on the 3D stage with the Select tool, as Start blank opens the boards' stage.
+test('Build from shapes opens the workbench on the 3D stage with Select, from the cut plan with a tool in use', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const state = () => page.evaluate(() => { const s = (window as any).__cutforge.store.getState(); return { view: s.view, tool: s.tool, kind: s.design.kind ?? null, sel: s.selection }; });
+  await fresh(page);
+  await page.getByTestId('mat-ply-3').click();
+  await page.getByTestId('start-go').click();
+  await page.evaluate(() => {
+    const cf = (window as any).__cutforge;
+    cf.store.getState().apply((d: any) => cf.ops.addRootPanel(d, -50, 30, 100, 60));
+  });
+  await page.getByTestId('view-2d').click();
+  await page.evaluate(() => (window as any).__cutforge.store.getState().setTool('rect'));
+  await page.getByTestId('project-menu').click();
+  await page.getByTestId('new-design').click();
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-view')).toBeVisible();
+  expect(await state()).toMatchObject({ view: '3d', tool: 'select', kind: 'waffle', sel: null });
+  await expect(page.getByTestId('view-3d')).toHaveAttribute('aria-selected', 'true');
   expect(errors).toEqual([]);
 });
 

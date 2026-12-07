@@ -28,8 +28,8 @@ describe('extrude', () => {
     expect(validate(d)).toEqual([]);
   });
 
-  it('corrugated corners are tab-and-slot, plywood corners fingers', () => {
-    for (const [m, wall, corner] of [[CORR4, 'fold', 'tabslot'], [CORR16, 'fold', 'tabslot'], [PLY, 'finger', 'finger']] as const) {
+  it('corrugated board glues its corners with flaps (1.6 mm since 26 November, 4 mm since 6 December), plywood corners fingers', () => {
+    for (const [m, wall, corner] of [[CORR4, 'fold', 'glue'], [CORR16, 'fold', 'glue'], [PLY, 'finger', 'finger']] as const) {
       const d = createDesign(m);
       const base = addPolygonPanel(d, 0, 0, regularPolygon(6, 60))!;
       const tray = addTray(d, base, 45)!;

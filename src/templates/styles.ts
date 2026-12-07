@@ -98,6 +98,8 @@ export const STYLES: StyleDef[] = [
   { id: 'stackRack', structure: 'shelf', words: { rails: 'rails', stack: 'feet' }, sizes: { shelves: 4 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   // milestone 176 (E5, plywood; boxes.py's IntegratedHingeBox, UniversalBox's hinge edges): a lid on pin hinges
   { id: 'pinHinge', structure: 'box', words: { lid: 'pins' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): a lid box turning on knuckles and discs
+  { id: 'chestHinge', structure: 'box', words: { lid: 'chest' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // milestone 174 (boxes.py's ShutterBox, double, and BreadBox; plywood): the roll-top box over two corners, and the bread box
   { id: 'rollTopTwo', structure: 'rollTop', words: { roll: 'two' }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   { id: 'breadBox', structure: 'rollTop', words: { roll: 'bread' }, group: 'boxes', uses: ['food'], status: 'beta' },

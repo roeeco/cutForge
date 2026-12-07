@@ -37,6 +37,15 @@ describe('a folded hang tab', () => {
       }
     });
 
+  it('with a thumb notch or without dust flaps: one back plate, kept by its id through the ids made stable', () => {
+    for (const m of MATERIALS.filter((x) => x.id === 'card-0.5' || x.id === 'corr-1.6'))
+      for (const over of [{ thumb: 'notch' }, { dust: 'without' }] as Record<string, string>[]) {
+        const d = generate(carton, m, params(m, { hangFold: 'folded', ...over }));
+        expect(blocking(d), `${m.id} ${JSON.stringify(over)}`).toEqual([]);
+        expect(Object.keys(d.panels).filter((id) => /hanger\/back$|^t:part-/.test(id))).toEqual([hangerBackId(tray(d))]);
+      }
+  });
+
   it('single by default; the back plate comes and goes with the word and the hanger', () => {
     const m = MATERIALS[1];
     const d = generate(carton, m, params(m));

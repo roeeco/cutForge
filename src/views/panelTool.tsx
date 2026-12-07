@@ -127,7 +127,7 @@ export const boardFree = (ev: { shiftKey?: boolean } | null | undefined): boolea
  * The floating ✓ / ✕ bar next to a ghost (milestone 30): Enter makes it, Esc
  * drops it (not while a field is being typed in). Extra controls go before ✓.
  */
-export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => void; okDisabled?: boolean; children?: React.ReactNode; testId?: string; okTestId?: string; cancelTestId?: string; below?: boolean; okLabel?: string }) {
+export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => void; okDisabled?: boolean; children?: React.ReactNode; testId?: string; okTestId?: string; cancelTestId?: string; below?: boolean; far?: boolean; okLabel?: string }) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const h = useRef(props);
@@ -146,8 +146,8 @@ export function ConfirmBar(props: { at: V3; onOk: () => void; onCancel: () => vo
   }, []);
   return (
     // over the other stage labels (a hinge's angle, the height): the ✓ is always reachable
-    <StageHtml position={props.at} zIndexRange={[70, 60]} keepInStage={{ ref: bar, place: props.below ? 'below' : 'above' }}>
-      <div ref={bar} className={`ghost-bar ${props.below ? 'below' : ''}`} dir="auto" data-testid={props.testId ?? 'ghost-bar'} onPointerDown={(e) => e.stopPropagation()}>
+    <StageHtml position={props.at} zIndexRange={[70, 60]} keepInStage={{ ref: bar, place: props.far ? 'far' : props.below ? 'below' : 'above' }}>
+      <div ref={bar} className={`ghost-bar ${props.far ? 'far' : props.below ? 'below' : ''}`} dir="auto" data-testid={props.testId ?? 'ghost-bar'} onPointerDown={(e) => e.stopPropagation()}>
         {props.children}
         {/* the Workshop brief, milestone 2: a ✓ that says what it makes (*Add wall*, *Add lid*), as the card's does */}
         <button className={props.okLabel ? 'ok labelled' : 'ok'} disabled={props.okDisabled} onClick={() => props.onOk()} title={t('ghost.ok')} aria-label={props.okLabel ?? t('ghost.ok')} data-testid={props.okTestId ?? 'ghost-ok'}>
@@ -260,7 +260,7 @@ export function PanelGhostView({ d }: { d: Design }) {
       {ghost && waiting && gp && !g.divider && (
         <DimLabel
           at={at({ x: (g.a.x + g.b.x) / 2, y: (g.a.y + g.b.y) / 2 })}
-          k="W"
+          k={t('dim.w')}
           value={gp.w}
           unit={t('unit.mm')}
           ghost

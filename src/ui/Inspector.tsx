@@ -14,6 +14,8 @@ import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
+import { Section } from './Section';
+import { CutCard } from '../easy/CutCard';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
 import { ClearSizes, JointsAdvanced, PanelHinge } from './Connections';
 import { BendSection } from './BendUI';
@@ -45,10 +47,11 @@ import { InsideSection } from '../easy/InsideUI';
 import { ModeOverride, shown, useFeature, useMode } from '../easy/features';
 import { setMode, workshopOnly } from '../easy/mode';
 import { LazySculptCard } from '../sculpt/ui/lazy';
-import { MadeFaceSection } from '../make/MadeFace';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
-import { boxBaseOf } from '../model/trays';
+import { boxBaseOf, trayOf } from '../model/trays';
+import { mainTray } from '../templates/structures/box';
+import { DielineOffer } from './DielineOffer';
 import { PartFields, partTitle } from './PartUI';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
@@ -61,8 +64,9 @@ export function Inspector() {
   // More… shows a card's Workshop version until the selection changes (milestone 37)
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [sel]);
-  // a sculpture's card (milestone 120): the shape stage, and stage 2 until boards are selected on it
-  const sculptCard = useStore((s) => s.design.kind === 'waffle' && (s.sculpt.stage === 'shape' || !s.design.outcome || s.selection?.kind === 'shape' || !s.selection) && s.view !== '2d' && s.view !== 'solo');
+  // a sculpture's card (milestone 120): the shape stage, and stage 2 until boards are selected on it (an assembly
+  // step's own pick keeps it, ONE_FRAME_PLAN.md U4: the steps were gone after their first press)
+  const sculptCard = useStore((s) => s.design.kind === 'waffle' && (s.sculpt.stage === 'shape' || !s.design.outcome || s.selection?.kind === 'shape' || !s.selection || s.selection === s.stepSel) && s.view !== '2d' && s.view !== 'solo');
   const view = useStore((s) => s.view);
   const sketching = useStore((s) => s.view === 'sketch' && !!s.sketch);
   if (sculptCard) return view === 'sketch' ? null : <LazySculptCard />;
@@ -115,6 +119,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const view = useStore((s) => s.view);
+  const step = useStore((s) => s.step);
   const netsStored = useStore((s) => s.viewPrefs.planMode === 'nets');
   const netsShown = shown(useFeature('plan.nets'));
   const planNets = netsStored && netsShown;
@@ -220,7 +225,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           <NumField label={t('insp.x')} value={dt.cx} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cx: v }))} testId="detail-x" />
           <NumField label={t('insp.y')} value={dt.cy} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cy: v }))} testId="detail-y" />
           <p className="note">{t('insp.coordsNote')}</p>
-          <ArraySection dt={dt} />
+          <Gate f="arrays">
+            <ArraySection dt={dt} />
+          </Gate>
         </section>
       );
     }
@@ -259,6 +266,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </div>
           <ActiveTool />
           </div>
+          {/* known packaging styles that fit the box, at the top of its card where they are seen (6 December 2026: under
+              the tray's heading, far down the card, they were missed) */}
+          {(() => {
+            const tr = trayOf(d, id);
+            return tr && tr.baseId === id && !tr.lidOf && mainTray(d) === tr.id ? <DielineOffer trayId={tr.id} /> : null;
+          })()}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {p.divider ? (
             // a divider's length comes from its ends (milestone 44)
@@ -279,7 +292,13 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             const f = boxTray ? statedField(d, boxTray, 'd') : null;
             // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
             // Workshop brief, 5 December 2026: its first board is typed as Width and Depth)
-            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : 'insp.height';
+            // a box's wall is its board's height, the box's height outside less the base (6 December 2026: "40 mm high"
+            // on the box and 39.5 on its wall read as two answers to one question)
+            const wallOf = (() => {
+              const tr = trayOf(d, id);
+              return !!tr && tr.baseId !== id && !p.divider && !tr.lidOf;
+            })();
+            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
             return f ? (
               <NumField label={t(f.label ?? lbl)} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-h" />
             ) : (
@@ -327,8 +346,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <PointCurve panelId={id} />
             </Gate>
           )}
-          {/* milestone 130: a board made from a shape's face */}
-          <MadeFaceSection panelId={id} />
           <TraySection panelId={id} />
           <LidSection panelId={id} />
           <LinesSection panelId={id} />
@@ -358,14 +375,17 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </div>
           )}
           {/* the editor review (21 November): what a part rarely needs, folded under one header (remembered per browser) */}
-          <div className="subsection part-more" data-folds={foldRare} data-testid="part-more">
-            {foldRare && (
-              <button className="sub-toggle" aria-expanded={!!partMore} onClick={() => useStore.getState().setPrefs({ partMore: !partMore })} data-testid="part-more-toggle">
-                <Icon name={partMore ? 'chevDown' : 'chevRight'} size={14} /> {t('insp.partMore')}
-              </button>
-            )}
-            {(partMore || !foldRare) && (
+          <Section
+            id="partMore"
+            className="subsection part-more"
+            testId="part-more"
+            headTestId="part-more-toggle"
+            title={t('insp.partMore')}
+            legacy={partMore}
+            fixed={!foldRare}
+          >
               <>
+                <Gate f="copies">
                 <Stepper
                   label={t('insp.quantity')}
                   value={d.pieces[quantityRoot(d, pieceKeyOf(d, id))]?.quantity ?? 1}
@@ -375,6 +395,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   onCommit={(v) => apply((x) => void (x.pieces[quantityRoot(x, pieceKeyOf(x, id))] = { quantity: Math.round(v) }))}
                   testId="panel-qty"
                 />
+                </Gate>
                 <Gate f="boardMaterial">
                   <BoardMaterial ids={[id]} />
                 </Gate>
@@ -392,13 +413,21 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   <JointsAdvanced panelId={id} />
                 </Gate>
               </>
-            )}
-          </div>
+          </Section>
         </section>
       );
     }
   } else if (!sel) {
-    body = <DesignSettings />;
+    // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
+    body =
+      step === 'cut' && view === '2d' ? (
+        <>
+          <CutCard />
+          <DesignSettings />
+        </>
+      ) : (
+        <DesignSettings />
+      );
   }
 
   if (!body) return null;

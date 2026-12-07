@@ -107,6 +107,23 @@ export function wrapLid(d: Design): { lid: string; hinge: string } | null {
   return null;
 }
 
+/** The lids of a model made from shapes (ONE_FRAME_PLAN.md U3): each face made a lid, a board folded off its hinge. */
+export function madeLids(d: Design): { lid: string; hinge: string }[] {
+  const keys = new Set(Object.keys(d.make?.lids ?? {}));
+  if (!keys.size) return [];
+  const out: { lid: string; hinge: string }[] = [];
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p?.src || !keys.has(p.src.face)) continue;
+    const c = Object.values(d.connections).find((x) => x.grown && x.kind === 'fold' && x.b.panelId === id);
+    if (c) out.push({ lid: id, hinge: c.id });
+  }
+  return out;
+}
+
+/** The key a made lid's *Close* is kept by (`lidShut`). */
+export const madeShutKey = (lid: string) => `made:${lid}`;
+
 /** The walls of a box that stand between the viewer and boards at a slant inside it (a dice tower's baffles). */
 function slantWalls(d: Design): string[] {
   const out: string[] = [];
@@ -141,12 +158,18 @@ export const STAGE_WRAP_OPEN = 110;
  * (it and its tuck), folding, or closed at the end of going together. Returns the boards it moved.
  */
 export function openWrapOnStage(d: Design, r: { xf: Map<string, THREE.Matrix4> }, v: { shut: Record<string, boolean>; selected: string[]; foldT: number; closeK?: number }): string[] {
+  if (v.foldT < 0.999 || (v.closeK ?? 0) >= 1) return [];
+  // a wrap's lid, and (U3) a made model's lids, opened the same way
   const w = wrapLid(d);
-  if (!w || v.shut[`wrap:${w.lid}`] || v.foldT < 0.999 || (v.closeK ?? 0) >= 1) return [];
-  const sub = wrapSub(d, w.lid);
-  if (v.selected.some((id) => sub.includes(id))) return [];
-  openWrapLid(d, r, STAGE_WRAP_OPEN * (1 - (v.closeK ?? 0)));
-  return sub;
+  const lids = [...(w && !v.shut[`wrap:${w.lid}`] ? [w] : []), ...madeLids(d).filter((x) => !v.shut[madeShutKey(x.lid)])];
+  const moved: string[] = [];
+  for (const x of lids) {
+    const sub = wrapSub(d, x.lid);
+    if (v.selected.some((id) => sub.includes(id))) continue;
+    openWrapLid(d, r, STAGE_WRAP_OPEN * (1 - (v.closeK ?? 0)), x);
+    moved.push(...sub);
+  }
+  return moved;
 }
 
 /** A wrap's lid and every board folded off it. */
@@ -161,9 +184,8 @@ function wrapSub(d: Design, lid: string): string[] {
 }
 
 /** The lid of a wrap opened `deg` from shut, about its fold with the board it comes off (it and what folds off it). */
-function openWrapLid(d: Design, shown: { xf: Map<string, THREE.Matrix4> }, deg: number) {
-  const w = wrapLid(d);
-  const c = w && d.connections[w.hinge];
+function openWrapLid(d: Design, shown: { xf: Map<string, THREE.Matrix4> }, deg: number, w: { lid: string; hinge: string }) {
+  const c = d.connections[w.hinge];
   if (!w || !c) return;
   const parent = d.panels[c.a.panelId];
   if (!parent) return;
@@ -303,7 +325,10 @@ export function posedDisplay(d: Design, pose: Pose = autoPose(d)): Posed {
     if (pick) shown.flapT.set(pick.key, Math.max(-0.2, 1 - pose.backFlap / (pick.f.angle ?? 180)));
   }
   if (pose.drawer !== undefined) assembleDrawer(d, shown, pose.drawer);
-  if (pose.lidOpen !== undefined) openWrapLid(d, shown, pose.lidOpen);
+  if (pose.lidOpen !== undefined) {
+    const w = wrapLid(d);
+    if (w) openWrapLid(d, shown, pose.lidOpen, w);
+  }
   if (pose.doors !== undefined) openDoors(d, shown, pose.doors);
   if (pose.lay) layDown(d, shown);
   return shown;
@@ -394,9 +419,10 @@ export const STAGE_LIP_OPEN = 0.85;
 function lidFlapT(d: Design, f: Flap3d, v: { foldT: number; shut: Record<string, boolean>; selected: string[]; closeK?: number }): number {
   if (v.foldT < 0.999) return v.foldT;
   const t = Object.values(d.trays ?? {}).find((x) => !x.lidOf && boxLid(d, x.id).kind === 'hinged' && (boxLid(d, x.id) as { lid?: string }).lid === f.opensWith);
-  if (!t || v.shut[t.id]) return v.foldT;
-  const lid = boxLid(d, t.id);
-  const ids = new Set(lidParts(d, lid));
+  // (a made model's lid, U3: opened by `openWrapOnStage`)
+  const made = !t && madeLids(d).find((x) => x.lid === f.opensWith);
+  if (made ? v.shut[madeShutKey(made.lid)] : !t || v.shut[t.id]) return v.foldT;
+  const ids = new Set(made ? wrapSub(d, made.lid) : lidParts(d, boxLid(d, t!.id)));
   if (v.selected.some((id) => ids.has(id))) return v.foldT;
   const k = v.closeK ?? 0;
   if (k >= 1) return 1;

@@ -7,7 +7,7 @@
 import type { MaterialProfile, PatternId } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { L, polygonContour, xformContour } from '../geom/vec';
-import { bendOf } from '../model/materials';
+import { bendOf, flatK } from '../model/materials';
 import { bandPattern, patternReach, patternsFor } from '../model/bendPatterns';
 import { pieceLabel } from './label';
 import type { PreparedSheet } from './prepare';
@@ -29,10 +29,9 @@ export function testRadii(m: MaterialProfile, pattern = testPattern(m)): number[
 export function bendTestSheet(m: MaterialProfile, label: (r: number) => string, pattern = testPattern(m)): PreparedSheet {
   const gap = 15, margin = 10;
   const contours: TaggedContour[] = [];
-  const k = bendOf(m).k;
   let x = gap;
   for (const r of testRadii(m, pattern)) {
-    const width = (Math.PI / 2) * (r + k * m.thickness);
+    const width = (Math.PI / 2) * (r + flatK(m) * m.thickness);
     const p = bandPattern({ m, r, len: H, width, turn: Math.PI / 2 }, pattern);
     const at = (q: { x: number; y: number }) => ({ x: x + q.x, y: q.y });
     for (const s of p.lines.scores) contours.push({ op: 'score', role: 'line', contour: { closed: false, segs: [L(at(s.a), at(s.b))] } });

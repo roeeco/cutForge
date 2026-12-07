@@ -102,8 +102,16 @@ export const FEATURES = {
   endings: 'hide',
   /** The material drawer's *More boards…* and its board grades (116). */
   'drawer.grades': 'hide',
-  /** The welcome screen's *Shapes* (a sculpture design: the shape stage, *Fold it*, *Build from boards*; 120). */
-  'start.shapes': 'hide',
+  /** The welcome screen's *Shapes* (a sculpture design: the shape stage, *Fold it*, *Build from boards*; 120). Quick build too (ONE_FRAME_PLAN.md U5). */
+  'start.shapes': 'show',
+  /** The workbench's Sketch and Radius tools and the protractor (ONE_FRAME_PLAN.md U5): Quick build's rail is Select and Shapes. */
+  'sculpt.tools': 'hide',
+  /** The Cut step's card (ONE_FRAME_PLAN.md U10): ready to cut, or each problem with Show and its fix, then Download. Guided's Cut sheet lists them its own way. */
+  'cut.card': 'show',
+  /** A board's card: its actions as labelled buttons, up to four (ONE_FRAME_PLAN.md U7: Open this side, Cut a window, Add text, Add a divider; Sketch on this face in Workshop). */
+  'part.actions': 'show',
+  /** The add bar under the 3D view (ONE_FRAME_PLAN.md U6): the step's tools, each a word, beside the rail. Guided fills its own bar. */
+  addbar: 'show',
   /** The welcome screen's *Pick a standard package* (the library of FEFCO and ECMA packages; STANDARD_LIBRARY_PLAN.md L3): Workshop only. */
   'start.standards': 'hide',
   /** The cut plan's *Sheets · Nets* switch, the Net view and its edge picking (113). */
@@ -159,6 +167,10 @@ export const FEATURES = {
   'plan.legend': 'show',
   /** The parts list at the stage's bottom corner (Workshop M4): every board by name, Focus, *Show only these*, *Show on sheet*. */
   'parts.nav': 'hide',
+  /** The flat pieces' tile in the 3D stage's corner (ONE_FRAME_PLAN.md U9): on at every level unless a view setting turns it off. */
+  'net.tile': 'show',
+  /** One question on a picked free edge (ONE_FRAME_PLAN.md U8): Wall, Lid and Flap as pictures on the stage (Workshop adds More…). */
+  'edge.menu': 'show',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -215,6 +227,10 @@ export const GUIDED = {
   endings: 'hide',
   'drawer.grades': 'hide',
   'start.shapes': 'hide',
+  'sculpt.tools': 'hide',
+  addbar: 'hide',
+  'part.actions': 'hide',
+  'cut.card': 'hide',
   'start.standards': 'hide',
   'plan.nets': 'hide',
   'net.build': 'hide',
@@ -242,6 +258,8 @@ export const GUIDED = {
   'solo.guard': 'show',
   'plan.legend': 'hide',
   'parts.nav': 'hide',
+  'net.tile': 'show',
+  'edge.menu': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**
@@ -297,15 +315,19 @@ export const SECTIONS: Record<string, Feature | null> = {
   // a grown board's edge endings (milestone 161)
   'endings-section': 'endings',
   'drawer-grades': 'drawer.grades',
-  // milestone 120: the shape stage's cards (a sculpture design; Workshop only, by 'start.shapes')
+  // milestone 120: the shape stage's cards (a sculpture design; Workshop and Quick build, by 'start.shapes')
   'sculpt-combine-section': null,
   'sketch-plane-section': null,
   'sketch-bar': null,
   'sketch-tool-help': null,
   // a sketch on a board's face (Workshop): what Finish makes
   'sketch-board-makes': null,
-  // milestone 130: a made board's face left open (Workshop only: made models come from Shapes)
-  'made-face-section': null,
+  // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (by 'start.shapes')
+  'open-sides': null,
+  // ONE_FRAME_PLAN.md U3: the faces made lids, beside the sides left open (by 'start.shapes')
+  'lid-sides': null,
+  // ONE_FRAME_PLAN.md U5: the two ways to make the form, each with its picture and one line (by 'start.shapes')
+  'make-outcomes': null,
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
   // milestone 104: the outline being edited in the 2D view

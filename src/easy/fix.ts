@@ -119,6 +119,7 @@ function shrinkTemplate(d: Design): boolean {
 
 /** Warnings that do not stop a cut: shown as notes, not as things to fix. */
 import { NOTE_KEYS } from './notes';
+import { grooveUnderFlaps } from '../model/settleDivider';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
@@ -262,19 +263,26 @@ function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
 }
 
 /**
- * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): the divider made as much
- * lower as the check said, and a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the
- * divider is as tall as it was.
+ * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): a groove cut down from its
+ * top edge for the flap, the divider as tall as it was (the owner, 6 December 2026: lowered, the whole divider lost the
+ * height one flap needed). Where that leaves the flap in its way, the divider made as much lower as the check said, and
+ * a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the divider is as it was.
  */
 function fixDividerHit(d: Design, i: Issue): boolean {
   const x = foldIssueOf(d, i);
   if (!x || x.key !== 'val.flapHitsDivider') return false;
   const D = d.panels[x.divider];
-  const was = D.h;
-  setPanelSize(d, x.divider, undefined, Math.round((was - x.by) * 10) / 10);
+  const was = { h: D.h, details: JSON.parse(JSON.stringify(D.details)) };
+  // (a groove that leaves the divider with any other problem is no fix: one raised past the box's top goes through its lid)
+  const mine = (v: Issue) => v.target?.id === x.divider || !!v.pair?.includes(x.divider);
+  grooveUnderFlaps(d, x.divider);
+  solve(d);
+  if (!foldIssueOf(d, i) && !validate(d).some(mine)) return true;
+  d.panels[x.divider].details = JSON.parse(JSON.stringify(was.details));
+  setPanelSize(d, x.divider, undefined, Math.round((was.h - x.by) * 10) / 10);
   solve(d);
   if (!foldIssueOf(d, i)) return true;
-  setPanelSize(d, x.divider, undefined, was);
+  setPanelSize(d, x.divider, undefined, was.h);
   solve(d);
   return false;
 }

@@ -385,10 +385,25 @@ export function fitTopLids(d: Design) {
     if (!L || !c) continue;
     const r = reachFor(d, L, c.a.panelId, c.id);
     if (!r) continue;
-    L.h = Math.max(5, lidReach(d, L.id, r));
+    const tL = tOf(d, L.id);
+    // a plywood lid (a living hinge) lies on its walls (the owner, 6 December 2026, after boxes.py's flex boxes): it
+    // reaches the front's outside face, and the front and the side walls under it are a board lower than the hinge
+    // wall, so no wall's top runs into it; tabs on the side walls' tops close it into slots in it (`restTabs`)
+    const rests = restsOnWalls(d, t);
+    L.h = Math.max(5, rests ? r.yOut : lidReach(d, L.id, r));
     const F = d.panels[r.front];
-    if (F && !F.customHeight && L.h > r.yOut + 1e-6) F.h = Math.max(5, F.h - tOf(d, L.id));
+    if (F && !F.customHeight && L.h > r.yIn + 1e-6 && (rests || L.h > r.yOut + 1e-6)) F.h = Math.max(5, F.h - tL);
+    if (rests)
+      for (const s of r.sides) {
+        const S = d.panels[s.panelId];
+        if (S && !S.customHeight) S.h = Math.max(5, S.h - tL);
+      }
   }
+}
+
+/** Does a tray's tuck lid lie on its walls (a rigid board: plywood), rather than fold in between them (card, corrugated)? */
+export function restsOnWalls(d: Design, t: Tray): boolean {
+  return t.top === 'tuck' && !!d.panels[topLidId(t)] && matOf(d, topLidId(t)).kind === 'plywood';
 }
 
 // ---------------------------------------------------------------------------

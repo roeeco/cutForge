@@ -6,6 +6,8 @@ import { NumField, Segmented, Stepper } from './NumField';
 import { AngleDial, hingeText } from './AngleDial';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { Icon } from './icons';
+import { PictureChoice, type PicName } from './Pictures';
+import { Section } from './Section';
 import { edgeLabel, panelLabel } from '../model/names';
 import { FACE } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
@@ -17,8 +19,11 @@ import type { Connection, ConnectionKind, Design, TabLock } from '../model/types
 import { fmtNum, type MsgKey } from '../i18n';
 import { BendSection } from './BendUI';
 import { CutChoice } from './SplitUI';
-import { connKindKey } from './connLabel';
+import { connKindKey, jointWhy } from './connLabel';
 import { allowedKinds, pairKinds } from '../model/jointDefaults';
+import { jointKindWhy } from '../easy/jointWhy';
+import { useKindWhys } from './useKindWhys';
+import { KindWhyNote } from './KindWhyNote';
 import { shown, useFeature } from '../easy/features';
 import { bandOf } from '../model/bands';
 import { heldBy } from '../model/foldover';
@@ -57,6 +62,36 @@ function jointLength(d: Design, c: Connection): number {
   return f ? f.s1 - f.s0 : 0;
 }
 
+/** The joint kinds that have a drawing (ONE_FRAME_PLAN.md U8); a fold in plywood is a living hinge. */
+export function jointPic(d: Design, c: Connection, k: ConnectionKind): PicName | null {
+  if (k === 'fold') return matOf(d, c.a.panelId).kind === 'plywood' ? 'jointLiving' : 'jointFold';
+  return ({ finger: 'jointFinger', tabslot: 'jointTabslot', lock: 'jointLock', glue: 'jointGlue' } as Partial<Record<ConnectionKind, PicName>>)[k] ?? null;
+}
+
+/**
+ * A joined edge's one question (U8): its joint kinds as small drawings, at most four (the one it is now among them);
+ * the list under them has every kind (its *More…*). The same edit as the list's.
+ */
+function JointPictures({ d, c, kinds }: { d: Design; c: Connection; kinds: ConnectionKind[] }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  let pics = kinds.filter((k) => jointPic(d, c, k));
+  if (pics.length > MAX_PICS) pics = pics.includes(c.kind) && pics.indexOf(c.kind) >= MAX_PICS ? [...pics.slice(0, MAX_PICS - 1), c.kind] : pics.slice(0, MAX_PICS);
+  if (pics.length < 2) return null;
+  return (
+    <PictureChoice
+      label={t('edge.connection')}
+      hideLabel
+      value={pics.includes(c.kind) ? c.kind : null}
+      options={pics.map((k) => ({ value: k, label: t(connKindKey(d, c, k)), pic: jointPic(d, c, k)!, testId: `joint-pic-${k}` }))}
+      onChange={(k) => apply((x) => setConnection(x, c.id, { kind: k }))}
+      testId="joint-pics"
+    />
+  );
+}
+/** At most four pictures in a row (ONE_FRAME_PLAN.md decision 7). */
+const MAX_PICS = 4;
+
 /** Settings of one connection (inspector joint row and the seam pill card). */
 export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: string }) {
   const t = useT();
@@ -67,7 +102,11 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
   const apply = useStore((s) => s.apply);
   const mm = t('unit.mm');
   const isChild = c.grown && c.b.panelId === panelId;
-  const kinds = kindsFor(d, c);
+  // the kind it has is always listed: a corner a carton's net folds is a fold, which a corner is otherwise never offered
+  const own = kindsFor(d, c);
+  const kinds = own.includes(c.kind) ? own : [c.kind, ...own];
+  // 26 November: a kind the box's construction does not take here is greyed, with why
+  const whys = useKindWhys(d, kinds.length > 1 ? kinds : [], (k) => jointKindWhy(d, c.id, k), c.id);
   const len = jointLength(d, c);
   // the joint lays fingers out for the thicker board (seams.ts)
   const fingerT = Math.max(tOf(d, c.a.panelId), tOf(d, c.b.panelId));
@@ -80,18 +119,20 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
           {t('conn.angleGap', { angle: fmtNum(ang, 0), gap: fmtNum(d.material.thickness * Math.abs(1 / Math.tan((ang * Math.PI) / 180)), 1) })}
         </p>
       )}
+      {kinds.length > 1 && <JointPictures d={d} c={c} kinds={kinds} />}
       {kinds.length > 1 && (
         <div className="field">
           <label htmlFor={`k-${c.id}`}>{t('edge.connection')}</label>
           <select id={`k-${c.id}`} value={c.kind} onChange={(e) => apply((x) => setConnection(x, c.id, { kind: e.target.value as ConnectionKind }))} data-testid="conn-kind">
             {kinds.map((o) => (
-              <option key={o} value={o}>
+              <option key={o} value={o} disabled={!!whys[o]} data-testid={`conn-kind-${o}`}>
                 {t(connKindKey(d, c, o))}
               </option>
             ))}
           </select>
         </div>
       )}
+      <KindWhyNote whys={whys} label={(k) => t(connKindKey(d, c, k))} testId="conn-kind-why" />
       {c.kind === 'finger' && (
         <Stepper label={t('conn.fingers')} value={fingerCountFor(c, len, fingerT)} step={2} min={3} max={maxFingers(len, fingerT)} slider={false} onCommit={(v) => apply((x) => setConnection(x, c.id, { fingers: v }))} testId="conn-fingers" />
       )}
@@ -182,6 +223,11 @@ export function PanelConnections({ panelId }: { panelId: string }) {
                 <span className="conn-title">{t(connKindKey(d, c, c.kind))}</span>
                 <span className="conn-sub">{panelLabel(d, other, t)}</span>
               </button>
+              {isOpen && jointWhy(c) && (
+                <p className="note joint-why" data-testid="joint-why">
+                  {t(jointWhy(c)!)}
+                </p>
+              )}
               {isOpen && <ConnectionEditor c={c} panelId={panelId} />}
             </div>
           );
@@ -350,31 +396,23 @@ export function JointsAdvanced({ panelId }: { panelId: string }) {
           </button>
         </div>
       )}
-      <div className="subsection" data-testid="joints-section">
-        <button
-          className="collapse-head"
-          aria-expanded={expanded}
-          onClick={() => {
-            if (expanded) {
-              setShown(false);
-              if (pillOpened) useStore.getState().set({ openJoint: null });
-            } else setShown(true);
-          }}
-          data-testid="joints-advanced"
-        >
-          <span className="chev">
-            <Icon name="chevRight" size={14} />
-          </span>
-          <span className="head-title">{t('insp.joints')}</span>
-          {n > 0 && <span className="head-count">{n}</span>}
-        </button>
-        {expanded && (
-          <>
-            <PanelConnections panelId={panelId} />
-            <OpenSeams panelId={panelId} />
-          </>
-        )}
-      </div>
+      <Section
+        id="partJoints"
+        testId="joints-section"
+        headTestId="joints-advanced"
+        title={t('insp.joints')}
+        count={n}
+        open={expanded}
+        onToggle={() => {
+          if (expanded) {
+            setShown(false);
+            if (pillOpened) useStore.getState().set({ openJoint: null });
+          } else setShown(true);
+        }}
+      >
+        <PanelConnections panelId={panelId} />
+        <OpenSeams panelId={panelId} />
+      </Section>
     </>
   );
 }

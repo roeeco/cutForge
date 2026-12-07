@@ -1,5 +1,6 @@
 // Milestone 90: Print a plan opens a print view of the pieces at a stated scale.
 import { test, expect, type Page } from '@playwright/test';
+import { exportOptions } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -18,6 +19,7 @@ test('Print a plan opens a page per kind of piece with its scale and title block
   });
   await page.getByRole('button', { name: /Download for laser/ }).click();
   const popup = context.waitForEvent('page');
+  await exportOptions(page);
   await page.getByTestId('export-spec').click();
   const p = await popup;
   await p.waitForLoadState();

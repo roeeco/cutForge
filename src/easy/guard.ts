@@ -11,6 +11,7 @@ import { pointInPolygon } from '../geom/vec';
 import { minWeb, panelFit, shapeFit, webTo, type PanelFit } from '../model/validate';
 import { matOf } from '../model/materials';
 import { autoConnect, solve } from '../model/ops';
+import { COVERS_AREA, flapsOn, overlap } from '../model/foldChecks';
 
 export type GuardWhy = 'edge' | 'joint' | 'shape' | 'text';
 /** What the last guarded edit did, for the tooltip: the shape, why, and the web kept (mm). */
@@ -22,7 +23,7 @@ export function minTextSize(d: Design, panelId: string, op: Detail['op']): numbe
   return op === 'cut' ? Math.max(8, Math.ceil(3 * t)) : Math.max(4, Math.ceil(t));
 }
 
-type Ctx = { outline: P2[]; plain: P2[]; holes: P2[][]; others: P2[][]; min: number; fit: PanelFit; p: Panel };
+type Ctx = { outline: P2[]; plain: P2[]; holes: P2[][]; others: P2[][]; flaps: P2[][]; min: number; fit: PanelFit; p: Panel };
 
 export function panelCtx(d: Design, p: Panel, moving: Set<string>): Ctx {
   const notches = panelNotches(d, p);
@@ -31,7 +32,7 @@ export function panelCtx(d: Design, p: Panel, moving: Set<string>): Ctx {
   const rest: Panel = { ...p, details: p.details.filter((x) => !moving.has(x.id)) };
   const others: P2[][] = [];
   for (const dt of p.details) if (!moving.has(dt.id) && dt.op === 'cut' && !isOutlineShape(p, dt.id)) for (const ip of instancePolys(dt)) others.push(...ip.polys);
-  return { outline: panelOutline(rest, notches), plain: panelOutline(rest, {}), holes: [...ex.holes, ...ex.cuts], others, min: minWeb(d, p.id), fit: panelFit(d, rest), p: rest };
+  return { outline: panelOutline(rest, notches), plain: panelOutline(rest, {}), holes: [...ex.holes, ...ex.cuts], others, flaps: flapsOn(d, p.id), min: minWeb(d, p.id), fit: panelFit(d, rest), p: rest };
 }
 
 /** Do two closed polygons overlap or come closer than `gap`? */
@@ -53,6 +54,8 @@ export function trouble(ctx: Ctx, dt: Detail): GuardWhy | null {
   // the export check's own rule (a shape on a plain rectangle keeps the web from its deepest joint notch)
   if (shapeFit(ctx.fit, ctx.p, dt, false)) return 'joint';
   if (polys.some((poly) => ctx.holes.some((h) => tooClose(poly, h, web)))) return 'joint';
+  // a hole a glue flap would cover once it is folded on (the export check's `val.flapCovers`)
+  if (cut && polys.some((poly) => ctx.flaps.some((f) => overlap(poly, f) > COVERS_AREA))) return 'joint';
   if (cut && polys.some((poly) => ctx.others.some((o) => tooClose(poly, o, ctx.min)))) return 'shape';
   return null;
 }

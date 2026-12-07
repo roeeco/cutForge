@@ -13,6 +13,7 @@ import { standardOf } from '../src/standards/name';
 import { traitsOf } from '../src/templates/dielines';
 import { frontWing } from '../src/templates/structures/folderBox';
 import type { Design } from '../src/model/types';
+import { closureOf } from '../src/model/closures';
 
 const fb = templateById('folderBox')!;
 const at = (id: string) => MATERIALS.find((m) => m.id === id)!;
@@ -29,7 +30,8 @@ describe('the folder box', () => {
           expect(buildsClean(d), m.id).toBe(true);
           // (card's sheet is 500 by 300: a bigger net is cut into pieces glued together, as any net too big for it)
           if (m.kind === 'card' && Object.keys(s).length) continue;
-          expect(Object.values(d.connections).every((c) => c.grown && c.kind === 'fold'), m.id).toBe(true);
+          // (a closure is how a lid closes, not a joint: the lid's tuck, the end walls resting on the front)
+          expect(Object.values(d.connections).every((c) => (c.grown && c.kind === 'fold') || c.kind === 'closure'), m.id).toBe(true);
           expect(traitsOf(d), m.id).toContain('noGlue');
         }
       });
@@ -67,7 +69,10 @@ describe('the folder box', () => {
     const shapes = (id: string) => (d.panels[id].edgeFlaps ?? []).map((f) => [f.edge, f.shape, Math.round(f.len * 10) / 10]).sort();
     expect(shapes('t:base')).toEqual([['e1', 'dust', Math.round((50 - c) * 10) / 10], ['e3', 'dust', Math.round((50 - c) * 10) / 10]]);
     expect(shapes('t:front')).toEqual([['e1', 'dust', frontWing(80)], ['e3', 'dust', frontWing(80)]]);
-    expect(shapes('t:lid').map((x) => x[1])).toEqual(['dust', 'tuck', 'dust']);
+    expect(shapes('t:lid').map((x) => x[1])).toEqual(['dust', 'dust']);
+    // the lid's tuck is its closure, down inside the other wall; the end walls rest against the front with no lip
+    expect(closureOf(d, 't:lid').style).toBe('tuck');
+    expect(['t:end-1', 't:end-2'].map((e) => closureOf(d, e).style)).toEqual(['rest', 'rest']);
     expect(frontWing(80)).toBe(20);
     expect(frontWing(200)).toBe(30);
   });

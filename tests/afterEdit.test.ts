@@ -154,3 +154,29 @@ describe('Fix and Fix all', () => {
     expect(done.every((i) => i.key !== 'val.selfCross')).toBe(true);
   });
 });
+
+describe('an edit that makes the net too big for its sheet says so', () => {
+  it('a card box made 200 mm tall: two walls cut off to fit, named in the edit check; back to 40, nothing to say', async () => {
+    const { addTray, setTrayHeight } = await import('../src/model/ops');
+    const before = createDesign(CARD);
+    const b = addRootPanel(before, 0, 0, 120, 85);
+    const id = addTray(before, b, 40)!;
+    solve(before);
+    const after = copy(before);
+    setTrayHeight(after, id, 200);
+    const c = checkEdit(before, after);
+    expect(c.broke).toEqual([]);
+    expect(c.cut).toHaveLength(2);
+    for (const k of c.cut) expect(c.design.connections[k]).toMatchObject({ split: true, autoCut: true, kind: 'glue' });
+    // made taller again, only a fold cut now is news (at 210 a third wall goes); made 40 again the cuts go, and there
+    // is nothing to say
+    const taller = copy(c.design);
+    setTrayHeight(taller, id, 210);
+    const more = checkEdit(c.design, taller).cut;
+    expect(more).toHaveLength(1);
+    expect(c.cut).not.toContain(more[0]);
+    const back = copy(c.design);
+    setTrayHeight(back, id, 40);
+    expect(checkEdit(c.design, back).cut).toEqual([]);
+  });
+});

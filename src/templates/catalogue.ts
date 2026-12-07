@@ -119,6 +119,8 @@ export const CATALOGUE: Card[] = [
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
       // milestone 176 (beta, plywood; boxes.py's IntegratedHingeBox): the lid on pin hinges, knuckles and a pin behind the back wall
       { id: 'pinHinge', structure: 'box', style: 'pinHinge', match: { body: 'cross', lid: 'hinged', pins: true } },
+      // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
+      { id: 'chestHinge', structure: 'box', style: 'chestHinge', match: { body: 'cross', lid: 'hinged', chest: true } },
     ],
   },
   {
@@ -207,8 +209,8 @@ export const CATALOGUE: Card[] = [
   // the owner's list (L9, beta, card and corrugated): the folder box with end walls off the back wall, the lid on the
   // back (FEFCO 0443) or the front (0444)
   { id: 'folderBox', title: 'card.folderBox', word: 'card.folderBox.word', group: 'boxes', status: 'beta', challenges: [], variants: [
-    { id: 'folderBox', structure: 'folderBox', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust,tuck' } },
-    { id: 'folderBoxFront', structure: 'folderBox', style: 'folderBoxFront', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust,tuck' } },
+    { id: 'folderBox', structure: 'folderBox', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust' } },
+    { id: 'folderBoxFront', structure: 'folderBox', style: 'folderBoxFront', match: { body: 'folded', boards: 6, flaps: 'dust,dust,dust,dust,dust,dust' } },
   ] },
   // flat pieces
   {

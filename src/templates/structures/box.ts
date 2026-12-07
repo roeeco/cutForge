@@ -21,12 +21,13 @@ import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray'
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
-import { tOf } from '../../model/materials';
+import { minWeb, tOf } from '../../model/materials';
+import { chestSizes } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
 import { addStack, stackLeast } from '../../model/stack';
 import { addEuroRails, addRackFront, addScrewTop, blockRoom, EURO_DEPTH, fittingsOf, rackFits, type RackKind } from './enclosure';
@@ -91,7 +92,7 @@ export function cleanWith(def: TemplateDef, m: MaterialProfile, p: Params, key: 
       const l = tr ? boxLid(d, tr) : null;
       // milestone 176: *pins*, a lid hinged on pins
       // milestone 184: *screwed*, a top on corner blocks (the engine's drop-in lid, resting on them)
-      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
+      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'chest' ? l.kind === 'hinged' && !!l.chest : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
     }
     // how a mailer's lid closes (after pacxio's mailers): only where that closure fits (it would fall back to the tuck);
     // the default, the roll-end cover, is every box's (`cleanAll` asks through the last word)
@@ -179,11 +180,14 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // milestone 173 (UniversalBox's *flat* and *flatbrim*): a lid with a plug glued under it, or a brim of strips in slots
       // milestone 176 (UniversalBox's hinge edges, IntegratedHingeBox): *pins*, a lid hinged on knuckles and a pin, on plywood
       // milestone 184 (boxes.py's ElectronicsBox): *screwed*, a top screwed on corner blocks, on plywood
-      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): *chest*, a shallow box turning on
+      // knuckles and discs at the side walls' back corners, on plywood
+      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
         if (v === 'pins') return m.kind === 'plywood' && p.shape === 'rect' && pinFits(m, p) && cleanWith(box, m, p, 'lid', v);
+        if (v === 'chest') return m.kind === 'plywood' && p.shape === 'rect' && chestFits(m, p) && cleanWith(box, m, p, 'lid', v);
         if (v === 'closed') return m.kind === 'plywood' && p.shape !== 'round' && p.shape !== 'rounded' && cleanWith(box, m, p, 'lid', v);
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
@@ -194,6 +198,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'closed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.closedShape';
         if (v === 'screwed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !blockRoom(m.thickness, insideWords(p, m)) ? 'sen.why.blockRoom' : 'sen.why.engine';
         if (v === 'pins') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.pinShape' : !pinFits(m, p) ? 'sen.why.pinRoom' : 'sen.why.engine';
+        if (v === 'chest') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !chestFits(m, p) ? 'sen.why.chestRoom' : 'sen.why.engine';
         if (v === 'plug' || v === 'brim') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || (v === 'plug' && p.shape === 'poly') ? 'sen.why.engine' : 'sen.why.lidShape';
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
@@ -563,6 +568,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // milestone 176: a lid hinged on pins
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
+  // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
+  else if (kindLid && p.lid === 'chest') addChestLid(d, tray);
   else if (kindLid && (p.lid === 'plug' || p.lid === 'brim')) {
     // milestone 173: a plug or a brim under the lid's top reaches into the box: the dividers stop under it
     setBoxLid(d, tray, 'liftoff', p.lid);
@@ -663,6 +670,12 @@ export function pinFits(m: MaterialProfile, p: Params): boolean {
   return out(Number(p.width)) >= room.width && Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= room.height;
 }
 
+/** Is the box tall enough for an integrated hinge's knuckle above the walls' joint with the base (`hingeStyleWhy`)? */
+export function chestFits(m: MaterialProfile, p: Params): boolean {
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= z.R + 3 * m.thickness - 1e-6;
+}
+
 /** A box's inside for these words (milestone 184): the sizes said inside, or outside less the walls and the base. */
 export function insideWords(p: Params, m: Pick<MaterialProfile, 'thickness'>): { w: number; d: number; h: number } {
   const t = m.thickness, out = p.sizeAs === 'outside';
@@ -730,6 +743,18 @@ function lowerUnder(d: Design, trayId: string, depth: number) {
  * base's front edge, joined to every wall it meets with the walls' own joint. It does not open (`boxLid`: *fixed*).
  */
 export function addClosedTop(d: Design, trayId: string): string | null {
+  // the box keeps its inside (boxes.py audit, 6 December 2026): the top lies inside the walls' tops, so they rise a board
+  const h = boxSize(d, trayId, 'inside')?.h;
+  const id = growClosedTop(d, trayId);
+  const now = boxSize(d, trayId, 'inside')?.h;
+  if (id && h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) {
+    setBoxSize(d, trayId, { h }, 'inside');
+    solve(d);
+  }
+  return id;
+}
+
+function growClosedTop(d: Design, trayId: string): string | null {
   const t = d.trays[trayId];
   const back = trayRing(d, t).find((r) => r.edge === 'e2')?.wall;
   const B = d.panels[t.baseId];
@@ -786,9 +811,9 @@ function addGrips(d: Design, trayId: string) {
 export function nameRoles(d: Design, role: (name: string, id: string) => void) {
   const named = new Set<string>();
   const name = (n: string, id: string | undefined) => {
-    // a carton's top (`<tray>/top`) and a hanger's header (`<tray>/hanger`) are found by `solve` from their tray's id:
+    // a carton's top (`<tray>/top`), a hanger's header (`<tray>/hanger`) and a folded header's back (`<tray>/hanger/back`) are found by `solve` from their tray's id:
     // they keep that form (the tray's id is made stable)
-    if (!id || named.has(id) || !d.panels[id] || /\/(top|hanger)$/.test(id)) return;
+    if (!id || named.has(id) || !d.panels[id] || /\/(top|hanger|hanger\/back)$/.test(id)) return;
     named.add(id);
     role(n, id);
   };

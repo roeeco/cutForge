@@ -1,6 +1,6 @@
 // Lids (milestone 71, PACKAGING_PLAN.md §6.3): telescoping lids and arched lids. Matched walls: matchedWalls.test.ts.
 import { describe, expect, it } from 'vitest';
-import { MATERIALS } from '../src/model/materials';
+import { MATERIALS, slideFit } from '../src/model/materials';
 import { addArchedLid, addLid, addRootPanel, addTray, autoConnect, createDesign, setPanelSize } from '../src/model/ops';
 import { lidGap, lidOn, lidOnFrame, lidPutOn } from '../src/model/lid';
 import * as THREE from 'three';
@@ -27,7 +27,7 @@ const issues = (d: Design) => validate(d).map((i) => i.key);
 
 describe('telescoping lids', () => {
   for (const m of [CARD, CORR16, PLY])
-    it(`${m.id}: a lid over a box: its outline the box's grown by the wall and the clearance, on top, following the box`, () => {
+    it(`${m.id}: a lid over a box: its outline the box's grown by the wall and the sliding fit, on top, following the box`, () => {
       const { d, base, tray } = box(m);
       const lt = addLid(d, tray)!;
       expect(lt).toBeTruthy();
@@ -36,7 +36,7 @@ describe('telescoping lids', () => {
       expect(lidOn(d, tray)?.id).toBe(lt);
       const lid = d.panels[d.trays[lt].baseId];
       const g = lidGap(d, d.trays[tray]);
-      expect(g).toBeCloseTo(m.thickness + m.clearance, 9);
+      expect(g).toBeCloseTo(m.thickness + slideFit(m), 9);
       expect(lid.w).toBeCloseTo(120 + 2 * g, 9);
       expect(lid.h).toBeCloseTo(80 + 2 * g, 9);
       // beside the box, right side up on the floor, clear of it (milestone 76)
@@ -101,7 +101,10 @@ describe('arched lids', () => {
         expect(bands).toHaveLength(2);
         for (const b of bands) expect(b.fits).toBe(true);
         // the end walls are cut where the bands cross them
-        expect(bands.flatMap((b) => bandCrossings(d, b)).map((x) => x.panelId).sort()).toEqual([...a.sides, ...a.sides].sort());
+        const across = bands.flatMap((b) => bandCrossings(d, b));
+        expect(across.map((x) => x.panelId).filter((id) => a.sides.includes(id)).sort()).toEqual([...a.sides, ...a.sides].sort());
+        // a plywood one's front flap is narrowed between them below the arch (6 December 2026: it ran into the end walls)
+        expect(across.filter((x) => x.panelId === a.flap)).toHaveLength(m.kind === 'plywood' ? 2 : 0);
         // no closure: the arch closes with its own flap
         expect(Object.values(d.connections).some((c) => c.kind === 'closure')).toBe(false);
         expect(issues(d)).toEqual([]);

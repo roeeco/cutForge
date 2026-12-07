@@ -3,22 +3,11 @@
 // The preview orbits and folds and edits nothing; it can be turned off (per
 // browser), and under 1200 px wide it is shown in place of the net on request (900 until the exploratory test
 // report: the card now floats over the nets beside the preview, and below 1200 it left the nets too little room).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useWide } from './useWide';
 import { useStore, useT } from '../store/store';
 import { Plan2D } from './Plan2D';
 import { View3D } from './View3D';
-
-function useWide(px: number): boolean {
-  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(`(min-width: ${px}px)`) : null;
-  const [w, setW] = useState(q ? q.matches : true);
-  useEffect(() => {
-    if (!q) return;
-    const f = () => setW(q.matches);
-    q.addEventListener('change', f);
-    return () => q.removeEventListener('change', f);
-  }, [q]);
-  return w;
-}
 
 export function NetView() {
   const t = useT();

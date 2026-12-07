@@ -25,6 +25,13 @@ export function setMode(m: Mode) {
   if (st.viewPrefs.modeLocked && st.viewPrefs.mode && st.viewPrefs.mode !== m) return;
   // a tool of the other mode stops (nothing it made is kept unconfirmed)
   st.setTool('select');
+  // what the level left owned goes with it (ONE_FRAME_PLAN.md U6): the thing folded up again, Guided's space and note
+  if ((st.viewPrefs.mode ?? 'workshop') !== m) {
+    st.set({ foldT: 1, assemble: null });
+    useStore.setState({ guidedSpace: null, guidedNote: null });
+  }
+  // the protractor is Workshop's (ONE_FRAME_PLAN.md U5)
+  if (m !== 'workshop' && st.sculpt.protractor) st.setSculpt({ protractor: null });
   if (m === 'guided') {
     // Workshop's views do not follow into Guided (milestone 105): no joints view, no outline mode, no 2D editing,
     // no face-on view (setTool above already dropped anything waiting for ✓)
@@ -32,10 +39,14 @@ export function setMode(m: Mode) {
     st.set({ editOutline: null, selVertex: null, edit2d: null, sel2d: null });
     st.setPrefs({ mode: m, joints: false, outlineMode: false });
     if (useStore.getState().view === '2d') st.setView('3d');
-    useStore.setState({ guidedStep: 'build', selection: null });
+    useStore.setState({ step: 'shape', selection: null });
     return;
   }
   st.setPrefs({ mode: m });
+  // from Guided, whose Cut step can show the thing in 3D: the step the view shows
+  const now = useStore.getState();
+  if (now.view === '2d') useStore.setState({ step: 'cut' });
+  else if (now.view === '3d' && now.step === 'cut') useStore.setState({ step: 'shape' });
 }
 
 /** The class's choice (milestone 37): start in its mode, and keep it when it is locked. */

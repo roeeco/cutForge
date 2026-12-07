@@ -67,13 +67,13 @@ describe('three levels', () => {
     const base = aBox();
     s().setPrefs({ joints: true });
     s().openSolo(base);
-    useStore.setState({ guidedStep: 'send' });
+    useStore.setState({ step: 'cut' });
     setMode('guided');
     expect(s().viewPrefs.joints).toBe(false);
     expect(s().viewPrefs.outlineMode).toBe(false);
     expect(s().view).toBe('3d');
     expect(s().soloPanel).toBeNull();
-    expect(s().guidedStep).toBe('build');
+    expect(s().step).toBe('shape');
     s().setPrefs({ mode: 'workshop', outlineMode: true });
     setMode('guided');
     expect(s().viewPrefs.outlineMode).toBe(false);
@@ -95,13 +95,13 @@ describe('the step', () => {
     const past = s().past.length;
     s().select({ kind: 'panel', id: base });
     s().openSolo(base);
-    s().setGuidedStep('decorate');
-    expect(s().guidedStep).toBe('decorate');
+    s().setStep('details');
+    expect(s().step).toBe('details');
     expect(s().selection).toBeNull();
     expect(s().view).toBe('3d');
     expect(s().past.length).toBe(past);
     s().replaceDesign(createDesign());
-    expect(s().guidedStep).toBe('build');
+    expect(s().step).toBe('shape');
   });
 });
 

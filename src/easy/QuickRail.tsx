@@ -39,8 +39,8 @@ export function startAction(a: QuickAction) {
   st.setShapeOp(a === 'hole' ? 'cut' : 'engrave');
 }
 
-/** The key shown for an action ('D D': Standing board is Divider's key pressed again). */
-const keyOf = (a: QuickAction) => (a === 'standing' ? 'D D' : Object.keys(QUICK_KEYS).find((k) => QUICK_KEYS[k] === a)!.toUpperCase());
+/** The key shown for an action (Standing board is Divider's key pressed twice, said in words: "D D" read as a typo). */
+const keyOf = (a: QuickAction, t: ReturnType<typeof useT>) => (a === 'standing' ? t('quick.keyTwice', { k: 'D' }) : Object.keys(QUICK_KEYS).find((k) => QUICK_KEYS[k] === a)!.toUpperCase());
 
 export function QuickRail() {
   const t = useT();
@@ -64,7 +64,7 @@ export function QuickRail() {
               <Icon name={a.icon} />
               <span className="tip" aria-hidden>
                 {t(a.key)}
-                <kbd>{keyOf(a.id)}</kbd>
+                <kbd>{keyOf(a.id, t)}</kbd>
               </span>
             </button>
           );

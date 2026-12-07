@@ -52,6 +52,58 @@ test('a card lid grown to the front wall: the grow card says it will close the b
   expect(errors).toEqual([]);
 });
 
+test('the closing edge (DIELINE_DNA_PLAN.md D4 item 2): a lid’s lip moved to a side goes into that wall, one undo step; back on the far edge as it was', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('start-go').click();
+  const lid = await S<string>(page, () => {
+    const { store, ops } = (window as any).__cutforge;
+    let id = '';
+    store.getState().apply((d: any) => {
+      const base = ops.addRootPanel(d, 0, 0, 120, 80);
+      ops.addTray(d, base, 50);
+      ops.autoConnect(d);
+      const back = (Object.values(d.connections).find((c: any) => c.grown && c.a.panelId === base && c.a.edge === 'e2') as any).b.panelId;
+      id = ops.growPanel(d, back, 'e2', { height: 79.5, angle: 90, dir: 'up', kind: 'fold' }).panelId;
+      ops.autoConnect(d);
+    });
+    store.getState().set({ selection: { kind: 'panel', id } });
+    return id;
+  });
+  await expect(page.getByTestId('closure-section')).toBeVisible();
+  const pics = page.getByTestId('closure-lipon').getByRole('radio');
+  await expect(pics).toHaveCount(3);
+  await expect(page.getByTestId('closure-lipon-e2')).toHaveAttribute('aria-checked', 'true');
+  const front = await page.getByTestId('closure-seals').textContent();
+  const before = await design(page);
+  const into = (await page.getByTestId('closure-lipon-e1').textContent())!;
+  await page.getByTestId('closure-lipon-e1').click();
+  await expect(page.getByTestId('closure-lipon-e1')).toHaveAttribute('aria-checked', 'true');
+  // the card now says the lid reaches that side wall, the one the picture named
+  await expect(page.getByTestId('closure-seals')).not.toHaveText(front!);
+  const wall = into.trim().replace(/^Into /, '');
+  await expect(page.getByTestId('closure-seals')).toContainText(wall);
+  let d = await design(page);
+  expect(d.closures[lid].lipOn).toBe('e1');
+  expect(d.connections[`close:${lid}`].a.edge).toBe('e1');
+  await page.screenshot({ path: test.info().outputPath('side-lip.png') });
+  // one undo step back
+  await S(page, () => (window as any).__cutforge.store.getState().undo());
+  await expect(page.getByTestId('closure-lipon-e2')).toHaveAttribute('aria-checked', 'true');
+  d = await design(page);
+  expect(d.closures?.[lid]?.lipOn).toBeUndefined();
+  expect(d.connections[`close:${lid}`]).toEqual(before.connections[`close:${lid}`]);
+  // and the far edge again, as a choice: nothing of the side lip left
+  await page.getByTestId('closure-lipon-e3').click();
+  await page.getByTestId('closure-lipon-e2').click();
+  d = await design(page);
+  expect(d.closures[lid].lipOn).toBeUndefined();
+  expect(d.connections[`close:${lid}`].geom).toEqual(before.connections[`close:${lid}`].geom);
+  expect(errors).toEqual([]);
+});
+
 test.describe('Quick build cartons (milestone 68)', () => {
   test.use({ storageState: QUICK_STATE });
   test('a Box of kind Carton: no base cut, one strip of walls, a tuck lid, a bottom that snaps shut, ready to cut', async ({ page }) => {

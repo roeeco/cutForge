@@ -6,6 +6,7 @@ import type { ConnectionKind, Design, MaterialProfile, P2, V3 } from '../../mode
 import { boxRecipe, type Footprint } from '../../easy/recipes';
 import { addDetail, addFreePanel, addPathShape, laminateBoards, setTrayKinds, solve } from '../../model/ops';
 import { toWorld } from '../../model/frame';
+import { patchJoints } from '../../model/jointDefaults';
 import { builtFor, cleanWith, mainTray } from './box';
 import type { ParamDef, Params, TemplateDef } from '../types';
 
@@ -22,6 +23,18 @@ export const boardStock = (m: MaterialProfile) => m.kind === 'plywood' || (m.kin
  * it). Listed in DECISIONS.md with each preset that uses it.
  */
 export const plywoodOnly = (m: MaterialProfile) => m.kind === 'plywood';
+
+/** A preset of the board-built lane (made of boards of their own, for plywood and 4 mm board). */
+export const boardLane = (t: Pick<TemplateDef, 'canMake'>) => t.canMake === boardStock || t.canMake === plywoodOnly;
+
+/**
+ * A board-built preset on corrugated board asks for tabs in slots for all its joints (the owner, 21 November: tabs in
+ * slots on 4 mm board): boards that slot together are what these presets are, and the record they are recognised by.
+ * Corrugated board glues by default elsewhere since 6 December 2026; the student can still choose glue in the lists.
+ */
+export function boardJoints(d: Design) {
+  if (d.material.kind === 'corrugated') patchJoints(d, { base: 'tabslot', corner: 'tabslot', divider: 'tabslot' });
+}
 
 /**
  * A box of boards (R4): on plywood its walls are fingered to the base and to each other, as any plywood box; on

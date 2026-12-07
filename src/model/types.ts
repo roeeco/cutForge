@@ -222,6 +222,8 @@ export type Panel = {
    * its tab goes into. Taking the lid off (`setBoxLid`) lowers the wall and closes the slot again.
    */
   followLid?: { tray: string; lock: FollowLock; lip?: string; raised?: number; /** Tab and slot: the slot cut in the far wall. */ slot?: { wall: string; detail: string } };
+  /** The integrated hinge (6 December 2026): a disc turning in a side wall's knuckle, the lid tray's id and which side. */
+  disc?: { lid: string; side: 'left' | 'right' };
   /** Milestone 176: a knuckle of a pin hinge: the lid it hinges, whether it stands on the lid or on the back wall, and which one it is (from the left). */
   knuckle?: PanelKnuckle;
   /**
@@ -632,7 +634,19 @@ export type Design = {
   outcome?: OutcomeKind;
   /** Milestone 126: how the shapes were made into boards (the Make card's settings and the student's choices by key). Absent: not made. */
   make?: MakeSpec;
+  /**
+   * ONE_FRAME_PLAN.md U2: what the student chose for a shape's faces, by `FaceRef` (`<shapeId>:<role>`, a lid by a
+   * cut's `lid/<shapeId>:<role>`), before or after Make. A made face that joins several parts is open when any of
+   * its parts is. Absent: every face closed. Make writes `make.open` from it, so an older version still reads it.
+   */
+  faces?: Record<string, FaceChoice>;
 };
+
+/**
+ * A face's choice: left open (ONE_FRAME_PLAN.md U2), or made a lid (U3) folded off its neighbour across `hinge` (that
+ * neighbour's `FaceRef`), closed with `closure` (absent: its board's first style that can be made).
+ */
+export type FaceChoice = { state: 'open' } | { state: 'lid'; hinge: string; closure?: ClosureStyle };
 
 /** How a sculpture is made (SHAPES_TO_DIELINES_PLAN.md §4.5). Keys are the face graph's (`FaceKey`, `EdgeKey`). */
 export type MakeSpec = {
@@ -653,6 +667,11 @@ export type MakeSpec = {
   solid?: { kind: 'pyramid' | 'diamond'; w: number; h: number; n: number };
   /** Milestone 130: a lid by a cut, this far below the top (mm); the lid is made beside the box, both open at the cut. */
   lid?: number;
+  /**
+   * ONE_FRAME_PLAN.md U3: faces made lids, by face key: each a board folded off the face across `hinge` (a face key),
+   * its other edges free, closed by the closures. The unfolder lays the face with that edge a fold and the others cut.
+   */
+  lids?: Record<string, { hinge: string; closure?: ClosureStyle }>;
   /** Milestone 129: the shapes' key when this was made (*Update from shape* shows when it differs). */
   shapeKey?: string;
 };
@@ -700,6 +719,11 @@ export type Shape3 = {
   n2?: number;
   /** Group (milestone 121): the hull of its solid members, not their union. */
   hull?: true;
+  /**
+   * The shape it stands on (ONE_FRAME_PLAN.md U5), in the same list: it stays on that shape's top when the shape's
+   * height changes, until it is dragged off it or lifted. Absent: it stands where it was put.
+   */
+  on?: string;
   /** Box and prism: footprint corner radii by corner index (absent or 0 = sharp). */
   corners?: number[];
   /** Extrude and revolve: the outline. */
@@ -740,7 +764,11 @@ export type ShapeSketch = { plane: 'floor' | 'upright'; v: 2 } & SketchGraph;
  * `thumb`: a half-round notch in the front wall's top; `dust`: dust flaps on
  * the side walls (tuck and tab).
  */
-export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean };
+/**
+ * A lid's closure settings. `lipOn` (DIELINE_DNA_PLAN.md D4 item 2): the lid's edge its lip is on, the far edge (`e2`,
+ * absent) or a side (`e1`, `e3`); the dust flaps go on the walls under the edges beside it that are not the hinge.
+ */
+export type Closure = { style: ClosureStyle; lip?: number | null; thumb?: boolean; dust?: boolean; lipOn?: 'e1' | 'e2' | 'e3' };
 export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'roll' | 'lock' | 'tear';
 
 /**
@@ -793,6 +821,11 @@ export type Tray = {
    * corner (the back left): a tube. Absent: a base that is cut.
    */
   base?: 'open';
+  /**
+   * A plywood drawer's sleeve (boxes.py audit, 6 December 2026): a box lying on its back, its cut base the back the
+   * drawer stops on, open at the front. Absent on a card or corrugated sleeve, which is a tube (`base: 'open'`).
+   */
+  sleeve?: true;
   /** Milestone 68: how the top closes: a tuck lid folded off the back wall (`tuck`), or four flaps (`seal`); C2: a regular slotted container's flaps (`rsc`); absent: open. */
   top?: TrayTop;
   /**
@@ -822,6 +855,13 @@ export type Tray = {
   curveKind?: 'teeth' | 'tabslot' | 'none';
   /** Milestone 71: this tray is the telescoping lid of the tray named (its base follows that box's outline, turned over on top of it). */
   lidOf?: string;
+  /**
+   * The integrated hinge (the owner, 6 December 2026; src/model/chestHinge.ts, after boxes.py's IntegratedHingeBox):
+   * this lid tray (`lidOf`) has the box's outline and stands on its walls, turning about the top of the back wall's
+   * outer face on knuckles in the side walls (discs turning in them, its back wall's pins in their slots). Absent: a
+   * cap that lifts off.
+   */
+  chest?: { open: number };
   /** A lid of its own moved by the student (milestone 76): where it lies beside its box, the corner of its outline nearest the box's front left, in the box base's coordinates. Absent: at the box's front right, 20 mm clear. */
   lidAt?: { x: number; y: number };
   /**

@@ -45,8 +45,9 @@ describe('a wall kept at the edge by Wall to base → Tabs and slots', () => {
 
     const r = setAllJoints(d, 'base', 'tabslot');
     settle(d);
-    // the three square walls change and stand in; the 70° wall keeps its fold
-    expect(r).toMatchObject({ changed: 3, kept: 1 });
+    // the three square walls change and stand in, and so do the 70° wall's two seats on the side walls (glued by
+    // default since 6 December 2026); the 70° wall keeps its fold
+    expect(r).toMatchObject({ changed: 5, kept: 1 });
     expect(d.connections[lean.connectionId].kind).toBe('fold');
     expect(d.panels[right].frame.o[0]).toBeCloseTo(38.45, 6);
     // its ends move in with the side walls' outer faces, and stand on them again

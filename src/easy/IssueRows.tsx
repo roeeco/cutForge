@@ -27,7 +27,7 @@ export function IssueRows({
 }: {
   d: Design;
   issues: Issue[];
-  prefix: 'ready' | 'export';
+  prefix: 'ready' | 'export' | 'cut';
   onShow?: () => void;
   fallback?: (i: Issue) => void;
 }) {
@@ -87,7 +87,7 @@ function Row({
 }: {
   d: Design;
   i: Issue;
-  prefix: 'ready' | 'export';
+  prefix: 'ready' | 'export' | 'cut';
   name: (id: string) => string;
   preview: FixPreview | null;
   onShow?: () => void;

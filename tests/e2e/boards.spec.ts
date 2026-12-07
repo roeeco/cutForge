@@ -637,7 +637,9 @@ test.describe('the Board tool, joints view and grow bar (follow-ups, milestone 4
     }
   });
 
-  test('the grow ghost’s ✓ sits below its height arrow', async ({ page }) => {
+  // above the arrow, clear of it, since 6 December 2026: below the top edge it lay on the wall and, on a low wall, on
+  // the angle's label at its foot
+  test('the grow ghost’s ✓ sits above its height arrow, off the wall', async ({ page }) => {
     await start(page, 'ply-3');
     const { base } = await plyBox(page);
     await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void (window as any).__cutforge.ops.addRootPanel(d, 80, 30, 80, 60)));
@@ -647,7 +649,7 @@ test.describe('the Board tool, joints view and grow bar (follow-ups, milestone 4
     await page.waitForTimeout(400);
     const arrow = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.handleAt('ghost-height'));
     const bar = (await page.getByTestId('grow-ghost-bar').boundingBox())!;
-    expect(bar.y).toBeGreaterThan(arrow.y + 10);
+    expect(bar.y + bar.height).toBeLessThan(arrow.y - 40);
     void base;
   });
 

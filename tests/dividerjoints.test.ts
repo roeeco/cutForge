@@ -42,6 +42,10 @@ const listed = (d: Design, g: 'base' | 'corner' | 'divider') =>
 describe('Dividers: every divider of a box in one choice', () => {
   it("an open card box with three dividers: Dividers → Glue glues every divider and leaves the box's walls and corners", () => {
     const { d } = openBoxWithDividers(CARD);
+    // card glues its dividers by default (6 December 2026): the student had them on tabs
+    expect(dividerJoints(d).every((c) => c.kind === 'glue')).toBe(true);
+    ops.setAllJoints(d, 'divider', 'tabslot');
+    settle(d);
     const joints = dividerJoints(d);
     expect(joints.length).toBeGreaterThanOrEqual(9);
     // they are the Dividers list's joints, not Wall to base's

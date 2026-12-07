@@ -116,6 +116,24 @@ function endingWhy(d: Design, p: Panel, e: EdgeSeg, ending: Ending): MsgKey | nu
   return null;
 }
 
+/**
+ * The ending the app would choose for a free edge, and why (ONE_FRAME_PLAN.md U8: endings had only reasons why one
+ * cannot be made). The top of a grown board (the edge across from its hinge) closes with a tuck flap that opens
+ * again; a side of a grown board joins the next board with a glue flap; any other edge is stiffened by a plain flap.
+ * When that one cannot go on this edge, the first that can, with the plain reason.
+ */
+export function endingAdvice(d: Design, panelId: string, edge: string): { ending: Ending; why: MsgKey } {
+  const p = d.panels[panelId];
+  const e = p && findEdge(p, edge);
+  const grown = !!p && Object.values(d.connections).some((c) => c.grown && c.b.panelId === panelId);
+  let pick: { ending: Ending; why: MsgKey } = { ending: 'plain', why: 'endings.advice.plain' };
+  if (grown && e?.key === 'e2') pick = { ending: 'tuck', why: 'endings.advice.top' };
+  else if (grown && (e?.key === 'e1' || e?.key === 'e3')) pick = { ending: 'glue', why: 'endings.advice.side' };
+  if (!p || !e || !endingWhy(d, p, e, pick.ending)) return pick;
+  const ok = ENDINGS.find((k) => k !== 'none' && !endingWhy(d, p, e, k));
+  return { ending: ok ?? 'plain', why: 'endings.advice.plain' };
+}
+
 /** The ends of a board: one row per edge it can end on (milestone 161). Empty for a board that takes none. */
 export function boardEndings(d: Design, panelId: string): BoardEnding[] {
   const p = d.panels[panelId];

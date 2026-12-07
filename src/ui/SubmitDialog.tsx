@@ -5,6 +5,7 @@
 import { applyClassMode } from '../easy/mode';
 import { useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
+import { useEscape } from '../store/hooks';
 import { api, type ApiError, type ClassInfo } from '../net/api';
 import { validate } from '../model/validate';
 import { fmtNum, type MsgKey } from '../i18n';
@@ -16,6 +17,7 @@ import { CODE_KEY, NAME_KEY, differs, errKeyOf, profileMismatch, remember, submi
 
 export function SubmitDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
+  useEscape(onClose);
   const d = useStore((s) => s.design);
   const [code, setCode] = useState(() => remember(CODE_KEY));
   const [name, setName] = useState(() => remember(NAME_KEY));

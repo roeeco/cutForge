@@ -216,13 +216,13 @@ function Spaces({ d, B }: { d: Design; B: Basis }) {
 }
 
 export function GuidedLayer() {
-  const step = useStore((s) => s.guidedStep);
+  const step = useStore((s) => s.step);
   const d = useStore((s) => s.design);
   const foldT = useStore((s) => s.foldT);
   const kind = useMemo(() => kindOf(d), [d]);
   const tray = boxTrayOf(d);
   const B = useMemo(() => (tray ? basisOf(d, tray) : null), [d, tray]);
-  const on = step === 'build' && kind === 'box' && !!tray && !!B && foldT >= 0.999;
+  const on = step === 'shape' && kind === 'box' && !!tray && !!B && foldT >= 0.999;
   // test hook: where the handles are in the world (projected by the stage's own hook)
   useEffect(() => {
     const w = window as unknown as { __cutforge?: Record<string, unknown> };

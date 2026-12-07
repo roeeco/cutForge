@@ -17,6 +17,7 @@ import { trayRing } from '../model/cartons';
 import { boxLid } from '../easy/lid';
 import { validate } from '../model/validate';
 import { settleUnderFlaps } from '../model/settleDivider';
+import { GROOVE } from '../model/foldChecks';
 import { NOTE_KEYS } from '../easy/notes';
 import { joints } from '../model/split';
 import { pack, pieceCopies } from '../model/pack';
@@ -24,6 +25,7 @@ import { layoutCost } from '../model/split';
 import { contourArea, flattenContour } from '../geom/vec';
 import { constructionSet } from '../model/place';
 import { foldsAsCarton } from '../model/materials';
+import { closureId, closureOf } from '../model/closures';
 import { toWorld } from '../model/frame';
 import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { addDividerRec, solve } from '../model/ops';
@@ -85,7 +87,8 @@ function dividersOf(d: Design, tray: string, fresh: Design | null): DividerCarry
       side: P.place?.side ?? 1,
       ...(P.material ? { material: P.material } : {}),
       w: P.w,
-      shapes: mine(d, id, fresh),
+      // (not its grooves for the old box's flaps: the new box's are cut afresh)
+      shapes: mine(d, id, fresh).filter((x) => !x.id.startsWith(GROOVE)),
     };
   });
 }
@@ -137,8 +140,8 @@ export function traitsOf(d: Design): Trait[] {
   // closes again: a tuck (L6: or a side tuck), a lid that lifts off or is hinged (not one torn open), a drawer
   const lid = r.lid ?? 'none';
   if (r.top === 'tuck' || r.top === 'sideTuck' || r.top === 'sideTuckBack' || r.relation === 'drawer' || ((lid === 'hinged' || lid === 'liftoff' || lid === 'follow' || lid === 'arched') && r.close !== 'tear')) out.add('reclosable');
-  // (L13: a folded piece closed by a tuck flap, a pillow pack's tongue)
-  if (r.body === 'folded' && Object.values(d.panels).some((p) => p.edgeFlaps?.some((f) => f.shape === 'tuck'))) out.add('reclosable');
+  // (L13: a folded piece closed by a tuck flap, a pillow pack's tongue; or by a lid's tuck closure, the folder box's)
+  if (r.body === 'folded' && Object.values(d.panels).some((p) => p.edgeFlaps?.some((f) => f.shape === 'tuck') || (d.connections[closureId(p.id)] && closureOf(d, p.id).style === 'tuck'))) out.add('reclosable');
   if (noGlue) out.add('noGlue');
   if (r.bottom === 'snap' || r.bottom === 'snapBack' || r.bottom === 'crash') out.add('lockingBottom');
   if (r.rolled || Object.values(d.panels).some((p) => (p.foldOvers?.length ?? 0) > 0)) out.add('doubleWalls');
@@ -235,8 +238,14 @@ export function drawbacks(cur: Measure, c: Measure): Drawback[] {
   return out;
 }
 
-/** A known dieline that fits the design: its style, the words it is built from, its measure, what it does better and what it costs more. */
-export type Candidate = { style: StyleDef; params: Params; variant: string | null; measure: Measure; advantages: Advantage[]; drawbacks: Drawback[] };
+/**
+ * A known dieline that fits the design: its style, the words it is built from, its measure, what it does better and
+ * what it costs more. `better`: it does something better and that makes up for what it costs, keeping all the design
+ * is good for; otherwise it is one of the other styles that fit, shown with its trade-off (the owner, 6 December 2026:
+ * "sometimes one option is available"). `loses`: what the design is good for that it is not. `same`: the design's own
+ * kind of box, made the known way (a box glued from five boards, offered as its tray folded from one piece).
+ */
+export type Candidate = { style: StyleDef; params: Params; variant: string | null; measure: Measure; advantages: Advantage[]; drawbacks: Drawback[]; better: boolean; loses: Trait[]; same: boolean };
 
 /** The styles that might fit a box in this material: box structures that make it, shown, not told apart by sizes alone. */
 export function candidateStyles(m: MaterialProfile): StyleDef[] {
@@ -310,36 +319,49 @@ export function ownVariant(d: Design): string | null {
 }
 
 /**
- * The offer from styles built for a box: those that keep everything the design is good for (a box that closes again
- * is not offered one that does not) and do something better, one per kind of box (two styles building the same
- * record are one) and one per line (two that read the same, as a reverse and a straight tuck do, are one), and
- * whose advantages at least make up for their drawbacks (a hand-made box is lean on board: a carton round it costs
- * more board and more cutting, and is offered only for what it does). Best first: the most advantages over
- * drawbacks, then the least board, then the fewest joints.
+ * The offer from styles built for a box. The better ones first: those that keep everything the design is good for (a
+ * box that closes again is not offered one that does not as better) and do something better whose advantages at least
+ * make up for their drawbacks (a hand-made box is lean on board: a carton round it costs more board and more cutting,
+ * and is better only for what it does). With `all`, then the other styles that fit its sizes and opening, each with
+ * its trade-off and what it loses (6 December 2026: the offer had often one style, and nothing said why not others).
+ * One per kind of box (two styles building the same record are one) and one per line (two that read the same, as a
+ * reverse and a straight tuck do, are one). The design's own kind of box is offered when the known way of making it
+ * does better (6 December 2026: a box glued from five boards was never offered its own tray folded from one piece,
+ * since it read the same). Best first: the most advantages over drawbacks, then the least board, then the fewest
+ * joints.
  */
-export function offer(box: BoxRead, cur: Measure, own: string | null, xs: (Built | null)[]): Candidate[] {
-  const seen = new Set<string>([recordKey(box.record)]);
+export function offer(box: BoxRead, cur: Measure, own: string | null, xs: (Built | null)[], o: { all?: boolean } = {}): Candidate[] {
+  const mine = recordKey(box.record);
+  const seen = new Set<string>();
   const out: Candidate[] = [];
   for (const b of xs) {
     if (!b || (own && b.variant === own) || seen.has(b.record)) continue;
+    const advs = advantages(cur, b.measure);
+    const same = b.record === mine;
+    // the design's own kind of box, made no better: it is the design
+    if (same && !advs.length) continue;
     seen.add(b.record);
-    if (!cur.traits.every((t) => b.measure.traits.includes(t))) continue;
-    const c: Candidate = { style: b.style, params: b.design.template!.params, variant: b.variant, measure: b.measure, advantages: advantages(cur, b.measure), drawbacks: drawbacks(cur, b.measure) };
-    if (c.advantages.length && net(c) >= 0) out.push(c);
+    const loses = cur.traits.filter((t) => !b.measure.traits.includes(t));
+    const c: Candidate = { style: b.style, params: b.design.template!.params, variant: b.variant, measure: b.measure, advantages: advs, drawbacks: drawbacks(cur, b.measure), better: false, loses, same };
+    c.better = !loses.length && advs.length > 0 && net(c) >= 0;
+    if (c.better || o.all) out.push(c);
   }
   const lines = new Set<string>();
-  return rankCandidates(out).filter((c) => {
-    const k = JSON.stringify([c.advantages, c.drawbacks]);
+  // the others: those that keep what the design is good for first
+  const others = rankCandidates(out.filter((c) => !c.better)).sort((x, y) => x.loses.length - y.loses.length);
+  const ranked = [...rankCandidates(out.filter((c) => c.better)), ...others];
+  return ranked.filter((c) => {
+    const k = JSON.stringify([c.advantages, c.drawbacks, c.loses]);
     if (lines.has(k)) return false;
     lines.add(k);
     return true;
   });
 }
 
-/** The known dielines that fit a box, best first (see `offer`); built all at once (the card builds them a few at a time). */
-export function candidatesFor(d: Design, box: BoxRead | null = readBox(d), cur: Measure | null = box ? measure(d) : null): Candidate[] {
+/** The known dielines that fit a box, best first (see `offer`; `all`: the others that fit after them); built all at once (the card builds them a few at a time). */
+export function candidatesFor(d: Design, box: BoxRead | null = readBox(d), cur: Measure | null = box ? measure(d) : null, o: { all?: boolean } = {}): Candidate[] {
   if (!box || !cur) return [];
-  return offer(box, cur, ownVariant(d), candidateStyles(box.material).map((s) => buildStyle(s, box)));
+  return offer(box, cur, ownVariant(d), candidateStyles(box.material).map((s) => buildStyle(s, box)), o);
 }
 
 /** Advantages less drawbacks, each one, the cut's length a half (it costs the cutter's time, not the box's use). */

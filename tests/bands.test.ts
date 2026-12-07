@@ -113,11 +113,19 @@ describe('the band of a fold with a radius', () => {
     const b = bandOf(d, c)!;
     expect(b.pattern.id).toBe('slits');
     expect(b.pattern.why).toBeNull();
-    // slits alternate in columns across the band, a bridge from its edges
+    // slits alternate in columns across the band; as boxes.py's FlexEdge, every other column runs out through one edge
+    // and the others through the other, so neither edge is a solid strip (the rest stay a bridge from the edges)
     expect(b.pattern.count).toBeGreaterThan(10);
+    const len = b.span[1] - b.span[0];
+    const xs = (pick: (lo: number, hi: number) => boolean) => new Set(b.pattern.lines.cuts.filter((s) => pick(Math.min(s.a.y, s.b.y), Math.max(s.a.y, s.b.y))).map((s) => s.a.x.toFixed(3)));
+    const outLow = xs((lo) => lo < 0), outHigh = xs((_, hi) => hi > len);
+    expect(outLow.size).toBe(Math.ceil(b.pattern.count / 2));
+    expect(outHigh.size).toBe(Math.floor(b.pattern.count / 2));
+    expect([...outLow].some((x) => outHigh.has(x))).toBe(false);
     for (const s of b.pattern.lines.cuts) {
-      expect(Math.min(s.a.y, s.b.y)).toBeGreaterThanOrEqual(3 - 1e-9);
-      expect(Math.max(s.a.y, s.b.y)).toBeLessThanOrEqual(b.span[1] - b.span[0] - 3 + 1e-9);
+      const lo = Math.min(s.a.y, s.b.y), hi = Math.max(s.a.y, s.b.y);
+      expect(lo < 0 ? lo : lo - 3 + 1e-9).toBeGreaterThanOrEqual(lo < 0 ? -0.5 - 1e-9 : 0);
+      expect(hi > len ? hi : hi).toBeLessThanOrEqual(hi > len ? len + 0.5 + 1e-9 : len - 3 + 1e-9);
     }
     const piece = buildPieces(d).find((p) => p.panels.some((n) => n.panelId === lid))!;
     expect(piece.panels.map((n) => n.panelId)).toContain(back);

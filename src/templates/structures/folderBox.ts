@@ -14,7 +14,7 @@
 import type { Design, MaterialProfile } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
-import { addEdgeFlap, addRootPanel, growPanel, setEdgeFlap, solve } from '../../model/ops';
+import { addEdgeFlap, addRootPanel, growPanel, setClosure, setEdgeFlap, solve } from '../../model/ops';
 import { foldsAsCarton } from '../../model/materials';
 import { cleanAll } from './box';
 import { sheetLimits } from './shaped';
@@ -62,9 +62,11 @@ function generateFolder(d: Design, p: Params, role: (name: string, id: string) =
   flap(front, 'e3', fw, [0, g]);
   flap(base, 'e1', H / 2 - c, [fw + c, g]);
   flap(base, 'e3', H / 2 - c, [g, fw + c]);
-  addEdgeFlap(d, lid, 'e2', { shape: 'tuck' });
-  setEdgeFlap(d, lid, 'e2', { angle: 90, dir: 'in' });
   solve(d);
+  // the lid closes with a tuck down inside the other wall (its closure, as a carton's lid); the end walls reach the
+  // front only to stand against it, so they rest there with no lip
+  setClosure(d, lid, { style: 'tuck' });
+  for (const e of ends) setClosure(d, e!, { style: 'rest' });
 }
 
 const num = (key: string, label: MsgKey, min: number, max: number, dflt: number): ParamDef => ({ key, label, type: 'number', unit: 'mm', min, max, default: dflt });

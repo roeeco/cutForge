@@ -1,8 +1,10 @@
 // The waffle design's rail (WAFFLE_MODE.md §5.1): Select, Shapes, Sketch,
-// Radius, Solid / Hole, and Group / Ungroup when the selection allows.
+// Radius, Solid / Hole, and Group / Ungroup when the selection allows. Sketch and Radius are Workshop's
+// (ONE_FRAME_PLAN.md U5, the 'sculpt.tools' row): Quick build's rail is Select and Shapes.
 import { selectedShapeIds, useStore, useT, type Tool } from '../../store/store';
 import type { MsgKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
+import { shown, useFeature } from '../../easy/features';
 import { canGroup, canUngroup, groupSelected, toggleHole, ungroupSelected } from './commands';
 
 export function SculptRail() {
@@ -12,6 +14,7 @@ export function SculptRail() {
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
   const nextHole = useStore((s) => s.sculpt.nextHole);
+  const tools = shown(useFeature('sculpt.tools'));
   const ids = selectedShapeIds(sel);
   const allHoles = ids.length ? ids.every((id) => d.sculpt?.shapes[id]?.hole) : nextHole;
   const btn = (id: Tool, key: MsgKey, icon: string, kbd: string) => (
@@ -40,8 +43,8 @@ export function SculptRail() {
       {stage === 'shape' && (
         <>
           {btn('shapes', 'sculpt.tool.shapes', 'shapes', 'S')}
-          {btn('sketch', 'sculpt.tool.sketch', 'polygon', 'K')}
-          {btn('radius', 'sculpt.tool.radius', 'curve', 'F')}
+          {tools && btn('sketch', 'sculpt.tool.sketch', 'polygon', 'K')}
+          {tools && btn('radius', 'sculpt.tool.radius', 'curve', 'F')}
           <div className="rail-sep" />
           <button className={allHoles ? 'on' : ''} aria-pressed={allHoles} aria-label={t('sculpt.tool.hole')} onClick={toggleHole} data-testid="sculpt-hole">
             <Icon name="hole" />

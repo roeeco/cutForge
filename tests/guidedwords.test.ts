@@ -48,7 +48,8 @@ describe('Guided stays apart', () => {
     expect(readFileSync('src/App.tsx', 'utf8')).not.toMatch(/from '\.\/guided\//);
   });
 
-  it("Guided never mounts the other levels' cards and bars", () => {
-    for (const f of files('src/guided')) expect(readFileSync(f, 'utf8'), f).not.toMatch(/from '\.\.\/ui\/(Inspector|Toolbar|TopBar|StartScreen|DesignSettings|Selection|MultiPanel)'|from '\.\.\/easy\/QuickRail'/);
+  it("Guided never mounts the other levels' cards and rails", () => {
+    // the top bar is the same at every level (ONE_FRAME_PLAN.md U6); the cards and the rails stay the other levels'
+    for (const f of files('src/guided')) expect(readFileSync(f, 'utf8'), f).not.toMatch(/from '\.\.\/(\.\.\/)?ui\/(Inspector|Toolbar|StartScreen|DesignSettings|Selection|MultiPanel)'|from '\.\.\/(\.\.\/)?easy\/QuickRail'/);
   });
 });

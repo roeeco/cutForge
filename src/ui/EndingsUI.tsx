@@ -12,35 +12,40 @@ import { NumField } from './NumField';
 import { AngleDial } from './AngleDial';
 import { PictureChoice, type PicName } from './Pictures';
 import { Icon } from './icons';
+import { Section } from './Section';
 import { shown, useFeature } from '../easy/features';
 import type { MsgKey } from '../i18n';
 import type { ConnectionKind } from '../model/types';
 
 export const ENDING_PICS: Record<Ending, PicName> = { none: 'endNone', plain: 'flapPlain', tuck: 'flapTuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang', foldover: 'foldOver' };
 
-/** The words for a joint where two edges meet: a glue flap is the lip. */
+/** The words for a joint where two edges meet (a glue flap is called one here too, as on the box card; it was *Lip*). */
 export const jointWord = (k: ConnectionKind): MsgKey => (k === LIP ? 'endings.lip' : (`conn.${k}` as MsgKey));
 
 export function EndingsSection({ panelId }: { panelId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
+  // shut by the older setting (milestone 161) until opened or closed here
   const shut = useStore((s) => s.viewPrefs.endingsShut);
   const on = shown(useFeature('endings'));
   if (!on) return null;
   const rows = boardEndings(d, panelId);
   if (!rows.length) return null;
   return (
-    <div className="subsection endings" data-testid="endings-section">
-      <button className="sub-toggle" aria-expanded={!shut} onClick={() => useStore.getState().setPrefs({ endingsShut: !shut })} data-testid="endings-toggle" title={t('endings.help')}>
-        <Icon name={shut ? 'chevRight' : 'chevDown'} size={14} /> {t('endings.title')} <span className="count">{rows.filter((r) => r.kind === 'meets' || r.ending !== 'none').length}</span>
-      </button>
-      {!shut && (
-        <>
-          <p className="note">{t('endings.help')}</p>
-          {rows.map((r) => (r.kind === 'free' ? <FreeRow key={r.edge} panelId={panelId} r={r} /> : <MeetRow key={r.edge} panelId={panelId} r={r} />))}
-        </>
-      )}
-    </div>
+    <Section
+      id="endings"
+      className="subsection endings"
+      testId="endings-section"
+      headTestId="endings-toggle"
+      title={t('endings.title')}
+      count={rows.filter((r) => r.kind === 'meets' || r.ending !== 'none').length}
+      help={t('endings.help')}
+      defaultOpen
+      legacy={shut === undefined ? undefined : !shut}
+    >
+      <p className="note">{t('endings.help')}</p>
+      {rows.map((r) => (r.kind === 'free' ? <FreeRow key={r.edge} panelId={panelId} r={r} /> : <MeetRow key={r.edge} panelId={panelId} r={r} />))}
+    </Section>
   );
 }
 

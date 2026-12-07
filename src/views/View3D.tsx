@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type Quality } from '../store/store';
+import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
 import type { Connection, Content, Design, Detail, FollowLock, Frame, LineType, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
@@ -26,7 +26,7 @@ import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, 
 import { partRoles } from '../model/names';
 import { BandObject } from './bandMesh';
 import { bandOf, bandPose, bandWorld } from '../model/bands';
-import { connKindKey } from '../ui/connLabel';
+import { connKindKey, jointWhy } from '../ui/connLabel';
 import { matOf, tOf } from '../model/materials';
 import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
@@ -57,6 +57,7 @@ import { followPreview } from './follow';
 import { sketchRing, wallCorners } from '../model/edges';
 import { closedAt, handlePlane, OutlineHandles, PolygonTool, PolygonToolCard, type PolyToolHandle } from './polyTool';
 import { MIN_EDGE, trayOf, wallHeight } from '../model/trays';
+import { statedField } from '../ui/BoxSizeUI';
 import { allowedKinds, newTrayKinds } from '../model/jointDefaults';
 import { isOutlineShape } from '../model/outline';
 import { allFoldOvers } from '../model/foldover';
@@ -72,6 +73,8 @@ import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } fr
 import { placePart, placePartBoard } from '../ui/partActions';
 import { closeChoice, closeChoices, heightMarks, wallClosesBox } from '../easy/lid';
 import { closeLabel } from '../ui/EdgeBar';
+import { NetTile, useNetTile } from './NetTile';
+import { EdgeMenu } from './EdgeMenu';
 import { isBoxBase, quickWallHeight } from '../easy/recipes';
 import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
@@ -195,9 +198,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   // milestone 114: where Nets builds in the flat, its ✓ is there and the preview has none (never two)
   const netBuild = shown(useFeature('net.build'));
   const previewGhost = inPreviewStage && !netBuild;
-  const fFloorGizmo = shown(useFeature('stage.floorGizmo')), fPlacedGizmo = shown(useFeature('stage.placedGizmo'));
+  // ONE_FRAME_PLAN.md U7: the stage's own rows and the level's row both say yes (Guided's column hides the gizmos)
+  const fGizmo = shown(useFeature('gizmo'));
+  const fFloorGizmo = fGizmo && shown(useFeature('stage.floorGizmo')), fPlacedGizmo = fGizmo && shown(useFeature('stage.placedGizmo'));
   const fDividerButton = shown(useFeature('stage.dividerButton')), fDividerSlide = shown(useFeature('stage.dividerSlide'));
-  const fShapeGizmo = shown(useFeature('stage.shapeGizmo')), fPan = shown(useFeature('stage.pan')), fDock = shown(useFeature('stage.dock'));
+  const fShapeGizmo = fGizmo && shown(useFeature('stage.shapeGizmo')), fPan = shown(useFeature('stage.pan')), fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings'));
   const [faceHover, setFaceHover] = useState<{ panelId: string; face: 1 | -1 } | null>(null);
   // the tour can leave panels off the stage for a step (the lid while drawing inside the box, milestone 43)
   const tourHidden = useStore((s) => {
@@ -836,6 +841,16 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
       {selEdge && !folded && !jointsOn && (fEdges || previewGhost) && <GrowGhost d={design} panelId={selEdge.panelId} edge={selEdge.edge} m={display.xf.get(selEdge.panelId) ?? IDM} />}
+      {/* ONE_FRAME_PLAN.md U8: the edge's one question, on the stage beside it, on the side away from the grow preview */}
+      {selEdge && !folded && !jointsOn && fEdges && !inPreviewStage && design.panels[selEdge.panelId] && (
+        <EdgeMenu
+          d={design}
+          panelId={selEdge.panelId}
+          edge={selEdge.edge}
+          at={edgeMid(design, design.panels[selEdge.panelId], selEdge.edge, display.xf.get(selEdge.panelId) ?? IDM)}
+          away={ghostFar(design, selEdge.panelId, selEdge.edge, grow, display.xf.get(selEdge.panelId) ?? IDM)}
+        />
+      )}
       {selPanel && design.panels[selPanel] && tool === 'select' && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
       )}
@@ -1718,6 +1733,18 @@ function DetailHit({ c, z, onDown }: { c: ReturnType<typeof detailContour>; z: n
  */
 const knobAt = (w: number) => Math.min(w * 0.2, 40);
 
+/** The middle of a board's edge, on its material's middle, in display space. */
+function edgeMid(d: Design, p: Panel, edge: string, m: THREE.Matrix4): V3 {
+  const [a, b] = edgeLocal(p, edge);
+  return W(m, p.frame, (a.x + b.x) / 2, (a.y + b.y) / 2, tOf(d, p.id) / 2);
+}
+
+/** The middle of the grow preview's far edge (where its height arrow and ✓ stand), in display space; null: no preview. */
+function ghostFar(d: Design, panelId: string, edge: string, grow: GrowOptions, m: THREE.Matrix4): V3 | null {
+  const g = d.panels[panelId] ? effectiveGrow(d, panelId, edge, grow)?.ghost : null;
+  return g ? W(m, g.frame, g.w / 2, pushPullAnchors(g).height.y, tOf(d, panelId) / 2) : null;
+}
+
 /** Hinge point (at the knob's place along the edge) and its 0° / 90° directions (into the parent, out of its material face), in display space. */
 function hingeBasis(d: Design, parent: Panel, edge: string, m: THREE.Matrix4, s0 = 0, w?: number) {
   const [a, b] = edgeLocal(parent, edge);
@@ -1782,7 +1809,8 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const ghostTop = pushPullAnchors(ghost.p).height;
   const warn = blocked || over.length > 0;
   const color = warn ? STAGE.blocked : STAGE.ghost;
-  // the ✓ bar sits a little below the height arrow (which points up from the top edge), never on it
+  // the ✓ bar stands above the height arrow (which points up from the top edge), off the wall: below the top it lay on
+  // the wall and, on a low one, on the angle's label at its foot (the walkthrough of 6 December 2026)
   const barAt = W(m, f, w / 2, ghostTop.y, th / 2);
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(camera, size.height, new THREE.Vector3(...p));
   // span ends along the parent edge
@@ -1810,7 +1838,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
       </group>
       <ConfirmBar
         at={barAt}
-        below
+        far
         onOk={() => gc?.ok()}
         onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
         okDisabled={!gc || gc.disabled}
@@ -1879,7 +1907,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
       />
       {eg.offset === 0 && advanced &&
         ([0, 1] as const).map((i) => <SpanEnd key={i} at={edgeW(sp[i])} base={edgeW(0)} dir={Wdir(m, [parent.frame.u[0] * dir.x + parent.frame.v[0] * dir.y, parent.frame.u[1] * dir.x + parent.frame.v[1] * dir.y, parent.frame.u[2] * dir.x + parent.frame.v[2] * dir.y])} onMove={(s, ev) => setEnd(i, s, ev)} testId={`ghost-span-${i}`} />)}
-      <DimLabel at={W(m, f, w, grow.height / 2, th / 2)} k="H" value={grow.height} unit={t('unit.mm')} ghost onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
+      <DimLabel at={W(m, f, w, grow.height / 2, th / 2)} k={t('dim.h')} value={grow.height} unit={t('unit.mm')} ghost onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
       {grow.editGhost && advanced && <GhostOutlineHandles ghost={ghost.p} m={m} th={th} />}
       <SpanPickLabel panelId={panelId} edge={edge} L={L} at={edgeW} />
     </>
@@ -2170,7 +2198,7 @@ function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height
         onCancel={() => undefined}
         testId="tray-ghost-height"
       />
-      <DimLabel at={W(m, first.frame, first.w, first.h / 2, th / 2)} k="H" value={height} unit={t('unit.mm')} ghost onCommit={setH} testId="tray-ghost-dim" />
+      <DimLabel at={W(m, first.frame, first.w, first.h / 2, th / 2)} k={t('dim.h')} value={height} unit={t('unit.mm')} ghost onCommit={setH} testId="tray-ghost-dim" />
       <ConfirmBar
         at={W(m, first.frame, first.w / 2, first.h, th / 2)}
         below
@@ -2793,6 +2821,11 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const offB = sides.includes('bottom') ? off + 48 * k : off, offL = sides.includes('left') ? off + 80 * k : off;
   // seen nearly edge-on the labels pile up on the panel (and on its gizmo): hidden until the view turns
   const grazing = useGrazing(Wdir(m, frameNormal(p.frame)), Wv(p.w / 2, p.h / 2));
+  // a box's base whose sizes are stated inside or crease to crease shows them so, as its card does (the walkthrough of
+  // 6 December 2026: the stage said D 43.2 where the card said Depth inside 40), with letters in the student's language
+  const box = trayOf(d, p.id);
+  const stated = box && box.baseId === p.id && (d.sizeAs ?? 'outside') !== 'outside' ? { w: statedField(d, box.id, 'w'), d: statedField(d, box.id, 'd') } : null;
+  const dimK = (k: 'w' | 'd' | 'h', inside: unknown) => (inside ? t('dim.stated', { k: t(`dim.${k}`), as: t(`dim.as.${d.sizeAs === 'crease' ? 'crease' : 'inside'}`) }) : t(`dim.${k}`));
   const pushPull = (testId: string, q: { x: number; y: number }, axis: V3, value: number, offset: number, onPreview: (v: number, g?: PushDrag) => void) => (
     <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any} />
   );
@@ -2806,9 +2839,9 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
         <>
           <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
           <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -offB)} k="W" value={p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => setPanelSize(x, p.id, w, undefined))} testId="dim-w" />
+          <DimLabel at={Wv(p.w / 2, -offB)} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <DimLabel at={Wv(-offL, p.h / 2)} k={liesLevel(d, p) ? 'D' : 'H'} value={p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => setPanelSize(x, p.id, undefined, h))} testId="dim-h" />
+          <DimLabel at={Wv(-offL, p.h / 2)} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
         </>
       )}
     </>
@@ -2885,6 +2918,11 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                   <p className="joint-menu-head" dir="auto">
                     {panelLabel(d, c.a.panelId, t)} · {panelLabel(d, c.b.panelId, t)}
                   </p>
+                  {jointWhy(c) && (
+                    <p className="joint-menu-why" dir="auto" data-testid="joint-menu-why">
+                      {t(jointWhy(c)!)}
+                    </p>
+                  )}
                   {kinds.map((k) => (
                     <button
                       key={k}
@@ -3010,6 +3048,8 @@ function freeStageX(width: number): { left: number; right: number } {
   keep('.parts-nav.open', 120);
   // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
   keep('.shape-card', 80);
+  // Guided's first-use demo card stands in the corner
+  keep('.g-demo', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
 }
 
@@ -3134,6 +3174,33 @@ function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; f
     const id = setTimeout(onAutoFit, 150);
     return () => clearTimeout(id);
   }, [designId]);
+  // an edit that makes the design bigger past what the stage shows (a box made taller off the top, a lid that lifts off
+  // put down beside the box under the card: the walkthrough of 6 December 2026) frames it again, once the edit is
+  // made (not during a drag); one that makes it smaller leaves the view as the student had it
+  const design = useStore((s) => s.design);
+  const lastBox = useRef<{ id: string; box: THREE.Box3 } | null>(null);
+  useEffect(() => {
+    if (preview) return;
+    const id = setTimeout(() => {
+      const st = useStore.getState();
+      if (st.txnBase || !size.width) return;
+      const hide = isolationHides(st);
+      const box = shownBox(st.design, st.lidShut, hide.length ? st.design.order.filter((x) => !hide.includes(x)) : undefined);
+      const prev = lastBox.current;
+      lastBox.current = box.isEmpty() ? null : { id: st.design.id, box: box.clone() };
+      if (box.isEmpty() || !prev || prev.id !== st.design.id || prev.box.clone().expandByScalar(1).containsBox(box)) return;
+      camera.updateMatrixWorld();
+      const free = freeStageX(size.width);
+      const out = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
+        const v = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(camera);
+        const x = ((v.x + 1) / 2) * size.width;
+        const offX = x + 4 < free.left || x - 4 > free.right;
+        return offX || Math.abs(v.y) >= 1.02;
+      });
+      if (out) onAutoFit();
+    }, 250);
+    return () => clearTimeout(id);
+  }, [design]);
   // a view that shows none of the design (after a view switch, a new template
   // or a material change) frames it again by itself
   useEffect(() => {
@@ -3209,6 +3276,7 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
   const t = useT();
   const prefs = useStore((s) => s.viewPrefs);
   const setPrefs = useStore((s) => s.setPrefs);
+  const tileOk = shown(useFeature('net.tile'));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: PointerEvent) => !ref.current?.parentElement?.contains(e.target as Node) && onClose();
@@ -3227,6 +3295,12 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
       <label className="check">
         <input type="checkbox" checked={prefs.dims} onChange={(e) => setPrefs({ dims: e.target.checked })} data-testid="pref-dims" /> {t('viewset.dims')}
       </label>
+      {tileOk && (
+        // ONE_FRAME_PLAN.md U9: the flat pieces beside the model, on unless turned off here
+        <label className="check">
+          <input type="checkbox" checked={prefs.netTile !== false} onChange={(e) => setPrefs({ netTile: e.target.checked ? undefined : false })} data-testid="pref-net-tile" /> {t('viewset.netTile')}
+        </label>
+      )}
       <Segmented
         label={t('viewset.quality')}
         value={prefs.quality}
@@ -3274,7 +3348,8 @@ export function View3D({ layer, preview }: { layer?: ReactNode; preview?: boolea
 function Stage3D({ layer }: { layer?: ReactNode }) {
   const t = useT();
   const inPreview = useContext(StagePreview);
-  const fDock = shown(useFeature('stage.dock')), fFoldBar = shown(useFeature('stage.foldBar')), fHint = shown(useFeature('stage.hint'));
+  const tile = useNetTile();
+  const fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings')), fFoldBar = shown(useFeature('stage.foldBar')) && shown(useFeature('foldSlider')), fHint = shown(useFeature('stage.hint'));
   // Quick build calls the joints view "How it's built" (milestone 37)
   const jointsKey = shown(useFeature('joints')) ? 'view.joints' : 'quick.howBuilt';
   const fOutlineMode = useFeature('outline.mode');
@@ -3433,6 +3508,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
       </div>
       {first === 'idle' && <FirstBoardCard />}
       {!inPreview && <PolygonToolCard />}
+      {!inPreview && tile && <NetTile />}
       <span hidden data-testid="quality" data-quality={quality} />
     </div>
   );

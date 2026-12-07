@@ -22,6 +22,8 @@ export type OutcomeUi = {
   Bar?: ComponentType;
   /** The one click (SHAPES_TO_DIELINES_PLAN.md decision 0): make the shapes into this outcome and show it. */
   make?: () => void;
+  /** Make it with a lid cut off the top (ONE_FRAME_PLAN.md U6: the Shape step's *Make a lid*). */
+  makeLid?: () => void;
   /** Load what it needs (its kernel work and pieces). */
   load: () => Promise<unknown>;
   /** Delete pressed in stage 2 with its own selection. */

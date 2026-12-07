@@ -33,7 +33,7 @@ describe('linked to the shape', () => {
     solve(d);
     const lockEdge = glue.src!, cutEdge = fold.src!;
     const r = reassemble(d, houseSolid('house', 70), { ...d.make!, as: 'fold' });
-    expect(r.lost).toEqual({ faces: [], edges: [] });
+    expect(r.lost).toEqual({ faces: [], edges: [], boards: [] });
     const after = Object.values(d.connections);
     expect(after.find((c) => c.src === lockEdge)!.kind).toBe('lock');
     expect(after.find((c) => c.src === cutEdge)!.kind).not.toBe('fold');

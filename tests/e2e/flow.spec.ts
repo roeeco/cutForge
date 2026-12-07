@@ -1,7 +1,7 @@
 // The brief's end-to-end flow (POLYGONS_AND_CUTS.md §14): draw a polygon base,
 // extrude it, push-pull the height, cut through a corner, check the warnings
 // and the export check, then save, reload and get the same SVG.
-import { shapeTool, opPick } from './util';
+import { shapeTool, opPick, exportOptions } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
@@ -15,6 +15,7 @@ const panelPt = (page: Page, id: string, x: number, y: number, top = true) => S<
 
 async function downloadSvg(page: Page, dir: string, name: string): Promise<string> {
   await page.getByTestId('open-export').click();
+  await exportOptions(page);
   await page.getByTestId('fmt-svg').check();
   const dl = page.waitForEvent('download');
   await page.getByTestId('export-go').click();

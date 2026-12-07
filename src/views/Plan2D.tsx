@@ -139,7 +139,12 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     const rtl = document.documentElement.dir === 'rtl';
     // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
     const dockH = (el?.parentElement?.querySelector('.plan-dock') as HTMLElement | null)?.offsetHeight ?? 34;
-    const railPx = 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
+    // the open parts list stands on the rail's side, past it (the walkthrough of 6 December 2026: at 1024 px it covered
+    // the base's piece): the sheet is fitted beside it, while that leaves the sheet room
+    const parts = (document.querySelector('.parts-nav.open') as HTMLElement | null)?.getBoundingClientRect();
+    const box = el?.getBoundingClientRect();
+    const partsPx = parts && box && parts.width ? (rtl ? box.right - parts.left : parts.right - box.left) + 12 : 0;
+    const railPx = cw - 340 - partsPx >= 320 ? Math.max(96, partsPx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
     return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
   };
   const fitVB = (): VB => {
@@ -1117,7 +1122,9 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           <button onClick={() => setVB(fitVB())} aria-label={t('view.fit')} title={t('view.fit')} data-testid="fit-view">
             <Icon name="fit" />
           </button>
-          {!solo && !net && planEdit && (
+          {/* only where there is an arrangement to undo: pieces placed by hand or nested (the walkthrough of 6 December
+              2026: beside Use less board it read as one more way to save board) */}
+          {!solo && !net && planEdit && Object.values(d.placements).some((p) => p.manual || p.nested) && (
             <button
               onClick={async () => {
                 const st = useStore.getState();
