@@ -562,8 +562,8 @@ every code of the family builds clean, which the families' own tests decide.
 
 ### Where it stands (6 December 2026, end of session)
 
-**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 192 packages;
-the coverage table lists 175 of the 417 codes in scope (all 130 ECMA, 45 FEFCO) and 38 out of scope.
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 193 packages;
+the coverage table lists 176 of the 417 codes in scope (all 130 ECMA, 46 FEFCO) and 38 out of scope.
 
 **The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
 0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
@@ -616,6 +616,22 @@ the coverage table lists 175 of the 417 codes in scope (all 130 ECMA, 45 FEFCO) 
   front and back walls meeting over the peaked end walls, a handle slot in each, and the snap-lock bottom. On corrugated it needs a deeper box (the roof's slope and the boards' thickness): at least 64 mm plus four
   boards deep (`gableMinDepth`), found by building. As built: the gable's parts are the card carton's; pacxio's end
   flaps with slotted triangles are the carton's peaked end walls.
+- **0242** (packshot 213): the carton's hang tab folded double, a new word of the hanger (`hangFold`): a second plate
+  off the header's top, folded flat down behind it, a little short of its root, the hang hole through both
+  (`Tray.hanger.folded`, `reconcileHangers`). On corrugated with the tuck lid off the front and a snap-lock bottom. As
+  built: pacxio's plates stand on the back flaps meeting in the middle, with a plate over the front half and the lid
+  passing through a slot; here the header stands on the back wall and the lid tucks in before it.
+- **Left out, not forced** (the dev page says why, `LEFT_OUT` in `src/standards/coverage.ts`):
+  - **0241:** its two hang plates stand on the end flaps, back to back up through a slit in the middle of a full lid
+    off the front. The engine has no lid slit with boards passing through it, and the header on the back wall would
+    be 0242 again.
+  - **0226:** its end flaps join the long flaps through triangles folded flat between them, a loop of creases. The
+    carton's flaps are cut apart by slots, and the engine's gusset is a wall corner standing at 90°, not one folded
+    flat in a closed top. It needs flaps as boards joined by a new flat gusset.
+  - **0228:** its seam is in the middle of a long wall (two halves lapped), and a partition folds in off one half and
+    glues inside the opposite wall. The tube's seam is always at a corner, and nothing grows off a seam across the box;
+    dividers stand on a base, which a slotted case has not. It needs a seam at a point along a wall, and a board grown
+    off it: the owner's *mixing in dividers* is a milestone of its own.
 
 ## 7. Not in this plan
 

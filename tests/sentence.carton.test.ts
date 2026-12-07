@@ -7,6 +7,7 @@ import { makes } from '../src/templates/types';
 import { prepareExport } from '../src/export/prepare';
 import { walk, type WalkFail } from './sentence.walk';
 import { CRASH_LOCK_OFFERED } from '../src/model/cartons';
+import { gableMinDepth } from '../src/templates/structures/carton';
 
 const [CARD, CORR16, CORR4, PLY] = MATERIALS;
 const carton = templateById('carton')!, sleeve = templateById('sleeve')!, box = templateById('box')!;
@@ -33,7 +34,9 @@ describe('structures and materials', () => {
     expect([p.top, p.bottom]).toEqual(['rsc', 'rsc']);
     // milestone 149: full-overlap flaps too (FEFCO 0203), corrugated like the RSC
     // after pacxio: overlapping flaps (FEFCO 0202) and an open top (0200)
-    expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'overlap', 'full', 'open']);
+    // and (FEFCO 0217) the gable top, on a box deep enough for it (`gableMinDepth`)
+    expect(Number(p.depth)).toBeGreaterThanOrEqual(gableMinDepth(CORR4));
+    expect(listOf(carton, CORR4, p, 'top')).toEqual(['rsc', 'overlap', 'full', 'gable', 'open']);
     // and the crash-lock bottom (pacxio's crashlock_rsc, FEFCO 0711), now that it is offered (CRASH_LOCK_OFFERED)
     // and (STANDARD_LIBRARY_PLAN.md L5) an open bottom under a top that closes
     expect(listOf(carton, CORR4, p, 'bottom')).toEqual(CRASH_LOCK_OFFERED ? ['rsc', 'overlap', 'full', 'crash', 'open'] : ['rsc', 'overlap', 'full', 'open']);

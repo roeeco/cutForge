@@ -109,6 +109,9 @@ ears as deep as the outer ones, their free corners cut back 15° (pacxio's `et`)
 in `src/model/rollEnd.ts`).
 0217 after `STYLES`' entry (`{kind: gable}` with a snap bottom): built as the carton's own gable top and snap-lock bottom
 on corrugated; the depth it needs on corrugated is CutForge's own.
+0242 after `STYLES`' entry (`{kind: hang_mid}` with a snap bottom): the two hang plates folded back to back, the hole
+through both, as a second plate off the carton's header (`reconcileHangers` in `src/model/cartons.ts`); the back flaps,
+the plate over the front half and the lid's slot are left out.
 
 pacxio's licence, as in its repository:
 

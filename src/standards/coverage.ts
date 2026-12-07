@@ -40,8 +40,16 @@ export function coverage(): Coverage {
  * Why a code is not listed yet, by how pacxio builds it, and the milestone that plans it (§5): for the owner's dev
  * page, in English (never shown to students).
  */
+/** Codes of the owner's list tried and left out, not forced (STANDARD_LIBRARY_PLAN.md §6, 7 December): what each needs. */
+export const LEFT_OUT: Record<string, string> = {
+  '0241': 'its hang plates stand on the end flaps, back to back up through a slit in a full lid: the engine has no lid slit with boards through it (the header on the back wall would be 0242 again)',
+  '0226': "its end flaps join the long flaps through triangles folded flat between them, a loop of creases: the carton's flaps are cut apart by slots, and the gusset is a wall corner standing at 90°",
+  '0228': 'its seam is in the middle of a long wall, a partition folded in off one half and glued inside the other wall: the seam is always at a corner, and nothing grows off a seam across the box',
+};
+
 export function notYet(r: PacxioRow): { milestone: string; why: string } {
   if (OUT_OF_SCOPE.has(r.code)) return { milestone: 'out', why: 'out of scope: not a container, sleeve, divider set or display (the owner, 6 December)' };
+  if (r.code in LEFT_OUT) return { milestone: 'L8 (left out)', why: LEFT_OUT[r.code] };
   if (r.catalogue === 'ECMA') {
     // L6: every class A code is built (the carton's words, `ecmaWords`); one not listed is a slip
     return { milestone: '?', why: "a class A code the carton's words should say" };

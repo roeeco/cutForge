@@ -138,7 +138,7 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
   if (ends.topWall && t.top === 'tuck') t.topWall = ends.topWall;
   // a hanger carton (after pacxio): a header on the back, the tuck top off the front
   if (hanger && t.top === 'tuck') {
-    t.hanger = { h: HANGER.h, hole: hanger };
+    t.hanger = { h: HANGER.h, hole: hanger, ...(p.hangFold === 'folded' ? { folded: true } : {}) };
     autoConnect(d);
   }
   // a tear strip (after pacxio): two perforations around the body, a pull tab on the front
@@ -240,6 +240,16 @@ export const carton: TemplateDef = {
       why: () => 'sen.why.engine',
       // where it stands is said by the top's own clause when the top is turned
       clause: (_v, p) => (p.topFrom === 'front' ? 'sen.add.hanger.only' : 'sen.add.hanger'),
+      affects: ['lid'],
+    },
+    {
+      // the owner's list (FEFCO 0242, after pacxio's `hang_mid`): the hang tab doubled, a second plate off its top
+      // folded flat down behind it, the hole through both
+      key: 'hangFold', label: 'sen.hangFold', type: 'choice', default: 'single', addon: { off: 'single' },
+      options: [{ value: 'single', label: 'sen.hangFold.single' }, { value: 'folded', label: 'sen.hangFold.folded' }],
+      when: (p) => p.top === 'tuck' && (p.hanger === 'euro' || p.hanger === 'round'),
+      allowed: (v, p, m) => v === 'single' || cleanWith(carton, m, p, 'hangFold', v),
+      why: () => 'sen.why.engine',
       affects: ['lid'],
     },
     {

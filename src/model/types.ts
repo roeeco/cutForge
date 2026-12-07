@@ -792,9 +792,10 @@ export type Tray = {
   /**
    * After pacxio's hanger cartons (PACXIO_PORT_PLAN.md §3.3.2): a header standing straight up off the back wall's top,
    * `h` mm, with a hang hole (a euro slot, a round hole, or none); the tuck top then folds off the front wall. Only with
-   * a tuck top.
+   * a tuck top. `folded` (STANDARD_LIBRARY_PLAN.md, FEFCO 0242): a second plate off the header's top, folded flat down
+   * behind it, the hang hole through both (pacxio's two hang plates back to back).
    */
-  hanger?: { h: number; hole: 'euro' | 'round' | 'none' };
+  hanger?: { h: number; hole: 'euro' | 'round' | 'none'; folded?: boolean };
   /**
    * STANDARD_LIBRARY_PLAN.md L5: a tuck top turned front to back: its lid folds off the front (`front`), or under a
    * hanger the header stands on the front and the lid folds off the back. It is the wall ECMA numbers the top by.
