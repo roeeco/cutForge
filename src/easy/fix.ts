@@ -121,10 +121,11 @@ function shrinkTemplate(d: Design): boolean {
 /** Warnings that do not stop a cut: shown as notes, not as things to fix. */
 import { NOTE_KEYS } from './notes';
 import { grooveUnderFlaps } from '../model/settleDivider';
+import { dividerSpanOf } from '../model/dividers';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.lidLoose']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.flapHitsDividerEnd', 'val.lidLoose']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -258,6 +259,8 @@ function applyFix(d: Design, i: Issue): boolean {
       return fixFold(d, i);
     case 'val.flapHitsDivider':
       return fixDividerHit(d, i);
+    case 'val.flapHitsDividerEnd':
+      return fixDividerEnd(d, i);
   }
   return false;
 }
@@ -272,6 +275,69 @@ function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
     if (x.key === 'val.flapHitsDivider' || x.key === 'val.flapHitsDividerEnd') return x.divider === i.target.id && x.flap.owner === p;
     return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
   });
+}
+
+/**
+ * A divider with no room past it for a flap that comes down beside it as the box closes (a tuck going down inside the
+ * front wall, a flap coming up from the floor at its end): it is ended short of the flap, by the least that clears it
+ * (in 1 mm steps) and a millimetre's play, at whichever end that is least; it keeps its height. The joint at the end
+ * it no longer reaches goes. Done only when the flap is clear of it and the
+ * divider has no other problem; else it is as it was.
+ */
+function fixDividerEnd(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x || x.key !== 'val.flapHitsDividerEnd') return false;
+  const id = x.divider;
+  const D = d.panels[id];
+  const span = dividerSpanOf(d, id);
+  if (!D?.divider || !span) return false;
+  const was = JSON.parse(JSON.stringify(D.divider)) as NonNullable<typeof D.divider>;
+  const mine = (v: Issue) => v.target?.id === id || !!v.pair?.includes(id);
+  const had = new Set(validate(d).filter(mine).map((v) => v.key));
+  const len = span.t1 - span.t0;
+  const MIN_LEFT = 20;
+  // its free end, `k` short of where it ends now on that side
+  const stop = (side: 0 | 1, k: number): [number | null, number | null] => {
+    const s: [number | null, number | null] = [...(was.stop ?? [null, null])] as [number | null, number | null];
+    s[side] = side === 0 ? -span.t0 - k : span.t1 - k;
+    return s;
+  };
+  // the joint at an end it no longer reaches goes with it
+  const joints = JSON.parse(JSON.stringify(d.connections)) as Design['connections'];
+  const restore = () => {
+    d.connections = JSON.parse(JSON.stringify(joints));
+    d.panels[id].divider = { ...was };
+    solve(d);
+  };
+  const setStop = (s: [number | null, number | null]) => {
+    d.connections = JSON.parse(JSON.stringify(joints));
+    d.panels[id].divider = { ...was, stop: s };
+    solve(d);
+    let gone = false;
+    for (const c of Object.values(d.connections))
+      if (c.broken && !c.grown && (c.a.panelId === id || c.b.panelId === id)) {
+        delete d.connections[c.id];
+        gone = true;
+      }
+    if (gone) solve(d);
+  };
+  let best: { side: 0 | 1; k: number } | null = null;
+  for (const side of [0, 1] as const) {
+    for (let k = 1; k <= len - MIN_LEFT && (!best || k < best.k); k++) {
+      setStop(stop(side, k));
+      if (foldIssueOf(d, i)) continue;
+      if (validate(d).some((v) => mine(v) && !had.has(v.key) && v.key !== i.key)) continue;
+      best = { side, k };
+      break;
+    }
+    restore();
+  }
+  if (!best) return false;
+  // and a millimetre's play, so the flap slides past rather than rubs (unless that leaves it too short)
+  setStop(stop(best.side, best.k + 1 <= len - MIN_LEFT ? best.k + 1 : best.k));
+  if (foldIssueOf(d, i)) setStop(stop(best.side, best.k));
+  solve(d);
+  return true;
 }
 
 /**

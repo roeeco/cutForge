@@ -809,7 +809,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             onHoverPoint={!folded ? (pt) => {
               if (tool === 'divider') {
                 const host = boxBaseOf(design, p.id);
-                const l = host === p.id ? toLocal(p.frame, pt) : null;
+                // over a wall (or a carton's wall, its base not drawn): where the pointer's ray meets the base's top face
+                const hf = host && host !== p.id ? hostFace(design, host, 1) : null;
+                const hit = hf ? new THREE.Ray(camera.position.clone(), new THREE.Vector3(...pt).sub(camera.position).normalize()).intersectPlane(hf.plane, new THREE.Vector3()) : null;
+                const onBase = hit && host ? toLocal(design.panels[host].frame, [hit.x, hit.y, hit.z]) : null;
+                const H = host ? design.panels[host] : null;
+                const l = host === p.id ? toLocal(p.frame, pt) : onBase && H && onBase.x >= 0 && onBase.y >= 0 && onBase.x <= H.w && onBase.y <= H.h ? onBase : null;
                 const at = l ? { x: Math.round(l.x / 2) * 2, y: Math.round(l.y / 2) * 2 } : null;
                 if (host && (divHover?.host !== host || divHover.at?.x !== at?.x || divHover.at?.y !== at?.y)) setDivHover({ host, at });
               }

@@ -271,6 +271,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     if (!Array.isArray(dv.reach) || dv.reach.length !== 2) fail(`${w}.reach`, 'not two numbers');
     num(dv.reach[0], `${w}.reach[0]`, { max: 0 });
     num(dv.reach[1], `${w}.reach[1]`, { min: 0 });
+    if (dv.stop !== undefined && !(Array.isArray(dv.stop) && dv.stop.length === 2 && dv.stop.every((v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e5)))) delete dv.stop;
   }
 }
 
@@ -389,6 +390,7 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.tear !== undefined && !(isObj(x.tear) && Number.isFinite(x.tear.w) && x.tear.w > 0 && x.tear.w <= 1000 && (x.tear.y === undefined || (Number.isFinite(x.tear.y) && Math.abs(x.tear.y) <= COORD_LIMIT)))) delete x.tear;
   if (x.lidOf !== undefined && typeof x.lidOf !== 'string') delete x.lidOf;
   if (x.sleeve !== undefined && x.sleeve !== true) delete x.sleeve;
+  if (x.shellOf !== undefined && typeof x.shellOf !== 'string') delete x.shellOf;
   if (x.chest !== undefined && !(isObj(x.chest) && Number.isFinite(x.chest.open) && x.chest.open > 0 && x.chest.open <= 180)) delete x.chest;
   if (x.insideCorners !== undefined && x.insideCorners !== 'finger') delete x.insideCorners;
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;

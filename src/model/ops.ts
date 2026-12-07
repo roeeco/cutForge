@@ -11,6 +11,7 @@ import { pieceRoot, placementPiece } from './keys';
 import './outline';
 import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
+import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
 import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
@@ -264,6 +265,8 @@ function solveOnce(d: Design) {
     }
   }
   reconcileWallSets(d);
+  // a drawer's sleeve follows its drawer (7 December 2026)
+  reconcileShells(d, (id, w, h) => scaleSketch(d.panels[id], w, h));
   // telescoping lids follow their boxes (milestone 71)
   reconcileLids(d);
   fitTrayKinds(d);
@@ -1394,6 +1397,10 @@ export function leanSupported(d: Design, panelId: string): boolean {
 export function setPanelSize(d: Design, panelId: string, w: number | undefined, h: number | undefined) {
   const p = d.panels[panelId];
   if (!p) return;
+  // a top laid across a box from one wall to the one facing it (a closed box) spans the box again once it is resized
+  const spans = spanningTops(d, panelId);
+  const loose = looseInBox(d, panelId);
+  const w0 = p.w, h0 = p.h;
   if (w !== undefined) {
     const pc = parentConnection(d, panelId);
     if (pc) {
@@ -1420,6 +1427,83 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     for (const g of grooves) g.cy += p.h - was;
   }
   solve(d);
+  let spanned = false;
+  for (const sp of spans) {
+    const P = d.panels[sp.id];
+    const dl = sp.across === 'h' ? p.h - h0 : p.w - w0;
+    if (!P || Math.abs(dl) < 1e-9) continue;
+    P.h = Math.max(MIN_PANEL, P.h + dl);
+    spanned = true;
+  }
+  // boards set into the box's walls (a divider tray's loose dividers) follow the walls that moved
+  const dw = p.w - w0, dh = p.h - h0;
+  for (const L of loose) {
+    const P = d.panels[L.id];
+    if (!P || P.sketch.kind !== 'poly' || (Math.abs(dw) < 1e-9 && Math.abs(dh) < 1e-9)) continue;
+    const f = p.frame;
+    const move = L.at.map((q) => {
+      const dx = q.x > w0 - L.m ? dw : 0, dy = q.y > h0 - L.m ? dh : 0;
+      return [f.u[0] * dx + f.v[0] * dy, f.u[1] * dx + f.v[1] * dy, f.u[2] * dx + f.v[2] * dy] as V3;
+    });
+    if (move.every((m) => Math.hypot(...m) < 1e-9)) continue;
+    const same = move.every((m) => Math.hypot(m[0] - move[0][0], m[1] - move[0][1], m[2] - move[0][2]) < 1e-9);
+    if (same) {
+      P.frame = { ...P.frame, o: [P.frame.o[0] + move[0][0], P.frame.o[1] + move[0][1], P.frame.o[2] + move[0][2]] };
+    } else {
+      // only a board the move lies in can be stretched
+      const n = frameNormal(P.frame);
+      if (move.some((m) => Math.abs(m[0] * n[0] + m[1] * n[1] + m[2] * n[2]) > 1e-6)) continue;
+      const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      P.sketch.pts = P.sketch.pts.map((q, i) => ({ ...q, x: q.x + dot(move[i], P.frame.u), y: q.y + dot(move[i], P.frame.v) }));
+      normalizeSketch(P);
+    }
+    spanned = true;
+  }
+  if (spanned) solve(d);
+}
+
+/**
+ * Free boards set into a box's walls (joined to them, not grown, not placed on a host): their outline's points in the
+ * base's plane, and how near the base's far sides a point is taken to be in the wall there (`m`).
+ */
+function looseInBox(d: Design, baseId: string): { id: string; at: { x: number; y: number }[]; m: number }[] {
+  const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === baseId);
+  const B = d.panels[baseId];
+  if (!tray || !B) return [];
+  const walls = new Set(trayRing(d, tray).map((r) => r.wall));
+  const ids = new Set<string>();
+  for (const c of Object.values(d.connections)) {
+    if (c.grown) continue;
+    for (const [x, y] of [[c.a.panelId, c.b.panelId], [c.b.panelId, c.a.panelId]])
+      if (walls.has(x) && !walls.has(y) && d.panels[y] && !d.panels[y].place?.host && !parentConnection(d, y) && !Object.values(d.trays ?? {}).some((t) => t.baseId === y)) ids.add(y);
+  }
+  const m = 3 * tOf(d, baseId) + 3;
+  return [...ids].flatMap((id) => {
+    const P = d.panels[id];
+    if (P.sketch.kind !== 'poly') return [];
+    return [{ id, at: P.sketch.pts.map((q) => toLocalOf(B.frame, toWorldOfFrame(P.frame, q.x, q.y, 0))), m }];
+  });
+}
+
+/**
+ * The boards grown off the top edge of a box's wall that reach across to a wall facing it and are joined there (a
+ * closed box's top): each with the base's size it spans (`h`: off a front or back wall, across the depth).
+ */
+function spanningTops(d: Design, baseId: string): { id: string; across: 'w' | 'h' }[] {
+  const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === baseId);
+  if (!tray) return [];
+  const ring = trayRing(d, tray);
+  const walls = new Map(ring.map((r) => [r.wall, r.edge]));
+  const out: { id: string; across: 'w' | 'h' }[] = [];
+  for (const c of Object.values(d.connections)) {
+    if (!c.grown || !walls.has(c.a.panelId) || c.a.edge !== 'e2' || !d.panels[c.b.panelId]) continue;
+    const top = c.b.panelId;
+    const joined = Object.values(d.connections).some((k) => !k.grown && ((k.a.panelId === top && walls.has(k.b.panelId) && k.b.panelId !== c.a.panelId) || (k.b.panelId === top && walls.has(k.a.panelId) && k.a.panelId !== c.a.panelId)));
+    if (!joined) continue;
+    const e = walls.get(c.a.panelId)!;
+    out.push({ id: top, across: e === 'e0' || e === 'e2' ? 'h' : 'w' });
+  }
+  return out;
 }
 
 /** Stretch a root panel's sketch to a new bounding size. */

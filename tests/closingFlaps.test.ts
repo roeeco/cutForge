@@ -143,13 +143,20 @@ describe('a divider in the way of a flap that comes in as the box closes', () =>
     expect(fixIssue(g, is[0])).toBe(true);
     expect(hits(g)).toEqual([]);
   });
-  it("a tuck end carton's bottom tuck comes up inside the front wall from the floor: no lower divider clears it, so no Fix", () => {
+  it("a tuck end carton's bottom tuck comes up inside the front wall from the floor: no lower divider clears it; Fix ends the divider short of it", () => {
     const d = styled('ste', CARD);
     const [a, b] = frontToBack(d);
-    dividerLine(d, baseOf(d).id, a, b);
+    const r = dividerLine(d, baseOf(d).id, a, b)!;
     const end = hits(d).filter((x) => x.key === 'val.flapHitsDividerEnd');
     expect(end.length).toBe(1);
-    expect(canFix(end[0])).toBe(false);
+    // the box is closed before its dividers go in: one end stops clear of the tuck, free
+    expect(canFix(end[0])).toBe(true);
+    const w0 = d.panels[r.id].w;
+    expect(fixIssue(d, end[0])).toBe(true);
+    expect(hits(d)).toEqual([]);
+    expect(d.panels[r.id].divider!.stop!.filter((x) => x != null)).toHaveLength(1);
+    expect(d.panels[r.id].w).toBeLessThan(w0);
+    expect(w0 - d.panels[r.id].w).toBeLessThan(10);
   });
   it('a divider clear of every flap is no problem: lower than the tuck, and away from the walls it tucks into', () => {
     const d = styled('hingedTray', CARD);

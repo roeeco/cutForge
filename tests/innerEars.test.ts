@@ -26,8 +26,9 @@ describe('inner ears', () => {
         const d = generate(box, m, { ...defaults(box), ...W0425, ...s });
         expect(buildsClean(d)).toBe(true);
         expect(hasInnerEars(d, mainTray(d)!)).toBe(true);
-        // (card's sheet takes the bigger nets only cut into glued pieces, as 0425.1's)
-        if (m.kind === 'corrugated') expect(traitsOf(d)).toContain('noGlue');
+        // (card's sheet takes the bigger nets only cut into glued pieces, as 0425.1's; on corrugated so does the biggest,
+        // its inside as stated between the liners)
+        if (m.kind === 'corrugated' && s.width < 200) expect(traitsOf(d)).toContain('noGlue');
       });
 
   it("each side's pocket holds the corner flap and the ear: two boards; the front and back have none", () => {

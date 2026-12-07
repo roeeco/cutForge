@@ -16,6 +16,7 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
+import { linedDepth } from '../../model/foldover';
 import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
 import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
 import { setTopFlaps } from '../../model/topFlaps';
@@ -534,6 +535,18 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // the base and walls at the sizes as stated (a round box's base never smaller than its walls bend round)
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
+  // rolled side walls (after pacxio's fefco_0427): the box's own
+  if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
+  // (their liners stop clear of the sides' liners), an open tray only
+  if ((p.double === 'ends' || p.double === 'all') && rollable(p, d.material) && (p.lid ?? 'none') === 'none') {
+    setRollEnds(d, tray, p.double === 'ends');
+    if (p.double === 'all') rollFrontBack(d, tray);
+    if (p.double === 'all' && p.innerEars === 'ears') setInnerEars(d, tray);
+  }
+  // a rolled wall's pocket and liner come off the inside (7 December 2026): the stated sizes set again, so the inside
+  // asked for is between the liners, before the spaces are laid out in it
+  if ((p.shape === 'rect' || p.shape === 'poly') && as !== 'outside' && trayRing(d, d.trays[tray]).some((r) => linedDepth(d, d.panels[r.wall]) > 0)) setBoxSize(d, tray, { w: W, d: D }, as);
   if (p.spacesBy && p.spacesBy !== 'none') addSpaces(d, tray, p);
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
@@ -597,15 +610,6 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
   if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && (p.double ?? 'none') === 'none') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
-  // rolled side walls (after pacxio's fefco_0427): the box's own
-  if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
-  // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
-  // (their liners stop clear of the sides' liners), an open tray only
-  if ((p.double === 'ends' || p.double === 'all') && rollable(p, d.material) && (p.lid ?? 'none') === 'none') {
-    setRollEnds(d, tray, p.double === 'ends');
-    if (p.double === 'all') rollFrontBack(d, tray);
-    if (p.double === 'all' && p.innerEars === 'ears') setInnerEars(d, tray);
-  }
   // and its back carried up into a header card (after pacxio's counter display)
   if (p.header === 'card' && p.double === 'sides' && rollable(p, d.material) && (p.lid ?? 'none') === 'none') setHeaderCard(d, tray, Number(p.headerH));
   // a display tray's walls (after pacxio's extend_display): the low front first (it joins the corners again), then which
@@ -632,6 +636,11 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (kindLid && p.lid === 'hinged' && p.double === 'sides' && rollable(p, d.material) && p.close && p.close !== 'roll') {
     const l = boxLid(d, tray);
     if (l.kind === 'hinged') setClosure(d, l.lid, { style: p.close as ClosureStyle });
+  }
+  // a lid's ears held in the rolls deepen their pockets: the stated inside set once more where it moved
+  if ((p.shape === 'rect' || p.shape === 'poly') && as !== 'outside') {
+    const now = boxSize(d, tray, as);
+    if (now && (Math.abs(now.w - W) > 0.05 || Math.abs(now.d - D) > 0.05)) setBoxSize(d, tray, { w: W, d: D }, as);
   }
   nameRoles(d, role);
 }

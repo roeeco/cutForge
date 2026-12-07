@@ -20,6 +20,7 @@ import { boxCardOf } from '../model/trays';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
+import { sizeByTemplate } from '../templates/sizeByTemplate';
 import { boardSketchBlock, mirroredFrom, writeBoardSketch, type BoardSketch } from '../sketch/boardSketch';
 import { askConfirm } from '../ui/AppDialog';
 import { detailBBox } from '../model/geometry';
@@ -239,6 +240,24 @@ function handOff(before: Design, after: Design): Design {
     });
   });
   return out;
+}
+
+/**
+ * Workshop: a size of a template's box changed by its fields (or a drag): the design made again from its settings
+ * with that size, so all the template works out from it follows, and it stays the template's (src/templates/
+ * sizeByTemplate.ts). Only for an edit that resized and did nothing else (no board, joint or shape added, removed or
+ * changed in kind); null otherwise, and the edit is made by hand.
+ */
+function resizedByTemplate(before: Design, after: Design): Design | null {
+  if (useStore.getState().viewPrefs.mode !== 'workshop' || !before.template || !handEdited(before, after)) return null;
+  const ids = (o: Record<string, unknown>) => Object.keys(o).sort().join(',');
+  if (ids(before.panels) !== ids(after.panels) || ids(before.connections) !== ids(after.connections) || ids(before.trays ?? {}) !== ids(after.trays ?? {})) return null;
+  for (const id of Object.keys(before.panels)) {
+    const a = before.panels[id], b = after.panels[id];
+    if (a.details.length !== b.details.length || a.sketch.kind !== b.sketch.kind || a.details.some((x, i) => x.id !== b.details[i].id || x.shape !== b.details[i].shape || x.op !== b.details[i].op)) return null;
+  }
+  for (const id of Object.keys(before.connections)) if (before.connections[id].kind !== after.connections[id].kind) return null;
+  return sizeByTemplate(before, after);
 }
 
 /** `onKept`: a refused edit's card, told when *Do it anyway* makes it (it then says what the edit did). */
@@ -1071,6 +1090,9 @@ export const useStore = create<State>()((set, get) => ({
     // shapes can change outlines, and outlines move walls and joints
     const settled = settle(edited, (d) => guarded(d, cur));
     if (settled === cur) return;
+    // a template's box resized: made again from its settings
+    const remade = resizedByTemplate(cur, settled);
+    if (remade) return set({ design: remade, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
     // what the edit broke: mended as part of it, or the edit not made (src/easy/afterEdit.ts)
     const made = checked(cur, settled);
     if (!made) return;
@@ -1088,6 +1110,8 @@ export const useStore = create<State>()((set, get) => ({
     const { txnBase, design, past } = get();
     if (!txnBase) return;
     if (design === txnBase) return set({ txnBase: null });
+    const remade = resizedByTemplate(txnBase, design);
+    if (remade) return set({ txnBase: null, design: remade, past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
     // a drag let go: what it broke, as for any edit
     const made = checked(txnBase, design);
     if (!made) return set({ txnBase: null, design: txnBase, selection: validSelection(txnBase, get().selection) });

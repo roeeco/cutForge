@@ -325,10 +325,16 @@ function spanOrWhy(d: Design, baseId: string, rec: DividerRec, t: number, side: 
     }
     return { at: limit, board: null };
   };
-  const hi = end(1), lo = end(-1);
+  // an end that stops short of the board it would end on is free there; the dividers past it are not crossed
+  const stopped = (e: DividerEnd, s: 1 | -1): DividerEnd => {
+    const at = rec.stop?.[s === 1 ? 1 : 0];
+    return at != null && at > 1e-6 && at < e.at - 1e-6 ? { at, board: null } : e;
+  };
+  const hi = stopped(end(1), 1), lo = stopped(end(-1), -1);
   const t0 = -lo.at, t1 = hi.at;
   if (t1 - t0 < MIN_DIVIDER) return 'short';
-  return { t0, t1, o, dir, ends: [lo, hi], crosses, shallow };
+  const within = rec.stop ? crosses.filter((id) => feet.some(({ f, r }) => f.id === id && r[1] > t0 + 1e-6 && r[0] < t1 - 1e-6)) : crosses;
+  return { t0, t1, o, dir, ends: [lo, hi], crosses: within, shallow };
 }
 
 /** Change a board's width, keeping its outline (a rectangle stays one; an edited outline stretches along x). */

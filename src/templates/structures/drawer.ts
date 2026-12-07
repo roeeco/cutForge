@@ -15,6 +15,7 @@ import { cleanAll, cleanWith, drawerShell, frontWall, mainTray } from './box';
 export { drawerShell };
 import { sheetLimit } from '../../sentence/resolve';
 import { foldsAsCarton, slideFit } from '../../model/materials';
+import { linedDepth } from '../../model/foldover';
 import { setRollEnds } from '../../model/rollEnd';
 import { DRAWER_SLEEVE, sleeveNotch } from '../../model/cartonRules';
 import { ownerOf } from '../../model/seams';
@@ -68,6 +69,8 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
   setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   // the front and the back rolled (after pacxio's drawer): the sleeve is measured from the outside, which they keep
   if (p.double === 'ends' && rollsEnds(d.material) && p.finger !== 'notch') setRollEnds(d, tray, true);
+  // its liners come off the inside: the stated sizes set again (7 December 2026)
+  if (as !== 'outside' && trayRing(d, d.trays[tray]).some((r) => linedDepth(d, d.panels[r.wall]) > 0)) setBoxSize(d, tray, { w: W, d: D }, as);
   const front = frontWall(d, tray);
   if (front && p.finger === 'notch') holeRecipe(d, front, 'circle', d.panels[front].w / 2, d.panels[front].h, 20, 20);
   solve(d);
@@ -84,6 +87,7 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
   const sb = addRootPanel(d, o.w / 2 + 40, -sd / 2, sw, sd);
   const shell = addTray(d, sb, sh, back ? {} : { base: 'open' });
   if (shell && back) d.trays[shell].sleeve = true;
+  if (shell) d.trays[shell].shellOf = tray;
   autoConnect(d);
   if (shell) {
     // a glue flap lies on its receiver's inner face: a board's thickness off the clear inside that way (pacxio's

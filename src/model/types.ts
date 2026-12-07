@@ -275,7 +275,12 @@ export type PanelKnuckle = { lid: string; on: 'lid' | 'wall'; k: number };
  * way from that point (mm, `reach[0]` ≤ 0 ≤ `reach[1]`). Each end runs to the
  * first board beyond its reach; dividers it passes on the way are crossed.
  */
-export type DividerRec = { at: P2; rot: number; reach: [number, number] };
+/**
+ * A divider drawn on its base: its anchor, its direction and how far it may reach each way (to tell which boards it
+ * crosses and which it ends on). `stop`: an end that stops short, free, this far from the anchor (back along its line,
+ * then on), before the board it would end on (7 December 2026: one ended short of a flap that comes down beside it).
+ */
+export type DividerRec = { at: P2; rot: number; reach: [number, number]; stop?: [number | null, number | null] };
 
 /**
  * Where a placed panel sits (milestone 28). `host` null is the floor. `x`, `y`
@@ -842,6 +847,8 @@ export type Tray = {
    * drawer stops on, open at the front. Absent on a card or corrugated sleeve, which is a tube (`base: 'open'`).
    */
   sleeve?: true;
+  /** A drawer's sleeve: the drawer's tray. Its inside follows the drawer's outside (src/model/drawerShell.ts). */
+  shellOf?: string;
   /** Milestone 68: how the top closes: a tuck lid folded off the back wall (`tuck`), or four flaps (`seal`); C2: a regular slotted container's flaps (`rsc`); absent: open. */
   top?: TrayTop;
   /**

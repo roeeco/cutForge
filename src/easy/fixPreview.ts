@@ -87,6 +87,7 @@ const FIX_LABEL: Record<string, MsgKey> = {
   'val.flapPast': 'fix.narrowFlap',
   'val.flapsCollide': 'fix.narrowFlap',
   'val.flapHitsDivider': 'fix.lowerDivider',
+  'val.flapHitsDividerEnd': 'fix.shortenDivider',
 };
 export const fixLabel = (i: Issue): MsgKey => FIX_LABEL[i.key] ?? 'ready.fix';
 /** Fixes that only place the pieces again or let them turn: the design's boards are as they were. */

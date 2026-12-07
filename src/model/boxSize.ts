@@ -18,6 +18,7 @@ import { setPanelSize, setTrayHeight } from './ops';
 import { trayRing } from './cartons';
 import { sealFor } from './closures';
 import { cornerBlocks } from './lid';
+import { linedDepth } from './foldover';
 
 export type SizeAs = 'outside' | 'inside' | 'crease';
 export type BoxDims = { w: number; d: number; h: number };
@@ -41,9 +42,11 @@ function wallOn(d: Design, tray: Tray, edge: string): string | null {
 function walls(d: Design, tray: Tray): { w: number; d: number; under: number; over: number } {
   const base = d.panels[tray.baseId];
   const rect = base.sketch.kind === 'poly' && base.sketch.pts.length === 4 && !base.sketch.round;
+  // a rolled double wall (a fold-over's liner down to its foot) takes its pocket and liner off the inside too: the box's
+  // things and its dividers stand against the liner (7 December 2026: 160 inside measured 144 between the liners)
   const wallT = (e: string) => {
     const id = wallOn(d, tray, e);
-    return id ? tOf(d, id) : 0;
+    return id ? tOf(d, id) + linedDepth(d, d.panels[id]) : 0;
   };
   const anyWall = Object.values(d.connections).find((c) => c.grown && c.trayId === tray.id && c.a.panelId === tray.baseId);
   const t0 = anyWall ? tOf(d, anyWall.b.panelId) : tOf(d, tray.baseId);

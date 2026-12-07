@@ -32,7 +32,7 @@ export const BREAKS = new Set([
 ]);
 
 /** Problems an edit makes that are put right as it is made, as the student would: their fix changes nothing else. */
-export const MENDS = new Set(['val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
+export const MENDS = new Set(['val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.flapHitsDividerEnd']);
 
 /**
  * `boxed`: the boxes (tray ids) the edit's walls made. `cut`: the folds the edit had the app cut so the net fits its
