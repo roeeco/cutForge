@@ -287,7 +287,9 @@ function sideOf(x: number, z: number): number {
 export function madeNames(d: Design): Map<string, Named> {
   let m = madeCache.get(d);
   if (m) return m;
-  const ids = d.order.filter((id) => d.panels[id]?.src);
+  // a lid by a cut's lip strips (U3 item 5) are named after the wall each is glued inside
+  const isLip = (id: string) => d.panels[id].src!.face.startsWith('lip/');
+  const ids = d.order.filter((id) => d.panels[id]?.src && !isLip(id));
   // a face made a lid (U3) is grown off its hinge, its material lying either way: away from the model's middle
   const lids = new Set(Object.keys(d.make?.lids ?? {}));
   const mid = (p: Panel) => toWorld(p.frame, p.w / 2, p.h / 2, 0);
@@ -300,6 +302,11 @@ export function madeNames(d: Design): Map<string, Named> {
     return n[0] * (q[0] - c[0]) + n[1] * (q[1] - c[1]) + n[2] * (q[2] - c[2]) < 0 ? (n.map((x) => -x) as V3) : n;
   };
   m = faceNames(ids.map((id) => ({ id, face: d.panels[id].src!.face, n: out(d.panels[id]), ...(lids.has(d.panels[id].src!.face) ? { lid: true } : {}) })));
+  const byFace = new Map(ids.map((id) => [d.panels[id].src!.face, id]));
+  for (const id of d.order.filter((x) => d.panels[x]?.src && isLip(x))) {
+    const wall = m.get(byFace.get(d.panels[id].src!.face.slice(4)) ?? '');
+    m.set(id, (t) => t('part.lipOf', { part: wall ? wall(t) : '' }));
+  }
   madeCache.set(d, m);
   return m;
 }

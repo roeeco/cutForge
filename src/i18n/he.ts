@@ -569,6 +569,7 @@ export const he: Record<MsgKey, string> = {
   'part.sideOf': 'צד {n} מתוך {total}',
   'part.holeSide': 'חור, צד {n} מתוך {total}',
   'part.lidPart': 'מכסה · {part}',
+  'part.lipOf': 'שפה · {part}',
   'part.numbered': '{name} {n}',
   'start.ply': "קופסאות חזקות עם חיבורי אצבעות",
   'start.card': "קיפולים ודשי הדבקה, דגמים קלים",
@@ -2609,6 +2610,8 @@ export const he: Record<MsgKey, string> = {
   'face.lids': "מכסים",
   'face.lidHinged': "נתלה על {side}",
   'make.lid': "מכסה בחיתוך",
+  'make.lidLip': "רצועה מודבקת בתוך כל דופן עולה אל תוך המכסה, כך שהוא יושב במקומו",
+  'make.lidNoLip': "רדוד מדי בשביל שפה: המכסה מונח על הדפנות",
   'make.lidDepth': "מכסה, מלמעלה",
   // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route
   'make.inMaterial': "ב־{mat}",

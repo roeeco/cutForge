@@ -567,6 +567,7 @@ export const en = {
   'part.sideOf': 'Side {n} of {total}',
   'part.holeSide': 'Hole, side {n} of {total}',
   'part.lidPart': 'Lid · {part}',
+  'part.lipOf': 'Lip · {part}',
   'part.numbered': '{name} {n}',
   'start.ply': "Sturdy boxes with finger joints",
   'start.card': "Folds and glue flaps, light models",
@@ -2627,6 +2628,8 @@ export const en = {
   'face.lidHinged': "hinged on {side}",
   'make.lid': "A lid by a cut",
   'make.lidDepth': "Lid, from the top",
+  'make.lidLip': "A strip glued inside each wall stands up into the lid, so it sits in place",
+  'make.lidNoLip': "Too shallow for a lip: the lid rests on the walls",
   // ONE_FRAME_PLAN.md U1: trust fixes on the shapes route
   'make.inMaterial': "in {mat}",
   'make.switchFold': "Fold it needs card or corrugated board that folds. Switch this design from {from} to {to}?",

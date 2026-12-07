@@ -10,7 +10,7 @@ import { Segmented, NumField } from '../ui/NumField';
 import { Icon } from '../ui/icons';
 import { buildPieces } from '../model/pieces';
 import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeAsked, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
-import { detach, lostCount, rechooseJoints, type MakeIssue } from '../model/reassemble';
+import { detach, LIP_FACE, lostCount, rechooseJoints, type MakeIssue } from '../model/reassemble';
 import { switchLabel } from './ask';
 import { MATERIALS } from '../model/materials';
 import { StepsSection } from './Steps';
@@ -293,6 +293,12 @@ export function MakeCard() {
         <input type="checkbox" checked={!!spec.lid} onChange={(e) => redo({ lid: e.target.checked ? 20 : undefined })} data-testid="make-lid" /> {t('make.lid')}
       </label>
       {!!spec.lid && <NumField label={t('make.lidDepth')} value={spec.lid} unit={t('unit.mm')} min={2} onCommit={(v) => redo({ lid: v })} testId="make-lid-depth" />}
+      {/* U3 item 5: on boards, a lip inside the walls locates the lid, unless it is too shallow for one */}
+      {!!spec.lid && spec.as === 'boards' && d.make?.lid && (
+        <p className="note" data-testid="make-lid-lip">
+          {t(d.order.some((id) => d.panels[id]?.src?.face.startsWith(LIP_FACE)) ? 'make.lidLip' : 'make.lidNoLip')}
+        </p>
+      )}
       <MadeLidPose />
       {busy && <p className="note">{t('make.working')}</p>}
       {/* milestone 131: the seams in the order they close */}

@@ -94,11 +94,46 @@ describe('a lid by a cut', () => {
     expect(buildPieces(d).length).toBe(2);
   });
 
-  it('plywood: a box and a lid, each with its corners joined', () => {
+  it('plywood: a box and a lid, each with its corners joined, and a lip glued inside each of the box\'s walls', () => {
     const { d } = lidded(MATERIALS[3], 'boards');
-    expect(d.order).toHaveLength(10);
+    const lips = d.order.filter((id) => d.panels[id].src?.face.startsWith('lip/'));
+    expect(d.order).toHaveLength(14);
+    expect(lips).toHaveLength(4);
     expect(Object.values(d.connections).every((c) => !c.broken)).toBe(true);
-    expect(Object.keys(d.connections)).toHaveLength(16);
+    expect(Object.values(d.connections).filter((c) => c.kind === 'laminate')).toHaveLength(4);
+    expect(Object.keys(d.connections)).toHaveLength(20);
+    const t = MATERIALS[3].thickness;
+    for (const id of lips) {
+      const p = d.panels[id];
+      const pts = [[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]].flatMap(([u, v]) => [toWorld(p.frame, u, v, 0), toWorld(p.frame, u, v, t)]);
+      // up past the cut (40 mm) into the lid, no higher than its inside; down onto the wall
+      expect(Math.max(...pts.map((q) => q[1]))).toBeGreaterThan(44);
+      expect(Math.max(...pts.map((q) => q[1]))).toBeLessThanOrEqual(40 + 20 - t);
+      expect(Math.min(...pts.map((q) => q[1]))).toBeLessThan(36);
+      // inside the walls, a thickness in: wholly within the box's inside, clear of the walls across its ends
+      for (const q of pts) for (const i of [0, 2]) {
+        expect(q[i]).toBeGreaterThanOrEqual(-30 + t - 1e-6);
+        expect(q[i]).toBeLessThanOrEqual(30 - t + 1e-6);
+      }
+    }
+    expect(validate(d).filter(blocking)).toEqual([]);
+    d.make = { as: 'boards', lid: 20 };
+    expect(lips.map((id) => panelLabel(d, id, (key: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate('en', key, v)))).toEqual(expect.arrayContaining(['Lip · Front wall', 'Lip · Back wall']));
+  });
+
+  it('corrugated boards: a lip glued inside each wall too, with no problem', () => {
+    const { d } = lidded(MATERIALS.find((m) => m.id === 'corr-4')!, 'boards');
+    expect(d.order.filter((id) => d.panels[id].src?.face.startsWith('lip/'))).toHaveLength(4);
+    expect(validate(d).filter(blocking)).toEqual([]);
+  });
+
+  it('plywood: a lid too shallow for a lip gets none', () => {
+    const { d } = cube(60, MATERIALS[3]);
+    const P0 = shapePolyhedron(k, d.sculpt!);
+    const b = polyBounds(P0);
+    const parts = splitPolyhedra(k, d.sculpt!, b.max[1] - 6)!;
+    reassemble(d, mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -(b.max[1] - 6), 0])), { as: 'boards', open: ['cut', 'lid/cut'], lid: 6 });
+    expect(d.order.filter((id) => d.panels[id].src?.face.startsWith('lip/'))).toEqual([]);
   });
 });
 

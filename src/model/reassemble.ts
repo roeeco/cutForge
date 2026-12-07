@@ -7,7 +7,7 @@
 import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3, WallInsert } from './types';
 import type { EdgeKey, FaceKey, PEdge, Polyhedron } from './polyhedron';
 import { polyIssues, type PolyIssue } from './polyhedron';
-import { addFreePanel, autoConnect, connectSeam, deletePanel, growPanel, setClosure, setEnding, solve } from './ops';
+import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
 import { addSeamNet, boardId, seamId } from './seamNet';
 import { islandOrder, unfold, type Unfolding, type UnfoldIssue, type UnfoldSpec } from './unfold';
 import { netGroups, netOverlaps } from './pieces';
@@ -385,7 +385,52 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
   }
   const r = buildBoards(d, P, spec, mat, faces, last, issues);
   r.issues.push(...growLids(d, P, spec));
+  if (spec.lid) lidLips(d, P, spec.lid);
   return r;
+}
+
+/** A lid by a cut's lip strip on boards is Make's own, by this prefix and the wall's face key. */
+export const LIP_FACE = 'lip/';
+
+/**
+ * A lid by a cut on boards gets a lip, so it locates on its box (ONE_FRAME_PLAN.md U3 item 5): a strip glued face to
+ * face inside each of the box's walls at the cut, standing up past it into the lid as a telescoping lid's rim does
+ * (src/model/lid.ts), half its height on the wall and half above. The lid's walls go round it; each strip stops short
+ * of the walls across its ends and their strips (two thicknesses and 1 mm), and stands no higher than the lid's inside.
+ * A wall that does not stand across the cut (a slope cut nearly along itself), or too short a strip, gets none.
+ */
+function lidLips(d: Design, P: Polyhedron, lid: number) {
+  const cut = P.faces['cut'];
+  if (!cut) return;
+  let any = false;
+  for (const e of Object.values(P.edges)) {
+    const k = e.a === 'cut' ? e.b : e.b === 'cut' ? e.a : null;
+    const W = k ? d.panels[boardId(k)] : undefined;
+    if (!k || !W || Math.abs(v3dot(P.faces[k].n, cut.n)) > 0.5) continue;
+    const t = tOf(d, W.id);
+    const rise = Math.min(brimDepth(lid * 2, t), lid - t - 1);
+    const down = Math.min(rise, reach(P, k, e) - t - 1);
+    const s = 2 * t + 1;
+    if (rise < 4 || down < 4 || e.len - 2 * s < 10) continue;
+    // in the wall's own coordinates: along the cut, and across it into the wall (towards the face's middle)
+    const a = toLocal(W.frame, e.p), b = toLocal(W.frame, e.q);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    const f = P.faces[k];
+    const mid = toLocal(W.frame, faceAt(f, f.outer.reduce((m, q) => ({ x: m.x + q.x / f.outer.length, y: m.y + q.y / f.outer.length }), { x: 0, y: 0 })));
+    const sg = (mid.x - a.x) * -uy + (mid.y - a.y) * ux >= 0 ? 1 : -1;
+    const nx = -uy * sg, ny = ux * sg;
+    const at = (along: number, into: number) => ({ x: a.x + ux * along + nx * into, y: a.y + uy * along + ny * into });
+    let pts = [at(s, -rise), at(len - s, -rise), at(len - s, down), at(s, down)];
+    const area = pts.reduce((m, q, i) => m + q.x * pts[(i + 1) % 4].y - pts[(i + 1) % 4].x * q.y, 0);
+    if (area < 0) pts = pts.reverse();
+    const x0 = Math.min(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y));
+    const id = placeBoardOn(d, W.id, { face: 1, x: x0, y: y0, rot: 0, pose: 'flat' }, pts.map((q) => ({ x: q.x - x0, y: q.y - y0 })), `lip-${W.id}`);
+    d.panels[id].src = { face: `${LIP_FACE}${k}` };
+    laminateBoards(d, W.id, id);
+    any = true;
+  }
+  if (any) solve(d);
 }
 
 /** Is a face a rectangle, with no holes (a lid grown off one of its edges is a rectangle)? */

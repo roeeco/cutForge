@@ -260,3 +260,21 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
   expect(partsInSvg(svg)).toBe(1);
   expect(errors).toEqual([]);
 });
+
+// ONE_FRAME_PLAN.md U3 item 5: a lid by a cut on boards gets a lip inside the box's walls, so it locates
+test('a lid by a cut on boards: a lip glued inside each wall, said on the Make card; too shallow, none', async ({ page }) => {
+  await madeBox(page, 'ply-3');
+  await page.getByTestId('make-boards').click();
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('make-lid').check();
+  await expect(page.getByTestId('make-lid-lip')).toHaveText('A strip glued inside each wall stands up into the lid, so it sits in place', { timeout: 20_000 });
+  const lips = () => S<string[]>(page, () => {
+    const d = (window as any).__cutforge.store.getState().design;
+    return d.order.filter((id: string) => d.panels[id].src?.face.startsWith('lip/'));
+  });
+  expect(await lips()).toHaveLength(4);
+  await page.getByTestId('make-lid-depth').fill('6');
+  await page.getByTestId('make-lid-depth').press('Enter');
+  await expect(page.getByTestId('make-lid-lip')).toHaveText('Too shallow for a lip: the lid rests on the walls', { timeout: 20_000 });
+  expect(await lips()).toEqual([]);
+});
