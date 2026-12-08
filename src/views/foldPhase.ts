@@ -43,6 +43,15 @@ export function dustCloseProgress(closeK: number): number {
 }
 
 /**
+ * A box's top end flaps open in pairs (the owner, 8 December 2026): the two opposite flaps folded last (on top,
+ * a sealed carton's front and back) open first over `closeK: 1.0 -> 0.5`, then the other two over `0.5 -> 0.0`.
+ * Going together runs it backwards, so the under pair closes first. `first`: the pair that opens first.
+ */
+export function pairCloseProgress(closeK: number, first: boolean): number {
+  return Math.max(0, Math.min(1, first ? (closeK - 0.5) / 0.5 : closeK / 0.5));
+}
+
+/**
  * Whether the design has a lid or top flaps that open on the 3D stage after the
  * body is folded (hinged/arched tray lids, hinged top end flaps, wrap lids, or
  * made-model lids). Pillow packs keep their own `bowSplit` mapping.

@@ -11,7 +11,7 @@ import { boxLid } from '../src/easy/lid';
 import { toWorld } from '../src/model/frame';
 import { flapMatrix, foldDisplay } from '../src/views/foldView';
 import { applyLidPoses } from '../src/views/lidPose';
-import { openWrapOnStage, stageFlapT } from '../src/views/pose';
+import { openWrapOnStage, STAGE_ENDS_OPEN, stageFlapT } from '../src/views/pose';
 import { CLOSED_STOP, SNAP_EPS, dustCloseProgress, foldPhases, hasStageLid, lidCloseProgress, snapFoldSlider } from '../src/views/foldPhase';
 import type { Design } from '../src/model/types';
 
@@ -147,8 +147,9 @@ describe('hasStageLid & foldPhases', () => {
     // Continuous across 0.719 -> 0.72 (no jump!)
     expect(Math.abs(t720 - t719)).toBeLessThan(0.01);
     expect(t720).toBeCloseTo(1, 6);
-    // Monotonically opens (flap foldT decreases from 1 toward 1 - STAGE_ENDS_OPEN)
-    expect(t860).toBeLessThan(t720 - 0.3);
+    // topFlaps[0] is folded first (a side, under the front and back): it stays shut while the front and back open,
+    // then opens (flap foldT decreases from 1 toward 1 - STAGE_ENDS_OPEN)
+    expect(t860).toBeCloseTo(1, 6);
     expect(t100).toBeLessThan(t860 - 0.3);
 
     // World tip position continuous across 0.719 -> 0.72
@@ -160,6 +161,37 @@ describe('hasStageLid & foldPhases', () => {
       return new THREE.Vector3(q.x, q.y, (topFlaps[0].f.z0 + topFlaps[0].f.z1) / 2).applyMatrix4(M);
     };
     expect(tipAt(0.719).distanceTo(tipAt(CLOSED_STOP))).toBeLessThan(1.5);
+  });
+
+  it('a sealed carton opens two opposite top flaps first, then the other two (8 December 2026)', () => {
+    const sealed = styled('sealed', C16);
+    const c = Object.values(sealed.connections).find((x) => x.id.startsWith('end:') && (x.geom?.flaps3d ?? []).some((f) => f.endOf === 'top' && !!f.hinge))!;
+    const top = c.geom!.flaps3d.filter((f) => f.endOf === 'top' && !!f.hinge);
+    expect(top.length).toBe(4);
+    const at = (f: (typeof top)[number], ft: number) => {
+      const ph = foldPhases(sealed, ft, null);
+      return stageFlapT(sealed, c.id, f, { foldT: ph.bodyFold, shut: {}, selected: [], closeK: ph.closeK });
+    };
+    const last = top[3];
+    const mid = CLOSED_STOP + (1 - CLOSED_STOP) / 2; // closeK 0.5
+    const first = top.filter((f) => Math.abs(at(f, mid) - at(last, mid)) < 1e-9);
+    const second = top.filter((f) => !first.includes(f));
+    expect(first.length).toBe(2);
+    expect(second.length).toBe(2);
+    // halfway: the first pair is all the way open, the second still shut
+    for (const f of first) expect(at(f, mid)).toBeCloseTo(1 - STAGE_ENDS_OPEN, 6);
+    for (const f of second) expect(at(f, mid)).toBeCloseTo(1, 6);
+    // a quarter of the way: the first pair is moving, the second has not
+    const q = CLOSED_STOP + (1 - CLOSED_STOP) / 4;
+    for (const f of first) expect(at(f, q)).toBeLessThan(0.9);
+    for (const f of second) expect(at(f, q)).toBeCloseTo(1, 6);
+    // open: all four
+    for (const f of top) expect(at(f, 1)).toBeCloseTo(1 - STAGE_ENDS_OPEN, 6);
+    // each pair is two opposite walls (their owners face each other)
+    const n = (f: (typeof top)[number]) => sealed.panels[f.owner!].frame.u;
+    const dot = (a: number[], b: number[]) => Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+    expect(dot(n(first[0]), n(first[1]))).toBeCloseTo(1, 3);
+    expect(dot(n(second[0]), n(second[1]))).toBeCloseTo(1, 3);
   });
 
   it('mailer (wrap lid) folds shut to 0.72 then smoothly opens the wrap lid to 1.0', () => {

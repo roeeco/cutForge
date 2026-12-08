@@ -8,18 +8,18 @@
 // `autoPose` works the pose out from the design itself, so every picture of such a design is posed, the
 // student's own included; a preset's card may ask for more (milestone 151).
 import * as THREE from 'three';
-import type { Design, Flap3d, Panel } from '../model/types';
+import type { Design, Flap3d, Panel, Tray } from '../model/types';
 import { flapMatrix, foldDisplay } from './foldView';
 import { applyLidPoses } from './lidPose';
 import { boxLid, lidParts } from '../easy/lid';
-import { trayRing } from '../model/cartons';
+import { backAndFront, trayRing } from '../model/cartons';
 import { edgeFeatures } from '../model/edgeFeatures';
 import { edgeWorld, matDir, toWorld } from '../model/frame';
 import { frameMatrix } from './three-geom';
 import { stacks } from '../model/stack';
 import { flexDoors } from '../model/stripTrim';
 import { bandChildMove, bandOf } from '../model/bands';
-import { dustCloseProgress, lidCloseProgress } from './foldPhase';
+import { dustCloseProgress, lidCloseProgress, pairCloseProgress } from './foldPhase';
 
 export type PoseProp = 'pencils' | 'dice' | 'sweets' | 'soap' | 'letter' | 'cup' | 'product' | 'paper' | 'goods';
 
@@ -405,8 +405,24 @@ export function stageFlapT(d: Design, connId: string, f: Flap3d, v: { foldT: num
   if (!t || v.shut[tray]) return v.foldT;
   const ids = new Set([t.baseId, ...trayRing(d, t).map((r) => r.wall)]);
   if (v.selected.some((id) => ids.has(id))) return v.foldT;
-  const k = v.closeK ?? 0;
+  const k = endPairProgress(d, t, connId, f, v.closeK ?? 0);
   return 1 - STAGE_ENDS_OPEN * (1 - k);
+}
+
+/**
+ * How shut a tray's top flap is while its end opens (1 shut, 0 open): two opposite flaps first, then the other two
+ * (`pairCloseProgress`). The pair that opens first is the one the flap folded last belongs to (on top: a sealed
+ * carton's front and back over its sides; a lock's tongue flap and the one it locks under over the sides).
+ */
+function endPairProgress(d: Design, t: Tray, connId: string, f: Flap3d, closeK: number): number {
+  const top = (d.connections[connId]?.geom?.flaps3d ?? []).filter((x) => x.endOf === 'top' && x.hinge && x.owner);
+  const { back, front } = backAndFront(d, t);
+  if (top.length < 2 || !back || !front || !f.owner) return closeK;
+  const ends = new Set([back.wall, front.wall]);
+  const last = top[top.length - 1].owner!;
+  // flaps on both pairs, or it is one movement (nothing to stage)
+  if (top.every((x) => ends.has(x.owner!)) || top.every((x) => !ends.has(x.owner!))) return closeK;
+  return pairCloseProgress(closeK, ends.has(f.owner) === ends.has(last));
 }
 
 /** How far a closure's lip stands open on an open lid: nearly in line with it, so the inside is clear and the lip shows. */
