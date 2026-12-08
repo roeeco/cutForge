@@ -3571,6 +3571,33 @@ pictures: the folder box's looked like the plain box's at list size (`preset-she
 (`view: rear34`), where its end walls and lid show. Browser, every spec but `classroom`: 329 passed, 62 skipped; of the
 3 that failed, `boards.spec:500` and `outline-mode.spec:17` pass when run alone, and the pictures pass with that view.
 
+## Lean levels: one toolbar per level (`LEAN_LEVELS_PLAN.md`, path D) ✅
+
+What a student sees:
+- **Quick build has no rail.** The bar under the 3D view is its toolbar: *Box · Board · Wall · Divider · Lid* in Build,
+  and in Details *Rectangle · Rounded · Circle · Text · Sticker* with *Cut out · Engrave* beside them. Board's card
+  chooses *Flat* or *Standing*; Sticker's card its picture. In the face-on view of a board, the bar shows Details'
+  shapes. A key brings its step along: B, P, W, D to Build, H and T to Details.
+- **The steps are *Build · Details · Cut*.** In Details the grow arrows rest.
+- **Workshop has its rail only:** *Build · Cut* on a board design, no bar under the stage (a shapes design keeps its
+  three steps and its workbench bar). The Shapes tool's tooltip says *Details*.
+- **The board card** offers only *Open this side* and *Sketch on this face*.
+- **Nothing under the stage** while Select has nothing to say.
+
+**Verified**
+- Typecheck; `npm test`: 3317 passed, 8 skipped (before the last renames; `tests/regress/repro-draft-saved.test.ts`
+  updated for the hint).
+- Browser (`steps`, `quick`, `dividers`, `workshop-m3`, `classroom`, `closures`, `guided`, `lid-shots`, `maintenance`,
+  `quick-revised`, `quick-shots`, `templates`, `wings`, `topbar`): all pass but `quick-revised`'s *card carton* (en, he),
+  which fails at its Lid section the same way on main before this change. A new `steps` test covers no rail, the
+  switch and what each tool remembers, the edge let go on Details, and a key bringing its step. Specs that pressed the
+  rail now press the bar (`quickShape` in `tests/e2e/util.ts`).
+- Looked at in English and Hebrew at 1440 px: Build, Details, the Board card, the face-on view, Workshop.
+
+**Limitations**
+- The switch sets the next shape; a shape already drawn changes on its card.
+- Workshop's rail still lists the Shapes tool as *Shapes* in its footprint menu's label; only its button says *Details*.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

@@ -1,8 +1,8 @@
-// The add bar in Quick build and Workshop (ONE_FRAME_PLAN.md U6): the labelled way to the step's tools, bottom centre
-// of the 3D view, beside the rails that stay as they are. Each button starts the same tool or operation as the rail,
-// the card or the edge bar; a tool pressed again goes back to Select.
-//   Shape, boards: Board, Wall, Lid, Divider.        Shape, a shapes design: Shape, Hole, Open a side, Make a lid,
-//   Details: Window, Text, Sticker, Flap.                                     and its two ways to make it.
+// The add bar under the 3D view (ONE_FRAME_PLAN.md U6; LEAN_LEVELS_PLAN.md): Quick build's only toolbar, the step's
+// tools as words, as Guided's own bar is. Workshop has its rail instead, and shows this bar only on a shapes design's
+// workbench, where the two ways to make it live. A tool pressed again goes back to Select.
+//   Build:  Box, Board, Wall, Divider, Lid.     A shapes design's workbench: Shape, Hole, Open a side, Make a lid,
+//   Shapes: Rectangle, Rounded, Circle, Text, Sticker, and what they do (Cut out · Engrave).      and its two ways.
 // Cut has none (the Cut plan, the badge and Download). Guided fills its own (its steps' sheets).
 import type { ReactNode } from 'react';
 import { selectedShapeIds, shapeSel, useStore, useT, type Tool } from '../store/store';
@@ -11,7 +11,8 @@ import type { MsgKey } from '../i18n';
 import { isSculpture, setHole } from '../sculpt/ops';
 import { outcomeUi } from '../sculpt/outcomes';
 import { canMake } from '../make/can';
-import { startAction } from '../easy/QuickRail';
+import { startAction, startShapeTool, setQuickOp } from '../easy/QuickRail';
+import { Segmented } from './NumField';
 import { shown, useFeature } from '../easy/features';
 import { mainTray } from '../templates/structures/box';
 import { addEdgeFlap } from '../model/ops';
@@ -81,14 +82,19 @@ export function StepAddBar() {
   const d = useStore((s) => s.design);
   const stage = useStore((s) => s.sculpt.stage);
   const nextHole = useStore((s) => s.sculpt.nextHole);
+  const workshop = useStore((s) => (s.viewPrefs.mode ?? 'workshop') === 'workshop');
   const hidden = useStore((s) => s.needsMaterial || !!s.tour || !!s.exactBoard);
   const flaps = shown(useFeature('edgeFlap'));
   const on = shown(useFeature('addbar'));
-  if (!on || hidden || view !== '3d' || step === 'cut') return null;
+  // the face-on view of one board (solo) is about its face: Details' shapes there, whatever the step
+  const solo = view === 'solo';
+  if (!on || hidden || (view !== '3d' && !solo) || (step === 'cut' && !solo)) return null;
   const sculpture = isSculpture(d);
   const workbench = sculpture && (stage === 'shape' || !d.outcome);
+  // Workshop's tools are its rail's; only the workbench's ways to make the form are here
+  if (workshop && (!workbench || solo)) return null;
   let body: ReactNode;
-  if (workbench) {
+  if (workbench && !solo) {
     const ids = selectedShapeIds(sel);
     const holes = ids.length ? ids.every((id) => d.sculpt?.shapes[id]?.hole) : nextHole;
     const empty = !d.sculpt?.order.length;
@@ -102,27 +108,45 @@ export function StepAddBar() {
         <MakeButtons />
       </>
     );
-  } else if (step === 'shape' && !sculpture) {
+  } else if (step === 'shape' && !sculpture && !solo) {
     const is = (x: Tool) => tool === x;
     body = (
       <>
-        <Btn icon="panel" label={t('tool.panel')} on={is('panel') && pose === 'flat'} onClick={() => toggle(is('panel') && pose === 'flat', () => (st().setBoardPose('flat'), st().setTool('panel')))} testId="add-board" />
+        <Btn icon="box" label={t('quick.box')} title={t('quick.boxHelp')} on={is('box')} onClick={() => toggle(is('box'), () => startAction('box'))} testId="add-box" />
+        <Btn icon={pose === 'standing' ? 'panelStanding' : 'panel'} label={t('tool.panel')} on={is('panel')} onClick={() => toggle(is('panel'), () => startAction('board'))} testId="add-board" />
         <Btn icon="wall" label={t('add.wall')} title={t('quick.wallHelp')} on={is('wall')} onClick={() => toggle(is('wall'), () => startAction('wall'))} testId="add-wall" />
-        <Btn icon="closure" label={t('add.lid')} title={t('add.lidHelp')} onClick={addLid} testId="add-lid" />
         <Btn icon="divider" label={t('quick.divider')} on={is('divider')} onClick={() => toggle(is('divider'), () => startAction('divider'))} testId="add-divider-tool" />
+        <Btn icon="closure" label={t('add.lid')} title={t('add.lidHelp')} onClick={addLid} testId="add-lid" />
       </>
     );
   } else {
-    const hole = (tool === 'circle' || tool === 'rect' || tool === 'roundrect') && op === 'cut';
     const edge = sel?.kind === 'edge' ? sel : null;
     const p = edge ? d.panels[edge.panelId] : undefined;
     // a flap goes on a free edge picked on the stage; one already there is set on its edge bar
     const flapWhy: MsgKey | null = p && edge && !p.edgeFlaps?.some((f) => f.edge === edge.edge) ? edgeFeatureKind('flap').blocked!(d, p, edge.edge) : 'add.flapHelp';
+    const shapeBtn = (x: Tool, icon: string, label: string, testId: string, title?: string) => (
+      <Btn key={x} icon={icon} label={label} title={title} on={tool === x} onClick={() => toggle(tool === x, () => startShapeTool(x))} testId={testId} />
+    );
     body = (
       <>
-        <Btn icon="hole" label={t('add.window')} title={t('quick.holeHelp')} on={hole} onClick={() => toggle(hole, () => startAction('hole'))} testId="add-window" />
-        <Btn icon="text" label={t('quick.text')} on={tool === 'text'} onClick={() => toggle(tool === 'text', () => (st().setTool('text'), st().setShapeOp('engrave')))} testId="add-text" />
-        <Btn icon="sticker" label={t('add.sticker')} on={tool === 'sticker'} onClick={() => toggle(tool === 'sticker', () => (st().setTool('sticker'), st().setShapeOp('engrave')))} testId="add-sticker" />
+        {shapeBtn('rect', 'rect', t('tool.rect'), 'add-rect')}
+        {shapeBtn('roundrect', 'roundrect', t('add.rounded'), 'add-rounded', t('tool.roundrect'))}
+        {shapeBtn('circle', 'circle', t('tool.circle'), 'add-circle')}
+        {shapeBtn('text', 'text', t('quick.text'), 'add-text')}
+        {shapeBtn('sticker', 'sticker', t('add.sticker'), 'add-sticker')}
+        <span className="addbar-sep" aria-hidden />
+        {/* what the next shape does: the same shape cuts a hole or engraves (Workshop's operations, two of them) */}
+        <div className="addbar-op" title={t('add.opHelp')} data-testid="add-op">
+          <Segmented
+            value={op === 'engrave' ? 'engrave' : 'cut'}
+            options={[
+              { value: 'cut', label: t('quick.cutOut'), testId: 'add-op-cut' },
+              { value: 'engrave', label: t('quick.engrave'), testId: 'add-op-engrave' },
+            ]}
+            onChange={(o) => setQuickOp(o as 'cut' | 'engrave')}
+          />
+          <span className="addbar-op-label">{t('add.op')}</span>
+        </div>
         {flaps && d.material.kind !== 'plywood' && (
           <Btn
             icon="fold"

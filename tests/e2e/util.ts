@@ -129,3 +129,13 @@ export async function openSettings(page: Page, k: 'joints' | 'material' | 'snapp
   const head = page.getByTestId(`settings-head-${k}`);
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
 }
+
+/**
+ * Quick build's Details step tools (LEAN_LEVELS_PLAN.md): the rail's Hole and Text became the Details step's bar,
+ * Rectangle · Rounded · Circle · Text · Sticker with Cut out · Engrave. Goes to Details when needed, then picks one.
+ */
+export async function quickShape(page: Page, tool: 'rect' | 'rounded' | 'circle' | 'text' | 'sticker') {
+  // the face-on view shows Details' shapes whatever the step; the 3D view needs the Details step
+  if (!(await page.getByTestId(`add-${tool}`).isVisible().catch(() => false))) await page.getByTestId('step-details').click();
+  await page.getByTestId(`add-${tool}`).click();
+}

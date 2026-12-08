@@ -1,10 +1,10 @@
-// Quick build's tool rail (milestone 37): Select and five actions. Each action
-// makes a ghost that ✓ (or Enter) makes, as one undo step; the rail then goes
-// back to Select. One line of guidance replaces the Workshop hints.
+// Quick build's tools (milestone 37; LEAN_LEVELS_PLAN.md: the rail went, the step's add bar holds them). Each action
+// makes a ghost that ✓ (or Enter) makes, as one undo step; the tool then goes back to Select. The step's bar
+// (src/ui/StepAddBar.tsx) starts them; this file keeps what they do, their keys and their option cards.
 import type { ReactNode } from 'react';
-import { useStore, useT, type Tool } from '../store/store';
+import { useStore, useT, type Tool, type Step } from '../store/store';
+import type { DetailOp } from '../model/types';
 import type { MsgKey } from '../i18n';
-import { Icon } from '../ui/icons';
 import { NumField, Segmented, Stepper } from '../ui/NumField';
 import { roundedMin } from './recipes';
 import { fmtNum } from '../i18n';
@@ -12,64 +12,72 @@ import { STICKERS } from './stickers';
 import { PictureChoice } from '../ui/Pictures';
 import { boxKindFor, cartonWhy } from './actions';
 
-export type QuickAction = 'box' | 'wall' | 'divider' | 'standing' | 'hole' | 'text';
+export type QuickAction = 'box' | 'board' | 'wall' | 'divider' | 'hole' | 'text';
 
 /** The actions: the tool each one runs and what it draws with. */
 export const QUICK_ACTIONS: { id: QuickAction; key: MsgKey; icon: string; tools: Tool[] }[] = [
   { id: 'box', key: 'quick.box', icon: 'box', tools: ['box'] },
+  // a board lying on the floor or a face, or standing (milestone 44's Standing board), as the Shapes tool's Board
+  { id: 'board', key: 'tool.panel', icon: 'panel', tools: ['panel'] },
   { id: 'wall', key: 'quick.wall', icon: 'wall', tools: ['wall'] },
   { id: 'divider', key: 'quick.divider', icon: 'divider', tools: ['divider'] },
-  // a board standing on any face, as Workshop's Standing board (milestone 44: the Divider makes dividers only)
-  { id: 'standing', key: 'tool.panelStanding', icon: 'panelStanding', tools: ['panel'] },
   { id: 'hole', key: 'quick.hole', icon: 'hole', tools: ['circle', 'rect', 'roundrect'] },
   { id: 'text', key: 'quick.textStickers', icon: 'text', tools: ['text', 'sticker'] },
 ];
 
 /** Single-key shortcuts in Quick build (outside text fields). */
-export const QUICK_KEYS: Record<string, QuickAction | 'select'> = { v: 'select', b: 'box', w: 'wall', d: 'divider', h: 'hole', t: 'text' };
+export const QUICK_KEYS: Record<string, QuickAction | 'select'> = { v: 'select', b: 'box', p: 'board', w: 'wall', d: 'divider', h: 'hole', t: 'text' };
 
-/** Start an action: its tool, with what Quick build chooses (holes are cut, text is engraved). */
+/** The Shapes step's tools: a shape on a board's face that cuts a hole or engraves (LEAN_LEVELS_PLAN.md). */
+export const SHAPE_TOOLS: Tool[] = ['rect', 'roundrect', 'circle', 'text', 'sticker'];
+
+/** What a Shapes-step tool does when the student has not chosen: shapes cut holes, text and stickers engrave. */
+export const defaultOp = (tool: Tool): DetailOp => (tool === 'text' || tool === 'sticker' ? 'engrave' : 'cut');
+
+/** The step a Quick build tool works in: shapes on faces in Shapes, the rest in Build. */
+export const stepOfTool = (tool: Tool): Step => (SHAPE_TOOLS.includes(tool) ? 'details' : 'shape');
+
+/** Start a Shapes-step tool with what it last did (Cut out or Engrave). */
+export function startShapeTool(tool: Tool) {
+  const st = useStore.getState();
+  syncStep(tool);
+  st.setTool(tool);
+  st.setShapeOp(st.quickOp[tool] ?? defaultOp(tool));
+}
+
+/** The bar's switch: what the active Shapes-step tool does from now on (remembered for that tool). */
+export function setQuickOp(op: DetailOp) {
+  const st = useStore.getState();
+  st.setShapeOp(op);
+  if (SHAPE_TOOLS.includes(st.tool)) useStore.setState({ quickOp: { ...st.quickOp, [st.tool]: op } });
+}
+
+/** A tool started by its key from the other step brings its step along (Quick build's three steps). */
+function syncStep(tool: Tool) {
+  const st = useStore.getState();
+  if (st.viewPrefs.mode !== 'quick' || st.view !== '3d') return;
+  const want = stepOfTool(tool);
+  if (st.step !== want) st.setStep(want);
+}
+
+/** Start an action: its tool, with what Quick build chooses. */
 export function startAction(a: QuickAction) {
   const st = useStore.getState();
   const def = QUICK_ACTIONS.find((x) => x.id === a)!;
   // the last kind of hole (or text or sticker) chosen stays
   const tool = def.tools.includes(st.tool) ? st.tool : def.tools.includes(st.quickLast[a] as Tool) ? (st.quickLast[a] as Tool) : def.tools[0];
-  if (a === 'standing') st.setBoardPose('standing');
+  if (SHAPE_TOOLS.includes(tool)) return startShapeTool(tool);
+  syncStep(tool);
   st.setTool(tool);
-  st.setShapeOp(a === 'hole' ? 'cut' : 'engrave');
 }
 
-/** The key shown for an action (Standing board is Divider's key pressed twice, said in words: "D D" read as a typo). */
-const keyOf = (a: QuickAction, t: ReturnType<typeof useT>) => (a === 'standing' ? t('quick.keyTwice', { k: 'D' }) : Object.keys(QUICK_KEYS).find((k) => QUICK_KEYS[k] === a)!.toUpperCase());
-
+/** Quick build's cards: the active action's few choices beside the stage, and the note on an empty stage. */
 export function QuickRail() {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const empty = useStore((s) => s.design.order.length === 0);
   return (
     <>
-      <nav className="rail quick-rail" aria-label={t('tool.title')} data-testid="quick-rail">
-        <button className={tool === 'select' ? 'on' : ''} aria-pressed={tool === 'select'} aria-label={t('tool.select')} onClick={() => useStore.getState().setTool('select')} data-testid="tool-select">
-          <Icon name="select" />
-          <span className="tip" aria-hidden>
-            {t('tool.select')}
-            <kbd>{'V'}</kbd>
-          </span>
-        </button>
-        <div className="rail-sep" />
-        {QUICK_ACTIONS.map((a) => {
-          const on = a.tools.includes(tool);
-          return (
-            <button key={a.id} className={on ? 'on' : ''} aria-pressed={on} aria-label={t(a.key)} onClick={() => (on ? useStore.getState().setTool('select') : startAction(a.id))} data-testid={`quick-${a.id}`}>
-              <Icon name={a.icon} />
-              <span className="tip" aria-hidden>
-                {t(a.key)}
-                <kbd>{keyOf(a.id, t)}</kbd>
-              </span>
-            </button>
-          );
-        })}
-      </nav>
       {empty && tool === 'select' && (
         <p className="quick-guide" role="note" data-testid="quick-guide">
           {t('quick.guide')}
@@ -91,6 +99,7 @@ function ActionCard() {
   const boxHeight = useStore((s) => s.boxHeight);
   const boxKind = useStore((s) => s.viewPrefs.boxKind ?? 'open');
   const sticker = useStore((s) => s.sticker);
+  const pose = useStore((s) => s.panelPose);
   const set = useStore((s) => s.set);
   const a = QUICK_ACTIONS.find((x) => x.tools.includes(tool));
   if (!a) return null;
@@ -139,50 +148,41 @@ function ActionCard() {
         <p className="note">{t('quick.boxHelp')}</p>
       </>
     );
-  else if (a.id === 'wall') body = <p className="note">{t('quick.wallHelp')}</p>;
-  else if (a.id === 'divider') body = <p className="note">{t('quick.dividerHelp')}</p>;
-  else if (a.id === 'standing') body = <p className="note">{t('quick.standingHelp')}</p>;
-  else if (a.id === 'hole')
+  else if (a.id === 'board')
     body = (
       <>
         <Segmented
-          label={t('quick.holeShape')}
-          value={tool}
-          options={(['circle', 'rect', 'roundrect'] as const).map((x) => ({ value: x, label: <Icon name={x} size={18} />, title: t(`tool.${x}`), testId: `hole-${x}` }))}
-          onChange={(v) => useStore.getState().setTool(v)}
+          label={t('tool.pose')}
+          value={pose}
+          options={[
+            { value: 'flat', label: t('tool.pose.flat'), testId: 'pose-flat' },
+            { value: 'standing', label: t('tool.pose.standing'), testId: 'pose-standing' },
+          ]}
+          onChange={(v) => useStore.getState().setBoardPose(v as 'flat' | 'standing')}
         />
-        <p className="note">{t('quick.holeHelp')}</p>
+        <p className="note">{t(pose === 'standing' ? 'quick.standingHelp' : 'quick.boardHelp')}</p>
       </>
     );
+  else if (a.id === 'wall') body = <p className="note">{t('quick.wallHelp')}</p>;
+  else if (a.id === 'divider') body = <p className="note">{t('quick.dividerHelp')}</p>;
+  // the Shapes step's bar holds the shapes and what they do; only a sticker has more to choose
+  else if (tool !== 'sticker') return null;
   else
     body = (
       <>
-        <Segmented
-          value={tool}
-          options={[
-            { value: 'text', label: t('quick.text'), testId: 'quick-text-text' },
-            { value: 'sticker', label: t('quick.stickers'), testId: 'quick-text-sticker' },
-          ]}
-          onChange={(v) => {
-            useStore.getState().setTool(v);
-            useStore.getState().setShapeOp('engrave');
-          }}
-        />
-        {tool === 'sticker' && (
-          <div className="sticker-grid" role="radiogroup" aria-label={t('quick.stickers')}>
-            {STICKERS.map((k) => (
-              <button key={k.id} role="radio" aria-checked={sticker === k.id} className={sticker === k.id ? 'on' : ''} title={t(k.key)} aria-label={t(k.key)} onClick={() => set({ sticker: k.id })} data-testid={`sticker-${k.id}`}>
-                <StickerIcon polys={k.polys} />
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="note">{t(tool === 'sticker' ? 'quick.stickerHelp' : 'quick.textHelp')}</p>
+        <div className="sticker-grid" role="radiogroup" aria-label={t('quick.stickers')}>
+          {STICKERS.map((k) => (
+            <button key={k.id} role="radio" aria-checked={sticker === k.id} className={sticker === k.id ? 'on' : ''} title={t(k.key)} aria-label={t(k.key)} onClick={() => set({ sticker: k.id })} data-testid={`sticker-${k.id}`}>
+              <StickerIcon polys={k.polys} />
+            </button>
+          ))}
+        </div>
+        <p className="note">{t('quick.stickerHelp')}</p>
       </>
     );
   return (
     <aside className="quick-card" aria-label={t(a.key)} data-testid={`quick-card-${a.id}`}>
-      <h4>{t(a.key)}</h4>
+      <h4>{t(tool === 'sticker' ? 'add.sticker' : a.key)}</h4>
       {body}
     </aside>
   );

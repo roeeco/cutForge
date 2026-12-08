@@ -41,6 +41,9 @@ describe('the empty stage (milestone 92, G1 item 4)', () => {
     const { stageHintKey } = await import('../../src/views/View3D');
     expect(stageHintKey(true, 'select', 'quick', 'tool.hint.select')).toBeNull();
     expect(stageHintKey(true, 'select', 'workshop', 'tool.hint.select')).toBe('view.empty3d');
-    expect(stageHintKey(false, 'select', 'quick', 'tool.hint.select')).toBe('tool.hint.select');
+    // LEAN_LEVELS_PLAN.md: with Select and nothing else to say, no line under the stage; a tool still has its line
+    expect(stageHintKey(false, 'select', 'quick', 'tool.hint.select')).toBeNull();
+    expect(stageHintKey(false, 'select', 'workshop', 'tool.hint.select')).toBeNull();
+    expect(stageHintKey(false, 'rect', 'quick', 'tool.hint.shape')).toBe('tool.hint.shape');
   });
 });

@@ -145,10 +145,11 @@ test('a class that locks Quick build: a student from its link starts there and c
   await st.goto(`/?class=${code}`);
   await st.getByTestId('mat-ply-3').click();
   await st.getByTestId('start-go').click();
-  await expect(st.getByTestId('quick-rail')).toBeVisible();
+  await expect(st.getByTestId('add-bar')).toBeVisible();
   await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
   await st.reload();
-  await expect(st.getByTestId('quick-rail')).toBeVisible();
+  // still Quick build after a reload (behind the welcome screen, which hides the bar)
+  await expect.poll(() => st.evaluate(() => (window as any).__cutforge.store.getState().viewPrefs.mode)).toBe('quick');
   await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
   await ctx.close();
 
@@ -161,7 +162,7 @@ test('a class that locks Quick build: a student from its link starts there and c
   await st2.goto(`/?class=${code}`);
   await st2.getByTestId('mat-ply-3').click();
   await st2.getByTestId('start-go').click();
-  await expect(st2.getByTestId('quick-rail')).toBeVisible();
+  await expect(st2.getByTestId('add-bar')).toBeVisible();
   await expect(st2.getByTestId('mode-toggle')).toBeVisible();
   await ctx2.close();
 });

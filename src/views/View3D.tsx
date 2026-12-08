@@ -115,7 +115,9 @@ export function placeText(panelId: string, x: number, y: number) {
   st.cancelPending();
   let id: string | null = null;
   const value = translate(st.lang, 'text.default');
-  st.apply((d) => void (id = addText(d, panelId, Math.round(x), Math.round(y), value, 'engrave')));
+  // Quick build's Shapes step: text cuts through when its switch says so (a stencil); elsewhere it is engraved
+  const op = st.viewPrefs.mode === 'quick' && st.shapeOp === 'cut' ? 'cut' : 'engrave';
+  st.apply((d) => void (id = addText(d, panelId, Math.round(x), Math.round(y), value, op)));
   if (id) {
     // a ghost until ✓ (milestone 30); then back to Select
     st.select(detailSel([id]));
@@ -197,7 +199,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const quick = keepsCuttable(useMode());
   const locked = (id: string | null | undefined) => quick && !!id && !!workshopOnly(design, id);
   // what the stage shows in this mode (milestone 105): Guided has its own handles
-  const fEdges = shown(useFeature('stage.edges')), fWidgets = shown(useFeature('stage.panelWidgets'));
+  // LEAN_LEVELS_PLAN.md: Quick build's Shapes step works on the boards' faces: no grow arrows, no edge to grow from
+  const shapesStep = useStore((s) => s.step === 'details' && s.viewPrefs.mode === 'quick');
+  const fEdges = shown(useFeature('stage.edges')) && !shapesStep, fWidgets = shown(useFeature('stage.panelWidgets'));
   // milestone 113: the folded preview beside Nets keeps the grow ghost and its ✓ (an edge picked in the flat grows there; 114 moves it to the flat)
   const inPreviewStage = useContext(StagePreview);
   // milestone 114: where Nets builds in the flat, its ✓ is there and the preview has none (never two)
@@ -3626,11 +3630,14 @@ function FoldBar() {
 
 /**
  * The hint under the stage. On an empty stage Workshop says how to draw the first board; Quick build
- * says nothing there (milestone 92: it has no Board tool, and the note beside its rail says where to start).
+ * says nothing there (milestone 92: the note at the stage's corner says where to start). With Select and nothing
+ * else to say it is hidden (LEAN_LEVELS_PLAN.md).
  */
 export function stageHintKey<K extends string>(empty: boolean, tool: string, mode: Mode, hint: K): K | 'view.empty3d' | null {
   if (mode === 'guided') return null;
   if (empty && tool === 'select') return mode === 'quick' ? null : 'view.empty3d';
+  // nothing at work: no line under the stage (LEAN_LEVELS_PLAN.md); a tool's line says what its next drag does
+  if (hint === 'tool.hint.select') return null;
   return hint;
 }
 

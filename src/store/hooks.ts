@@ -252,7 +252,9 @@ export function handleKey(e: KeyboardEvent) {
         const a = QUICK_KEYS[e.key.toLowerCase()];
         if (a === 'select') s.setTool('select');
         // D again: Divider and Standing board take turns (milestone 44)
-        else if (a === 'divider' && s.view === '3d' && s.tool === 'divider') startAction('standing');
+        else if (a === 'divider' && s.view === '3d' && s.tool === 'divider') (s.setBoardPose('standing'), startAction('board'));
+        // P again: the board lies flat or stands (as Workshop's P)
+        else if (a === 'board' && s.view === '3d' && s.tool === 'panel') s.setBoardPose(s.panelPose === 'standing' ? 'flat' : 'standing');
         else if (s.view === '3d' || a === 'hole' || a === 'text') startAction(a);
       } else if (shown(featureState('keys.tools')) && !mod && !e.altKey && e.key.length === 1 && TOOL_KEYS[e.key.toLowerCase()]) {
         const k = TOOL_KEYS[e.key.toLowerCase()];

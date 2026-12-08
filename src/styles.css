@@ -750,14 +750,14 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 
 /* Quick build (milestone 37) */
 .quick-guide {
-  position: absolute; top: 16px; inset-inline-start: 84px; z-index: 5; margin: 0; max-width: 300px;
+  position: absolute; top: 16px; inset-inline-start: 16px; z-index: 5; margin: 0; max-width: 300px;
   background: var(--rail-bg); color: white; font-size: 13px; padding: 8px 12px; border-radius: var(--r-md); box-shadow: var(--shadow-float);
 }
 .mode-seg button { white-space: nowrap; }
 .readonly-note { border-inline-start: 3px solid var(--warn, #c98a1b); padding-inline-start: 8px; }
 .more-row { display: flex; justify-content: flex-end; margin-top: 8px; }
 .quick-card {
-  position: absolute; top: 16px; inset-inline-start: 84px; z-index: 5; width: 240px;
+  position: absolute; top: 16px; inset-inline-start: 16px; z-index: 5; width: 240px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); padding: 10px 12px;
 }
 .quick-card h4 { margin: 0 0 6px; }
@@ -1493,7 +1493,13 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .step-addbar > button { min-width: 64px; min-height: 52px; padding: 4px 8px; font-size: 12px; }
 .step-addbar > button > span:not(.switch-to) { white-space: nowrap; }
 .step-addbar .addbar-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
+/* Quick build's Shapes step: what the next shape does, under the switch (LEAN_LEVELS_PLAN.md) */
+.step-addbar .addbar-op { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding-inline: 4px; }
+.step-addbar .addbar-op .segmented button { min-height: 32px; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+.step-addbar .addbar-op-label { font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
 .main:has(.step-addbar) .stage-bottom, .main:has(.step-addbar) .viewport .view-hint { bottom: 88px; }
+/* the face-on view's legend and hint stand above Quick build's bar there too (LEAN_LEVELS_PLAN.md) */
+.main:has(.step-addbar) .plan-bottom { bottom: 88px; }
 @media (max-width: 1180px) {
   .step-addbar > button { min-width: 52px; }
 }

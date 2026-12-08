@@ -1,15 +1,11 @@
-// The board card's action row (the Workshop brief, milestone 3: "a compact, selection-aware action row on the board
-// card … Cut a hole, Add text, Add divider or Sketch on this face when they apply. Each opens the existing tool with
-// the selected face or board as its target where supported"). Each button opens a tool of the rail, which the button
-// shows as on; the stage's hint then says what the next drag or click does on the board under the pointer, and the
-// card's pinned header names the tool. Sketch on this face opens the sketch on this board at once, on its face toward
-// the camera.
+// The board card's action row (the Workshop brief, milestone 3; trimmed by LEAN_LEVELS_PLAN.md to what no toolbar
+// offers): Open this side, and Sketch on this face, which opens the sketch on this board at once, on its face toward
+// the camera. The card's pinned header names a tool at work (ActiveTool).
 import type { ReactNode } from 'react';
 import { useStore, useT } from '../store/store';
 import { makeNow } from '../make/run';
 import { isHoleRef, refsOf } from '../make/faces';
 import { Icon } from './icons';
-import { isBoxBase } from '../easy/recipes';
 import { shown, useFeature } from '../easy/features';
 import { isConstruction } from '../model/place';
 import { matDir } from '../model/frame';
@@ -35,20 +31,16 @@ function openTool(fn: (st: ReturnType<typeof useStore.getState>) => void) {
 }
 
 /**
- * Up to four of: Open this side (a board made from a shape's face) · Cut a window · Add text · Add a divider (a box's
- * base) · Sketch on this face (Workshop). In Quick build and Workshop (ONE_FRAME_PLAN.md U7, `part.actions`); *Add from
- * an edge* is the row above it (GrowEntry).
+ * The actions only a board's card offers: Open this side (a board made from a shape's face) and Sketch on this face
+ * (Workshop). In Quick build and Workshop (ONE_FRAME_PLAN.md U7, `part.actions`); *Add from an edge* is the row above it
+ * (GrowEntry). Cut a window, Add text and Add a divider left the row (LEAN_LEVELS_PLAN.md): each level's toolbar has them.
  */
 export function PartTools({ panelId }: { panelId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
-  const tool = useStore((s) => s.tool);
-  const op = useStore((s) => s.shapeOp);
   const on = shown(useFeature('part.actions'));
   const rail = shown(useFeature('rail.tools'));
   if (!on || !d.panels[panelId] || isConstruction(d, panelId)) return null;
-  const hole = tool === 'circle' && op === 'cut';
-  const divider = isBoxBase(d, panelId);
   // milestone 130 and U2: a board made from a shape's face leaves that side open (Make again, the same kind)
   const face = d.panels[panelId].src?.face;
   const spec = d.make;
@@ -60,38 +52,13 @@ export function PartTools({ panelId }: { panelId: string }) {
         <Icon name="box" size={16} /> {t('face.open')}
       </button>,
     );
-  actions.push(
-    <button
-      key="hole"
-      className={hole ? 'on' : ''}
-      aria-pressed={hole}
-      onClick={() =>
-        openTool((st) => {
-          if (hole) return st.setTool('select');
-          st.setShapeOp('cut');
-          st.chooseShape('circle', false);
-        })
-      }
-      data-testid="part-cut-hole"
-    >
-      <Icon name="circle" size={16} /> {t('part.cutHole')}
-    </button>,
-    <button key="text" className={tool === 'text' ? 'on' : ''} aria-pressed={tool === 'text'} onClick={() => openTool((st) => st.setTool(tool === 'text' ? 'select' : 'text'))} data-testid="part-add-text">
-      <Icon name="text" size={16} /> {t('part.addText')}
-    </button>,
-  );
-  if (divider)
-    actions.push(
-      <button key="divider" className={tool === 'divider' ? 'on' : ''} aria-pressed={tool === 'divider'} onClick={() => openTool((st) => st.setTool(tool === 'divider' ? 'select' : 'divider'))} data-testid="part-add-divider">
-        <Icon name="divider" size={16} /> {t('part.addDivider')}
-      </button>,
-    );
   if (rail)
     actions.push(
       <button key="sketch" onClick={() => openTool((st) => st.openBoardSketch(panelId, faceTowardCamera(st.design, panelId)))} data-testid="part-sketch">
         <Icon name="skBezier" size={16} /> {t('part.sketchFace')}
       </button>,
     );
+  if (!actions.length) return null;
   return (
     <div className="part-actions part-tools" role="group" aria-label={t('part.tools')} data-testid="part-tools">
       {actions.slice(0, MAX_ACTIONS)}

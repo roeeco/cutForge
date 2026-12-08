@@ -511,6 +511,8 @@ type State = {
   setLidShut: (trayId: string, shut: boolean) => void;
   /** Quick build: the tool each action last used (a hole's shape, text or a sticker). */
   quickLast: Partial<Record<string, Tool>>;
+  /** Quick build's Shapes step: what each of its tools last did (Cut out or Engrave), for the bar's switch. Not saved. */
+  quickOp: Partial<Record<string, DetailOp>>;
   /** Quick build's guardrails (milestone 39): what the last edit was kept from, for the tooltip. */
   guardNote: (GuardNote & { at: number }) | null;
   /**
@@ -868,6 +870,7 @@ export const useStore = create<State>()((set, get) => ({
   lidShut: {},
   setLidShut: (trayId, shut) => set({ lidShut: { ...get().lidShut, [trayId]: shut } }),
   quickLast: {},
+  quickOp: {},
   guardNote: null,
   editNote: null,
   dismissEditNote: () => set({ editNote: null }),
@@ -928,6 +931,8 @@ export const useStore = create<State>()((set, get) => ({
     // Cut shows the sheet (milestone 109); Shape and Details the thing, folded up
     get().setView(g === 'cut' ? '2d' : '3d');
     set({ step: g, foldT: 1, assemble: null });
+    // the Shapes step grows nothing (LEAN_LEVELS_PLAN.md): an edge picked to grow from is let go
+    if (g === 'details' && get().selection?.kind === 'edge') get().select(null);
     if (get().viewPrefs.mode === 'guided') set({ guidedSpace: null, selection: null, edit2d: null, sel2d: null, editOutline: null, selVertex: null, tool: 'select' });
   },
   drawerOpen: false,

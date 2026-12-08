@@ -1,5 +1,5 @@
 // Milestone 5: start from a template, change parameters, keep user edits.
-import { QUICK_STATE, setNum, startTemplate } from './util';
+import { QUICK_STATE, setNum, startTemplate, quickShape } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -22,8 +22,7 @@ test.describe('in Quick build', () => {
     await S(page, () => (window as any).__cutforge.store.getState().openSolo('t:wall0'));
     // the cut plan is loaded when first opened
     await expect(page.locator('[data-testid=solo] svg').first()).toBeVisible();
-    await page.getByTestId('quick-hole').click();
-    await page.getByTestId('hole-circle').click();
+    await quickShape(page, 'circle');
     const pt = (x: number, y: number) =>
       S(page, ([x, y]: number[]) => {
         const svg = document.querySelector('[data-testid=solo] svg') as SVGSVGElement;

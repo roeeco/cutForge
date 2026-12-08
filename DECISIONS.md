@@ -1243,3 +1243,13 @@ The owner: "tackle the two remaining bugs, non rectangular lid, lid hinge availa
 - **A loose lid is advice.** A card lid that rests is a choice a student can make (a lid lifted off a gift box); the note says what it means and offers the tuck flap, without stopping the cut. Plywood lids rest by design and are not said.
 - **The closure's words name the wall it closes into, not *the front wall*.** Since the closing edge can be moved to a side (D4 item 2), every closure help, the dust flaps and the thumb notch say *the wall it closes into*; the card's first line names that wall.
 
+
+## One toolbar per level (LEAN_LEVELS_PLAN.md, the owner, 8 December 2026)
+- **Path D:** Guided and Quick build have the bottom bar and no rail; Workshop has its rail and no bottom bar on a board design (a shapes design's workbench keeps its bar, which holds the ways to make it).
+- **The steps are *Build · Details · Cut*.** Workshop shows *Build · Cut* on a board design; a shapes design keeps three, its made model being Details.
+- **Quick build's Details is shapes that cut out or engrave:** Rectangle, Rounded, Circle, Text and Sticker, and a *Cut out · Engrave* switch for the next one. Shapes start on Cut out, text and stickers on Engrave, and each keeps what it was last set to (`quickOp`, not saved). A shape already drawn changes on its own card, as before.
+- **Details works on faces:** the grow arrows and the edge's question are hidden there, and an edge picked to grow from is let go on the way in.
+- **A tool's key brings its step** in Quick build; P is the Board (P again: standing), D twice still the standing board.
+- **The board card's action row keeps only *Open this side* and *Sketch on this face***; holes, text and dividers are each level's toolbar's.
+- **No line under the stage while Select has nothing to say.**
+- **Workshop's Shapes tool is called *Details* in its tooltip and name**, the word Guided and Quick build use for the same work.

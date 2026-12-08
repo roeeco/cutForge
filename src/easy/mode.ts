@@ -4,6 +4,7 @@ import type { Design } from '../model/types';
 import { useStore } from '../store/store';
 import { isConstruction } from '../model/place';
 import { throughHits } from '../model/through';
+import { isSculpture } from '../sculpt/ops';
 import type { Mode } from './features';
 import { api } from '../net/api';
 import type { MsgKey } from '../i18n';
@@ -47,6 +48,8 @@ export function setMode(m: Mode) {
   const now = useStore.getState();
   if (now.view === '2d') useStore.setState({ step: 'cut' });
   else if (now.view === '3d' && now.step === 'cut') useStore.setState({ step: 'shape' });
+  // Workshop has no Shapes step on a board design (LEAN_LEVELS_PLAN.md): its rail holds those tools
+  else if (m === 'workshop' && now.step === 'details' && !isSculpture(now.design)) useStore.setState({ step: 'shape' });
 }
 
 /** The class's choice (milestone 37): start in its mode, and keep it when it is locked. */

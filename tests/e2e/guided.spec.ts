@@ -15,7 +15,7 @@ const GUIDED = (lang: 'en' | 'he') => ({
 });
 
 async function noOtherLevels(page: Page) {
-  for (const id of ['toggle-joints', 'tool-shapes', 'quick-rail', 'material-pill', 'inspector-design']) await expect(page.getByTestId(id), id).toHaveCount(0);
+  for (const id of ['toggle-joints', 'tool-shapes', 'add-bar', 'material-pill', 'inspector-design']) await expect(page.getByTestId(id), id).toHaveCount(0);
 }
 
 for (const lang of ['en', 'he'] as const)
@@ -92,7 +92,7 @@ test.describe('between levels', () => {
     const design = () => page.evaluate(() => JSON.stringify((window as any).__cutforge.store.getState().design));
     const before = await design();
     await pickLevel(page, 'quick');
-    await expect(page.getByTestId('quick-rail')).toBeVisible();
+    await expect(page.getByTestId('add-bar')).toBeVisible();
     await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
     expect(await design()).toBe(before);
     await pickLevel(page, 'guided');

@@ -77,7 +77,9 @@ export function placeSticker(panelId: string, x: number, y: number) {
   if (!p) return;
   const s = stickerById(st.sticker);
   let id: string | null = null;
-  st.apply((d) => void (id = stickerRecipe(d, panelId, s.polys, Math.round(x), Math.round(y), stickerSize(p.w, p.h), 'engrave')));
+  // Quick build's Shapes step: a sticker cut out when its switch says so (LEAN_LEVELS_PLAN.md)
+  const op = st.viewPrefs.mode === 'quick' && st.shapeOp === 'cut' ? 'cut' : 'engrave';
+  st.apply((d) => void (id = stickerRecipe(d, panelId, s.polys, Math.round(x), Math.round(y), stickerSize(p.w, p.h), op)));
   if (id) {
     st.select(detailSel([id]));
     st.beginPending({ kind: 'shape', ids: [id], panelId });

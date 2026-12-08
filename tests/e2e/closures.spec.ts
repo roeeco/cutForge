@@ -155,7 +155,7 @@ test.describe('Quick build cartons (milestone 68)', () => {
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await page.getByTestId('box-kind-carton').click();
     await expect(page.getByTestId('box-carton-help')).toBeVisible();
     const pt = (x: number, z: number) => S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectWorld(a[0], 0, a[1]), [x, z]);

@@ -26,7 +26,7 @@ async function start(page: Page, mat: string, lang: string) {
 }
 /** Box of a kind: drag the footprint, ✓; the base is selected. */
 async function box(page: Page, kind: 'open' | 'lid' | 'carton') {
-  await page.getByTestId('quick-box').click();
+  await page.getByTestId('add-box').click();
   await page.getByTestId(`box-kind-${kind}`).click();
   await drag(page, await pt(page, -55, -35), await pt(page, 55, 35));
   await page.getByTestId('extrude-go').click();
@@ -74,7 +74,7 @@ for (const lang of ['en', 'he'])
       const n = await design(page);
       const base = n.order[0];
       const back = (Object.values(n.connections) as any[]).find((c) => c.grown && c.a.panelId === base && c.a.edge === 'e2').b.panelId;
-      await page.getByTestId('quick-wall').click();
+      await page.getByTestId('add-wall').click();
       const bw = n.panels[back];
       const e2 = await S<{ x: number; y: number }>(page, (a: any) => (window as any).__cutforge.project(a.id, a.x, a.y), { id: back, x: bw.w * 0.2, y: bw.h });
       await page.mouse.move(e2.x, e2.y, { steps: 3 });
@@ -94,12 +94,12 @@ for (const lang of ['en', 'he'])
     page.on('pageerror', (e) => errors.push(e.message));
     await start(page, 'card-0.5', lang);
     // greyed for a regular footprint, with its reason
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await page.getByTestId('box-regular').click();
     await page.getByTestId('box-kind-carton').click({ force: true });
     await expect(page.getByTestId('box-kind-why')).toBeVisible();
     await page.getByTestId('box-rect').click();
-    await page.getByTestId('tool-select').click();
+    await page.getByTestId('add-box').click(); // the bar's Box again: back to Select (LEAN_LEVELS_PLAN.md)
     const d = await box(page, 'carton');
     const tray = Object.values(d.trays)[0] as any;
     expect(tray).toMatchObject({ base: 'open', bottom: 'snap', top: 'tuck' });
