@@ -91,6 +91,14 @@ export function printsSvg(sheet: PreparedSheet, images: Map<string, PrintImage>,
     clips.set(pr.clip, id);
     defs += `${indent}  <clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${pr.clip.map((c) => contourPathD(c, H, 0, dy)).join(' ')}" clip-rule="evenodd"/></clipPath>\n`;
   }
+  // pictures kept to their own board: one more clip path each, the board's outline
+  const withins = new Map<SheetPrint, string>();
+  for (const pr of prints) {
+    if (!pr.within?.length || !images.has(pr.image)) continue;
+    const id = `print-board-${tag}-${withins.size + 1}`;
+    withins.set(pr, id);
+    defs += `${indent}  <clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${pr.within.map((c) => contourPathD(c, H, 0, dy)).join(' ')}"/></clipPath>\n`;
+  }
   const image = (pr: SheetPrint) => {
     const img = images.get(pr.image);
     if (!img) return '';
@@ -98,7 +106,10 @@ export function printsSvg(sheet: PreparedSheet, images: Map<string, PrintImage>,
     const [a, b, c, d, e, f] = imageMatrix(tl, tr, bl);
     // drawn at its pixel size, scaled to the sheet
     const m = [a / img.w, b / img.w, c / img.h, d / img.h, e, f].map(fmt).join(' ');
-    return `${indent}  <g clip-path="url(#${clips.get(pr.clip)})"><image width="${img.w}" height="${img.h}" preserveAspectRatio="none" transform="matrix(${m})" xlink:href="${img.url}" href="${img.url}"><title>${esc(pr.name)}</title></image></g>\n`;
+    const el = `<image width="${img.w}" height="${img.h}" preserveAspectRatio="none" transform="matrix(${m})" xlink:href="${img.url}" href="${img.url}"><title>${esc(pr.name)}</title></image>`;
+    // kept to its own board: cut to the board's outline too
+    const inner = withins.has(pr) ? `<g clip-path="url(#${withins.get(pr)})">${el}</g>` : el;
+    return `${indent}  <g clip-path="url(#${clips.get(pr.clip)})">${inner}</g>\n`;
   };
   let out = defs ? `${indent}<defs>\n${defs}${indent}</defs>\n` : '';
   for (const face of ['back', 'front'] as const) {
@@ -152,6 +163,7 @@ export async function sheetPng(sheet: PreparedSheet, face: 'front' | 'back', ima
     g.save();
     g.setTransform(base);
     g.clip(new Path2D(pr.clip.map((c) => contourPathD(c, sheet.h)).join(' ')), 'evenodd');
+    if (pr.within?.length) g.clip(new Path2D(pr.within.map((c) => contourPathD(c, sheet.h)).join(' ')));
     const [bl, , tr, tl] = pr.corners.map((q) => ({ x: q.x, y: sheet.h - q.y }));
     const [a, b, c, d, e, f] = imageMatrix(tl, tr, bl);
     g.transform(a / img.width, b / img.width, c / img.height, d / img.height, e, f);

@@ -576,6 +576,8 @@ type State = {
   drawerOpen: boolean;
   /** Part under the pointer (either view), for cross-highlighting. */
   hoverPart: string | null;
+  /** The board face a picture being dragged over the 3D stage would land on (it glows); `top`: its +z face. View only. */
+  dropFace: { panelId: string; top: boolean } | null;
   /**
    * The parts list's *Show only these* (Workshop M4, 6 December 2026): the boards the 3D view shows on their own, and
    * every board there was when they were picked (`of`: one added since shows too, and so does one selected). View only:
@@ -937,6 +939,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   drawerOpen: false,
   hoverPart: null,
+  dropFace: null,
   isolated: null,
   frameReq: null,
   planFocus: null,

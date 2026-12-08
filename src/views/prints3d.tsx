@@ -18,7 +18,8 @@ export function PanelPrints({ d, p, shape, z0, z1 }: { d: Design; p: Panel; shap
   const on = useStore((s) => s.viewPrefs.prints3d !== false);
   const items = useMemo<Item[]>(() => {
     if (!on || !d.order.some((id) => d.panels[id]?.prints?.length)) return [];
-    return netPlaces(d, p.id).flatMap(({ copy, xf }) => piecePrints(d, copy).map((x) => ({ ...x, own: xf })));
+    // a picture kept to its own board (`Print.only`) is drawn on that board alone
+    return netPlaces(d, p.id).flatMap(({ copy, xf }) => piecePrints(d, copy).filter((x) => !x.print.only || x.panelId === p.id).map((x) => ({ ...x, own: xf })));
   }, [d, p.id, on]);
   if (!items.length) return null;
   return (
@@ -45,6 +46,15 @@ export function printRegion(shape: Pick<PanelShape, 'rings' | 'holes'>, corners:
   } catch {
     return [];
   }
+}
+
+/** A board's face as a flat sheet at depth `z` (its holes left open): the glow a picture dragged over it shows. */
+export function faceGeometry(shape: Pick<PanelShape, 'rings' | 'holes'>, z: number): THREE.BufferGeometry {
+  const pts = shape.rings.flat();
+  if (!pts.length) return new THREE.BufferGeometry();
+  const x0 = Math.min(...pts.map((q) => q.x)) - 1, x1 = Math.max(...pts.map((q) => q.x)) + 1;
+  const y0 = Math.min(...pts.map((q) => q.y)) - 1, y1 = Math.max(...pts.map((q) => q.y)) + 1;
+  return regionGeometry(printRegion(shape, [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]), z, () => [0, 0]);
 }
 
 function regionGeometry(region: MultiPolygon, z: number, uv: (q: P2) => [number, number]): THREE.BufferGeometry {
@@ -123,3 +133,23 @@ function PrintMesh({ it, own, shape, z }: { it: Item; own: boolean; shape: Panel
     </>
   );
 }
+
+/** A board's face glowing while a picture dragged over the stage would land on it (`dropFace`). */
+export function DropGlow({ panelId, shape, geom, z0, z1 }: { panelId: string; shape: PanelShape; geom: THREE.BufferGeometry; z0: number; z1: number }) {
+  const on = useStore((s) => (s.dropFace?.panelId === panelId ? (s.dropFace.top ? 1 : -1) : 0));
+  const face = useMemo(() => (on ? faceGeometry(shape, on === 1 ? z1 + 0.2 : z0 - 0.2) : null), [on, shape, z0, z1]);
+  useEffect(() => () => face?.dispose(), [face]);
+  if (!face) return null;
+  return (
+    <>
+      <mesh geometry={face} raycast={() => null} renderOrder={6} userData={{ testId: 'drop-glow' }}>
+        <meshBasicMaterial color={DROP_GLOW} transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} polygonOffset polygonOffsetFactor={-6} polygonOffsetUnits={-6} toneMapped={false} />
+      </mesh>
+      <mesh geometry={geom} raycast={() => null} renderOrder={5}>
+        <meshBasicMaterial color={DROP_GLOW} transparent opacity={0.18} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </>
+  );
+}
+
+const DROP_GLOW = '#1fb8ac';

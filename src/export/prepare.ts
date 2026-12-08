@@ -2,7 +2,7 @@
 // the file writers. The model is always nominal; kerf compensation happens
 // here and only here, so it can never be applied twice.
 import type { Design, MaterialProfile, P2 } from '../model/types';
-import { piecePrints, printClip, printInPiece } from '../model/prints';
+import { boardClip, piecePrints, printClip, printInPiece } from '../model/prints';
 import type { Contour, TaggedContour } from '../geom/types';
 import { applyX, flattenContour, pointInPolygon, xformContour } from '../geom/vec';
 import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
@@ -21,7 +21,7 @@ export type PreparedSheet = { index: number; w: number; h: number; contours: Tag
  * top-right, top-left) and the closed cut outlines of its piece, which it is cut to (even-odd). `face`: printed on the
  * face up (front) or down (back, drawn as seen through the sheet).
  */
-export type SheetPrint = { image: string; name: string; face: 'front' | 'back'; corners: P2[]; clip: Contour[] };
+export type SheetPrint = { image: string; name: string; face: 'front' | 'back'; corners: P2[]; clip: Contour[]; /** Kept to its own board (`Print.only`): also cut to the board's outline. */ within?: Contour[] };
 export type PrepError = { pieceKey: string; panelId?: string };
 /** `sheets`: every sheet, material by material; `materials`: the same sheets grouped by material (one group for one material). */
 export type Prepared = { sheets: PreparedSheet[]; kerfMode: KerfMode; kerf: number; errors: PrepError[]; materials: { mat: string; profile: MaterialProfile; sheets: PreparedSheet[] }[] };
@@ -124,7 +124,15 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
       const flipP = (q: P2) => (kiss ? { x: c.w - q.x, y: q.y } : q);
       const place = (q: P2) => applyX(xf, flipP({ x: q.x - c.origin.x, y: q.y - c.origin.y }));
       const clip = printClip(base).map((k) => xformContour(xf, kiss ? xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, k) : k));
-      for (const x of prs) (sheet.prints ??= []).push({ image: x.print.image, name: x.print.name, face: x.print.face ?? 'front', corners: printInPiece(x.print, x.xf).map(place), clip });
+      for (const x of prs)
+        (sheet.prints ??= []).push({
+          image: x.print.image,
+          name: x.print.name,
+          face: x.print.face ?? 'front',
+          corners: printInPiece(x.print, x.xf).map(place),
+          clip,
+          ...(x.print.only ? { within: boardClip(d, x.panelId, (q) => place(applyX(x.xf, q))) } : {}),
+        });
     }
   }
   return {

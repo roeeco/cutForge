@@ -107,6 +107,7 @@ export function updatePrint(d: Design, id: string, patch: Partial<Omit<Print, 'i
   pr.h = Math.max(0.5, pr.h);
   if (pr.face !== 'back') delete pr.face;
   if (!pr.rot) delete pr.rot;
+  if (!pr.only) delete pr.only;
 }
 
 export function deletePrint(d: Design, id: string) {
@@ -159,7 +160,8 @@ export function fitPrint(d: Design, id: string, how: 'contain' | 'cover' | 'piec
     // the angle that lays the picture's width along the piece's x
     const rot = ((xf.mirror ? xf.rot : -xf.rot) * 180) / Math.PI;
     const s = fitSize(pr.px, 0, copy.w, copy.h, 'cover');
-    return updatePrint(d, id, { cx: c.x, cy: c.y, rot: Math.round(rot * 1e6) / 1e6, ...s });
+    // over the whole piece: no longer kept to its own board
+    return updatePrint(d, id, { cx: c.x, cy: c.y, rot: Math.round(rot * 1e6) / 1e6, ...s, only: false });
   }
   const b = boardBox(d, f.panelId);
   const s = fitSize(pr.px, pr.rot ?? 0, b.x1 - b.x0, b.y1 - b.y0, how);
@@ -172,6 +174,22 @@ export function newPrintAt(d: Design, panelId: string, img: { id: string; name: 
   const s = fitSize([img.w, img.h], 0, (b.x1 - b.x0) * 0.8, (b.y1 - b.y0) * 0.8, 'contain');
   const c = at ?? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
   return { image: img.id, name: img.name, px: [img.w, img.h], cx: c.x, cy: c.y, w: s.w, h: s.h, ...(face === 'back' ? { face } : {}) };
+}
+
+/** A board's own outline as polygons in its coordinates (a print kept to its board, `Print.only`, is cut to it). */
+export function boardRings(d: Design, panelId: string): P2[][] {
+  const p = d.panels[panelId];
+  return p ? ownOutline(p).rings.map((r) => r.map((e) => e.a)) : [];
+}
+
+/** The same as closed contours, each point placed by `at` (e.g. the board's place in its piece). */
+export function boardClip(d: Design, panelId: string, at: (q: P2) => P2): Contour[] {
+  return boardRings(d, panelId)
+    .filter((r) => r.length >= 3)
+    .map((r) => {
+      const q = r.map(at);
+      return { closed: true, segs: q.map((a, i) => ({ k: 'L' as const, a, b: q[(i + 1) % q.length] })) };
+    });
 }
 
 /** A print in a piece's coordinates: its corners (bottom-left, bottom-right, top-right, top-left of the picture). */

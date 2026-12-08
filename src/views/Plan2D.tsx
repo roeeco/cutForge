@@ -260,7 +260,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     retryMissing();
     const st = useStore.getState();
     let id: string | null = null;
-    st.apply((dd) => void (id = addPrint(dd, hit.panelId, newPrintAt(dd, hit.panelId, img, hit.at))));
+    // face-on, the picture is kept to the board shown (as a picture dropped on a face in 3D)
+    st.apply((dd) => void (id = addPrint(dd, hit.panelId, { ...newPrintAt(dd, hit.panelId, img, hit.at), ...(solo ? { only: true } : {}) })));
     if (id) selectPrint(id);
   };
   // milestone 114: building in the flat (the grow ghost, its ✓, the flap and board handles)
@@ -778,9 +779,9 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         onWheel={onWheel}
         onPointerDown={onBackDown}
         onContextMenu={(e) => e.preventDefault()}
-        // a picture dropped on a piece is printed on the board under it (cut and print)
+        // a picture dropped on a piece is printed on the board under it (cut and print), at every level
         onDragOver={(e) => {
-          if (!planEdit || !Array.from(e.dataTransfer.items ?? []).some((it) => it.kind === 'file')) return;
+          if (!Array.from(e.dataTransfer.items ?? []).some((it) => it.kind === 'file')) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = 'copy';
           if (!dropOver) setDropOver(true);
@@ -789,7 +790,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         onDrop={(e) => {
           setDropOver(false);
           const file = Array.from(e.dataTransfer.files ?? []).find(isImageFile);
-          if (!file || !planEdit) return;
+          if (!file) return;
           e.preventDefault();
           void dropPicture(file, svgPoint(e));
         }}

@@ -35,9 +35,18 @@ The owner compared five ways out (a page of mockups, A to E) and chose **D: spli
 - Text and stickers take the switch in Quick build (`placeText`, `placeSticker`); a cut-through text is the stencil
   the export check already flags with its Fix.
 
-## Next (asked by the owner on 8 December, not built yet)
-- **Flaps open in order:** when a box's flaps open (the fold slider, the assembly), two opposite sides go first, then the
-  other two.
-- **Drop a picture on a face in 3D:** dragging an image file over the stage lights the face under the pointer; dropping
-  it places a printed picture there (cut and print, `src/export/prints.ts`), set in the face-on view and on the net,
-  masked to that face's outline. Dropping an image on the net does what *Add a picture* does there today.
+## Flaps open in pairs (asked by the owner on 8 December, built)
+- When a box's top flaps open (past *Closed* on the fold slider), two opposite flaps go first, then the other two;
+  going together (*Show how it goes together*) runs it backwards, so the under pair shuts first. The pair that opens
+  first is the one folded last, on top: a sealed carton's front and back over its sides (`pairCloseProgress` in
+  `src/views/foldPhase.ts`, `stageFlapT` in `src/views/pose.ts`). A lid's lip and dust flaps keep their order (the lid
+  first).
+
+## A picture dropped on a face in 3D (asked by the owner on 8 December, built)
+- Dragging an image file over the 3D stage lights the face under the pointer (`dropFace`, `DropGlow` in
+  `src/views/prints3d.tsx`); dropping it prints the picture on that face (the sheet's face that is that side of the
+  board), kept to that board: `Print.only` cuts it to the board's own outline in the plan (`prints2d.tsx`), in 3D (drawn
+  on its board alone) and in the SVG and PNG (`SheetPrint.within`, a second clip). *Only on this board* on its card
+  turns it off; *Cover whole piece* does too. *Adjust face-on* opens the board face-on with its frame.
+- A drop on the face-on view keeps the picture to that board; a drop on the model lying flat (the 3D net) lands over its
+  piece, as the cut plan's drop does. The cut plan takes a dropped picture at every level now (Guided too).

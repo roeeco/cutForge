@@ -1,4 +1,4 @@
-import { PanelPrints } from './prints3d';
+import { DropGlow, PanelPrints } from './prints3d';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
@@ -7,7 +7,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
+import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, selectPrint, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
+import { isImageFile, putImage, retryMissing } from '../io/images';
+import { addPrint, netMirror, newPrintAt } from '../model/prints';
+import { tellUser } from '../ui/AppDialog';
 import type { Connection, Content, Design, Detail, Flap3d, FollowLock, Frame, LineType, Notch, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
@@ -123,6 +126,35 @@ export function placeText(panelId: string, x: number, y: number) {
     st.select(detailSel([id]));
     st.beginPending({ kind: 'shape', ids: [id], panelId });
   }
+}
+
+/** The board face under a screen point, as the stage hit it (set while the stage is up): a picture dropped there lands on it. */
+const stageDrop: { hit: ((clientX: number, clientY: number) => { panelId: string; at: P2; top: boolean } | null) | null } = { hit: null };
+
+const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.items ?? []).some((it) => it.kind === 'file');
+
+/**
+ * A picture dropped on a board in 3D (cut and print): printed on the face it was dropped on, kept to that board's
+ * outline (`Print.only`); with the model lying flat, on the net as the cut plan's drop does (over its piece).
+ */
+async function dropOnStage(file: File, clientX: number, clientY: number, t: ReturnType<typeof useT>) {
+  const hit = stageDrop.hit?.(clientX, clientY);
+  if (!hit) return void tellUser(t('print.dropOnFace'));
+  let img: Awaited<ReturnType<typeof putImage>>;
+  try {
+    img = await putImage(file);
+  } catch {
+    return void tellUser(t('print.badFile', { name: file.name }));
+  }
+  retryMissing();
+  const st = useStore.getState();
+  const flat = foldPhases(st.design, st.foldT, st.assemble).bodyFold < 0.001;
+  // the sheet's face that is this side of the board: its +z face is the face up in the cut plan unless it lies mirrored there
+  const mirror = netMirror(st.design, hit.panelId);
+  const face: 'front' | 'back' = hit.top !== mirror ? 'front' : 'back';
+  let id: string | null = null;
+  st.apply((dd) => void (id = addPrint(dd, hit.panelId, { ...newPrintAt(dd, hit.panelId, img, hit.at, face), ...(flat ? {} : { only: true }) })));
+  if (id) selectPrint(id);
 }
 
 function useRay() {
@@ -667,6 +699,27 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     registerStage(l);
     return () => unregisterStage(l);
   }, [camera, gl, controls]);
+  // a picture dragged over the stage (cut and print): the board face under the pointer
+  useEffect(() => {
+    const rc = new THREE.Raycaster();
+    stageDrop.hit = (clientX, clientY) => {
+      const r = gl.domElement.getBoundingClientRect();
+      rc.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+      scene.updateMatrixWorld();
+      const d = useStore.getState().design;
+      for (const h of rc.intersectObjects(scene.children, true)) {
+        const id = h.object.userData?.panelId as string | undefined;
+        const p = id ? d.panels[id] : undefined;
+        if (!p || !(h.object as THREE.Mesh).isMesh) continue;
+        // the slab's own coordinates: the board's, z into its material
+        const l = h.point.clone().applyMatrix4(h.object.matrixWorld.clone().invert());
+        const [z0, z1] = faceZ(p, tOf(d, p.id));
+        return { panelId: p.id, at: { x: l.x, y: l.y }, top: Math.abs(l.z - z1) <= Math.abs(l.z - z0) };
+      }
+      return null;
+    };
+    return () => void (stageDrop.hit = null);
+  }, [camera, gl, scene]);
   useEffect(() => {
     // Test hook: screen position of a point on a panel (local mm coordinates).
     const w = window as unknown as { __cutforge?: Record<string, unknown> };
@@ -1243,6 +1296,8 @@ export function PanelObject(props: {
       <FaceSlits d={d} p={p} zs={[z0 - 0.12, z1 + 0.12]} />
       {/* printed pictures (cut and print) on the face that is printed, cut to the board's outline */}
       <PanelPrints d={d} p={p} shape={shape} z0={z0} z1={z1} />
+      {/* a picture dragged over this face: the face it would land on glows */}
+      <DropGlow panelId={p.id} shape={shape} geom={geom} z0={z0} z1={z1} />
       {p.lines?.length ? <BoardLines p={p} zs={[z0 - 0.14, z1 + 0.14]} /> : null}
       {p.details.map((dt) => {
         const isSel = selDetails.includes(dt.id);
@@ -3757,7 +3812,32 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                             ? 'tool.hint.sketch'
                             : 'tool.hint.shape';
   return (
-    <div className="view3d" dir="ltr" data-testid="view3d" ref={wrap}>
+    <div
+      className="view3d"
+      dir="ltr"
+      data-testid="view3d"
+      ref={wrap}
+      // a picture dragged over the stage: the face under it glows; dropped, it is printed there (cut and print)
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        const h = stageDrop.hit?.(e.clientX, e.clientY) ?? null;
+        const cur = useStore.getState().dropFace;
+        if (cur?.panelId !== h?.panelId || cur?.top !== h?.top) useStore.setState({ dropFace: h ? { panelId: h.panelId, top: h.top } : null });
+      }}
+      onDragLeave={(e) => {
+        if (wrap.current && e.relatedTarget instanceof Node && wrap.current.contains(e.relatedTarget)) return;
+        if (useStore.getState().dropFace) useStore.setState({ dropFace: null });
+      }}
+      onDrop={(e) => {
+        if (useStore.getState().dropFace) useStore.setState({ dropFace: null });
+        const file = Array.from(e.dataTransfer.files ?? []).find(isImageFile);
+        if (!file) return;
+        e.preventDefault();
+        void dropOnStage(file, e.clientX, e.clientY, t);
+      }}
+    >
       <Canvas shadows="percentage" frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }} className={`tool-${tool}`}>
         <color attach="background" args={[STAGE.bg]} />
         <OverlayContext.Provider value={overlay}>

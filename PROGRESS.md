@@ -3598,6 +3598,45 @@ What a student sees:
 - The switch sets the next shape; a shape already drawn changes on its card.
 - Workshop's rail still lists the Shapes tool as *Shapes* in its footprint menu's label; only its button says *Details*.
 
+## Flaps open in pairs (`LEAN_LEVELS_PLAN.md`) ✅
+
+What a student sees:
+- Sliding a carton open past *Closed*, its front and back flaps swing up first; the side flaps follow once those are
+  open. *Show how it goes together* shuts the side flaps first, then the front and back over them.
+
+**Verified**
+- `tests/foldPhase.test.ts`: halfway open, the first pair is all the way open and the other still shut; a quarter of
+  the way, only the first pair has moved; each pair is two opposite walls; all four open at the end. The older test
+  of one flap's opening now expects a side flap to wait.
+- Looked at on the stage: a sealed corrugated carton at five slider stops.
+
+**Limitations**
+- Only a tray's top end flaps are paired; a lid's lip and its dust flaps keep their own order, and every flap still
+  folds together with the body below *Closed*.
+
+## A picture dropped on a face in 3D (`LEAN_LEVELS_PLAN.md`) ✅
+
+What a student sees:
+- Dragging a picture file over the box, the face under the pointer glows teal. Dropped, the picture is printed on that
+  face, inside or outside, and stays on that board even when it is larger than it; the card ticks *Only on this
+  board* and offers *Adjust face-on*, which opens the board face-on with the picture's frame. In the cut plan it is cut
+  to that board within its net.
+- Dropped on the model lying flat, or on the cut plan, it spreads over its piece as before; the cut plan takes a drop
+  in Guided too.
+
+**Verified**
+- `tests/prints.test.ts`: on a folded tray net, a kept picture twice the wall's size is cut on the sheet to the wall's
+  outline inside the piece; the SVG nests the board's clip in the piece's; *Cover whole piece* lets it go.
+- `tests/e2e/prints-drop.spec.ts` (en, he): the glow follows the pointer and goes off the stage; a drop lands on the
+  front wall's outside, kept, selected; the face-on view and the cut plan draw it cut to the board; unticking spreads it.
+  A drop on the cut plan in Guided adds a picture over its piece.
+- Looked at on the stage: a plywood box (English, Hebrew) and a sealed card carton (folded: kept to the front wall;
+  flat: over the piece).
+
+**Limitations**
+- A kept picture is cut to the board's own outline, so its joints' tabs past that outline stay unprinted.
+- The glow shows the face the pointer is over; a flap in front of a board is not a target.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

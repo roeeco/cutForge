@@ -6,7 +6,7 @@ import type { Design, P2, Print } from '../model/types';
 import type { Contour } from '../geom/types';
 import type { NetPanel } from '../model/pieces';
 import { contourPathD } from '../export/svg';
-import { findPrint, imageMatrix, printAxes, printClip, printCorners, printFlip, updatePrint } from '../model/prints';
+import { boardRings, findPrint, imageMatrix, printAxes, printClip, printCorners, printFlip, updatePrint } from '../model/prints';
 import { usePreview } from '../io/images';
 import { selectPrint, useStore } from '../store/store';
 
@@ -32,9 +32,25 @@ export function PlanPrints(props: { d: Design; copyKey: string; panels: NetPanel
           <path d={clipD} clipRule="evenodd" />
         </clipPath>
       </defs>
-      {items.map(({ panelId, print, mirror }) => (
-        <PlanImage key={`${panelId}/${print.id}`} print={print} panelId={panelId} mirror={mirror} toSvg={props.toSvg} clip={`url(#${clipId})`} pick={selPanel === panelId || (!!printSel && items.some((x) => x.print.id === printSel))} sel={printSel === print.id} />
-      ))}
+      {items.map(({ panelId, print, mirror }) => {
+        const pick = selPanel === panelId || (!!printSel && items.some((x) => x.print.id === printSel));
+        const img = <PlanImage key={`${panelId}/${print.id}`} print={print} panelId={panelId} mirror={mirror} toSvg={props.toSvg} clip={`url(#${clipId})`} pick={pick} sel={printSel === print.id} />;
+        if (!print.only) return img;
+        // kept to its own board: cut to the board's outline too
+        const bId = `${clipId}-${print.id.replace(/[^\w-]/g, '_')}`;
+        const bd = boardRings(d, panelId)
+          .map((r) => r.map((q) => props.toSvg(panelId, q)))
+          .map((r) => `M${r.map((q) => `${q.x} ${q.y}`).join('L')}Z`)
+          .join(' ');
+        return (
+          <g key={`${panelId}/${print.id}`} data-only={print.id}>
+            <clipPath id={bId} clipPathUnits="userSpaceOnUse">
+              <path d={bd} />
+            </clipPath>
+            <g clipPath={`url(#${bId})`}>{img}</g>
+          </g>
+        );
+      })}
     </g>
   );
 }

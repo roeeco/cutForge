@@ -37,7 +37,7 @@ export function PrintsSection({ panelId }: { panelId: string }) {
         {t('print.title')} {prints.length > 0 && <span className="count">{prints.length}</span>}
       </h4>
       {prints.map((pr, i) => (
-        <PrintRow key={pr.id} pr={pr} i={i} n={prints.length} open={sel === pr.id} />
+        <PrintRow key={pr.id} pr={pr} i={i} n={prints.length} open={sel === pr.id} panelId={panelId} />
       ))}
       <div className="part-actions">
         <button onClick={() => fileRef.current?.click()} data-testid="print-add">
@@ -61,8 +61,9 @@ export function PrintsSection({ panelId }: { panelId: string }) {
   );
 }
 
-function PrintRow({ pr, i, n, open }: { pr: Print; i: number; n: number; open: boolean }) {
+function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number; open: boolean; panelId: string }) {
   const t = useT();
+  const view = useStore((s) => s.view);
   const apply = useStore((s) => s.apply);
   const pv = usePreview(pr.image);
   const [keep, setKeep] = useState(true);
@@ -124,6 +125,9 @@ function PrintRow({ pr, i, n, open }: { pr: Print; i: number; n: number; open: b
           <label className="check">
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} data-testid="print-keep" /> {t('print.keepRatio')}
           </label>
+          <label className="check">
+            <input type="checkbox" checked={!!pr.only} onChange={(e) => set({ only: e.target.checked })} data-testid="print-only" /> {t('print.only')}
+          </label>
           <NumField label={t('print.rot')} value={pr.rot ?? 0} unit={t('unit.deg')} min={-360} max={360} decimals={1} onCommit={(v) => set({ rot: v })} testId="print-rot" />
           <div className="edge-buttons">
             <button onClick={() => apply((d) => fitPrint(d, pr.id, 'contain'))} data-testid="print-fit">
@@ -140,6 +144,13 @@ function PrintRow({ pr, i, n, open }: { pr: Print; i: number; n: number; open: b
             {t('print.px', { w: String(pr.px[0]), h: String(pr.px[1]), dpi: fmtNum(dpi, 0) })}
           </p>
           <p className="note">{t('print.hint')}</p>
+          {view !== 'solo' && (
+            <div className="part-actions">
+              <button onClick={() => useStore.getState().openSolo(panelId)} data-testid="print-face-on">
+                {t('print.faceOn')}
+              </button>
+            </div>
+          )}
           <div className="part-actions">
             {n > 1 && (
               <>

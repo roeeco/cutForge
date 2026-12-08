@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { crc32 } from 'node:zlib';
 import { addRootPanel, connectSeams, createDesign, growPanel } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
-import { addPrint, deletePrint, findPrint, fitPrint, fitSize, netPlaces, newPrintAt, nudgePrint, printAt, printCorners, printFlip, printInPiece, printUV, reorderPrint, updatePrint } from '../src/model/prints';
+import { addPrint, boardRings, deletePrint, findPrint, fitPrint, fitSize, netPlaces, newPrintAt, nudgePrint, printAt, printCorners, printFlip, printInPiece, printUV, reorderPrint, updatePrint } from '../src/model/prints';
 import { prepareExport } from '../src/export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../src/export/svg';
 import { sheetsToDxf } from '../src/export/dxf';
@@ -120,6 +120,53 @@ function printed(): Design {
   fitPrint(d, p, 'contain');
   return d;
 }
+
+describe('a print kept to its own board (dropped on a face in 3D, 8 December 2026)', () => {
+  // a wall of a folded tray net, a picture twice its size over it: kept to the wall, cut to the wall's own outline
+  function kept() {
+    const { d, walls } = tray();
+    const w = walls[0];
+    const id = addPrint(d, w, { ...newPrintAt(d, w, img), w: 200, h: 100, only: true })!;
+    return { d, w, id };
+  }
+  it('is cut to its board on the sheet, inside its piece', () => {
+    const { d, w } = kept();
+    const s = prepareExport(d).sheets[0];
+    expect(s.prints).toHaveLength(1);
+    const within = s.prints![0].within!;
+    expect(within).toHaveLength(1);
+    // the board's own outline, where the board lies on the sheet: as large as the wall, smaller than the net
+    const b = contourBBox(within[0]);
+    const p = d.panels[w];
+    expect(Math.max(b.maxX - b.minX, b.maxY - b.minY)).toBeCloseTo(Math.max(p.w, p.h), 3);
+    expect(Math.min(b.maxX - b.minX, b.maxY - b.minY)).toBeCloseTo(Math.min(p.w, p.h), 3);
+    const outer = contourBBox(s.contours.find((c) => c.role === 'outer')!.contour);
+    expect(b.minX).toBeGreaterThanOrEqual(outer.minX - 1e-6);
+    expect(b.maxX).toBeLessThanOrEqual(outer.maxX + 1e-6);
+    expect((b.maxX - b.minX) * (b.maxY - b.minY)).toBeLessThan((outer.maxX - outer.minX) * (outer.maxY - outer.minY) * 0.6);
+  });
+  it('the SVG and the PNG cut it to its board as well as to its piece', () => {
+    const { d } = kept();
+    const images = new Map([['img_test', { url: 'data:image/png;base64,AAAA', w: 100, h: 60 }]]);
+    const svg = sheetToSvg(prepareExport(d).sheets[0], { images, marks: false });
+    expect(svg).toMatch(/<clipPath id="print-board-0-1"/);
+    expect(svg).toMatch(/<g clip-path="url\(#print-clip-0-1\)"><g clip-path="url\(#print-board-0-1\)"><image /);
+  });
+  it('is not kept once it covers the whole piece, and a plain print has no board clip', () => {
+    const { d, id } = kept();
+    expect(findPrint(d, id)!.print.only).toBe(true);
+    fitPrint(d, id, 'piece');
+    expect(findPrint(d, id)!.print.only).toBeUndefined();
+    expect(prepareExport(d).sheets[0].prints![0].within).toBeUndefined();
+  });
+  it("its board's rings are the board's own outline", () => {
+    const { d, w } = kept();
+    const r = boardRings(d, w)[0];
+    const xs = r.map((q) => q.x), ys = r.map((q) => q.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(d.panels[w].w, 6);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(d.panels[w].h, 6);
+  });
+});
 
 describe('export with prints', () => {
   it('puts each print on its sheet, where its board is, with its piece outline to cut it to', () => {

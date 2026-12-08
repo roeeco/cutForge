@@ -98,7 +98,7 @@ export type Detail = {
  * size. `face`: which face of the sheet it is printed on, as the cut plan shows the sheet: the face up (`front`,
  * absent) or the face down (`back`, seen through the sheet in the plan, mirrored).
  */
-export type Print = { id: string; image: string; name: string; px: [number, number]; cx: number; cy: number; w: number; h: number; rot?: number; face?: 'front' | 'back' };
+export type Print = { id: string; image: string; name: string; px: [number, number]; cx: number; cy: number; w: number; h: number; rot?: number; face?: 'front' | 'back'; /** Printed on its own board only, cut to that board's outline, not spread over the rest of its piece (a picture dropped on a face in 3D). */ only?: boolean };
 
 export type DetailArray = { nx: number; ny: number; dx: number; dy: number };
 

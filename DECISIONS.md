@@ -1253,3 +1253,5 @@ The owner: "tackle the two remaining bugs, non rectangular lid, lid hinge availa
 - **The board card's action row keeps only *Open this side* and *Sketch on this face***; holes, text and dividers are each level's toolbar's.
 - **No line under the stage while Select has nothing to say.**
 - **Workshop's Shapes tool is called *Details* in its tooltip and name**, the word Guided and Quick build use for the same work.
+- **A box's top flaps open in pairs:** the two opposite flaps folded last (on top) open first, then the other two; going together shuts them the other way round. A lid's lip and dust flaps keep their order.
+- **A picture dropped on a face in 3D is kept to that board** (`Print.only`): cut to the board's own outline everywhere, so it never spills onto the boards beside it in the net; the card can let it spread. A drop on the flat model or the cut plan spreads over the piece, as before, and the cut plan takes a drop at every level.
