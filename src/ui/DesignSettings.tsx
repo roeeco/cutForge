@@ -5,7 +5,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
-import { setAllJoints, setDefaultFlap } from '../model/ops';
+import { setAllJoints, setDefaultFlap, setDividerFeet } from '../model/ops';
+import { crossesAnother } from '../model/dividerJoints';
 import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, noGlueOn, type JointGroup } from '../model/jointDefaults';
 import type { JointChange } from '../model/ops';
 import { jointResultText } from './jointNote';
@@ -107,6 +108,7 @@ export function DesignSettings() {
   const fSizes = shown(fSz);
   // the dividers' own list (the owner, 5 December 2026): shown once the design has a divider, or a choice for them
   const hasDividers = d.order.some((id) => d.panels[id]?.divider) || !!jointsOf(d)?.divider;
+  const crossed = d.order.some((id) => d.panels[id]?.divider && crossesAnother(d, id));
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
   // ONE_FRAME_PLAN.md U11: the box the sentence just made shows its sizes, until the card is folded by hand
@@ -165,6 +167,13 @@ export function DesignSettings() {
           {list('base', t('settings.jointsBase'))}
           {list('corner', t('settings.jointsCorner'))}
           {hasDividers && list('divider', t('settings.jointsDivider'))}
+          {/* DIVIDER_JOINTS_PLAN.md step 5: crossed dividers are glued at their ends only, unless their feet are glued too */}
+          {paper && crossed && (
+            <label className="check" title={t('settings.dividerFeetHelp')}>
+              <input type="checkbox" checked={jointsOf(d)?.dividerFeet === 'glue'} onChange={(e) => apply((x) => setDividerFeet(x, e.target.checked ? 'glue' : 'ends'))} data-testid="settings-divider-feet" />
+              {t('settings.dividerFeet')}
+            </label>
+          )}
           {/* no glue flaps to size while *No glue* is on (6 December 2026: it took a value that changed nothing) */}
           {paper && !noGlueOn(d) && (
             <NumField

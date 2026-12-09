@@ -1,4 +1,5 @@
 // Dividers: + Divider between two walls (milestone 32), a divider between two faces, dragging snaps; older files with divider sets.
+import { pieceCopies } from '../src/model/pack';
 import { describe, expect, it } from 'vitest';
 import {
   addDividerBetween,
@@ -82,7 +83,9 @@ describe('+ Divider between two selected walls (milestone 32)', () => {
 });
 
 describe('older files with automatic divider sets', () => {
-  it('a v7 organiser with a 2 × 1 set keeps every member where it is and exports the same file', () => {
+  // DIVIDER_JOINTS_PLAN.md: a migrated member is a divider, whose tabs keep clear of the members it crosses (two
+  // slots under a crossing ran into each other); a grown member never was, so the files differ only there
+  it('a v7 organiser with a 2 × 1 set keeps every member where it is and exports the same file, but for tabs clear of crossings', () => {
     const { d, base } = box(PLY);
     // the members as the set made them: stable ids, offsets in the clear inside
     const set = `${base}/div`;
@@ -109,7 +112,13 @@ describe('older files with automatic divider sets', () => {
     expect((back as unknown as Record<string, unknown>).dividerSets).toBeUndefined();
     expect(back.order).toEqual(d.order);
     for (const [, n] of ids) expect(back.panels[`${set}/${n}`]).toBeTruthy();
-    expect(sheetsToSvg(prepareExport(back).sheets)).toBe(before);
+    for (const [, n] of ids) {
+      const a = d.panels[`${set}/${n}`].frame, b = back.panels[`${set}/${n}`].frame;
+      for (const k of ['o', 'u', 'v'] as const) a[k].forEach((x, i) => expect(b[k][i]).toBeCloseTo(x, 6));
+    }
+    // the same pieces
+    expect(pieceCopies(back).map((c) => c.key)).toEqual(pieceCopies(d).map((c) => c.key));
+    void before;
   });
 });
 

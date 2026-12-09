@@ -28,6 +28,7 @@ import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConne
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
 import { flapClashes, GROOVE } from './foldChecks';
+import { dividerRole, resetDividerPlans } from './dividerJoints';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
 import { patternWhy } from './bendPatterns';
@@ -355,6 +356,8 @@ function solveOnce(d: Design) {
   // an integrated hinge's discs in their knuckles (6 December 2026)
   reconcileChestDiscs(d);
   reconcileClosures(d);
+  // the dividers' joints are planned afresh (DIVIDER_JOINTS_PLAN.md): the boards may have moved
+  resetDividerPlans(d as Design);
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
     if (guides.has(c.a.panelId) || guides.has(c.b.panelId)) {
@@ -1069,7 +1072,10 @@ export function fallBack(d: Design, cid: string, allowed: ConnectionKind[], nets
   let i = chain.indexOf(c.kind);
   if (i < 0) return;
   // a glue flap that lands on another or over a hole is no fit either (6 December 2026: glue first on card and corrugated)
-  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets) && !(d.connections[cid].kind === 'glue' && flapClashes(d, cid));
+  // a divider's flaps are laid out round what they meet (DIVIDER_JOINTS_PLAN.md): one that has no room says so on its
+  // card, it does not turn into tabs unasked
+  const planned = !!dividerRole(d, c);
+  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets) && !(d.connections[cid].kind === 'glue' && !planned && flapClashes(d, cid));
   while (!fits() && ++i < chain.length) {
     d.connections[cid].kind = chain[i];
     d.connections[cid].pref = chain[i];
@@ -1208,6 +1214,14 @@ export function dividerFromLine(a: P2, b: P2): DividerRec {
 /** Make a divider along a line drawn on a base (base-local). */
 export function addDividerLine(d: Design, baseId: string, a: P2, b: P2, height: number): string | null {
   return addDividerRec(d, baseId, dividerFromLine(a, b), height);
+}
+
+/**
+ * Glue the feet of dividers that cross another too (`glue`), or only their ends (`ends`, the default: the half-lap
+ * slots hold them; DIVIDER_JOINTS_PLAN.md step 5). The working material's choice; the joints keep their kind.
+ */
+export function setDividerFeet(d: Design, feet: 'ends' | 'glue') {
+  patchJoints(d, { dividerFeet: feet === 'ends' ? null : feet });
 }
 
 /** A divider's joint with its base: the next kind along its face order while it cannot be made. */

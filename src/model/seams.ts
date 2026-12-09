@@ -2,6 +2,7 @@
 import { bandCrossings, bandOf } from './bands';
 import { wingGeom } from './wings';
 import { bandEndGeom } from './dividers';
+import { dividerRole, endPlan, footFlaps, footRelief, footTabRuns } from './dividerJoints';
 import { closureCovers, closureGeom } from './closures';
 // cuts into them. Everything here is derived from panel frames and sizes, so
 // joints follow dimension, thickness, clearance, count, spacing and angle
@@ -335,7 +336,7 @@ export function normalizeNotches(list: Notch[], L: number): Notch[] {
   return out;
 }
 
-function hull(pts: P2[]): P2[] {
+export function hull(pts: P2[]): P2[] {
   const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
   const cr = (o: P2, a: P2, b: P2) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
   const lo: P2[] = [], up: P2[] = [];
@@ -672,6 +673,7 @@ function mergeGeoms(parts: (ConnGeom | null)[]): ConnGeom | null {
     if (one.throughLiner?.length) g.throughLiner = [...(g.throughLiner ?? []), ...one.throughLiner];
     if (one.linesOnLiner?.length) g.linesOnLiner = [...(g.linesOnLiner ?? []), ...one.linesOnLiner];
     if (one.bolts) g.bolts = (g.bolts ?? 0) + one.bolts;
+    if (one.dividerNote) g.dividerNote = one.dividerNote;
   }
   return any ? g : null;
 }
@@ -870,6 +872,22 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     }
   }
   const len = fit.s1 - fit.s0;
+  // a divider's foot or end (DIVIDER_JOINTS_PLAN.md): laid out round the boards and flaps it meets
+  const dv = !c.grown && c.b.edge === FACE && !lined && (c.kind === 'glue' || c.kind === 'tabslot' || c.kind === 'slide') ? dividerRole(d, c) : null;
+  const ep = dv && !dv.foot ? endPlan(d, c, dv, fit) : null;
+  // a foot over a flap lying on the base (a wall's foot flap where the divider's end stands): cut up over it
+  if (dv?.foot) {
+    const rel = footRelief(d, dv, fit.s0, fit.s1);
+    if (rel.length) g.edges.push({ panelId: O.id, edge, notches: rel.map((r) => ({ ...r, depth: Math.max(r.depth, fit!.d1) })) });
+  }
+  // an end on a tray's corner flap stands on it: cut back by the flap's thickness more
+  if (ep && ep.extra > 0) fit = { ...fit, d1: fit.d1 + ep.extra };
+  if (ep?.covered && c.kind === 'tabslot') {
+    // no tabs through the flap: the end stands on it, held by its foot and the flap
+    g.edges.push({ panelId: O.id, edge, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 + clR }] });
+    g.dividerNote = 'cornerFlap';
+    return g;
+  }
   if (corner && c.kind === 'tabslot') return cornerTabs(d, c, O, edge, R, c.b.edge, fit);
   if (corner && c.kind === 'glue' && fit.m !== 0) return cornerGlue(d, c, O, edge, R, c.b.edge, fit);
 
@@ -880,23 +898,41 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   }
 
   if (c.kind === 'tabslot') {
-    const n = mO.kind === 'corrugated' ? tabCount(d, c, len, mO) : Math.max(1, Math.min(c.tabs ?? autoTabs(len), Math.floor((len / 6 - 1) / 2) || 1));
-    const seg = len / (2 * n + 1);
     const notches: Notch[] = [];
     const lock = throughLock(d, c, mO);
+    // a divider's foot: tabs only on the stretches clear of the boards that cross it, a web from their slots
+    const runs: [number, number][] = dv?.foot ? footTabRuns(d, dv, fit.s0, fit.s1) : [[fit.s0, fit.s1]];
+    if (!runs.length) g.dividerNote = 'noRoom';
+    let at = fit.s0;
+    for (const [r0, r1] of runs) {
+      if (r0 > at + 1e-9 && fit.d1 > 1e-9) notches.push({ s0: at, s1: r0, depth: fit.d1 });
+      at = r1;
+      tabsOn(r0, r1);
+    }
+    if (fit.s1 > at + 1e-9 && fit.d1 > 1e-9) notches.push({ s0: at, s1: fit.s1, depth: fit.d1 });
+    g.edges.push({ panelId: O.id, edge, notches });
+    // through a liner too: every hole in the receiver (slots, a bolt's) goes on through it
+    if (lined) g.throughLiner = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
+    return g;
+
+    function tabsOn(r0: number, r1: number) {
+    const fx = fit!;
+    const len = r1 - r0;
+    const n = mO.kind === 'corrugated' ? tabCount(d, c, len, mO) : Math.max(1, Math.min(c.tabs ?? autoTabs(len), Math.floor((len / 6 - 1) / 2) || 1));
+    const seg = len / (2 * n + 1);
     for (let k = 0; k < 2 * n + 1; k++) {
-      const s0 = fit.s0 + k * seg, s1 = fit.s0 + (k + 1) * seg;
-      notches.push({ s0, s1, depth: k % 2 ? fit.d0 - lock : fit.d1 });
+      const s0 = r0 + k * seg, s1 = r0 + (k + 1) * seg;
+      notches.push({ s0, s1, depth: k % 2 ? fx.d0 - lock : fx.d1 });
       // a through tab folds under where it leaves the slot
-      if (k % 2 && lock > 0 && c.tabLen === 'through') g.scores.push({ panelId: O.id, a: edgePoint(O, edge, s0, fit.d0), b: edgePoint(O, edge, s1, fit.d0) });
+      if (k % 2 && lock > 0 && c.tabLen === 'through') g.scores.push({ panelId: O.id, a: edgePoint(O, edge, s0, fx.d0), b: edgePoint(O, edge, s1, fx.d0) });
       // a self-locking tab: barbs behind the far face, a slit so it flexes
-      if (k % 2 && c.tabLen === 'snap') snapTab(g, O, edge, s0, s1, fit.d0, fit.d1, lock, mO, tR, clR);
+      if (k % 2 && c.tabLen === 'snap') snapTab(g, O, edge, s0, s1, fx.d0, fx.d1, lock, mO, tR, clR);
       // bolts: at the two end gaps, a T-slot for the nut in the tab panel and a hole in the other
-      if (c.tabLen === 'bolt' && (k === 0 || k === 2 * n)) boltSite(g, O, edge, R, s0, s1, fit.d0, fit.d1, tO, tR, mO, clR);
+      if (c.tabLen === 'bolt' && (k === 0 || k === 2 * n)) boltSite(g, O, edge, R, s0, s1, fx.d0, fx.d1, tO, tR, mO, clR);
       if (k % 2) {
         const corners: P2[] = [];
         for (const s of [s0, s1])
-          for (const dd of [fit.d0, fit.d1])
+          for (const dd of [fx.d0, fx.d1])
             for (const z of [0, tO]) {
               const lp = edgePoint(O, edge, s, dd);
               corners.push(toLocal(R.frame, toWorld(O.frame, lp.x, lp.y, z)));
@@ -904,10 +940,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
         g.holes.push({ panelId: R.id, poly: offsetConvex(hull(corners), clR / 2) });
       }
     }
-    g.edges.push({ panelId: O.id, edge, notches });
-    // through a liner too: every hole in the receiver (slots, a bolt's) goes on through it
-    if (lined) g.throughLiner = g.holes.filter((h) => h.panelId === R.id).map((h) => ({ panelId: R.id, poly: h.poly }));
-    return g;
+    }
   }
 
   if (c.kind === 'glue') {
@@ -933,12 +966,36 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       g.edges.push({ panelId: R.id, edge: eR, notches: [{ s0: Math.min(r0, r1), s1: Math.max(r0, r1), depth: tO }] });
     }
     const p = (s: number, u: number) => edgePoint(O, edge, s, dE - u);
-    const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
-    g.adds.push({ panelId: O.id, poly: flat });
-    // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
-    const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
-    const band = tt && tearBand(d, tt);
-    if (band) for (const y of [band.lo, band.hi]) for (const [x0, x1] of polyAcross(flat, y)) for (const [a, b] of perfRuns(x0, x1)) (g.lines ??= []).push({ panelId: O.id, a: { x: a, y }, b: { x: b, y } });
+    // the flaps: one along the contact; a divider's foot, one on each stretch clear of what stands or lies beside it
+    // (45° ends, so two that meet at a crossing or a T meet on the diagonal), folded to the side with more room; a
+    // divider's end, clear of the flaps on the base at its foot (DIVIDER_JOINTS_PLAN.md)
+    type Piece = { f0: number; f1: number; fh: number; taper: number };
+    const fh0 = fh;
+    let pieces: Piece[] = [{ f0, f1, fh, taper }];
+    let planned: 1 | -1 | null = null;
+    if (dv?.foot) {
+      const plan = footFlaps(d, c, dv, f0, f1);
+      if (plan.note) g.dividerNote = plan.note;
+      planned = plan.sign;
+      pieces = plan.runs.map(([a, b]) => {
+        const h = Math.min(plan.fh, (b - a) / 2);
+        return { f0: a, f1: b, fh: h, taper: h };
+      });
+    } else if (ep?.relief) {
+      const [r0, r1] = ep.relief;
+      pieces = [];
+      planned = ep.sign ?? null;
+      const fh = ep.fh ?? fh0;
+      if (ep.note) g.dividerNote = ep.note;
+      for (const [a, b] of [
+        [f0, Math.min(f1, r0)],
+        [Math.max(f0, r1), f1],
+      ]) {
+        if (ep.note || b - a < 2 * MIN_PIECE) continue;
+        pieces.push({ f0: a, f1: b, fh, taper: Math.min(fh, (b - a) / 3) });
+      }
+    }
+    if (!pieces.length) return g;
     // 3D: the flap folds along the receiver's face, towards the receiver's centre; the other way when only that way
     // keeps it on the receiver (PACXIO_PORT_PLAN.md §3 step 4, the fold check's val.flapPast: a board leaning on a wall
     // at under 45°, its flap folded into the sharp corner at the wall's foot, poked out under it, and lay on the next
@@ -952,39 +1009,52 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const nR = matDir(R.frame);
     const lean = v3dot(mdO, nR);
     const along = Math.abs(lean) > 1e-9 ? v3norm(v3sub(mdO, v3mul(nR, lean))) : mdO;
-    const laid = (sign: number) =>
+    const laid = (pc: Piece, sign: number) =>
       [
-        [f0, 0],
-        [f0 + taper, fh],
-        [f1 - taper, fh],
-        [f1, 0],
+        [pc.f0, 0],
+        [pc.f0 + pc.taper, pc.fh],
+        [pc.f1 - pc.taper, pc.fh],
+        [pc.f1, 0],
       ].map(([s, u]) => {
         const lp = edgePoint(O, edge, s, dE);
         const w = v3add(toWorld(O.frame, lp.x, lp.y, sign > 0 ? tO : 0), v3mul(along, sign * u));
         return toLocal(R.frame, w);
       });
-    let sign: 1 | -1 = v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1;
-    let poly3 = laid(sign);
     const ring = sketchRing(R).map((e) => e.a);
-    const out = pastOutline(poly3, ring);
-    if (out > PAST) {
-      const other = laid(-sign);
-      if (pastOutline(other, ring) < out - PAST) {
-        sign = sign > 0 ? -1 : 1;
-        poly3 = other;
-      }
-    }
     // the crease in the middle of the corner the owner's end and the folded flap share: half a thickness into the owner
     // (outside: in the middle of the corner beyond the owner's end, round which the flap wraps)
     const cr = outFlap ? tO / 2 : -tO / 2;
-    g.scores.push({ panelId: O.id, a: p(f0, cr), b: p(f1, cr), toward: sign });
     const zFace = fit.zE + fit.k * dE;
-    const [z0, z1] = zFace < tR / 2 ? [-tO, 0] : [tR, tR + tO];
-    g.flaps3d.push(withFold(tO, O, flat, { panelId: R.id, poly: poly3, z0, z1 }, R));
+    // an end standing on a corner flap: its flap lies on that flap
+    const lift = ep?.extra ?? 0;
+    const [z0, z1] = zFace < tR / 2 ? [-tO - lift, -lift] : [tR + lift, tR + lift + tO];
+    for (const pc of pieces) {
+      const flat = [p(pc.f0, 0), p(pc.f0 + pc.taper, pc.fh), p(pc.f1 - pc.taper, pc.fh), p(pc.f1, 0)];
+      g.adds.push({ panelId: O.id, poly: flat });
+      // a carton's tear strip goes on across its glue flap (pacxio's `_tear_strip`), so the strip tears off through both layers
+      const tt = c.trayId ? d.trays?.[c.trayId] : undefined;
+      const band = tt && tearBand(d, tt);
+      if (band) for (const y of [band.lo, band.hi]) for (const [x0, x1] of polyAcross(flat, y)) for (const [a, b] of perfRuns(x0, x1)) (g.lines ??= []).push({ panelId: O.id, a: { x: a, y }, b: { x: b, y } });
+      let sign: 1 | -1 = planned ?? (v3dot(v3sub(centre, e0), mdO) >= 0 ? 1 : -1);
+      let poly3 = laid(pc, sign);
+      const out = planned ? 0 : pastOutline(poly3, ring);
+      if (out > PAST) {
+        const other = laid(pc, -sign);
+        if (pastOutline(other, ring) < out - PAST) {
+          sign = sign > 0 ? -1 : 1;
+          poly3 = other;
+        }
+      }
+      g.scores.push({ panelId: O.id, a: p(pc.f0, cr), b: p(pc.f1, cr), toward: sign });
+      g.flaps3d.push(withFold(tO, O, flat, { panelId: R.id, poly: poly3, z0, z1 }, R));
+    }
     return g;
   }
   return null;
 }
+
+/** A divider end flap's shortest piece (half of it, mm). */
+const MIN_PIECE = 3;
 
 /** Less than this (mm) past a board's outline is on it (a flap ends on the board's edge). */
 const PAST = 0.05;

@@ -197,6 +197,8 @@ function foldCheckIssues(d: Design): Issue[] {
     if (i.key === 'val.flapPast' || i.key === 'val.dustPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
     // a closing flap and the divider in its way: the divider is the issue's board
     if (i.key === 'val.flapHitsDivider') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
+    // a glue flap folded into a board standing on the board it lies on: that board is the issue's
+    if (i.key === 'val.flapThroughBoard') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), board: name(i.board) }, target: { kind: 'panel', id: i.board }, pair: [f.owner, i.board] };
     if (i.key === 'val.flapHitsDividerEnd') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner) }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
     return { key: i.key, vars: { panel: name(f.panel), a: name(f.owner), b: name(i.other.owner) }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, i.other.owner] };
   });

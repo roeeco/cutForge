@@ -27,6 +27,8 @@ import { KindWhyNote } from './KindWhyNote';
 import { shown, useFeature } from '../easy/features';
 import { bandOf } from '../model/bands';
 import { heldBy } from '../model/foldover';
+import { crossesAnother, dividerRole } from '../model/dividerJoints';
+import { setDividerFeet } from '../model/ops';
 
 /**
  * The kinds a joint's card offers: what the joint itself can take, by its angle or seam and both boards' materials
@@ -162,6 +164,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
       {c.kind === 'glue' && <NumField label={t('conn.flap')} value={flapWidth(d, c)} unit={mm} min={3} max={100} onCommit={(v) => apply((x) => setConnection(x, c.id, { flap: v }))} />}
       {c.kind === 'glue' && flapWhy(d, c) && <p className="note" data-testid="conn-flap-why">{t(flapWhy(d, c) as MsgKey)}</p>}
       {c.kind === 'glue' && heldBy(d, c) && <p className="note" data-testid="conn-held">{t('conn.held', { wall: panelLabel(d, heldBy(d, c)!, t) })}</p>}
+      <DividerJointNote d={d} c={c} kinds={kinds} />
       {c.grown && isChild && (c.kind === 'tabslot' || c.offset > 0) && (
         <NumField label={t('conn.offset')} value={c.offset} unit={mm} min={0} max={2000} onCommit={(v) => apply((x) => setConnection(x, c.id, { offset: v }))} testId="conn-offset" />
       )}
@@ -413,6 +416,52 @@ export function JointsAdvanced({ panelId }: { panelId: string }) {
         <PanelConnections panelId={panelId} />
         <OpenSeams panelId={panelId} />
       </Section>
+    </>
+  );
+}
+
+/**
+ * A divider's joint laid out with less than its kind asks for (DIVIDER_JOINTS_PLAN.md): why, and what to do about it.
+ * A crossed divider's foot: glued at its ends only (the default on card and corrugated), or its feet glued too.
+ */
+function DividerJointNote({ d, c, kinds }: { d: Design; c: Connection; kinds: ConnectionKind[] }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const role = dividerRole(d, c);
+  if (!role) return null;
+  const note = c.geom?.dividerNote;
+  const paper = matOf(d, role.O.id).kind !== 'plywood';
+  const feet = role.foot && (c.kind === 'glue' || c.kind === 'lock') && paper && crossesAnother(d, role.O.id);
+  return (
+    <>
+      {note === 'endsOnly' && (
+        <p className="note" data-testid="conn-div-ends-only">
+          {t('conn.divEndsOnly')}
+        </p>
+      )}
+      {feet && (
+        <label className="check">
+          <input type="checkbox" checked={note !== 'endsOnly'} onChange={(e) => apply((x) => setDividerFeet(x, e.target.checked ? 'glue' : 'ends'))} data-testid="conn-div-feet" />
+          {t('conn.divFeetToo')}
+        </label>
+      )}
+      {note === 'noRoom' && (
+        <>
+          <p className="note" data-testid="conn-div-no-room">
+            {t('conn.divNoRoom')}
+          </p>
+          {c.kind !== 'tabslot' && kinds.includes('tabslot') && (
+            <button className="link" onClick={() => apply((x) => setConnection(x, c.id, { kind: 'tabslot' }))} data-testid="conn-div-tabs">
+              {t('conn.divUseTabs')}
+            </button>
+          )}
+        </>
+      )}
+      {note === 'cornerFlap' && (
+        <p className="note" data-testid="conn-div-corner-flap">
+          {t('conn.divCornerFlap')}
+        </p>
+      )}
     </>
   );
 }

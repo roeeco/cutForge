@@ -8,11 +8,11 @@ import polygonClipping from 'polygon-clipping';
 import type { Design, Frame, P2 } from './types';
 import { sketchRing } from './edges';
 import { isOutlineShape, ownOutline } from './outline';
-import { detailInstances, shapeContours } from './geometry';
+import { detailInstances, panelNotches, panelOutlines, shapeContours } from './geometry';
 import { flattenContour } from '../geom/vec';
 import { constructionSet } from './place';
 import { matOf, minWeb, tOf } from './materials';
-import { matDir, toWorld } from './frame';
+import { matDir, toLocal, toWorld } from './frame';
 import { v3dot, v3sub } from '../geom/v3';
 import { partRoles } from './names';
 import { closingFlapFrames, DIVIDER_CLEAR, insidePoly, TOUCH } from './flapRoom';
@@ -120,6 +120,14 @@ function width(mp: ReturnType<typeof polygonClipping.intersection>): number {
   }
   return w;
 }
+/** How far the overlap of `a` and `b` reaches, its longest side's span (mm). */
+const overlapExtent = (a: P2[], b: P2[]) =>
+  safe(() => {
+    const pts = polygonClipping.intersection([ring(a)], [ring(b)]).flatMap((poly) => poly[0]);
+    if (!pts.length) return 0;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  });
 const safe = (f: () => number) => {
   try {
     return f();
@@ -143,7 +151,8 @@ export type FoldIssue =
   | { key: 'val.flapsCollide'; flap: GluedFlap; other: GluedFlap }
   | { key: 'val.dustCollide'; flap: GluedFlap; other: GluedFlap }
   | { key: 'val.flapHitsDivider'; flap: GluedFlap; divider: string; by: number }
-  | { key: 'val.flapHitsDividerEnd'; flap: GluedFlap; divider: string };
+  | { key: 'val.flapHitsDividerEnd'; flap: GluedFlap; divider: string }
+  | { key: 'val.flapThroughBoard'; flap: GluedFlap; board: string };
 
 /** How far a flap reaches past its board's outline, at most (mm), across the outline's nearest edge. */
 function reachPast(f: GluedFlap, board: P2[]): number {
@@ -196,6 +205,7 @@ export function foldIssues(d: Design): FoldIssue[] {
       if (o > AREA && o >= STACK.share * Math.min(polyArea(a.poly), polyArea(b.poly)) && overlapWidth(a.poly, b.poly) > STACK.wide(tOf(d, a.panel)) + 1e-6) out.push({ key: 'val.dustCollide', flap: a, other: b });
     }
   out.push(...dividerHits(d));
+  out.push(...flapsThroughBoards(d, flaps));
   for (let i = 0; i < flaps.length; i++)
     for (let j = i + 1; j < flaps.length; j++) {
       const a = flaps[i], b = flaps[j];
@@ -401,4 +411,85 @@ export function flapGrooves(d: Design, id: string): { x0: number; x1: number; y:
     if (xHi - g.x1 < web) g.x1 = xHi + 1;
   }
   return merged;
+}
+
+/**
+ * Glue flaps folded into a board standing on the board they lie on (DIVIDER_JOINTS_PLAN.md step 6): a divider's foot
+ * flap under another divider or a wall, an end flap into a neighbour 7 mm away, a tray's corner flap through a divider
+ * standing along it. Each board standing square on the flap's board is cut through the middle of the flap's slab (its
+ * outline as cut, joints and all: a divider stood on a corner flap is cut back clear of it) and the flap is checked
+ * against that section.
+ */
+export function flapsThroughBoards(d: Design, flaps: GluedFlap[] = gluedFlaps(d)): FoldIssue[] {
+  const out: FoldIssue[] = [];
+  const guides = constructionSet(d);
+  const sections = new Map<string, P2[][]>();
+  for (const f of flaps) {
+    const P = d.panels[f.panel];
+    if (!P || f.kind) continue;
+    const mP = matDir(P.frame);
+    const zm = (f.z0 + f.z1) / 2;
+    for (const q of d.order) {
+      const Q = d.panels[q];
+      if (!Q || q === f.owner || q === f.panel || guides.has(q)) continue;
+      // dividers' joints only (DIVIDER_JOINTS_PLAN.md): a divider's flap, or a flap a divider stands in. Other
+      // constructions lay their own flaps where they belong (a lid's lip, a tower's baffles) and are checked by theirs
+      if (!d.panels[f.owner]?.divider && !Q.divider) continue;
+      const cos = v3dot(matDir(Q.frame), mP);
+      const key = `${f.panel}|${q}|${zm.toFixed(3)}`;
+      let sec = sections.get(key);
+      if (!sec) {
+        // square to the flap's board: cut through the flap's slab; lying flat beside it (a divider along a wall, in
+        // the wall's corner flap): its outline, where its slab and the flap's share a depth
+        sec = Math.abs(cos) < 0.05 ? section(d, P.frame, Q.id, zm) : Math.abs(cos) > 0.999 ? flatOn(d, P.frame, Q.id, f.z0, f.z1) : [];
+        sections.set(key, sec);
+      }
+      // more than a flap's tip in a corner (a slat's flap ends tapered where a wall's edge sits on the base: a
+      // millimetre or two of it, as long ago): the overlap reaches further along than a few thicknesses
+      const reach = Math.max(3, 2 * (f.z1 - f.z0));
+      const hit = sec.some((quad) => overlap(f.poly, quad) > AREA && overlapExtent(f.poly, quad) > reach);
+      if (hit) out.push({ key: 'val.flapThroughBoard', flap: f, board: q });
+    }
+  }
+  return out;
+}
+
+/** Where board `id` (its outline as cut) crosses the plane `z` deep into the frame's board: quads in that board's coordinates. */
+function section(d: Design, F: Frame, id: string, z: number): P2[][] {
+  const Q = d.panels[id];
+  const tQ = tOf(d, id);
+  const m = matDir(F);
+  const h = (x: number, y: number) => v3dot(v3sub(toWorld(Q.frame, x, y, tQ / 2), F.o), m) - z;
+  const rings = panelOutlines(Q, panelNotches(d, Q));
+  const out: P2[][] = [];
+  // the ring's crossings of the plane, paired along the line h = 0 (the line's direction in Q's plane)
+  const hx = h(1, 0) - h(0, 0), hy = h(0, 1) - h(0, 0);
+  if (Math.hypot(hx, hy) < 1e-9) return out;
+  const dir = { x: -hy, y: hx };
+  const cuts: P2[] = [];
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length];
+      const ha = h(a.x, a.y), hb = h(b.x, b.y);
+      if ((ha < 0) === (hb < 0)) continue;
+      const k = ha / (ha - hb);
+      cuts.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    }
+  cuts.sort((p, q) => p.x * dir.x + p.y * dir.y - (q.x * dir.x + q.y * dir.y));
+  for (let i = 0; i + 1 < cuts.length; i += 2) {
+    const a = cuts[i], b = cuts[i + 1];
+    const pts = [a, b].flatMap((p) => [0, tQ].map((zz) => toLocal(F, toWorld(Q.frame, p.x, p.y, zz))));
+    // a convex quad: a0 a1 b1 b0
+    out.push([pts[0], pts[1], pts[3], pts[2]]);
+  }
+  return out;
+}
+
+/** A board lying flat on frame `F`'s plane (parallel), its outline as cut there, when its slab shares depths z0..z1 with it. */
+function flatOn(d: Design, F: Frame, id: string, z0: number, z1: number): P2[][] {
+  const Q = d.panels[id];
+  const m = matDir(F);
+  const zs = [0, tOf(d, id)].map((z) => v3dot(v3sub(toWorld(Q.frame, 0, 0, z), F.o), m));
+  if (Math.min(z1, Math.max(...zs)) - Math.max(z0, Math.min(...zs)) <= TOUCH) return [];
+  return panelOutlines(Q, panelNotches(d, Q)).map((r) => r.map((p) => toLocal(F, toWorld(Q.frame, p.x, p.y, 0))));
 }

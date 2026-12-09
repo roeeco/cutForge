@@ -557,6 +557,12 @@ export type ConnGeom = {
   flaps3d: Flap3d[];
   /** Where glue goes on a part that is not a glue flap of its own (milestone C3: a crash-lock bottom's glue triangles), named on the cut plan. */
   glueAt?: { panelId: string; at: P2 }[];
+  /**
+   * A divider's joint laid out with less than its kind asks for (DIVIDER_JOINTS_PLAN.md): `endsOnly`, a crossed
+   * divider's foot left unglued (its ends are glued, the slots hold it); `noRoom`, no room beside it for a flap or a
+   * tab; `cornerFlap`, its end stands on a tray's corner flap (no tabs through it).
+   */
+  dividerNote?: 'endsOnly' | 'noRoom' | 'cornerFlap';
   /** Material a joint removes from a panel's outline (layer 7), e.g. a sliver past a corner joint. */
   cuts?: { panelId: string; poly: P2[] }[];
   /** Bolts in captive nuts the joint uses (each a screw and a nut to buy). */
@@ -796,7 +802,17 @@ export type ClosureStyle = 'tuck' | 'tuckLock' | 'tab' | 'rest' | 'glued' | 'rol
  * A material's design-wide joint choices: `base` (*Wall to base*), `corner` (*Corners*), `divider` (*Dividers*: a
  * divider's foot and ends; unset, dividers take the `base` choice, as they did before they had a list), `flap`.
  */
-export type DesignJoints = { base?: ConnectionKind; corner?: ConnectionKind; divider?: ConnectionKind; flap?: number };
+export type DesignJoints = {
+  base?: ConnectionKind;
+  corner?: ConnectionKind;
+  divider?: ConnectionKind;
+  flap?: number;
+  /**
+   * Glued dividers that cross another (DIVIDER_JOINTS_PLAN.md step 5): `ends` (unset) glues only their ends, the
+   * half-lap slots holding them upright, and their feet stand on the base with no flap; `glue` glues their feet too.
+   */
+  dividerFeet?: 'ends' | 'glue';
+};
 /**
  * The design-wide joint choices, one set per material kind (milestone 26): a
  * switch to card and back to plywood restores the plywood choices, and card

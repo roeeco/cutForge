@@ -3637,6 +3637,39 @@ What a student sees:
 - A kept picture is cut to the board's own outline, so its joints' tabs past that outline stay unprinted.
 - The glow shows the face the pointer is over; a flap in front of a board is not a target.
 
+## Divider joints that do not clash (`DIVIDER_JOINTS_PLAN.md`) ✅
+
+What a student sees:
+- Crossed dividers on card or corrugated stand in their half-lap slots and are glued at their ends; the foot joint's
+  card says so and has *Glue crossed dividers' feet too*, which the joints list in the design's settings also has.
+  Glued, each foot flap is split at every crossing and T, the pieces meeting on the diagonal, and the bottom-slotted
+  divider's slot stays open.
+- A divider's flaps fold toward the bigger space; two dividers a few millimetres apart fold apart. A divider ending
+  on a box's corner flap stands on it; a box whose walls are glued to the base gets a small notch in each divider's
+  bottom over the wall's flap. Tabs and slit locks keep off crossings and off each other.
+- A joint with no room says so on its card and offers *Use tabs and slots instead*; it never turns into tabs alone.
+  A divider standing in a flap that cannot be moved (closer to a wall than its corner flap is thick) is named by the
+  check before cutting.
+
+**Verified**
+- `tests/dividerClash.test.ts` (309 cases): every flap folded in 3D and sampled against every board and flap, on card
+  0.5, corrugated 1.6 and 4 and plywood 3, seven layouts × default, glue, tabs, slide and slit lock (with feet glued
+  too), the same on boxes with walls glued to the base, and the 3 × 2 box template; no closed slot in any cut
+  divider; the flaps are really there (split counts, standing on corner flaps, folding apart, plywood slots apart);
+  the design check names a divider 1 mm from a wall. Without the notch over a wall's foot flap, its 63 cases fail.
+- `tests/dividers.test.ts`: a v7 file opens with the same boards and pieces (tabs now clear of crossings).
+- Goldens: organisers on every material, the plywood boxes and the drop-in lid changed, each looked at; the whole
+  unit suite passes.
+- e2e: dividers, divider-tool, closures and quick (21). In the browser (English, Hebrew): the foot card's note and
+  checkbox, the settings checkbox; with feet glued, every joint kind in *Wall to base*, *Corners* and *Dividers* is
+  offered (glue walls and slit-lock dividers were greyed by the new check before the last two fixes).
+
+**Limitations**
+- A tab end standing on a corner flap has no tabs (the card says so); it is held by its foot and the flap.
+- At an angled crossing the flaps keep clear of the other divider's whole flap strip, so they are shorter.
+- A divider closer to a wall than the wall's corner flap is thick, running along it, is named, not fixed.
+- *Glue crossed dividers' feet too* is one setting per material kind for the design.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

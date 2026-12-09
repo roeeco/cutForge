@@ -273,6 +273,7 @@ function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
     if (x.key === 'val.flapCovers' || x.key === 'val.dustCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
     if (x.key === 'val.flapPast' || x.key === 'val.dustPast') return x.flap.panel === i.target.id && x.flap.owner === p;
     if (x.key === 'val.flapHitsDivider' || x.key === 'val.flapHitsDividerEnd') return x.divider === i.target.id && x.flap.owner === p;
+    if (x.key === 'val.flapThroughBoard') return x.board === i.target.id && x.flap.owner === p;
     return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
   });
 }
