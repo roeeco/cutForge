@@ -8,10 +8,14 @@ import { useT } from '../../store/store';
 import type { Value } from '../../sentence/resolve';
 import { Sheet } from './Sheet';
 
+/** The options now, or a promise of them that tells `some` what it has found so far. */
+type Found = Promise<Value[] | null>;
+type Options = (some: (found: Value[]) => void, live: () => boolean) => Value[] | Found;
+
 export function ChoiceSheet(props: {
   title: string;
   value: Value;
-  options: (some: (found: Value[]) => void, live: () => boolean) => Value[] | Promise<Value[] | null>;
+  options: Options;
   text: (v: Value) => string;
   picture?: (v: Value) => string | null;
   group?: (v: Value) => string | null;

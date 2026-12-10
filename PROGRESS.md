@@ -3703,7 +3703,8 @@ Guided's own steps to make the design yours. The full app is untouched on a comp
   offered), `tests/phoneWords.test.ts` (12: a word and Undo, a refused size, a lid added and removed, hand splits and
   contents kept, sizes following fit and inside size, the routes, and `sentenceEntriesSoon` ending with the very list
   `sentenceEntries` gives on every material), `tests/guidedwords.test.ts` (the phone imports Guided; only App and
-  the phone do, and App loads the phone lazily). `npm run typecheck` and `npm run build` pass.
+  the phone do, and App loads the phone lazily). The whole unit suite passes (3664), and `npm run typecheck` and
+  `npm run build`.
 - e2e (iPhone 13 and Pixel 5): `tests/e2e/phone.spec.ts` (4: keypad entry and a refused size, Back closing a sheet,
   every pill's sheet, *+ more* and ×, the whole wizard with a hand split, a name and the check ready, Hebrew) and the
   rewritten `tests/e2e/mobile-notice.spec.ts` (5). In the browser, English and Hebrew: each screen and sheet looked at.

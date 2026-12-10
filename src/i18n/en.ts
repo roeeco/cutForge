@@ -3935,6 +3935,10 @@ export const en = {
   'ph.start.what': "What are you making",
   'ph.start.hidden': "Only what this material can make is shown.",
   'ph.start.finding': "Finding what this material can make…",
+  // each language names itself, the same in both catalogues
+  'ph.lang': "Language · שפה",
+  'ph.lang.en': "EN",
+  'ph.lang.he': "עב",
   'ph.sheet.size': "Size",
   'ph.sheet.spaces': "Spaces",
   'ph.spaces.none': "No spaces",

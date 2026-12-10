@@ -3937,6 +3937,10 @@ export const he: Record<MsgKey, string> = {
   'ph.start.what': "מה מכינים",
   'ph.start.hidden': "מוצג רק מה שאפשר להכין מהחומר הזה.",
   'ph.start.finding': "מחפשים מה אפשר להכין מהחומר הזה…",
+  // each language names itself, the same in both catalogues
+  'ph.lang': "Language · שפה",
+  'ph.lang.en': "EN",
+  'ph.lang.he': "עב",
   'ph.sheet.size': "גודל",
   'ph.sheet.spaces': "תאים",
   'ph.spaces.none': "בלי תאים",

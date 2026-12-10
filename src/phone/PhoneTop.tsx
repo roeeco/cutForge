@@ -8,13 +8,14 @@ import { usePhone } from './state';
 export function LangSwitch() {
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
+  const t = useT();
   return (
-    <span className="ph-lang" role="group" aria-label="Language · שפה">
+    <span className="ph-lang" role="group" aria-label={t('ph.lang')}>
       <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')} lang="en" data-testid="ph-lang-en">
-        EN
+        {t('ph.lang.en')}
       </button>
       <button type="button" aria-pressed={lang === 'he'} onClick={() => setLang('he')} lang="he" data-testid="ph-lang-he">
-        עב
+        {t('ph.lang.he')}
       </button>
     </span>
   );
