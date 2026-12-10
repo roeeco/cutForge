@@ -779,6 +779,7 @@ export const en = {
   'outline.radius': "Radius",
   'outline.curveJoined': "Curve is off here: an edge beside this point holds a joint, and a smooth curve cannot. Round keeps the edges straight; a box's walls bend round the corner.",
   'conn.angleGap': "Corner {angle}°: the laser cuts square, so the outside corner shows gaps of about {gap} mm.",
+  'conn.angleProud': "Corner {angle}°: the laser cuts square, so the fingers fill the whole joint and their ends stand up to {gap} mm proud of the corner. Sand them flush once glued, or leave them.",
   'part.wallN': "Wall {n}",
   'val.bendTight': "The bend between {other} and {panel} is tighter than its material bends, even with a pattern: it needs a radius of {r} mm or more.",
   'val.bendStyle': "The pattern chosen for the bend between {other} and {panel} does not bend that tight: it needs a radius of {r} mm or more.",

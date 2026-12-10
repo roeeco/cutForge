@@ -1,4 +1,4 @@
-# Finger joints in full contact (the owner, 10 December 2026) — not started
+# Finger joints in full contact (the owner, 10 December 2026) ✅ built the same day
 
 > "when using finger joints, the algorithm makes sure parts are not going outside the bounds of a shape, compromising
 > strength and creating gaps where the boards suppose to meet. discard this behaviour - and let finger joint contact as
@@ -8,7 +8,7 @@
 Marked by the owner as more generally critical than the other open items. It was raised before as *Extra length, so
 fingers can be sanded flush* (`OWNER_REVIEW_PLAN.md` §4.2, Joints and fit, item 5) and never built.
 
-## What happens now
+## What happened before
 - **Square corners (90°):** each finger is one thickness long and meets the other board fully. Nothing to change.
 - **Corners sharper than 90°:** each board's fingers are cut back by `t·cos α / sin α` (`cornerDepths`' `trim`, used in
   `connectionGeomOne`'s finger branch as `trimA` / `trimB`) so their square-cut ends stay inside the other board's
@@ -26,7 +26,16 @@ fingers can be sanded flush* (`OWNER_REVIEW_PLAN.md` §4.2, Joints and fit, item
 - The only limit is a collision: a finger may not run into the other board's material, another joint or another board.
 - The proud ends are sanded flush after gluing, or left.
 
-## To work out when it is built
+## As built
+- `fingerReach` (seams.ts): `t·|cot α|` past the edge over 90°, nothing under; the trim is gone from `cornerDepths`.
+  The other board's notch depth is unchanged: it already cleared the whole finger.
+- `conn.angleProud` on the joint card for finger corners (tab corners keep `conn.angleGap`).
+- `tests/fingerContact.test.ts`: polygon boxes of 3 to 12 sides (60° to 150°) on 3 and 6 mm plywood, and every
+  template that builds on plywood: no unfilled point in the joint, no point in two boards. On the old code the angled
+  polygon boxes and the bird house, chamfered, coffin and star boxes left gaps.
+- Corner slivers (`cornerSlivers`) are unchanged: they are in-plane, where a lowered wall meets a taller one.
+
+## The questions it started with
 - The depths for both kinds of angle: the finger to where its *short* corner reaches the other board's outer face;
   the other board's notch deep enough for it, with nothing left proud inside the box.
 - The corner slivers removed past finger corners (`cornerSlivers`: a lowered wall meeting a taller one) and the

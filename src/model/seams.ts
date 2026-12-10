@@ -114,14 +114,22 @@ function faceCornerFit(A: Panel, eA: EdgeArg, B: Panel, eB: EdgeArg, minLen: num
 /**
  * Corner of two panels at angle α (outer faces flush, square-cut ends): how
  * far the panel that gives way is cut back so it clears the other's slab
- * (t / sin α, or t·cot(α/2) when acute), and how far the owning panel's end
- * is trimmed so it does not poke out past the other's outer face when acute
- * (t·cot α). At 90° these are t and 0.
+ * (t / sin α, or t·cot(α/2) when acute). At 90° it is t. (The owner's end is no
+ * longer trimmed to keep the outer faces flush: `fingerReach`.)
  */
-export function cornerDepths(t: number, f: { sin: number; cos: number }, tOwn = t): { depth: number; trim: number } {
+export function cornerDepths(t: number, f: { sin: number; cos: number }, tOwn = t): { depth: number } {
   // t: the other board's thickness (to clear), tOwn: the board's own (its square end)
-  if (f.sin === 1 && f.cos === 0) return { depth: t, trim: 0 };
-  return { depth: (t + Math.max(0, tOwn * f.cos)) / f.sin, trim: Math.max(0, (tOwn * f.cos) / f.sin) };
+  if (f.sin === 1 && f.cos === 0) return { depth: t };
+  return { depth: (t + Math.max(0, tOwn * f.cos)) / f.sin };
+}
+
+/**
+ * How far a finger reaches past its board's edge (FINGER_CONTACT_PLAN.md): at a corner wider than 90° the board's
+ * square-cut end meets the other's outer face at one corner only; t·|cot α| more fills the joint. 0 at 90° and under,
+ * where its end already reaches past the other's outer face.
+ */
+export function fingerReach(f: { sin: number; cos: number }, tOwn: number): number {
+  return f.cos < -1e-9 ? (tOwn * -f.cos) / f.sin : 0;
 }
 
 export type FaceFit = {
@@ -781,11 +789,14 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     // angled fingers: depth across the other slab along this panel's plane (t / sin α)
     const dA = cornerDepths(tB, fit, tA), dB = cornerDepths(tA, fit, tB);
     // a rigid outside corner (`Tray.outsideCorners`): each board's notch also takes away its reach past the corner, and
-    // the finger's owner keeps its whole end (no trim back to the other's outer face): the corner is filled
+    // the finger's owner keeps its whole end: the corner is filled
     const rA = reachAt(A, c.a.edge), rB = reachAt(B, c.b.edge);
     const rigid = rA !== undefined || rB !== undefined;
     const depth = dA.depth + (rA ?? 0), depthB = dB.depth + (rB ?? 0);
-    const trimA = rigid ? 0 : dA.trim, trimB = rigid ? 0 : dB.trim;
+    // the fingers fill the whole joint (FINGER_CONTACT_PLAN.md, the owner, 10 December 2026): none is cut back to keep
+    // the outer faces flush, and at a corner wider than 90° each reaches on past its board's edge until its end meets
+    // the other board's outer face; their ends stand proud of the corner, to be sanded flush or left
+    const proudA = rigid ? 0 : fingerReach(fit, tA), proudB = rigid ? 0 : fingerReach(fit, tB);
     const na: Notch[] = [], nb: Notch[] = [];
     const onB = (s0: number, s1: number, dd: number) => {
       const b0 = fit.mapB(s0), b1 = fit.mapB(s1);
@@ -795,10 +806,10 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       const s0 = fit.s0 + k * seg, s1 = fit.s0 + (k + 1) * seg;
       if (k % 2 === 1) {
         na.push({ s0: Math.max(fit.s0, s0 - cl / 2), s1: Math.min(fit.s1, s1 + cl / 2), depth });
-        if (trimB > 0) onB(s0, s1, trimB);
+        if (proudB > 0) onB(s0, s1, -proudB);
       } else {
         onB(s0, s1, depthB);
-        if (trimA > 0) na.push({ s0, s1, depth: trimA });
+        if (proudA > 0) na.push({ s0, s1, depth: -proudA });
       }
     }
     // a wall reaching past its parent edge (an inside corner of a tray) sits on the parent's face there
