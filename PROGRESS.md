@@ -3660,7 +3660,7 @@ What a student sees:
 - `tests/dividers.test.ts`: a v7 file opens with the same boards and pieces (tabs now clear of crossings).
 - Goldens: organisers on every material, the plywood boxes and the drop-in lid changed, each looked at; the whole
   unit suite passes.
-- e2e: dividers, divider-tool, closures and quick (21). In the browser (English, Hebrew): the foot card's note and
+- e2e: dividers, divider-tool, closures, quick and joints (24). In the browser (English, Hebrew): the foot card's note and
   checkbox, the settings checkbox; with feet glued, every joint kind in *Wall to base*, *Corners* and *Dividers* is
   offered (glue walls and slit-lock dividers were greyed by the new check before the last two fixes).
 
