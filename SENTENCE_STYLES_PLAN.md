@@ -10,7 +10,7 @@ Status: plan, 2026-11-19; **built 2026-11-20 as C1–C5** (see `PROGRESS.md`; wh
 - **What we take:** the list of styles; their anatomy and proportions, from `docs/models/*.md`; the trade codes, as references to check (that catalogue itself says some ECMA numbers are approximate); and the tests at several sizes per model.
 - **What we do not take:** its code, its flat-net builders, its UI and its gallery layout. CutForge is 3D-first (boards, joints, trays, closures and several materials), so a flat-net function has no place to land. Any formula constant we copy is credited in `THIRD_PARTY.md` (MIT asks for the notice).
 - **Names in the interface** are the trade's own (*Straight tuck end*, *Crash-lock bottom*, *Regular slotted container*), never another tool's name or brand.
-- **Patents.** Die Cut Studio's auto-bottom doc cites US 6,386,437 for its mechanism. C3 builds the generic B40 crash-lock bottom from public descriptions; before C3 ships, the owner confirms that patent's status. Branded lock variants are out (see that catalogue's §12 flag list).
+- **Patents.** Die Cut Studio's auto-bottom doc cites US 6,386,437 for its mechanism. C3 builds the generic B40 crash-lock bottom from public descriptions; before C3 ships, the owner confirms that patent's status. **Released by the owner on 6 December 2026** (STANDARD_LIBRARY_PLAN.md §8, question 3): `CRASH_LOCK_OFFERED` is on. Branded lock variants are out (see that catalogue's §12 flag list).
 
 ## 1. The twenty styles against the engine today
 

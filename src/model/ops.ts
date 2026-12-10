@@ -11,8 +11,10 @@ import { pieceRoot, placementPiece } from './keys';
 import './outline';
 import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
+import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
+import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
@@ -22,9 +24,11 @@ import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
-import { allowedKinds, choiceFor, designKind, dividerKind, FACE_ORDER, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
+import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
+import { flapClashes, GROOVE } from './foldChecks';
+import { dividerRole, resetDividerPlans } from './dividerJoints';
 import { applyTrims, fixFlatNets, fixKind, flatInfo, trayWallOn } from './flatnet';
 import { applyCut, fitSplit } from './split';
 import { patternWhy } from './bendPatterns';
@@ -39,7 +43,7 @@ import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
-import { underFlaps } from './flapRoom';
+import { grooveUnderFlaps } from './settleDivider';
 
 /** Deep copy that also works on immer drafts (structuredClone cannot clone a draft). */
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -262,6 +266,8 @@ function solveOnce(d: Design) {
     }
   }
   reconcileWallSets(d);
+  // a drawer's sleeve follows its drawer (7 December 2026)
+  reconcileShells(d, (id, w, h) => scaleSketch(d.panels[id], w, h));
   // telescoping lids follow their boxes (milestone 71)
   reconcileLids(d);
   fitTrayKinds(d);
@@ -347,7 +353,11 @@ function solveOnce(d: Design) {
   reconcileFlatLids(d, (t) => trayRing(d, t).map((r) => r.wall));
   // milestone 176: pin-hinged lids on their boxes, their knuckles on the hinge line
   reconcilePinLids(d);
+  // an integrated hinge's discs in their knuckles (6 December 2026)
+  reconcileChestDiscs(d);
   reconcileClosures(d);
+  // the dividers' joints are planned afresh (DIVIDER_JOINTS_PLAN.md): the boards may have moved
+  resetDividerPlans(d as Design);
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
     if (guides.has(c.a.panelId) || guides.has(c.b.panelId)) {
@@ -377,6 +387,8 @@ function solveOnce(d: Design) {
   }
   // a carton's tear strip on its walls (after pacxio), once its glue seam's kind is known (the band keeps clear of its flap)
   reconcileTearStrips(d);
+  // an integrated hinge's knuckles, pins and clearances, on the joints just worked out
+  applyChestHinges(d, (id) => parentConnection(d, id) ?? null);
   applyTrims(d);
 }
 
@@ -695,6 +707,40 @@ export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles
 }
 
 /**
+ * A lid on an integrated hinge (the owner, 6 December 2026; src/model/chestHinge.ts, after boxes.py's
+ * IntegratedHingeBox): a shallow tray of the box's own outline, `h` mm tall, standing on its walls, hinged on knuckles
+ * at the side walls' back top corners, with a disc in each. Plywood, a walled rectangle. Returns the lid tray's id, or
+ * null when the box already has a lid or is not such a box.
+ */
+export function addChestLid(d: Design, trayId: string, h?: number): string | null {
+  const box = d.trays?.[trayId];
+  if (!box || box.lidOf || lidOn(d, trayId) || !d.panels[box.baseId] || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  if (matOf(d, box.baseId).kind !== 'plywood' || !chestFrame(d, trayId)) return null;
+  const B = d.panels[box.baseId];
+  const t = tOf(d, B.id);
+  const id = addRootPanel(d, 0, 0, B.w, B.h);
+  if (B.material) d.panels[id].material = B.material;
+  // made beside the box, as a cap is, so its walls join only each other and its top; then put on the box
+  placeLid(d, d.panels[id], box);
+  const mc = matOf(d, B.id).clearance;
+  const tid = addTray(d, id, Math.max(chestMinLid(t, mc), h ?? chestLidHeight(t, mc)));
+  if (!tid) return null;
+  d.trays[tid].lidOf = trayId;
+  d.trays[tid].chest = { open: CHEST_OPEN };
+  // the discs, one in each side wall's knuckle, with the slot the lid's pin sits in (placed by `solve`)
+  for (const side of ['left', 'right'] as const) {
+    const did = addFreePanel(d, { frame: { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] }, side: 1, outer: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }] });
+    if (!did) continue;
+    const D = d.panels[did];
+    if (B.material) D.material = B.material;
+    D.disc = { lid: tid, side };
+    D.details.push({ id: `${did}:slot`, shape: 'rect', op: 'cut', cx: 5, cy: 5, w: 1, h: 1 });
+  }
+  solve(d);
+  return tid;
+}
+
+/**
  * A handle on a lid's top (milestone 173, UniversalBox's lid handle; plywood): a board standing across the lid's
  * middle, held in slots, its top corners rounded and a hand hole through it. Returns its id, or null.
  */
@@ -972,6 +1018,10 @@ export function connectSeam(d: Design, seam: OpenSeam, kind?: ConnectionKind, au
   const mk = matOf(d, seam.a.panelId).kind;
   const divider = isDividerBoard(d, seam.a.panelId) || isDividerBoard(d, seam.b.panelId);
   if (!kind && seam.type !== 'cross') kind = (divider ? designKind(d, 'divider', kinds, mk) : undefined) ?? designKind(d, seam.type === 'corner' ? 'corner' : 'base', kinds, mk);
+  // a board leaning in angled slots is held by tabs in its side walls (`leanSupported`), whatever the material's first
+  // kind (6 December 2026: glue flaps first on every corrugated board, 4 mm too)
+  const leaning = [seam.a.panelId, seam.b.panelId].some((id) => parentConnection(d, id)?.kind === 'lean');
+  if (!kind && leaning && kinds.includes('tabslot')) kind = 'tabslot';
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
   const cid = newId('c');
   // fingers: `a` must be the earlier panel, which owns the corners
@@ -1009,17 +1059,23 @@ export function jointWorks(d: Design, c: Connection): boolean {
 const netState = (d: Design) => JSON.stringify(Object.values(d.trays ?? {}).map((t) => [t.id, t.fixes ?? null]));
 
 /**
- * Try the next kind in FACE_ORDER (among `allowed`) while the joint cannot be
- * made, or while it makes a tray's net need changing to lie flat (`nets`: the
- * nets before it was added).
+ * Try the next kind in the face order of the joint's board (`faceOrder`: a glue flap first on card and corrugated,
+ * tabs and slots first otherwise; among `allowed`) while the joint cannot be
+ * made, while it makes a tray's net need changing to lie flat (`nets`: the
+ * nets before it was added), or while its glue flap lands on another or over a
+ * hole (`flapClashes`).
  */
 export function fallBack(d: Design, cid: string, allowed: ConnectionKind[], nets?: string) {
   const c = d.connections[cid];
   if (!c) return;
-  const chain = FACE_ORDER.filter((k) => allowed.includes(k));
+  const chain = faceOrder(ownerMaterial(d, c)).filter((k) => allowed.includes(k));
   let i = chain.indexOf(c.kind);
   if (i < 0) return;
-  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets);
+  // a glue flap that lands on another or over a hole is no fit either (6 December 2026: glue first on card and corrugated)
+  // a divider's flaps are laid out round what they meet (DIVIDER_JOINTS_PLAN.md): one that has no room says so on its
+  // card, it does not turn into tabs unasked
+  const planned = !!dividerRole(d, c);
+  const fits = () => jointWorks(d, d.connections[cid]) && (nets === undefined || netState(d) === nets) && !(d.connections[cid].kind === 'glue' && !planned && flapClashes(d, cid));
   while (!fits() && ++i < chain.length) {
     d.connections[cid].kind = chain[i];
     d.connections[cid].pref = chain[i];
@@ -1144,6 +1200,8 @@ export function addDividerRec(d: Design, baseId: string, rec: DividerRec, height
   solve(d);
   connectSeams(d, id);
   dividerFallBack(d, id, nets);
+  // a groove for each flap that comes in as the box closes in its way (6 December 2026: it was made lower instead)
+  if (grooveUnderFlaps(d, id)) solve(d);
   return id;
 }
 
@@ -1158,7 +1216,15 @@ export function addDividerLine(d: Design, baseId: string, a: P2, b: P2, height: 
   return addDividerRec(d, baseId, dividerFromLine(a, b), height);
 }
 
-/** A divider's joint with its base: the next kind along FACE_ORDER while it cannot be made. */
+/**
+ * Glue the feet of dividers that cross another too (`glue`), or only their ends (`ends`, the default: the half-lap
+ * slots hold them; DIVIDER_JOINTS_PLAN.md step 5). The working material's choice; the joints keep their kind.
+ */
+export function setDividerFeet(d: Design, feet: 'ends' | 'glue') {
+  patchJoints(d, { dividerFeet: feet === 'ends' ? null : feet });
+}
+
+/** A divider's joint with its base: the next kind along its face order while it cannot be made. */
 function dividerFallBack(d: Design, panelId: string, nets?: string) {
   const baseId = d.panels[panelId]?.place?.host;
   const c = baseJointOf(d, panelId);
@@ -1230,7 +1296,8 @@ export function planDividerBetween(d: Design, a: FacePick, b: FacePick): Between
   const sp = dividerSpan(d, base.id, rec, t, 1, before);
   if (!sp || !sp.ends.every((e) => e.board === A.id || e.board === B.id)) return { ok: false, reason: 'notFacing' };
   // under the flaps that come in as the box closes
-  return { ok: true, baseId: base.id, rec, height: underFlaps(d, base.id, { o: rec.at, dir: sp.dir, t0: sp.t0, t1: sp.t1 }, t, height, MIN_PANEL) };
+  // as tall as the walls let it be: grooved for the flaps that come in as the box closes once it is made (addDividerRec)
+  return { ok: true, baseId: base.id, rec, height };
 }
 
 /**
@@ -1344,6 +1411,10 @@ export function leanSupported(d: Design, panelId: string): boolean {
 export function setPanelSize(d: Design, panelId: string, w: number | undefined, h: number | undefined) {
   const p = d.panels[panelId];
   if (!p) return;
+  // a top laid across a box from one wall to the one facing it (a closed box) spans the box again once it is resized
+  const spans = spanningTops(d, panelId);
+  const loose = looseInBox(d, panelId);
+  const w0 = p.w, h0 = p.h;
   if (w !== undefined) {
     const pc = parentConnection(d, panelId);
     if (pc) {
@@ -1357,6 +1428,9 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else scaleSketch(p, Math.max(MIN_PANEL, w), p.h);
   }
   if (h !== undefined) {
+    // a divider's grooves for flaps run down from its top edge: they go up and down with it (6 December 2026)
+    const was = p.h;
+    const grooves = p.details.filter((x) => x.id.startsWith(GROOVE));
     const pc = parentConnection(d, panelId);
     const tray = pc?.trayId ? d.trays?.[pc.trayId] : undefined;
     // push-pull on a tray wall changes the whole tray, unless the wall has its own height
@@ -1364,8 +1438,86 @@ export function setPanelSize(d: Design, panelId: string, w: number | undefined, 
     else if (pc) p.h = Math.max(MIN_PANEL, h);
     else if (p.sketch.kind === 'poly' && p.sketch.round) remakeRound(p, p.sketch.round.shape === 'circle' ? Math.max(MIN_PANEL, h) : p.w, Math.max(MIN_PANEL, h));
     else scaleSketch(p, p.w, Math.max(MIN_PANEL, h));
+    for (const g of grooves) g.cy += p.h - was;
   }
   solve(d);
+  let spanned = false;
+  for (const sp of spans) {
+    const P = d.panels[sp.id];
+    const dl = sp.across === 'h' ? p.h - h0 : p.w - w0;
+    if (!P || Math.abs(dl) < 1e-9) continue;
+    P.h = Math.max(MIN_PANEL, P.h + dl);
+    spanned = true;
+  }
+  // boards set into the box's walls (a divider tray's loose dividers) follow the walls that moved
+  const dw = p.w - w0, dh = p.h - h0;
+  for (const L of loose) {
+    const P = d.panels[L.id];
+    if (!P || P.sketch.kind !== 'poly' || (Math.abs(dw) < 1e-9 && Math.abs(dh) < 1e-9)) continue;
+    const f = p.frame;
+    const move = L.at.map((q) => {
+      const dx = q.x > w0 - L.m ? dw : 0, dy = q.y > h0 - L.m ? dh : 0;
+      return [f.u[0] * dx + f.v[0] * dy, f.u[1] * dx + f.v[1] * dy, f.u[2] * dx + f.v[2] * dy] as V3;
+    });
+    if (move.every((m) => Math.hypot(...m) < 1e-9)) continue;
+    const same = move.every((m) => Math.hypot(m[0] - move[0][0], m[1] - move[0][1], m[2] - move[0][2]) < 1e-9);
+    if (same) {
+      P.frame = { ...P.frame, o: [P.frame.o[0] + move[0][0], P.frame.o[1] + move[0][1], P.frame.o[2] + move[0][2]] };
+    } else {
+      // only a board the move lies in can be stretched
+      const n = frameNormal(P.frame);
+      if (move.some((m) => Math.abs(m[0] * n[0] + m[1] * n[1] + m[2] * n[2]) > 1e-6)) continue;
+      const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      P.sketch.pts = P.sketch.pts.map((q, i) => ({ ...q, x: q.x + dot(move[i], P.frame.u), y: q.y + dot(move[i], P.frame.v) }));
+      normalizeSketch(P);
+    }
+    spanned = true;
+  }
+  if (spanned) solve(d);
+}
+
+/**
+ * Free boards set into a box's walls (joined to them, not grown, not placed on a host): their outline's points in the
+ * base's plane, and how near the base's far sides a point is taken to be in the wall there (`m`).
+ */
+function looseInBox(d: Design, baseId: string): { id: string; at: { x: number; y: number }[]; m: number }[] {
+  const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === baseId);
+  const B = d.panels[baseId];
+  if (!tray || !B) return [];
+  const walls = new Set(trayRing(d, tray).map((r) => r.wall));
+  const ids = new Set<string>();
+  for (const c of Object.values(d.connections)) {
+    if (c.grown) continue;
+    for (const [x, y] of [[c.a.panelId, c.b.panelId], [c.b.panelId, c.a.panelId]])
+      if (walls.has(x) && !walls.has(y) && d.panels[y] && !d.panels[y].place?.host && !parentConnection(d, y) && !Object.values(d.trays ?? {}).some((t) => t.baseId === y)) ids.add(y);
+  }
+  const m = 3 * tOf(d, baseId) + 3;
+  return [...ids].flatMap((id) => {
+    const P = d.panels[id];
+    if (P.sketch.kind !== 'poly') return [];
+    return [{ id, at: P.sketch.pts.map((q) => toLocalOf(B.frame, toWorldOfFrame(P.frame, q.x, q.y, 0))), m }];
+  });
+}
+
+/**
+ * The boards grown off the top edge of a box's wall that reach across to a wall facing it and are joined there (a
+ * closed box's top): each with the base's size it spans (`h`: off a front or back wall, across the depth).
+ */
+function spanningTops(d: Design, baseId: string): { id: string; across: 'w' | 'h' }[] {
+  const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === baseId);
+  if (!tray) return [];
+  const ring = trayRing(d, tray);
+  const walls = new Map(ring.map((r) => [r.wall, r.edge]));
+  const out: { id: string; across: 'w' | 'h' }[] = [];
+  for (const c of Object.values(d.connections)) {
+    if (!c.grown || !walls.has(c.a.panelId) || c.a.edge !== 'e2' || !d.panels[c.b.panelId]) continue;
+    const top = c.b.panelId;
+    const joined = Object.values(d.connections).some((k) => !k.grown && ((k.a.panelId === top && walls.has(k.b.panelId) && k.b.panelId !== c.a.panelId) || (k.b.panelId === top && walls.has(k.a.panelId) && k.a.panelId !== c.a.panelId)));
+    if (!joined) continue;
+    const e = walls.get(c.a.panelId)!;
+    out.push({ id: top, across: e === 'e0' || e === 'e2' ? 'h' : 'w' });
+  }
+  return out;
 }
 
 /** Stretch a root panel's sketch to a new bounding size. */
@@ -1373,8 +1525,34 @@ function scaleSketch(p: Panel, w: number, h: number) {
   const s = sketchOf(p);
   if (s.kind === 'poly') {
     const ow = p.w, oh = p.h;
-    s.pts = s.pts.map((q) => ({ x: (q.x / ow) * w, y: (q.y / oh) * h }));
+    const pts0 = s.pts;
+    // each point keeps what it carries (a rounded corner's curve and radius: the bug hunt, 7 December 2026, found a
+    // round-ended box's corners made sharp by a resize)
+    const at = (sx: number, sy: number) => pts0.map((q) => ({ ...q, x: q.x * sx, y: q.y * sy }));
+    let sx = w / ow, sy = h / oh;
+    s.pts = pts0.map((q) => ({ ...q, x: (q.x / ow) * w, y: (q.y / oh) * h }));
     p.sketch = s;
+    if (pts0.some((q) => q.curve)) {
+      // a rounded corner keeps its radius, so the outline does not grow as its points do (a round-ended box asked 20 mm
+      // wider came out 36 mm wider): each next step by the rate the last one showed, to the size asked
+      const extent = () => {
+        const ring = sketchRing(p).map((e) => e.a);
+        return [Math.max(...ring.map((q) => q.x)) - Math.min(...ring.map((q) => q.x)), Math.max(...ring.map((q) => q.y)) - Math.min(...ring.map((q) => q.y))];
+      };
+      let px = 1, py = 1, pw = ow, ph = oh;
+      for (let i = 0; i < 6; i++) {
+        const [mw, mh] = extent();
+        if (Math.abs(mw - w) < 1e-6 && Math.abs(mh - h) < 1e-6) break;
+        const rx = (mw - pw) / (sx - px), ry = (mh - ph) / (sy - py);
+        [px, py, pw, ph] = [sx, sy, mw, mh];
+        if (Math.abs(mw - w) >= 1e-6 && Number.isFinite(rx) && rx > 1e-6) sx += (w - mw) / rx;
+        if (Math.abs(mh - h) >= 1e-6 && Number.isFinite(ry) && ry > 1e-6) sy += (h - mh) / ry;
+        s.pts = at(sx, sy);
+        p.sketch = s;
+      }
+      // its outline starts at the board's origin again (the frame moves with it, so the left and front stay put)
+      normalizeSketch(p);
+    }
   }
   p.w = w;
   p.h = h;
@@ -2437,7 +2615,11 @@ function applyKind(d: Design, c: Connection, kind: ConnectionKind, keepOffset = 
   c.kind = kind;
   c.pref = kind;
   // a made model's joint picked by the student (milestone 125): kept through a change of material
-  if (c.src) c.picked = true;
+  if (c.src) {
+    c.picked = true;
+    // its reason was the chooser's (ONE_FRAME_PLAN.md U4): now it is the student's
+    if (c.why) c.why = 'joint.why.yours';
+  }
   if (c.grown && c.kind !== 'tabslot' && !keepOffset && c.offset > 0 && !isDividerOffset(d, c)) c.offset = 0;
   if (c.grown && c.kind === 'tabslot' && c.offset === 0) c.offset = defaultOffset(d, 'tabslot', c.a.panelId);
 }
@@ -2756,6 +2938,8 @@ export function setClosure(d: Design, lidId: string, patch: Partial<Closure>) {
   const cur = d.closures[lidId] ?? closureOf(d, lidId);
   const next: Closure = { ...cur, ...patch };
   if (patch.lip === null) delete next.lip;
+  // (the lip back on the far edge: as if never moved)
+  if (next.lipOn === 'e2') delete next.lipOn;
   d.closures[lidId] = next;
   solve(d);
   autoConnect(d);
@@ -2971,7 +3155,7 @@ export function setTrayEnds(d: Design, trayId: string, patch: { base?: 'cut' | '
  * with this wall's flap changed; `null` goes back to the named style. A list that is a named style again keeps the list
  * (it is drawn the same); `endStyleOf` names it.
  */
-export function setEndFlap(d: Design, trayId: string, end: 'top' | 'bottom', role: keyof EndSpec, flap: EndFlap | null) {
+export function setEndFlap(d: Design, trayId: string, end: 'top' | 'bottom', role: Exclude<keyof EndSpec, 'outside'>, flap: EndFlap | null) {
   const t = d.trays[trayId];
   if (!t) return;
   if (flap === null) {

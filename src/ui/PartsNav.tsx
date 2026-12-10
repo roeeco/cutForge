@@ -14,7 +14,9 @@ import { packedOf, quantityOf } from '../model/pack';
 import { stageColors } from '../views/palette';
 import { shown, useFeature } from '../easy/features';
 import type { Design } from '../model/types';
+import { openBases } from '../model/place';
 import { Icon } from './icons';
+import { StdCode } from './StdCode';
 
 type Row = { id: string; name: string; color: string; q: number; root: string; mates: number; group: string | null };
 type Where = '3d' | 'sheets' | 'nets';
@@ -48,7 +50,9 @@ export function PartsNav() {
 
   const rows = useMemo((): Row[] => {
     const roles = partRoles(d);
-    const keys = new Map(d.order.filter((id) => d.panels[id]).map((id) => [id, pieceKeyOf(d, id)]));
+    // a carton's open base is no part (it only places the walls; its card opens from a wall's "Box settings")
+    const guides = openBases(d);
+    const keys = new Map(d.order.filter((id) => d.panels[id] && !guides.has(id)).map((id) => [id, pieceKeyOf(d, id)]));
     const mates = new Map<string, number>();
     for (const k of keys.values()) mates.set(k, (mates.get(k) ?? 0) + 1);
     return [...keys].map(([id, root], index) => ({
@@ -149,6 +153,7 @@ export function PartsNav() {
           <Icon name="chevDown" />
         </span>
       </button>
+      {open && <StdCode className="parts-std" />}
       {isoBar}
       {open && (
         <div className="parts-body">

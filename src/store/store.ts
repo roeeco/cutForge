@@ -1,4 +1,5 @@
 import type { Issue } from '../model/validate';
+import { findPrint } from '../model/prints';
 import { outlineWhy } from '../model/outlineWhy';
 import type { Edit2D } from '../sketch/edit2d';
 // Editor store: the design, transactions with undo/redo, shared selection and UI state.
@@ -15,16 +16,19 @@ import type { PartKind } from '../model/parts';
 import type { DividerClip } from '../easy/dividerTools';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
 import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve } from '../model/ops';
+import { boxCardOf } from '../model/trays';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
+import { sizeByTemplate } from '../templates/sizeByTemplate';
 import { boardSketchBlock, mirroredFrom, writeBoardSketch, type BoardSketch } from '../sketch/boardSketch';
 import { askConfirm } from '../ui/AppDialog';
 import { detailBBox } from '../model/geometry';
 import { snapBox, snapContext } from '../model/snap';
 import { translate, type Lang, type MsgKey } from '../i18n';
 import { fromHinge } from '../model/hinge';
-import { isSculpture, type Heights } from '../sculpt/ops';
+import { reachFrom } from '../model/edges';
+import { isSculpture, restack, type Heights } from '../sculpt/ops';
 import type { SketchPlane } from '../sculpt/sketch';
 import { draftOf, finishBlock, planeFrame, shapeFrame, writeSketch } from '../sculpt/session';
 
@@ -183,6 +187,11 @@ export type GrowOptions = {
   follow?: boolean | null;
   /** How that lid closes at the far wall (absent: the first this box has room for). */
   followLock?: FollowLock;
+  /**
+   * The height the student last set (U1, T6): a grow off a board lower than it starts at the board's own height, and
+   * the next one off a taller board at this again. Absent: `height`.
+   */
+  last?: number;
 };
 
 /** What a grow that closes a box makes (milestone 77): a lid of the *Lid* section, the board with its joint (*Fixed*), or a fold with this closure. */
@@ -194,6 +203,17 @@ export type Pending = { kind: 'shape' | 'panel' | 'sculpt'; ids: string[]; panel
 /** The design autosave writes (milestone 92): while a draft waits for ✓, the design from before it, so a reload never keeps an unconfirmed draft. */
 export function designToSave(s: { design: Design; pending: Pending | null }): Design {
   return s.pending ? s.pending.base : s.design;
+}
+
+/**
+ * A grow's first height off a newly picked edge (U1, T6): the height the student last set, but no taller than the board
+ * reaches back from that edge (never under 5 mm, the grow card's least).
+ */
+function growStart(d: Design, panelId: string, edge: string, g: GrowOptions): Pick<GrowOptions, 'height' | 'last'> {
+  const last = g.last ?? g.height;
+  const p = d.panels[panelId];
+  const reach = p ? Math.round(reachFrom(p, edge) * 10) / 10 : 0;
+  return { height: reach > 0 ? Math.max(5, Math.min(last, reach)) : last, last };
 }
 
 /** Quick build grows at 90° on the whole edge, adapting, with the design's joint (feature 'grow.advanced' is 'auto', milestone 37). */
@@ -222,8 +242,27 @@ function handOff(before: Design, after: Design): Design {
   return out;
 }
 
+/**
+ * Workshop: a size of a template's box changed by its fields (or a drag): the design made again from its settings
+ * with that size, so all the template works out from it follows, and it stays the template's (src/templates/
+ * sizeByTemplate.ts). Only for an edit that resized and did nothing else (no board, joint or shape added, removed or
+ * changed in kind); null otherwise, and the edit is made by hand.
+ */
+function resizedByTemplate(before: Design, after: Design): Design | null {
+  if (useStore.getState().viewPrefs.mode !== 'workshop' || !before.template || !handEdited(before, after)) return null;
+  const ids = (o: Record<string, unknown>) => Object.keys(o).sort().join(',');
+  if (ids(before.panels) !== ids(after.panels) || ids(before.connections) !== ids(after.connections) || ids(before.trays ?? {}) !== ids(after.trays ?? {})) return null;
+  for (const id of Object.keys(before.panels)) {
+    const a = before.panels[id], b = after.panels[id];
+    if (a.details.length !== b.details.length || a.sketch.kind !== b.sketch.kind || a.details.some((x, i) => x.id !== b.details[i].id || x.shape !== b.details[i].shape || x.op !== b.details[i].op)) return null;
+  }
+  for (const id of Object.keys(before.connections)) if (before.connections[id].kind !== after.connections[id].kind) return null;
+  return sizeByTemplate(before, after);
+}
+
 /** `onKept`: a refused edit's card, told when *Do it anyway* makes it (it then says what the edit did). */
-export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; onKept?: () => void };
+/** `cut`: the folds the edit had cut so the net fits its sheet (kind 'cut'). */
+export type EditNote = { kind: 'mended' | 'refused' | 'fixFailed' | 'fixed' | 'boxed' | 'cut'; issues: Issue[]; at: number; base?: Design; keep?: Design; left?: number; trays?: string[]; cut?: string[]; onKept?: () => void };
 
 /**
  * An edit (`before` to `after`) as it is made: with what it broke and is put right as part of it, or null when it
@@ -239,11 +278,25 @@ function checked(before: Design, after: Design): Design | null {
   }
   // walls all around a board made one box (src/model/adoptBox.ts): said, with what was mended with it
   if (c.boxed.length) useStore.setState({ editNote: { kind: 'boxed', issues: c.mended, at: Date.now(), trays: c.boxed } });
+  // the net no longer fits its sheet and was cut at folds (with what was mended with it)
+  else if (c.cut.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'cut', issues: c.mended, at: Date.now(), cut: c.cut } }));
   else if (c.mended.length) queueMicrotask(() => useStore.setState({ editNote: { kind: 'mended', issues: c.mended, at: Date.now() } }));
   return c.design;
 }
 
+/**
+ * The step a view shows (U6): the Cut plan is *Cut*; back on the 3D view from it, a shapes design's made model is
+ * *Details* and anything else *Shape*; otherwise the step stays.
+ */
+function stepFor(v: View, s: Pick<State, 'step' | 'design' | 'sculpt'>): Step {
+  if (v === '2d') return 'cut';
+  if (v !== '3d' || s.step !== 'cut') return s.step;
+  return isSculpture(s.design) && s.design.outcome && s.sculpt.stage === 'make' ? 'details' : 'shape';
+}
+
 function guarded(d: Design, base: Design) {
+  // shapes standing on shapes follow them, in the same edit (ONE_FRAME_PLAN.md U5)
+  if (isSculpture(d) && d.sculpt) restack(d.sculpt);
   // a sculpture before Make has no boards to solve or join (milestone 120)
   if (isSculpture(d) && !d.outcome) return;
   if (!keepsCuttable(useStore.getState().viewPrefs.mode)) {
@@ -277,7 +330,7 @@ export type ViewPrefs = {
   /** The shape stage's camera frames what is selected (on unless set to false). */
   follow?: boolean;
   /** Open sections of the settings card, as last left by this viewer; absent: the defaults (see DesignSettings). */
-  sections?: Partial<Record<SettingsSection, boolean>>;
+  sections?: Partial<Record<SettingsSection | string, boolean>>;
   /** Guided, Quick build or Workshop (milestones 37, 105): a viewer preference, never part of the design. */
   mode?: Mode;
   /** Guided can be chosen from the level switch (milestone 105; set once by `?guided` until Guided is the way in). */
@@ -296,10 +349,15 @@ export type ViewPrefs = {
   growMore?: boolean;
   /** The cut plan shows blank sizes and glue areas (milestone 89). */
   planDims?: boolean;
+  /** Printed pictures (cut and print): shown see-through in the cut plan and on the boards' faces on the stage, unless turned off. */
+  printsPlan?: boolean;
+  prints3d?: boolean;
   /** The cut plan shows the sheets (absent) or the nets one by one (milestone 113). */
   planMode?: 'sheets' | 'nets';
   /** The folded preview beside the Net view (absent: shown, milestone 113). */
   netPreview?: boolean;
+  /** The flat pieces' tile in the 3D stage's corner (ONE_FRAME_PLAN.md U9); on unless turned off. */
+  netTile?: boolean;
   /** The welcome screen's step 2 as the sentence (absent) or as cards of named styles (milestone C1). */
   startView?: 'sentence' | 'cards';
   /** A board's *Edges* list is open (milestone 78; closed by default). */
@@ -312,6 +370,8 @@ export type ViewPrefs = {
   settingsOpen?: boolean;
   /** The parts list is open (Workshop M4; folded to its header by default). */
   partsOpen?: boolean;
+  /** The export dialog's *More options* is open (ONE_FRAME_PLAN.md U10; folded by default). */
+  exportMore?: boolean;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';
@@ -354,7 +414,11 @@ function initialPrefs(): ViewPrefs {
 }
 
 /** Guided's three steps (milestone 105): view state, not saved and not in the history. */
-export type GuidedStep = 'build' | 'decorate' | 'send';
+/**
+ * The three steps (ONE_FRAME_PLAN.md U6), at every level: *Shape* (what it is: boards, walls, a lid, or the shapes'
+ * workbench), *Details* (windows, text, stickers, flaps; a shapes design's made model), *Cut* (the Cut plan).
+ */
+export type Step = 'shape' | 'details' | 'cut';
 
 /** The first-use tour (milestone 43): the step shown, and the design when it was entered (what the step compares with). Not saved. */
 export type TourState = { step: number; entry: Design };
@@ -395,6 +459,8 @@ export type SculptUi = {
   picking?: boolean;
   /** The protractor (milestone 132): picking its faces, the first face's normal, and the reading. */
   protractor?: { n1?: V3; read?: { deg: number; kind: ConnectionKind } } | null;
+  /** *Open a side* pressed (U6): while this shape is the one selected, the stage's hint says how to open a side. */
+  sideHint?: string | null;
 };
 
 type State = {
@@ -428,6 +494,8 @@ type State = {
   /** Design at the start of an open transaction (drag in progress). */
   txnBase: Design | null;
   selection: Selection;
+  /** The printed picture selected (cut and print): its board is selected with it; its frame is on the cut plan. */
+  printSel: string | null;
   tool: Tool;
   shapeOp: DetailOp;
   /** The Shapes tool (milestone 75): the footprint drawn, and whether it makes a board (the operator *Board*) or works on one (`shapeOp`). */
@@ -443,6 +511,8 @@ type State = {
   setLidShut: (trayId: string, shut: boolean) => void;
   /** Quick build: the tool each action last used (a hole's shape, text or a sticker). */
   quickLast: Partial<Record<string, Tool>>;
+  /** Quick build's Shapes step: what each of its tools last did (Cut out or Engrave), for the bar's switch. Not saved. */
+  quickOp: Partial<Record<string, DetailOp>>;
   /** Quick build's guardrails (milestone 39): what the last edit was kept from, for the tooltip. */
   guardNote: (GuardNote & { at: number }) | null;
   /**
@@ -490,10 +560,13 @@ type State = {
   /** Copy on the cut plan the student last clicked or moved (for rotate). */
   sheetCopy: string | null;
   viewPrefs: ViewPrefs;
-  /** Guided's step (milestone 105). */
-  guidedStep: GuidedStep;
-  /** Change Guided's step: the selection clears and the face-on view closes. */
-  setGuidedStep: (s: GuidedStep) => void;
+  /** The step (ONE_FRAME_PLAN.md U6; Guided's since milestone 105): Cut is the Cut plan, the others the 3D view. */
+  step: Step;
+  /**
+   * Change the step: *Cut* turns on the Cut plan, the others the 3D view, folded up; the face-on view closes. In Guided
+   * the selection and the tool clear too (Guided's own).
+   */
+  setStep: (s: Step) => void;
   /** Guided's selected space (milestone 107): its index in the box's spaces; view state. */
   guidedSpace: number | null;
   /** Guided's short note on the stage (a size stopped at the sheet, a split refused), and when it was set. */
@@ -503,6 +576,8 @@ type State = {
   drawerOpen: boolean;
   /** Part under the pointer (either view), for cross-highlighting. */
   hoverPart: string | null;
+  /** The board face a picture being dragged over the 3D stage would land on (it glows); `top`: its +z face. View only. */
+  dropFace: { panelId: string; top: boolean } | null;
   /**
    * The parts list's *Show only these* (Workshop M4, 6 December 2026): the boards the 3D view shows on their own, and
    * every board there was when they were picked (`of`: one added since shows too, and so does one selected). View only:
@@ -520,6 +595,8 @@ type State = {
   foldT: number;
   /** Connection whose joint card is open (seam pill or inspector). */
   openJoint: string | null;
+  /** The boards an assembly step picked (ONE_FRAME_PLAN.md U4): while they are the selection, the Make card stays. View only. */
+  stepSel: Selection;
   /** Polygon tool: click vertices, or drag a regular n-gon. */
   polyMode: 'click' | 'ngon' | 'round' | 'rounded' | 'line';
   /** The Line footprint's type (milestone 84). */
@@ -610,7 +687,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -620,6 +697,8 @@ type State = {
    * edited, the joints or outline view). Open, restore and resume keep the view they had.
    */
   enterBlank: () => void;
+  /** The sentence's box was just made (ONE_FRAME_PLAN.md U11): its sizes are open on the card until folded or a new design. */
+  sizesFirst: boolean;
   /** *Draw your first board*: the Board tool drawing a flat rectangle, however the shape tool was last set. */
   drawFirstBoard: () => void;
   /** *Enter exact size*: open or change the first board's typed size (its ghost on the grid's origin), or close it (null). */
@@ -778,11 +857,12 @@ export const useStore = create<State>()((set, get) => ({
   cancelSketch: () => set({ sketch: null, view: get().view === 'sketch' ? '3d' : get().view }),
   steps: null,
   // a stage change closes the assembly steps view and the sketch view
-  setSculpt: (p) => set({ sculpt: { ...get().sculpt, ...p }, ...(p.stage ? { steps: null } : {}), ...(p.stage && get().sketch ? { sketch: null, view: get().view === 'sketch' ? '3d' : get().view } : {}) }),
+  setSculpt: (p) => set({ sculpt: { ...get().sculpt, ...p }, ...(p.stage ? { steps: null } : {}), ...(p.stage && get().view !== '2d' && get().viewPrefs.mode !== 'guided' ? { step: p.stage === 'make' ? ('details' as Step) : ('shape' as Step) } : {}), ...(p.stage && get().sketch ? { sketch: null, view: get().view === 'sketch' ? '3d' : get().view } : {}) }),
   past: [],
   future: [],
   txnBase: null,
   selection: null,
+  printSel: null,
   tool: 'select',
   shapeOp: 'cut',
   shapeFoot: 'rect',
@@ -792,6 +872,7 @@ export const useStore = create<State>()((set, get) => ({
   lidShut: {},
   setLidShut: (trayId, shut) => set({ lidShut: { ...get().lidShut, [trayId]: shut } }),
   quickLast: {},
+  quickOp: {},
   guardNote: null,
   editNote: null,
   dismissEditNote: () => set({ editNote: null }),
@@ -835,23 +916,30 @@ export const useStore = create<State>()((set, get) => ({
   soloPanel: null,
   prevView: '3d',
   lang: initialLang(),
-  grow: { height: 60, angle: 90 },
+  // one wall height for *Add from an edge* and *Add walls all around*, the last one used (the walkthrough of 6 December
+  // 2026: one started at 60 mm, the other at 40)
+  grow: { height: 40, angle: 90 },
   needsMaterial: true,
   saveState: 'idle',
   exportOpen: false,
   sheetCopy: null,
   viewPrefs: initialPrefs(),
-  guidedStep: 'build',
+  step: 'shape',
   guidedSpace: null,
   guidedNote: null,
-  setGuidedStep: (g) => {
+  sizesFirst: false,
+  setStep: (g) => {
     if (get().view === 'solo') get().closeSolo();
-    // Send shows the sheet (milestone 109); Build and Decorate the thing, folded up
-    set({ view: g === 'send' ? '2d' : '3d', foldT: 1, assemble: null });
-    set({ guidedStep: g, guidedSpace: null, selection: null, edit2d: null, sel2d: null, editOutline: null, selVertex: null, tool: 'select' });
+    // Cut shows the sheet (milestone 109); Shape and Details the thing, folded up
+    get().setView(g === 'cut' ? '2d' : '3d');
+    set({ step: g, foldT: 1, assemble: null });
+    // the Shapes step grows nothing (LEAN_LEVELS_PLAN.md): an edge picked to grow from is let go
+    if (g === 'details' && get().selection?.kind === 'edge') get().select(null);
+    if (get().viewPrefs.mode === 'guided') set({ guidedSpace: null, selection: null, edit2d: null, sel2d: null, editOutline: null, selVertex: null, tool: 'select' });
   },
   drawerOpen: false,
   hoverPart: null,
+  dropFace: null,
   isolated: null,
   frameReq: null,
   planFocus: null,
@@ -880,6 +968,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   foldT: 1,
   openJoint: null,
+  stepSel: null,
   polyMode: 'click',
   ngonSides: 6,
   roundShape: 'circle',
@@ -1009,6 +1098,9 @@ export const useStore = create<State>()((set, get) => ({
     // shapes can change outlines, and outlines move walls and joints
     const settled = settle(edited, (d) => guarded(d, cur));
     if (settled === cur) return;
+    // a template's box resized: made again from its settings
+    const remade = resizedByTemplate(cur, settled);
+    if (remade) return set({ design: remade, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
     // what the edit broke: mended as part of it, or the edit not made (src/easy/afterEdit.ts)
     const made = checked(cur, settled);
     if (!made) return;
@@ -1026,6 +1118,8 @@ export const useStore = create<State>()((set, get) => ({
     const { txnBase, design, past } = get();
     if (!txnBase) return;
     if (design === txnBase) return set({ txnBase: null });
+    const remade = resizedByTemplate(txnBase, design);
+    if (remade) return set({ txnBase: null, design: remade, past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
     // a drag let go: what it broke, as for any edit
     const made = checked(txnBase, design);
     if (!made) return set({ txnBase: null, design: txnBase, selection: validSelection(txnBase, get().selection) });
@@ -1053,11 +1147,16 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, guidedStep: 'build', guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
   select: (s) => {
+    // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
+    if (s?.kind === 'panel' && !s.ids?.length) {
+      const card = boxCardOf(get().design, s.id);
+      if (card !== s.id) s = { ...s, id: card };
+    }
     const g = get().pending;
     if (g && !(s && ((s.kind === 'detail' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'shape' && s.ids.every((x) => g.ids.includes(x))) || (s.kind === 'panel' && g.ids.includes(s.id))))) get().cancelPending();
-    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    set({ selection: validSelection(get().design, s), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed
@@ -1086,7 +1185,7 @@ export const useStore = create<State>()((set, get) => ({
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },
-  setView: (v) => set({ view: v, exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
+  setView: (v) => set({ view: v, ...(get().viewPrefs.mode === 'guided' ? {} : { step: stepFor(v, get()) }), exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
   openSolo: (panelId) => {
     const cur = get().view;
     set({ view: 'solo', soloPanel: panelId, prevView: cur === 'solo' || cur === 'sketch' ? get().prevView : cur, tool: ONLY_3D.has(get().tool) ? 'select' : get().tool });
@@ -1115,7 +1214,8 @@ export const useStore = create<State>()((set, get) => ({
     }
     set({ lang: l });
   },
-  setGrow: (g) => set({ grow: { ...get().grow, ...g } }),
+  // a height set here is the student's: the next grow off a taller board starts at it again (U1, T6)
+  setGrow: (g) => set({ grow: { ...get().grow, ...g, ...(g.height !== undefined ? { last: g.height } : {}) } }),
   set: (p) => set(p),
   setPrefs: (p) => {
     const next = { ...get().viewPrefs, ...p };
@@ -1141,6 +1241,7 @@ export const useStore = create<State>()((set, get) => ({
     set({
       view: '3d',
       prevView: '3d',
+      step: 'shape',
       soloPanel: null,
       sketch: null,
       tool: 'select',
@@ -1160,6 +1261,7 @@ export const useStore = create<State>()((set, get) => ({
       steps: null,
       assemble: null,
       openJoint: null,
+      stepSel: null,
       sheetCopy: null,
       hoverPart: null,
       isolated: null,
@@ -1250,4 +1352,21 @@ export function useT() {
  */
 export function uiDir(): 'rtl' | 'ltr' {
   return useStore.getState().lang === 'he' ? 'rtl' : 'ltr';
+}
+
+// a printed picture stays selected only while its board is the selection (and it is still there)
+useStore.subscribe((s) => {
+  if (!s.printSel) return;
+  const f = findPrint(s.design, s.printSel);
+  if (!f || s.selection?.kind !== 'panel' || s.selection.id !== f.panelId || s.selection.ids?.length) useStore.setState({ printSel: null });
+});
+
+/** Select a printed picture (and its board). */
+export function selectPrint(id: string | null) {
+  const st = useStore.getState();
+  if (!id) return void (st.printSel && useStore.setState({ printSel: null }));
+  const f = findPrint(st.design, id);
+  if (!f) return;
+  if (!(st.selection?.kind === 'panel' && st.selection.id === f.panelId && !st.selection.ids?.length)) st.select({ kind: 'panel', id: f.panelId });
+  useStore.setState({ printSel: id });
 }

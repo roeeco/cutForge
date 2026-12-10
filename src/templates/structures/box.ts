@@ -16,13 +16,19 @@ import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
-import { setHeaderCard, setRollEnds } from '../../model/rollEnd';
-import { addBasePlate, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { linedDepth } from '../../model/foldover';
+import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
+import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
+import { setTopFlaps } from '../../model/topFlaps';
+import { setInnerEars } from '../../model/rollEnd';
+import { setStackTabs } from '../../model/fruitTray';
+import { addBasePlate, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
-import { tOf } from '../../model/materials';
+import { minWeb, tOf } from '../../model/materials';
+import { chestSizes } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
 import { addStack, stackLeast } from '../../model/stack';
 import { addEuroRails, addRackFront, addScrewTop, blockRoom, EURO_DEPTH, fittingsOf, rackFits, type RackKind } from './enclosure';
@@ -87,7 +93,7 @@ export function cleanWith(def: TemplateDef, m: MaterialProfile, p: Params, key: 
       const l = tr ? boxLid(d, tr) : null;
       // milestone 176: *pins*, a lid hinged on pins
       // milestone 184: *screwed*, a top on corner blocks (the engine's drop-in lid, resting on them)
-      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
+      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'chest' ? l.kind === 'hinged' && !!l.chest : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
     }
     // how a mailer's lid closes (after pacxio's mailers): only where that closure fits (it would fall back to the tuck);
     // the default, the roll-end cover, is every box's (`cleanAll` asks through the last word)
@@ -175,11 +181,14 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // milestone 173 (UniversalBox's *flat* and *flatbrim*): a lid with a plug glued under it, or a brim of strips in slots
       // milestone 176 (UniversalBox's hinge edges, IntegratedHingeBox): *pins*, a lid hinged on knuckles and a pin, on plywood
       // milestone 184 (boxes.py's ElectronicsBox): *screwed*, a top screwed on corner blocks, on plywood
-      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): *chest*, a shallow box turning on
+      // knuckles and discs at the side walls' back corners, on plywood
+      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
         if (v === 'pins') return m.kind === 'plywood' && p.shape === 'rect' && pinFits(m, p) && cleanWith(box, m, p, 'lid', v);
+        if (v === 'chest') return m.kind === 'plywood' && p.shape === 'rect' && chestFits(m, p) && cleanWith(box, m, p, 'lid', v);
         if (v === 'closed') return m.kind === 'plywood' && p.shape !== 'round' && p.shape !== 'rounded' && cleanWith(box, m, p, 'lid', v);
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
@@ -190,6 +199,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'closed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.closedShape';
         if (v === 'screwed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !blockRoom(m.thickness, insideWords(p, m)) ? 'sen.why.blockRoom' : 'sen.why.engine';
         if (v === 'pins') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.pinShape' : !pinFits(m, p) ? 'sen.why.pinRoom' : 'sen.why.engine';
+        if (v === 'chest') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !chestFits(m, p) ? 'sen.why.chestRoom' : 'sen.why.engine';
         if (v === 'plug' || v === 'brim') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || (v === 'plug' && p.shape === 'poly') ? 'sen.why.engine' : 'sen.why.lidShape';
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
@@ -309,7 +319,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   out.push({
     key: 'cornerLock', label: 'sen.cornerLock', type: 'choice', default: 'glue', addon: { off: 'glue' },
     options: [{ value: 'glue', label: 'sen.cornerLock.glue' }, { value: 'lock', label: 'sen.cornerLock.lock' }],
-    when: (p, m) => m.kind === 'card' && p.shape !== 'round' && p.double !== 'sides',
+    when: (p, m) => m.kind === 'card' && p.shape !== 'round' && (p.double ?? 'none') === 'none',
     allowed: (v, p, m) => v === 'glue' || (m.kind === 'card' && p.shape !== 'round' && cleanWith(def(), m, p, 'cornerLock', v)),
     why: () => 'sen.why.engine',
     affects: ['walls'],
@@ -319,11 +329,23 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   // corrugated, a box of four straight walls; the locking corners give way to it)
   out.push({
     key: 'double', label: 'sen.double', type: 'choice', default: 'none', addon: { off: 'none' },
-    options: [{ value: 'none', label: 'sen.double.none' }, { value: 'sides', label: 'sen.double.sides' }],
+    // (the owner's list, L9: the front and back rolled instead, FEFCO 0423; or all four walls, after 0425; an open tray only)
+    options: (['none', 'sides', 'ends', 'all'] as const).map((v) => ({ value: v, label: `sen.double.${v}` as MsgKey })),
     when: (p, m) => rollable(p, m),
-    allowed: (v, p, m) => v === 'none' || (rollable(p, m) && cleanWith(def(), m, p, 'double', v)),
+    allowed: (v, p, m) => v === 'none' || (rollable(p, m) && (v === 'sides' || (p.lid ?? 'none') === 'none') && cleanWith(def(), m, p, 'double', v)),
     why: () => 'sen.why.engine',
     affects: ['walls', 'lid'],
+  });
+  // FEFCO 0425 (the owner's list, L9; after pacxio's `inner_ears`): on a tray rolled on all four walls, the front's and
+  // back's liners with ears too, folded into the side walls' pockets
+  const allRolled = (p: Params, m: MaterialProfile) => rollable(p, m) && p.double === 'all' && (p.lid ?? 'none') === 'none';
+  out.push({
+    key: 'innerEars', label: 'sen.innerEars', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.innerEars.none' }, { value: 'ears', label: 'sen.innerEars.ears' }],
+    when: allRolled,
+    allowed: (v, p, m) => v === 'none' || (allRolled(p, m) && cleanWith(def(), m, p, 'innerEars', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
   });
   // after pacxio's counter_display (PACXIO_PORT_PLAN.md §3.7): the back carried up past the box into a header card,
   // folded over at its top and down its inner face to the base, locked there with tabs; over rolled side walls, no lid
@@ -337,6 +359,58 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     affects: ['walls'],
   });
   out.push({ key: 'headerH', label: 'sen.headerH', type: 'number', unit: 'mm', min: HEADER.min, max: 300, default: 80, when: (p, m) => headed(p, m) && p.header === 'card' });
+  // display trays (STANDARD_LIBRARY_PLAN.md L9, after pacxio's extend_display and _front_double; FEFCO 0802, 0803, 0817,
+  // 0826): a low front with the side walls sloping down to it, which walls carry the glued corner flaps, and a back
+  // rolled into two layers; on an open box of four straight walls, single side walls, glued corners
+  const shown = (p: Params, m: MaterialProfile) => rollable(p, m) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock';
+  const display = (key: string, off: string, values: string[]): ParamDef => ({
+    key, label: `sen.${key}` as MsgKey, type: 'choice', default: off, addon: { off },
+    options: values.map((v) => ({ value: v, label: `sen.${key}.${v}` as MsgKey })),
+    when: shown,
+    allowed: (v, p, m) => v === off || (shown(p, m) && cleanWith(def(), m, p, key, v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  out.push(display('display', 'none', ['none', 'low']));
+  // which walls carry the corner flaps: an open tray's, or (FEFCO 0307) a lift-off lid's and its box's alike
+  const cornered = (p: Params, m: MaterialProfile) => shown(p, m) || (rollable(p, m) && p.lid === 'liftoff' && (p.rim ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock');
+  out.push({ ...display('flapsOn', 'auto', ['auto', 'long', 'end']), when: cornered, allowed: (v, p, m) => v === 'auto' || (cornered(p, m) && cleanWith(def(), m, p, 'flapsOn', v)) });
+  // and glued outside the other walls (the owner's list, after pacxio's `corner_side: out`; FEFCO 0873, 0307), once it
+  // is said which walls carry them
+  const sided = (p: Params, m: MaterialProfile) => cornered(p, m) && (p.flapsOn === 'long' || p.flapsOn === 'end');
+  out.push({ ...display('flapSide', 'in', ['in', 'out']), when: sided, allowed: (v, p, m) => v === 'in' || (sided(p, m) && cleanWith(def(), m, p, 'flapSide', v)) });
+  out.push(display('backWall', 'single', ['single', 'double']));
+  // top flaps (the owner's list, L9; FEFCO 0416, 0403): two half-width lid flaps on the long walls' tops, meeting in the
+  // middle, dust ears at their ends folding down inside the end walls; an open box of four straight walls, front full height
+  const flapped = (p: Params, m: MaterialProfile) => rollable(p, m) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none';
+  // the top flaps hinge on the long walls' tops, so not where a finger cut takes the front's top away
+  const lidded = (p: Params, m: MaterialProfile) => flapped(p, m) && (p.finger ?? 'none') === 'none';
+  // open corners (FEFCO 0403): the walls only stand edge to edge, no corner flaps, held by the rolls and the top flaps
+  out.push({
+    key: 'cornerJoin', label: 'sen.cornerJoin', type: 'choice', default: 'joined', addon: { off: 'joined' },
+    options: [{ value: 'joined', label: 'sen.cornerJoin.joined' }, { value: 'open', label: 'sen.cornerJoin.open' }],
+    when: (p, m) => flapped(p, m) && p.cornerLock !== 'lock',
+    allowed: (v, p, m) => v === 'joined' || (flapped(p, m) && p.cornerLock !== 'lock' && cleanWith(def(), m, p, 'cornerJoin', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  // a fruit tray's stacking tabs (FEFCO 0435, 0436): one in the middle of each end wall's top, a hole in the base under it
+  out.push({
+    key: 'stackTab', label: 'sen.stackTab', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.stackTab.none' }, { value: 'center', label: 'sen.stackTab.center' }],
+    when: flapped,
+    allowed: (v, p, m) => v === 'none' || (flapped(p, m) && cleanWith(def(), m, p, 'stackTab', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
+  out.push({
+    key: 'topFlaps', label: 'sen.topFlaps', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.topFlaps.none' }, { value: 'half', label: 'sen.topFlaps.half' }, { value: 'narrow', label: 'sen.topFlaps.narrow' }],
+    when: lidded,
+    allowed: (v, p, m) => v === 'none' || (lidded(p, m) && cleanWith(def(), m, p, 'topFlaps', v)),
+    why: () => 'sen.why.engine',
+    affects: ['walls'],
+  });
   // after pacxio's mailers (PACXIO_PORT_PLAN.md §3.3.4): how a hinged lid over rolled side walls closes, the roll-end
   // cover's tuck with locking ears (fefco_0427), an inner tuck (mailer_tuck), two lock tabs through the front
   // (mailer_front_lock) or a tear strip and a sticky seal (mailer_tear_seal)
@@ -461,6 +535,18 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // the base and walls at the sizes as stated (a round box's base never smaller than its walls bend round)
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
+  // rolled side walls (after pacxio's fefco_0427): the box's own
+  if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
+  // (their liners stop clear of the sides' liners), an open tray only
+  if ((p.double === 'ends' || p.double === 'all') && rollable(p, d.material) && (p.lid ?? 'none') === 'none') {
+    setRollEnds(d, tray, p.double === 'ends');
+    if (p.double === 'all') rollFrontBack(d, tray);
+    if (p.double === 'all' && p.innerEars === 'ears') setInnerEars(d, tray);
+  }
+  // a rolled wall's pocket and liner come off the inside (7 December 2026): the stated sizes set again, so the inside
+  // asked for is between the liners, before the spaces are laid out in it
+  if ((p.shape === 'rect' || p.shape === 'poly') && as !== 'outside' && trayRing(d, d.trays[tray]).some((r) => linedDepth(d, d.panels[r.wall]) > 0)) setBoxSize(d, tray, { w: W, d: D }, as);
   if (p.spacesBy && p.spacesBy !== 'none') addSpaces(d, tray, p);
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
@@ -495,6 +581,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // milestone 176: a lid hinged on pins
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
+  // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
+  else if (kindLid && p.lid === 'chest') addChestLid(d, tray);
   else if (kindLid && (p.lid === 'plug' || p.lid === 'brim')) {
     // milestone 173: a plug or a brim under the lid's top reaches into the box: the dividers stop under it
     setBoxLid(d, tray, 'liftoff', p.lid);
@@ -521,11 +609,26 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     addEuroRails(d, tray);
   }
   // locking corners (after pacxio's tray_lock): every tray's, the box's and its lid's, where the material takes them
-  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && p.double !== 'sides') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
-  // rolled side walls (after pacxio's fefco_0427): the box's own
-  if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
+  if (p.cornerLock === 'lock' && d.material.kind === 'card' && p.shape !== 'round' && (p.double ?? 'none') === 'none') for (const t of Object.keys(d.trays)) setTrayKinds(d, t, { cornerKind: 'lock' });
   // and its back carried up into a header card (after pacxio's counter display)
   if (p.header === 'card' && p.double === 'sides' && rollable(p, d.material) && (p.lid ?? 'none') === 'none') setHeaderCard(d, tray, Number(p.headerH));
+  // a display tray's walls (after pacxio's extend_display): the low front first (it joins the corners again), then which
+  // walls carry the corner flaps, then the back rolled double
+  if (rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock') {
+    if (p.display === 'low') setLowFront(d, tray);
+    if (p.flapsOn === 'long' || p.flapsOn === 'end') setFlapsOn(d, tray, p.flapsOn, p.flapSide === 'out');
+    if (p.backWall === 'double') setDoubleBack(d, tray);
+  }
+  // a lift-off lid's corners and its box's (FEFCO 0307): the box's first, so the lid stands out past its flaps
+  if (rollable(p, d.material) && p.lid === 'liftoff' && (p.rim ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock' && (p.flapsOn === 'long' || p.flapsOn === 'end')) {
+    const lidTray = Object.keys(d.trays).find((t) => t !== tray);
+    setFlapsOn(d, tray, p.flapsOn, p.flapSide === 'out');
+    if (lidTray) setFlapsOn(d, lidTray, p.flapsOn, p.flapSide === 'out');
+  }
+  // and top flaps over it (FEFCO 0416, 0403), last: they hinge on the long walls as the corners and rolls left them
+  if (p.cornerJoin === 'open' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none' && p.cornerLock !== 'lock') setTrayKinds(d, tray, { cornerKind: 'butt' });
+  if (p.stackTab === 'center' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setStackTabs(d, tray);
+  if ((p.topFlaps === 'half' || p.topFlaps === 'narrow') && (p.finger ?? 'none') === 'none' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setTopFlaps(d, tray, p.topFlaps);
   // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
   // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
   if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);
@@ -533,6 +636,11 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (kindLid && p.lid === 'hinged' && p.double === 'sides' && rollable(p, d.material) && p.close && p.close !== 'roll') {
     const l = boxLid(d, tray);
     if (l.kind === 'hinged') setClosure(d, l.lid, { style: p.close as ClosureStyle });
+  }
+  // a lid's ears held in the rolls deepen their pockets: the stated inside set once more where it moved
+  if ((p.shape === 'rect' || p.shape === 'poly') && as !== 'outside') {
+    const now = boxSize(d, tray, as);
+    if (now && (Math.abs(now.w - W) > 0.05 || Math.abs(now.d - D) > 0.05)) setBoxSize(d, tray, { w: W, d: D }, as);
   }
   nameRoles(d, role);
 }
@@ -569,6 +677,12 @@ export function pinFits(m: MaterialProfile, p: Params): boolean {
   const room = pinRoom(m.thickness, pinOf(p, m));
   const out = (v: number) => Number(v) + (p.sizeAs === 'outside' ? 0 : 2 * m.thickness);
   return out(Number(p.width)) >= room.width && Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= room.height;
+}
+
+/** Is the box tall enough for an integrated hinge's knuckle above the walls' joint with the base (`hingeStyleWhy`)? */
+export function chestFits(m: MaterialProfile, p: Params): boolean {
+  const z = chestSizes(m.thickness, m.clearance, minWeb(m));
+  return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= z.R + 3 * m.thickness - 1e-6;
 }
 
 /** A box's inside for these words (milestone 184): the sizes said inside, or outside less the walls and the base. */
@@ -638,6 +752,18 @@ function lowerUnder(d: Design, trayId: string, depth: number) {
  * base's front edge, joined to every wall it meets with the walls' own joint. It does not open (`boxLid`: *fixed*).
  */
 export function addClosedTop(d: Design, trayId: string): string | null {
+  // the box keeps its inside (boxes.py audit, 6 December 2026): the top lies inside the walls' tops, so they rise a board
+  const h = boxSize(d, trayId, 'inside')?.h;
+  const id = growClosedTop(d, trayId);
+  const now = boxSize(d, trayId, 'inside')?.h;
+  if (id && h !== undefined && now !== undefined && Math.abs(now - h) > 1e-9) {
+    setBoxSize(d, trayId, { h }, 'inside');
+    solve(d);
+  }
+  return id;
+}
+
+function growClosedTop(d: Design, trayId: string): string | null {
   const t = d.trays[trayId];
   const back = trayRing(d, t).find((r) => r.edge === 'e2')?.wall;
   const B = d.panels[t.baseId];
@@ -694,9 +820,9 @@ function addGrips(d: Design, trayId: string) {
 export function nameRoles(d: Design, role: (name: string, id: string) => void) {
   const named = new Set<string>();
   const name = (n: string, id: string | undefined) => {
-    // a carton's top (`<tray>/top`) and a hanger's header (`<tray>/hanger`) are found by `solve` from their tray's id:
+    // a carton's top (`<tray>/top`), a hanger's header (`<tray>/hanger`) and a folded header's back (`<tray>/hanger/back`) are found by `solve` from their tray's id:
     // they keep that form (the tray's id is made stable)
-    if (!id || named.has(id) || !d.panels[id] || /\/(top|hanger)$/.test(id)) return;
+    if (!id || named.has(id) || !d.panels[id] || /\/(top|hanger|hanger\/back)$/.test(id)) return;
     named.add(id);
     role(n, id);
   };

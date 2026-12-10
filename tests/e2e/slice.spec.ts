@@ -2,7 +2,7 @@
 // language toggle → material → panel in 3D → grow at 90° with finger joint →
 // cutouts in both views → numeric resize → switch views → undo →
 // autosave + reload → download SVG and DXF (checked with independent readers).
-import { setNum, drawBoard, shapeTool } from './util';
+import { setNum, drawBoard, shapeTool, exportOptions } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -122,6 +122,7 @@ test('vertical slice', async ({ page }) => {
   await (await dl).saveAs(svgPath);
   expect(svgPath).toMatch(/nominal-kerf0\.15mm\.svg$/);
   await page.getByTestId('open-export').click();
+  await exportOptions(page);
   await page.getByTestId('fmt-dxf').check();
   dl = page.waitForEvent('download');
   await page.getByTestId('export-go').click();

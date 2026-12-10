@@ -1,3 +1,4 @@
+import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
 import { isSculpture } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
@@ -8,7 +9,7 @@ import { libraryChannel, loadLocal, saveLocal, TAB } from './persist';
 import { migrateDesign } from '../model/serialize';
 import { deletePanel } from '../model/ops';
 import { deleteDetails, duplicateDetails, moveDetailsVisual } from '../model/edit';
-import { designToSave, detailSel, selectedDetailIds, type Tool } from './store';
+import { designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } from './store';
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
@@ -125,8 +126,25 @@ function madeDivider(make: (d: Design) => string | null): string | null {
   return id;
 }
 
+/** A dialog that covers the design is open: its keys are its own (6 December 2026: Delete behind *Download for laser* deleted the base). */
+const dialogOpen = () => typeof document !== 'undefined' && !!document.querySelector('[aria-modal="true"]');
+
+/** Close a dialog with Esc (the app's keys stand aside while it is open). */
+export function useEscape(close: () => void) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [close]);
+}
+
 /** The app's keys (exported for tests, milestone 105). */
 export function handleKey(e: KeyboardEvent) {
+  if (dialogOpen()) return;
   {
     {
       const s = useStore.getState();
@@ -175,6 +193,24 @@ export function handleKey(e: KeyboardEvent) {
         e.preventDefault();
         return void madeDivider((d) => duplicateDivider(d, divSel));
       }
+      // a printed picture (cut and print): the arrows move it on the sheet (Shift: 10 mm), Delete removes it, Esc lets it go
+      if (s.printSel && !mod) {
+        const id = s.printSel;
+        if (e.key.startsWith('Arrow')) {
+          const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowDown' ? -step : e.key === 'ArrowUp' ? step : 0;
+          s.apply((d) => void nudgePrint(d, id, dx, dy));
+          e.preventDefault();
+          return;
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          s.apply((d) => void deletePrint(d, id));
+          e.preventDefault();
+          return;
+        }
+        if (e.key === 'Escape') return void selectPrint(null);
+      }
       if (divSel && !mod && !e.altKey && e.key.startsWith('Arrow')) {
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
@@ -216,7 +252,9 @@ export function handleKey(e: KeyboardEvent) {
         const a = QUICK_KEYS[e.key.toLowerCase()];
         if (a === 'select') s.setTool('select');
         // D again: Divider and Standing board take turns (milestone 44)
-        else if (a === 'divider' && s.view === '3d' && s.tool === 'divider') startAction('standing');
+        else if (a === 'divider' && s.view === '3d' && s.tool === 'divider') (s.setBoardPose('standing'), startAction('board'));
+        // P again: the board lies flat or stands (as Workshop's P)
+        else if (a === 'board' && s.view === '3d' && s.tool === 'panel') s.setBoardPose(s.panelPose === 'standing' ? 'flat' : 'standing');
         else if (s.view === '3d' || a === 'hole' || a === 'text') startAction(a);
       } else if (shown(featureState('keys.tools')) && !mod && !e.altKey && e.key.length === 1 && TOOL_KEYS[e.key.toLowerCase()]) {
         const k = TOOL_KEYS[e.key.toLowerCase()];

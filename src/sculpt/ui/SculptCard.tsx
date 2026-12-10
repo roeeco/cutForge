@@ -7,16 +7,18 @@ import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { clampSides } from '../build';
 import { kernelNow, onKernel } from '../kernel';
-import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, shapeNumber, updateShape, worldPose, type Primitive } from '../ops';
+import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
 import { canStretch } from '../scale';
 import { scaleSelection, selectionFrame } from './ScaleFrame';
 import { placePrimitive } from './SculptView3D';
+import { OutcomeChoices } from './OutcomeChoices';
 import { shapeColor, worldBox } from './geom';
 import { shapeTile } from './tiles';
 import { canGroup, canUngroup, deleteSelected, duplicateSelected, groupSelected, hullSelected, ungroupSelected } from './commands';
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
 import { alignShapes, mirrorShapes } from '../arrange';
+import { OpenSidesList } from './FacePick';
 
 type T = ReturnType<typeof useT>;
 const st = () => useStore.getState();
@@ -64,11 +66,18 @@ function XformMode() {
   );
 }
 
-/** A tile clicked: its shape is placed near the middle of the view, on a free spot. */
+/**
+ * A tile clicked: its shape is placed near the middle of the view, on a free spot; or, while one shape is selected that
+ * another can stand on, in the middle of its top, standing on it (ONE_FRAME_PLAN.md U5).
+ */
 function clickTile(k: Primitive) {
   const s = st();
   s.setSculpt({ next: k });
   const sc = s.design.sculpt ?? { shapes: {}, order: [] };
+  const sel = selectedShapeIds(s.selection);
+  const under = sel.length === 1 && !s.sculpt.focus && !s.sculpt.work && parentOf(sc, sel[0]) === null ? sc.shapes[sel[0]] : undefined;
+  const top = under ? standTop(under) : null;
+  if (top) return placePrimitive(k, top, sel[0]);
   const [tx, , tz] = stageCamera.target;
   const spot = freeSpot(sc, 40, 40, { x: tx, z: tz }, s.viewPrefs.gridStep > 0 ? s.viewPrefs.gridStep : 1);
   placePrimitive(k, [spot.x, 0, spot.z]);
@@ -274,7 +283,7 @@ function ShapeCard({ id }: { id: string }) {
   const turned = Math.abs(s.q[0]) + Math.abs(s.q[1]) + Math.abs(s.q[2]) > 1e-9;
   return (
     <section data-testid="shape-card">
-      <p className="kicker">{t('sculpt.card.title')}</p>
+      <p className="kicker" dir="auto">{d.name.trim() || t('top.untitled')}</p>
       <div className="card-head">
         <h3 dir="auto">{shapeLabel(d, id, t)}</h3>
         <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicate')} data-testid="shape-duplicate">
@@ -300,6 +309,8 @@ function ShapeCard({ id }: { id: string }) {
       {(s.kind === 'box' || s.kind === 'prism') && !s.taper && <ChamferFields s={s} />}
       {(s.kind === 'box' || s.kind === 'prism') && <CornerFields s={s} t={t} />}
       <SketchShapeFields s={s} />
+      {/* ONE_FRAME_PLAN.md U2: the sides left open, each with Close; or how to open one */}
+      {!s.hole && s.kind !== 'group' && <OpenSidesList id={id} />}
       {s.kind === 'group' && (
         <div className="subsection" data-testid="sculpt-combine-section">
           <p className="note">{t('sculpt.members', { n: s.children?.length ?? 0 })}</p>
@@ -399,14 +410,17 @@ function MultiCard({ ids }: { ids: string[] }) {
 function Overview() {
   const t = useT();
   const n = useStore((s) => s.design.sculpt?.order.length ?? 0);
+  // the design's own name (ONE_FRAME_PLAN.md U5), as the top bar shows it
+  const name = useStore((s) => s.design.name.trim());
   return (
     <section data-testid="sculpt-overview">
       <div className="card-head">
-        <h3>{t('sculpt.card.title')}</h3>
+        <h3 dir="auto" data-testid="sculpt-overview-title">{name || t('top.untitled')}</h3>
       </div>
       <p className="note">{t('sculpt.card.help')}</p>
       {n > 0 && <p className="note">{t('sculpt.members', { n })}</p>}
-      {n > 0 && <p className="note" data-testid="sculpt-make-note">{t('sculpt.makeNote')}</p>}
+      {/* the two ways to make it, each with its picture and one line (ONE_FRAME_PLAN.md U5) */}
+      {n > 0 && <OutcomeChoices />}
     </section>
   );
 }

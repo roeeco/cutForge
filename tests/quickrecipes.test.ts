@@ -58,8 +58,9 @@ describe('Wall / lid', () => {
     wallRecipe(a, front, 'e2', 90);
     const s = useStore.getState();
     s.replaceDesign(copy(d));
-    s.setGrow({ height: 90, angle: 90, kind: undefined, span: null, adapt: true, sketch: null });
+    // ONE_FRAME_PLAN.md U1, T6: a picked edge starts no taller than its board, so the height is set after the pick
     s.select({ kind: 'edge', panelId: front, edge: 'e2' });
+    s.setGrow({ height: 90, angle: 90, kind: undefined, span: null, adapt: true, sketch: null });
     doGrow(front, 'e2');
     // the editor solves and joins after every edit
     solve(a);

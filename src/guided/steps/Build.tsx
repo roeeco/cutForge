@@ -15,6 +15,9 @@ import type { LidChoice } from '../../easy/lid';
 import { PictureChoice } from '../../ui/Pictures';
 import { CartonBottom } from '../../ui/LidUI';
 import { Icon } from '../../ui/icons';
+import { Section } from '../../ui/Section';
+import { DesignFacts } from '../../ui/DesignFacts';
+import { ModeOverride } from '../../easy/features';
 import { fmtNum, type MsgKey } from '../../i18n';
 import { boxTrayOf, canSplit, kindOf, largestSpace, lidOf, lidWhyNot, removeDivider, setLid, spaces, splitDirFor, splitSpace, type SplitDir } from '../box';
 import { fitContent, fitInPlace } from '../fit';
@@ -23,7 +26,7 @@ import { reassemble } from '../../model/reassemble';
 import { solidPoly, SOLID_LIMITS } from '../../model/solids';
 import { ObjectPic } from '../pictures';
 import { SideSheet } from '../SideSheet';
-import { AddBar } from '../AddBar';
+import { AddBar } from '../../ui/AddBar';
 import { guidedApply } from '../apply';
 import { Demo, DemoButton, useDemo } from '../Demo';
 
@@ -178,9 +181,12 @@ function TemplateSliders({ d }: { d: Design }) {
   );
 }
 
+/**
+ * *More about this box*: the same folding section as every card (ONE_FRAME_PLAN.md U7), one level deeper in place: the
+ * box's facts as Quick build's card shows them, then its corner lists (Guided's own, through its guarded apply).
+ */
 function MoreAboutBox({ d }: { d: Design }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const paper = d.material.kind !== 'plywood';
   const list = (group: JointGroup, label: string) => {
     const kinds = groupKinds(d, group);
@@ -205,12 +211,10 @@ function MoreAboutBox({ d }: { d: Design }) {
     );
   };
   return (
-    <div className="subsection g-more" data-testid="g-more">
-      <button className="collapse-head" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="g-more-toggle">
-        <Icon name={open ? 'chevDown' : 'chevRight'} size={14} /> {t('g.more.title')}
-      </button>
-      {open && (
+    <Section id="guidedMore" className="subsection g-more" testId="g-more" headTestId="g-more-toggle" title={t('g.more.title')}>
+      <ModeOverride.Provider value="quick">
         <div className="section-body">
+          <DesignFacts />
           <p className="note">{t('g.more.corners')}</p>
           {paper && groupKinds(d, 'corner').includes('lock') && (
             <label className="check">
@@ -223,8 +227,8 @@ function MoreAboutBox({ d }: { d: Design }) {
           {/* every divider at once (the owner, 5 December 2026), once the box has one */}
           {d.order.some((id) => d.panels[id]?.divider) && list('divider', t('g.more.dividers'))}
         </div>
-      )}
-    </div>
+      </ModeOverride.Provider>
+    </Section>
   );
 }
 

@@ -1,7 +1,7 @@
 // Review screenshots for Quick build (milestones 37–41), skipped unless SHOTS=1:
 //   SHOTS=1 npx playwright test -c pw-app.config.ts quick-shots
 import { test, type Page } from '@playwright/test';
-import { QUICK_STATE, startTemplate } from './util';
+import { QUICK_STATE, startTemplate, pickLevel, quickShape } from './util';
 const OUT = 'docs/quick-shots';
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shot = (page: Page, lang: string, name: string) => page.screenshot({ path: `${OUT}/${lang}-${name}.png` });
@@ -29,7 +29,7 @@ for (const lang of ['en', 'he']) {
     await page.waitForTimeout(300);
     await shot(page, lang, '37-quick-empty');
     // Box
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await drag(page, await pt(page, -60, 0, -45), await pt(page, 60, 0, 45));
     await page.waitForTimeout(300);
     await shot(page, lang, '38-box-ghost');
@@ -41,7 +41,7 @@ for (const lang of ['en', 'he']) {
     // Divider (seen from above)
     await S(page, () => (window as any).__cutforge.setCamera([0, 360, 120], [0, 0, 0]));
     await page.waitForTimeout(300);
-    await page.getByTestId('quick-divider').click();
+    await page.getByTestId('add-divider-tool').click();
     await drag(page, await onFace(page, base, 45, 6), await onFace(page, base, 45, 84));
     await page.waitForTimeout(300);
     await shot(page, lang, '38-divider-ghost');
@@ -49,7 +49,7 @@ for (const lang of ['en', 'he']) {
     // Lid
     await S(page, () => (window as any).__cutforge.setCamera([150, 260, 260], [0, 10, 0]));
     await page.waitForTimeout(300);
-    await page.getByTestId('quick-wall').click();
+    await page.getByTestId('add-wall').click();
     const bw = d.panels[back];
     const e2 = await S<{ x: number; y: number }>(page, (a: any) => (window as any).__cutforge.project(a.id, a.x, a.y), { id: back, x: bw.w * 0.2, y: bw.h });
     await page.mouse.move(e2.x, e2.y, { steps: 3 });
@@ -61,17 +61,16 @@ for (const lang of ['en', 'he']) {
     await S(page, () => (window as any).__cutforge.setCamera([60, 80, 320], [0, 20, 0]));
     await page.waitForTimeout(300);
     const fw = d.panels[front];
-    await page.getByTestId('quick-hole').click();
+    await quickShape(page, 'circle');
     await drag(page, await onFace(page, front, fw.w * 0.2, fw.h * 0.4), await onFace(page, front, fw.w * 0.2 + 14, fw.h * 0.4 + 14));
     await page.waitForTimeout(250);
     await shot(page, lang, '38-hole-ghost');
     await page.getByTestId('ghost-ok').click();
-    await page.getByTestId('quick-text').click();
+    await quickShape(page, 'text');
     const tp = await onFace(page, front, fw.w * 0.55, fw.h * 0.5);
     await page.mouse.click(tp.x, tp.y);
     await page.getByTestId('ghost-ok').click();
-    await page.getByTestId('quick-text').click();
-    await page.getByTestId('quick-text-sticker').click();
+    await quickShape(page, 'sticker');
     await page.getByTestId('sticker-star').click();
     const sp = await onFace(page, front, fw.w * 0.85, fw.h * 0.5);
     await page.mouse.click(sp.x, sp.y);
@@ -168,8 +167,7 @@ for (const lang of ['en', 'he']) {
     await page.getByTestId('fit-view').click();
     await page.waitForTimeout(500);
     await shot(page, lang, '41-quick');
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-workshop').click();
+    await pickLevel(page, 'workshop');
     await page.waitForTimeout(400);
     await shot(page, lang, '41-workshop');
   });

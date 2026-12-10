@@ -4,7 +4,7 @@ import { lineOutside, lineSplits } from './lines';
 import type { Design, P2, Panel, V3 } from './types';
 import { allFoldOvers, foldOverDims } from './foldover';
 import { findEdge, segDir, segInward } from './edges';
-import { toWorld } from './frame';
+import { edgeWorld, toWorld } from './frame';
 import { instancePolys, isOutlineShape, ownOutline } from './outline';
 import { throughHits, throughRegions } from './through';
 import { isRectSketch, segLength, sketchRing } from './edges';
@@ -21,7 +21,7 @@ import { templateIssues } from '../templates/registry';
 import { detailInstances, detailPolys, shapeContours, textBox } from './geometry';
 import { flattenContour, pointInPolygon, segDistPoint } from '../geom/vec';
 import { pack, pieceCopies, placementXform } from './pack';
-import { netOverlaps, pieceRoot } from './pieces';
+import { foldHolds, netOverlaps, pieceRoot } from './pieces';
 import { applyX } from '../geom/vec';
 import polygonClipping from 'polygon-clipping';
 import { outlineText } from '../text/outline';
@@ -29,7 +29,7 @@ import type { FontId } from '../text/fonts';
 import { constructionSet } from './place';
 import { bandOf, foldRadius } from './bands';
 import { cornerOf, wingBands } from './wings';
-import { closureCovers } from './closures';
+import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
 import { foldIssues } from './foldChecks';
@@ -103,10 +103,21 @@ export function validate(d: Design): Issue[] {
       if (k) issues.push({ key: k, vars: k === 'val.tooThin' ? { panel: p.name, min } : { panel: p.name }, target: { kind: 'detail', id: dt.id } });
     }
     const outline = panelOutline(p, notches);
+    // with what joints add in the board's own plane (an integrated hinge's knuckle round its disc's hole)
+    const flat = Object.values(d.connections).flatMap((c) => c.geom?.adds ?? []).filter((a) => a.flat && a.panelId === p.id);
+    let outlines = [outline];
+    if (flat.length) {
+      const ring = (pts: P2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
+      try {
+        outlines = polygonClipping.union([[ring(outline)]], ...flat.map((a) => [[ring(a.poly)]] as [number, number][][][])).map((poly) => poly[0].slice(0, -1).map(([x, y]) => ({ x, y })));
+      } catch {
+        outlines = [outline];
+      }
+    }
     for (const h of panelExtras(d, p).holes) {
       // a slot must lie inside the manufactured outline with at least a web of material around it
-      const inside = h.every((q) => pointInPolygon(q, outline));
-      if (!inside || webTo(h, outline) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
+      const o = outlines.find((r) => h.every((q) => pointInPolygon(q, r)));
+      if (!o || webTo(h, o) < min - 1e-6) issues.push({ key: 'val.slotEdge', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
     }
   }
   issues.push(...foldOverIssues(d));
@@ -137,10 +148,40 @@ export function validate(d: Design): Issue[] {
   issues.push(...contactIssues(d, issues));
   issues.push(...bendIssues(d, guides));
   issues.push(...foldCheckIssues(d));
+  issues.push(...lidLooseIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });
   return issues;
+}
+
+/**
+ * DIELINE_DNA_PLAN.md D4 item 4: a card or corrugated board folded over its box's opening, closing it, that only rests
+ * on the walls (closure *Rests*) with no flap on any free edge: nothing holds it shut. Advice (a note), with the fix
+ * *Give it a tuck flap*. A lid is folded off a level edge (a wall's top); a board folded off a wall's upright end that
+ * rests against the next wall is an end wall, held by what closes over it (a folder box's ends, FEFCO 0443).
+ */
+export function lidLooseIssues(d: Design): Issue[] {
+  const out: Issue[] = [];
+  // only a board folded off another, on a level edge, can be a lid
+  const folded = new Set(
+    Object.values(d.connections)
+      .filter((c) => {
+        // a fold whose edge a cut or a deleted point took away does not fold (it is shown broken): no lid
+        if (!c.grown || !foldHolds(d, c)) return false;
+        const [a, b] = edgeWorld(d.panels[c.a.panelId], c.a.edge);
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        return len > 1e-6 && Math.abs(b[1] - a[1]) / len < 0.5;
+      })
+      .map((c) => c.b.panelId),
+  );
+  for (const id of d.order) {
+    const L = folded.has(id) ? d.panels[id] : undefined;
+    if (!L || L.edgeFlaps?.length || matOf(d, id).kind === 'plywood' || !sealOf(d, id)) continue;
+    if (closureOf(d, id).style !== 'rest') continue;
+    out.push({ key: 'val.lidLoose', vars: { panel: L.name }, target: { kind: 'panel', id } });
+  }
+  return out;
 }
 
 /**
@@ -156,6 +197,8 @@ function foldCheckIssues(d: Design): Issue[] {
     if (i.key === 'val.flapPast' || i.key === 'val.dustPast') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, f.panel] };
     // a closing flap and the divider in its way: the divider is the issue's board
     if (i.key === 'val.flapHitsDivider') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner), by: i.by }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
+    // a glue flap folded into a board standing on the board it lies on: that board is the issue's
+    if (i.key === 'val.flapThroughBoard') return { key: i.key, vars: { panel: name(f.panel), other: name(f.owner), board: name(i.board) }, target: { kind: 'panel', id: i.board }, pair: [f.owner, i.board] };
     if (i.key === 'val.flapHitsDividerEnd') return { key: i.key, vars: { panel: name(i.divider), other: name(f.owner) }, target: { kind: 'panel', id: i.divider }, pair: [f.owner, i.divider] };
     return { key: i.key, vars: { panel: name(f.panel), a: name(f.owner), b: name(i.other.owner) }, target: { kind: 'panel', id: f.panel }, pair: [f.owner, i.other.owner] };
   });
@@ -541,16 +584,25 @@ function sheetIssues(d: Design): Issue[] {
  */
 /** Contacts shorter than this (mm) are reported as too short to join (a corner grazing another panel). */
 const SHORT_CONTACT = 10;
+/** How far a rigid lid may sit in a wall it covers before it is reported as running into it (mm): a clearance's worth. */
+const RIGID_OVERLAP = 0.2;
 
 function contactIssues(d: Design, already: Issue[]): Issue[] {
   const name = (id: string) => d.panels[id]?.name ?? '?';
   // a lid's closure joins it to every wall it covers (milestone 67)
-  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...closureCovers(d)]);
+  const covered = closureCovers(d);
+  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered]);
   const named = new Set(already.filter((i) => i.pair).map((i) => pairKey(i.pair![0], i.pair![1])));
   const unjoined = new Set(d.noAutoSeams ?? []);
   const out: Issue[] = [];
   for (const c of panelContacts(d)) {
     const k = pairKey(c.a, c.b);
+    // a lid lies on the walls it covers; a rigid lid that runs into one of them does not close (the owner, 6 December
+    // 2026: a plywood hinged lid ran into its side walls' tops, with no message)
+    if (covered.has(k) && !named.has(k) && c.depth > RIGID_OVERLAP && [c.a, c.b].every((id) => matOf(d, id).kind === 'plywood')) {
+      out.push({ key: 'val.collide', vars: { a: name(c.a), b: name(c.b), angle: Math.round(c.angle), len: Math.round(c.extent) }, target: { kind: 'panel', id: c.a }, pair: [c.a, c.b] });
+      continue;
+    }
     if (joined.has(k) || named.has(k)) continue;
     // faces of a shape folded from card that meet only at a corner of the shape: the card bends there, so they do not
     // run into each other (the owner's report of 20 November: a 4-to-8 loft folded with four "run into each other"

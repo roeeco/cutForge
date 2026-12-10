@@ -103,3 +103,28 @@ describe('the cut plan as nets (milestone 113)', () => {
     }
   });
 });
+
+// ONE_FRAME_PLAN.md U1, T6: the grow card offered 60 mm (the last height used) on a roof slope 7 mm tall
+describe('a grow starts no taller than its board', () => {
+  it('off a low board it starts at the board’s own height; off a tall one at the height last set', () => {
+    const s = () => useStore.getState();
+    let low = '', tall = '';
+    s().apply((d) => void (low = addRootPanel(d, 0, 0, 100, 7)));
+    s().apply((d) => void (tall = addRootPanel(d, 200, 0, 100, 100)));
+    s().setGrow({ height: 60 });
+    // the low board's long edge: it reaches 7 mm back from it
+    s().select({ kind: 'edge', panelId: low, edge: 'e0' });
+    expect(s().grow.height).toBe(7);
+    // its short edge: 100 mm back, so the height last set
+    s().select({ kind: 'edge', panelId: low, edge: 'e1' });
+    expect(s().grow.height).toBe(60);
+    s().select({ kind: 'edge', panelId: low, edge: 'e2' });
+    expect(s().grow.height).toBe(7);
+    s().select({ kind: 'edge', panelId: tall, edge: 'e0' });
+    expect(s().grow.height).toBe(60);
+    // a height typed on the card is the one remembered
+    s().setGrow({ height: 45 });
+    s().select({ kind: 'edge', panelId: tall, edge: 'e1' });
+    expect(s().grow.height).toBe(45);
+  });
+});

@@ -10,6 +10,7 @@
 import type { Design, FollowLock } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addFollowLid, followLocks, followNeeded, followPlan } from '../model/followLid';
+import { checkEdit } from './afterEdit';
 import { parentConnection } from '../model/ops';
 import { matOf } from '../model/materials';
 import { trayRing } from '../model/cartons';
@@ -68,10 +69,13 @@ function followBest(d: Design, trayId: string): { wall: string; lock: FollowLock
     .sort((a, b) => b.plan!.setup.hingeY - a.plan!.setup.hingeY || Number(b.r.edge === 'e2') - Number(a.r.edge === 'e2') || d.panels[b.r.wall].w - d.panels[a.r.wall].w);
   const kind = matOf(d, t.baseId).kind;
   const order: FollowLock[] = kind === 'plywood' ? ['lip', 'rest'] : ['tab', 'tuck', 'rest'];
-  // each tried on a copy just as ✓ makes it (the box's old lid gone first), so ✓ makes what was offered
+  // each tried on a copy just as ✓ makes it (the box's old lid gone first), so ✓ makes what was offered; one the
+  // edit's check would refuse (it breaks the box: a board through another) is not offered
   for (const c of cands)
-    for (const lock of order.filter((l) => followLocks(kind).includes(l)))
-      if (makeFollow(JSON.parse(JSON.stringify(d)), trayId, c.r.wall, lock)) return { wall: c.r.wall, lock };
+    for (const lock of order.filter((l) => followLocks(kind).includes(l))) {
+      const x: Design = JSON.parse(JSON.stringify(d));
+      if (makeFollow(x, trayId, c.r.wall, lock) && !checkEdit(d, x).broke.length) return { wall: c.r.wall, lock };
+    }
   return null;
 }
 

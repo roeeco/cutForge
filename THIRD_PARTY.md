@@ -55,6 +55,115 @@ the belly band and the sleeve's thumb notch from `src/pacxio/styles/sleeve.py` (
 both, mirrored about the fold) after `src/pacxio/styles/flat.py`, their hang hole's 3 mm margin from
 `src/pacxio/styles/components/holes.py` (`src/templates/structures/flat.ts`, `flatCard`, `flatCardHole`).
 
+The library of standard packages (`STANDARD_LIBRARY_PLAN.md`; pacxio read at `378fcc1`): pacxio's index of codes as
+data, `src/standards/pacxioIndex.json`, written by `tools/pacxio-index.py`, which reads `src/pacxio/engine/fefco.py`
+(its `STYLES`, `SLEEVES`, `FOLDERS`, `TRAYS`, `MAILERS`, `SETS`, `SHEETS`, `INSERTS` and `NATIVE` tables),
+`src/pacxio/engine/ecma.py` (`PUBLIC_A`), `src/pacxio/engine/catalog.py` (`COMMON`) and
+`src/pacxio/engine/catalog_en.yaml` (the series' names, the ECMA closures' names and the codes' English descriptions)
+as text; pacxio is not imported or run, and the app reads only the JSON. Each code, its series, the table it is built
+from, its recipe where that is a literal (else the recipe's source text) and pacxio's own English description; the
+descriptions are pacxio's wording, not the FEFCO or ECMA catalogue's. The library's order follows `COMMON`. The codes
+the library lists were checked against these tables (`src/standards/entries.ts`, `src/templates/styles.ts`): FEFCO 0200,
+0201, 0202, 0203, 0210, 0211, 0212, 0215, 0216, 0221, 0240 and 0711 (`STYLES`), 0330 and 0933 (`SETS`), 0422 (`TRAYS`),
+0427 (`MAILERS`), 0501 (`SLEEVES`), 0951 and 0970 (`INSERTS`), and the ECMA codes against the grammar of `ecma.py`, whose
+closure 21 is numbered by the wall its hanger stands on (`src/templates/ecma.ts`, `endOf`). The folded strip's table
+(`src/templates/structures/stripTable.ts`, `STRIPS`; L7) is pacxio's `SHEETS` and `INSERTS` rows of `fefco.py`, copied
+as data (the size the creases run along, the panels' widths as expressions in L, W, H and v, the bends and the holes),
+with `_sheet`'s lip and pacxio's narrow strip v = min(0.5·H, 30) (`V_RATIO`, `V_CAP_MM`); the builder that folds a row
+(`src/templates/structures/foldedStrip.ts`) and the gap a liner's seam is left are CutForge's own. FEFCO 0930, the cross
+divider, is the grid insert at two spaces each way, checked against `SETS`.
+ECMA's closures 10 and 11 (L6) after `src/pacxio/engine/slotted.py`, `flap_depths`: 10 (`full_long`) the long flaps
+right across over slotted end flaps, 11 (`reduced`) one flap right across glued over flaps 0.4 of the inside depth
+(`REDUCED_W_RATIO`), only the reduced end glued (`GLUED_KINDS`), the wall numbered by the flap outside (`ecma.py`)
+(`src/model/cartons.ts`, `END_STYLES`; `src/model/cartonRules.ts`, `REDUCED`). ECMA's side tuck, 40, after
+`src/pacxio/engine/side_tuck.py`: a lid off one wall with a wing at each end as wide as a tuck is long, its length the
+lid's less 1.5 boards (`SIDE_TUCK_CLEAR_T`), its far corner rounded at most 5 (`SIDE_TUCK_RADIUS_MAX_MM`), and an inner
+flap off the wall opposite set in by the clearance and a board, tapered 10° (`INNER_TAPER_DEG`) and at least 10 wide at
+its tip (`INNER_MIN_TOP_MM`); the wing stands clear of the side wall's top edge by the clearance where pacxio slits its
+root (`src/model/cartonRules.ts`, `SIDE_TUCK`, `sideTuckDims`; drawn in `src/model/cartons.ts`).
+The display trays (the owner's list; FEFCO 0802, 0803, 0817, 0826) after `src/pacxio/engine/tray_rims.py`,
+`extend_display` and `_low_front_corners`: the front 0.4 of the height (`LOW_FRONT_RATIO`), the end walls' tops sloping
+from the back's height down to it, the corner flaps on the long walls or the end walls (`corner_on`), and the back
+rolled double after `_front_double` (`src/model/displayTray.ts`); the rows checked against `fefco.py`'s `TRAYS`. The
+trays rolled on their front and back (0423) or on all four walls with only the outer walls carrying ears (0425.1)
+after the same table's recipes, on CutForge's own rolled walls (`src/model/rollEnd.ts`, `rollFrontBack`).
+The trays with two half lids (the owner's list; FEFCO 0416, 0403) after `TRAYS`' recipes with `lid: {kind: flaps,
+flap: long}`: two half-width flaps on the long walls' tops meeting in the middle, their dust ears folded inside the end
+walls (`src/model/topFlaps.ts`); 0403's open corners (`corners: open`) as walls that only meet edge to edge. The flaps'
+sizes are CutForge's own (half the inside across, a board and a clearance short of the end walls).
+0411 after `FOLDERS`' entry (a slotted case on its side, its top split into two half-width lids, no lap): built as the
+open box with the top flaps and the corner flaps on the long walls.
+The fruit trays (FEFCO 0435, 0436) after `TRAYS`' recipes with `stack: center` and `engine/tray_stack.py`: a tab standing
+up from the middle of each end wall's top (pacxio's sizes: a fifth of the wall wide, 20 to 45 mm, max(3t, 8) tall), the
+roll notched round it 1.5 mm clear, and a cut 2 mm wider each side and 2t + 1 deep in the base's edge under it
+(`src/model/stackTab.ts`; pacxio's is a hole, CutForge's a notch from the edge); 0436's narrow rims after
+`engine/tray_rims.py`'s `rim: narrow, rim_on: long, rim_ends: drop` (a fifth of the inside across deep, at most 40 mm),
+their ends as the top flaps' dust ears folded inside the end walls.
+The folder boxes (FEFCO 0443, 0444) after `TRAYS`' `corners: strip` recipes: base, back wall and lid in one strip, full end
+walls on the back wall's ends, wings on the front wall's ends and half-depth wings on the base's, the lid's trapezoid
+dust ears and tuck, the lid on the back (0443) or the front (0444) (`src/templates/structures/folderBox.ts`). The
+wings' sizes and how they share the plane inside the end walls are CutForge's own.
+0425's inner ears after `engine/tray_roll.py`'s `inner_ears`: the front's and back's inner layers carry ears at both
+ends, folded into the side walls' pockets, which then hold four layers (pacxio's `END_INNER_LAYERS_WITH_EARS`); the
+ears as deep as the outer ones, their free corners cut back 15° (pacxio's `et`) (`src/model/foldover.ts`, `setInnerEars`
+in `src/model/rollEnd.ts`).
+0217 after `STYLES`' entry (`{kind: gable}` with a snap bottom): built as the carton's own gable top and snap-lock bottom
+on corrugated; the depth it needs on corrugated is CutForge's own.
+0242 after `STYLES`' entry (`{kind: hang_mid}` with a snap bottom): the two hang plates folded back to back, the hole
+through both, as a second plate off the carton's header (`reconcileHangers` in `src/model/cartons.ts`); the back flaps,
+the plate over the front half and the lid's slot are left out.
+The outside corner flaps (FEFCO 0873, 0307) after `TRAYS`' and `SETS`' `corner_side: out`: the carrying wall to the other
+wall's outer face, the other cut back to its inner face, the flap round the corner (`Connection.flapOut` in
+`src/model/seams.ts`); 0307's lid a board further out for them (`lidGap`). 0854 after `KITS`' entry (a slope-mouthed box
+with one long and two cross dividers), as the display tray with the box's grid.
+
+pacxio's licence, as in its repository:
+
+```
+MIT License
+
+Copyright (c) 2026 The pacxio authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## dielinegenerator
+
+**dielinegenerator** ([roeeco/dielinegenerator](https://github.com/roeeco/dielinegenerator), the owner's code, read at
+`6c70ed4`): the pillow pack (STANDARD_LIBRARY_PLAN.md L13) after `pillow(p)` in `src/geometry/nonrectangular.ts`,
+itself after *Structural Package Designs*, pp. 305–306: two boards folded together on one long side, closed on the
+other by a glue strip (its variant 0) or a tongue through a slit as far in as the tongue is long (its variant 1, the
+tongue under half the length); arc creases at both ends of both boards with the mirror arc cut beyond; the back's ends
+dipped by a thumb notch, a cosine bump a third of the crease's depth and at most a tenth of the width
+(`notchedCurve`); the crease no deeper than a third of the length. Re-implemented on CutForge's own boards and flaps
+(`src/templates/structures/pillow.ts`, the lens flap in `src/model/edgeFeatures.ts`); no code was copied. The bowed
+pose and the blank's width from the closed sizes are CutForge's own (`src/model/arcFold.ts`).
+
+The hexagonal ring box (STANDARD_LIBRARY_PLAN.md L11) after `ring(p)` in the same file, itself after *Structural
+Package Designs*, p. 299: a hexagonal cap on a strip of three walls, with a belt of the other three walls glued on
+separately; tuck flanges on three of the cap's edges, inset at their ends by the lesser of a third of their depth and
+a fifth of the edge (`edgeWithTab`); the flanges no deeper than a third of the side and half the height. Re-implemented
+on CutForge's own grown boards (`src/templates/structures/ringBox.ts`); no code was copied. Built differently: the
+strip's other cap is the floor, the belt's walls carry the corners' glue flaps, and the lid is not glued but cut
+smaller by a board and a clearance and held shut by its three tucks (a resting closure, `restClosure` in
+`src/model/closures.ts`).
+
 ## npm dependencies
 Runtime: react, react-dom (MIT), three (MIT), @react-three/fiber and @react-three/drei (MIT), zustand (MIT), immer (MIT), polygon-clipping (MIT, outline union for folded nets and flaps), manifold-3d 3.5.4 (Apache-2.0, the shape kernel; milestone 119's spike and the shape modeller from 120, its WASM bundled, no CDN). opentype.js (MIT), bidi-js (MIT), drizzle-orm (Apache-2.0). Tooling: wrangler (MIT/Apache-2.0), drizzle-kit, @cloudflare/workers-types. Test tooling: vitest, @playwright/test (Apache-2.0), fake-indexeddb, jsdom. Python test helpers (not shipped): ezdxf (MIT), svgpathtools (MIT).
 

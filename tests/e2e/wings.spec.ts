@@ -24,7 +24,7 @@ test.describe('Quick build', () => {
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await page.getByTestId('box-rounded').click();
     const f = page.getByTestId('box-corner');
     await f.fill('10');
@@ -58,7 +58,7 @@ test.describe('Quick build round', () => {
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await page.getByTestId('box-round').click();
     await expect(page.getByTestId('box-round-help')).toBeVisible();
     await drag(page, await pt(page, -45, 0, -45), await pt(page, 45, 0, 45));

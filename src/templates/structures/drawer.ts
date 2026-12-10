@@ -2,7 +2,7 @@
 // §8): an open tray and a sleeve it slides into. The sleeve is sized from the
 // tray as built (its measured outside); folded (card, corrugated), with pacxio's
 // drawer's play round it (`DRAWER_SLEEVE`: 1 mm across and over, and a board more
-// across where its glue flap lies inside), of plywood with the board's clearance.
+// across where its glue flap lies inside), of plywood with its sliding fit and a back the drawer stops on.
 // It has a thumb notch at each open end, by pacxio's rule; it is cut lying beside
 // the tray as a tube standing on end.
 import type { Design, MaterialProfile } from '../../model/types';
@@ -14,7 +14,8 @@ import { trayRing } from '../../model/cartons';
 import { cleanAll, cleanWith, drawerShell, frontWall, mainTray } from './box';
 export { drawerShell };
 import { sheetLimit } from '../../sentence/resolve';
-import { foldsAsCarton } from '../../model/materials';
+import { foldsAsCarton, slideFit } from '../../model/materials';
+import { linedDepth } from '../../model/foldover';
 import { setRollEnds } from '../../model/rollEnd';
 import { DRAWER_SLEEVE, sleeveNotch } from '../../model/cartonRules';
 import { ownerOf } from '../../model/seams';
@@ -68,18 +69,25 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
   setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   // the front and the back rolled (after pacxio's drawer): the sleeve is measured from the outside, which they keep
   if (p.double === 'ends' && rollsEnds(d.material) && p.finger !== 'notch') setRollEnds(d, tray, true);
+  // its liners come off the inside: the stated sizes set again (7 December 2026)
+  if (as !== 'outside' && trayRing(d, d.trays[tray]).some((r) => linedDepth(d, d.panels[r.wall]) > 0)) setBoxSize(d, tray, { w: W, d: D }, as);
   const front = frontWall(d, tray);
   if (front && p.finger === 'notch') holeRecipe(d, front, 'circle', d.panels[front].w / 2, d.panels[front].h, 20, 20);
   solve(d);
   // the sleeve, from the tray as built: folded, its inside the tray's outside and pacxio's play (across and over the
-  // top); of plywood, the board's clearance (twice across, once over the top)
+  // top); of plywood, its sliding fit (`slideFit`) (twice across, once over the top)
   const o = boxSize(d, tray, 'outside')!;
   const folded = folds(d.material);
-  const c = folded ? DRAWER_SLEEVE.clearance : d.material.clearance;
+  const c = folded ? DRAWER_SLEEVE.clearance : slideFit(d.material);
   let sw = folded ? o.w + c : o.w + 2 * c, sd = o.h + c;
   const sh = o.d;
+  // of plywood, a back closes the sleeve's far end (boxes.py audit, 6 December 2026: its sliding drawer's outer box is
+  // open at one end only, so the drawer stops there): the sleeve is a box lying on its back, its cut base the back
+  const back = !folded;
   const sb = addRootPanel(d, o.w / 2 + 40, -sd / 2, sw, sd);
-  const shell = addTray(d, sb, sh, { base: 'open' });
+  const shell = addTray(d, sb, sh, back ? {} : { base: 'open' });
+  if (shell && back) d.trays[shell].sleeve = true;
+  if (shell) d.trays[shell].shellOf = tray;
   autoConnect(d);
   if (shell) {
     // a glue flap lies on its receiver's inner face: a board's thickness off the clear inside that way (pacxio's
@@ -91,14 +99,15 @@ function generateDrawer(d: Design, p: Params, role: (name: string, id: string) =
       if (along === 'e1' || along === 'e3') sw += d.material.thickness;
       else if (along) sd += d.material.thickness;
     }
-    setBoxSize(d, shell, { w: sw, d: sd, h: sh }, 'inside');
+    // with a back, the fit's play longer than the drawer as well
+    setBoxSize(d, shell, { w: sw, d: sd, h: back ? sh + c : sh }, 'inside');
     // a thumb notch at each open end, on the face that lies on top (pacxio's radius; none where it would be under 5)
     const fw = frontWall(d, shell);
     const P = fw ? d.panels[fw] : null;
     const r = P ? sleeveNotch(P.w, P.h, DRAWER_SLEEVE.notchMin) : null;
     if (P && r) {
       holeRecipe(d, P.id, 'circle', P.w / 2, P.h, 2 * r, 2 * r);
-      holeRecipe(d, P.id, 'circle', P.w / 2, 0, 2 * r, 2 * r);
+      if (!back) holeRecipe(d, P.id, 'circle', P.w / 2, 0, 2 * r, 2 * r);
     }
   }
   // roles: the drawer's base and walls as a box's, the sleeve's as `shell-…`

@@ -1,7 +1,7 @@
 // The settings card on a short stage (milestone 27) and design-wide joints the
 // material does not allow (milestone 26).
 import { test, expect, type Page } from '@playwright/test';
-import { startTemplate } from './util';
+import { openSettings, startTemplate } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -27,16 +27,18 @@ test.describe('milestone 27: the settings card on a Chromebook (1366 × 768)', (
     page.on('pageerror', (e) => errors.push(e.message));
     await start(page, 'corr-1.6');
     await expect(page.getByTestId('inspector-design')).toBeVisible();
-    // Joints open, the others closed, and nothing to scroll
-    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'true');
+    // ONE_FRAME_PLAN.md U7: every section folded, and nothing to scroll
+    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('settings-head-material')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('settings-head-snapping')).toHaveAttribute('aria-expanded', 'false');
     expect(await scrolls(page)).toBe(false);
     // closed sections say what is set
     await expect(page.getByTestId('settings-sum-material')).toHaveText('Corrugated 1.6 mm · clearance 0.2');
     await expect(page.getByTestId('settings-sum-snapping')).toHaveText('Smart · Grid 1 mm · 15°');
-    await expect(page.getByTestId('joints-base')).toBeVisible();
+    await expect(page.getByTestId('joints-base')).toHaveCount(0);
     await expect(page.getByTestId('settings-clearance')).toHaveCount(0);
+    await page.getByTestId('settings-head-joints').click();
+    await expect(page.getByTestId('joints-base')).toBeVisible();
     // open Snapping, reload: still open (and the design is restored from autosave)
     await page.getByTestId('settings-head-snapping').click();
     await expect(page.getByTestId('settings-snap')).toBeVisible();
@@ -52,7 +54,7 @@ test.describe('milestone 27: the settings card on a Chromebook (1366 × 768)', (
     expect(errors).toEqual([]);
   });
 
-  test('a long template keeps its sizes open; Joints closes to make room', async ({ page }) => {
+  test('a long template keeps its sizes open; Joints stays folded', async ({ page }) => {
     await start(page, 'corr-1.6', 'organiser');
     await expect(page.getByTestId('settings-head-template')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('tp-width')).toBeVisible();
@@ -76,6 +78,7 @@ test('milestone 26: a design-wide joint the new material does not allow is named
     });
     cf.store.getState().select(null);
   });
+  await openSettings(page, 'joints');
   await page.getByTestId('joints-corner').selectOption('finger');
   await expect(page.getByTestId('joints-corner-inactive')).toHaveCount(0);
   // switch to card in the drawer

@@ -99,6 +99,9 @@ describe('a divider meets the liner', () => {
   it('tab and slot: cut back to the liner’s face, its tabs through both layers, each slot in the wall continued on the flat liner', () => {
     for (const [m, corner] of [[CARD, null], [CORR16, 'tabslot'], [CORR16, 'glue']] as const) {
       const { d, walls, div } = lined(m, corner);
+      // the dividers asked to take tabs (card and corrugated glue them by default)
+      ops.setAllJoints(d, 'divider', 'tabslot');
+      settle(d);
       const t = tOf(d, walls[0]);
       for (const w of walls.filter((w) => joint(d, div, w))) {
         const fo = foldOf(d, w);

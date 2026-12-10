@@ -8,6 +8,11 @@ import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
 
 /** Stable: `${shapeId}:${role}`; faces merged across shapes join their keys with '+'. */
 export type FaceKey = string;
+/**
+ * The parts a merged face key joins, each `${shapeId}:${role}` (a hole's `hole:${shapeId}:${role}`). Roles hold '+'
+ * themselves (`+z`, `+x`), so a key is split only where a '+' starts a new part (`a:+z+b:+z` → `a:+z`, `b:+z`).
+ */
+export const keyParts = (key: FaceKey): string[] => key.split(/\+(?=(?:hole:)?[^:+|]+:)/);
 /** `${faceKeyA}|${faceKeyB}` (sorted), plus `#n` when two faces share more than one edge. */
 export type EdgeKey = string;
 /** A ring of a face: 0 its outline, k its hole k − 1; `i` the edge from point i to i + 1. */

@@ -57,6 +57,8 @@ describe('Automatic and why', () => {
 describe('the Flat lid', () => {
   it.each([PLY, CORR4])('$id: tabs flush with its top through slots that clear them by the fit, its own piece, nothing glued', (m) => {
     const { d, tray } = box(m);
+    // the box's own corners may be glued (4 mm board glues by default since 6 December 2026); the lid adds none
+    const glued = yieldReport(d).glue;
     setBoxLid(d, tray, 'liftoff', 'flat');
     const L = flatLidsOf(d, tray)[0];
     expect(L).toBeTruthy();
@@ -89,7 +91,7 @@ describe('the Flat lid', () => {
 
     const pc = buildPieces(d).find((p) => p.panels.some((n) => n.panelId === L.id))!;
     expect(pc.panels).toHaveLength(1);
-    expect(yieldReport(d).glue).toBe(0);
+    expect(yieldReport(d).glue).toBe(glued);
     expect(validate(d).map((i) => i.key)).toEqual([]);
     expect(idempotence(d)).toBeNull();
     expect(roundTrip(d)).toBeNull();

@@ -40,11 +40,18 @@ export function foldDisplay(d: Design, foldT: number): { xf: Map<string, THREE.M
   };
   // every corner's bands are shown, whatever joins their end
   for (const c of Object.values(d.connections)) if (c.wing && c.kind !== 'fold') chain(c);
+  // walls hinged one off the next all round (every corner of a card tray made a fold): the ring is cut at the first
+  // visited, which stands on its base, and the rest turn off it in turn
+  const busy = new Set<string>();
   const visit = (id: string): THREE.Matrix4 => {
     const have = xf.get(id);
     if (have) return have;
-    const h = hinged.get(id);
+    const h = busy.has(id) ? undefined : hinged.get(id);
+    if (h) busy.add(id);
     const hm = h && hingeMatrix(d, h, id, foldT, visit);
+    if (h) busy.delete(id);
+    const closed = xf.get(id);
+    if (closed) return closed;
     if (hm) {
       xf.set(id, hm);
       return hm;
@@ -142,20 +149,92 @@ function hingeMatrix(d: Design, c: Connection, id: string, foldT: number, visit:
 }
 
 /**
+ * Where a flap turns (the bug hunt, 7 December 2026). A flap lies closed where the model puts it, often a board or two
+ * off its hinge (a carton's closing flaps are stacked one on another, inside their walls' tops), so turning it about
+ * the hinge left it hovering off the net when flat and off its edge in between: it looked cut loose. Its seat is the
+ * one centre about which the same turn carries it from where it lies closed to where the net has it, in its owner's
+ * board; turned about that, it is joined at both ends and its bend is the sweep of its root about the seat. Null where
+ * the hinge is that centre already.
+ */
+export type FlapSeat = { pivot: THREE.Vector3; axis: THREE.Vector3; moved: number };
+const seats = new WeakMap<Flap3d, { frame: unknown; seat: FlapSeat | null }>();
+
+export function flapSeat(d: Design, f: Flap3d): FlapSeat | null {
+  const O = f.owner ? d.panels[f.owner] : undefined;
+  const R = d.panels[f.panelId];
+  if (!O || !f.hinge || !f.angle || f.poly.length < 3) return null;
+  const known = seats.get(f);
+  if (known && known.frame === O.frame) return known.seat;
+  const seat = findSeat(d, f, O, R);
+  seats.set(f, { frame: O.frame, seat });
+  return seat;
+}
+
+function findSeat(d: Design, f: Flap3d, O: Design['panels'][string], R: Design['panels'][string] | undefined): FlapSeat | null {
+  const base = f.frame ? frameBasis(f.frame) : R ? frameBasis(R.frame) : null;
+  if (!base) return null;
+  const h0 = new THREE.Vector3(...toWorld(O.frame, ...f.hinge![0]));
+  const h1 = new THREE.Vector3(...toWorld(O.frame, ...f.hinge![1]));
+  const axis = h1.clone().sub(h0);
+  if (axis.lengthSq() < 1e-10) return null;
+  axis.normalize();
+  const n = new THREE.Vector3(...matDir(O.frame)).normalize();
+  if (Math.abs(n.dot(axis)) > 1e-3) return null;
+  const perp = n.clone().cross(axis).normalize();
+  const phi = (-f.angle! * Math.PI) / 180;
+  const turn = new THREE.Matrix4().makeRotationAxis(axis, phi);
+  const aboutHinge = new THREE.Matrix4().makeTranslation(h0.x, h0.y, h0.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-h0.x, -h0.y, -h0.z));
+  const zs = (f.frame ?? R!.frame).side === 1 ? 1 : -1;
+  const zm = (zs * (f.z0 + f.z1)) / 2;
+  // its root: the corner of its outline nearest the hinge's line once laid flat about the hinge
+  let root: THREE.Vector3 | null = null, best = Infinity;
+  for (const q of f.poly) {
+    const p = new THREE.Vector3(q.x, q.y, zm).applyMatrix4(base);
+    const flat = p.clone().applyMatrix4(aboutHinge);
+    const off = Math.abs(flat.clone().sub(h0).dot(perp));
+    if (off < best - 1e-6) {
+      best = off;
+      root = p;
+    }
+  }
+  if (!root) return null;
+  const flatRoot = root.clone().applyMatrix4(aboutHinge);
+  // where the net has it: in the owner's thickness (across the hinge, turning about it already lays it where the net
+  // has its outline)
+  const tO = tOf(d, O.id);
+  const o = new THREE.Vector3(...O.frame.o);
+  const want = flatRoot.clone().addScaledVector(n, tO / 2 - flatRoot.clone().sub(o).dot(n));
+  const moved = want.distanceTo(flatRoot);
+  if (moved < 1e-3) return null;
+  // the centre c with turn(root - c) + c = want, in the plane across the hinge
+  const rot = root.clone().applyMatrix4(turn);
+  const r = want.clone().sub(rot);
+  const Re1 = perp.clone().applyMatrix4(turn), Re2 = n.clone().applyMatrix4(turn);
+  const a11 = 1 - Re1.dot(perp), a12 = -Re2.dot(perp), a21 = -Re1.dot(n), a22 = 1 - Re2.dot(n);
+  const det = a11 * a22 - a12 * a21;
+  if (Math.abs(det) < 1e-6) return null;
+  const r1 = r.dot(perp), r2 = r.dot(n);
+  const c1 = (r1 * a22 - a12 * r2) / det, c2 = (a11 * r2 - a21 * r1) / det;
+  const pivot = perp.clone().multiplyScalar(c1).addScaledVector(n, c2).addScaledVector(axis, h0.dot(axis));
+  return { pivot, axis, moved };
+}
+
+/**
  * Display matrix for a glue flap's geometry (built in its receiver's local
  * coords): it moves with the panel it is cut from and turns about its hinge by
  * angle × foldT from lying flat beside that panel, so at foldT = 1 it is where
  * it is glued and at 0 where the cut net has it. A flap without an owner
- * (older stored geometry) rides on its receiver.
+ * (older stored geometry) rides on its receiver. A flap lying closed off its
+ * hinge turns about its seat (`flapSeat`) instead, by the same angle.
  */
 export function flapMatrix(d: Design, f: Flap3d, xf: Map<string, THREE.Matrix4>, foldT: number): THREE.Matrix4 {
   const R = d.panels[f.panelId];
   const base = f.frame ? frameBasis(f.frame) : R ? frameBasis(R.frame) : new THREE.Matrix4();
   const O = f.owner ? d.panels[f.owner] : undefined;
   if (!O || !f.hinge || !f.angle) return (xf.get(f.panelId) ?? new THREE.Matrix4()).clone().multiply(base);
-  const h0 = new THREE.Vector3(...toWorld(O.frame, ...f.hinge[0]));
-  const h1 = new THREE.Vector3(...toWorld(O.frame, ...f.hinge[1]));
-  const axis = h1.clone().sub(h0).normalize();
+  const seat = flapSeat(d, f);
+  const h0 = seat ? seat.pivot : new THREE.Vector3(...toWorld(O.frame, ...f.hinge[0]));
+  const axis = seat ? seat.axis : new THREE.Vector3(...toWorld(O.frame, ...f.hinge[1])).sub(h0).normalize();
   const phi = (-(f.angle * (1 - foldT)) * Math.PI) / 180;
   const m = (xf.get(O.id) ?? new THREE.Matrix4()).clone();
   if (Math.abs(phi) > 1e-9) m.multiply(new THREE.Matrix4().makeTranslation(h0.x, h0.y, h0.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, phi)).multiply(new THREE.Matrix4().makeTranslation(-h0.x, -h0.y, -h0.z)));

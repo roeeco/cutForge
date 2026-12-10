@@ -31,14 +31,26 @@ function shift(hex: string, index: number, extraL = 0, k = 1): THREE.Color {
   return new THREE.Color().setHSL((hsl.h + dh * k + 1) % 1, hsl.s, Math.min(0.97, Math.max(0.05, hsl.l + dl * k + extraL)));
 }
 
-export function partColors(kind: MaterialKind, index: number, lift = 0): { face: THREE.Color; edge: THREE.Color } {
+export function partColors(kind: MaterialKind, index: number, lift = 0, jitterScale = 1): { face: THREE.Color; edge: THREE.Color } {
   const m = MATERIAL_COLORS[kind];
-  return { face: shift(m.face, index, lift), edge: shift(m.edge, index, lift * 0.6) };
+  return { face: shift(m.face, index, lift, jitterScale), edge: shift(m.edge, index, lift * 0.6, jitterScale) };
 }
 
 /** CSS colour of a part's tint (cut plan). */
 export function partTintCss(kind: MaterialKind, index: number): string {
   return '#' + partColors(kind, index).face.getHexString();
+}
+
+/**
+ * Whether this panel belongs to a folded continuous sheet (card or corrugated connected by a `fold` joint).
+ * Folded sheet panels share a seamless base colour across curved fillets instead of jumping per panel index.
+ */
+export function isFoldedPanel(d: Design, panelId: string): boolean {
+  if (matOf(d, panelId).kind === 'plywood') return false;
+  for (const c of Object.values(d.connections ?? {})) {
+    if (!c.broken && c.kind === 'fold' && (c.a.panelId === panelId || c.b.panelId === panelId)) return true;
+  }
+  return false;
 }
 
 /**
@@ -48,7 +60,8 @@ export function partTintCss(kind: MaterialKind, index: number): string {
  */
 export function boardColors(d: Design, panelId: string, index: number, lift = 0): { face: THREE.Color; edge: THREE.Color } {
   const m = matOf(d, panelId);
-  return partColors(m.kind, index, lift - 0.06 * thicknessRank(d, m));
+  const k = isFoldedPanel(d, panelId) ? 0 : 1;
+  return partColors(m.kind, index, lift - 0.06 * thicknessRank(d, m), k);
 }
 
 /**
@@ -68,14 +81,15 @@ export const ROLE_TINT: Record<StageRole, string> = {
 };
 
 /**
- * A board's colours on the 3D stage: card by its role in the box (a smaller shift per part, so its parts still
- * part from each other), corrugated and plywood in their material's own colours (`boardColors`).
+ * A board's colours on the 3D stage: card by its role in the box (seamless across folded nets, a smaller shift per
+ * loose piece so independent dividers stay distinct), corrugated and plywood in their material's own colours (`boardColors`).
  */
 export function stageColors(d: Design, panelId: string, index: number, role: StageRole, lift = 0): { face: THREE.Color; edge: THREE.Color } {
   const m = matOf(d, panelId);
   if (m.kind !== 'card') return boardColors(d, panelId, index, lift);
   const l = lift - 0.06 * thicknessRank(d, m);
-  const face = shift(ROLE_TINT[role], index, l, 0.5);
+  const k = isFoldedPanel(d, panelId) ? 0 : 0.5;
+  const face = shift(ROLE_TINT[role], index, l, k);
   // a cut edge is the card a shade darker (pacxio: × 0.78)
   return { face, edge: face.clone().multiplyScalar(0.8) };
 }

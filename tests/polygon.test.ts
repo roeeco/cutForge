@@ -1,6 +1,6 @@
 // Milestone 8: polygon bases, joints at any corner angle.
 import { describe, expect, it } from 'vitest';
-import { addPolygonPanel, autoConnect, createDesign, deleteVertex, growPanel, insertVertex, isSimplePolygon, moveVertex, regularPolygon } from '../src/model/ops';
+import { addPolygonPanel, autoConnect, createDesign, deleteVertex, growPanel, insertVertex, isSimplePolygon, moveVertex, regularPolygon, setAllJoints } from '../src/model/ops';
 import { panelEdges, segLength } from '../src/model/edges';
 import { toWorld } from '../src/model/frame';
 import { cornerFit, cornerAngle } from '../src/model/seams';
@@ -134,6 +134,9 @@ describe('hexagon plywood tray built by hand', () => {
 
 describe('corrugated hexagon tray', () => {
   const { d } = hexTray(CORR4, 'fold');
+  // tab-and-slot corners asked for: 4 mm board glues by default since 6 December 2026
+  setAllJoints(d, 'corner', 'tabslot');
+  autoConnect(d);
 
   it('connects with flush tab-and-slot corners: the slots at the receiver\'s end are open notches there', () => {
     const cs = corners(d);

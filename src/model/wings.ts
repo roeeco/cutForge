@@ -16,7 +16,7 @@
 import type { ConnGeom, Connection, ConnectionKind, Design, MaterialProfile, P2, Panel, Tray, V3 } from './types';
 import { findEdge, segLength, sketchFillets } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
-import { bendOf, matOf, minWeb, tOf } from './materials';
+import { flatK, matOf, minWeb, tOf } from './materials';
 import { v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { bandPattern } from './bendPatterns';
 import type { Band } from './bands';
@@ -174,7 +174,7 @@ function wingBandsOf(d: Design, c: Connection): Band[] {
   const eA = wallEnd(A, 'e1'), eB = wallEnd(B, 'e3');
   if (!eA || !eB) return [];
   const m = matOf(d, A.id);
-  const t = m.thickness, kk = bendOf(m).k;
+  const t = m.thickness, kk = flatK(m);
   const H = Math.min(eA.h, eB.h);
   // where the wall stands: how far in from the outline its outer face is, and how high its bottom
   const O: V3 = toWorld(A.frame, eA.x, 0, 0);

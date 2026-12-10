@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { preloadable } from './ui/preloadable';
 import { useStore, useT } from './store/store';
 import { useAutosave, useKeyboard } from './store/hooks';
+import { StepAddBar } from './ui/StepAddBar';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector } from './ui/Inspector';
@@ -36,6 +37,7 @@ const GuidedApp = preloadable(() => import('./guided/GuidedApp').then((m) => m.G
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
+const StandardsDev = lazy(() => import('./dev/StandardsDev').then((m) => ({ default: m.StandardsDev })));
 /** What shows while a part loads: the same quiet placeholder as the app's own first load, a spinner if it takes long. */
 const Loading = () => <div className="loading" aria-busy="true" />;
 import { EditorBoundary } from './ui/ErrorBoundary';
@@ -116,6 +118,13 @@ export function App() {
         <IllustrateDev />
       </Suspense>
     );
+  // the library's coverage of pacxio's codes (STANDARD_LIBRARY_PLAN.md L2), in development: `?standards`
+  if (import.meta.env.DEV && location.search.includes('standards'))
+    return (
+      <Suspense fallback={<Loading />}>
+        <StandardsDev />
+      </Suspense>
+    );
   // the presets' contact sheet (milestone 146), in development: `?presets&mat=<id>`
   if (import.meta.env.DEV && location.search.includes('presets'))
     return (
@@ -148,6 +157,7 @@ export function App() {
             )}
           </main>
           <Toolbar />
+          <StepAddBar />
           <Inspector />
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
           <div className="stage-corner">

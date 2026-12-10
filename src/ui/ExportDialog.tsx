@@ -6,6 +6,7 @@ import { applySize } from '../model/sizes';
 import type { Paper } from '../export/spec';
 import type { Design } from '../model/types';
 import { issueSelection, useStore, useT } from '../store/store';
+import { useEscape } from '../store/hooks';
 import { prepareExport, type KerfMode } from '../export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
@@ -16,7 +17,13 @@ import { annotationContours, annotations } from '../export/annotate';
 import { blocking } from '../easy/fix';
 import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
-import { downloadText, safeName } from './download';
+import { useNoFix } from '../easy/ReadyBadge';
+import { Icon } from './icons';
+import { downloadBlob, downloadText, safeName } from './download';
+import { allPrints, hasPrints } from '../model/prints';
+import { sheetPng, withMarks, type Drawable, type PrintImage } from '../export/prints';
+import { imageBitmap, imageDataUrl } from '../io/images';
+import { tellUser } from './AppDialog';
 import { fmtNum } from '../i18n';
 import type { Prepared } from '../export/prepare';
 
@@ -28,6 +35,7 @@ export function ExportDialog() {
   const t = useT();
   const d = useStore((s) => s.design);
   const close = () => useStore.getState().set({ exportOpen: false });
+  useEscape(close);
   const [format, setFormat] = useState<'svg' | 'dxf'>('svg');
   const [split, setSplit] = useState(false);
   const [mode, setMode] = useState<KerfMode>('nominal');
@@ -39,7 +47,12 @@ export function ExportDialog() {
     [d, mode, t, annotate, annF],
   );
   const issues = useMemo(() => validate(d), [d]);
+  // the problems at every level (U10); Workshop's export check also lists what is only good to know
   const check = shown(useFeature('exportCheck'));
+  const listed = check ? issues : issues.filter(blocking);
+  const noFix = useNoFix();
+  const more = useStore((s) => !!s.viewPrefs.exportMore);
+  const setMore = (v: boolean) => useStore.getState().setPrefs({ exportMore: v });
   // Quick build: nominal, the kerf set on the laser (LIDS_LINES_PROJECTS_PLAN.md §10.6)
   const kerfChoice = shown(useFeature('export.kerf'));
   // what is cut, counted as the cut plan counts it (it summed every board's copies: a five-board net was "5 pieces")
@@ -103,20 +116,60 @@ export function ExportDialog() {
   const [paper, setPaper] = useState<Paper>('A4');
   const lang = useStore((s) => s.lang);
   const printSpec = () => printPlan(d, paper, t, lang);
-  const go = () => {
+  // cut and print: where the printed pictures go, the PNG's resolution, and the registration marks
+  const withPrints = hasPrints(d);
+  const [printOut, setPrintOut] = useState<'svg' | 'png' | 'both' | 'none'>('svg');
+  const [dpi, setDpi] = useState(300);
+  const [marks, setMarks] = useState(true);
+  const printsTo = !withPrints || printOut === 'none' ? { svg: false, png: false } : { svg: format === 'svg' && (printOut === 'svg' || printOut === 'both'), png: printOut === 'png' || printOut === 'both' || format === 'dxf' };
+  const anyPrints = printsTo.svg || printsTo.png;
+  const backPrints = withPrints && allPrints(d).some((x) => x.print.face === 'back');
+  const go = async () => {
     if (scope === 'project' && project) return goProject();
     goSizes();
     if (sizes.length && sizeOn.master === false) return close();
+    // the pictures' files, read once: data: URLs for the SVG, decoded pictures for the PNG
+    const ids = [...new Set(prepared.sheets.flatMap((s) => (s.prints ?? []).map((p) => p.image)))];
+    const svgImages = new Map<string, PrintImage>(), bitmaps = new Map<string, Drawable>();
+    const missing = new Set<string>();
+    if (anyPrints)
+      for (const id of ids) {
+        const name = prepared.sheets.flatMap((s) => s.prints ?? []).find((p) => p.image === id)?.name ?? id;
+        try {
+          if (printsTo.svg) {
+            const r = await imageDataUrl(id);
+            if (r) svgImages.set(id, r);
+            else missing.add(name);
+          }
+          if (printsTo.png) {
+            const b = await imageBitmap(id);
+            if (b) bitmaps.set(id, b as Drawable);
+            else missing.add(name);
+          }
+        } catch {
+          missing.add(name);
+        }
+      }
+    const svgPrints = printsTo.svg ? { images: svgImages, marks } : undefined;
     for (const f of files) {
-      const sheets = f.sheets;
+      // the cut file carries the marks too (GUIDE layer), at the same places as on the print
+      const sheets = anyPrints && marks ? f.sheets.map(withMarks) : f.sheets;
       const base = f.base;
+      if (printsTo.png)
+        for (const [i, s] of f.sheets.entries())
+          for (const face of ['front', 'back'] as const) {
+            const png = await sheetPng(s, face, bitmaps, dpi, marks);
+            if (png) downloadBlob(`${base}${f.sheets.length > 1 ? `-sheet${i + 1}` : ''}-print${face === 'back' ? '-back' : ''}-${dpi}dpi.png`, png);
+          }
       if (format === 'dxf') {
         if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.dxf`, sheetsToDxf([s]), 'application/dxf'));
         else downloadText(`${base}.dxf`, sheetsToDxf(sheets), 'application/dxf');
-      } else if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.svg`, sheetToSvg(s), 'image/svg+xml'));
-      else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0]) : sheetsToSvg(sheets), 'image/svg+xml');
+      } else if (split && sheets.length > 1) sheets.forEach((s, i) => downloadText(`${base}-sheet${i + 1}.svg`, sheetToSvg(s, svgPrints), 'image/svg+xml'));
+      else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0], svgPrints) : sheetsToSvg(sheets, 20, svgPrints), 'image/svg+xml');
     }
+    for (const b of bitmaps.values()) if ('close' in b && typeof b.close === 'function') b.close();
     close();
+    if (missing.size) void tellUser(t('export.printsMissing', { list: [...missing].join(', ') }));
   };
   return (
     <div className="modal-back" onClick={close}>
@@ -128,92 +181,6 @@ export function ExportDialog() {
             {t('export.perMaterial', { list: files.map((f) => `${f.base}.${format}`).join(', ') })}
           </p>
         )}
-        <fieldset>
-          <legend>{t('export.format')}</legend>
-          <label>
-            <input type="radio" name="fmt" checked={format === 'svg'} onChange={() => setFormat('svg')} data-testid="fmt-svg" /> {t('export.svg')}
-          </label>
-          <label>
-            <input type="radio" name="fmt" checked={format === 'dxf'} onChange={() => setFormat('dxf')} data-testid="fmt-dxf" /> {t('export.dxf')}
-          </label>
-        </fieldset>
-        {prepared.sheets.length > 1 && (
-          <fieldset>
-            <legend>{t('export.files')}</legend>
-            <label>
-              <input type="radio" name="split" checked={!split} onChange={() => setSplit(false)} /> {t('export.oneFile')}
-            </label>
-            <label>
-              <input type="radio" name="split" checked={split} onChange={() => setSplit(true)} /> {t('export.perSheet')}
-            </label>
-          </fieldset>
-        )}
-        {kerfChoice && (
-        <fieldset data-testid="kerf-choice">
-          <legend>{t('export.kerfMode')}</legend>
-          <label>
-            <input type="radio" name="kerf" checked={mode === 'nominal'} onChange={() => setMode('nominal')} data-testid="kerf-nominal" /> {t('export.nominal')}
-          </label>
-          <label>
-            <input type="radio" name="kerf" checked={mode === 'compensated'} onChange={() => setMode('compensated')} data-testid="kerf-compensated" /> {t('export.compensated')}
-          </label>
-        </fieldset>
-        )}
-        {sizes.length > 0 && (
-          <fieldset data-testid="export-sizes">
-            <legend>{t('sizes.export')}</legend>
-            <label>
-              <input type="checkbox" checked={sizeOn.master !== false} onChange={(e) => setSizeOn({ ...sizeOn, master: e.target.checked })} data-testid="export-size-master" /> {t('sizes.master')}
-            </label>
-            {sizes.map((sz) => (
-              <label key={sz.id}>
-                <input type="checkbox" checked={!!sizeOn[sz.id]} onChange={(e) => setSizeOn({ ...sizeOn, [sz.id]: e.target.checked })} data-testid={`export-size-${sz.name}`} /> {sz.name}
-              </label>
-            ))}
-            {sizeIssues.map((x, i) => (
-              <p key={i} className="note warn-text" data-testid="export-size-issue">
-                {t('sizes.issue', { size: x.size, msg: x.text })}
-              </p>
-            ))}
-          </fieldset>
-        )}
-        {project && (
-          <fieldset data-testid="export-scope">
-            <legend>{t('proj.scope')}</legend>
-            <label>
-              <input type="radio" name="scope" checked={scope === 'design'} onChange={() => setScope('design')} data-testid="export-scope-design" /> {t('proj.thisDesign')}
-            </label>
-            <label>
-              <input type="radio" name="scope" checked={scope === 'project'} onChange={() => setScope('project')} data-testid="export-scope-project" /> {t('proj.whole', { name: project.name, n: project.designs.length })}
-            </label>
-          </fieldset>
-        )}
-        {annF && (
-          <label className="check" data-testid="export-annotate-row">
-            <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} data-testid="export-annotate" /> {t('export.annotate')}
-          </label>
-        )}
-        {specF && (
-          // milestone 90: a printed plan of each kind of piece, at a stated scale (Save as PDF from the print view)
-          <div className="field spec-row" data-testid="export-spec-row">
-            <select value={paper} onChange={(e) => setPaper(e.target.value as Paper)} aria-label={t('spec.paper')} data-testid="export-spec-paper">
-              {(['A4', 'A3'] as const).map((x) => (
-                <option key={x} value={x}>
-                  {t(`spec.${x}`)}
-                </option>
-              ))}
-            </select>
-            <button onClick={printSpec} data-testid="export-spec">
-              {t('spec.print')}
-            </button>
-          </div>
-        )}
-        <div className="kerf-box" data-testid="kerf-box">
-          <strong>{!kerfChoice ? t('export.kerfQuick', { k: fmtNum(d.material.kerf, 2) }) : mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { h: fmtNum(d.material.kerf / 2, 3) })}</strong>
-          {mode === 'nominal' && <p className="note">{t('export.kerfNote')}</p>}
-          <p className="note">{t('export.layers')}</p>
-          <p className="note">{t('export.offline')}</p>
-        </div>
         {blocked && (
           <div className="issues" data-testid="export-blocked">
             <ul>
@@ -227,17 +194,148 @@ export function ExportDialog() {
             </ul>
           </div>
         )}
-        {issues.length > 0 && check && (
+        {listed.length > 0 && (
           // the same rows as the ready badge (Workshop M5): the boards named, what it does, Show on sheet / in 3D, a fix
           // named by what it does and what it will change
           <div className="issues" data-testid="export-issues">
             {issues.some(blocking) && <strong>{t('export.problems')}</strong>}
-            <IssueRows d={d} issues={issues} prefix="export" onShow={close} />
+            <IssueRows d={d} issues={listed} prefix="export" onShow={close} fallback={noFix && ((i) => (noFix(i), close()))} />
+          </div>
+        )}
+        {withPrints && (
+          // cut and print: the pictures in the SVG or in a PNG for the printer, and the marks that line the two up
+          <fieldset className="export-prints" data-testid="export-prints">
+            <legend>{t('export.prints')}</legend>
+            {(['svg', 'png', 'both', 'none'] as const)
+              .filter((v) => format === 'svg' || v === 'png' || v === 'none')
+              .map((v) => (
+                <label key={v}>
+                  <input type="radio" name="prints" checked={format === 'dxf' && (printOut === 'svg' || printOut === 'both') ? v === 'png' : printOut === v} onChange={() => setPrintOut(v)} data-testid={`export-prints-${v}`} /> {t(v === 'svg' ? 'export.printsSvg' : v === 'png' ? 'export.printsPng' : v === 'both' ? 'export.printsBoth' : 'export.printsNone')}
+                </label>
+              ))}
+            {printsTo.png && (
+              <div className="field">
+                <span className="label">{t('export.dpi')}</span>
+                <span className="seg" role="group" aria-label={t('export.dpi')}>
+                  {[150, 300, 600].map((v) => (
+                    <button key={v} type="button" className={dpi === v ? 'on' : ''} aria-pressed={dpi === v} onClick={() => setDpi(v)} data-testid={`export-dpi-${v}`}>
+                      {v} dpi
+                    </button>
+                  ))}
+                </span>
+              </div>
+            )}
+            {printsTo.png && backPrints && <p className="note">{t('export.printsBack')}</p>}
+            {anyPrints && (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={marks} onChange={(e) => setMarks(e.target.checked)} data-testid="export-marks" /> {t('export.marks')}
+                </label>
+                {marks && <p className="note">{t('export.marksNote')}</p>}
+              </>
+            )}
+          </fieldset>
+        )}
+        {/* U10: format, files, kerf, sizes, names and the printed plan, folded under one line saying what is chosen */}
+        <button className="settings-fold export-more" aria-expanded={more} onClick={() => setMore(!more)} data-testid="export-more">
+          <span className="settings-title">
+            {t('export.more')} <Icon name={more ? 'chevDown' : 'chevRight'} size={16} />
+          </span>
+          <span className="sub">{format.toUpperCase()} · {!kerfChoice || mode === 'nominal' ? t('export.kerfShort', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfCompShort')}</span>
+        </button>
+        {more && (
+          <div className="export-options" data-testid="export-options">
+            <fieldset>
+              <legend>{t('export.format')}</legend>
+              <label>
+                <input type="radio" name="fmt" checked={format === 'svg'} onChange={() => setFormat('svg')} data-testid="fmt-svg" /> {t('export.svg')}
+              </label>
+              <label>
+                <input type="radio" name="fmt" checked={format === 'dxf'} onChange={() => setFormat('dxf')} data-testid="fmt-dxf" /> {t('export.dxf')}
+              </label>
+            </fieldset>
+            {prepared.sheets.length > 1 && (
+              <fieldset>
+                <legend>{t('export.files')}</legend>
+                <label>
+                  <input type="radio" name="split" checked={!split} onChange={() => setSplit(false)} /> {t('export.oneFile')}
+                </label>
+                <label>
+                  <input type="radio" name="split" checked={split} onChange={() => setSplit(true)} /> {t('export.perSheet')}
+                </label>
+              </fieldset>
+            )}
+            {kerfChoice && (
+            <fieldset data-testid="kerf-choice">
+              <legend>{t('export.kerfMode')}</legend>
+              <label>
+                <input type="radio" name="kerf" checked={mode === 'nominal'} onChange={() => setMode('nominal')} data-testid="kerf-nominal" /> {t('export.nominal')}
+              </label>
+              <label>
+                <input type="radio" name="kerf" checked={mode === 'compensated'} onChange={() => setMode('compensated')} data-testid="kerf-compensated" /> {t('export.compensated')}
+              </label>
+            </fieldset>
+            )}
+            {sizes.length > 0 && (
+              <fieldset data-testid="export-sizes">
+                <legend>{t('sizes.export')}</legend>
+                <label>
+                  <input type="checkbox" checked={sizeOn.master !== false} onChange={(e) => setSizeOn({ ...sizeOn, master: e.target.checked })} data-testid="export-size-master" /> {t('sizes.master')}
+                </label>
+                {sizes.map((sz) => (
+                  <label key={sz.id}>
+                    <input type="checkbox" checked={!!sizeOn[sz.id]} onChange={(e) => setSizeOn({ ...sizeOn, [sz.id]: e.target.checked })} data-testid={`export-size-${sz.name}`} /> {sz.name}
+                  </label>
+                ))}
+                {sizeIssues.map((x, i) => (
+                  <p key={i} className="note warn-text" data-testid="export-size-issue">
+                    {t('sizes.issue', { size: x.size, msg: x.text })}
+                  </p>
+                ))}
+              </fieldset>
+            )}
+            {project && (
+              <fieldset data-testid="export-scope">
+                <legend>{t('proj.scope')}</legend>
+                <label>
+                  <input type="radio" name="scope" checked={scope === 'design'} onChange={() => setScope('design')} data-testid="export-scope-design" /> {t('proj.thisDesign')}
+                </label>
+                <label>
+                  <input type="radio" name="scope" checked={scope === 'project'} onChange={() => setScope('project')} data-testid="export-scope-project" /> {t('proj.whole', { name: project.name, n: project.designs.length })}
+                </label>
+              </fieldset>
+            )}
+            {annF && (
+              <label className="check" data-testid="export-annotate-row">
+                <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} data-testid="export-annotate" /> {t('export.annotate')}
+              </label>
+            )}
+            {specF && (
+              // milestone 90: a printed plan of each kind of piece, at a stated scale (Save as PDF from the print view)
+              <div className="field spec-row" data-testid="export-spec-row">
+                <select value={paper} onChange={(e) => setPaper(e.target.value as Paper)} aria-label={t('spec.paper')} data-testid="export-spec-paper">
+                  {(['A4', 'A3'] as const).map((x) => (
+                    <option key={x} value={x}>
+                      {t(`spec.${x}`)}
+                    </option>
+                  ))}
+                </select>
+                <button onClick={printSpec} data-testid="export-spec">
+                  {t('spec.print')}
+                </button>
+          </div>
+        )}
+        <div className="kerf-box" data-testid="kerf-box">
+          <strong>{!kerfChoice ? t('export.kerfQuick', { k: fmtNum(d.material.kerf, 2) }) : mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { h: fmtNum(d.material.kerf / 2, 3) })}</strong>
+          {mode === 'nominal' && <p className="note">{t('export.kerfNote')}</p>}
+          <p className="note">{t('export.layers')}</p>
+          <p className="note">{t('export.offline')}</p>
+        </div>
           </div>
         )}
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
-          <button className="primary" onClick={go} data-testid="export-go" disabled={!d.order.length || blocked}>
+          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!d.order.length || blocked}>
             {issues.length && d.order.length ? t('export.anyway') : t('export.go')}
           </button>
         </div>

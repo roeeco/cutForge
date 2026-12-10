@@ -105,12 +105,21 @@ const P: Record<string, ReactElement> = {
   through: <path d="M4 8h16M4 16h16M9 4l-2 16M17 4l-2 16" />,
   text: <path d="M5 6.5V5h14v1.5M12 5v14M9 19h6" />,
   import: <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 14.5V19h15v-4.5" />,
+  // a picture (cut and print): a frame, a sun and a hill
+  image: <path d="M4.5 5.5h15v13h-15ZM4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4M15.5 9.25a1.25 1.25 0 1 0 0 .01" />,
   undo: <path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2" />,
   redo: <path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h2" />,
   chevDown: <path d="m6 9 6 6 6-6" />,
   chevRight: <path d="m9 6 6 6-6 6" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  // the standards library's search (STANDARD_LIBRARY_PLAN.md L3)
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="m20 20-4.5-4.5" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   // Guided's top bar and view buttons (milestone 105)

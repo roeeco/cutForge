@@ -14,7 +14,7 @@ import { addFreePanel, addLine, connectSeams, growPanel, solve } from './ops';
 import { matDir, toWorld } from './frame';
 import { bandOf } from './bands';
 import { bendOf } from './materials';
-import { hingeBridge, patternReach, slitLayout } from './bendPatterns';
+import { SLIT_PAST, hingeBridge, patternReach, slitLayout } from './bendPatterns';
 import { v3add, v3cross, v3mul, v3norm, v3sub } from '../geom/v3';
 
 /** The plane a path lies in: the world point of (s, y) = (0, 0) and the world directions of s and y. */
@@ -277,10 +277,12 @@ export function slitStrip(d: Design, boards: StripBoard[], width: number, keep: 
       for (let k = 0; k < n; k++) {
         const y = y0 + (k + 0.5) * pc;
         const shifted = (parity + k) % 2 === 1;
-        if (!shifted) for (let j = 0; j < rows.n; j++) addLine(d, B.id, [{ x: rows.b + j * step, y }, { x: rows.b + j * step + rows.S, y }], 'cut', 'slits');
+        // as the bands' (bendPatterns): unshifted columns run out through one edge, shifted ones through the other
+        if (!shifted) for (let j = 0; j < rows.n; j++) addLine(d, B.id, [{ x: j === 0 ? -SLIT_PAST : rows.b + j * step, y }, { x: rows.b + j * step + rows.S, y }], 'cut', 'slits');
         else
           for (let j = -1; j <= rows.n; j++) {
-            const x0 = Math.max(rows.b, rows.b + j * step + step / 2), x1 = Math.min(width - rows.b, rows.b + j * step + step / 2 + rows.S);
+            const end = rows.b + j * step + step / 2 + rows.S;
+            const x0 = Math.max(rows.b, rows.b + j * step + step / 2), x1 = end >= width - rows.b - 1e-9 ? width + SLIT_PAST : Math.min(width - rows.b, end);
             if (x1 - x0 >= rows.b) addLine(d, B.id, [{ x: x0, y }, { x: x1, y }], 'cut', 'slits');
           }
         made++;

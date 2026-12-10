@@ -199,9 +199,11 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   // a board made from a shape's face (milestone 123)
   if (x.src !== undefined && !(isObj(x.src) && typeof x.src.face === 'string')) delete x.src;
   // stacking edges (milestone 177): a bad one is dropped, the board kept
+  if (x.stackTab !== undefined && !(isObj(x.stackTab) && ['h', 'w'].every((k) => Number.isFinite(x.stackTab[k]) && x.stackTab[k] > 0 && x.stackTab[k] < 1000))) delete x.stackTab;
   if (x.stack !== undefined && !(isObj(x.stack) && ['h', 'w', 'inset', 'play'].every((k) => Number.isFinite(x.stack[k]) && x.stack[k] >= 0 && x.stack[k] < 1000))) delete x.stack;
   // a pin-hinged lid and its knuckles (milestone 176): a bad record is dropped, the board kept
   if (x.pinLid !== undefined && !(isObj(x.pinLid) && typeof x.pinLid.tray === 'string' && ['pin', 'knuckles', 'play', 'open'].every((k) => Number.isFinite(x.pinLid[k]) && x.pinLid[k] > 0 && x.pinLid[k] < 1000))) delete x.pinLid;
+  if (x.disc !== undefined && !(isObj(x.disc) && typeof x.disc.lid === 'string' && (x.disc.side === 'left' || x.disc.side === 'right'))) delete x.disc;
   if (x.knuckle !== undefined && !(isObj(x.knuckle) && typeof x.knuckle.lid === 'string' && (x.knuckle.on === 'lid' || x.knuckle.on === 'wall') && Number.isInteger(x.knuckle.k) && x.knuckle.k >= 0)) delete x.knuckle;
   // a cleat's board (milestone 179): an unknown kind is dropped, the board kept
   if (x.cleat !== undefined && x.cleat !== 'item' && x.cleat !== 'wall') delete x.cleat;
@@ -217,7 +219,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
       // milestone 112: a bad optional field is dropped, the flap kept
       const pair = (v: any, lo: number, hi: number) => Array.isArray(v) && v.length === 2 && v.every((n: any) => Number.isFinite(n) && n >= lo && n <= hi);
       for (const f of x.edgeFlaps as any[]) {
-        if (f.shape !== undefined && !['plain', 'tuck', 'dust', 'glue', 'hang'].includes(f.shape)) delete f.shape;
+        if (f.shape !== undefined && !['plain', 'tuck', 'dust', 'glue', 'hang', 'lens'].includes(f.shape)) delete f.shape;
         if (f.taper !== undefined && !pair(f.taper, 0, 60)) delete f.taper;
         if (f.inset !== undefined && !pair(f.inset, 0, 1000)) delete f.inset;
         if (f.r !== undefined && !(Number.isFinite(f.r) && f.r >= 0 && f.r < 1000)) delete f.r;
@@ -238,6 +240,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
       oneOf(f.lock, ['glue', 'tabs'] as const, `${w}.lock`);
       if (f.locks !== null) num(f.locks, `${w}.locks`, { min: 0, max: 100 });
       if (f.lockDepth !== null) num(f.lockDepth, `${w}.lockDepth`, { min: 0 });
+      if (f.ears !== undefined) num(f.ears, `${w}.ears`, { min: 0, max: 1000 });
     });
   }
   if (x.ext !== undefined) {
@@ -268,6 +271,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     if (!Array.isArray(dv.reach) || dv.reach.length !== 2) fail(`${w}.reach`, 'not two numbers');
     num(dv.reach[0], `${w}.reach[0]`, { max: 0 });
     num(dv.reach[1], `${w}.reach[1]`, { min: 0 });
+    if (dv.stop !== undefined && !(Array.isArray(dv.stop) && dv.stop.length === 2 && dv.stop.every((v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e5)))) delete dv.stop;
   }
 }
 
@@ -326,6 +330,7 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
   if (x.flap !== null && x.flap !== undefined) num(x.flap, `${where}.flap`, { min: 0, max: 1000 });
   oneOf(x.foldDir, ['valley', 'mountain'] as const, `${where}.foldDir`);
   if (x.crease !== undefined && x.crease !== 'score' && x.crease !== 'perf' && x.crease !== 'cutcrease') delete x.crease;
+  if (x.flapOut !== undefined && x.flapOut !== true) delete x.flapOut;
   if (x.tabLen !== undefined) oneOf(x.tabLen, TAB_LOCKS, `${where}.tabLen`);
   if (x.lockDepth !== undefined && x.lockDepth !== null) num(x.lockDepth, `${where}.lockDepth`, { min: 0, max: 1000 });
   if (x.trayId !== undefined && typeof x.trayId !== 'string') fail(`${where}.trayId`, 'not an id');
@@ -378,11 +383,15 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.base !== undefined && x.base !== 'open') delete x.base;
   if (x.top !== undefined && !(TRAY_TOPS as string[]).includes(x.top)) delete x.top;
   if (x.bottom !== undefined && !(TRAY_BOTTOMS as string[]).includes(x.bottom)) delete x.bottom;
+  if (x.topWall !== undefined && x.topWall !== 'front') delete x.topWall;
   if (x.curveKind !== undefined && !(CURVE_KINDS as readonly string[]).includes(x.curveKind)) delete x.curveKind;
   // after pacxio: a hang tab and a tear strip (bad ones dropped, the tray kept)
   if (x.hanger !== undefined && !(isObj(x.hanger) && Number.isFinite(x.hanger.h) && x.hanger.h > 0 && x.hanger.h <= 1000 && ['euro', 'round', 'none'].includes(x.hanger.hole))) delete x.hanger;
   if (x.tear !== undefined && !(isObj(x.tear) && Number.isFinite(x.tear.w) && x.tear.w > 0 && x.tear.w <= 1000 && (x.tear.y === undefined || (Number.isFinite(x.tear.y) && Math.abs(x.tear.y) <= COORD_LIMIT)))) delete x.tear;
   if (x.lidOf !== undefined && typeof x.lidOf !== 'string') delete x.lidOf;
+  if (x.sleeve !== undefined && x.sleeve !== true) delete x.sleeve;
+  if (x.shellOf !== undefined && typeof x.shellOf !== 'string') delete x.shellOf;
+  if (x.chest !== undefined && !(isObj(x.chest) && Number.isFinite(x.chest.open) && x.chest.open > 0 && x.chest.open <= 180)) delete x.chest;
   if (x.insideCorners !== undefined && x.insideCorners !== 'finger') delete x.insideCorners;
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;
   if (x.lidAt !== undefined && !(isObj(x.lidAt) && Number.isFinite(x.lidAt.x) && Number.isFinite(x.lidAt.y) && Math.abs(x.lidAt.x) <= COORD_LIMIT && Math.abs(x.lidAt.y) <= COORD_LIMIT)) delete x.lidAt;

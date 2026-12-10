@@ -123,19 +123,21 @@ test.describe('Workshop: the Divider tool', () => {
 test.describe('Quick build', () => {
   test.use({ storageState: QUICK_STATE });
 
-  test('Standing board has its own button below Divider; D again switches between them; the Divider makes dividers only', async ({ page }) => {
+  test('Standing board is the bar\'s Board, standing; D again switches between them; the Divider makes dividers only', async ({ page }) => {
     const base = await tray(page);
     await page.keyboard.press('d');
-    await expect(page.getByTestId('quick-divider')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('add-divider-tool')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('d');
-    await expect(page.getByTestId('quick-standing')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('quick-divider')).toHaveAttribute('aria-pressed', 'false');
+    // LEAN_LEVELS_PLAN.md: the Standing board is the bar's Board, standing on its card
+    await expect(page.getByTestId('add-board')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('pose-standing')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('add-divider-tool')).toHaveAttribute('aria-pressed', 'false');
     // a standing board along a line on the base
     await drag(page, await onFace(page, base, 30, 20), await onFace(page, base, 30, 60));
     let d = await design(page);
     expect((Object.values(d.panels) as any[]).filter((p) => p.place?.host === base).map((p) => !!p.divider)).toEqual([false]);
     // the Divider, from a short line: a divider wall to wall
-    await page.getByTestId('quick-divider').click();
+    await page.getByTestId('add-divider-tool').click();
     await drag(page, await onFace(page, base, 100, 40), await onFace(page, base, 100, 70));
     await page.getByTestId('ghost-ok').click();
     d = await design(page);

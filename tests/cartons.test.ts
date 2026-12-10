@@ -146,3 +146,22 @@ describe('cartons', () => {
     }
   });
 });
+
+describe('an open base is no board (the owner, 7 December 2026)', () => {
+  it('a carton: its base is a guide, its first wall carries the box settings; a cut base keeps its own card', async () => {
+    const { openBases } = await import('../src/model/place');
+    const { baseRoleOf, boxCardOf, trayWalls } = await import('../src/model/trays');
+    const { d, base, tray } = carton(CORR16, { top: 'seal', bottom: 'seal' });
+    expect([...openBases(d)]).toEqual([base]);
+    const first = trayWalls(d, tray)[0];
+    expect(boxCardOf(d, base)).toBe(first);
+    expect(baseRoleOf(d, first)).toBe(base);
+    expect(baseRoleOf(d, trayWalls(d, tray)[1])).toBeNull();
+    const d2 = createDesign(CARD);
+    const b2 = addRootPanel(d2, 0, 0, 120, 80);
+    addTray(d2, b2, 50);
+    autoConnect(d2);
+    expect(openBases(d2).size).toBe(0);
+    expect(boxCardOf(d2, b2)).toBe(b2);
+  });
+});

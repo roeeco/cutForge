@@ -69,6 +69,7 @@ export const issueEffect = (i: Issue): MsgKey | null => EFFECT[i.key] ?? null;
 /** A fix by what it does. */
 const FIX_LABEL: Record<string, MsgKey> = {
   'val.offSheet': 'fix.repack',
+  'val.lidLoose': 'fix.tuckFlap',
   'val.piecesOverlap': 'fix.repack',
   'val.tooBig': 'fix.shrink',
   'val.tooBigGrain': 'fix.turn',
@@ -86,6 +87,7 @@ const FIX_LABEL: Record<string, MsgKey> = {
   'val.flapPast': 'fix.narrowFlap',
   'val.flapsCollide': 'fix.narrowFlap',
   'val.flapHitsDivider': 'fix.lowerDivider',
+  'val.flapHitsDividerEnd': 'fix.shortenDivider',
 };
 export const fixLabel = (i: Issue): MsgKey => FIX_LABEL[i.key] ?? 'ready.fix';
 /** Fixes that only place the pieces again or let them turn: the design's boards are as they were. */

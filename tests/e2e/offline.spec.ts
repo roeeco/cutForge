@@ -1,6 +1,6 @@
 // With the network disabled after load, a student can design, save the
 // project file and download SVG and DXF.
-import { drawBoard } from './util';
+import { drawBoard, exportOptions } from './util';
 import { test, expect } from '@playwright/test';
 
 test('works offline after load', async ({ page, context }) => {
@@ -24,6 +24,7 @@ test('works offline after load', async ({ page, context }) => {
 
   for (const fmt of ['svg', 'dxf'] as const) {
     await page.getByTestId('open-export').click();
+    await exportOptions(page);
     await page.getByTestId(`fmt-${fmt}`).check();
     dl = page.waitForEvent('download');
     await page.getByTestId('export-go').click();

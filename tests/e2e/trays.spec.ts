@@ -86,6 +86,9 @@ test('corrugated tray: tab-and-slot corners switched to through tabs on the tray
     return b;
   });
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
+  // corrugated glues its corners with flaps by default (the owner, 6 December): tabs and slots are chosen here
+  await expect(page.getByTestId('tray-corner-kind')).toHaveValue('glue');
+  await page.getByTestId('tray-corner-kind').selectOption('tabslot');
   await expect(page.getByTestId('tray-corner-kind')).toHaveValue('tabslot');
   await page.getByTestId('tray-tablen').selectOption('through');
   const d = await design(page);

@@ -14,6 +14,7 @@ import { bandChildMove, bandOf } from '../model/bands';
 import { matDir, toWorld } from '../model/frame';
 import { tOf } from '../model/materials';
 import { lidFront, openTurn, pinAxis, pinLidBoards } from '../model/pinHinge';
+import { chestFrame } from '../model/chestHinge';
 import type { Bend, BandShown } from './foldView';
 
 /** How far past its hinge's straight a plain folded lid opens (degrees): about 110° for a lid square to its wall. */
@@ -73,6 +74,21 @@ export function applyLidPoses(d: Design, r: { xf: Map<string, THREE.Matrix4>; be
     // a folded lid: open unless closed, picked, folding or going together (milestone 152: going together, it closes at the end)
     if (v.shut[t.id] || picked || v.foldT < 0.999 || (v.assembling && v.closeK === undefined) || (v.closeK ?? 0) >= 1) continue;
     const k = v.closeK ?? 0;
+    if (lid.kind === 'hinged' && lid.chest) {
+      // an integrated hinge (6 December 2026): the lid, its walls and the discs turn back about the top of the back
+      // wall's outer face, past upright
+      const F = chestFrame(d, t.id);
+      const L = d.panels[lid.lid];
+      const open = d.trays[lid.chest]?.chest?.open ?? 0;
+      if (!F || !L) continue;
+      const deg = Math.min(open, 90 + (v.openPast ?? LID_OPEN_PAST)) * (1 - k);
+      const ax = { o: F.o, dir: F.dir };
+      const a = openTurn(ax, toWorld(L.frame, L.w / 2, 0, 0), deg);
+      const o = new THREE.Vector3(...F.o);
+      const X = new THREE.Matrix4().makeTranslation(o.x, o.y, o.z).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...F.dir).normalize(), a)).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z));
+      move(ids, X);
+      continue;
+    }
     if (lid.kind === 'hinged' && lid.pins) {
       // milestone 176: a lid on pin hinges turns about its hinge line, its knuckles with it, up to the stop it rests on
       const ax = pinAxis(d, lid.lid);

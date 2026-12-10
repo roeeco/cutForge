@@ -139,10 +139,11 @@ function WorkshopRail() {
       <nav className="rail" aria-label={t('tool.title')}>
         {railBtn('select', 'tool.select', 'select', 'V')}
         {/* one Shapes tool: a footprint drawn as a board, or as a shape on one (milestone 75) */}
-        <button className={inShapes ? 'on' : ''} aria-pressed={inShapes} aria-expanded={inShapes} aria-label={t('tool.shapes')} onClick={() => (inShapes ? setTool('select') : useStore.getState().chooseShape(view === '3d' ? lastFoot : lastFoot === 'polygon' || lastFoot === 'regular' || lastFoot === 'part' ? 'rect' : lastFoot))} data-testid="tool-shapes">
+        <button className={inShapes ? 'on' : ''} aria-pressed={inShapes} aria-expanded={inShapes} aria-label={t('step.details')} onClick={() => (inShapes ? setTool('select') : useStore.getState().chooseShape(view === '3d' ? lastFoot : lastFoot === 'polygon' || lastFoot === 'regular' || lastFoot === 'part' ? 'rect' : lastFoot))} data-testid="tool-shapes">
           <Icon name={FEET.find((f) => f.id === foot)!.icon} />
+          {/* named as Quick build's and Guided's second step (LEAN_LEVELS_PLAN.md): the shapes on a board are its details */}
           <span className="tip" aria-hidden>
-            {t('tool.shapes')}
+            {t('step.details')}
             <kbd>{'P R U C G'}</kbd>
           </span>
         </button>

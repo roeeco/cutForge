@@ -101,13 +101,15 @@ describe('setAllJoints', () => {
     // its ends stand on the side walls' faces
     const ends = () => conns(d).filter((c) => !c.grown && c.a.panelId === lean.panelId && c.b.edge === 'face').map((c) => [c.b.panelId, c.kind, c.broken]).sort();
     const both = [[left, 'tabslot', false], [right, 'tabslot', false]].sort();
-    expect(ends()).toEqual(both);
+    // glued by default on card (6 December 2026)
+    expect(ends()).toEqual([[left, 'glue', false], [right, 'glue', false]].sort());
     expect(validate(d)).toEqual([]);
     // tabs and slots: the side walls stand in 1.55 mm, the 70° wall keeps its fold at the base's edge, its ends now
     // that far past their outer faces; it is still joined to them, cut back to their faces
     const r = setAllJoints(d, 'base', 'tabslot');
     autoConnect(d);
-    expect(r).toMatchObject({ changed: 3, kept: 1 });
+    // the three square walls and the 70° wall's two ends on the side walls
+    expect(r).toMatchObject({ changed: 5, kept: 1 });
     expect(d.connections[lean.connectionId].kind).toBe('fold');
     expect(ends()).toEqual(both);
     expect(validate(d)).toEqual([]);
@@ -312,6 +314,8 @@ describe('milestone 26: one set of choices per material kind', () => {
 
   it("an older flat set of choices loads into the file material's slot", () => {
     const { d } = box(CORR);
+    // its corners as such a file has them (1.6 mm board glues them by default since 26 November)
+    setAllJoints(d, 'corner', 'tabslot');
     const raw = JSON.parse(serializeProject(d)).design;
     raw.joints = { corner: 'tabslot', flap: 9 };
     const back = migrateDesign(raw);

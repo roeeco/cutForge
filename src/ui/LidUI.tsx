@@ -1,25 +1,27 @@
 // A box's *Lid* section (LIDS_LINES_PROJECTS_PLAN.md §4, §10.4; milestone 73),
 // on the box's card and on its lid's card, in both modes: *None · Lifts off ·
-// Hinged* as pictures (Workshop adds *Arched*, and shows *Fixed* when the box
-// has one). One that cannot be made here is greyed; tapping it says why. And a
+// Hinged* as pictures (Workshop adds *Arched* and *Fixed*: a top joined to every
+// wall, the box closed for good, 26 November). One that cannot be made here is greyed; tapping it says why. And a
 // carton's *Bottom* as pictures, where its lists are hidden (Quick build).
 import { useMemo, useState } from 'react';
 import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { setLidHasps, setTrayEnds } from '../model/ops';
 import { HASP_HOLES } from '../model/lid';
 import { matOf } from '../model/materials';
-import { autoStyle, boxLid, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWhy, lidWhy, lidWhyVars, LID_STYLES, setBoxLid, setCapRim, type BoxLid, type CapRim, type LidChoice, type LidStyle } from '../easy/lid';
+import { autoStyle, boxLid, HINGE_STYLES, hingeStyleOf, hingeStyleWhy, hingeWhyVars, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWhy, lidWhy, lidWhyVars, LID_STYLES, setBoxLid, setCapRim, type BoxLid, type CapRim, type HingeStyle, type LidChoice, type LidStyle } from '../easy/lid';
 import { Segmented } from './NumField';
 import { shown, useFeature } from '../easy/features';
 import { PictureChoice, type PictureOption } from './Pictures';
-import type { MsgKey } from '../i18n';
-import type { Tray } from '../model/types';
+import { fmtNum, type MsgKey } from '../i18n';
+import type { Design, Tray } from '../model/types';
+import { boxSize } from '../model/boxSize';
 import { endSpec } from '../model/cartons';
 import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 
 /** The help line under the *Lid* row: what the box's lid is. */
 function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'liftoff') return lid.style === 'flat' ? 'lid.help.flat' : lid.style === 'dropin' ? 'lid.help.dropin' : 'lid.help.cap';
+  if (lid.kind === 'hinged' && lid.chest) return 'lid.help.chest';
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
   if (lid.kind === 'fixed') return 'lid.help.fixed';
@@ -36,9 +38,11 @@ export function LidSection({ panelId }: { panelId: string }) {
   const adv = shown(useFeature('lid.advanced'));
   const [dropped, setDropped] = useState(0);
   const [failed, setFailed] = useState<LidChoice | null>(null);
+  // a lid that made the walls taller to keep the inside (6 December 2026: Hinged raised the box 40 → 43, unsaid)
+  const [grew, setGrew] = useState<{ design: Design; by: number; h: number; inside: number } | null>(null);
   const trayId = useMemo(() => boxOfPanel(d, panelId), [d, panelId]);
   const tray = trayId ? d.trays[trayId] : undefined;
-  const choices: LidChoice[] = adv ? ['none', 'liftoff', 'hinged', 'arched'] : ['none', 'liftoff', 'hinged'];
+  const choices: LidChoice[] = adv ? ['none', 'liftoff', 'hinged', 'arched', 'fixed'] : ['none', 'liftoff', 'hinged'];
   const whys = useMemo(() => (trayId ? Object.fromEntries(choices.map((c) => [c, lidWhy(d, trayId, c)])) : {}), [d, trayId, choices.length]) as Partial<Record<LidChoice, MsgKey | null>>;
   const shut = useStore((s) => (trayId ? !!s.lidShut[trayId] : false));
   const styleWhy = useMemo(() => (trayId ? Object.fromEntries(LID_STYLES.map((st) => [st, lidStyleWhy(d, trayId, st)])) : {}), [d, trayId]) as Partial<Record<LidStyle, MsgKey | null>>;
@@ -51,26 +55,28 @@ export function LidSection({ panelId }: { panelId: string }) {
   const plywood = matOf(d, tray.baseId).kind === 'plywood';
   const carton = tray.base === 'open';
   const onLid = parts.includes(panelId);
-  const pic = { none: 'none', liftoff: 'liftoff', hinged: 'hinged', arched: 'arched' } as const;
-  const options: PictureOption<LidChoice | 'fixed' | 'follow'>[] = choices.map((c) => ({
+  const pic = { none: 'none', liftoff: 'liftoff', hinged: 'hinged', arched: 'arched', fixed: 'fixed' } as const;
+  const options: PictureOption<LidChoice | 'follow'>[] = choices.map((c) => ({
     value: c,
     label: t(`lid.kind.${c}`),
     pic: pic[c],
     testId: `lid-${c}`,
     why: whys[c] ? t(whys[c]!, trayId ? lidWhyVars(d, trayId, c) : undefined) : undefined,
   }));
-  // a board grown across the top with a plywood joint: shown, not chosen (it is made by growing)
-  if (lid.kind === 'fixed' && adv) options.push({ value: 'fixed', label: t('lid.kind.fixed'), pic: 'fixed', testId: 'lid-fixed' });
   // a lid that follows the walls (5 December 2026): shown, not chosen here (it is grown off a wall's top, or made by Best fit)
   if (lid.kind === 'follow') options.push({ value: 'follow', label: t('lid.kind.follow'), pic: 'hinged', testId: 'lid-follow' });
   const value = lid.kind === 'flaps' || (lid.kind === 'fixed' && !adv) ? null : lid.kind;
-  const choose = (c: LidChoice | 'fixed' | 'follow') => {
-    if (c === 'fixed' || c === 'follow') return;
+  const choose = (c: LidChoice | 'follow') => {
+    if (c === 'follow') return;
     let r = { ok: true, dropped: 0 };
     const before = useStore.getState().design;
     apply((x) => void (r = setBoxLid(x, tray.id, c)));
     const report = () => {
       setDropped(r.dropped);
+      const now = useStore.getState().design;
+      const h0 = before.trays[tray.id]?.height, h1 = now.trays[tray.id]?.height;
+      const inside = now.trays[tray.id] ? boxSize(now, tray.id, 'inside')?.h : undefined;
+      setGrew(r.ok && h0 !== undefined && h1 !== undefined && inside !== undefined && Math.abs(h1 - h0) > 0.05 ? { design: now, by: h1 - h0, h: h1, inside } : null);
       // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
       setFailed(r.ok ? null : c);
     };
@@ -91,6 +97,9 @@ export function LidSection({ panelId }: { panelId: string }) {
     if (ok && best.make === 'follow' && lidId) useStore.getState().select({ kind: 'panel', id: lidId });
   };
   const locks = locksWhy(d, tray.id);
+  // a plywood hinged lid's hinge (living or integrated), and why the other cannot be had
+  const hinge = plywood && !carton ? hingeStyleOf(lid) : null;
+  const hingeWhys = hinge ? (Object.fromEntries(HINGE_STYLES.map((h) => [h, hingeStyleWhy(d, tray.id, h)])) as Partial<Record<HingeStyle, MsgKey | null>>) : {};
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
   const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
@@ -135,6 +144,28 @@ export function LidSection({ panelId }: { panelId: string }) {
           testId="lid-style"
         />
       )}
+      {hinge && (
+        // the owner, 6 December 2026: a plywood hinged lid turns on a living hinge or on the integrated hinge (boxes.py's
+        // IntegratedHingeBox); one that cannot be had on this box is greyed with why
+        <div className="field" data-testid="lid-hinge">
+          <Segmented
+            label={t('lid.hinge')}
+            value={hinge}
+            options={HINGE_STYLES.map((h) => ({ value: h, label: t(`lid.hinge.${h}`), testId: `lid-hinge-${h}`, disabled: h !== hinge && !!hingeWhys[h], title: h !== hinge && hingeWhys[h] ? t(hingeWhys[h]!, hingeWhyVars(d, tray.id)) : undefined }))}
+            onChange={(h) => {
+              let r = { ok: true, dropped: 0 };
+              apply((x) => void (r = setBoxLid(x, tray.id, 'hinged', undefined, h as HingeStyle)));
+              setDropped(r.dropped);
+              setFailed(r.ok ? null : 'hinged');
+            }}
+          />
+          {HINGE_STYLES.filter((h) => h !== hinge && hingeWhys[h]).map((h) => (
+            <p key={h} className="note" data-testid={`lid-hinge-why-${h}`}>
+              {t(hingeWhys[h]!, hingeWhyVars(d, tray.id))}
+            </p>
+          ))}
+        </div>
+      )}
       {lid.kind === 'liftoff' && lid.style === 'cap' && adv && (
         <Segmented
           label={t('lid.rim')}
@@ -143,8 +174,9 @@ export function LidSection({ panelId }: { panelId: string }) {
           onChange={(r) => apply((x) => setCapRim(x, tray.id, r as CapRim))}
         />
       )}
-      {(lid.kind === 'liftoff' || lid.kind === 'hinged') && (
-        // milestone 82: padlock hasps through a Flat lid; greyed with why elsewhere
+      {plywood && (lid.kind === 'liftoff' || lid.kind === 'hinged') && (
+        // milestone 82: padlock hasps through a Flat lid; greyed with why elsewhere (on plywood only: on card and
+        // corrugated it could never be used, 6 December 2026)
         <div className="field" data-testid="lid-locks">
           <Segmented
             label={t('lid.locks')}
@@ -166,6 +198,11 @@ export function LidSection({ panelId }: { panelId: string }) {
             {t(lid.kind === 'liftoff' ? (shut ? 'lid.takeOff' : 'lid.putOn') : shut ? 'lid.open' : 'lid.close')}
           </button>
         </div>
+      )}
+      {grew && grew.design === d && (
+        <p className="note" role="status" data-testid="lid-grew">
+          {t(grew.by > 0 ? 'lid.grew' : 'lid.shrank', { by: fmtNum(Math.abs(grew.by), 1), h: fmtNum(grew.h, 1), inside: fmtNum(grew.inside, 1) })}
+        </p>
       )}
       {dropped > 0 && (
         <p className="note warn-text" data-testid="lid-dropped">
@@ -201,7 +238,7 @@ export function CartonBottom({ tray }: { tray: Tray }) {
         onChange={(v) => apply((x) => setTrayEnds(x, tray.id, { bottom: v }))}
         testId="carton-bottom-kind"
       />
-      {tray.bottom === 'snap' && <p className="note">{t('carton.snapHelp')}</p>}
+      {(tray.bottom === 'snap' || tray.bottom === 'snapBack') && <p className="note">{t('carton.snapHelp')}</p>}
     </div>
   );
 }

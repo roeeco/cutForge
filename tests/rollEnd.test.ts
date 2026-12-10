@@ -433,11 +433,18 @@ describe('the rolled drawer', () => {
         expect(heldBy(d, c)).toBe(c.b.panelId);
         expect(c.flap).toBeCloseTo(earDepth(d.panels[c.b.panelId].w - 2 * m.thickness), 0);
       }
-      // the rolls are inside: the drawer's outside, and so its sleeve, as the plain drawer's
-      expect(boxSize(d, tray.id, 'outside')).toEqual(boxSize(plainD, Object.values(plainD.trays).find((t) => t.base !== 'open')!.id, 'outside'));
+      // the rolls are inside, the inside as stated between them (7 December 2026): the drawer's inside the plain drawer's,
+      // its outside deeper by the rolls, and its sleeve as much longer
+      const plainTray = Object.values(plainD.trays).find((t) => t.base !== 'open')!.id;
+      expect(boxSize(d, tray.id, 'inside')).toEqual(boxSize(plainD, plainTray, 'inside'));
+      const o = boxSize(d, tray.id, 'outside')!, po = boxSize(plainD, plainTray, 'outside')!;
+      expect(o.w).toBeCloseTo(po.w, 6);
+      expect(o.d).toBeGreaterThan(po.d);
       const shell = (x: typeof d) => Object.values(x.trays).find((t) => t.base === 'open')!;
       expect(d.panels[shell(d).baseId].w).toBeCloseTo(plainD.panels[shell(plainD).baseId].w, 6);
       expect(d.panels[shell(d).baseId].h).toBeCloseTo(plainD.panels[shell(plainD).baseId].h, 6);
+      // (the sleeve runs the drawer's depth: as much longer)
+      expect(shell(d).height - shell(plainD).height).toBeCloseTo(o.d - po.d, 6);
       // no glue in the drawer: only the sleeve's
       expect(joints(d)).toBe(Object.values(d.connections).filter((c) => c.kind === 'glue' && c.trayId !== tray.id).length);
       expect(recognise(d)?.v.id).toBe('rolledDrawer');

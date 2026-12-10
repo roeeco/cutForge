@@ -1,6 +1,7 @@
 // Review screenshots for milestones 21–27 (skipped unless SHOTS=1):
 //   SHOTS=1 npx playwright test -c pw-app.config.ts gizmo-shots
 import { test, type Page } from '@playwright/test';
+import { openSettings } from './util';
 const OUT = 'docs/gizmo-shots';
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 async function setup(page: Page, lang: string, mat: string) {
@@ -26,6 +27,7 @@ for (const lang of ['en', 'he']) {
     await page.getByTestId('fit-view').click();
     await page.waitForTimeout(400);
     // milestone 24: the settings card (joints changed by the corner list)
+    await openSettings(page, 'joints');
     await page.getByTestId('joints-corner').selectOption('tabslot');
     await page.getByTestId('joints-corner').selectOption('glue');
     await page.waitForTimeout(200);

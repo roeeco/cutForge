@@ -71,6 +71,8 @@ function lineDraw(c: BandCtx, f: number, reach: number) {
 export const hingeBridge = (m: MaterialProfile) => Math.max(3, m.thickness);
 /** The closest two slit columns may be (mm): a laser's kerf and the heat it leaves limit it. */
 export const minSlitSpacing = (m: MaterialProfile) => Math.max(1.2, m.thickness / 2);
+/** How far a slit that runs out through a band's edge goes past it (mm): past the kerf, so the edge is cut through. */
+export const SLIT_PAST = 0.5;
 /** The longest slit (mm). */
 const SLIT_MAX = 24;
 /** The shear strain plywood's links may take (starting value for 3 mm: it reproduces 2 mm spacing at R 30 with 20 mm slits). */
@@ -146,14 +148,19 @@ function slitLike(id: PatternId, sk: SlitKind): Def {
         const w = Math.min(0.45 * pc, 2.5), e = Math.min((y1 - y0) / 4, 3 * w);
         paths.push({ pts: [{ x, y: y0 }, { x: x + w / 2, y: y0 + e }, { x: x + w / 2, y: y1 - e }, { x, y: y1 }, { x: x - w / 2, y: y1 - e }, { x: x - w / 2, y: y0 + e }], closed: true });
       };
+      // as boxes.py's FlexEdge: every other column runs out through one edge of the band, the others through the
+      // other edge, so neither edge is left a solid strip that would have to bend like plain plywood (straight and wave
+      // slits; a diamond is a closed hole and stays inside)
+      const open = sk.shape !== 'diamond';
       across(c.width, n).forEach((x, k) => {
         if (k % 2 === 0) {
-          for (let j = 0; j < L.n; j++) one(x, b + j * step, b + j * step + L.S);
+          for (let j = 0; j < L.n; j++) one(x, j === 0 && open ? -SLIT_PAST : b + j * step, b + j * step + L.S);
           return;
         }
-        // the other columns are shifted half a step: their slits end on this column's bridges, kept a bridge from the edges
+        // the other columns are shifted half a step: their slits end on this column's bridges, the last out through the far edge
         for (let j = -1; j <= L.n; j++) {
-          const y0 = Math.max(b, b + j * step + step / 2), y1 = Math.min(c.len - b, b + j * step + step / 2 + L.S);
+          const y0 = Math.max(b, b + j * step + step / 2), end = b + j * step + step / 2 + L.S;
+          const y1 = open && end >= c.len - b - 1e-9 ? c.len + SLIT_PAST : Math.min(c.len - b, end);
           if (y1 - y0 >= b) one(x, y0, y1);
         }
       });

@@ -34,9 +34,12 @@ describe('card 0.3–0.6 mm', () => {
 });
 
 describe('corrugated', () => {
-  it('1.6 mm: folds crease; seams 30 mm and over are tabs and slots, tabs max(8, 5t) wide; shorter ones glued 12–20 mm', () => {
+  it('1.6 mm: folds crease; seams are glue flaps 12–20 mm (26 November), the one that closes the form last tabs max(8, 5t) wide', () => {
     expect(chooseJoint(ctx(CORR16, { role: 'fold' })).kind).toBe('fold');
-    const t = chooseJoint(ctx(CORR16));
+    const s = chooseJoint(ctx(CORR16));
+    expect(s.kind).toBe('glue');
+    expect(s.why).toBe('joint.why.corrGlue');
+    const t = chooseJoint(ctx(CORR16, { closesLast: true }));
     expect(t.kind).toBe('tabslot');
     expect(t.params.tabs).toBe(tabsFor(CORR16, 60));
     expect(tabsFor(CORR16, 60)).toBe(3);
@@ -46,8 +49,8 @@ describe('corrugated', () => {
     expect(flapDepthFor(CORR16, 100, 100)).toBeGreaterThanOrEqual(12);
     expect(flapDepthFor(CORR16, 100, 100)).toBeLessThanOrEqual(20);
   });
-  it('4 mm: tabs and slots; a fold under 30° is a cut-crease; flaps 18–25 mm', () => {
-    expect(chooseJoint(ctx(CORR4, { len: 80 })).kind).toBe('tabslot');
+  it('4 mm: glue flaps (6 December 2026); a fold under 30° is a cut-crease; flaps 18–25 mm', () => {
+    expect(chooseJoint(ctx(CORR4, { len: 80 })).kind).toBe('glue');
     expect(chooseJoint(ctx(CORR4, { role: 'fold', dihedral: 20 })).params.crease).toBe('cutcrease');
     expect(chooseJoint(ctx(CORR4, { role: 'fold', dihedral: 90 })).params.crease).toBeUndefined();
     const f = flapDepthFor(CORR4, 200, 200);
@@ -91,18 +94,22 @@ describe('the board that closes last', () => {
 describe('a change of material', () => {
   it('re-chooses every joint the student did not pick, and keeps the one they did', () => {
     const P = pyramidSolid(4, 60, 70);
-    const d = createDesign(CARD);
-    reassemble(d, P, { as: 'fold' });
+    // from plywood boards (fingers, tabs) to card, which glues its seams (card and corrugated board all glue by
+    // default since 6 December 2026, so a change between them re-chooses nothing)
+    const d = createDesign(PLY);
+    reassemble(d, P, { as: 'boards' });
     const seams = Object.values(d.connections).filter((c) => c.kind !== 'fold');
     expect(seams.length).toBeGreaterThan(0);
     const mine = seams[0];
     mine.kind = mine.pref = 'butt';
     mine.picked = true;
-    d.material = { ...CORR16 };
+    d.material = { ...CARD };
     const n = rechooseJoints(d, P);
     expect(n).toBeGreaterThan(0);
     expect(d.connections[mine.id].kind).toBe('butt');
-    for (const c of Object.values(d.connections)) if (c.id !== mine.id && c.kind !== 'fold') expect(['tabslot', 'glue']).toContain(c.kind);
+    const rest = Object.values(d.connections).filter((c) => c.id !== mine.id && c.kind !== 'fold');
+    for (const c of rest) expect(['glue', 'lock']).toContain(c.kind);
+    expect(rest.some((c) => c.kind === 'glue')).toBe(true);
   });
   it('a box as boards: card to plywood changes nothing the student picked', () => {
     const P = boxSolid(80, 60, 70);

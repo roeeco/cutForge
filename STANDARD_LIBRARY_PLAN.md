@@ -368,10 +368,30 @@ with a tuck, a lip outside, a lock, dust flaps or none).
 
 - **The hexagonal ring box** as a variant of the hexagonal box's card: caps on a three-wall strip and a three-wall
   belt, after `src/geometry/nonrectangular.ts` in dielinegenerator (the owner's code; recorded in `THIRD_PARTY.md`).
-- **FEFCO 0982–0999** as codes of the grid insert: the code follows the number of boards.
+- **FEFCO 0982–0999** as codes of the grid insert: the code follows the number of boards. **Decided (the owner,
+  6 December): not added.** The grid insert keeps FEFCO 0930 (two by two) and 0933; dielinegenerator's 0980 + N
+  board-count codes are not taken up.
 - **The pillow pack** needs a fold along an arc, which the engine does not have. It has its own two milestones, L12
   (the fold) and L13 (the package).
 - **Series 08 after dielinegenerator's drawings** where pacxio simplifies: taken up inside L10, code by code.
+
+**As built (6 December): the ring box.** A template of its own, `ringBox` (`src/templates/structures/ringBox.ts`), on
+a card of its own (*Ring box*, beta) rather than a variant of the hexagonal box's: the hexagonal box is a cross body
+with a hinged lid, this is one folded piece and a belt, so the catalogue tells them apart by their record (eight
+boards, a wrap, three tuck flaps). Library entry `ringBox` (family *hinged*, card and corrugated; packshot 203).
+Differences from dielinegenerator's `ring`:
+
+- **The floor is grown, not a second cap.** The base is a hexagon; the back wall and its two neighbours fold up off
+  it, and the lid is hinged on the back wall's top. The front wall and its two neighbours (the belt) stand on the
+  base's far edges, material side inward, and are glued to the base and, at the two corners, to the row's ends.
+- **The belt carries the corners' glue flaps**, not the row: the row's walls end clean. The belt's outer walls are
+  shorter by the corner's mitre (`side − 2t/√3`) so their ends meet the row's walls' faces.
+- **The lid is not glued.** It is the hexagon less a board and a clearance on its five free sides, drops in between
+  the walls, and three tuck flaps on its far edges (away from the hinge) fold square down inside the belt and hold it
+  shut. It rests on the walls with no joint: a *resting closure* (`restClosure`, id `rest:<lid>`), a closure
+  connection that only lists the walls it covers, so the checks know the lid lies on them.
+- **Corrugated has a smallest side** (`sideMin`: 29 mm on 1.6 mm, 33 mm on 4 mm): below it the glue flaps under the
+  row's outer walls lie over the base's slanting edges in the flat net. Card goes down to 20 mm.
 
 ### L12. A crease along an arc (M)
 
@@ -494,6 +514,25 @@ tongue. A picture drawn closed, by the same bow mesh.
 `blankFor`; refusals name the limit. The light routine after that: typecheck, unit tests, one look in the dev app at
 the slider and the net. No e2e sweep.
 
+**As built (6 December).** Done, with these differences from the plan above:
+
+- The two boards are two boards (the spike passed): the back grows off the front's long edge folded shut (a grown
+  fold at 0, as a folder's pocket), the glue strip a `glue` flap on the front's free edge folded in, and the tongue a
+  `tuck` flap there, as wide as `min(0.4 × length, 50)`, with a cut slit in the back as far in as the tongue is long
+  (dielinegenerator's). Not a `lock` joint: the two edges are not joined in the model, as they are not in the flat.
+- The thumb notch is a word (`thumb`: none or notch, an add-on), not always on.
+- Two styles: `pillowPack`, the structure as it starts (glued; an alias), and `pillowTongue`. Two library entries,
+  with the sleeves, card only; traits measured: glued `flatPacks`; tongue `reclosable`, `noGlue`, `flatPacks`.
+  `traitsOf` learnt that a glue flap on a free edge is glue, a folded piece lying shut ships flat, and a tuck flap
+  closes again; no other entry's traits changed. Packshots 201 and 202.
+- The bow mesh is its own grid over the board and its lens flaps (`src/views/bowMesh.ts`, `bow3d.tsx`), not the flat
+  slab bent: a pillow pack has no windows or engraving yet, so nothing is lost; the day it has, the slab is bent
+  instead. It is used on the stage, in the sentence's preview, in the thumbnails and in the library's pictures (`illustrate.ts`, on a coarser grid, its creases and the tongue's slit marked on it); on the stage it rests where the shut pack lay.
+  On the stage the bowed boards are picked as their boards; their flaps and the glue strip are not drawn bowed.
+- A board's line with a bulge is now written to the cut file as an arc when its board does not clip it
+  (`lines.ts`), so the four creases are four ARCs in the DXF (a test reads them).
+- The sentence does not yet say that the room at the middle is the length less twice the depth.
+
 **Not in L13.** A curved crease a student draws on any board in Workshop and folds; curved creases on a carton's
 walls (dielinegenerator's planned curved-wall cartons, wide-mouth curved box and curved-crease envelope would be the
 next users). They need a board with more than one cross-section along its length, which this model does not cover.
@@ -521,6 +560,98 @@ stop anywhere. The owner's aim (question 8) is the student packages first: rows 
 row 9; rows 8 and 10 and the rest of row 9 wait for a later decision. S is about a day of this kind of work, M two or three, L a week or more; the *up to* counts assume
 every code of the family builds clean, which the families' own tests decide.
 
+### Where it stands (6 December 2026, end of session)
+
+**Done:** L1–L7, L11 (the ring box), L12 (the arc crease) and L13 (the pillow pack). The library holds 196 packages;
+the coverage table lists 179 of the 417 codes in scope (all 130 ECMA, 49 FEFCO) and 38 out of scope.
+
+**The owner's priority list (6 December), 25 FEFCO codes, ahead of the order above.** Listed: 0240, the display trays
+0803, 0817 and 0826, and 0425 as 0425.1 (rolled on all four walls, no inner ears). Left, in the order to take them:
+
+1. **Trays (L9):** 0425 with its inner ears, 0403, 0416, 0435, 0436, 0444. They build on the tray's parts (corners,
+   rolled walls, ears); new corner and rim kinds as words of the box.
+2. **A tube on its side (L8):** 0411.
+3. **Slotted cases (L8):** the handle and hanger tops 0217, 0241 and 0242 (new parts), the gusset flaps of 0226, and
+   0228's joint in the middle of a wall with dividers (the owner: *an interesting way to learn how to mix in
+   dividers*).
+4. **Lid and base sets (L10):** 0307, 0314. A set (parts sized to fit each other) is not in the engine yet.
+5. **Displays (L10):** 0840, 0841, 0842, 0847, 0854, 0861, 0873; stands with shelves, also sets.
+
+**Then the rest of L8–L10** as the coverage table counts it. **Packshots:** a numbered prompt for every package (1–203) in
+`STANDARD_PACKSHOTS.md`; the pictures are not made.
+
+**Since (7 December, continuing the list):**
+
+- **0416, 0403** (packshots 204, 205): two new words of the open box, *top flaps* (two half-width lid flaps on the long
+  walls, their dust ears folded inside the end walls; `src/model/topFlaps.ts`) and *open corners* (butt joints: the
+  walls only meet). 0416 is the end walls carrying the glued corner flaps plus the top flaps; 0403 the end walls rolled
+  and locked into the base, open corners and the top flaps. As built, 0403's inner end walls lock into the base with
+  tabs where pacxio presses their foot flat (`end_foot`).
+- **0435, 0436** (packshots 206, 207): the fruit trays. A new word, *stacking* (`stackTab`): a tab up from the middle of
+  each end wall's top and a notch in the base's edge under it for the tray below (`src/model/stackTab.ts`,
+  `src/model/fruitTray.ts`), a rolled wall's rim and liner notched round it; and a third kind of top flap, *narrow
+  rims* (a fifth of the inside across, at most 40 mm). 0435 is 0422 with the tabs; 0436 the end walls carrying the glued
+  corner flaps, the narrow rims and the tabs. As built: 0435's inner walls keep their two lock tabs where pacxio has
+  one (`lug_count: 1`); the hole in the base is a notch from its edge; 0436's rims end in the top flaps' dust ears, not
+  pacxio's chamfered drop tongues. The top flaps are not offered with a finger cut in the front (it would cut the
+  hinge).
+- **0443, 0444** (packshots 208, 209): a new structure, the *folder box* (`folderBox`, beta, card and corrugated): base,
+  back wall and lid in one strip, the end walls hinged on the back wall's ends, wings on the front's ends and the
+  base's folded inside them, the lid's dust ears and tuck; a word for the lid's hinge, the back (0443) or the front
+  (0444). No glue. As built: pacxio sandwiches the front's wing between layers; here every wing folds in one plane
+  inside the end walls and they share it (the base's the lower half, the front's a strip at the front, the lid's
+  ears the upper half), so the base, front and lid are a board and a clearance narrower each side than the back, and
+  the lid closes between the end walls, not over them. Card's sheet takes it only up to about 160 by 50 by 100; a
+  bigger net is cut into glued pieces as any other.
+- **0425** (packshot 210): 0425.1 with *inner ears*, a new word of a tray rolled on all four walls (`innerEars`): the
+  front's and back's liners run on into the side walls' pockets and carry an ear at each end, as deep as the corner
+  flaps, folded square there (`FoldOver.ears`; `src/model/foldover.ts`, `setInnerEars`). A side's pocket is two boards
+  deep (the corner flap and the ear), four layers in all, as pacxio's. The library's code for a design is now the entry
+  that names the most of its words (0425 over 0425.1).
+- **0411** (packshot 211): a slotted case on its side as the open box with the top flaps: the two half lids on the side
+  walls (the long walls), each end the base's end flap standing as the end wall, the sides' flaps (the corner flaps,
+  on the long walls) glued inside it and the lids' dust ears. As built: pacxio's tube has no glue anywhere and its
+  end flaps are a slotted case's; here the sides' flaps are glued to the end, as the open box's corners are.
+- **0217** (packshot 212): the carton's gable top, until now on card only, now also on corrugated: two roofs off the
+  front and back walls meeting over the peaked end walls, a handle slot in each, and the snap-lock bottom. On corrugated it needs a deeper box (the roof's slope and the boards' thickness): at least 64 mm plus four
+  boards deep (`gableMinDepth`), found by building. As built: the gable's parts are the card carton's; pacxio's end
+  flaps with slotted triangles are the carton's peaked end walls.
+- **0242** (packshot 213): the carton's hang tab folded double, a new word of the hanger (`hangFold`): a second plate
+  off the header's top, folded flat down behind it, a little short of its root, the hang hole through both
+  (`Tray.hanger.folded`, `reconcileHangers`). On corrugated with the tuck lid off the front and a snap-lock bottom. As
+  built: pacxio's plates stand on the back flaps meeting in the middle, with a plate over the front half and the lid
+  passing through a slot; here the header stands on the back wall and the lid tucks in before it.
+- **Left out, not forced** (the dev page says why, `LEFT_OUT` in `src/standards/coverage.ts`):
+  - **0241:** its two hang plates stand on the end flaps, back to back up through a slit in the middle of a full lid
+    off the front. The engine has no lid slit with boards passing through it, and the header on the back wall would
+    be 0242 again.
+  - **0226:** its end flaps join the long flaps through triangles folded flat between them, a loop of creases. The
+    carton's flaps are cut apart by slots, and the engine's gusset is a wall corner standing at 90°, not one folded
+    flat in a closed top. It needs flaps as boards joined by a new flat gusset.
+  - **0228:** its seam is in the middle of a long wall (two halves lapped), and a partition folds in off one half and
+    glues inside the opposite wall. The tube's seam is always at a corner, and nothing grows off a seam across the box;
+    dividers stand on a base, which a slotted case has not. It needs a seam at a point along a wall, and a board grown
+    off it: the owner's *mixing in dividers* is a milestone of its own.
+- **0873** (packshot 215): a new word of the tray's corner flaps, *glued outside* (`flapSide`; `Connection.flapOut`,
+  the glue corner in `src/model/seams.ts`): the carrying wall runs on to the other's outer face, the other is cut back
+  to the carrier's inner face, and the flap wraps round the corner onto its outside. 0873 is 0802 with it (pacxio's
+  magazine rack). As built: the catalogue's U cut in the front is not drawn (pacxio's neither).
+- **0307** (packshot 216): the box's lift-off lid with the corner words on both trays: the long walls' flaps glued
+  outside the end walls, base and lid alike, the lid a board further out to clear the base's flaps (`lidGap`). As
+  built: pacxio's 0457 trays hook their flaps in place; here they are glued.
+- **0854** (packshot 214): the display tray's low front with the box's grid, three spaces by two: one long divider and
+  two cross dividers slotted together. As built: a tray's base where pacxio's 0801 box has an auto-lock bottom, and the
+  dividers rectangular at the box's height, not following the end walls' slope.
+- **Left out, not forced** (`LEFT_OUT`):
+  - **0314:** a sleeve with a cap at each end, three parts of two structures sized to each other; the engine's sets
+    are a box and its own lid.
+  - **0840, 0842, 0847:** floor stands, a shell with shelves or racks (0842 a slope-mouthed case under two shelves),
+    parts sized to the shell that the engine has no structure for.
+  - **0841:** a tube with a sloped mouth, closed at its foot with half flaps: the carton has no sloped mouth, and the
+    box's sloped display tray would be 0817 again.
+  - **0861:** the catalogue's tube of twisted triangles; pacxio reads it as a square tube, open at the top, its
+    bottom flaps glued, which is the open-top case (0200) again.
+
 ## 7. Not in this plan
 
 Pouches and labels. The 25 book families dielinegenerator plans and does not draw (§1.5). Curved walls and the
@@ -528,6 +659,12 @@ living hinge (parked), and curved creases beyond the pillow pack (L13, *Not in L
 PDFs, preflight). Its *calibrated* marks: CutForge calibrates on the cutter. A search by product description (pacxio's
 `suggest`); the sentence does that. Guided and Quick build (question 2). Merging the library into the sentence's
 lists.
+
+**Out of scope (the owner, 6 December, after L6):** the library holds containers, sleeves, divider sets and displays
+only. FEFCO 01 (sheets, angles, U channels, the roll and the fanfold), pads, inserts with end tubes, the U liner
+(0951), corner guards (0970–0976) and display headers (0880–0882) are not listed and not planned: 38 codes, named in
+`src/standards/scope.ts` and shown on the dev page as out of scope. The five plain inserts and cards (header card,
+flat card, platform, Z profile, accordion pad) left the library too. The Workshop structures that make them stay.
 
 ## 8. Questions for the owner, and the answers
 

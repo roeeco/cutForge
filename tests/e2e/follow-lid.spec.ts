@@ -103,7 +103,7 @@ test('plywood: Best fit on a sloped box makes a lid that follows the walls, with
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), B.base);
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'none');
   await expect(page.getByTestId('lid-best')).toHaveAttribute('data-best', 'follow');
-  await expect(page.getByTestId('lid-best-why')).toContainText('Makes: a lid that follows the walls.');
+  await expect(page.getByTestId('lid-best-why')).toContainText('Best fit would make a lid that follows the walls:');
   await expect(page.getByTestId('lid-best-why')).toContainText('not level');
   await page.screenshot({ path: test.info().outputPath('best-offer.png') });
   const past = (await st(page)).past;
@@ -128,7 +128,7 @@ test('plywood: Best fit on a round box makes a plug lid', async ({ page }) => {
   const B = await start(page, 'ply-3', 'circle');
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), B.base);
   await expect(page.getByTestId('lid-best')).toHaveAttribute('data-best', 'plug');
-  await expect(page.getByTestId('lid-best-why')).toContainText('Makes: a plug lid.');
+  await expect(page.getByTestId('lid-best-why')).toContainText('Best fit would make a plug lid:');
   await page.getByTestId('lid-best-go').click();
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'liftoff');
   await expect(page.getByTestId('lid-style')).toBeVisible();

@@ -4,7 +4,7 @@
 //  3. The engine kept edges exposed (walls reaching past their neighbours) instead of butting one board's edge under the other.
 //  4. A card lid's rims folded inwards like the box's walls, so the lid came out mirrored and did not fit a box that is not symmetric.
 import { describe, expect, it } from 'vitest';
-import { addRootPanel, addTray, autoConnect, createDesign, setConnection, solve } from '../src/model/ops';
+import { addRootPanel, addTray, autoConnect, createDesign, setConnection, setTrayKinds, solve } from '../src/model/ops';
 import { boxRecipe, dividerLine } from '../src/easy/recipes';
 import { MATERIALS } from '../src/model/materials';
 import { buildPieces, creaseOf, faceOf } from '../src/model/pieces';
@@ -128,7 +128,10 @@ describe('corners are flush, one board butting under the other', () => {
     });
 
   it('corrugated tab-and-slot corners: the slots are open notches at the receiver\'s end, no web past the corner', () => {
-    const { d } = tray(CORR4);
+    const { d, t } = tray(CORR4);
+    // asked for: 4 mm board glues by default since 6 December 2026
+    setTrayKinds(d, t, { cornerKind: 'tabslot' });
+    autoConnect(d);
     const corners = Object.values(d.connections).filter((c) => !c.grown && c.kind === 'tabslot' && c.trayId);
     expect(corners).toHaveLength(4);
     for (const c of corners) {

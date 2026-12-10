@@ -15,7 +15,7 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
 }
 /** A Box of the kind chosen, dragged on the floor and ✓. */
 async function box(page: Page, kind: 'open' | 'lid' | 'carton') {
-  await page.getByTestId('quick-box').click();
+  await page.getByTestId('add-box').click();
   await page.getByTestId(`box-kind-${kind}`).click();
   await drag(page, await pt(page, -60, 0, -40), await pt(page, 60, 0, 40));
   await page.getByTestId('extrude-go').click();
@@ -36,11 +36,11 @@ for (const lang of ['en', 'he']) {
     await S(page, () => (window as any).__cutforge.setCamera([170, 230, 280], [0, 20, 0]));
     await page.waitForTimeout(300);
     // the Box card: footprint and kind as pictures; a carton greyed on plywood, saying why
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     // greyed (aria-disabled) but tappable: it says why
     await page.getByTestId('box-kind-carton').click({ force: true });
     await shot(page, lang, '73-box-card');
-    await page.getByTestId('tool-select').click();
+    await page.getByTestId('add-box').click(); // the bar's Box again: back to Select (LEAN_LEVELS_PLAN.md)
     // a plywood box with a lid: one drag and ✓
     await box(page, 'lid');
     await shot(page, lang, '73-box-with-lid');

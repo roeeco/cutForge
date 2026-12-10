@@ -3,6 +3,7 @@ import type { Contour, TaggedContour } from '../geom/types';
 import { arcSweep } from '../geom/vec';
 import { LAYERS, OP_ORDER } from './layers';
 import type { PreparedSheet } from './prepare';
+import { printsSvg, type PrintImage } from './prints';
 
 export const fmt = (n: number) => {
   const s = (Math.round(n * 10000) / 10000).toFixed(4).replace(/\.?0+$/, '');
@@ -51,17 +52,21 @@ function groups(contours: TaggedContour[], H: number, dx: number, dy: number, in
 const header = (w: number, h: number) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(w)}mm" height="${fmt(h)}mm" viewBox="0 0 ${fmt(w)} ${fmt(h)}">\n`;
 
-export function sheetToSvg(sheet: PreparedSheet): string {
-  return header(sheet.w, sheet.h) + groups(sheet.contours, sheet.h, 0, 0, '  ') + '</svg>\n';
+/** Cut and print: the sheets' printed pictures embedded under the cut layers, and their registration marks in black. */
+export type SvgPrints = { images: Map<string, PrintImage>; marks: boolean };
+
+export function sheetToSvg(sheet: PreparedSheet, prints?: SvgPrints): string {
+  return header(sheet.w, sheet.h) + (prints ? printsSvg(sheet, prints.images, sheet.h, 0, prints.marks) : '') + groups(sheet.contours, sheet.h, 0, 0, '  ') + '</svg>\n';
 }
 
 /** All sheets in one file, stacked top to bottom with a gap. */
-export function sheetsToSvg(sheets: PreparedSheet[], gap = 20): string {
+export function sheetsToSvg(sheets: PreparedSheet[], gap = 20, prints?: SvgPrints): string {
   const w = Math.max(...sheets.map((s) => s.w));
   const h = sheets.reduce((a, s) => a + s.h, 0) + gap * (sheets.length - 1);
   let out = header(w, h);
   let y = 0;
   for (const s of sheets) {
+    if (prints) out += printsSvg(s, prints.images, s.h, y, prints.marks);
     out += groups(s.contours, s.h, 0, y, '  ');
     y += s.h + gap;
   }

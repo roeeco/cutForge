@@ -6,7 +6,7 @@
 // wall opens its edge; "Wall it" closes it again.
 import type { ConnectionKind, Design, MaterialProfile, Panel, Tray } from './types';
 import { isCurveKey, panelEdges, segDir, segLength, findEdge } from './edges';
-import { tOf } from './materials';
+import { gluesByDefault, tOf } from './materials';
 import { removePanelRecord } from './place';
 import { KEEP_STRAIGHT } from '../geom/fillet';
 
@@ -16,7 +16,8 @@ export const MIN_EDGE = KEEP_STRAIGHT;
 /** Defaults by material: walls fold up from the base on card and corrugated (one net). */
 export function trayKinds(m: MaterialProfile): { wallKind: ConnectionKind; cornerKind: ConnectionKind } {
   if (m.kind === 'plywood') return { wallKind: 'finger', cornerKind: 'finger' };
-  return { wallKind: 'fold', cornerKind: m.kind === 'corrugated' ? 'tabslot' : 'glue' };
+  // card and corrugated board glue their corners with flaps (the owner, 26 November and 6 December: `gluesByDefault`)
+  return { wallKind: 'fold', cornerKind: gluesByDefault(m) ? 'glue' : 'tabslot' };
 }
 
 /** The tray a panel belongs to: as its base, or as one of its walls. */
@@ -52,6 +53,20 @@ export function boxBaseOf(d: Design, id: string): string | null {
 /** Tray walls (panel ids) of a tray, in the base's edge order. */
 export function trayWalls(d: Design, trayId: string): string[] {
   return d.order.filter((id) => Object.values(d.connections).some((c) => c.grown && c.trayId === trayId && c.b.panelId === id));
+}
+
+/** The board that carries an open tray's box settings (a carton or sleeve: its base only places the walls, is never cut
+ *  and is not drawn, so the first of its folding walls stands in for it); the base itself for any other box. */
+export function boxCardOf(d: Design, baseId: string): string {
+  const t = Object.values(d.trays ?? {}).find((x) => x.baseId === baseId && !x.lidOf);
+  if (!t || t.base !== 'open') return baseId;
+  return trayWalls(d, t.id).find((id) => d.panels[id]) ?? baseId;
+}
+
+/** The open base whose box settings this board carries (see boxCardOf), or null. */
+export function baseRoleOf(d: Design, id: string): string | null {
+  for (const t of Object.values(d.trays ?? {})) if (t.base === 'open' && !t.lidOf && d.panels[t.baseId] && t.baseId !== id && boxCardOf(d, t.baseId) === id) return t.baseId;
+  return null;
 }
 
 /** Wall height for a tray of outer height H: walls standing on the base lose its thickness. */

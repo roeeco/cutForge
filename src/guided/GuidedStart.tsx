@@ -13,6 +13,7 @@ import { MaterialArt } from '../ui/MaterialArt';
 import { Icon, Logo } from '../ui/icons';
 import { setMode } from '../easy/mode';
 import { thingsFor, type Thing } from './things';
+import { StartModes } from '../ui/StartModes';
 
 const thumbs = new Map<string, string | null>();
 function thumbOf(th: Thing, m: MaterialProfile): string | null {
@@ -38,7 +39,7 @@ export function startThing(th: Thing, m: MaterialProfile, name: string) {
   const d = th.start(m);
   if (!d.name) d.name = name;
   st.replaceDesign(d, false);
-  useStore.setState({ guidedStep: 'build', view: '3d' });
+  useStore.setState({ step: 'shape', view: '3d' });
 }
 
 function Card({ th, m }: { th: Thing; m: MaterialProfile }) {
@@ -108,6 +109,7 @@ export function GuidedStart() {
           {t('lang.toggle')}
         </button>
       </div>
+      <StartModes />
       <h1 id="g-start-title">{t('g.start.title')}</h1>
 
       {recent.length > 0 && (

@@ -108,3 +108,34 @@ export async function answerDialog(page: import('@playwright/test').Page, o: { t
   await page.getByTestId(o.ok === false ? 'app-dialog-cancel' : 'app-dialog-ok').click();
   return msg;
 }
+
+/** Choose a level from the top bar (ONE_FRAME_PLAN.md U6): its three segments on a wide window, else its menu. */
+export async function pickLevel(page: Page, mode: 'guided' | 'quick' | 'workshop') {
+  const toggle = page.getByTestId('mode-toggle');
+  if ((await toggle.getAttribute('data-kind')) === 'menu') await toggle.click();
+  await page.getByTestId(`mode-${mode}`).click();
+}
+
+/** Open the export dialog's *More options* (ONE_FRAME_PLAN.md U10: format, kerf, sizes and names are folded there). */
+export async function exportOptions(page: Page) {
+  const more = page.getByTestId('export-more');
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
+/** Open a section of the nothing-selected card (ONE_FRAME_PLAN.md U7: all but the template's sizes start folded). */
+export async function openSettings(page: Page, k: 'joints' | 'material' | 'snapping' | 'template' | 'sizes') {
+  const toggle = page.getByTestId('settings-toggle');
+  if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const head = page.getByTestId(`settings-head-${k}`);
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+}
+
+/**
+ * Quick build's Details step tools (LEAN_LEVELS_PLAN.md): the rail's Hole and Text became the Details step's bar,
+ * Rectangle · Rounded · Circle · Text · Sticker with Cut out · Engrave. Goes to Details when needed, then picks one.
+ */
+export async function quickShape(page: Page, tool: 'rect' | 'rounded' | 'circle' | 'text' | 'sticker') {
+  // the face-on view shows Details' shapes whatever the step; the 3D view needs the Details step
+  if (!(await page.getByTestId(`add-${tool}`).isVisible().catch(() => false))) await page.getByTestId('step-details').click();
+  await page.getByTestId(`add-${tool}`).click();
+}

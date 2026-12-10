@@ -42,20 +42,22 @@ describe('a template design changed by hand', () => {
     expect(s().design.template).toBeTruthy();
   });
 
-  it('a board resized ends the template; undo brings it back', () => {
+  it("a box resized by its board's size is made again from its settings, and keeps them (7 December 2026); undo goes back", () => {
     const w = wall();
+    const h0 = s().design.template!.params.height as number;
     s().apply((d) => void setPanelSize(d as Design, w, undefined, d.panels[w].h + 10));
-    expect(s().design.template).toBeUndefined();
-    s().undo();
     expect(s().design.template).toBeTruthy();
+    expect(s().design.template!.params.height).toBeCloseTo(h0 + 10, 6);
+    s().undo();
+    expect(s().design.template!.params.height).toBe(h0);
   });
 
-  it('a shape cut in a wall ends it, and so does a change made by dragging', () => {
+  it('a shape cut in a wall ends it, and so does a change made by dragging; undo brings it back', () => {
     s().apply((d) => void addDetail(d as Design, wall(), 'circle', 'cut', 20, 20, 10, 10));
     expect(s().design.template).toBeUndefined();
     s().undo();
-    const w = wall();
-    s().preview((d) => void setPanelSize(d as Design, w, undefined, d.panels[w].h + 8));
+    expect(s().design.template).toBeTruthy();
+    s().preview((d) => void addDetail(d as Design, wall(), 'circle', 'cut', 24, 20, 10, 10));
     expect(s().design.template).toBeTruthy();
     s().commit();
     expect(s().design.template).toBeUndefined();

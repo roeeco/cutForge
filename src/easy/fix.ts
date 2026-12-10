@@ -3,7 +3,7 @@
 // sheet. `fixIssue` changes only what its issue is about.
 import type { Design } from '../model/types';
 import type { Issue } from '../model/validate';
-import { findDetail, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
+import { findDetail, setClosure, setConnection, setEdgeFlap, setPanelSize, setPointRound, solve } from '../model/ops';
 import { bandOf, foldRadius } from '../model/bands';
 import { cornerOf, endPass } from '../model/wings';
 import { forgetRoles } from '../model/names';
@@ -11,7 +11,8 @@ import { matOf, tOf } from '../model/materials';
 import { findEdge } from '../model/edges';
 import { FLAP_MIN_FAR, flapFarWidth } from '../model/edgeFeatures';
 import { fitShape } from './guard';
-import { validate } from '../model/validate';
+import { lidLooseIssues, validate } from '../model/validate';
+import { closureStyles, sealOf, styleFits } from '../model/closures';
 import { pieceCopies } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
 import { profileOf } from '../model/materials';
@@ -119,10 +120,12 @@ function shrinkTemplate(d: Design): boolean {
 
 /** Warnings that do not stop a cut: shown as notes, not as things to fix. */
 import { NOTE_KEYS } from './notes';
+import { grooveUnderFlaps } from '../model/settleDivider';
+import { dividerSpanOf } from '../model/dividers';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.flapHitsDividerEnd', 'val.lidLoose']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -189,6 +192,17 @@ export function fixAll(d: Design): Issue[] {
 /** The fix itself, in place; false when there is none or it did not work. */
 function applyFix(d: Design, i: Issue): boolean {
   switch (i.key) {
+    case 'val.lidLoose': {
+      // a tuck flap into the box, or where it does not fit there its material's next closure that holds the lid (the
+      // rest of its closure as the student had it)
+      const id = i.target.id;
+      const s = d.panels[id] ? sealOf(d, id) : null;
+      const style = s && (['tuck', 'tuckLock', 'tab'] as const).find((x) => closureStyles(matOf(d, id).kind).includes(x) && styleFits(d, s, x));
+      if (!style) return false;
+      setClosure(d, id, { style });
+      solve(d);
+      return !lidLooseIssues(d).some((x) => x.target.id === id);
+    }
     case 'val.holeOutside':
     case 'val.tooThin':
     case 'val.shapesOverlap':
@@ -245,6 +259,8 @@ function applyFix(d: Design, i: Issue): boolean {
       return fixFold(d, i);
     case 'val.flapHitsDivider':
       return fixDividerHit(d, i);
+    case 'val.flapHitsDividerEnd':
+      return fixDividerEnd(d, i);
   }
   return false;
 }
@@ -257,24 +273,95 @@ function foldIssueOf(d: Design, i: Issue): FoldIssue | undefined {
     if (x.key === 'val.flapCovers' || x.key === 'val.dustCovers') return x.detail === i.target.id && x.flap.owner === p && x.flap.panel === q;
     if (x.key === 'val.flapPast' || x.key === 'val.dustPast') return x.flap.panel === i.target.id && x.flap.owner === p;
     if (x.key === 'val.flapHitsDivider' || x.key === 'val.flapHitsDividerEnd') return x.divider === i.target.id && x.flap.owner === p;
+    if (x.key === 'val.flapThroughBoard') return x.board === i.target.id && x.flap.owner === p;
     return x.flap.panel === i.target.id && ((x.flap.owner === p && x.other.owner === q) || (x.flap.owner === q && x.other.owner === p));
   });
 }
 
 /**
- * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): the divider made as much
- * lower as the check said, and a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the
- * divider is as tall as it was.
+ * A divider with no room past it for a flap that comes down beside it as the box closes (a tuck going down inside the
+ * front wall, a flap coming up from the floor at its end): it is ended short of the flap, by the least that clears it
+ * (in 1 mm steps) and a millimetre's play, at whichever end that is least; it keeps its height. The joint at the end
+ * it no longer reaches goes. Done only when the flap is clear of it and the
+ * divider has no other problem; else it is as it was.
+ */
+function fixDividerEnd(d: Design, i: Issue): boolean {
+  const x = foldIssueOf(d, i);
+  if (!x || x.key !== 'val.flapHitsDividerEnd') return false;
+  const id = x.divider;
+  const D = d.panels[id];
+  const span = dividerSpanOf(d, id);
+  if (!D?.divider || !span) return false;
+  const was = JSON.parse(JSON.stringify(D.divider)) as NonNullable<typeof D.divider>;
+  const mine = (v: Issue) => v.target?.id === id || !!v.pair?.includes(id);
+  const had = new Set(validate(d).filter(mine).map((v) => v.key));
+  const len = span.t1 - span.t0;
+  const MIN_LEFT = 20;
+  // its free end, `k` short of where it ends now on that side
+  const stop = (side: 0 | 1, k: number): [number | null, number | null] => {
+    const s: [number | null, number | null] = [...(was.stop ?? [null, null])] as [number | null, number | null];
+    s[side] = side === 0 ? -span.t0 - k : span.t1 - k;
+    return s;
+  };
+  // the joint at an end it no longer reaches goes with it
+  const joints = JSON.parse(JSON.stringify(d.connections)) as Design['connections'];
+  const restore = () => {
+    d.connections = JSON.parse(JSON.stringify(joints));
+    d.panels[id].divider = { ...was };
+    solve(d);
+  };
+  const setStop = (s: [number | null, number | null]) => {
+    d.connections = JSON.parse(JSON.stringify(joints));
+    d.panels[id].divider = { ...was, stop: s };
+    solve(d);
+    let gone = false;
+    for (const c of Object.values(d.connections))
+      if (c.broken && !c.grown && (c.a.panelId === id || c.b.panelId === id)) {
+        delete d.connections[c.id];
+        gone = true;
+      }
+    if (gone) solve(d);
+  };
+  let best: { side: 0 | 1; k: number } | null = null;
+  for (const side of [0, 1] as const) {
+    for (let k = 1; k <= len - MIN_LEFT && (!best || k < best.k); k++) {
+      setStop(stop(side, k));
+      if (foldIssueOf(d, i)) continue;
+      if (validate(d).some((v) => mine(v) && !had.has(v.key) && v.key !== i.key)) continue;
+      best = { side, k };
+      break;
+    }
+    restore();
+  }
+  if (!best) return false;
+  // and a millimetre's play, so the flap slides past rather than rubs (unless that leaves it too short)
+  setStop(stop(best.side, best.k + 1 <= len - MIN_LEFT ? best.k + 1 : best.k));
+  if (foldIssueOf(d, i)) setStop(stop(best.side, best.k));
+  solve(d);
+  return true;
+}
+
+/**
+ * A divider in the way of a flap that comes in as the box closes (a dust flap under the lid): a groove cut down from its
+ * top edge for the flap, the divider as tall as it was (the owner, 6 December 2026: lowered, the whole divider lost the
+ * height one flap needed). Where that leaves the flap in its way, the divider made as much lower as the check said, and
+ * a little more (`DIVIDER_CLEAR`). Done only when that flap is clear of it; else the divider is as it was.
  */
 function fixDividerHit(d: Design, i: Issue): boolean {
   const x = foldIssueOf(d, i);
   if (!x || x.key !== 'val.flapHitsDivider') return false;
   const D = d.panels[x.divider];
-  const was = D.h;
-  setPanelSize(d, x.divider, undefined, Math.round((was - x.by) * 10) / 10);
+  const was = { h: D.h, details: JSON.parse(JSON.stringify(D.details)) };
+  // (a groove that leaves the divider with any other problem is no fix: one raised past the box's top goes through its lid)
+  const mine = (v: Issue) => v.target?.id === x.divider || !!v.pair?.includes(x.divider);
+  grooveUnderFlaps(d, x.divider);
+  solve(d);
+  if (!foldIssueOf(d, i) && !validate(d).some(mine)) return true;
+  d.panels[x.divider].details = JSON.parse(JSON.stringify(was.details));
+  setPanelSize(d, x.divider, undefined, Math.round((was.h - x.by) * 10) / 10);
   solve(d);
   if (!foldIssueOf(d, i)) return true;
-  setPanelSize(d, x.divider, undefined, was);
+  setPanelSize(d, x.divider, undefined, was.h);
   solve(d);
   return false;
 }

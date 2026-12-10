@@ -16,6 +16,9 @@ import { holeRecipe } from '../../easy/recipes';
 import { cleanAll, cleanWith, frontWall, mainTray, nameRoles } from './box';
 import { sheetLimit } from '../../sentence/resolve';
 import { foldsAsCarton } from '../../model/materials';
+import { cartonEnds } from './cartonEnds';
+
+export { cartonEnds };
 
 /** A carton (milestone 68): an open base, its walls one strip glued at one corner, its ends closed. The golden designs are made with this. */
 export function cartonDesign(m: MaterialProfile, top: TrayTop, bottom: TrayBottom, w = 80, d0 = 55, h = 100): Design {
@@ -30,7 +33,7 @@ export function cartonDesign(m: MaterialProfile, top: TrayTop, bottom: TrayBotto
  * A carton end this board makes (C2): shipping flaps on corrugated only; every other end on board thin enough to tuck.
  * The crash-lock bottom on card that folds and on any corrugated (pacxio's `crashlock_rsc`), while it is offered.
  */
-const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && (m.kind === 'corrugated' || (m.kind === 'card' && foldsAsCarton(m, 0))) : v === 'gable' ? m.kind === 'card' && foldsAsCarton(m, 0) : folds(m, 2));
+const endOk = (v: string | number, m: MaterialProfile) => (v === 'open' ? true : v === 'rsc' || v === 'overlap' || v === 'full' ? m.kind === 'corrugated' : v === 'crash' ? CRASH_LOCK_OFFERED && (m.kind === 'corrugated' || (m.kind === 'card' && foldsAsCarton(m, 0))) : v === 'gable' ? (m.kind === 'card' && foldsAsCarton(m, 0)) || (m.kind === 'corrugated' && folds(m, 4)) : folds(m, 2));
 
 /** Folds: card, and corrugated thin enough to tuck. */
 // (milestone 116: card up to 1 mm; greyboard is card, and does not fold into a carton)
@@ -80,8 +83,9 @@ function sizeLimits(def: TemplateDef) {
         enumerable: true,
         get: () => {
           const ck = JSON.stringify([def.id, m, { ...p, [key]: null }, key]);
-          // a gable top (C4) needs some depth: its roofs' glue flaps would overlap the peaks in the flat on a shallow box
-          const lo = key === 'depth' && p.top === 'gable' ? GABLE_MIN_DEPTH : 20;
+          // a gable top (C4) needs some depth: its roofs' glue flaps would overlap the peaks in the flat on a shallow box (more
+          // on corrugated, whose flaps are wider)
+          const lo = key === 'depth' && p.top === 'gable' ? gableMinDepth(m) : 20;
           return sheetLimit(ck, lo, Math.min(m.sheetW, m.sheetH) - 10, (x) => cleanWith(def, m, { ...p, [key]: x }, key, x), lo, 'sen.why.sheet', lo > 20 ? lo : undefined);
         },
       });
@@ -89,8 +93,13 @@ function sizeLimits(def: TemplateDef) {
   };
 }
 
-/** The shallowest box a gable top is offered on (mm, inside). */
+/** The shallowest box a gable top is offered on (mm, inside), on card. */
 export const GABLE_MIN_DEPTH = 50;
+/**
+ * On this board (FEFCO 0217, the owner's list: corrugated too): card's 50 mm; corrugated's glue flaps are wider and
+ * overlap the peaks until 64 + 4t (found by building, `tests/c4.test.ts`).
+ */
+export const gableMinDepth = (m: Pick<MaterialProfile, 'kind' | 'thickness'>) => (m.kind === 'corrugated' ? Math.ceil(64 + 4 * m.thickness) : GABLE_MIN_DEPTH);
 
 /**
  * A gable top (milestone C4): the side walls peaked to a ridge half the
@@ -115,7 +124,7 @@ function gableTop(d: Design, tray: string) {
   autoConnect(d);
 }
 
-function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: TrayBottom }, role: (name: string, id: string) => void, hanger: 'euro' | 'round' | null = null) {
+function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: TrayBottom; topWall?: 'front' }, role: (name: string, id: string) => void, hanger: 'euro' | 'round' | null = null) {
   const as = (p.sizeAs as SizeAs) ?? 'inside';
   const W = Number(p.width), D = Number(p.depth), H = Number(p.height);
   const base = addRootPanel(d, -W / 2, D / 2, W, D);
@@ -125,9 +134,11 @@ function generateTube(d: Design, p: Params, ends: { top?: TrayTop; bottom?: Tray
   if (as !== 'outside') d.sizeAs = as;
   setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   const t = d.trays[tray];
+  // a tuck top turned front to back (L5): its lid off the front, or its header on the front
+  if (ends.topWall && t.top === 'tuck') t.topWall = ends.topWall;
   // a hanger carton (after pacxio): a header on the back, the tuck top off the front
   if (hanger && t.top === 'tuck') {
-    t.hanger = { h: HANGER.h, hole: hanger };
+    t.hanger = { h: HANGER.h, hole: hanger, ...(p.hangFold === 'folded' ? { folded: true } : {}) };
     autoConnect(d);
   }
   // a tear strip (after pacxio): two perforations around the body, a pull tab on the front
@@ -178,15 +189,16 @@ export const carton: TemplateDef = {
     ...sizeParams(100),
     {
       key: 'top', label: 'sen.top', type: 'choice', default: 'tuck',
-      options: [{ value: 'tuck', label: 'sen.top.tuck' }, { value: 'seal', label: 'sen.top.seal' }, { value: 'rsc', label: 'sen.top.rsc' }, { value: 'overlap', label: 'sen.top.overlap' }, { value: 'full', label: 'sen.top.full' }, { value: 'gable', label: 'sen.top.gable' }, { value: 'open', label: 'sen.top.open' }],
-      allowed: (v, p, m) => endOk(v, m) && cleanWith(carton, m, p, 'top', v),
+      options: [{ value: 'tuck', label: 'sen.top.tuck' }, { value: 'seal', label: 'sen.top.seal' }, { value: 'rsc', label: 'sen.top.rsc' }, { value: 'overlap', label: 'sen.top.overlap' }, { value: 'full', label: 'sen.top.full' }, { value: 'fullLong', label: 'sen.top.fullLong' }, { value: 'reduced', label: 'sen.top.reduced' }, { value: 'sideTuck', label: 'sen.top.sideTuck' }, { value: 'gable', label: 'sen.top.gable' }, { value: 'open', label: 'sen.top.open' }],
+      allowed: (v, p, m) => (v !== 'open' || p.bottom !== 'open') && endOk(v, m) && cleanWith(carton, m, p, 'top', v),
       why: () => 'sen.why.engine',
       affects: ['lid'],
     },
     {
       key: 'bottom', label: 'sen.bottom', type: 'choice', default: 'snap',
-      options: [{ value: 'snap', label: 'sen.bottom.snap' }, { value: 'tuck', label: 'sen.bottom.tuck' }, { value: 'seal', label: 'sen.bottom.seal' }, { value: 'rsc', label: 'sen.bottom.rsc' }, { value: 'overlap', label: 'sen.bottom.overlap' }, { value: 'full', label: 'sen.bottom.full' }, { value: 'crash', label: 'sen.bottom.crash' }],
-      allowed: (v, p, m) => endOk(v, m) && cleanWith(carton, m, p, 'bottom', v),
+      options: [{ value: 'snap', label: 'sen.bottom.snap' }, { value: 'tuck', label: 'sen.bottom.tuck' }, { value: 'seal', label: 'sen.bottom.seal' }, { value: 'rsc', label: 'sen.bottom.rsc' }, { value: 'overlap', label: 'sen.bottom.overlap' }, { value: 'full', label: 'sen.bottom.full' }, { value: 'fullLong', label: 'sen.bottom.fullLong' }, { value: 'reduced', label: 'sen.bottom.reduced' }, { value: 'sideTuck', label: 'sen.bottom.sideTuck' }, { value: 'crash', label: 'sen.bottom.crash' }, { value: 'open', label: 'sen.bottom.open' }],
+      // L5: an open bottom (ECMA's 01) under a top that closes; open at both ends is a sleeve
+      allowed: (v, p, m) => (v !== 'open' || p.top !== 'open') && endOk(v, m) && cleanWith(carton, m, p, 'bottom', v),
       why: () => 'sen.why.engine',
       affects: ['base'],
     },
@@ -197,6 +209,17 @@ export const carton: TemplateDef = {
       when: (p) => p.top === 'tuck' && p.bottom === 'tuck',
       allowed: (v, p, m) => v === 'opposite' || cleanWith(carton, m, p, 'tuckFrom', v),
       why: () => 'sen.why.engine',
+      affects: ['base'],
+    },
+    {
+      // L5: the bottom's tuck or snap-lock tongue off the back (ECMA's wall 01), where the straight tuck's word does not say it
+      key: 'bottomFrom', label: 'sen.bottomFrom', type: 'choice', default: 'front', addon: { off: 'front' },
+      options: [{ value: 'front', label: 'sen.bottomFrom.front' }, { value: 'back', label: 'sen.bottomFrom.back' }],
+      // (L6: and which of the bottom's flaps is outside, ECMA's 10 and 11)
+      when: (p) => p.bottom === 'snap' || (p.bottom === 'tuck' && p.top !== 'tuck') || p.bottom === 'fullLong' || p.bottom === 'reduced' || p.bottom === 'sideTuck',
+      allowed: (v, p, m) => v === 'front' || cleanWith(carton, m, p, 'bottomFrom', v),
+      why: () => 'sen.why.engine',
+      clause: (_v, p) => (p.bottom === 'snap' ? 'sen.add.bottomFrom.snap' : p.bottom === 'fullLong' || p.bottom === 'reduced' ? 'sen.add.bottomFrom.flaps' : p.bottom === 'sideTuck' ? 'sen.add.bottomFrom.lid' : 'sen.add.bottomFrom'),
       affects: ['base'],
     },
     {
@@ -215,6 +238,30 @@ export const carton: TemplateDef = {
       when: (p) => p.top === 'tuck',
       allowed: (v, p, m) => v === 'none' || cleanWith(carton, m, p, 'hanger', v),
       why: () => 'sen.why.engine',
+      // where it stands is said by the top's own clause when the top is turned
+      clause: (_v, p) => (p.topFrom === 'front' ? 'sen.add.hanger.only' : 'sen.add.hanger'),
+      affects: ['lid'],
+    },
+    {
+      // the owner's list (FEFCO 0242, after pacxio's `hang_mid`): the hang tab doubled, a second plate off its top
+      // folded flat down behind it, the hole through both
+      key: 'hangFold', label: 'sen.hangFold', type: 'choice', default: 'single', addon: { off: 'single' },
+      options: [{ value: 'single', label: 'sen.hangFold.single' }, { value: 'folded', label: 'sen.hangFold.folded' }],
+      when: (p) => p.top === 'tuck' && (p.hanger === 'euro' || p.hanger === 'round'),
+      allowed: (v, p, m) => v === 'single' || cleanWith(carton, m, p, 'hangFold', v),
+      why: () => 'sen.why.engine',
+      affects: ['lid'],
+    },
+    {
+      // L5: the tuck top turned front to back (ECMA's wall 03): its lid off the front, or under a hang tab the tab on
+      // the front and the lid off the back
+      key: 'topFrom', label: 'sen.topFrom', type: 'choice', default: 'back', addon: { off: 'back' },
+      options: [{ value: 'back', label: 'sen.topFrom.back' }, { value: 'front', label: 'sen.topFrom.front' }],
+      // (L6: and which of the top's flaps is outside, ECMA's 10 and 11: the back's unless turned)
+      when: (p) => p.top === 'tuck' || p.top === 'fullLong' || p.top === 'reduced' || p.top === 'sideTuck',
+      allowed: (v, p, m) => v === 'back' || cleanWith(carton, m, p, 'topFrom', v),
+      why: () => 'sen.why.engine',
+      clause: (_v, p) => (p.top === 'fullLong' || p.top === 'reduced' ? 'sen.add.topFrom.flaps' : p.top === 'sideTuck' ? 'sen.add.topFrom' : p.hanger === 'euro' || p.hanger === 'round' ? 'sen.add.topFrom.hanger' : 'sen.add.topFrom'),
       affects: ['lid'],
     },
     {
@@ -237,10 +284,8 @@ export const carton: TemplateDef = {
     window,
   ],
   generate: (d, p, role) => {
-    const hanger = p.top === 'tuck' && (p.hanger === 'euro' || p.hanger === 'round') ? (p.hanger as 'euro' | 'round') : null;
-    // a straight tuck's bottom folds off the wall the top does: the back, or the front under a hanger
-    const bottom = p.bottom === 'tuck' ? ((p.tuckFrom === 'same') !== !!hanger ? 'tuckBack' : 'tuck') : p.bottom;
-    return generateTube(d, p, { top: p.top === 'gable' || p.top === 'open' ? undefined : (p.top as TrayTop), bottom: bottom as TrayBottom }, role, hanger);
+    const { hanger, ...ends } = cartonEnds(p);
+    return generateTube(d, p, ends, role, hanger);
   },
   sentence: { main: 'sen.s.carton' },
 };

@@ -14,12 +14,8 @@ import { FEATURES, GUIDED, SECTIONS } from '../src/easy/features';
 const GUIDED_BY_SHELL: Record<string, string> = {
   outline: 'Inspector (Edit outline): not mounted in Guided',
   'tray.wallIt': 'Inspector (Wall it): not mounted in Guided',
-  arrays: 'Inspector (Copies in a row): not mounted in Guided',
   align: 'Inspector (Align): not mounted in Guided',
-  copies: 'Inspector (Copies to cut): not mounted in Guided',
-  gizmo: 'the stage gizmos: stage.floorGizmo, stage.placedGizmo, stage.shapeGizmo',
-  foldSlider: 'the fold bar: stage.foldBar',
-  viewSettings: 'the dock: stage.dock',
+  // ONE_FRAME_PLAN.md U7: gizmo, arrays, copies, foldSlider, viewSettings and cutplan have real gates now
 };
 
 /** The two columns that are not Workshop's (milestone 105: Guided has its own). */
@@ -42,6 +38,8 @@ function sections(): { f: string; id: string | null; line: string }[] {
       const id = /data-testid=(?:"([^"]+)"|\{`([^`]+)`\})/.exec(m[1]);
       out.push({ f, id: id ? (id[1] ?? id[2]) : null, line: m[0] });
     }
+    // the one folding section (ONE_FRAME_PLAN.md U7): `<Section … testId="…">`
+    for (const m of src.matchAll(/<Section\b[\s\S]*?\btestId=(?:"([^"]+)"|\{`([^`]+)`\})/g)) out.push({ f, id: m[1] ?? m[2], line: m[0].split('\n')[0] });
   }
   return out;
 }
@@ -96,17 +94,27 @@ describe('the feature table (rule 3)', () => {
   it('what Quick build shows (a change here is a change for every student)', () => {
     const by = (s: string) => Object.entries(FEATURES).filter(([, v]) => v === s).map(([k]) => k).sort();
     expect(by('show')).toEqual([
+      // ONE_FRAME_PLAN.md U6: the add bar, at every level (Guided's is its own)
+      'addbar',
       'align',
       'arrays',
       'copies',
+      // U10: the Cut step's card
+      'cut.card',
       'cutplan',
+      // U8: one question on an edge
+      'edge.menu',
       'export.spec',
       'foldSlider',
       'gizmo',
       'joints.noGlue',
       'keys.clipboard',
       'lid',
+      // U9: the flat pieces beside the model
+      'net.tile',
       'outline',
+      // U7: a board's actions on its card
+      'part.actions',
       'plan.edit',
       'plan.legend',
       'saveBoard',
@@ -123,6 +131,8 @@ describe('the feature table (rule 3)', () => {
       'stage.panelWidgets',
       'stage.placedGizmo',
       'stage.shapeGizmo',
+      // ONE_FRAME_PLAN.md U5: Build from shapes in Quick build too, with Select and Shapes on its rail
+      'start.shapes',
       'tray.wallIt',
       'viewSettings',
     ]);
@@ -152,9 +162,11 @@ describe('the feature table (rule 3)', () => {
       'rail.ops',
       'rail.tools',
       'saveBoard.steps',
+      'sculpt.tools',
       'size.as',
       'sizes',
-      'start.shapes',
+      // STANDARD_LIBRARY_PLAN.md decision 2: the library of standard packages is Workshop's
+      'start.standards',
       'transform.sides',
       'tray.ends',
       'tray.keepWhole',
@@ -166,10 +178,11 @@ describe('the feature table (rule 3)', () => {
   it('what Guided shows (milestone 105; a change here is a change for every beginner)', () => {
     const by = (v: string) => Object.entries(GUIDED).filter(([, x]) => x === v).map(([k]) => k).sort();
     expect(Object.keys(GUIDED).sort()).toEqual(Object.keys(FEATURES).sort());
-    expect(by('show')).toEqual(['cutplan', 'export.spec', 'joints.noGlue', 'lid', 'saveBoard', 'settings.joints', 'solo.guard']);
+    // ONE_FRAME_PLAN.md U9: the flat pieces beside the model at every level (question 5 in its §9)
+    expect(by('show')).toEqual(['cutplan', 'export.spec', 'joints.noGlue', 'lid', 'net.tile', 'saveBoard', 'settings.joints', 'solo.guard']);
     expect(by('readonly')).toEqual([]);
     expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'hinge', 'joints', 'lid.advanced', 'size.as', 'split', 'tray.corners', 'tray.joints']);
     // everything else, every Workshop-only control and every stage handle Guided replaces, is hidden
-    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 18);
+    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 19);
   });
 });

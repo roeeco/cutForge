@@ -36,17 +36,20 @@ async function box(page: Page, lang: 'en' | 'he' = 'en') {
 }
 
 for (const lang of ['en', 'he'] as const)
-  test(`a box's base: Cut a hole from its card, the hint names the board under the pointer, the card names the tool (${lang})`, async ({ page }) => {
+  test(`a box's base: a hole from the rail, the hint names the board under the pointer, the card names the tool (${lang})`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const { base } = await box(page, lang);
     const name = (await page.getByTestId('panel-title').innerText()).trim();
     await expect(page.getByTestId('part-tools')).toBeVisible();
-    for (const k of ['part-cut-hole', 'part-add-text', 'part-add-divider', 'part-sketch']) await expect(page.getByTestId(k)).toBeVisible();
-    await page.getByTestId('part-cut-hole').click();
+    // LEAN_LEVELS_PLAN.md: the card keeps only what no toolbar has; holes, text and dividers are the rail's
+    for (const k of ['part-cut-hole', 'part-add-text', 'part-add-divider']) await expect(page.getByTestId(k)).toHaveCount(0);
+    await expect(page.getByTestId('part-sketch')).toBeVisible();
+    await page.getByTestId('tool-shapes').click();
+    await page.getByTestId('foot-circle').click();
+    await page.getByTestId('op-cut').click();
     let s = await state(page);
     expect([s.tool, s.shapeOp]).toEqual(['circle', 'cut']);
-    await expect(page.getByTestId('part-cut-hole')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('active-action')).toBeVisible();
     if (lang === 'en') await expect(page.getByTestId('active-action')).toContainText('Tool: Shapes · Cut out');
     // over the base: what a drag does, and where
@@ -79,25 +82,24 @@ for (const lang of ['en', 'he'] as const)
     expect(errors).toEqual([]);
   });
 
-test('Add text and Add a divider open their tools; the hint says what a click does on the board', async ({ page }) => {
+test('the rail\'s Text and Divider; the hint says what a click does on the board', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { base, walls } = await box(page);
   const name = (await page.getByTestId('panel-title').innerText()).trim();
-  await page.getByTestId('part-add-text').click();
+  await page.getByTestId('tool-text').click();
   expect((await state(page)).tool).toBe('text');
   await expect(page.getByTestId('active-action')).toContainText('Tool: Text');
   const mid = await onFace(page, base, 80, 55);
   await page.mouse.move(mid.x, mid.y);
   await expect(page.getByTestId('next-gesture')).toHaveText(`Put text on ${name}: click where it goes.`);
-  await page.getByTestId('part-add-divider').click();
+  await page.getByTestId('tool-divider').click();
   expect((await state(page)).tool).toBe('divider');
   await expect(page.getByTestId('active-action')).toContainText('Tool: Divider');
-  await expect(page.getByTestId('part-add-divider')).toHaveAttribute('aria-pressed', 'true');
-  // a wall's card has no Add a divider (it is not a box's base)
+  // a wall's card: only Sketch on this face (LEAN_LEVELS_PLAN.md)
   await S(page, (w: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: w }), walls[0]);
   await expect(page.getByTestId('part-tools')).toBeVisible();
-  await expect(page.getByTestId('part-add-divider')).toHaveCount(0);
+  await expect(page.getByTestId('part-sketch')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

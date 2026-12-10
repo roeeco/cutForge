@@ -1,5 +1,6 @@
 // Waffle commands shared by the rail, the card and the keyboard (WAFFLE_MODE.md §5).
 import { selectedShapeIds, shapeSel, useStore } from '../../store/store';
+import { featureState } from '../../easy/features';
 import type { Design, V3 } from '../../model/types';
 import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
@@ -181,7 +182,9 @@ export function sculptKey(e: KeyboardEvent): boolean {
     s.select(null);
     return true;
   }
-  if (!mod && key === 'p' && s.sculpt.stage === 'shape') {
+  // Sketch, Radius and the protractor are Workshop's (ONE_FRAME_PLAN.md U5)
+  const tools = featureState('sculpt.tools') === 'show';
+  if (!mod && key === 'p' && s.sculpt.stage === 'shape' && tools) {
     s.setSculpt({ protractor: s.sculpt.protractor ? null : {} });
     return true;
   }
@@ -196,10 +199,10 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (e.altKey || e.key.length !== 1) return false;
   if (s.sculpt.stage !== 'shape') return false;
-  const tools: Record<string, 'select' | 'shapes' | 'sketch' | 'radius'> = { v: 'select', s: 'shapes', k: 'sketch', f: 'radius' };
-  if (tools[key]) {
+  const keys: Record<string, 'select' | 'shapes' | 'sketch' | 'radius'> = { v: 'select', s: 'shapes', k: 'sketch', f: 'radius' };
+  if (keys[key] && (tools || key === 'v' || key === 's')) {
     if (s.view !== '3d' && key !== 'v') s.setView('3d');
-    s.setTool(tools[key]);
+    s.setTool(keys[key]);
     return true;
   }
   if (key === 'h') {

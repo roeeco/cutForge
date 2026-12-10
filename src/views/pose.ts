@@ -8,17 +8,18 @@
 // `autoPose` works the pose out from the design itself, so every picture of such a design is posed, the
 // student's own included; a preset's card may ask for more (milestone 151).
 import * as THREE from 'three';
-import type { Design, Flap3d, Panel } from '../model/types';
+import type { Design, Flap3d, Panel, Tray } from '../model/types';
 import { flapMatrix, foldDisplay } from './foldView';
 import { applyLidPoses } from './lidPose';
 import { boxLid, lidParts } from '../easy/lid';
-import { trayRing } from '../model/cartons';
+import { backAndFront, trayRing } from '../model/cartons';
 import { edgeFeatures } from '../model/edgeFeatures';
 import { edgeWorld, matDir, toWorld } from '../model/frame';
 import { frameMatrix } from './three-geom';
 import { stacks } from '../model/stack';
 import { flexDoors } from '../model/stripTrim';
 import { bandChildMove, bandOf } from '../model/bands';
+import { dustCloseProgress, lidCloseProgress, pairCloseProgress } from './foldPhase';
 
 export type PoseProp = 'pencils' | 'dice' | 'sweets' | 'soap' | 'letter' | 'cup' | 'product' | 'paper' | 'goods';
 
@@ -74,7 +75,7 @@ function isFlatPiece(d: Design): boolean {
 /** The pose a design's picture takes when nothing asks otherwise. */
 export function autoPose(d: Design): Pose {
   const pose: Pose = {};
-  if (trays(d).some((t) => t.top === 'seal' || t.top === 'rsc' || t.top === 'overlap' || t.top === 'full' || !!t.ends?.top)) pose.ends = 1.12;
+  if (trays(d).some((t) => (!!t.top && t.top !== 'tuck') || !!t.ends?.top)) pose.ends = 1.12;
   if (isFlatPiece(d)) {
     pose.backFlap = 160;
     // an envelope: one board with its flaps folded over it
@@ -106,6 +107,23 @@ export function wrapLid(d: Design): { lid: string; hinge: string } | null {
     for (const c2 of kids(c1.b.panelId)) if (kids(c2.b.panelId).length) return { lid: c2.b.panelId, hinge: c2.id };
   return null;
 }
+
+/** The lids of a model made from shapes (ONE_FRAME_PLAN.md U3): each face made a lid, a board folded off its hinge. */
+export function madeLids(d: Design): { lid: string; hinge: string }[] {
+  const keys = new Set(Object.keys(d.make?.lids ?? {}));
+  if (!keys.size) return [];
+  const out: { lid: string; hinge: string }[] = [];
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p?.src || !keys.has(p.src.face)) continue;
+    const c = Object.values(d.connections).find((x) => x.grown && x.kind === 'fold' && x.b.panelId === id);
+    if (c) out.push({ lid: id, hinge: c.id });
+  }
+  return out;
+}
+
+/** The key a made lid's *Close* is kept by (`lidShut`). */
+export const madeShutKey = (lid: string) => `made:${lid}`;
 
 /** The walls of a box that stand between the viewer and boards at a slant inside it (a dice tower's baffles). */
 function slantWalls(d: Design): string[] {
@@ -141,12 +159,18 @@ export const STAGE_WRAP_OPEN = 110;
  * (it and its tuck), folding, or closed at the end of going together. Returns the boards it moved.
  */
 export function openWrapOnStage(d: Design, r: { xf: Map<string, THREE.Matrix4> }, v: { shut: Record<string, boolean>; selected: string[]; foldT: number; closeK?: number }): string[] {
+  if (v.foldT < 0.999 || (v.closeK ?? 0) >= 1) return [];
+  // a wrap's lid, and (U3) a made model's lids, opened the same way
   const w = wrapLid(d);
-  if (!w || v.shut[`wrap:${w.lid}`] || v.foldT < 0.999 || (v.closeK ?? 0) >= 1) return [];
-  const sub = wrapSub(d, w.lid);
-  if (v.selected.some((id) => sub.includes(id))) return [];
-  openWrapLid(d, r, STAGE_WRAP_OPEN * (1 - (v.closeK ?? 0)));
-  return sub;
+  const lids = [...(w && !v.shut[`wrap:${w.lid}`] ? [w] : []), ...madeLids(d).filter((x) => !v.shut[madeShutKey(x.lid)])];
+  const moved: string[] = [];
+  for (const x of lids) {
+    const sub = wrapSub(d, x.lid);
+    if (v.selected.some((id) => sub.includes(id))) continue;
+    openWrapLid(d, r, STAGE_WRAP_OPEN * (1 - (v.closeK ?? 0)), x);
+    moved.push(...sub);
+  }
+  return moved;
 }
 
 /** A wrap's lid and every board folded off it. */
@@ -161,9 +185,8 @@ function wrapSub(d: Design, lid: string): string[] {
 }
 
 /** The lid of a wrap opened `deg` from shut, about its fold with the board it comes off (it and what folds off it). */
-function openWrapLid(d: Design, shown: { xf: Map<string, THREE.Matrix4> }, deg: number) {
-  const w = wrapLid(d);
-  const c = w && d.connections[w.hinge];
+function openWrapLid(d: Design, shown: { xf: Map<string, THREE.Matrix4> }, deg: number, w: { lid: string; hinge: string }) {
+  const c = d.connections[w.hinge];
   if (!w || !c) return;
   const parent = d.panels[c.a.panelId];
   if (!parent) return;
@@ -303,7 +326,10 @@ export function posedDisplay(d: Design, pose: Pose = autoPose(d)): Posed {
     if (pick) shown.flapT.set(pick.key, Math.max(-0.2, 1 - pose.backFlap / (pick.f.angle ?? 180)));
   }
   if (pose.drawer !== undefined) assembleDrawer(d, shown, pose.drawer);
-  if (pose.lidOpen !== undefined) openWrapLid(d, shown, pose.lidOpen);
+  if (pose.lidOpen !== undefined) {
+    const w = wrapLid(d);
+    if (w) openWrapLid(d, shown, pose.lidOpen, w);
+  }
   if (pose.doors !== undefined) openDoors(d, shown, pose.doors);
   if (pose.lay) layDown(d, shown);
   return shown;
@@ -379,8 +405,24 @@ export function stageFlapT(d: Design, connId: string, f: Flap3d, v: { foldT: num
   if (!t || v.shut[tray]) return v.foldT;
   const ids = new Set([t.baseId, ...trayRing(d, t).map((r) => r.wall)]);
   if (v.selected.some((id) => ids.has(id))) return v.foldT;
-  const k = v.closeK ?? 0;
+  const k = endPairProgress(d, t, connId, f, v.closeK ?? 0);
   return 1 - STAGE_ENDS_OPEN * (1 - k);
+}
+
+/**
+ * How shut a tray's top flap is while its end opens (1 shut, 0 open): two opposite flaps first, then the other two
+ * (`pairCloseProgress`). The pair that opens first is the one the flap folded last belongs to (on top: a sealed
+ * carton's front and back over its sides; a lock's tongue flap and the one it locks under over the sides).
+ */
+function endPairProgress(d: Design, t: Tray, connId: string, f: Flap3d, closeK: number): number {
+  const top = (d.connections[connId]?.geom?.flaps3d ?? []).filter((x) => x.endOf === 'top' && x.hinge && x.owner);
+  const { back, front } = backAndFront(d, t);
+  if (top.length < 2 || !back || !front || !f.owner) return closeK;
+  const ends = new Set([back.wall, front.wall]);
+  const last = top[top.length - 1].owner!;
+  // flaps on both pairs, or it is one movement (nothing to stage)
+  if (top.every((x) => ends.has(x.owner!)) || top.every((x) => !ends.has(x.owner!))) return closeK;
+  return pairCloseProgress(closeK, ends.has(f.owner) === ends.has(last));
 }
 
 /** How far a closure's lip stands open on an open lid: nearly in line with it, so the inside is clear and the lip shows. */
@@ -394,11 +436,12 @@ export const STAGE_LIP_OPEN = 0.85;
 function lidFlapT(d: Design, f: Flap3d, v: { foldT: number; shut: Record<string, boolean>; selected: string[]; closeK?: number }): number {
   if (v.foldT < 0.999) return v.foldT;
   const t = Object.values(d.trays ?? {}).find((x) => !x.lidOf && boxLid(d, x.id).kind === 'hinged' && (boxLid(d, x.id) as { lid?: string }).lid === f.opensWith);
-  if (!t || v.shut[t.id]) return v.foldT;
-  const lid = boxLid(d, t.id);
-  const ids = new Set(lidParts(d, lid));
+  // (a made model's lid, U3: opened by `openWrapOnStage`)
+  const made = !t && madeLids(d).find((x) => x.lid === f.opensWith);
+  if (made ? v.shut[madeShutKey(made.lid)] : !t || v.shut[t.id]) return v.foldT;
+  const ids = new Set(made ? wrapSub(d, made.lid) : lidParts(d, boxLid(d, t!.id)));
   if (v.selected.some((id) => ids.has(id))) return v.foldT;
-  const k = v.closeK ?? 0;
+  const k = v.closeK === undefined ? 0 : f.owner === f.opensWith ? lidCloseProgress(v.closeK) : dustCloseProgress(v.closeK);
   if (k >= 1) return 1;
   const open = f.owner === f.opensWith ? STAGE_LIP_OPEN : STAGE_ENDS_OPEN;
   return 1 - open * (1 - k);

@@ -1,6 +1,6 @@
 // Milestone 88 (LIDS_LINES_PROJECTS_PLAN.md §7.3, §8): sizes in the settings card, each downloaded under its own name.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum } from './util';
+import { setNum, exportOptions } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -27,6 +27,7 @@ test('a box gets a size L in the settings card; the download offers it and names
   const d = await S<any>(page, () => (window as any).__cutforge.store.getState().design);
   expect(d.sizes).toEqual([expect.objectContaining({ name: 'L', w: 200, d: 80, h: 50 })]);
   await page.getByRole('button', { name: /Download for laser/ }).click();
+  await exportOptions(page);
   await page.getByTestId('export-size-master').uncheck();
   await page.getByTestId('export-size-L').check();
   await expect(page.getByTestId('export-size-issue')).toHaveCount(0);

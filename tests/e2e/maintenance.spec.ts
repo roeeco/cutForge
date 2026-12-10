@@ -155,7 +155,7 @@ test('the narrow tool cards keep their pickers inside them, in both languages', 
       expect(await cramped(page, '.poly-card, .shape-card'), `${lang} ${foot}`).toEqual([]);
     }
     await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ mode: 'quick' }));
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     expect(await cramped(page, '.quick-card'), `${lang} box`).toEqual([]);
     await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ mode: 'workshop' }));
   }

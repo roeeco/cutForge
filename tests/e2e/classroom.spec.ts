@@ -145,10 +145,11 @@ test('a class that locks Quick build: a student from its link starts there and c
   await st.goto(`/?class=${code}`);
   await st.getByTestId('mat-ply-3').click();
   await st.getByTestId('start-go').click();
-  await expect(st.getByTestId('quick-rail')).toBeVisible();
+  await expect(st.getByTestId('add-bar')).toBeVisible();
   await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
   await st.reload();
-  await expect(st.getByTestId('quick-rail')).toBeVisible();
+  // still Quick build after a reload (behind the welcome screen, which hides the bar)
+  await expect.poll(() => st.evaluate(() => (window as any).__cutforge.store.getState().viewPrefs.mode)).toBe('quick');
   await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
   await ctx.close();
 
@@ -161,7 +162,7 @@ test('a class that locks Quick build: a student from its link starts there and c
   await st2.goto(`/?class=${code}`);
   await st2.getByTestId('mat-ply-3').click();
   await st2.getByTestId('start-go').click();
-  await expect(st2.getByTestId('quick-rail')).toBeVisible();
+  await expect(st2.getByTestId('add-bar')).toBeVisible();
   await expect(st2.getByTestId('mode-toggle')).toBeVisible();
   await ctx2.close();
 });
@@ -233,18 +234,17 @@ test('a class that starts in Guided, locked, with a board: the link starts there
   await st.getByTestId('g-demo-ok').click();
   expect(await st.evaluate(() => (window as any).__cutforge.store.getState().design.material.id)).toBe('ply-3');
   // no way to the other levels
-  await st.getByTestId('g-menu').click();
-  await expect(st.getByTestId('g-menu-quick')).toHaveCount(0);
-  await expect(st.getByTestId('g-menu-workshop')).toHaveCount(0);
-  await st.getByTestId('g-menu').click();
+  await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
+  await expect(st.getByTestId('mode-quick')).toHaveCount(0);
+  await expect(st.getByTestId('mode-workshop')).toHaveCount(0);
   // Make it fit, a name, Send
   await st.getByTestId('g-add-inside').click();
   await st.getByTestId('g-fit-pencil').click();
-  await st.getByTestId('g-step-decorate').click();
+  await st.getByTestId('step-details').click();
   await st.getByTestId('g-add-name').click();
   await st.getByTestId('g-deco-text').fill('Noa');
   await st.getByTestId('g-deco-text').blur();
-  await st.getByTestId('g-step-send').click();
+  await st.getByTestId('view-2d').click();
   await expect(st.getByTestId('g-ready')).toHaveAttribute('data-ok', 'true');
   await st.getByTestId('g-send-name').fill('Noa');
   await st.getByTestId('g-send-teacher').click();

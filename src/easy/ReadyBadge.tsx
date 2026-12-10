@@ -1,30 +1,27 @@
-// Quick build's Ready to cut badge and sheet meter (milestone 39): instead of
-// the export check list, one green badge when nothing blocks cutting, or how
-// many things to fix, each with one button that fixes it.
-import { useDeferredValue, useMemo, useState } from 'react';
+// The Ready to cut badge and sheet meter (milestone 39; at every level, always, since ONE_FRAME_PLAN.md U10): one green
+// badge when nothing blocks cutting, or how many things to fix, each with one button that fixes it.
+import { useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
-import { validateOrNull } from '../model/validate';
+import type { Issue } from '../model/validate';
 import { sheetUse } from './sheet';
-import { blocking } from './fix';
 import { IssueRows } from './IssueRows';
 import { setMode } from './mode';
+import { useReady } from './ready';
 
-/**
- * `problemsOnly` (Workshop, milestone 138): shown only while something blocks cutting, so a too-tight bend is seen as it
- * happens and not first at *Download*; Workshop keeps its export check for the rest.
- */
-export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } = {}) {
+/** For a problem with no fix: Quick build's *Fix it in Workshop*; Workshop has every tool, and Guided stays Guided. */
+export function useNoFix(): ((i: Issue) => void) | undefined {
+  const mode = useStore((s) => s.viewPrefs.mode ?? 'workshop');
+  return mode === 'quick' ? () => setMode('workshop') : undefined;
+}
+
+export function ReadyBadge() {
   const t = useT();
-  const live = useStore((s) => s.design);
-  const d = useDeferredValue(live);
+  const { d, issues, blockers, ok, empty } = useReady();
   const [open, setOpen] = useState(false);
-  const issues = useMemo(() => (d.order.length ? validateOrNull(d) : []), [d]);
-  const use = useMemo(() => (d.order.length && issues ? sheetUse(d) : null), [d, issues]);
-  const blockers = (issues ?? []).filter(blocking);
-  const ok = blockers.length === 0;
+  const use = useMemo(() => (!empty && issues ? sheetUse(d) : null), [d, issues, empty]);
+  const fallback = useNoFix();
   // a design that cannot be checked cannot be drawn either: the editor's recovery card says so (BUGFIX_PLAN B4)
-  if (!d.order.length || !issues) return null;
-  if (problemsOnly && ok) return null;
+  if (empty || !issues) return null;
   return (
     <div className="ready-wrap">
       <button className={`ready-badge ${ok ? 'ok' : 'warn'}`} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="ready-badge" data-ok={ok} data-n={blockers.length}>
@@ -45,7 +42,7 @@ export function ReadyBadge({ problemsOnly = false }: { problemsOnly?: boolean } 
         <div className="ready-pop card" role="dialog" aria-label={t('ready.title')} data-testid="ready-pop">
           <h4>{t('ready.title')}</h4>
           {ok && <p className="note">{t('ready.allGood')}</p>}
-          <IssueRows d={d} issues={issues} prefix="ready" onShow={() => setOpen(false)} fallback={problemsOnly ? undefined : () => setMode('workshop')} />
+          <IssueRows d={d} issues={issues} prefix="ready" onShow={() => setOpen(false)} fallback={fallback} />
         </div>
       )}
     </div>

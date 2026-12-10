@@ -1,7 +1,7 @@
 // Guided stays apart from the other levels (milestones 105–106): Workshop and Quick build open on the
 // sentence's welcome screen with none of Guided's parts, and a trip to Guided and back changes nothing.
 import { expect, test } from '@playwright/test';
-import { QUICK_STATE, WORKSHOP_STATE } from './util';
+import { QUICK_STATE, WORKSHOP_STATE, pickLevel } from './util';
 
 for (const [name, state] of [['Workshop', WORKSHOP_STATE], ['Quick build', QUICK_STATE]] as const) {
   test.describe(name, () => {
@@ -32,12 +32,10 @@ for (const [name, state] of [['Workshop', WORKSHOP_STATE], ['Quick build', QUICK
       const design = () => page.evaluate(() => JSON.stringify((window as any).__cutforge.store.getState().design));
       const before = await design();
       const back = name === 'Workshop' ? 'workshop' : 'quick';
-      await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-guided').click();
+      await pickLevel(page, 'guided');
       await expect(page.getByTestId('g-topbar')).toBeVisible();
       await expect(page.getByTestId('view-cluster')).toHaveCount(0);
-      await page.getByTestId('g-menu').click();
-      await page.getByTestId(back === 'workshop' ? 'g-menu-workshop' : 'g-menu-quick').click();
+      await pickLevel(page, back);
       await expect(page.getByTestId('g-topbar')).toHaveCount(0);
       await expect(page.getByTestId(`mode-${back}`)).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByTestId('view-cluster')).toBeVisible();

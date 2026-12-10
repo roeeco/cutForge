@@ -32,6 +32,8 @@ test('a class set of card trays: the cut plan reports its yield; Save material c
   const y = page.getByTestId('yield');
   await expect(y).toHaveAttribute('data-sheets', '2');
   await expect(y).toHaveAttribute('data-pieces', '4');
+  // Nest and Save material are Use less board's two steps, under Step by step (6 December 2026)
+  await page.getByTestId('yield-steps').locator('summary').click();
   await page.getByTestId('save-material').click();
   await expect(page.getByTestId('save-text')).toContainText('1 sheet, not 2 sheets');
   await page.screenshot({ path: test.info().outputPath('save-material.png') });
@@ -44,6 +46,7 @@ test('a class set of card trays: the cut plan reports its yield; Save material c
   await expect(y).toHaveAttribute('data-sheets', '2');
   await page.keyboard.press('Control+y');
   await expect(y).toHaveAttribute('data-sheets', '1');
+  await page.getByTestId('yield-steps').locator('summary').click();
   await page.getByTestId('nest').click();
   await expect(y).toHaveAttribute('data-sheets', '1');
   expect(Object.values((await design(page)).placements).every((p: any) => p.nested)).toBe(true);

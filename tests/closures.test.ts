@@ -4,7 +4,7 @@ import { panelShape } from '../src/views/three-geom';
 import { addEdgeFlap, addRootPanel, addTray, autoConnect, createDesign, growPanel, setClosure, setEdgeFlap, setPanelSize, solve } from '../src/model/ops';
 import { panelExtras } from '../src/model/geometry';
 import { MATERIALS } from '../src/model/materials';
-import { closureId, closureOf, sealOf, lipLength } from '../src/model/closures';
+import { boxOf, closureId, closureOf, sealOf, lipLength } from '../src/model/closures';
 import { findOpenSeams } from '../src/model/seams';
 import { buildPieces, netOverlaps } from '../src/model/pieces';
 import { validate } from '../src/model/validate';
@@ -104,7 +104,8 @@ describe('closures', () => {
       const s = sealOf(d, lid)!;
       expect(g.adds.filter((a) => s.sides.some((x) => x.panelId === a.panelId))).toEqual([]);
       expect(g.adds.filter((a) => a.panelId === lid)).toHaveLength(style === 'glued' ? 1 : 0);
-      expect(issues(d)).toEqual([]);
+      // a card lid that only rests is said, as advice: nothing holds it shut (DIELINE_DNA_PLAN.md D4 item 4)
+      expect(issues(d).map((i) => i.key)).toEqual(style === 'rest' ? ['val.lidLoose'] : []);
     }
   });
 
@@ -144,5 +145,117 @@ describe('closures', () => {
     expect(panelExtras(d, d.panels[p]).adds).toEqual([]);
     const w = createDesign(PLY);
     expect(addEdgeFlap(w, addRootPanel(w, 0, 0, 80, 50), 'e2')).toBeNull();
+  });
+});
+
+// DIELINE_DNA_PLAN.md D4 (ONE_FRAME_PLAN.md U3): a box with no tray closes as a tray does.
+describe('closures anywhere (D4)', () => {
+  /** Four card walls grown one by one off a base (no tray), and a lid grown off the back wall's top to the front. */
+  function handBuilt(m: typeof CARD) {
+    const d = createDesign(m);
+    const base = addRootPanel(d, 0, 0, 120, 80);
+    const walls = ['e0', 'e1', 'e2', 'e3'].map((e) => growPanel(d, base, e, { height: 50, angle: 90, dir: 'up', kind: 'fold' })!.panelId);
+    autoConnect(d);
+    solve(d);
+    const back = walls[2];
+    const g = growPanel(d, back, 'e2', { height: 60, angle: 90, dir: 'up', kind: 'fold' })!;
+    solve(d);
+    const probe = sealOfAt(d, g.panelId);
+    setPanelSize(d, g.panelId, undefined, probe!.yIn);
+    autoConnect(d);
+    return { d, base, walls, back, lid: g.panelId };
+  }
+
+  it('one answer to what a box is: a tray’s walls, else the base a wall stands on and the boards grown off it', () => {
+    const t = lidded(CARD);
+    expect(boxOf(t.d, t.back)!.tray).toBeTruthy();
+    const h = handBuilt(CARD);
+    const b = boxOf(h.d, h.back)!;
+    expect(b.tray).toBeNull();
+    expect([...b.walls].sort()).toEqual([h.base, h.walls[0], h.walls[1], h.walls[3]].sort());
+    // a board grown off the lid, or a base: no box of their own
+    expect(boxOf(h.d, h.lid)).toBeNull();
+    expect(boxOf(h.d, h.base)).toBeNull();
+    const lone = createDesign(CARD);
+    expect(boxOf(lone, addRootPanel(lone, 0, 0, 50, 50))).toBeNull();
+  });
+
+  it('card walls grown one by one, no tray: the lid seals with a tuck and two dust flaps, one piece, clean', () => {
+    const { d, walls, lid } = handBuilt(CARD);
+    expect(d.trays ?? {}).toEqual({});
+    const s = sealOf(d, lid)!;
+    expect(s).toBeTruthy();
+    expect(s.front).toBe(walls[0]);
+    expect(s.sides.map((x) => x.panelId).sort()).toEqual([walls[1], walls[3]].sort());
+    expect(closureOf(d, lid).style).toBe('tuck');
+    const g = d.connections[closureId(lid)].geom!;
+    expect(g.adds.filter((a) => a.panelId === lid)).toHaveLength(1);
+    expect(g.adds.filter((a) => s.sides.some((x) => x.panelId === a.panelId))).toHaveLength(2);
+    expect(g.flaps3d).toHaveLength(3);
+    expect(issues(d)).toEqual([]);
+    expect(netOverlaps(d)).toEqual([]);
+    expect(buildPieces(d)).toHaveLength(1);
+    expect(() => sheetsToSvg(prepareExport(d).sheets)).not.toThrow();
+    expect(idempotence(d)).toBeNull();
+    expect(roundTrip(d)).toBeNull();
+  });
+
+  it('the lip on a side of the lid (D4 item 2): it goes down inside that wall, one dust flap on the far wall, clean; back again as it was', () => {
+    for (const make of [() => lidded(CARD), () => handBuilt(CARD)]) {
+      const { d, lid } = make();
+      const s0 = sealOf(d, lid)!;
+      const before = JSON.stringify(d.connections[closureId(lid)].geom);
+      const L = d.panels[lid];
+      for (const on of ['e1', 'e3'] as const) {
+        setClosure(d, lid, { lipOn: on });
+        const s = sealOf(d, lid)!;
+        const side = s0.sides.find((x) => x.under === on)!;
+        expect(s.lipOn).toBe(on);
+        expect(s.front).toBe(side.panelId);
+        expect(s.sides.map((x) => x.panelId)).toEqual([s0.front]);
+        const c = d.connections[closureId(lid)];
+        expect(c.a.edge).toBe(on);
+        expect(c.b.panelId).toBe(side.panelId);
+        expect([...c.covers!].sort()).toEqual([s0.front, ...s0.sides.map((x) => x.panelId)].sort());
+        const g = c.geom!;
+        // the lip past the lid's side, along it
+        const lip = g.adds.filter((a) => a.panelId === lid);
+        expect(lip).toHaveLength(1);
+        const xs = lip[0].poly.map((q) => q.x), ys = lip[0].poly.map((q) => q.y);
+        if (on === 'e1') expect(Math.min(...xs)).toBeCloseTo(L.w, 3);
+        else expect(Math.max(...xs)).toBeCloseTo(0, 3);
+        expect(Math.min(...ys)).toBeGreaterThan(0);
+        expect(Math.max(...ys)).toBeLessThan(L.h);
+        // one dust flap, on the far wall; none on the other side, which the lid rests on
+        expect(g.adds.filter((a) => a.panelId === s0.front)).toHaveLength(1);
+        expect(g.adds.filter((a) => a.panelId !== lid && a.panelId !== s0.front)).toHaveLength(0);
+        expect(g.flaps3d).toHaveLength(2);
+        expect(issues(d)).toEqual([]);
+        expect(netOverlaps(d)).toEqual([]);
+        expect(buildPieces(d)).toHaveLength(1);
+        expect(() => sheetsToSvg(prepareExport(d).sheets)).not.toThrow();
+        expect(idempotence(d)).toBeNull();
+        expect(roundTrip(d)).toBeNull();
+      }
+      setClosure(d, lid, { lipOn: 'e2' });
+      expect(d.connections[closureId(lid)].a.edge).toBe('e2');
+      expect(JSON.stringify(d.connections[closureId(lid)].geom)).toBe(before);
+    }
+  });
+
+  it('pulled short it stops sealing, as over a tray; a board standing elsewhere is no wall of the box', () => {
+    const { d, lid } = handBuilt(CARD);
+    const full = d.panels[lid].h;
+    setPanelSize(d, lid, undefined, full - 30);
+    autoConnect(d);
+    expect(d.connections[closureId(lid)]).toBeUndefined();
+    setPanelSize(d, lid, undefined, full);
+    autoConnect(d);
+    expect(d.connections[closureId(lid)]).toBeTruthy();
+    // a second base with its own wall, beside the box: not joined, so never its front
+    const other = addRootPanel(d, 300, 0, 50, 50);
+    growPanel(d, other, 'e0', { height: 50, angle: 90, dir: 'up', kind: 'fold' });
+    solve(d);
+    expect(boxOf(d, sealOf(d, lid)!.wall)!.walls).not.toContain(other);
   });
 });

@@ -54,7 +54,7 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   const L = edgeLength(panel, edge);
   const span = eg.span ?? [0, L];
   const { angle, dir } = fromHinge(grow.angle);
-  const closes = advanced ? closeChoices(design, panelId, edge, eg.ghost ?? null) : null;
+  const closes = advanced ? closeChoices(design, panelId, edge, eg.ghost ?? null, grow.kind) : null;
   const closeAs = closes ? closeChoice(closes, grow.closeAs) : null;
   // a lid that follows the walls (5 December 2026), offered off a box wall's top edge
   const fol = gc?.follow ?? null;
@@ -253,7 +253,7 @@ function FollowSection({ d, panelId, edge, fol }: { d: Design; panelId: string; 
   );
 }
 
-const FLAP_PICS: Record<FlapShape, PicName> = { plain: 'flapPlain', tuck: 'tuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang' };
+const FLAP_PICS: Record<FlapShape, PicName> = { plain: 'flapPlain', tuck: 'tuck', dust: 'flapDust', glue: 'flapGlue', hang: 'flapHang', lens: 'flapPlain' };
 
 /** A flap on this free edge (milestone 67): add it, set its length, take it off; its shape, fold, slopes, radius and hole (112). */
 function EdgeFlapField({ panelId, edge }: { panelId: string; edge: string }) {

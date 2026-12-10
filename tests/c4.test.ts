@@ -10,6 +10,7 @@ import { pieceCopies } from '../src/model/pack';
 import { toWorld } from '../src/model/frame';
 import { STYLES, chooseStyle, styleListed, styleOf } from '../src/templates/styles';
 import type { Design } from '../src/model/types';
+import { gableMinDepth } from '../src/templates/structures/carton';
 
 const CARD = MATERIALS[0], CORR = MATERIALS[1];
 const blocking = (d: Design) => validate(d).filter((i) => !NOTE_KEYS.has(i.key)).map((i) => i.key);
@@ -70,9 +71,14 @@ describe('C4', () => {
     expect(r.changes.some((c) => c.key === 'depth')).toBe(true);
   });
 
-  it('card only; the gable style names a carton with a gable top', () => {
-    const p = chooseStructure(carton, CORR, defaults(carton)).params;
+  it('on corrugated only from a deeper carton (FEFCO 0217); the gable style names a carton with a gable top', () => {
+    const p = { ...chooseStructure(carton, CORR, defaults(carton)).params, depth: 40 };
     expect(listOf(carton, CORR, p, 'top')).not.toContain('gable');
+    for (const m of MATERIALS.filter((x) => x.kind === 'corrugated')) {
+      const deep = { ...chooseStructure(carton, m, defaults(carton)).params, depth: gableMinDepth(m), height: 100 };
+      expect(listOf(carton, m, deep, 'top')).toContain('gable');
+      expect(blocking(generate(carton, m, { ...deep, top: 'gable', bottom: 'snap' }))).toEqual([]);
+    }
     expect(styleOf('carton', gableParams())?.id).toBe('gable');
   });
 

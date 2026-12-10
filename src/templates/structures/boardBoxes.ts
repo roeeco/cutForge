@@ -229,10 +229,13 @@ function generateScoopTray(d: Parameters<TemplateDef['generate']>[0], p: Params,
     const rise = top - ins.floor, run = ins.zF - ins.zB;
     // from the wall's top down to the base, between the side walls
     const a = Math.max((RAMP_SLANT * Math.PI) / 180, Math.atan(rise / (run * (both ? RAMP_REACH_BOTH : RAMP_REACH))));
-    const len = rise / Math.sin(a);
+    // its top face meets the wall's inside at the wall's top (boxes.py audit, 6 December 2026: its underside started
+    // there, so its top stood t·cos a proud of the wall), its underside still down to the base
+    const drop = d.material.thickness / Math.cos(a);
+    const len = (rise - drop) / Math.sin(a);
     const s = end === 'e0' ? -1 : 1;
     const ramp = addFreePanel(d, {
-      frame: { o: [ins.xL, top, end === 'e0' ? ins.zF : ins.zB], u: [1, 0, 0], v: [0, -Math.sin(a), s * Math.cos(a)] },
+      frame: { o: [ins.xL, top - drop, end === 'e0' ? ins.zF : ins.zB], u: [1, 0, 0], v: [0, -Math.sin(a), s * Math.cos(a)] },
       side: end === 'e0' ? 1 : -1,
       outer: [{ x: 0, y: 0 }, { x: ins.xR - ins.xL, y: 0 }, { x: ins.xR - ins.xL, y: len }, { x: 0, y: len }],
     });

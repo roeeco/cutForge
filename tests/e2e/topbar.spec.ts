@@ -78,6 +78,6 @@ for (const lang of ['en', 'he'] as const)
         await page.getByTestId('g-thing-pencil-box').click();
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
         expect(await fits(page)).toEqual([]);
-        for (const id of ['g-step-build', 'g-step-decorate', 'g-step-send', 'g-undo', 'g-redo', 'g-menu']) await expect(page.getByTestId(id)).toBeVisible();
+        for (const id of ['view-3d', 'step-details', 'view-2d', 'undo', 'redo', 'project-menu', 'top-more']) await expect(page.getByTestId(id)).toBeVisible();
       });
   });

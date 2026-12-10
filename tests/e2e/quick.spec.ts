@@ -2,7 +2,7 @@
 // five actions and no joint controls; Workshop is today's editor; parts made
 // with Workshop tools show read-only in Quick build.
 import { test, expect, type Page } from '@playwright/test';
-import { drawBoard, QUICK_STATE } from './util';
+import { drawBoard, QUICK_STATE, pickLevel, quickShape } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
@@ -19,7 +19,8 @@ test('Quick build: five actions, no joint controls, Workshop parts read-only', a
   await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('tour-nudge')).toHaveCount(0);
   await expect(page.getByTestId('quick-guide')).toBeVisible();
-  for (const a of ['box', 'wall', 'divider', 'hole', 'text']) await expect(page.getByTestId(`quick-${a}`)).toBeVisible();
+  // LEAN_LEVELS_PLAN.md: the bar is Quick build's toolbar: Build's tools, then Details' shapes
+  for (const a of ['box', 'board', 'wall', 'divider-tool', 'lid']) await expect(page.getByTestId(`add-${a}`)).toBeVisible();
   await expect(page.getByTestId('tool-shapes')).toHaveCount(0);
   await expect(page.getByTestId('op-cut')).toHaveCount(0);
 
@@ -80,7 +81,7 @@ test('Quick build: five actions, no joint controls, Workshop parts read-only', a
   await expect(page.getByTestId('tool-divider')).toBeVisible();
   await expect(page.getByTestId('tool-shapes')).toBeVisible();
   await expect(page.getByTestId('panel-hinge-field')).toBeVisible();
-  await expect(page.getByTestId('quick-rail')).toHaveCount(0);
+  await expect(page.getByTestId('add-bar')).toHaveCount(0);
   expect(await design(page)).toBe(before);
   // the choice is kept for this browser
   await page.reload();
@@ -109,7 +110,7 @@ test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each o
   await page.waitForTimeout(300);
 
   // Box: drag the footprint on the floor; the walls rise at 45 mm; ✓
-  await page.getByTestId('quick-box').click();
+  await page.getByTestId('add-box').click();
   await expect(page.getByTestId('quick-card-box')).toBeVisible();
   await drag(page, await pt(page, -60, 0, -45), await pt(page, 60, 0, 45));
   await expect(page.getByTestId('extrude-go')).toBeVisible();
@@ -128,7 +129,7 @@ test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each o
   await S(page, () => (window as any).__cutforge.setCamera([0, 420, 1], [0, 0, 0]));
   await page.waitForTimeout(300);
   for (const x of [40, 80]) {
-    await page.getByTestId('quick-divider').click();
+    await page.getByTestId('add-divider-tool').click();
     await drag(page, await onFace(page, base, x, 6), await onFace(page, base, x, 84));
     await expect(page.getByTestId('divider-makes')).toHaveAttribute('data-kind', 'divider');
     await page.getByTestId('ghost-ok').click();
@@ -145,7 +146,7 @@ test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each o
   // lifts off (milestone 73: never a board finger-jointed shut), ✓
   await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
   await page.waitForTimeout(300);
-  await page.getByTestId('quick-wall').click();
+  await page.getByTestId('add-wall').click();
   const bw = d0.panels[back];
   const e2 = await S<{ x: number; y: number }>(page, (a: any) => (window as any).__cutforge.project(a.id, a.x, a.y), { id: back, x: bw.w * 0.2, y: bw.h });
   await page.mouse.move(e2.x, e2.y, { steps: 3 });
@@ -169,17 +170,14 @@ test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each o
   await S(page, () => (window as any).__cutforge.setCamera([0, 60, 320], [0, 20, 0]));
   await page.waitForTimeout(300);
   const fw = dl.panels[front];
-  await page.getByTestId('quick-hole').click();
-  await page.getByTestId('hole-circle').click();
+  await quickShape(page, 'circle');
   await drag(page, await onFace(page, front, fw.w * 0.2, fw.h * 0.4), await onFace(page, front, fw.w * 0.2 + 12, fw.h * 0.4 + 12));
   await page.getByTestId('ghost-ok').click();
-  await page.getByTestId('quick-text').click();
-  await page.getByTestId('quick-text-text').click();
+  await quickShape(page, 'text');
   const tp = await onFace(page, front, fw.w * 0.55, fw.h * 0.5);
   await page.mouse.click(tp.x, tp.y);
   await page.getByTestId('ghost-ok').click();
-  await page.getByTestId('quick-text').click();
-  await page.getByTestId('quick-text-sticker').click();
+  await quickShape(page, 'sticker');
   await page.getByTestId('sticker-heart').click();
   const sp = await onFace(page, front, fw.w * 0.85, fw.h * 0.5);
   await page.mouse.click(sp.x, sp.y);
@@ -284,8 +282,7 @@ test.describe('Workshop to Quick build', () => {
     await page.getByTestId('panel-w').fill('92');
     await page.getByTestId('panel-w').press('Enter');
     await expect.poll(() => S<number>(page, (id: string) => (window as any).__cutforge.store.getState().design.panels[id].w, p)).toBe(92);
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-quick').click();
+    await pickLevel(page, 'quick');
     await expect(page.getByTestId('ready-badge')).toHaveAttribute('data-n', '1');
     await expect(page.getByTestId('ready-badge')).toHaveText('1 thing to fix');
     await page.getByTestId('ready-badge').click();
@@ -339,8 +336,7 @@ test(`mission (${lang}): Pencil box — size the compartments until the pencils 
   // a name engraved on the front wall
   await S(page, () => (window as any).__cutforge.setCamera([0, 90, 300], [0, 15, 0]));
   await page.waitForTimeout(300);
-  await page.getByTestId('quick-text').click();
-  await page.getByTestId('quick-text-text').click();
+  await quickShape(page, 'text');
   const fw = await S<any>(page, (k: string) => (window as any).__cutforge.store.getState().design.panels[k], front);
   const p = await onFace(page, front, fw.w / 2, fw.h / 2);
   await page.mouse.click(p.x, p.y);
@@ -381,9 +377,8 @@ test.describe('a new browser', () => {
     await page.getByTestId('start-go').click();
     await expect(page.getByTestId('mode-workshop')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('tool-divider')).toBeVisible();
-    await page.getByTestId('mode-toggle').click();
-    await page.getByTestId('mode-quick').click();
-    await expect(page.getByTestId('quick-rail')).toBeVisible();
+    await pickLevel(page, 'quick');
+    await expect(page.getByTestId('add-bar')).toBeVisible();
   });
 });
 

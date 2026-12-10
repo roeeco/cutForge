@@ -7,13 +7,15 @@ import { assemblySteps } from '../model/assembly';
 import { pieceCopies } from '../model/pack';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { Lang } from '../i18n';
+import { heldCode } from '../standards/name';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
 /** The words a printed plan uses, in the interface's language. */
 export function specText(d: Design, t: T, lang: Lang): SpecText {
   return {
-    title: d.name || t('top.untitled'),
+    // the trade code beside the name while the design is still that package (STANDARD_LIBRARY_PLAN.md L4)
+    title: [d.name || t('top.untitled'), heldCode(d)].filter(Boolean).join(' · '),
     date: new Date().toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB'),
     material: t(d.material.nameKey as 'mat.ply3'),
     blank: t('spec.blank'),

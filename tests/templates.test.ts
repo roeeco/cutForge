@@ -21,8 +21,8 @@ describe('template registry', () => {
         // (milestone C5's flat pieces are one board with flaps, or two or four boards; milestone 156's insert two to nine;
         // milestones 165–166: a laptop stand is two wedges, a grid insert three boards, a desk sign three, a bookend three;
         // milestone 178: a flyer stand two, a pegboard one; milestone 179: a roll holder three; a book cover and a clock three;
-        // PACXIO_PORT_PLAN.md §3.7: a flat card one)
-        expect(d.order.length, `${t.id} ${m.id}`).toBeGreaterThan(['envelope', 'cardHolder', 'folder', 'insert', 'laptopStand', 'gridInsert', 'deskSign', 'bookend', 'flyerStand', 'pegboard', 'rollHolder', 'bookCover', 'clockFace', 'flatCard'].includes(t.id) ? 0 : 3);
+        // PACXIO_PORT_PLAN.md §3.7: a flat card one; STANDARD_LIBRARY_PLAN.md L13: a pillow pack two)
+        expect(d.order.length, `${t.id} ${m.id}`).toBeGreaterThan(['envelope', 'cardHolder', 'folder', 'insert', 'laptopStand', 'gridInsert', 'deskSign', 'bookend', 'flyerStand', 'pegboard', 'rollHolder', 'bookCover', 'clockFace', 'flatCard', 'pillow'].includes(t.id) ? 0 : 3);
         expect(d.order.every((id) => id.startsWith('t:')), `${t.id} ${m.id}`).toBe(true);
         expect(Object.values(d.connections).some((c) => c.broken), `${t.id} ${m.id}`).toBe(false);
         expect(validate(d).map((i) => i.key), `${t.id} ${m.id}`).toEqual([]);
@@ -51,8 +51,14 @@ describe('organiser', () => {
   it('corrugated: folded tray (one piece) with glue flaps; the walls have slots only for the dividers’ tabs', () => {
     for (const m of [CORR16, CORR4]) {
       const d = generate(org, m, defaults(org));
-      expect(Object.values(d.connections).filter((c) => c.kind === 'glue')).toHaveLength(4);
       const dividerIds = Object.keys(d.panels).filter((id) => id.startsWith('t:div'));
+      const byDivider = (c: (typeof d.connections)[string]) => dividerIds.includes(c.a.panelId) || dividerIds.includes(c.b.panelId);
+      // the tray's four corners are glued; the dividers' ends take glue flaps on every corrugated board (26 November on
+      // 1.6 mm, 6 December on 4 mm too: the owner, "default joint option for cardboard ... should be glue flaps")
+      expect(Object.values(d.connections).filter((c) => c.kind === 'glue' && !byDivider(c))).toHaveLength(4);
+      const ends = Object.values(d.connections).filter((c) => !c.grown && c.kind !== 'halflap' && byDivider(c) && c.a.panelId !== 't:base' && c.b.panelId !== 't:base');
+      expect(ends.length).toBeGreaterThan(0);
+      expect(ends.every((c) => c.kind === 'glue'), `${m.id}: ${ends.map((c) => c.kind)}`).toBe(true);
       for (const w of [0, 1, 2, 3]) {
         const fromDividers = Object.values(d.connections).filter((c) => !c.grown && c.kind === 'tabslot' && dividerIds.includes(c.a.panelId)).flatMap((c) => c.geom!.holes).filter((h) => h.panelId === `t:wall${w}`);
         expect(panelExtras(d, d.panels[`t:wall${w}`]).holes).toHaveLength(fromDividers.length);

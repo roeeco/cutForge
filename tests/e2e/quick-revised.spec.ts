@@ -4,7 +4,7 @@
 // across a box's top never makes a finger-jointed lid; a carton's card shows
 // Lid and Bottom and no other list; nothing Quick build hides is on screen.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, exportOptions, openSettings } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => (window as any).__cutforge.store.getState().design);
@@ -26,7 +26,7 @@ async function start(page: Page, mat: string, lang: string) {
 }
 /** Box of a kind: drag the footprint, ✓; the base is selected. */
 async function box(page: Page, kind: 'open' | 'lid' | 'carton') {
-  await page.getByTestId('quick-box').click();
+  await page.getByTestId('add-box').click();
   await page.getByTestId(`box-kind-${kind}`).click();
   await drag(page, await pt(page, -55, -35), await pt(page, 55, 35));
   await page.getByTestId('extrude-go').click();
@@ -74,7 +74,7 @@ for (const lang of ['en', 'he'])
       const n = await design(page);
       const base = n.order[0];
       const back = (Object.values(n.connections) as any[]).find((c) => c.grown && c.a.panelId === base && c.a.edge === 'e2').b.panelId;
-      await page.getByTestId('quick-wall').click();
+      await page.getByTestId('add-wall').click();
       const bw = n.panels[back];
       const e2 = await S<{ x: number; y: number }>(page, (a: any) => (window as any).__cutforge.project(a.id, a.x, a.y), { id: back, x: bw.w * 0.2, y: bw.h });
       await page.mouse.move(e2.x, e2.y, { steps: 3 });
@@ -94,12 +94,12 @@ for (const lang of ['en', 'he'])
     page.on('pageerror', (e) => errors.push(e.message));
     await start(page, 'card-0.5', lang);
     // greyed for a regular footprint, with its reason
-    await page.getByTestId('quick-box').click();
+    await page.getByTestId('add-box').click();
     await page.getByTestId('box-regular').click();
     await page.getByTestId('box-kind-carton').click({ force: true });
     await expect(page.getByTestId('box-kind-why')).toBeVisible();
     await page.getByTestId('box-rect').click();
-    await page.getByTestId('tool-select').click();
+    await page.getByTestId('add-box').click(); // the bar's Box again: back to Select (LEAN_LEVELS_PLAN.md)
     const d = await box(page, 'carton');
     const tray = Object.values(d.trays)[0] as any;
     expect(tray).toMatchObject({ base: 'open', bottom: 'snap', top: 'tuck' });
@@ -116,6 +116,7 @@ for (const lang of ['en', 'he'])
     await nothingHidden(page);
     // No glue: one switch in the settings card
     await S(page, () => (window as any).__cutforge.store.getState().select(null));
+    await openSettings(page, 'joints');
     await page.getByTestId('settings-no-glue').check();
     const g = await design(page);
     expect((Object.values(g.connections) as any[]).filter((c) => c.trayId && !c.grown && c.kind === 'glue')).toEqual([]);
@@ -128,6 +129,7 @@ for (const lang of ['en', 'he'])
     await page.getByTestId('less-close').click();
     // the download: nominal, and where the kerf is set
     await page.getByTestId('open-export').click();
+    await exportOptions(page);
     await expect(page.getByTestId('kerf-choice')).toHaveCount(0);
     await expect(page.getByTestId('kerf-box')).toContainText('0.1');
     expect(errors).toEqual([]);
@@ -162,7 +164,8 @@ test.describe('Workshop', () => {
     await page.getByTestId('lid-select').click();
     await expect(page.getByTestId('closure-lip')).toBeVisible();
     await page.getByTestId('view-2d').click();
-    await expect(page.getByTestId('nest')).toBeVisible();
     await expect(page.getByTestId('use-less')).toBeVisible();
+    await page.getByTestId('yield-steps').locator('summary').click();
+    await expect(page.getByTestId('nest')).toBeVisible();
   });
 });

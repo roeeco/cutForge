@@ -144,7 +144,7 @@ test('walls all around, then a lid from the back wall: the summary and the butto
   const past = s.past;
   // Add walls all around: the count, height and joints, before Add walls; Cancel leaves the design as it was
   await page.getByTestId('extrude').click();
-  await expect(page.getByTestId('extrude-summary')).toContainText('4 walls, 40 mm high');
+  await expect(page.getByTestId('extrude-summary')).toContainText('4 walls, the box 40 mm high outside');
   await expect(page.getByTestId('extrude-card-go')).toHaveText('Add walls');
   await expect(page.getByTestId('extrude-go')).toHaveText('Add walls');
   await page.getByTestId('extrude-card-cancel').click();
@@ -187,6 +187,10 @@ test('walls all around, then a lid from the back wall: the summary and the butto
   // and again, through the stage's tag, then ✓: the box's lid, one undo step
   await page.getByTestId('add-from-edge').click();
   await page.getByTestId('edge-tag-e2').click();
+  // ONE_FRAME_PLAN.md U1, T6: a grow starts no taller than its board (the wall is 40 mm), so the depth is typed again
+  await expect(page.getByTestId('grow-height')).toHaveValue('40');
+  await page.getByTestId('grow-height').fill('85');
+  await page.getByTestId('grow-height').press('Tab');
   await expect(page.getByTestId('grow-card-go')).toHaveText('Add lid');
   await page.getByTestId('grow-card-go').click();
   s = await st(page);

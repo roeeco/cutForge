@@ -4,10 +4,10 @@
 // chooser's flap or lock. *Build from boards*: a board on each face, material inward (the
 // shape is the outside), corners found as for any box and given the chooser's joint.
 // Pure and deterministic: ids come from keys, the unfolder's seed is the design's id.
-import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3 } from './types';
+import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3, WallInsert } from './types';
 import type { EdgeKey, FaceKey, PEdge, Polyhedron } from './polyhedron';
 import { polyIssues, type PolyIssue } from './polyhedron';
-import { addFreePanel, autoConnect, connectSeam, solve } from './ops';
+import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
 import { addSeamNet, boardId, seamId } from './seamNet';
 import { islandOrder, unfold, type Unfolding, type UnfoldIssue, type UnfoldSpec } from './unfold';
 import { netGroups, netOverlaps } from './pieces';
@@ -15,15 +15,34 @@ import { chooseJoint, closingFace, type SeamCtx, type SeamRole } from './jointCh
 import { cornerFit, MAX_CORNER, MIN_CORNER } from './seams';
 import { boardReliefs } from './boardRelief';
 import { FACE, findEdge, panelEdges } from './edges';
-import { edgeWorld, matDir } from './frame';
+import { edgeWorld, matDir, toLocal, toWorld } from './frame';
 import { tOf } from './materials';
 import { pieceRoot, placementPiece } from './keys';
 import { v3dot, v3len, v3norm, v3sub } from '../geom/v3';
 import type { MsgKey } from '../i18n';
 
-export type MakeIssue = { kind: 'poly'; issue: PolyIssue } | { kind: 'unfold'; issue: UnfoldIssue } | { kind: 'corner'; edge: EdgeKey; dihedral: number } | { kind: 'empty' } | { kind: 'noLast' } | { kind: 'holeWall'; n: number } | { kind: 'overlap'; edges: EdgeKey[] };
-/** What a remake could not keep (milestone 129): hand-added work on faces and choices on edges that no longer exist. */
-export type Lost = { faces: FaceKey[]; edges: EdgeKey[] };
+export type MakeIssue =
+  | { kind: 'poly'; issue: PolyIssue }
+  | { kind: 'unfold'; issue: UnfoldIssue }
+  | { kind: 'corner'; edge: EdgeKey; dihedral: number }
+  | { kind: 'empty' }
+  | { kind: 'noLast' }
+  | { kind: 'holeWall'; n: number }
+  | { kind: 'overlap'; edges: EdgeKey[] }
+  // a lid by a cut that does not fit the shape (ONE_FRAME_PLAN.md U1, T8): the deepest that would, and one to offer
+  | { kind: 'lid'; max: number; fit: number }
+  // a face made a lid that could not be (U3): left open, and why
+  | { kind: 'lidFace'; face: FaceKey; why: 'shape' | 'hinge' };
+/**
+ * What a remake could not keep (milestone 129): hand-added work on faces and choices on edges that no longer exist; and
+ * boards grown by hand off a made board whose face is gone (U1, T9), left where they were, unjoined.
+ */
+export type Lost = { faces: FaceKey[]; edges: EdgeKey[]; boards: string[] };
+/** How many things a remake could not keep, as the Make card counts them. */
+export const lostCount = (l: Lost) => l.faces.length + l.edges.length + (l.boards?.length ?? 0);
+
+/** The hem Make itself puts round a lid by a cut's rim on card (an edge flap with this id prefix): Make's, not the student's. */
+export const MADE_HEM = 'hem-';
 export type MakeResult = { unfolding?: Unfolding; issues: MakeIssue[]; changed?: number; lost?: Lost };
 
 /** What the student added to a made model, by key, to carry across a remake. */
@@ -34,21 +53,32 @@ type Carry = {
   joints: Record<EdgeKey, ConnectionKind>;
   opts: Record<EdgeKey, Partial<Pick<Connection, 'fingers' | 'tabs' | 'crease' | 'flap' | 'tabLen' | 'lockDepth'>>>;
   cuts: Record<EdgeKey, 'fold' | 'cut'>;
+  /** Boards grown by hand off a made board (U1, T9): their joint to it, by the face it was made from. */
+  grown: { face: FaceKey; c: Connection }[];
+  /** Boards the student named (ONE_FRAME_PLAN.md U4): their names win over the made names, by face. */
+  names: Record<FaceKey, string>;
 };
 
 /** Gather what the student did on the last made model (milestone 129, §4.5 step 3). */
 function gather(d: Design): Carry {
-  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {} };
+  const c: Carry = { details: {}, normals: {}, joints: {}, opts: {}, cuts: {}, grown: [], names: {} };
   for (const id of d.order) {
     const p = d.panels[id];
     if (!p?.src) continue;
-    if (p.details.length || p.lines?.length || p.edgeFlaps?.length || p.foldOvers?.length)
+    if (!/^\d*$/.test(p.name.trim())) c.names[p.src.face] = p.name;
+    // the hems Make put round a lid's rim are made again with the lid, or go with it: not the student's (U1, T5:
+    // ticking and unticking *A lid by a cut* said 4 changes could not be kept)
+    const flaps = p.edgeFlaps?.filter((f) => !f.id.startsWith(MADE_HEM));
+    if (p.details.length || p.lines?.length || flaps?.length || p.foldOvers?.length)
     {
-      c.details[p.src.face] = JSON.parse(JSON.stringify({ details: p.details, lines: p.lines, edgeFlaps: p.edgeFlaps, foldOvers: p.foldOvers }));
+      c.details[p.src.face] = JSON.parse(JSON.stringify({ details: p.details, lines: p.lines, edgeFlaps: flaps?.length ? flaps : undefined, foldOvers: p.foldOvers }));
       c.normals[p.src.face] = normalOf(p);
     }
   }
   for (const x of Object.values(d.connections)) {
+    // a board grown by hand off a made board: its joint is taken away with the made board, and put back on the board
+    // made from the same face (U1, T9)
+    if (x.grown && d.panels[x.a.panelId]?.src && d.panels[x.b.panelId] && !d.panels[x.b.panelId].src) c.grown.push({ face: d.panels[x.a.panelId].src!.face, c: JSON.parse(JSON.stringify(x)) });
     if (!x.src) continue;
     if (x.picked) c.joints[x.src] = x.kind;
     // a seam kind the student picked keeps its edge cut, whatever net a remake finds
@@ -71,8 +101,35 @@ export const sheetOf = (d: Pick<Design, 'sheetMargin'>, m: MaterialProfile) => (
 const span = (P: Polyhedron, f: FaceKey, e: PEdge) => Math.abs(P.faces[f].area) / Math.max(1e-6, e.len);
 
 /** The unfolder's spec for a Make (all but the flap depths, which `unfoldFlaps` gives): the same here and in the Worker. */
-export function unfoldSpecOf(d: Pick<Design, 'id' | 'sheetMargin'>, mat: MaterialProfile, spec: MakeSpec): Omit<UnfoldSpec, 'flap'> {
-  return { sheet: sheetOf(d, mat), prefer: spec.prefer, fixed: spec.edges, open: spec.open, seed: d.id, clearance: mat.thickness, foldAllowance: mat.foldAllowance };
+export function unfoldSpecOf(d: Pick<Design, 'id' | 'sheetMargin'>, mat: MaterialProfile, spec: MakeSpec, P?: Polyhedron): Omit<UnfoldSpec, 'flap'> {
+  const lid = P ? lidEdges(P, spec) : {};
+  const fixed = Object.keys(lid).length ? { ...(spec.edges ?? {}), ...lid } : spec.edges;
+  return { sheet: sheetOf(d, mat), prefer: spec.prefer, fixed, open: spec.open, seed: d.id, clearance: mat.thickness, foldAllowance: mat.foldAllowance };
+}
+
+/** The faces made lids (ONE_FRAME_PLAN.md U3): laid by the unfolder, then grown off their hinge instead. */
+export const lidKeys = (spec: Pick<MakeSpec, 'lids'>): FaceKey[] => Object.keys(spec.lids ?? {});
+
+/** Every face Make leaves out of the net it lays itself: the open ones and the lids (grown afterwards). */
+const leftOut = (spec: MakeSpec) => new Set([...(spec.open ?? []), ...lidKeys(spec)]);
+
+/** The edge two faces share (on their outlines), if any. */
+function sharedEdge(P: Polyhedron, a: FaceKey, b: FaceKey): PEdge | undefined {
+  return Object.values(P.edges).find((e) => ((e.a === a && e.b === b) || (e.a === b && e.b === a)) && e.ea.ring === 0 && e.eb.ring === 0);
+}
+
+/**
+ * A lid face's edges for the unfolder (U3): its hinge a fold, the rest cut, so the net keeps room for the lid where it
+ * folds off its hinge, and nothing is joined to its free edges.
+ */
+export function lidEdges(P: Polyhedron, spec: Pick<MakeSpec, 'lids'>): Record<EdgeKey, 'fold' | 'cut'> {
+  const out: Record<EdgeKey, 'fold' | 'cut'> = {};
+  for (const [k, l] of Object.entries(spec.lids ?? {})) {
+    if (!P.faces[k]) continue;
+    const hinge = sharedEdge(P, k, l.hinge);
+    for (const e of Object.values(P.edges)) if (e.a === k || e.b === k) out[e.key] = e === hinge ? 'fold' : 'cut';
+  }
+  return out;
 }
 
 /** How many times Make re-unfolds after finding folds the engine could not lay (each try cuts them). */
@@ -127,10 +184,15 @@ function netProblems(d: Design): EdgeKey[] {
 
 /** The depth the unfolder fits each cut edge's flap to (a slit lock's with its tongue), for a Worker that cannot take a function. */
 export function unfoldFlaps(P: Polyhedron, mat: MaterialProfile, spec: MakeSpec): Record<EdgeKey, number> {
-  const open = new Set(spec.open ?? []);
+  const open = leftOut(spec);
   const last = closingFace(Object.values(P.faces).filter((f) => !open.has(f.key)).map((f) => ({ key: f.key, n: f.n, area: f.area })));
   const out: Record<EdgeKey, number> = {};
   for (const e of Object.values(P.edges)) {
+    // a lid's free edges have no flap (U3)
+    if (spec.lids && (spec.lids[e.a] || spec.lids[e.b])) {
+      out[e.key] = 0;
+      continue;
+    }
     const ch = seamChoice(P, e, mat, last, spec.seams);
     out[e.key] = ch.kind === 'glue' || ch.kind === 'lock' ? (ch.params.flap ?? 0) + (ch.kind === 'lock' ? lockTongue(mat) : 0) : 0;
   }
@@ -190,13 +252,13 @@ export function reassemble(d: Design, P: Polyhedron, spec0: MakeSpec, unfolding?
   if (!Object.keys(spec.edges!).length) delete spec.edges;
   const r = build(d, P, spec, unfolding);
   r.lost = applyCarry(d, P, carry, spec);
-  if (r.lost.faces.length || r.lost.edges.length) solve(d);
+  if (lostCount(r.lost)) solve(d);
   return r;
 }
 
 /** Put the carried work back on the boards and joints that still exist; the rest is lost and listed. */
 function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Lost {
-  const lost: Lost = { faces: [], edges: [] };
+  const lost: Lost = { faces: [], edges: [], boards: [] };
   const byFace = new Map(d.order.filter((id) => d.panels[id]?.src).map((id) => [d.panels[id].src!.face, d.panels[id]]));
   const taken = new Set<string>();
   for (const [face, w] of Object.entries(carry.details)) {
@@ -227,8 +289,28 @@ function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Los
     taken.add(p.id);
     p.details = w.details;
     if (w.lines) p.lines = w.lines;
-    if (w.edgeFlaps) p.edgeFlaps = w.edgeFlaps;
+    // the student's flaps beside the hems a lid by a cut made again
+    if (w.edgeFlaps) p.edgeFlaps = [...(p.edgeFlaps ?? []).filter((f) => f.id.startsWith(MADE_HEM) && !w.edgeFlaps!.some((x) => x.edge === f.edge)), ...w.edgeFlaps];
     if (w.foldOvers) p.foldOvers = w.foldOvers;
+  }
+  // the student's names, on the board of the same face; a named face that is gone is listed with the faces lost
+  for (const [face, name] of Object.entries(carry.names)) {
+    const p = byFace.get(face);
+    if (p) p.name = name;
+    else if (!lost.faces.includes(face)) lost.faces.push(face);
+  }
+  // boards grown off a made board, joined again to the board of the same face where it still has that edge free; one
+  // whose face or edge is gone is left where it was and listed once
+  for (const { face, c } of carry.grown) {
+    const p = byFace.get(face);
+    const child = d.panels[c.b.panelId];
+    if (!child) continue;
+    const joined = p && Object.values(d.connections).some((x) => (x.a.panelId === p.id && x.a.edge === c.a.edge) || (x.b.panelId === p.id && x.b.edge === c.a.edge));
+    if (!p || !findEdge(p, c.a.edge) || joined) {
+      if (!lost.boards.includes(child.id)) lost.boards.push(child.id);
+      continue;
+    }
+    d.connections[c.id] = { ...c, a: { ...c.a, panelId: p.id } };
   }
   const byEdge = new Map(Object.values(d.connections).filter((c) => c.src).map((c) => [c.src!, c]));
   for (const [edge, o] of Object.entries(carry.opts)) {
@@ -242,7 +324,7 @@ function applyCarry(d: Design, P: Polyhedron, carry: Carry, spec: MakeSpec): Los
       if (spec.joints) delete spec.joints[k];
       if (spec.edges) delete spec.edges[k];
     }
-  if (Object.keys(carry.details).length) solve(d);
+  if (Object.keys(carry.details).length || carry.grown.length) solve(d);
   return lost;
 }
 
@@ -251,7 +333,8 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
   d.make = spec;
   d.outcome = spec.as;
   const issues: MakeIssue[] = polyIssues(P, d.material.thickness).map((issue) => ({ kind: 'poly' as const, issue }));
-  const open = new Set(spec.open ?? []);
+  // the faces left open, and the lids (U3: laid by the unfolder, but grown off their hinge once the net is laid)
+  const open = leftOut(spec);
   if (!Object.keys(P.faces).some((k) => !open.has(k))) {
     solve(d);
     return { issues: [{ kind: 'empty' }] };
@@ -263,17 +346,20 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
     // a slit lock's tongues reach past its flap (as slitLock lays them): the unfolder fits the flap and its tongue
     const tongue = lockTongue(mat);
     const flapOf = (e: PEdge) => {
+      if (spec.lids && (spec.lids[e.a] || spec.lids[e.b])) return 0;
       const ch = seamChoice(P, e, mat, last, spec.seams);
       return ch.kind === 'glue' || ch.kind === 'lock' ? (ch.params.flap ?? 0) + (ch.kind === 'lock' ? tongue : 0) : 0;
     };
-    const base = unfoldSpecOf(d, mat, spec);
+    const base = unfoldSpecOf(d, mat, spec, P);
     let u = unfolding ?? unfold(P, { ...base, flap: flapOf });
     // lay the net, check it as laid, and cut what the engine could not lay (then unfold again)
     const avoid: EdgeKey[] = [];
+    let lidIssues: MakeIssue[] = [];
     for (let k = 0; ; k++) {
       if (k) clearMade(d);
       layFold(d, P, spec, u, mat, last, tongue, open);
       solve(d);
+      lidIssues = growLids(d, P, spec);
       const bad = k < REPAIRS ? netProblems(d).filter((e) => !avoid.includes(e)) : [];
       if (!bad.length) break;
       avoid.push(...bad);
@@ -283,6 +369,7 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
     // export check said it before)
     const left = netProblems(d);
     if (left.length) issues.push({ kind: 'overlap', edges: left });
+    issues.push(...lidIssues);
     // the pieces are the net as laid: a split is told by its real count
     const pieces = netGroups(d).filter((g) => d.panels[g[0].panelId]?.src).length;
     for (const issue of u.issues) {
@@ -296,7 +383,243 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
     if (pieces > bodies) issues.push({ kind: 'unfold', issue: { kind: 'split', n: pieces, why: split?.kind === 'split' ? split.why : 'overlap' } });
     return { unfolding: u, issues };
   }
-  return buildBoards(d, P, spec, mat, faces, last, issues);
+  const r = buildBoards(d, P, spec, mat, faces, last, issues);
+  r.issues.push(...growLids(d, P, spec));
+  if (spec.lid) lidLips(d, P, spec.lid);
+  return r;
+}
+
+/** A lid by a cut's lip strip on boards is Make's own, by this prefix and the wall's face key. */
+export const LIP_FACE = 'lip/';
+
+/**
+ * A lid by a cut on boards gets a lip, so it locates on its box (ONE_FRAME_PLAN.md U3 item 5): a strip glued face to
+ * face inside each of the box's walls at the cut, standing up past it into the lid as a telescoping lid's rim does
+ * (src/model/lid.ts), half its height on the wall and half above. The lid's walls go round it; each strip stops short
+ * of the walls across its ends and their strips (two thicknesses and 1 mm), and stands no higher than the lid's inside.
+ * A wall that does not stand across the cut (a slope cut nearly along itself), or too short a strip, gets none.
+ */
+function lidLips(d: Design, P: Polyhedron, lid: number) {
+  const cut = P.faces['cut'];
+  if (!cut) return;
+  let any = false;
+  for (const e of Object.values(P.edges)) {
+    const k = e.a === 'cut' ? e.b : e.b === 'cut' ? e.a : null;
+    const W = k ? d.panels[boardId(k)] : undefined;
+    if (!k || !W || Math.abs(v3dot(P.faces[k].n, cut.n)) > 0.5) continue;
+    const t = tOf(d, W.id);
+    const rise = Math.min(brimDepth(lid * 2, t), lid - t - 1);
+    const down = Math.min(rise, reach(P, k, e) - t - 1);
+    const s = 2 * t + 1;
+    if (rise < 4 || down < 4 || e.len - 2 * s < 10) continue;
+    // in the wall's own coordinates: along the cut, and across it into the wall (towards the face's middle)
+    const a = toLocal(W.frame, e.p), b = toLocal(W.frame, e.q);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    const f = P.faces[k];
+    const mid = toLocal(W.frame, faceAt(f, f.outer.reduce((m, q) => ({ x: m.x + q.x / f.outer.length, y: m.y + q.y / f.outer.length }), { x: 0, y: 0 })));
+    const sg = (mid.x - a.x) * -uy + (mid.y - a.y) * ux >= 0 ? 1 : -1;
+    const nx = -uy * sg, ny = ux * sg;
+    const at = (along: number, into: number) => ({ x: a.x + ux * along + nx * into, y: a.y + uy * along + ny * into });
+    let pts = [at(s, -rise), at(len - s, -rise), at(len - s, down), at(s, down)];
+    const area = pts.reduce((m, q, i) => m + q.x * pts[(i + 1) % 4].y - pts[(i + 1) % 4].x * q.y, 0);
+    if (area < 0) pts = pts.reverse();
+    const x0 = Math.min(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y));
+    const id = placeBoardOn(d, W.id, { face: 1, x: x0, y: y0, rot: 0, pose: 'flat' }, pts.map((q) => ({ x: q.x - x0, y: q.y - y0 })), `lip-${W.id}`);
+    d.panels[id].src = { face: `${LIP_FACE}${k}` };
+    laminateBoards(d, W.id, id);
+    any = true;
+  }
+  if (any) solve(d);
+}
+
+/** Is a face a rectangle, with no holes (a lid grown off one of its edges is a rectangle)? */
+export function faceIsRect(f: Polyhedron['faces'][string]): boolean {
+  const o = f.outer;
+  if (o.length !== 4 || f.holes.length) return false;
+  for (let i = 0; i < 4; i++) {
+    const a = o[i], b = o[(i + 1) % 4], c = o[(i + 2) % 4];
+    const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+    if (Math.abs(ux * vx + uy * vy) > 1e-3 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) return false;
+  }
+  return true;
+}
+
+/** A point of a face, in world. */
+const faceAt = (f: Polyhedron['faces'][string], q: { x: number; y: number }): V3 => [0, 1, 2].map((i) => f.frame.o[i] + f.frame.u[i] * q.x + f.frame.v[i] * q.y) as V3;
+
+/**
+ * Each face made a lid (ONE_FRAME_PLAN.md U3), grown off its hinge's board: a board folded off that edge, as deep as
+ * the face reaches back from it, turned to lie where the face is, its other edges free. The closures then close it
+ * where it reaches its box (`sealOf`, a box with no tray). It is Make's own (`src`: its face key), so a remake makes it
+ * again and the student's work on it is carried as on any made board. A face of any other outline (a gable, a slope
+ * of a pyramid) is the same board drawn to the face's outline (`traceFace`), a hinged flap: on card and corrugated its
+ * edge farthest from the hinge ends in a tuck flap (milestones 161–163's endings), the rest free. A face with a hole
+ * in it, one whose outline a board grown off that hinge cannot follow, or whose hinge is not a made board's free edge,
+ * is left open and said. The design is solved.
+ */
+function growLids(d: Design, P: Polyhedron, spec: MakeSpec): MakeIssue[] {
+  const issues: MakeIssue[] = [];
+  for (const [k, l] of Object.entries(spec.lids ?? {})) {
+    const f = P.faces[k];
+    const e = f ? sharedEdge(P, k, l.hinge) : undefined;
+    const hingeId = boardId(l.hinge);
+    const ref = e && (e.a === l.hinge ? e.ea : e.eb);
+    if (!f || !e || !ref || !d.panels[hingeId]) {
+      issues.push({ kind: 'lidFace', face: k, why: 'hinge' });
+      continue;
+    }
+    const rect = faceIsRect(f);
+    if (!rect && f.holes.length) {
+      issues.push({ kind: 'lidFace', face: k, why: 'shape' });
+      continue;
+    }
+    const edge = `e${ref.i}`;
+    // a rectangle as deep as it reaches back from the hinge; any other outline as far as its farthest point
+    const height = rect ? span(P, k, e) : reach(P, k, e);
+    const mid = f.outer.reduce((a, q) => ({ x: a.x + q.x / f.outer.length, y: a.y + q.y / f.outer.length }), { x: 0, y: 0 });
+    const at = faceAt(f, mid);
+    // the grow that lies where the face is: the turn inside the solid, or its other side, either way up; of those that
+    // do, folded, the one whose material lies into the solid, as every made board's does (its dust flaps then fold in
+    // under it); boards, the one resting on its walls
+    const tol = Math.max(2, 2 * d.material.thickness) + 1;
+    let best: { opts: Parameters<typeof growPanel>[3]; gap: number; liked: boolean } | null = null;
+    for (const angle of [...new Set([Math.round(e.dihedral * 1000) / 1000, Math.round((360 - e.dihedral) * 1000) / 1000])])
+      for (const dir of ['up', 'down'] as const) {
+        const opts = { height, angle, dir, kind: 'fold' as const };
+        const x: Design = JSON.parse(JSON.stringify(d));
+        const g = growPanel(x, hingeId, edge, opts);
+        if (!g) continue;
+        const L = x.panels[g.panelId];
+        const c = toWorld(L.frame, L.w / 2, L.h / 2, 0);
+        // a rectangle: its middle on the face's; any other outline: the face's middle in the board's plane, on its
+        // side of the hinge (a triangle's middle is a third of the way up, not half)
+        const q = toLocal(L.frame, at);
+        const off = Math.abs(v3dot(v3sub(at, L.frame.o), matDir(L.frame)));
+        const gap = rect ? v3len(v3sub(c, at)) : q.y > 0 && q.y < L.h ? off : Infinity;
+        const liked = (v3dot(matDir(L.frame), f.n) < 0) === (spec.as === 'fold');
+        const better = !best || (gap < tol) !== (best.gap < tol) ? gap < tol || !best : liked !== best.liked ? liked : gap < best.gap;
+        if (better) best = { opts, gap, liked };
+      }
+    const g = best && best.gap < tol ? growPanel(d, hingeId, edge, best.opts) : null;
+    if (!g) {
+      issues.push({ kind: 'lidFace', face: k, why: 'hinge' });
+      continue;
+    }
+    const L = d.panels[g.panelId];
+    L.src = { face: k };
+    if (!rect) {
+      solve(d);
+      if (!traceFace(d, g.panelId, f)) {
+        deletePanel(d, g.panelId);
+        issues.push({ kind: 'lidFace', face: k, why: 'shape' });
+        continue;
+      }
+      // the boards round it, which it closes on (its hinge's apart)
+      const round = Object.values(P.edges)
+        .filter((x) => (x.a === k || x.b === k) && x !== e && x.ea.ring === 0 && x.eb.ring === 0)
+        .map((x) => boardId(x.a === k ? x.b : x.a))
+        .filter((id, i, all) => d.panels[id] && id !== hingeId && all.indexOf(id) === i);
+      if (round.length) d.panels[g.panelId].restsOn = round;
+      solve(d);
+      tuckFarEdge(d, g.panelId);
+      continue;
+    }
+    if (l.closure) setClosure(d, g.panelId, { style: l.closure });
+  }
+  solve(d);
+  return issues;
+}
+
+/** How far a face reaches back from one of its edges: its farthest point's distance from the edge's line. */
+function reach(P: Polyhedron, k: FaceKey, e: PEdge): number {
+  const f = P.faces[k];
+  const u = v3norm(v3sub(e.q, e.p));
+  let most = 0;
+  for (const q of f.outer) {
+    const w = v3sub(faceAt(f, q), e.p);
+    const along = v3dot(w, u);
+    most = Math.max(most, v3len([w[0] - u[0] * along, w[1] - u[1] * along, w[2] - u[2] * along]));
+  }
+  return most;
+}
+
+/**
+ * Draw a board grown off a lid's hinge to its face's outline: the face's corners, in the board's own frame, become
+ * its free corners (the hinge's ends its bottom corners, slid along the hinge; two more its top corners) and points
+ * inserted on its free edges. Each split of the corners between the top two and the inserts is tried until the
+ * board's outline is the face's (within a tenth of a millimetre at every corner). False when none is.
+ */
+function traceFace(d: Design, id: string, f: Polyhedron['faces'][string]): boolean {
+  const B = d.panels[id];
+  if (!B || B.sketch.kind !== 'wall') return false;
+  const raw = f.outer.map((q) => toLocal(B.frame, faceAt(f, q)));
+  const n = raw.length;
+  // the hinge's ends: the two lowest corners, next to each other round the outline and level with each other (the face
+  // lies on the board's outer face, a board's thickness or so off its frame: measured from them)
+  const low = Math.min(...raw.map((q) => q.y));
+  let a = -1;
+  for (let i = 0; i < n; i++) {
+    const p = raw[i], q = raw[(i + 1) % n];
+    if (Math.abs(p.y - q.y) < 0.05 && p.y < low + 0.05) a = i;
+  }
+  if (a < 0) return false;
+  const y0 = raw[a].y;
+  if (Math.abs(y0) > 2 * tOf(d, id) + 0.5) return false;
+  const pts = raw.map((q) => ({ x: q.x, y: q.y - y0 }));
+  const b = (a + 1) % n;
+  // walk the free corners from the bottom right corner's end round to the bottom left's
+  const [left, right] = pts[a].x <= pts[b].x ? [a, b] : [b, a];
+  const step = right === b ? 1 : -1;
+  const chain: { x: number; y: number }[] = [];
+  for (let i = (right + step + n) % n; i !== left; i = (i + step + n) % n) chain.push(pts[i]);
+  if (!chain.length) return false;
+  const h = Math.max(...chain.map((q) => q.y));
+  if (h < 1) return false;
+  const want = [pts[left], pts[right], ...chain];
+  const close = (es: { a: { x: number; y: number } }[]) =>
+    es.length === want.length && want.every((q) => es.some((e) => Math.hypot(e.a.x - q.x, e.a.y - q.y) < 0.1));
+  const keep = { w: B.w, h: B.h, sketch: B.sketch };
+  B.h = h;
+  for (let i = 0; i < chain.length; i++)
+    for (let j = i; j < chain.length; j++) {
+      const ins: WallInsert[] = [];
+      // the board's free edges, from its corners as drawn: e1 (bottom right to top right), e2 (to top left), e3
+      const br = { x: pts[right].x, y: 0 }, tr = chain[i], tl = chain[j], bl = { x: pts[left].x, y: 0 };
+      const put = (edge: 'e1' | 'e2' | 'e3', from: { x: number; y: number }, to: { x: number; y: number }, qs: { x: number; y: number }[]) => {
+        const L = Math.hypot(to.x - from.x, to.y - from.y);
+        if (L < 1e-6) return qs.length === 0;
+        const u = { x: (to.x - from.x) / L, y: (to.y - from.y) / L };
+        // outward of a counter-clockwise outline: the edge's right-hand side
+        const out = { x: u.y, y: -u.x };
+        let last = 0;
+        for (const q of qs) {
+          const t = ((q.x - from.x) * u.x + (q.y - from.y) * u.y) / L;
+          if (t <= last + 1e-6 || t >= 1 - 1e-6) return false;
+          last = t;
+          ins.push({ id: `${edge}l${ins.length}`, edge, t, off: (q.x - from.x) * out.x + (q.y - from.y) * out.y });
+        }
+        return true;
+      };
+      if (!put('e1', br, tr, chain.slice(0, i)) || !put('e2', tr, tl, chain.slice(i + 1, j)) || !put('e3', tl, bl, chain.slice(j + 1))) continue;
+      B.sketch = {
+        kind: 'wall',
+        corners: { bl: { dx: bl.x, dy: 0 }, br: { dx: br.x - B.w, dy: 0 }, tr: { dx: tr.x - B.w, dy: tr.y - h }, tl: { dx: tl.x, dy: tl.y - h } },
+        ...(ins.length ? { inserts: ins } : {}),
+      };
+      if (close(panelEdges(B))) return true;
+    }
+  Object.assign(B, keep);
+  return false;
+}
+
+/** A lid drawn to its face (card, corrugated): its free edge farthest from the hinge ends in a tuck flap, where one can. */
+function tuckFarEdge(d: Design, id: string) {
+  const B = d.panels[id];
+  if (!B) return;
+  const free = panelEdges(B).filter((e) => e.key !== 'e0' && Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) >= 10);
+  const far = free.sort((x, y) => (y.a.y + y.b.y) / 2 - (x.a.y + x.b.y) / 2)[0];
+  if (far) setEnding(d, id, far.key, 'tuck') || setEnding(d, id, far.key, 'plain');
 }
 
 /** Lay a fold net: its boards, folds and seams from an unfolding, each joint chosen (the design is not solved). */
@@ -335,7 +658,7 @@ function layFold(d: Design, P: Polyhedron, spec: MakeSpec, u: Unfolding, mat: Ma
     if (role === 'fold') applyChoice(c, ch.kind === 'fold' ? 'fold' : 'fold', ch.kind === 'fold' ? params : {}, ch.why);
     else {
       const picked = spec.joints?.[e.key];
-      applyChoice(c, picked ?? ch.kind, picked ? {} : params, ch.why);
+      applyChoice(c, picked ?? ch.kind, picked ? {} : params, picked ? 'joint.why.yours' : ch.why);
       if (picked) c.picked = true;
     }
     // a flap that found no room in the net: the seam is left plain and listed
@@ -349,7 +672,7 @@ function layFold(d: Design, P: Polyhedron, spec: MakeSpec, u: Unfolding, mat: Ma
       const p = d.panels[boardId(rim)];
       const ref = e.a === rim ? e.ea : e.eb;
       if (!p || ref.ring !== 0) continue;
-      (p.edgeFlaps ??= []).push({ id: `hem-${ref.i}`, edge: `e${ref.i}`, len: Math.min(10, Math.max(6, e.len / 6)), angle: 180, dir: 'in' });
+      (p.edgeFlaps ??= []).push({ id: `${MADE_HEM}${ref.i}`, edge: `e${ref.i}`, len: Math.min(10, Math.max(6, e.len / 6)), angle: 180, dir: 'in' });
     }
 
 }
@@ -409,7 +732,7 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     c.src = e.key;
     const picked = spec.joints?.[e.key];
     const ch = chooseJoint(seamCtx(P, e, mat, 'corner', last));
-    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, ch.why);
+    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, picked ? 'joint.why.yours' : ch.why);
     if (picked) c.picked = true;
     // an edge glued on a face (an inside corner past a joint's range, twin spheres' waist): the glued edge-to-face
     // seam, which cuts nothing and so never breaks; as a plain corner butt it had no geometry off the square
@@ -439,7 +762,7 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     c.src = e.key;
     const picked = spec.joints?.[e.key];
     const ch = chooseJoint(seamCtx(P, e, mat, 'corner', last));
-    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, ch.why);
+    applyChoice(c, picked ?? ch.kind, picked ? {} : ch.params, picked ? 'joint.why.yours' : ch.why);
     if (picked) c.picked = true;
     c.auto = false;
     joined.add(e.key);

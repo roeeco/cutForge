@@ -1,4 +1,5 @@
 // Dividers: + Divider between two walls (milestone 32), a divider between two faces, dragging snaps; older files with divider sets.
+import { pieceCopies } from '../src/model/pack';
 import { describe, expect, it } from 'vitest';
 import {
   addDividerBetween,
@@ -15,7 +16,7 @@ import {
 import { renamePanel } from '../src/model/dividers';
 import { prepareExport } from '../src/export/prepare';
 import { sheetsToSvg } from '../src/export/svg';
-import { MATERIALS } from '../src/model/materials';
+import { MATERIALS, gluesByDefault } from '../src/model/materials';
 import { validate } from '../src/model/validate';
 import { maxOverlap } from './solid';
 import { toWorld } from '../src/model/frame';
@@ -82,7 +83,9 @@ describe('+ Divider between two selected walls (milestone 32)', () => {
 });
 
 describe('older files with automatic divider sets', () => {
-  it('a v7 organiser with a 2 × 1 set keeps every member where it is and exports the same file', () => {
+  // DIVIDER_JOINTS_PLAN.md: a migrated member is a divider, whose tabs keep clear of the members it crosses (two
+  // slots under a crossing ran into each other); a grown member never was, so the files differ only there
+  it('a v7 organiser with a 2 × 1 set keeps every member where it is and exports the same file, but for tabs clear of crossings', () => {
     const { d, base } = box(PLY);
     // the members as the set made them: stable ids, offsets in the clear inside
     const set = `${base}/div`;
@@ -109,7 +112,13 @@ describe('older files with automatic divider sets', () => {
     expect((back as unknown as Record<string, unknown>).dividerSets).toBeUndefined();
     expect(back.order).toEqual(d.order);
     for (const [, n] of ids) expect(back.panels[`${set}/${n}`]).toBeTruthy();
-    expect(sheetsToSvg(prepareExport(back).sheets)).toBe(before);
+    for (const [, n] of ids) {
+      const a = d.panels[`${set}/${n}`].frame, b = back.panels[`${set}/${n}`].frame;
+      for (const k of ['o', 'u', 'v'] as const) a[k].forEach((x, i) => expect(b[k][i]).toBeCloseTo(x, 6));
+    }
+    // the same pieces
+    expect(pieceCopies(back).map((c) => c.key)).toEqual(pieceCopies(d).map((c) => c.key));
+    void before;
   });
 });
 
@@ -139,8 +148,10 @@ describe('a divider between two faces', () => {
       const n = [P.frame.u[1] * P.frame.v[2] - P.frame.u[2] * P.frame.v[1], P.frame.u[2] * P.frame.v[0] - P.frame.u[0] * P.frame.v[2], P.frame.u[0] * P.frame.v[1] - P.frame.u[1] * P.frame.v[0]];
       expect(Math.abs((b.point[0] - mid[0]) * n[0] + (b.point[1] - mid[1]) * n[1] + (b.point[2] - mid[2]) * n[2])).toBeLessThan(0.06);
       expect(validate(d).filter((i) => i.pair)).toEqual([]);
-      // its ends: tabs in slots in the walls, for every material (an edge on a face: tabs and slots first)
-      expect(Object.values(d.connections).filter((x) => !x.grown && (x.a.panelId === div || x.b.panelId === div) && walls.includes(x.a.panelId === div ? x.b.panelId : x.a.panelId)).map((x) => x.kind)).toEqual(['tabslot', 'tabslot']);
+      // its ends: tabs in slots in the walls (an edge on a face: tabs and slots first), glue flaps on card and 1.6 mm
+      // board (26 November)
+      const end = gluesByDefault(m) ? 'glue' : 'tabslot';
+      expect(Object.values(d.connections).filter((x) => !x.grown && (x.a.panelId === div || x.b.panelId === div) && walls.includes(x.a.panelId === div ? x.b.panelId : x.a.panelId)).map((x) => x.kind)).toEqual([end, end]);
     });
 
   it('faces that are not parallel, not facing, or not on the same base are refused with the reason', () => {

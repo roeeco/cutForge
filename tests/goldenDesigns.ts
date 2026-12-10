@@ -163,7 +163,7 @@ export function roundBoxDesign(m: (typeof MATERIALS)[number], shape: 'circle' | 
 }
 
 /** A tray with a lid folded off its back wall to the front wall's inside face (milestone 67): its closure in the given style. */
-export function closedBox(m: (typeof MATERIALS)[number], style?: 'tuck' | 'tuckLock' | 'tab' | 'glued', thumb = false): Design {
+export function closedBox(m: (typeof MATERIALS)[number], style?: 'tuck' | 'tuckLock' | 'tab' | 'glued', thumb = false, lipOn?: 'e1' | 'e3'): Design {
   const d = createDesign(m);
   const base = addRootPanel(d, 0, 0, 120, 80);
   addTray(d, base, 50);
@@ -182,6 +182,7 @@ export function closedBox(m: (typeof MATERIALS)[number], style?: 'tuck' | 'tuckL
   }
   autoConnect(d);
   if (style || thumb) setClosure(d, g.panelId, { ...(style ? { style } : {}), thumb });
+  if (lipOn) setClosure(d, g.panelId, { lipOn });
   return d;
 }
 

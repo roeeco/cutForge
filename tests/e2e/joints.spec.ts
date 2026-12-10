@@ -39,8 +39,9 @@ async function issues(page: Page) {
   await page.getByTestId('open-export').click();
   const n = await page.getByTestId('export-issues').count();
   const text = n ? await page.getByTestId('export-issues').innerText() : '';
+  // Esc closes the dialog (6 December 2026)
   await page.keyboard.press('Escape');
-  await page.getByText(/^Cancel$/).click();
+  await expect(page.getByTestId('export-dialog')).toHaveCount(0);
   return text;
 }
 
