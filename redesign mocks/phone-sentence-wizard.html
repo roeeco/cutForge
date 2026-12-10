@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CutForge on a phone — the sentence and Make it yours (mockup)</title>
+<style>
+/* the app's own Rubik (public/fonts), as in src/styles.css */
+@font-face{font-family:'Rubik UI';src:url('../public/fonts/rubik-latin-wght-normal.woff2') format('woff2');font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191-2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Rubik UI';src:url('../public/fonts/rubik-hebrew-wght-normal.woff2') format('woff2');font-weight:300 900;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+:root{
+  --bg:#f7f2ea; --surface:#fff; --sunk:#f1ebe1; --line:#e4dccf; --line2:#cfc4b3;
+  --ink:#2b2622; --muted:#6e655b; --faint:#8c8277;
+  --accent:#15706b; --accent2:#0f5d59; --bright:#1fb8ac; --soft:#ddf3f0;
+  --warn:#fff6e0; --warnline:#f0c36a; --ok:#2f7d4f; --danger:#c2410c;
+  --cut:#e5322d; --stage:#eef0ee;
+  --shadow:0 8px 28px rgba(35,43,56,.14),0 1px 3px rgba(35,43,56,.08);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:'Rubik UI',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:var(--ink);background:
+  radial-gradient(circle at 1px 1px,rgba(43,38,34,.07) 1px,transparent 0) 0 0/22px 22px,var(--bg);
+  -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+input{font:inherit}
+
+/* ---------- board ---------- */
+.board{min-height:100%;display:grid;grid-template-columns:minmax(260px,340px) auto minmax(260px,330px);gap:48px;justify-content:center;align-items:start;padding:40px 32px 56px}
+.intro h1{font-size:30px;line-height:1.12;margin:6px 0 12px;font-weight:800;letter-spacing:-.01em}
+.intro .kick{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.intro p{color:var(--muted);line-height:1.55;margin:0 0 14px;font-size:14.5px}
+.lang-big{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;gap:2px;margin:6px 0 22px}
+.lang-big button{border:0;background:none;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;color:var(--muted)}
+.lang-big button[aria-pressed=true]{background:var(--accent);color:#fff}
+.jump h2,.notes h2{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin:0 0 10px}
+.jump ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.jump button{width:100%;text-align:start;border:1px solid transparent;background:none;border-radius:12px;padding:9px 12px;display:flex;gap:12px;align-items:center;font-size:14.5px;color:var(--ink)}
+.jump button:hover{background:rgba(255,255,255,.7);border-color:var(--line)}
+.jump button[aria-current=true]{background:var(--surface);border-color:var(--line2);box-shadow:0 2px 8px rgba(35,43,56,.08);font-weight:600}
+.jump .n{width:24px;height:24px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--muted);flex:none}
+.jump button[aria-current=true] .n{background:var(--accent);color:#fff}
+.jump .sub{padding-inline-start:36px}
+.jump .sub .n{width:8px;height:8px;background:var(--line2)}
+.notes{position:sticky;top:40px}
+.notes .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px 20px 8px;box-shadow:0 2px 8px rgba(35,43,56,.06)}
+.notes h3{margin:0 0 4px;font-size:19px}
+.notes .what{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}
+.notes ul{margin:0;padding:0;list-style:none}
+.notes li{font-size:13.5px;line-height:1.5;padding:10px 0;border-top:1px solid var(--line);color:#463f39}
+.notes li b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--sunk);padding:1px 5px;border-radius:5px}
+.legend{margin-top:16px;font-size:12.5px;color:var(--faint);line-height:1.5}
+
+/* ---------- phone ---------- */
+.device{width:414px;height:868px;border-radius:62px;padding:12px;background:linear-gradient(145deg,#2a2f37,#14171c);box-shadow:0 40px 80px -20px rgba(35,43,56,.45),0 0 0 1px #0b0d10,inset 0 0 0 2px #3a414c;position:relative}
+.phone{width:390px;height:844px;border-radius:50px;overflow:hidden;background:var(--bg);position:relative;display:flex;flex-direction:column;isolation:isolate}
+.phone[dir=rtl]{font-family:'Rubik UI',system-ui,Arial,sans-serif}
+
+/* top bar */
+.top{height:58px;flex:none;display:flex;align-items:center;gap:6px;padding:10px 12px 0;position:relative;z-index:3}
+.icon-btn{width:44px;height:44px;border-radius:14px;border:0;background:transparent;display:grid;place-items:center;color:var(--ink)}
+.icon-btn:hover{background:rgba(0,0,0,.05)}
+.icon-btn svg{width:22px;height:22px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+.top .title{flex:1;font-weight:700;font-size:17px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lang{display:flex;background:var(--sunk);border-radius:999px;padding:3px}
+.lang button{border:0;background:none;font-size:12.5px;font-weight:700;padding:6px 9px;border-radius:999px;color:var(--muted);min-height:32px}
+.lang button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* stage */
+.stage{position:relative;flex:none;overflow:hidden;touch-action:none;cursor:grab;
+  background:radial-gradient(ellipse 80% 70% at 50% 55%,#fbfaf7 0%,#eceee9 70%,#e4e7e2 100%)}
+.stage:active{cursor:grabbing}
+.scene{position:absolute;inset:0;perspective:1100px;perspective-origin:50% 38%}
+.rig{position:absolute;left:50%;top:54%;transform-style:preserve-3d;width:0;height:0}
+.f{position:absolute;transform-style:preserve-3d;backface-visibility:visible;transition:transform .55s cubic-bezier(.3,.7,.2,1),width .35s,height .35s,left .35s,top .35s,opacity .3s,box-shadow .2s}
+.drag .f{transition:none}
+.f .shade{position:absolute;inset:0;pointer-events:none}
+.m-ply3{background:linear-gradient(100deg,rgba(255,255,255,.18),rgba(255,255,255,0) 40%),repeating-linear-gradient(90deg,rgba(140,92,40,.08) 0 1px,transparent 1px 9px),repeating-linear-gradient(90deg,rgba(140,92,40,.05) 0 2px,transparent 2px 23px),#e8c896;outline:1px solid rgba(150,102,52,.55);outline-offset:-1px}
+.m-card{background:linear-gradient(100deg,rgba(255,255,255,.5),rgba(255,255,255,0) 50%),#f6f2ea;outline:1px solid rgba(150,140,120,.5);outline-offset:-1px}
+.m-corr16,.m-corr4{background:linear-gradient(100deg,rgba(255,255,255,.18),rgba(255,255,255,0) 45%),repeating-linear-gradient(0deg,rgba(110,70,30,.06) 0 1px,transparent 1px 5px),#cfa36a;outline:1px solid rgba(128,84,38,.6);outline-offset:-1px}
+.joint-l,.joint-r{position:absolute;top:0;bottom:0;width:3px;background:repeating-linear-gradient(180deg,rgba(110,66,24,.75) 0 7px,transparent 7px 14px)}
+.joint-l{left:0}.joint-r{right:0}
+.hole{position:absolute;background:radial-gradient(ellipse at 50% 30%,#7b5733,#4b3018);box-shadow:inset 0 2px 6px rgba(0,0,0,.5)}
+.engrave{position:absolute;left:0;right:0;text-align:center;font-weight:700;color:rgba(98,56,20,.82);letter-spacing:.02em;white-space:nowrap;overflow:hidden;mix-blend-mode:multiply}
+.slot{position:absolute;border-radius:999px;background:#5a3b1e;box-shadow:inset 0 2px 3px rgba(0,0,0,.5)}
+.lit{box-shadow:0 0 0 2.5px var(--bright),0 0 22px rgba(31,184,172,.55)}
+.dim{opacity:.5}
+.floor-shadow{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(30,35,40,.28),rgba(30,35,40,0));filter:blur(4px)}
+.obj{position:absolute;border-radius:3px}
+.stage-chip{position:absolute;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.86);backdrop-filter:blur(6px);border:1px solid rgba(0,0,0,.06);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;color:#3d3731;z-index:2}
+.stage-chip svg{width:15px;height:15px}
+.stage-tools{position:absolute;inset-inline-end:12px;top:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.stage-tools button{width:40px;height:40px;border-radius:12px;border:1px solid rgba(0,0,0,.06);background:rgba(255,255,255,.86);backdrop-filter:blur(6px);display:grid;place-items:center;color:#3d3731}
+.stage-tools button svg{width:19px;height:19px}
+.hint{animation:hint 3.2s ease-in-out infinite}
+@keyframes hint{0%,100%{opacity:.95}50%{opacity:.55}}
+
+/* sentence */
+.sheetcard{flex:1;min-height:0;background:var(--surface);border-radius:26px 26px 0 0;margin-top:-22px;position:relative;z-index:2;box-shadow:0 -6px 24px rgba(35,43,56,.08);display:flex;flex-direction:column}
+.scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line2);margin:9px auto 0}
+.sentence{font-size:21px;line-height:2.08;padding:10px 22px 6px;letter-spacing:-.003em;color:#3a342e}
+.pill{display:inline;border:0;font:inherit;font-weight:600;color:var(--accent2);background:var(--soft);padding:5px 10px;border-radius:11px;margin:0 1px;line-height:1.2;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration:underline dotted rgba(21,112,107,.45);text-underline-offset:5px;text-decoration-thickness:2px;transition:background .2s,transform .15s}
+.pill:hover{background:#c9ece7}
+.pill:active{transform:scale(.97)}
+.pill.num{font-variant-numeric:tabular-nums;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(21,112,107,.35);text-decoration:none}
+.pill.flash{animation:flash 1.4s ease-out}
+@keyframes flash{0%,40%{background:#ffe2a6;color:#7a4b00}100%{}}
+.pill.more{background:none;color:var(--accent);box-shadow:inset 0 0 0 1.5px dashed;border:1.5px dashed rgba(21,112,107,.5);text-decoration:none;font-weight:600}
+.x{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:0;background:var(--sunk);color:var(--muted);vertical-align:middle;margin-inline-start:2px;position:relative;top:-2px}
+.x svg{width:13px;height:13px}
+.note{margin:2px 18px 10px;background:var(--warn);border:1px solid var(--warnline);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.4;display:flex;gap:10px;align-items:flex-start;color:#5c4208;animation:rise .35s ease-out}
+.note svg{width:18px;height:18px;flex:none;margin-top:1px}
+.note .undo{margin-inline-start:auto;border:0;background:none;color:var(--accent);font-weight:700;font-size:13.5px;padding:0 2px;min-height:24px}
+@keyframes rise{from{transform:translateY(8px);opacity:0}}
+.bottom{flex:none;padding:10px 16px 26px;border-top:1px solid var(--line);background:rgba(255,255,255,.96)}
+.readout{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:10px;font-variant-numeric:tabular-nums}
+.readout span{background:var(--sunk);border-radius:999px;padding:4px 10px}
+.readout .bad{background:var(--warn);color:#7a4b00}
+.bottom .note{margin:0 0 10px}
+.readout button{border:0;font:inherit;background:var(--soft);color:var(--accent2);font-weight:600;border-radius:999px;padding:4px 10px;min-height:24px}
+.matlist{display:flex;flex-direction:column;gap:8px}.matlist .mat{width:100%}
+.btns{display:flex;gap:10px}
+.btn{flex:1;min-height:52px;border-radius:16px;border:0;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn svg{width:20px;height:20px}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 6px 16px -6px rgba(21,112,107,.6)}
+.btn.primary:hover{background:var(--accent2)}
+.btn.ghost{background:var(--sunk);color:var(--ink);flex:0 0 auto;padding:0 18px}
+.btn.line{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line2)}
+
+/* start */
+.start{flex:1;overflow-y:auto;scrollbar-width:none;padding:2px 0 24px}
+.start::-webkit-scrollbar{display:none}
+.start h2{font-size:28px;font-weight:800;margin:6px 20px 4px;letter-spacing:-.01em}
+.start .lead{margin:0 20px 16px;color:var(--muted);font-size:15px}
+.label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin:0 20px 8px}
+.mats{display:flex;gap:10px;overflow-x:auto;padding:0 20px 18px;scrollbar-width:none}
+.mats::-webkit-scrollbar{display:none}
+.mat{flex:none;display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:8px 14px 8px 8px;min-height:52px;font-size:14px;font-weight:600;text-align:start}
+[dir=rtl] .mat{padding:8px 8px 8px 14px}
+.mat[aria-pressed=true]{border-color:var(--accent);background:var(--soft);box-shadow:0 0 0 3px rgba(31,184,172,.18)}
+.sw{width:36px;height:36px;border-radius:10px;flex:none}
+.sw.ply3{background:repeating-linear-gradient(90deg,rgba(140,92,40,.12) 0 1px,transparent 1px 6px),#e8c896}
+.sw.card{background:#f6f2ea;box-shadow:inset 0 0 0 1px #ddd3c4}
+.sw.corr16,.sw.corr4{background:repeating-linear-gradient(0deg,rgba(110,70,30,.14) 0 1px,transparent 1px 4px),#cfa36a}
+.mat small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.group{margin:4px 20px 18px}
+.group h3{font-size:15px;margin:0 0 10px;font-weight:700;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.thing{border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:10px 10px 12px;text-align:start;display:flex;flex-direction:column;gap:6px;transition:transform .15s,box-shadow .2s}
+.thing:hover{box-shadow:var(--shadow);transform:translateY(-1px)}
+.thing .pic{height:96px;border-radius:14px;background:linear-gradient(180deg,#f7f5f0,#efece5);display:grid;place-items:center}
+.thing .pic svg{width:132px;height:88px}
+.thing b{font-size:15px;padding:0 4px}
+.thing span{font-size:12.5px;color:var(--muted);line-height:1.35;padding:0 4px}
+.hidden-note{margin:0 20px;font-size:12.5px;color:var(--faint);display:flex;gap:8px;align-items:center}
+.hidden-note svg{width:16px;height:16px;flex:none}
+
+/* sheets */
+.backdrop{position:absolute;inset:0;background:linear-gradient(180deg,rgba(24,28,34,0) 0,rgba(24,28,34,0) 34%,rgba(24,28,34,.30) 46%);opacity:0;pointer-events:none;transition:opacity .25s;z-index:20}
+.backdrop.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:60%;background:#fff;border-radius:28px 28px 0 0;z-index:21;transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(24,28,34,.2)}
+.sheet.on{transform:none}
+.sheet.tall{max-height:68%}
+.sheet header{display:flex;align-items:center;padding:4px 14px 6px 20px;gap:8px}
+[dir=rtl] .sheet header{padding:4px 20px 6px 14px}
+.sheet header h4{flex:1;margin:0;font-size:19px;font-weight:700}
+.sheet .body{overflow-y:auto;padding:4px 20px 12px;scrollbar-width:none}
+.sheet .body::-webkit-scrollbar{display:none}
+.sheet footer{padding:10px 20px 26px;border-top:1px solid var(--line)}
+.sheet .why{font-size:13px;color:var(--muted);margin:10px 2px 2px;display:flex;gap:8px;align-items:center}
+.sheet .why svg{width:16px;height:16px;flex:none}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{border:1.5px solid var(--line);background:#fff;border-radius:18px;padding:8px 8px 10px;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:center;position:relative;font-size:14px;font-weight:600;line-height:1.25;min-height:44px}
+.opt .pic{height:78px;border-radius:12px;background:#f6f4ef;display:grid;place-items:center}
+.opt .pic svg{width:110px;height:72px}
+.opt[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.opt[aria-pressed=true]::after{content:"";position:absolute;top:8px;inset-inline-end:8px;width:22px;height:22px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/14px no-repeat}
+.seg{display:flex;background:var(--sunk);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:none;border-radius:11px;min-height:40px;font-weight:600;font-size:14px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+
+/* number rows + ruler */
+.dim-row{border:1.5px solid var(--line);border-radius:18px;padding:10px 12px;margin-top:10px;transition:border-color .2s,background .2s}
+.dim-row.active{border-color:var(--accent);background:linear-gradient(180deg,#f3fbfa,#fff)}
+.dim-head{display:flex;align-items:center;gap:8px}
+.dim-head .lab{flex:1;font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;text-align:start;min-height:44px}
+.dim-head .lab i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.step{width:44px;height:44px;border-radius:14px;border:0;background:var(--sunk);display:grid;place-items:center;color:var(--ink)}
+.step svg{width:18px;height:18px}
+.step:active{background:#e3dacb}
+.val{width:86px;text-align:center;font-size:26px;font-weight:700;border:0;background:none;font-variant-numeric:tabular-nums;color:var(--ink);padding:0;border-radius:10px}
+.val:focus{outline:none;background:var(--soft)}
+.unit{font-size:13px;color:var(--muted);margin-inline-start:-6px;width:26px}
+.ruler{position:relative;height:58px;margin-top:6px;overflow:hidden;border-radius:12px;background:var(--sunk);touch-action:none;cursor:ew-resize;direction:ltr;-webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.ticks{position:absolute;top:0;bottom:0;left:0}
+.ticks .mm{position:absolute;bottom:0;width:1px;background:#b9ad9b;height:10px}
+.ticks .mm.five{height:16px}
+.ticks .mm.ten{height:24px;background:#8f8475}
+.ticks .mm.out{background:#ddd3c4}
+.ticks .t{position:absolute;bottom:26px;font-size:11px;color:var(--muted);transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.ticks .limit{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(194,65,12,.12) 0 4px,transparent 4px 9px)}
+.needle{position:absolute;left:50%;top:6px;bottom:0;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--accent)}
+.needle::before{content:"";position:absolute;top:-6px;left:-5px;border:6.5px solid transparent;border-top-color:var(--accent)}
+.range{font-size:12.5px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+.range b{color:var(--ink);font-weight:600}
+.refused{color:var(--danger);font-size:13px;margin-top:6px;font-weight:500}
+
+/* spaces */
+.spaces-ui{display:grid;grid-template-columns:1fr 132px;gap:14px;align-items:center;margin-top:12px}
+.counter{display:flex;align-items:center;gap:6px;justify-content:space-between;padding:6px 0}
+.counter .l{font-weight:600;font-size:15px;flex:1}
+.counter output{width:34px;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.minigrid{width:132px;height:100px}
+.each{font-size:13.5px;color:var(--muted);margin-top:6px}
+.each b{color:var(--ink)}
+
+/* more */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{border:1.5px solid var(--line);background:#fff;border-radius:18px;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;font-weight:600;text-align:center;min-height:96px;line-height:1.2}
+.tile svg{width:30px;height:30px;color:var(--accent)}
+.tile:hover{border-color:var(--accent);background:var(--soft)}
+
+/* wizard */
+.steps{flex:none;display:flex;gap:6px;overflow-x:auto;padding:4px 14px 10px;scrollbar-width:none;scroll-behavior:smooth}
+.steps::-webkit-scrollbar{display:none}
+.stp{flex:none;display:flex;align-items:center;gap:7px;border:0;background:#fff;border-radius:999px;padding:6px 13px 6px 6px;font-size:13.5px;font-weight:600;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);min-height:38px}
+[dir=rtl] .stp{padding:6px 6px 6px 13px}
+.stp i{width:24px;height:24px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
+.stp i svg{width:13px;height:13px}
+.stp.done i{background:var(--soft);color:var(--accent)}
+.stp[aria-current=step]{background:var(--ink);color:#fff;box-shadow:none}
+.stp[aria-current=step] i{background:var(--bright);color:#062b29}
+.summary{display:flex;align-items:center;gap:10px;margin:12px 16px 4px;background:var(--sunk);border:0;border-radius:14px;padding:9px 12px;font-size:13.5px;color:#4a433c;text-align:start;min-height:44px;width:calc(100% - 32px)}
+.summary span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.summary svg{width:17px;height:17px;flex:none;color:var(--accent)}
+.panel{padding:6px 18px 16px}
+.panel h5{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:16px 2px 8px}
+.row-toggle{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:18px;padding:10px 12px;margin-top:10px;background:#fff;width:100%;text-align:start;min-height:64px}
+.row-toggle .pic{width:64px;height:48px;border-radius:10px;background:#f6f4ef;display:grid;place-items:center;flex:none}
+.row-toggle .pic svg{width:58px;height:42px}
+.row-toggle .txt{flex:1;font-size:15px;font-weight:600}
+.row-toggle .txt small{display:block;font-weight:400;font-size:12.5px;color:var(--muted);margin-top:2px}
+.switch{width:50px;height:30px;border-radius:999px;background:#d9d1c4;position:relative;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .2s}
+.row-toggle[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.row-toggle[aria-pressed=true] .switch{background:var(--accent)}
+.row-toggle[aria-pressed=true] .switch::after{inset-inline-start:23px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-height:40px}
+.chip[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent2)}
+.lot{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.lot .ic{width:42px;height:42px;border-radius:12px;background:#f6f4ef;display:grid;place-items:center;flex:none}
+.lot .ic svg{width:30px;height:30px}
+.lot .nm{flex:1;font-weight:600;font-size:15px}
+.lot .nm small{display:block;font-weight:500;font-size:12.5px;margin-top:1px}
+.fit-ok{color:var(--ok)} .fit-no{color:var(--danger)}
+.lot output{width:22px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.step.sm{width:36px;height:36px;border-radius:11px}
+.make-fit{margin-top:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.field label{font-size:13px;font-weight:600;color:var(--muted)}
+.field input{border:1.5px solid var(--line2);border-radius:14px;padding:12px 14px;font-size:17px;min-height:50px;background:#fff}
+.field input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,184,172,.2)}
+.stickers{display:flex;gap:10px;margin-top:10px}
+.stk{width:58px;height:58px;border-radius:16px;border:1.5px solid var(--line);background:#fff;display:grid;place-items:center}
+.stk svg{width:28px;height:28px;color:#6b4423}
+.stk[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.sheetplan{background:#fbfaf7;border:1px solid var(--line);border-radius:16px;padding:10px;display:grid;place-items:center}
+.sheetplan svg{width:100%;height:auto;max-height:210px}
+.checks{list-style:none;margin:10px 0 0;padding:0}
+.checks li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;font-size:14px;border-bottom:1px solid var(--line);line-height:1.35}
+.checks li svg{width:20px;height:20px;flex:none;color:var(--ok)}
+.checks li.w svg{color:#b7791f}
+.wnav{flex:none;display:flex;gap:10px;padding:10px 16px 26px;border-top:1px solid var(--line);background:#fff}
+.wnav .btn.ghost{flex:0 0 auto}
+.sent{display:flex;align-items:center;gap:10px;background:var(--soft);color:var(--accent2);border-radius:14px;padding:12px 14px;margin-top:12px;font-weight:600;font-size:14px;animation:rise .35s}
+.sent svg{width:20px;height:20px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* phone-sized viewing: the phone becomes the screen */
+@media (max-width:1180px){.board{grid-template-columns:auto minmax(260px,340px)}.notes{display:none}}
+@media (max-width:760px){
+  body{background:var(--bg)}
+  .board{display:block;padding:0}
+  .intro{display:none}
+  .device{width:100%;height:100dvh;border-radius:0;padding:0;background:none;box-shadow:none}
+  .phone{width:100%;height:100%;border-radius:0}
+}
+</style>
+</head>
+<body>
+<div class="board">
+  <aside class="intro">
+    <div class="kick">CutForge · phone mode · mockup</div>
+    <h1>The sentence, made for a thumb, and a wizard to make it yours</h1>
+    <p>Everything on the phone works: tap a word in the sentence, drag the ruler, turn the box, open <i>Make it yours</i> and go through the six steps. The rules are a small copy of the real ones: plywood can make a hinged lid and card cannot.</p>
+    <div class="lang-big" role="group" aria-label="Language of the phone">
+      <button type="button" data-act="lang" data-v="en" aria-pressed="true">English</button>
+      <button type="button" data-act="lang" data-v="he" aria-pressed="false">עברית</button>
+    </div>
+    <nav class="jump" aria-label="Screens">
+      <h2>Screens</h2>
+      <ol id="jump"></ol>
+    </nav>
+    <p class="legend">Plan: <code>PHONE_SENTENCE_PLAN.md</code>. The real 3D view is <code>Preview3D</code>; here a CSS stand-in draws the box.</p>
+  </aside>
+
+  <div class="device"><div class="phone" id="phone" lang="en" dir="ltr"></div></div>
+
+  <aside class="notes" aria-live="polite"><div class="card" id="notes"></div></aside>
+</div>
+
+<script>
+(() => {
+/* ================= data ================= */
+const MATS = {
+  card:   { t: 0.5, max: 200, sheet: [500, 700], en: 'Card', he: 'בריסטול', subEn: '0.5 mm', subHe: '0.5 מ״מ' },
+  corr16: { t: 1.6, max: 280, sheet: [500, 700], en: 'Corrugated', he: 'קרטון גלי', subEn: '1.6 mm', subHe: '1.6 מ״מ' },
+  corr4:  { t: 4,   max: 280, sheet: [500, 700], en: 'Corrugated', he: 'קרטון גלי', subEn: '4 mm', subHe: '4 מ״מ' },
+  ply3:   { t: 3,   max: 280, sheet: [400, 300], en: 'Plywood', he: 'דיקט', subEn: '3 mm', subHe: '3 מ״מ' },
+};
+const matName = (k, lang) => `${MATS[k][lang]} ${lang === 'he' ? MATS[k].subHe : MATS[k].subEn}`;
+
+const THINGS = [
+  { id: 'box', group: 'boxes', en: ['Open box', 'Any size, split into spaces', 'an open box'], he: ['קופסה פתוחה', 'בכל גודל, עם תאים', 'קופסה פתוחה'], p: { width: 160, depth: 110, height: 45, lid: 'none' }, mats: ['card', 'corr16', 'corr4', 'ply3'] },
+  { id: 'boxLid', group: 'boxes', en: ['Box with a lid', 'A lid that lifts off', 'an open box'], he: ['קופסה עם מכסה', 'מכסה שמורם', 'קופסה פתוחה'], p: { width: 160, depth: 110, height: 60, lid: 'liftoff' }, mats: ['card', 'corr16', 'corr4', 'ply3'] },
+  { id: 'tray', group: 'boxes', en: ['Tray', 'Low, for sorting', 'a tray'], he: ['מגש', 'נמוך, למיון', 'מגש'], p: { width: 200, depth: 140, height: 30, lid: 'none', spacesBy: 'count', nx: 3, ny: 2 }, mats: ['card', 'corr16', 'corr4', 'ply3'] },
+  { id: 'penHolder', group: 'boxes', en: ['Pen holder', 'Tall, pens stand up', 'a pen holder'], he: ['מחזיק עטים', 'גבוה, העטים עומדים', 'מחזיק עטים'], p: { width: 90, depth: 90, height: 100, lid: 'none', spacesBy: 'count', nx: 2, ny: 2 }, mats: ['corr4', 'ply3'] },
+  { id: 'tuck', group: 'cartons', en: ['Tuck-end carton', 'Folds from one piece', 'a tuck-end carton'], he: ['קרטון עם תחיבה', 'מתקפל מחתיכה אחת', 'קרטון עם תחיבה'], p: { width: 70, depth: 50, height: 120, lid: 'closed' }, mats: ['card', 'corr16'] },
+  { id: 'mailer', group: 'cartons', en: ['Mailer box', 'Ships flat, folds shut', 'a mailer box'], he: ['קופסת משלוח', 'נשלחת שטוחה ונסגרת', 'קופסת משלוח'], p: { width: 220, depth: 160, height: 60, lid: 'hinged' }, mats: ['corr16', 'corr4'] },
+];
+const GROUPS = { boxes: { en: 'Boxes and trays', he: 'קופסאות ומגשים' }, cartons: { en: 'Cartons', he: 'קרטונים' } };
+
+const OBJECTS = [
+  { id: 'pencil', w: 178, d: 8, h: 8, en: 'Pencils', he: 'עפרונות', col: '#f2c230' },
+  { id: 'marker', w: 140, d: 18, h: 18, en: 'Markers', he: 'טושים', col: '#e0574f' },
+  { id: 'deck', w: 64, d: 89, h: 18, en: 'Deck of cards', he: 'חפיסת קלפים', col: '#3d6fd1' },
+  { id: 'dice', w: 16, d: 16, h: 16, en: 'Dice', he: 'קוביות', col: '#f4f1ea' },
+  { id: 'phone', w: 72, d: 150, h: 9, en: 'Phone', he: 'טלפון', col: '#2b2f36' },
+];
+
+const DEF = { width: 160, depth: 110, height: 45, sizeAs: 'inside', shape: 'rect', lid: 'none', lidHandle: 'none', spacesBy: 'none', nx: 3, ny: 2, sx: 50, sy: 50, window: 'none', finger: 'none', handles: 'none', stack: 'none' };
+
+/* ================= words ================= */
+const L = {
+  en: {
+    start: 'What are you making?', startLead: 'Pick the board, then a thing to start from.', board: 'Board', hidden: 'Only what this board can make is shown.',
+    makeYours: 'Make it yours', getFile: 'Get the file', sentenceTitle: 'Your sentence',
+    drag: 'Drag to turn', outside: 'outside', pieces: n => `${n} ${n === 1 ? 'piece' : 'pieces'}`, sheet: (n, p) => `${n} sheet · ${p}% used`, sheets: (n, p) => `${n} sheets · ${p}% used`,
+    tooBig: 'Too big for one sheet',
+    s: { iWant: "I'd like to make", thatIs: 'that is', wide: 'wide,', deep: 'deep and', mmTall: 'mm tall', with: 'with', and: 'and', divided: 'divided', spaces: 'spaces', inFront: 'in front', end: '.', more: '+ more' },
+    opt: {
+      sizeAs: { inside: 'inside', outside: 'outside' },
+      shape: { rect: 'with square corners', rounded: 'with rounded corners' },
+      lid: { none: 'no lid', liftoff: 'a lid that lifts off', hinged: 'a hinged lid', closed: 'a top fixed on' },
+      lidHandle: { none: 'no handle on the lid', handle: 'a handle on the lid' },
+      spacesBy: { none: 'no spaces', count: 'into', size: 'into spaces of about' },
+      window: { none: 'no window', circle: 'a round window', rect: 'a square window' },
+      finger: { none: 'no finger notch', notch: 'a finger notch' },
+      handles: { none: 'no handles', slots: 'two handle slots' },
+      stack: { none: 'no stacking feet', feet: 'stacking feet' },
+    },
+    label: { mat: 'Board', structure: 'What to make', width: 'Width', depth: 'Depth', height: 'Height', size: 'Size', sizeAs: 'Sizes are', shape: 'Corners', lid: 'Lid', lidHandle: 'Lid handle', spacesBy: 'Spaces', window: 'Window', finger: 'Finger notch', handles: 'Handles', stack: 'Stacking feet', more: 'Add to it' },
+    onlyBoard: b => `Only what ${b} can make is shown.`,
+    range: (a, b) => `${a}–${b} mm`, rangeWhy: (b, s) => `in ${b} · the sheet is ${s} mm`,
+    refused: (v, max, b) => `${v} mm is too big: ${max} mm is the most in ${b}.`,
+    byCount: 'By count', bySize: 'By size', none: 'None', across: 'Side to side', back: 'Front to back', each: (w, d) => `Each space <b>${w} × ${d} mm</b>`,
+    done: 'Done', remove: 'Remove',
+    noteHinged: b => `Lid: a lid that lifts off. ${b} cannot make a hinged lid.`, noteSize: (k, v) => `${k}: ${v} mm, the most this board allows.`, noteStack: 'Stacking feet: taken off. They need plywood.', undo: 'Undo',
+    steps: ['Size & shape', 'Lid', 'Inside', 'Extras', 'Decorate', 'Check & send'],
+    back: 'Back', next: 'Next', finish: 'Finish',
+    wSize: 'Size', wShape: 'Corners', wLid: 'Lid', lidOpen: 'Open and close the lid', wSpaces: 'Spaces', wInside: 'What goes inside', fits: 'fits', needs: n => `needs ${n} mm more`, makeFit: 'Make it fit',
+    wExtras: 'Add to it', corners: 'How the corners hold', cornersSay: b => b === 'ply3' ? 'Finger joints. The app has chosen; change it only if your teacher asks.' : 'Glue flaps. The app has chosen; change it only if your teacher asks.',
+    tapSide: 'The name goes on the front. Tap another side of the box to move it there.', name: 'Name', nameHint: 'What it says', sticker: 'Sticker', font: 'Letters',
+    check: 'Ready to cut', sheetPlan: 'The sheet as the laser will cut it', watch: 'Watch it go together', send: 'Send to my teacher', download: 'Download', sentOk: 'Sent to Ms. Levi’s class. You can still change it.',
+    ck1: 'Every piece fits on the sheet', ck2: 'Joints and gaps are big enough to cut', ck3: 'Letters are at least 6 mm tall', ckSpaces: (w) => `Spaces are ${w} mm wide: pencils fit`, ckLess: 'Use less board',
+    toggles: { window: 'A window in front', finger: 'A finger notch', handles: 'Two handle slots', stack: 'Stacking feet' },
+    toggleSub: { window: 'Round or square, cut through', finger: 'To lift the lid or reach in', handles: 'On the two short sides', stack: 'Another one stands on top' },
+    noPly: 'Needs plywood',
+  },
+  he: {
+    start: 'מה מכינים?', startLead: 'בוחרים חומר, ואז משהו להתחיל ממנו.', board: 'חומר', hidden: 'מוצג רק מה שאפשר להכין מהחומר הזה.',
+    makeYours: 'להתאים אישית', getFile: 'לקובץ', sentenceTitle: 'המשפט שלך',
+    drag: 'גוררים כדי לסובב', outside: 'מבחוץ', pieces: n => `${n} ${n === 1 ? 'חלק' : 'חלקים'}`, sheet: (n, p) => `גיליון ${n} · ${p}% בשימוש`, sheets: (n, p) => `${n} גיליונות · ${p}% בשימוש`,
+    tooBig: 'גדול מגיליון אחד',
+    s: { iWant: 'אני רוצה להכין', thatIs: '', wide: ',', deep: 'ובגובה', mmTall: 'מ״מ', with: 'עם', and: 'ו', divided: 'מחולקת', spaces: 'תאים', inFront: 'מלפנים', end: '.', more: '+ עוד' },
+    opt: {
+      sizeAs: { inside: 'פנימיות', outside: 'חיצוניות' },
+      shape: { rect: 'עם פינות ישרות', rounded: 'עם פינות מעוגלות' },
+      lid: { none: 'בלי מכסה', liftoff: 'מכסה שמורם', hinged: 'מכסה על ציר', closed: 'מכסה קבוע' },
+      lidHandle: { none: 'בלי ידית', handle: 'ידית על המכסה' },
+      spacesBy: { none: 'בלי תאים', count: 'ל־', size: 'לתאים של בערך' },
+      window: { none: 'בלי חלון', circle: 'חלון עגול', rect: 'חלון מרובע' },
+      finger: { none: 'בלי חריץ', notch: 'חריץ לאצבע' },
+      handles: { none: 'בלי ידיות', slots: 'שני חריצי אחיזה' },
+      stack: { none: 'בלי רגליות', feet: 'רגליות לערימה' },
+    },
+    label: { mat: 'חומר', structure: 'מה להכין', width: 'רוחב', depth: 'עומק', height: 'גובה', size: 'מידות', sizeAs: 'המידות הן', shape: 'פינות', lid: 'מכסה', lidHandle: 'ידית למכסה', spacesBy: 'תאים', window: 'חלון', finger: 'חריץ לאצבע', handles: 'ידיות', stack: 'רגליות לערימה', more: 'להוסיף' },
+    onlyBoard: b => `מוצג רק מה שאפשר להכין מ${b}.`,
+    range: (a, b) => `${a}–${b} מ״מ`, rangeWhy: (b, s) => `ב${b} · הגיליון ${s} מ״מ`,
+    refused: (v, max, b) => `${v} מ״מ גדול מדי: ${max} מ״מ זה הכי הרבה ב${b}.`,
+    byCount: 'לפי מספר', bySize: 'לפי גודל', none: 'בלי', across: 'מצד לצד', back: 'מלפנים לאחור', each: (w, d) => `כל תא <b><bdi dir="ltr">${w} × ${d}</bdi> מ״מ</b>`,
+    done: 'סיום', remove: 'להסיר',
+    noteHinged: b => `מכסה: מכסה שמורם. מ${b} אי אפשר להכין מכסה על ציר.`, noteSize: (k, v) => `${k}: ${v} מ״מ, הכי הרבה שהחומר מאפשר.`, noteStack: 'רגליות לערימה: הוסרו. הן צריכות דיקט.', undo: 'ביטול',
+    steps: ['מידות וצורה', 'מכסה', 'בפנים', 'תוספות', 'מקשטים', 'בודקים ושולחים'],
+    back: 'הקודם', next: 'הבא', finish: 'סיום',
+    wSize: 'מידות', wShape: 'פינות', wLid: 'מכסה', lidOpen: 'לפתוח ולסגור את המכסה', wSpaces: 'תאים', wInside: 'מה נכנס פנימה', fits: 'נכנס', needs: n => `חסרים ${n} מ״מ`, makeFit: 'להתאים את הגודל',
+    wExtras: 'להוסיף', corners: 'איך הפינות מחוברות', cornersSay: b => b === 'ply3' ? 'שיני חיבור. האפליקציה בחרה; משנים רק אם המורה מבקש.' : 'לשוניות הדבקה. האפליקציה בחרה; משנים רק אם המורה מבקש.',
+    tapSide: 'השם נחרט מלפנים. נוגעים בצד אחר של הקופסה כדי להעביר אותו.', name: 'שם', nameHint: 'מה כתוב', sticker: 'מדבקה', font: 'אותיות',
+    check: 'מוכן לחיתוך', sheetPlan: 'הגיליון כמו שהלייזר יחתוך', watch: 'לראות איך זה מתחבר', send: 'לשלוח למורה', download: 'להוריד', sentOk: 'נשלח לכיתה של המורה לוי. אפשר עדיין לשנות.',
+    ck1: 'כל החלקים נכנסים בגיליון', ck2: 'החיבורים והרווחים גדולים מספיק לחיתוך', ck3: 'האותיות בגובה 6 מ״מ לפחות', ckSpaces: (w) => `התאים ברוחב ${w} מ״מ: העפרונות נכנסים`, ckLess: 'פחות חומר',
+    toggles: { window: 'חלון מלפנים', finger: 'חריץ לאצבע', handles: 'שני חריצי אחיזה', stack: 'רגליות לערימה' },
+    toggleSub: { window: 'עגול או מרובע, חתוך דרך הדופן', finger: 'כדי להרים את המכסה או להגיע פנימה', handles: 'בשני הצדדים הקצרים', stack: 'עוד אחת עומדת מעליה' },
+    noPly: 'צריך דיקט',
+  },
+};
+
+/* ================= state ================= */
+const S = {
+  lang: 'en', screen: 'sentence', step: 0, mat: 'ply3', thing: 'box',
+  p: { ...DEF, lid: 'liftoff', spacesBy: 'count' },
+  contents: [{ id: 'dice', n: 6 }],
+  name: 'Noa', sticker: 'star',
+  sheet: null, sizeKey: 'width', refused: null, note: null, flash: null, sent: false,
+  rx: -28, ry: -34, touched: false, open: 0, unfold: false,
+};
+let undoP = null;
+const T = () => L[S.lang];
+const isRTL = () => S.lang === 'he';
+
+/* rules: a small stand-in for the template's `allowed` and `limits` */
+const allowed = (key, v, mat = S.mat) => {
+  if (key === 'lid' && v === 'hinged') return mat === 'ply3' || S.thing === 'mailer';
+  if (key === 'stack' && v === 'feet') return mat === 'ply3';
+  if (key === 'handles' && v === 'slots') return mat !== 'card';
+  return true;
+};
+const maxOf = () => MATS[S.mat].max;
+const minOf = () => 20;
+const thingOf = () => THINGS.find(t => t.id === S.thing);
+const optKeys = key => Object.keys(L.en.opt[key]).filter(v => allowed(key, v));
+
+/* measured values */
+function measure() {
+  const p = S.p, t = MATS[S.mat].t;
+  const inside = p.sizeAs === 'inside';
+  const W = inside ? p.width + 2 * t : p.width, D = inside ? p.depth + 2 * t : p.depth;
+  const H = (inside ? p.height + t : p.height) + (p.lid === 'none' ? 0 : t + (p.lid === 'liftoff' ? t : 0));
+  const iw = inside ? p.width : p.width - 2 * t, id = inside ? p.depth : p.depth - 2 * t;
+  const nx = p.spacesBy === 'none' ? 1 : p.spacesBy === 'count' ? p.nx : Math.max(1, Math.round(iw / p.sx));
+  const ny = p.spacesBy === 'none' ? 1 : p.spacesBy === 'count' ? p.ny : Math.max(1, Math.round(id / p.sy));
+  const sw = (iw - (nx - 1) * t) / nx, sd = (id - (ny - 1) * t) / ny;
+  let pieces = 5 + (nx - 1) + (ny - 1);
+  if (p.lid === 'liftoff') pieces += 5; else if (p.lid !== 'none') pieces += 1;
+  if (p.lidHandle === 'handle' && p.lid !== 'none') pieces += 1;
+  if (p.stack === 'feet') pieces += 4;
+  const parts = layoutParts();
+  return { W: r1(W), D: r1(D), H: r1(H), iw, id, nx, ny, sw: r1(sw), sd: r1(sd), pieces, ...parts };
+}
+const r1 = v => Math.round(v * 10) / 10;
+function partList() {
+  const p = S.p, t = MATS[S.mat].t, inside = p.sizeAs === 'inside';
+  const w = inside ? p.width + 2 * t : p.width, d = inside ? p.depth + 2 * t : p.depth, h = inside ? p.height + t : p.height;
+  const m = measureLite();
+  const list = [{ w, h: d, k: 'base' }, { w, h, k: 'wall' }, { w, h, k: 'wall' }, { w: d, h, k: 'wall' }, { w: d, h, k: 'wall' }];
+  for (let i = 1; i < m.nx; i++) list.push({ w: d - 2 * t, h: h * 0.9, k: 'div' });
+  for (let j = 1; j < m.ny; j++) list.push({ w: w - 2 * t, h: h * 0.9, k: 'div' });
+  if (p.lid !== 'none') list.push({ w: w + (p.lid === 'liftoff' ? 2 * t : 0), h: d + (p.lid === 'liftoff' ? 2 * t : 0), k: 'lid' });
+  if (p.lid === 'liftoff') { list.push({ w: w - 2 * t, h: 10, k: 'rim' }, { w: w - 2 * t, h: 10, k: 'rim' }, { w: d - 2 * t, h: 10, k: 'rim' }, { w: d - 2 * t, h: 10, k: 'rim' }); }
+  if (p.lidHandle === 'handle' && p.lid !== 'none') list.push({ w: Math.min(60, w * .4), h: 16, k: 'rim' });
+  return list;
+}
+function measureLite() {
+  const p = S.p;
+  const t = MATS[S.mat].t, inside = p.sizeAs === 'inside';
+  const iw = inside ? p.width : p.width - 2 * t, id = inside ? p.depth : p.depth - 2 * t;
+  const nx = p.spacesBy === 'none' ? 1 : p.spacesBy === 'count' ? p.nx : Math.max(1, Math.round(iw / p.sx));
+  const ny = p.spacesBy === 'none' ? 1 : p.spacesBy === 'count' ? p.ny : Math.max(1, Math.round(id / p.sy));
+  return { nx, ny };
+}
+/* shelf packing on the sheet, for the readout and the cut plan */
+function layoutParts() {
+  const [SW, SH] = MATS[S.mat].sheet, gap = 4;
+  const ps = partList().map(q => (q.w < q.h ? { ...q, w: q.h, h: q.w, rot: true } : q)).sort((a, b) => b.h - a.h);
+  // shelves: a piece goes into the first shelf with room left, else a new shelf, else a new sheet;
+  // the room left above a piece lower than its shelf becomes a small shelf of its own
+  const sheets = [[]]; let shelves = [], top = gap;
+  for (const q0 of ps) {
+    let q = q0;
+    if (q.w + 2 * gap > SW && q.h + 2 * gap <= SW) q = { ...q, w: q.h, h: q.w };
+    let s = shelves.find(r => r.x + q.w <= r.end && q.h <= r.h);
+    if (!s) {
+      if (top + q.h + gap > SH) { sheets.push([]); shelves = []; top = gap; }
+      s = { x: gap, y: top, h: q.h, end: SW - gap }; shelves.push(s); top += q.h + gap;
+    }
+    const x = s.x, y = s.y;
+    sheets[sheets.length - 1].push({ ...q, x, y });
+    s.x += q.w + gap;
+    if (s.h - q.h - gap >= 8) shelves.push({ x, y: y + q.h + gap, h: s.h - q.h - gap, end: x + q.w });
+  }
+  const area = ps.reduce((s, q) => s + q.w * q.h, 0);
+  const pct = Math.round(100 * area / (sheets.length * SW * SH));
+  const tooBig = ps.some(q => Math.min(q.w, q.h) > Math.min(SW, SH) - 2 * gap);
+  return { sheets, pct, tooBig, SW, SH };
+}
+
+/* ================= tiny svg pictures ================= */
+const MATCOL = {
+  ply3: { top: '#efd3a5', l: '#e2bf89', r: '#d3ab72', in: '#c99d63', line: '#9a6a3a' },
+  card: { top: '#fbf8f2', l: '#efe9de', r: '#e3dccd', in: '#d9d0bf', line: '#a59a86' },
+  corr16: { top: '#dbb47c', l: '#cfa36a', r: '#bf9058', in: '#b0824c', line: '#7d5428' },
+  corr4: { top: '#dbb47c', l: '#cfa36a', r: '#bf9058', in: '#b0824c', line: '#7d5428' },
+};
+function iso(o) {
+  const c = MATCOL[o.mat || S.mat];
+  const W = o.w, D = o.d, H = o.h, k = o.k || 1;
+  const P = (x, y, z) => [(x - z) * 0.866 * k, (x + z) * 0.5 * k - y * k];
+  const pts = a => a.map(q => P(...q).map(v => v.toFixed(1)).join(',')).join(' ');
+  const poly = (a, f, extra = '') => `<polygon points="${pts(a)}" fill="${f}" stroke="${c.line}" stroke-width="0.8" stroke-linejoin="round" ${extra}/>`;
+  let s = '';
+  // hinged lid behind
+  if (o.lid === 'hinged') { const a = 1.85; s += poly([[0, H, 0], [W, H, 0], [W, H + D * Math.sin(a), D * Math.cos(a)], [0, H + D * Math.sin(a), D * Math.cos(a)]], c.top); }
+  s += poly([[0, 0, 0], [W, 0, 0], [W, 0, D], [0, 0, D]], c.in);
+  s += poly([[0, 0, 0], [0, H, 0], [0, H, D], [0, 0, D]], c.r);
+  s += poly([[0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0]], c.l);
+  const dh = H * 0.85;
+  for (let i = 1; i < (o.nx || 1); i++) { const x = W * i / o.nx; s += poly([[x, 0, 0], [x, dh, 0], [x, dh, D], [x, 0, D]], c.l); }
+  for (let j = 1; j < (o.ny || 1); j++) { const z = D * j / o.ny; s += poly([[0, 0, z], [W, 0, z], [W, dh, z], [0, dh, z]], c.r); }
+  s += poly([[W, 0, 0], [W, H, 0], [W, H, D], [W, 0, D]], c.l);
+  s += poly([[0, 0, D], [W, 0, D], [W, H, D], [0, H, D]], c.r);
+  if (o.window) {
+    const cx = W / 2, cy = H * 0.5, r = Math.min(W, H) * 0.2;
+    if (o.window === 'circle') { const n = 18, a = []; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; a.push([cx + Math.cos(t) * r, cy + Math.sin(t) * r, D]); } s += poly(a, '#6d4a2a'); }
+    else s += poly([[cx - r, cy - r, D], [cx + r, cy - r, D], [cx + r, cy + r, D], [cx - r, cy + r, D]], '#6d4a2a');
+  }
+  if (o.finger) { const n = 10, a = []; const r = Math.min(W, H) * 0.16; for (let i = 0; i <= n; i++) { const t = Math.PI + i / n * Math.PI; a.push([W / 2 + Math.cos(t) * r, H + Math.sin(t) * r, D]); } s += poly(a, '#6d4a2a'); }
+  if (o.lid === 'liftoff') { const g = H * 0.32, e = 2, y = H + g; s += poly([[-e, y, -e], [W + e, y, -e], [W + e, y, D + e], [-e, y, D + e]], c.top); s += poly([[-e, y, D + e], [W + e, y, D + e], [W + e, y - 4, D + e], [-e, y - 4, D + e]], c.r); s += poly([[W + e, y, -e], [W + e, y, D + e], [W + e, y - 4, D + e], [W + e, y - 4, -e]], c.l); }
+  if (o.lid === 'closed') { s += poly([[0, H, 0], [W, H, 0], [W, H, D], [0, H, D]], c.top); if (o.tuck) s += `<polyline points="${pts([[W * .1, H, D], [W * .1, H, D * .82], [W * .9, H, D * .82], [W * .9, H, D]])}" fill="none" stroke="${c.line}" stroke-width=".8" stroke-dasharray="3 2"/>`; }
+  if (o.stack) { [[0, 0], [W, 0], [W, D], [0, D]].forEach(([x, z]) => s += poly([[x - 3, 0, z], [x + 3, 0, z], [x + 3, -5, z], [x - 3, -5, z]], c.r)); }
+  // fit in a box
+  const all = [[0, 0, 0], [W, 0, 0], [0, 0, D], [W, 0, D], [0, H * 1.6, 0], [W, H * 1.6, D], [0, H * 1.6, D], [W, H * 1.6, 0], [0, -6, D], [W, -6, D]].map(q => P(...q));
+  const xs = all.map(q => q[0]), ys = all.map(q => q[1]);
+  const pad = 6, x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(...xs) - x0 + pad, h = Math.max(...ys) - y0 + pad;
+  return `<svg viewBox="${x0.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" aria-hidden="true">${s}</svg>`;
+}
+const thingPic = (t, mat) => {
+  const p = { ...DEF, ...t.p };
+  return iso({ w: p.width, d: p.depth, h: p.height, lid: p.lid === 'hinged' ? 'hinged' : p.lid, nx: p.spacesBy === 'count' ? p.nx : 1, ny: p.spacesBy === 'count' ? p.ny : 1, mat, tuck: t.id === 'tuck' });
+};
+const optPic = (key, v) => {
+  const p = S.p, base = { w: 160, d: 110, h: 50, mat: S.mat };
+  if (key === 'lid') return iso({ ...base, lid: v === 'none' ? null : v });
+  if (key === 'window') return iso({ ...base, window: v === 'none' ? null : v });
+  if (key === 'finger') return iso({ ...base, finger: v === 'notch', lid: null });
+  if (key === 'stack') return iso({ ...base, stack: v === 'feet' });
+  if (key === 'handles') return iso({ ...base });
+  if (key === 'lidHandle') return iso({ ...base, lid: 'liftoff' });
+  if (key === 'shape') { const r = v === 'rounded' ? 18 : 2; return `<svg viewBox="0 0 110 72" aria-hidden="true"><rect x="14" y="10" width="82" height="52" rx="${r}" fill="${MATCOL[S.mat].top}" stroke="${MATCOL[S.mat].line}" stroke-width="1.5"/><rect x="20" y="16" width="70" height="40" rx="${Math.max(0, r - 6)}" fill="${MATCOL[S.mat].in}" stroke="${MATCOL[S.mat].line}" stroke-width="1"/></svg>`; }
+  return iso({ ...base });
+};
+
+/* icons */
+const I = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="flip"><path d="M15 5l-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="flip"><path d="M9 5l7 7-7 7"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>',
+  circleCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 10"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
+  turn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 4 0 0 0 18 0"/><path d="M21 12a9 4 0 0 0-14.5-3.2"/><path d="M8 5.5L6.4 8.9l3.6.6"/></svg>',
+  above: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 2v3M12 19v3"/></svg>',
+  around: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  lid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 9l9-4 9 4-9 4z"/><path d="M5 13v5l7 3 7-3v-5"/></svg>',
+  spaces: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14M3 12h18"/></svg>',
+  window: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/></svg>',
+  finger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h6a3 3 0 0 0 6 0h6v13H3z"/></svg>',
+  handles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="8" y="8" width="8" height="3" rx="1.5"/></svg>',
+  stack: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M7 10v3M17 10v3"/></svg>',
+  knob: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15h18"/><path d="M8 15v-3h8v3"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-8-4.6-8-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.8C20 15.4 12 20 12 20z"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15z"/><path d="M5 19l8-8"/></svg>',
+  rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3c3 2 5 6 5 10l-2 3H9l-2-3c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 16l-2 4M15 16l2 4"/></svg>',
+};
+const objPic = o => {
+  const c = o.col;
+  if (o.id === 'pencil') return `<svg viewBox="0 0 40 40"><g transform="rotate(-35 20 20)"><rect x="6" y="17" width="24" height="6" fill="${c}" stroke="#8a6a10"/><path d="M30 17l6 3-6 3z" fill="#e9c999" stroke="#8a6a10"/><rect x="3" y="17" width="3" height="6" fill="#e58e8e" stroke="#8a6a10"/></g></svg>`;
+  if (o.id === 'marker') return `<svg viewBox="0 0 40 40"><g transform="rotate(-35 20 20)"><rect x="5" y="15" width="24" height="10" rx="2" fill="#f2f2f2" stroke="#666"/><rect x="21" y="15" width="10" height="10" rx="2" fill="${c}"/></g></svg>`;
+  if (o.id === 'deck') return `<svg viewBox="0 0 40 40"><rect x="11" y="6" width="18" height="26" rx="2" fill="#fff" stroke="#888"/><rect x="13" y="8" width="18" height="26" rx="2" fill="${c}" stroke="#2a4f9e"/></svg>`;
+  if (o.id === 'dice') return `<svg viewBox="0 0 40 40"><rect x="10" y="10" width="20" height="20" rx="4" fill="#fff" stroke="#666"/><circle cx="16" cy="16" r="2" fill="#333"/><circle cx="20" cy="20" r="2" fill="#333"/><circle cx="24" cy="24" r="2" fill="#333"/></svg>`;
+  return `<svg viewBox="0 0 40 40"><rect x="13" y="4" width="14" height="32" rx="3" fill="${c}"/><rect x="14.5" y="7" width="11" height="25" rx="1" fill="#5a7fa8"/></svg>`;
+};
+
+/* ================= the 3D stand-in ================= */
+let rig, stageEl;
+const faces = new Map();
+function face(id, w, h, tf, cls, inner = '', origin = '50% 50%', style = '') {
+  return { id, w, h, tf, cls, inner, origin, style };
+}
+function build3D(scale) {
+  const p = S.p, m = measure(), t = MATS[S.mat].t;
+  const k = scale ?? Math.min(210 / Math.max(m.W, m.D), 125 / Math.max(m.H, 30), 1.6);
+  const W = m.W * k, D = m.D * k, H = (p.sizeAs === 'inside' ? p.height + t : p.height) * k;
+  const mc = 'm-' + S.mat, ply = S.mat === 'ply3';
+  const sel = S.sheet ? S.sheet.key : S.screen === 'wizard' ? ['size', 'lid', 'spacesBy', 'extras', 'deco', null][S.step] : null;
+  const L1 = n => (sel === null ? '' : lit(n, sel));
+  const out = [];
+  const uf = S.unfold;
+  const jw = ply ? '<i class="joint-l"></i><i class="joint-r"></i>' : '';
+  out.push(face('shadow', W * 1.5, D * 1.5, `translate3d(0,${H / 2 + 1}px,0) rotateX(90deg)`, 'floor-shadow'));
+  out.push(face('base', W, D, `translate3d(0,${H / 2}px,0) rotateX(90deg)`, `${mc} ${L1('base')}`, '<i class="shade" style="background:rgba(60,40,20,.14)"></i>'));
+  // front wall extras
+  let front = jw;
+  if (p.window !== 'none') { const r = Math.min(W, H) * 0.2; front += `<i class="hole" style="left:${W / 2 - r}px;top:${H * 0.52 - r}px;width:${2 * r}px;height:${2 * r}px;border-radius:${p.window === 'circle' ? '50%' : '4px'}"></i>`; }
+  if (S.name && (S.screen === 'wizard' && S.step >= 4 || S.decorated)) { const fs = Math.max(9, Math.min(H * 0.32, W / Math.max(4, S.name.length) * 1.1)); front += `<span class="engrave" style="top:${p.window !== 'none' ? H * 0.06 : H * 0.5 - fs * 0.62}px;font-size:${fs}px">${esc(S.name)}</span>`; }
+  if (S.sticker && (S.screen === 'wizard' && S.step >= 4 || S.decorated)) { const z = Math.min(H * 0.28, 26); front += `<span style="position:absolute;inset-inline-end:${W * 0.08}px;bottom:${H * 0.12}px;width:${z}px;height:${z}px;color:rgba(98,56,20,.8);mix-blend-mode:multiply">${I[S.sticker]}</span>`; }
+  const notch = p.finger === 'notch' ? `-webkit-mask:radial-gradient(circle at 50% 0,transparent ${Math.min(W, H) * 0.16}px,#000 ${Math.min(W, H) * 0.16 + 1}px);mask:radial-gradient(circle at 50% 0,transparent ${Math.min(W, H) * 0.16}px,#000 ${Math.min(W, H) * 0.16 + 1}px);` : '';
+  const fold = uf ? ' rotateX(-90deg)' : '';
+  const sideSlot = p.handles === 'slots' ? `<i class="slot" style="left:${D * 0.32}px;top:${H * 0.14}px;width:${D * 0.36}px;height:${Math.max(5, H * 0.12)}px"></i>` : '';
+  out.push(face('front', W, H, `translate3d(0,0,${D / 2}px)${fold}`, `${mc} ${L1('front')}`, front + '<i class="shade" style="background:rgba(0,0,0,.0)"></i>', '50% 100%', notch));
+  out.push(face('back', W, H, `translate3d(0,0,${-D / 2}px) rotateY(180deg)${fold}`, `${mc} ${L1('wall')}`, jw + '<i class="shade" style="background:rgba(40,25,10,.10)"></i>', '50% 100%'));
+  out.push(face('left', D, H, `translate3d(${-W / 2}px,0,0) rotateY(-90deg)${fold}`, `${mc} ${L1('wall')}`, sideSlot + '<i class="shade" style="background:rgba(40,25,10,.08)"></i>', '50% 100%'));
+  out.push(face('right', D, H, `translate3d(${W / 2}px,0,0) rotateY(90deg)${fold}`, `${mc} ${L1('wall')}`, sideSlot + '<i class="shade" style="background:rgba(40,25,10,.18)"></i>', '50% 100%'));
+  // dividers
+  const nx = m.nx, ny = m.ny, dh = H * 0.86;
+  for (let i = 1; i < nx; i++) { const x = -W / 2 + W * i / nx; out.push(face('dx' + i, D - 2, dh, `translate3d(${x}px,${(H - dh) / 2}px,0) rotateY(90deg)`, `${mc} ${L1('div')}${uf ? ' fade' : ''}`, '<i class="shade" style="background:rgba(40,25,10,.12)"></i>', '50% 50%', uf ? 'opacity:0' : '')); }
+  for (let j = 1; j < ny; j++) { const z = -D / 2 + D * j / ny; out.push(face('dz' + j, W - 2, dh, `translate3d(0,${(H - dh) / 2}px,${z}px)`, `${mc} ${L1('div')}`, '<i class="shade" style="background:rgba(40,25,10,.05)"></i>', '50% 50%', uf ? 'opacity:0' : '')); }
+  // contents: tops of the things, laid in the first spaces
+  if (S.screen === 'wizard' && S.step === 2) {
+    let cell = 0;
+    for (const c of S.contents) {
+      const o = OBJECTS.find(x => x.id === c.id);
+      const cw = W / nx, cd = D / ny; const ix = cell % nx, iz = Math.floor(cell / nx) % ny; cell++;
+      const along = o.w > o.d ? [o.w, o.d] : [o.d, o.w];
+      const ow = Math.min(cw * 0.86, along[1] * k * Math.min(c.n, 6)), od = Math.min(cd * 0.9, along[0] * k);
+      const oh = Math.min(H * 0.9, o.h * k * (o.id === 'pencil' ? 2 : 1));
+      out.push(face('obj' + c.id, ow, od, `translate3d(${-W / 2 + cw * (ix + 0.5)}px,${H / 2 - oh}px,${-D / 2 + cd * (iz + 0.5)}px) rotateX(90deg)`, 'obj', '', '50% 50%', `background:${o.id === 'pencil' ? `repeating-linear-gradient(90deg,${o.col} 0 ${Math.max(3, 8 * k)}px,#c99a17 ${Math.max(3, 8 * k)}px ${Math.max(4, 8 * k + 1)}px)` : o.col};opacity:${uf ? 0 : 1};box-shadow:0 0 0 1px rgba(0,0,0,.2)`));
+    }
+  }
+  // lid
+  const lidOn = p.lid !== 'none' && !uf;
+  if (p.lid === 'liftoff') {
+    // lifted off and leaning back, so the inside stays in view (S.open lifts it further)
+    const e = 2 * t * k + 3, a = S.open ? 62 : 74, y = -H / 2 - 34 - S.open * 26, z = -D * 0.38 - S.open * 14;
+    const rad = a * Math.PI / 180, ny = -Math.sin(rad), nz = Math.cos(rad);
+    out.push(face('lid', W + e, D + e, `translate3d(0,${y}px,${z}px) rotateX(${a}deg)`, `${mc} ${L1('lid')}`, (ply ? '<i class="joint-l"></i><i class="joint-r"></i>' : '') + '<i class="shade" style="background:rgba(255,255,255,.10)"></i>', '50% 50%', lidOn ? 'box-shadow:0 0 0 1px rgba(120,80,40,.35)' : 'opacity:0'));
+    if (p.lidHandle === 'handle') out.push(face('knob', W * 0.32, 12, `translate3d(0,${y + ny * 6}px,${z + nz * 6}px) rotateX(${a - 90}deg)`, `${mc} ${L1('lid')}`, '', '50% 50%', lidOn ? '' : 'opacity:0'));
+  } else if (p.lid === 'hinged' || p.lid === 'closed') {
+    const ang = p.lid === 'hinged' ? 90 + (S.open ? 112 : 16) : 90;
+    out.push(face('lid', W, D, `translate3d(0,${-H / 2 + D / 2}px,${-D / 2}px) rotateX(${ang}deg)`, `${mc} ${L1('lid')}`, '<i class="shade" style="background:rgba(255,255,255,.08)"></i>', '50% 0%', lidOn ? `top:${-D / 2}px` : 'opacity:0'));
+    if (p.lidHandle === 'handle') out.push(face('knob', W * 0.32, 12, `translate3d(0,${-H / 2 - 6}px,${D / 2 - 6}px)`, `${mc} ${L1('lid')}`, '', '50% 50%', lidOn && p.lid === 'closed' ? '' : 'opacity:0'));
+  }
+  if (p.stack === 'feet') [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => out.push(face('foot' + i, 10, 8, `translate3d(${a * (W / 2 - 6)}px,${H / 2 + 4}px,${b * (D / 2 - 1)}px)`, mc, '', '50% 50%', uf ? 'opacity:0' : '')));
+  // sync
+  const seen = new Set();
+  for (const f of out) {
+    seen.add(f.id);
+    let el = faces.get(f.id);
+    if (!el) { el = document.createElement('div'); faces.set(f.id, el); rig.appendChild(el); }
+    el.className = 'f ' + f.cls;
+    el.style.cssText = `width:${f.w}px;height:${f.h}px;left:${-f.w / 2}px;top:${-f.h / 2}px;transform-origin:${f.origin};transform:${f.tf};${f.style}`;
+    if (el._inner !== f.inner) { el.innerHTML = f.inner; el._inner = f.inner; }
+  }
+  for (const [id, el] of faces) if (!seen.has(id)) { el.remove(); faces.delete(id); }
+  rig.style.transform = `rotateX(${S.rx}deg) rotateY(${S.ry}deg)`;
+}
+/* which boards a word changes (the word's `affects`) */
+function lit(n, sel) {
+  const map = { width: ['base', 'front', 'wall'], depth: ['base', 'wall'], height: ['front', 'wall'], size: ['base', 'front', 'wall'], sizeAs: ['base', 'front', 'wall'], shape: ['base', 'front', 'wall'], lid: ['lid'], lidHandle: ['lid'], spacesBy: ['div'], window: ['front'], finger: ['front'], handles: ['wall'], stack: ['base'], structure: ['base', 'front', 'wall', 'lid', 'div'], mat: ['base', 'front', 'wall', 'lid', 'div'], more: [], extras: ['front', 'wall'], deco: ['front'] };
+  const on = map[sel] || [];
+  if (!on.length) return '';
+  return on.includes(n) ? 'lit' : 'dim';
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ================= rendering ================= */
+const phone = document.getElementById('phone');
+function render() {
+  const t = T();
+  phone.lang = S.lang; phone.dir = isRTL() ? 'rtl' : 'ltr';
+  let html = '';
+  if (S.screen === 'start') html = startView(t);
+  else if (S.screen === 'sentence') html = sentenceView(t);
+  else html = wizardView(t);
+  html += `<div class="backdrop ${S.sheet ? 'on' : ''}" data-act="close"></div><div class="sheet ${S.sheet ? 'on' : ''} ${S.sheet && ['size', 'spacesBy'].includes(S.sheet.key) ? 'tall' : ''}" role="dialog" aria-modal="true" aria-label="${S.sheet ? esc(t.label[S.sheet.key] || '') : ''}">${S.sheet ? sheetView(t) : ''}</div>`;
+  const keep = phone.querySelector('.scroll')?.scrollTop;
+  phone.innerHTML = html;
+  if (keep && phone.querySelector('.scroll')) phone.querySelector('.scroll').scrollTop = keep;
+  stageEl = phone.querySelector('.stage');
+  faces.clear();
+  if (stageEl) { rig = stageEl.querySelector('.rig'); build3D(); bindStage(); }
+  bindRulers();
+  renderSide();
+  if (S.flash) { const f = S.flash; S.flash = null; setTimeout(() => { const el = phone.querySelector(`[data-key="${f}"].pill`); el?.classList.add('flash'); }, 30); }
+}
+function topBar(title, backAct) {
+  return `<div class="top">${backAct ? `<button type="button" class="icon-btn" data-act="${backAct}" aria-label="${S.lang === 'he' ? 'חזרה' : 'Back'}">${I.back}</button>` : '<span style="width:44px"></span>'}<div class="title">${title}</div><div class="lang" role="group" aria-label="Language"><button type="button" data-act="lang" data-v="en" aria-pressed="${S.lang === 'en'}">EN</button><button type="button" data-act="lang" data-v="he" aria-pressed="${S.lang === 'he'}">עב</button></div></div>`;
+}
+function stage(h, tools = true) {
+  const m = measure(), t = T();
+  return `<div class="stage" style="height:${h}px" role="img" aria-label="${S.lang === 'he' ? 'הקופסה בתלת־ממד; גוררים כדי לסובב' : 'The box in 3D; drag to turn it'}">
+    <div class="scene"><div class="rig"></div></div>
+    ${S.touched ? '' : `<div class="stage-chip hint" style="top:14px;inset-inline-start:14px">${I.turn}${t.drag}</div>`}
+    ${tools ? `<div class="stage-tools"><button type="button" data-act="view" data-v="around" aria-label="${S.lang === 'he' ? 'מסביב' : 'Look around'}">${I.around}</button><button type="button" data-act="view" data-v="above" aria-label="${S.lang === 'he' ? 'מלמעלה' : 'From above'}">${I.above}</button><button type="button" data-act="watch" aria-label="${t.watch}">${I.play}</button></div>` : ''}
+    <div class="stage-chip" style="bottom:32px;inset-inline-start:14px"><bdi dir="ltr">${m.W} × ${m.D} × ${m.H}</bdi>&nbsp;${S.lang === 'he' ? 'מ״מ' : 'mm'} ${t.outside}</div>
+  </div>`;
+}
+
+/* ---- start ---- */
+function startView(t) {
+  const mats = Object.keys(MATS).map(k => `<button type="button" class="mat" data-act="mat" data-v="${k}" aria-pressed="${S.mat === k}"><span class="sw ${k}"></span><span>${MATS[k][S.lang]}<small>${S.lang === 'he' ? MATS[k].subHe : MATS[k].subEn}</small></span></button>`).join('');
+  const groups = Object.keys(GROUPS).map(g => {
+    const list = THINGS.filter(x => x.group === g && x.mats.includes(S.mat));
+    if (!list.length) return '';
+    return `<div class="group"><h3>${GROUPS[g][S.lang]}</h3><div class="grid2">${list.map(x => `<button type="button" class="thing" data-act="thing" data-v="${x.id}"><span class="pic">${thingPic(x, S.mat)}</span><b>${x[S.lang][0]}</b><span>${x[S.lang][1]}</span></button>`).join('')}</div></div>`;
+  }).join('');
+  return `${topBar('CutForge', null)}<div class="start"><h2>${t.start}</h2><p class="lead">${t.startLead}</p><div class="label">${t.board}</div><div class="mats">${mats}</div>${groups}<p class="hidden-note">${I.info}${t.hidden}</p></div>`;
+}
+
+/* ---- the sentence ---- */
+function pill(key, text, cls = '') { return `<button type="button" class="pill ${cls}" data-act="sheet" data-key="${key}">${text}</button>`; }
+function xBtn(key) { const t = T(); return `<button type="button" class="x" data-act="off" data-key="${key}" aria-label="${t.remove}: ${esc(t.label[key])}">${I.x}</button>`; }
+function sentenceHTML(t) {
+  const p = S.p, o = t.opt, s = t.s, th = thingOf()[S.lang][2];
+  const num = (k) => pill('size', `<bdi dir="ltr">${p[k]}</bdi>`, 'num') ;
+  let out;
+  if (S.lang === 'he') {
+    out = `${s.iWant} ${pill('structure', th)} ברוחב ${num('width')}, בעומק ${num('depth')} ${s.deep} ${num('height')} ${s.mmTall} ${pill('sizeAs', o.sizeAs[p.sizeAs])}, ${pill('shape', o.shape[p.shape])}`;
+  } else {
+    out = `${s.iWant} ${pill('structure', th)} ${s.thatIs} ${num('width')} ${s.wide} ${num('depth')} ${s.deep} ${num('height')} ${s.mmTall} ${pill('sizeAs', o.sizeAs[p.sizeAs])}, ${pill('shape', o.shape[p.shape])}`;
+  }
+  if (p.lid !== 'none') { out += `, ${s.with} ${pill('lid', o.lid[p.lid])}${xBtn('lid')}`; if (p.lidHandle !== 'none') out += ` ${S.lang === 'he' ? 'ו' : 'and '}${pill('lidHandle', o.lidHandle[p.lidHandle])}${xBtn('lidHandle')}`; }
+  if (p.spacesBy !== 'none') {
+    const m = measure();
+    out += p.spacesBy === 'count'
+      ? `, ${s.divided} ${pill('spacesBy', o.spacesBy.count)} ${pill('spacesBy', `<bdi dir="ltr">${p.nx} × ${p.ny}</bdi>`, 'num')} ${s.spaces}${xBtn('spacesBy')}`
+      : `, ${s.divided} ${pill('spacesBy', o.spacesBy.size)} ${pill('spacesBy', `<bdi dir="ltr">${p.sx} × ${p.sy}</bdi>`, 'num')} ${S.lang === 'he' ? 'מ״מ' : 'mm'}${xBtn('spacesBy')}`;
+    void m;
+  }
+  if (p.window !== 'none') out += `, ${s.with} ${pill('window', o.window[p.window])} ${s.inFront}${xBtn('window')}`;
+  if (p.finger !== 'none') out += `, ${s.with} ${pill('finger', o.finger[p.finger])}${xBtn('finger')}`;
+  if (p.handles !== 'none') out += `, ${s.with} ${pill('handles', o.handles[p.handles])}${xBtn('handles')}`;
+  if (p.stack !== 'none') out += `, ${s.with} ${pill('stack', o.stack[p.stack])}${xBtn('stack')}`;
+  out += `${s.end} ${pill('more', s.more, 'more')}`;
+  return out;
+}
+function noteHTML(t) {
+  if (!S.note) return '';
+  return `<div class="note" role="status">${I.info}<span>${S.note}</span>${undoP ? `<button type="button" class="undo" data-act="undo">${t.undo}</button>` : ''}</div>`;
+}
+function readoutHTML(t) {
+  const m = measure();
+  const n = m.sheets.length;
+  return `<div class="readout"><span>${t.pieces(m.pieces)}</span><span class="${m.tooBig ? 'bad' : ''}">${m.tooBig ? t.tooBig : n === 1 ? t.sheet(n, m.pct) : t.sheets(n, m.pct)}</span><button type="button" data-act="sheet" data-key="mat">${matName(S.mat, S.lang)}</button></div>`;
+}
+function sentenceView(t) {
+  return `${topBar(thingOf()[S.lang][0], 'home')}${stage(318)}
+  <section class="sheetcard" aria-label="${t.sentenceTitle}"><div class="grab"></div><div class="scroll"><p class="sentence">${sentenceHTML(t)}</p></div>
+  <div class="bottom">${noteHTML(t)}${readoutHTML(t)}<div class="btns"><button type="button" class="btn ghost" data-act="toSend">${I.down}${t.getFile}</button><button type="button" class="btn primary" data-act="wizard">${t.makeYours}${I.next}</button></div></div></section>`;
+}
+
+/* ---- sheets ---- */
+function sheetView(t) {
+  const key = S.sheet.key;
+  const head = `<div class="grab"></div><header><h4>${t.label[key]}</h4><button type="button" class="icon-btn" data-act="close" aria-label="${t.done}">${I.x}</button></header>`;
+  let body = '';
+  const foot = `<footer><button type="button" class="btn primary" data-act="close" style="width:100%">${t.done}</button></footer>`;
+  if (key === 'size') body = sizeBody(t);
+  else if (key === 'spacesBy') body = spacesBody(t);
+  else if (key === 'more') body = moreBody(t);
+  else if (key === 'mat') {
+    body = `<div class="matlist">${Object.keys(MATS).map(k => `<button type="button" class="mat" data-act="mat" data-v="${k}" aria-pressed="${S.mat === k}"><span class="sw ${k}"></span><span>${MATS[k][S.lang]}<small>${S.lang === 'he' ? MATS[k].subHe : MATS[k].subEn}</small></span></button>`).join('')}</div>`;
+  } else if (key === 'structure') {
+    body = `<div class="opts">${THINGS.filter(x => x.mats.includes(S.mat)).map(x => `<button type="button" class="opt" data-act="thing" data-v="${x.id}" aria-pressed="${S.thing === x.id}"><span class="pic">${thingPic(x, S.mat)}</span>${x[S.lang][0]}</button>`).join('')}</div><p class="why">${I.info}${t.onlyBoard(matName(S.mat, S.lang))}</p>`;
+  } else if (key === 'sizeAs') {
+    body = `<div class="seg">${['inside', 'outside'].map(v => `<button type="button" data-act="set" data-key="sizeAs" data-v="${v}" aria-pressed="${S.p.sizeAs === v}">${t.opt.sizeAs[v]}</button>`).join('')}</div><p class="why">${I.info}${S.lang === 'he' ? 'פנימיות: מה שנכנס בפנים. חיצוניות: כמה מקום הקופסה תופסת.' : 'Inside: what fits in it. Outside: how much room the box takes.'}</p>`;
+  } else {
+    const keys = optKeys(key);
+    body = `<div class="opts">${keys.map(v => `<button type="button" class="opt" data-act="set" data-key="${key}" data-v="${v}" aria-pressed="${S.p[key] === v}"><span class="pic">${optPic(key, v)}</span>${t.opt[key][v]}</button>`).join('')}</div>${keys.length < Object.keys(L.en.opt[key]).length ? `<p class="why">${I.info}${t.onlyBoard(matName(S.mat, S.lang))}</p>` : ''}`;
+  }
+  return head + `<div class="body">${body}</div>` + foot;
+}
+function sizeBody(t) {
+  const p = S.p;
+  const cols = { width: '#e5322d', depth: '#2f6feb', height: '#2e8b57' };
+  const rows = ['width', 'depth', 'height'].map(k => {
+    const act = S.sizeKey === k;
+    return `<div class="dim-row ${act ? 'active' : ''}"><div class="dim-head"><button type="button" class="lab" data-act="sizeKey" data-v="${k}"><i style="background:${cols[k]}"></i>${t.label[k]}</button>
+      <button type="button" class="step" data-act="bump" data-key="${k}" data-v="-1" aria-label="−1">${I.minus}</button>
+      <input class="val" inputmode="numeric" data-num="${k}" value="${p[k]}" aria-label="${t.label[k]}"><span class="unit">${S.lang === 'he' ? 'מ״מ' : 'mm'}</span>
+      <button type="button" class="step" data-act="bump" data-key="${k}" data-v="1" aria-label="+1">${I.plus}</button></div>
+      ${act ? `<div class="ruler" data-ruler="${k}"><div class="ticks"></div><div class="needle"></div></div><div class="range"><span><b>${t.range(minOf(), maxOf())}</b></span><span>${t.rangeWhy(matName(S.mat, S.lang), MATS[S.mat].sheet.join(" × "))}</span></div>${S.refused ? `<div class="refused" role="alert">${S.refused}</div>` : ''}` : ''}</div>`;
+  }).join('');
+  return `<div class="seg" style="margin-top:2px">${['inside', 'outside'].map(v => `<button type="button" data-act="set" data-key="sizeAs" data-v="${v}" aria-pressed="${p.sizeAs === v}">${t.opt.sizeAs[v]}</button>`).join('')}</div>${rows}`;
+}
+function miniGrid(nx, ny) {
+  const c = MATCOL[S.mat]; let s = `<rect x="4" y="4" width="124" height="92" rx="6" fill="${c.in}" stroke="${c.line}" stroke-width="2"/>`;
+  for (let i = 1; i < nx; i++) { const x = 4 + 124 * i / nx; s += `<line x1="${x}" y1="4" x2="${x}" y2="96" stroke="${c.line}" stroke-width="2"/>`; }
+  for (let j = 1; j < ny; j++) { const y = 4 + 92 * j / ny; s += `<line x1="4" y1="${y}" x2="128" y2="${y}" stroke="${c.line}" stroke-width="2"/>`; }
+  return `<svg class="minigrid" viewBox="0 0 132 100" aria-hidden="true">${s}</svg>`;
+}
+function spacesBody(t) {
+  const p = S.p, m = measure();
+  const seg = `<div class="seg">${[['none', t.none], ['count', t.byCount], ['size', t.bySize]].map(([v, l]) => `<button type="button" data-act="set" data-key="spacesBy" data-v="${v}" aria-pressed="${p.spacesBy === v}">${l}</button>`).join('')}</div>`;
+  if (p.spacesBy === 'none') return seg;
+  const cnt = (k, l, unit) => `<div class="counter"><span class="l">${l}</span><button type="button" class="step" data-act="bump" data-key="${k}" data-v="${unit ? -5 : -1}" aria-label="−">${I.minus}</button><output><bdi dir="ltr">${p[k]}</bdi></output><button type="button" class="step" data-act="bump" data-key="${k}" data-v="${unit ? 5 : 1}" aria-label="+">${I.plus}</button></div>`;
+  const ctr = p.spacesBy === 'count' ? cnt('nx', t.across) + cnt('ny', t.back) : cnt('sx', t.across + ' (mm)', 1) + cnt('sy', t.back + ' (mm)', 1);
+  return `${seg}<div class="spaces-ui"><div>${ctr}</div>${miniGrid(m.nx, m.ny)}</div><p class="each">${t.each(m.sw, m.sd)}${p.spacesBy === 'size' ? ` · <bdi dir="ltr">${m.nx} × ${m.ny}</bdi>` : ''}</p>`;
+}
+function moreBody(t) {
+  const p = S.p;
+  const items = [['lid', 'lid', p.lid === 'none'], ['spacesBy', 'spaces', p.spacesBy === 'none'], ['window', 'window', p.window === 'none'], ['finger', 'finger', p.finger === 'none'], ['handles', 'handles', p.handles === 'none' && allowed('handles', 'slots')], ['stack', 'stack', p.stack === 'none' && allowed('stack', 'feet')], ['lidHandle', 'knob', p.lid !== 'none' && p.lidHandle === 'none']].filter(x => x[2]);
+  return `<div class="tiles">${items.map(([k, ic]) => `<button type="button" class="tile" data-act="add" data-key="${k}">${I[ic]}${t.label[k]}</button>`).join('')}</div><p class="why">${I.info}${t.onlyBoard(matName(S.mat, S.lang))}</p>`;
+}
+
+/* ---- wizard ---- */
+function wizardView(t) {
+  const steps = t.steps.map((n, i) => `<button type="button" class="stp ${i < S.step ? 'done' : ''}" data-act="step" data-v="${i}" ${i === S.step ? 'aria-current="step"' : ''}><i>${i < S.step ? I.check : i + 1}</i>${n}</button>`).join('');
+  const p = S.p, o = t.opt;
+  const sum = [thingOf()[S.lang][2], `<bdi dir="ltr">${p.width}×${p.depth}×${p.height}</bdi>`, p.lid !== 'none' ? o.lid[p.lid] : '', p.spacesBy !== 'none' ? `<bdi dir="ltr">${measure().nx}×${measure().ny}</bdi> ${t.s.spaces}` : ''].filter(Boolean).join(' · ');
+  const last = S.step === 5;
+  return `${topBar(t.makeYours, 'toSentence')}<nav class="steps" aria-label="Steps">${steps}</nav>${stage(262)}
+  <section class="sheetcard" style="margin-top:-18px"><div class="scroll"><button type="button" class="summary" data-act="toSentence">${I.edit}<span>${sum}</span></button><div class="panel">${stepBody(t)}</div></div>
+  <div class="wnav">${S.step > 0 ? `<button type="button" class="btn ghost" data-act="step" data-v="${S.step - 1}">${I.back}${t.back}</button>` : ''}${last ? `<button type="button" class="btn primary" data-act="send">${I.send}${t.send}</button>` : `<button type="button" class="btn primary" data-act="step" data-v="${S.step + 1}">${t.next}: ${t.steps[S.step + 1]}${I.next}</button>`}</div></section>`;
+}
+function optRow(key, t) {
+  return `<div class="opts">${optKeys(key).map(v => `<button type="button" class="opt" data-act="set" data-key="${key}" data-v="${v}" aria-pressed="${S.p[key] === v}"><span class="pic">${optPic(key, v)}</span>${t.opt[key][v]}</button>`).join('')}</div>`;
+}
+function toggleRow(key, onVal, t) {
+  const ok = allowed(key, onVal), on = S.p[key] !== 'none';
+  return `<button type="button" class="row-toggle" data-act="toggle" data-key="${key}" data-v="${onVal}" aria-pressed="${on}" ${ok ? '' : 'hidden'}><span class="pic">${optPic(key, onVal)}</span><span class="txt">${t.toggles[key]}<small>${t.toggleSub[key]}</small></span><span class="switch"></span></button>`;
+}
+function stepBody(t) {
+  const p = S.p, m = measure();
+  switch (S.step) {
+    case 0: {
+      const row = k => `<div class="dim-row"><div class="dim-head"><span class="lab">${t.label[k]}</span><button type="button" class="step" data-act="bump" data-key="${k}" data-v="-5" aria-label="−5">${I.minus}</button><input class="val" inputmode="numeric" data-num="${k}" value="${p[k]}" aria-label="${t.label[k]}"><span class="unit">${S.lang === 'he' ? 'מ״מ' : 'mm'}</span><button type="button" class="step" data-act="bump" data-key="${k}" data-v="5" aria-label="+5">${I.plus}</button></div></div>`;
+      return `<h5>${t.wSize}</h5><div class="seg">${['inside', 'outside'].map(v => `<button type="button" data-act="set" data-key="sizeAs" data-v="${v}" aria-pressed="${p.sizeAs === v}">${t.opt.sizeAs[v]}</button>`).join('')}</div>${row('width')}${row('depth')}${row('height')}<h5>${t.wShape}</h5>${optRow('shape', t)}`;
+    }
+    case 1:
+      return `<h5>${t.wLid}</h5>${optRow('lid', t)}${p.lid !== 'none' ? `${toggleRowLid(t)}${p.lid !== 'closed' ? `<button type="button" class="btn line" style="width:100%;margin-top:12px" data-act="openLid">${I.eye}${t.lidOpen}</button>` : ''}` : ''}`;
+    case 2: {
+      const seg = `<div class="seg">${[['none', t.none], ['count', t.byCount], ['size', t.bySize]].map(([v, l]) => `<button type="button" data-act="set" data-key="spacesBy" data-v="${v}" aria-pressed="${p.spacesBy === v}">${l}</button>`).join('')}</div>`;
+      const cnt = (k, l) => `<div class="counter"><span class="l">${l}</span><button type="button" class="step" data-act="bump" data-key="${k}" data-v="-1" aria-label="−">${I.minus}</button><output><bdi dir="ltr">${p[k]}</bdi></output><button type="button" class="step" data-act="bump" data-key="${k}" data-v="1" aria-label="+">${I.plus}</button></div>`;
+      const spaces = p.spacesBy === 'none' ? '' : `<div class="spaces-ui"><div>${p.spacesBy === 'count' ? cnt('nx', t.across) + cnt('ny', t.back) : cnt('sx', t.across + ' mm') + cnt('sy', t.back + ' mm')}</div>${miniGrid(m.nx, m.ny)}</div><p class="each">${t.each(m.sw, m.sd)}</p>`;
+      const lots = OBJECTS.map(o => {
+        const c = S.contents.find(x => x.id === o.id), n = c ? c.n : 0;
+        const f = fitOf(o, m);
+        return `<div class="lot"><span class="ic">${objPic(o)}</span><span class="nm">${o[S.lang]}${n ? `<small class="${f.ok ? 'fit-ok' : 'fit-no'}">${f.ok ? '✓ ' + t.fits : t.needs(f.need)}</small>` : ''}</span><button type="button" class="step sm" data-act="obj" data-key="${o.id}" data-v="-1" aria-label="−" ${n ? '' : 'disabled style="opacity:.35"'}>${I.minus}</button><output>${n}</output><button type="button" class="step sm" data-act="obj" data-key="${o.id}" data-v="1" aria-label="+">${I.plus}</button></div>`;
+      }).join('');
+      const bad = S.contents.some(c => !fitOf(OBJECTS.find(o => o.id === c.id), m).ok);
+      return `<h5>${t.wSpaces}</h5>${seg}${spaces}<h5>${t.wInside}</h5>${lots}${bad ? `<button type="button" class="btn line make-fit" style="width:100%" data-act="makeFit">${t.makeFit}</button>` : ''}`;
+    }
+    case 3:
+      return `<h5>${t.wExtras}</h5>${toggleRow('window', 'circle', t)}${p.window !== 'none' ? `<div class="chips">${['circle', 'rect'].map(v => `<button type="button" class="chip" data-act="set" data-key="window" data-v="${v}" aria-pressed="${p.window === v}">${t.opt.window[v]}</button>`).join('')}</div>` : ''}${toggleRow('finger', 'notch', t)}${toggleRow('handles', 'slots', t)}${toggleRow('stack', 'feet', t)}<details style="margin-top:14px;border:1.5px solid var(--line);border-radius:18px;padding:12px 14px"><summary style="font-weight:600;cursor:pointer;min-height:24px">${t.corners}</summary><p style="margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.45">${t.cornersSay(S.mat)}</p></details>`;
+    case 4:
+      return `<p class="each" style="display:flex;gap:8px;align-items:center;margin-top:10px">${I.info.replace('<svg', '<svg style="width:18px;height:18px;flex:none"')}${t.tapSide}</p><div class="field"><label for="nm">${t.name} · ${t.nameHint}</label><input id="nm" data-name value="${esc(S.name)}" maxlength="14" autocomplete="off"></div><h5>${t.sticker}</h5><div class="stickers">${['star', 'heart', 'leaf', 'rocket'].map(s => `<button type="button" class="stk" data-act="sticker" data-v="${s}" aria-pressed="${S.sticker === s}" aria-label="${s}">${I[s]}</button>`).join('')}</div><h5>${T().label.window}</h5>${toggleRow('window', 'circle', t)}`;
+    case 5: {
+      const ck = [t.ck1, t.ck2, t.ck3];
+      if (p.spacesBy !== 'none' && S.contents.some(c => c.id === 'pencil')) ck.push(t.ckSpaces(m.sw));
+      return `<h5>${t.sheetPlan}</h5><div class="sheetplan">${planSVG(m)}</div><ul class="checks">${ck.map(c => `<li>${I.circleCheck}<span>${c}</span></li>`).join('')}</ul><div class="btns" style="margin-top:12px"><button type="button" class="btn line" data-act="watch">${I.play}${t.watch}</button><button type="button" class="btn line" data-act="noop">${I.down}${t.download}</button></div>${S.sent ? `<div class="sent" role="status">${I.circleCheck}${t.sentOk}</div>` : ''}`;
+    }
+  }
+  return '';
+}
+function toggleRowLid(t) {
+  const on = S.p.lidHandle !== 'none';
+  return `<button type="button" class="row-toggle" data-act="toggle" data-key="lidHandle" data-v="handle" aria-pressed="${on}"><span class="pic">${optPic('lidHandle', 'handle')}</span><span class="txt">${t.label.lidHandle}<small>${t.opt.lidHandle.handle}</small></span><span class="switch"></span></button>`;
+}
+function fitOf(o, m) {
+  const sw = m.sw, sd = m.sd, h = S.p.sizeAs === 'inside' ? S.p.height : S.p.height - MATS[S.mat].t;
+  const a = Math.max(o.w - sw, o.d - sd, 0), b = Math.max(o.d - sw, o.w - sd, 0);
+  const need = Math.ceil(Math.max(Math.min(a, b), o.h - h, 0));
+  return { ok: need === 0, need };
+}
+function planSVG(m) {
+  const sh = m.sheets[0] || [], SW = m.SW, SH = m.SH;
+  let s = `<rect x="0" y="0" width="${SW}" height="${SH}" fill="#fff" stroke="#cfc4b3" stroke-width="2"/>`;
+  sh.forEach(q => {
+    s += `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="${q.k === 'base' ? '#fdf1f0' : 'none'}" stroke="#e5322d" stroke-width="1.4"/>`;
+    if (q.k === 'wall' && !q.named && S.name) { q.named = 1; }
+  });
+  const fw = sh.find(q => q.k === 'wall');
+  if (fw && S.name) s += `<text x="${fw.x + fw.w / 2}" y="${fw.y + fw.h / 2 + 6}" text-anchor="middle" font-size="${Math.min(fw.h * .4, 22)}" font-family="Rubik UI, system-ui" font-weight="700" fill="#1c1c1c">${esc(S.name)}</text>`;
+  const b = sh.find(q => q.k === 'base');
+  if (b && m.nx > 1) for (let i = 1; i < m.nx; i++) { const x = b.rot ? b.x : b.x + b.w * i / m.nx; s += b.rot ? '' : `<line x1="${x}" y1="${b.y + 4}" x2="${x}" y2="${b.y + b.h - 4}" stroke="#e5322d" stroke-width="1.4" stroke-dasharray="6 5"/>`; }
+  return `<svg viewBox="-4 -4 ${SW + 8} ${SH + 8}" role="img" aria-label="${T().sheetPlan}">${s}</svg>`;
+}
+
+/* ================= side panel ================= */
+const SCREENS = [
+  { id: 'start', en: 'Start: board and thing', go: () => goto('start') },
+  { id: 'sentence', en: 'The sentence', go: () => goto('sentence') },
+  { id: 'sheet-lid', en: 'A word’s sheet: the lid', sub: 1, go: () => { goto('sentence'); openSheet('lid'); } },
+  { id: 'sheet-size', en: 'A number: the size sheet', sub: 1, go: () => { goto('sentence'); openSheet('size'); } },
+  { id: 'sheet-more', en: '+ more: the add-ons', sub: 1, go: () => { goto('sentence'); openSheet('more'); } },
+  ...[0, 1, 2, 3, 4, 5].map(i => ({ id: 'w' + i, en: 'Make it yours · ' + L.en.steps[i], go: () => { S.screen = 'wizard'; S.step = i; S.sheet = null; render(); } })),
+];
+const NOTES = {
+  start: ['Start', 'The board first, then the sentence’s first word as a gallery of pictures, under the catalogue’s groups.', [['Hidden, not greyed', 'Pick card: the pen holder goes; pick plywood: the cartons go. Only what the board makes is listed.'], ['From', '<code>sentenceEntries</code>, <code>entryChoice</code>, the pictures of <code>illustrate.ts</code>.']]],
+  sentence: ['The sentence', 'One whole sentence in large type. Every word is a pill as big as a thumb; nothing turns into rows.', [['Stage on top', 'The design stays in view and turns with one finger. The outside size is read from the built design.'], ['Change notes', 'Choose a hinged lid, then tap the board under the sentence and pick card: the word changes by itself, flashes amber, and the note says why, with Undo.'], ['Two ways out', '<i>Make it yours</i> opens the wizard; <i>Get the file</i> jumps to its last step.'], ['From', '<code>resolve</code>, <code>choose</code>, <code>clausesOf</code>, <code>addable</code>, <code>readout</code>.']]],
+  sheet: ['A word’s sheet', 'Tapping a word opens a sheet from the bottom, never a dropdown. The stage above lights the boards that word changes.', [['Choice sheet', 'Picture cards, only the allowed options. Card hides the hinged lid.'], ['Number sheet', 'Steppers, a ruler to drag, the range now and why it ends (<code>rangeNow</code>). Type 400 to see it refused.'], ['Lit boards', 'From each word’s <code>affects</code>.']]],
+  wizard: ['Make it yours', 'Six steps, each holding the sentence’s words for that topic plus Guided’s hands-on actions. Steps a design does not need are left out.', [['Words to steps', 'A table in <code>steps.ts</code>: key → step; unknown keys go to Extras.'], ['Guided inside', 'Spaces, <i>What goes inside</i> with fits / needs n mm (<code>guided/fit.ts</code>), Name · Sticker · Window, the check and Send.'], ['Always one tap back', 'The grey line under the stage is the sentence, collapsed: tap it to edit any word.']]],
+};
+function currentId() {
+  if (S.screen === 'start') return 'start';
+  if (S.screen === 'wizard') return 'w' + S.step;
+  if (S.sheet) return 'sheet-' + (S.sheet.key === 'lid' ? 'lid' : S.sheet.key === 'size' ? 'size' : S.sheet.key === 'more' ? 'more' : '');
+  return 'sentence';
+}
+function renderSide() {
+  const cur = currentId();
+  document.getElementById('jump').innerHTML = SCREENS.map((s, i) => `<li class="${s.sub ? 'sub' : ''}"><button type="button" data-jump="${i}" aria-current="${cur === s.id}"><span class="n">${s.sub ? '' : SCREENS.slice(0, i + 1).filter(x => !x.sub).length}</span>${s.en}</button></li>`).join('');
+  const key = S.screen === 'start' ? 'start' : S.screen === 'wizard' ? 'wizard' : S.sheet ? 'sheet' : 'sentence';
+  const [h, w, li] = NOTES[key];
+  document.getElementById('notes').innerHTML = `<h3>${h}</h3><p class="what">${w}</p><ul>${li.map(([b, x]) => `<li><b>${b}</b>${x}</li>`).join('')}</ul>`;
+  document.querySelectorAll('.lang-big button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.lang)));
+}
+
+/* ================= actions ================= */
+function goto(s) { S.screen = s; S.sheet = null; S.refused = null; render(); }
+function openSheet(key) { S.sheet = { key }; S.refused = null; if (key === 'size' && !['width', 'depth', 'height'].includes(S.sizeKey)) S.sizeKey = 'width'; render(); }
+function setNote(text, flashKey) { S.note = text; S.flash = flashKey || null; }
+function remember() { undoP = { p: { ...S.p }, mat: S.mat }; }
+function applyRules(changedKey) {
+  // a word no longer allowed takes its fallback, and the note says why (resolve.ts's Change)
+  const b = matName(S.mat, S.lang), t = T();
+  if (!allowed('lid', S.p.lid)) { S.p.lid = 'liftoff'; setNote(t.noteHinged(b), 'lid'); }
+  if (!allowed('stack', S.p.stack)) { S.p.stack = 'none'; setNote(t.noteStack); }
+  if (!allowed('handles', S.p.handles)) { S.p.handles = 'none'; }
+  for (const k of ['width', 'depth', 'height']) if (S.p[k] > maxOf()) { S.p[k] = maxOf(); setNote(t.noteSize(t.label[k], maxOf()), 'size'); }
+  if (S.p.lid === 'none') S.p.lidHandle = 'none';
+  void changedKey;
+}
+function setVal(key, v) {
+  remember(); S.note = null;
+  S.p[key] = v;
+  if (key === 'spacesBy' && v === 'count') { S.p.nx = S.p.nx || 3; S.p.ny = S.p.ny || 2; }
+  applyRules(key);
+}
+function bump(key, d) {
+  const lim = { nx: [1, 8], ny: [1, 8], sx: [20, 280], sy: [20, 280] }[key] || [minOf(), maxOf()];
+  const v = S.p[key] + d;
+  if (v > lim[1] && ['width', 'depth', 'height'].includes(key)) { S.refused = T().refused(v, maxOf(), matName(S.mat, S.lang)); render(); return; }
+  S.refused = null;
+  S.p[key] = Math.max(lim[0], Math.min(lim[1], v));
+  render();
+}
+phone.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || !phone.contains(b)) return;
+  const a = b.dataset.act, key = b.dataset.key, v = b.dataset.v;
+  if (a === 'lang') { S.lang = v; render(); return; }
+  if (a === 'home') return goto('start');
+  if (a === 'mat') { remember(); S.mat = v; if (S.sheet) S.sheet = null; if (!thingOf().mats.includes(v)) S.thing = 'box'; S.note = null; applyRules('mat'); render(); return; }
+  if (a === 'thing') { const th = THINGS.find(x => x.id === v); S.thing = v; S.p = { ...DEF, ...th.p }; S.note = null; undoP = null; applyRules(); S.sheet = null; S.screen = 'sentence'; S.touched = S.touched; render(); return; }
+  if (a === 'sheet') return openSheet(key);
+  if (a === 'close') { S.sheet = null; S.refused = null; render(); return; }
+  if (a === 'set') { setVal(key, isNaN(+v) ? v : +v); if (S.sheet && !['spacesBy', 'size', 'sizeAs'].includes(S.sheet.key) && S.screen === 'sentence') { S.sheet = null; } render(); return; }
+  if (a === 'off') { remember(); S.p[key] = key === 'spacesBy' ? 'none' : 'none'; applyRules(); render(); return; }
+  if (a === 'add') { remember(); const first = { lid: 'liftoff', spacesBy: 'count', window: 'circle', finger: 'notch', handles: 'slots', stack: 'feet', lidHandle: 'handle' }[key]; S.p[key] = first; applyRules(); S.sheet = ['finger', 'handles', 'stack', 'lidHandle'].includes(key) ? null : { key }; S.flash = key; render(); return; }
+  if (a === 'undo') { if (undoP) { S.p = undoP.p; S.mat = undoP.mat; undoP = null; S.note = null; render(); } return; }
+  if (a === 'sizeKey') { S.sizeKey = v; S.refused = null; render(); return; }
+  if (a === 'bump') return bump(key, +v);
+  if (a === 'wizard') { S.screen = 'wizard'; S.step = 0; S.sheet = null; render(); return; }
+  if (a === 'toSentence') return goto('sentence');
+  if (a === 'toSend') { S.screen = 'wizard'; S.step = 5; render(); return; }
+  if (a === 'step') { S.step = +v; S.open = 0; render(); phone.querySelector('.stp[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); return; }
+  if (a === 'toggle') { setVal(key, S.p[key] === 'none' ? v : 'none'); render(); return; }
+  if (a === 'obj') { const c = S.contents.find(x => x.id === key); if (c) { c.n = Math.max(0, c.n + +v); if (!c.n) S.contents = S.contents.filter(x => x !== c); } else if (+v > 0) S.contents.push({ id: key, n: 1 }); render(); return; }
+  if (a === 'makeFit') { makeFit(); render(); return; }
+  if (a === 'sticker') { S.sticker = S.sticker === v ? null : v; render(); return; }
+  if (a === 'openLid') { S.open = S.open ? 0 : 1; build3D(); return; }
+  if (a === 'view') { S.touched = true; if (v === 'above') { S.rx = -80; S.ry = 0; } else { S.rx = -28; S.ry = -34; } stageEl.querySelector('.hint')?.remove(); build3D(); return; }
+  if (a === 'watch') { watch(); return; }
+  if (a === 'send') { S.sent = true; render(); return; }
+});
+document.querySelector('.intro').addEventListener('click', e => {
+  const l = e.target.closest('[data-act=lang]'); if (l) { S.lang = l.dataset.v; render(); }
+  const j = e.target.closest('[data-jump]'); if (j) SCREENS[+j.dataset.jump].go();
+});
+phone.addEventListener('change', e => {
+  const k = e.target.dataset.num; if (!k) return;
+  const v = Math.round(+e.target.value);
+  if (!isFinite(v)) return render();
+  if (v > maxOf() || v < minOf()) { S.refused = v > maxOf() ? T().refused(v, maxOf(), matName(S.mat, S.lang)) : `${minOf()} mm…`; S.sizeKey = k; render(); return; }
+  remember(); S.refused = null; S.p[k] = v; render();
+});
+phone.addEventListener('input', e => { if (e.target.dataset.name !== undefined) { S.name = e.target.value; build3D(); } });
+phone.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(); } if (e.key === 'Enter' && e.target.dataset.num) e.target.blur(); });
+function makeFit() {
+  const m = measure(), t = MATS[S.mat].t;
+  let need = { w: 0, d: 0, h: 0 };
+  for (const c of S.contents) {
+    const o = OBJECTS.find(x => x.id === c.id); const long = Math.max(o.w, o.d), short = Math.min(o.w, o.d);
+    const wantW = (short + 2) * m.nx + (m.nx - 1) * t, wantD = (long + 2) * m.ny + (m.ny - 1) * t;
+    need.w = Math.max(need.w, wantW); need.d = Math.max(need.d, wantD); need.h = Math.max(need.h, o.h + 4);
+  }
+  remember();
+  S.p.sizeAs = 'inside';
+  S.p.width = Math.min(maxOf(), Math.max(S.p.width, Math.ceil(need.w)));
+  S.p.depth = Math.min(maxOf(), Math.max(S.p.depth, Math.ceil(need.d)));
+  S.p.height = Math.min(maxOf(), Math.max(S.p.height, Math.ceil(need.h)));
+}
+function watch() {
+  S.touched = true; const keep = [S.rx, S.ry];
+  S.rx = -62; S.ry = -20; S.unfold = true; S.open = 0; build3D();
+  setTimeout(() => { S.unfold = false; build3D(); }, 1500);
+  setTimeout(() => { [S.rx, S.ry] = keep; build3D(); }, 2600);
+}
+
+/* ---- stage: drag to turn ---- */
+function bindStage() {
+  let sx, sy, rx0, ry0, on = false;
+  stageEl.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; on = true; sx = e.clientX; sy = e.clientY; rx0 = S.rx; ry0 = S.ry; stageEl.setPointerCapture(e.pointerId); stageEl.classList.add('drag'); if (!S.touched) { S.touched = true; stageEl.querySelector('.hint')?.remove(); } });
+  stageEl.addEventListener('pointermove', e => { if (!on) return; S.ry = ry0 + (e.clientX - sx) * 0.45; S.rx = Math.max(-85, Math.min(-6, rx0 - (e.clientY - sy) * 0.35)); rig.style.transform = `rotateX(${S.rx}deg) rotateY(${S.ry}deg)`; });
+  const end = () => { on = false; stageEl.classList.remove('drag'); };
+  stageEl.addEventListener('pointerup', end); stageEl.addEventListener('pointercancel', end);
+  stageEl.addEventListener('dblclick', () => { S.rx = -28; S.ry = -34; build3D(); });
+}
+/* ---- ruler ---- */
+const PX = 6;
+function bindRulers() {
+  phone.querySelectorAll('[data-ruler]').forEach(r => {
+    const k = r.dataset.ruler, ticks = r.querySelector('.ticks');
+    const MAXR = 320;
+    let s = '';
+    for (let mm = 0; mm <= MAXR; mm++) {
+      const out = mm < minOf() || mm > maxOf();
+      s += `<i class="mm ${mm % 10 === 0 ? 'ten' : mm % 5 === 0 ? 'five' : ''} ${out ? 'out' : ''}" style="left:${mm * PX}px"></i>`;
+      if (mm % 20 === 0) s += `<span class="t" style="left:${mm * PX}px">${mm}</span>`;
+    }
+    s += `<span class="limit" style="left:${(maxOf() + 0.5) * PX}px;width:${(MAXR - maxOf()) * PX}px"></span><span class="limit" style="left:0;width:${(minOf() - 0.5) * PX}px"></span>`;
+    ticks.style.width = MAXR * PX + 'px'; ticks.innerHTML = s;
+    const place = v => { ticks.style.transform = `translateX(${r.clientWidth / 2 - v * PX}px)`; };
+    place(S.p[k]);
+    let sx, v0, on = false;
+    r.addEventListener('pointerdown', e => { on = true; sx = e.clientX; v0 = S.p[k]; r.setPointerCapture(e.pointerId); stageEl?.classList.add('drag'); });
+    r.addEventListener('pointermove', e => {
+      if (!on) return;
+      let v = Math.round(v0 - (e.clientX - sx) / PX);
+      v = Math.max(minOf(), Math.min(maxOf(), v));
+      if (v === S.p[k]) return;
+      S.p[k] = v; place(v);
+      const inp = phone.querySelector(`[data-num="${k}"]`); if (inp) inp.value = v;
+      build3D();
+      const chip = stageEl?.querySelector('.stage-chip:last-child bdi'); if (chip) { const m = measure(); chip.textContent = `${m.W} × ${m.D} × ${m.H}`; }
+    });
+    const end = () => { if (!on) return; on = false; stageEl?.classList.remove('drag'); render(); };
+    r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+  });
+}
+
+render();
+})();
+</script>
+</body>
+</html>
