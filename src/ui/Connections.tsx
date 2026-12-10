@@ -118,7 +118,8 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
       {c.broken && <p className="warn-text">{t('conn.broken')}</p>}
       {ang !== null && Math.abs(ang - 90) > 0.5 && (c.kind === 'finger' || c.kind === 'tabslot') && (
         <p className="note" data-testid="conn-angle-gap">
-          {t('conn.angleGap', { angle: fmtNum(ang, 0), gap: fmtNum(d.material.thickness * Math.abs(1 / Math.tan((ang * Math.PI) / 180)), 1) })}
+          {/* fingers fill the joint and stand proud (FINGER_CONTACT_PLAN.md); tabs still leave the gap */}
+          {t(c.kind === 'finger' ? 'conn.angleProud' : 'conn.angleGap', { angle: fmtNum(ang, 0), gap: fmtNum(d.material.thickness * Math.abs(1 / Math.tan((ang * Math.PI) / 180)), 1) })}
         </p>
       )}
       {kinds.length > 1 && <JointPictures d={d} c={c} kinds={kinds} />}

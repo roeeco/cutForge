@@ -3670,6 +3670,25 @@ What a student sees:
 - A divider closer to a wall than the wall's corner flap is thick, running along it, is named, not fixed.
 - *Glue crossed dividers' feet too* is one setting per material kind for the design.
 
+## Finger joints in full contact (`FINGER_CONTACT_PLAN.md`) ✅
+
+What a student sees:
+- A plywood box whose corners are not square (a hexagon, a triangle, a chamfered or star box, a bird house) has
+  fingers that fill the whole corner: under 90° their square ends are no longer cut short, over 90° they reach on
+  past the board's edge. Their ends stand proud of the corner, and the joint card says by how much and that they can
+  be sanded flush once glued, or left. Square corners are as before.
+
+**Verified**
+- `tests/fingerContact.test.ts` (144 cases): polygon boxes of 3, 4, 5, 6, 8 and 12 sides on 3 and 6 mm plywood, and
+  every template that builds on plywood, folded in 3D: every point of each angled joint is filled by a board, and no
+  point lies in two. On the old code the angled boxes left gaps.
+- Goldens: only the migrated plywood hexagon changed (fingers 1.7 mm longer at its 120° corners), looked at.
+- In the browser (English, Hebrew): a hexagon box's corner in 3D, and its joint card's note.
+
+**Limitations**
+- The proud ends are left for the maker to sand; nothing marks them on the cut plan.
+- Tab-and-slot corners at an angle still leave the gap (the card says so).
+
 ## The sentence on a phone, and *Make it yours* (`PHONE_SENTENCE_PLAN.md`, PS1–PS8) ✅
 
 A phone gets its own mode, `src/phone/`, loaded only there: the sentence builder made for a thumb, and a wizard with
