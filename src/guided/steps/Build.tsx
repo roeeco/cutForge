@@ -33,7 +33,7 @@ import { Demo, DemoButton, useDemo } from '../Demo';
 const note = (key: MsgKey, vars?: Record<string, string | number>) => useStore.setState({ guidedNote: { key, vars, at: Date.now() } });
 
 /** Split a space (or the largest) and select the divider made; says why when it cannot. */
-function split(i: number | null, dir?: SplitDir) {
+export function split(i: number | null, dir?: SplitDir) {
   const st = useStore.getState();
   const ks = spaces(st.design);
   const k = i !== null && ks[i] ? ks[i] : largestSpace(st.design);
@@ -44,7 +44,7 @@ function split(i: number | null, dir?: SplitDir) {
   useStore.setState({ guidedSpace: null });
 }
 
-function Lots({ d, space }: { d: Design; space: number | null }) {
+export function Lots({ d, space }: { d: Design; space: number | null }) {
   const t = useT();
   const ks = spaces(d);
   const lots = (d.contents ?? []).filter((c) => space === null || (ks[space] && inCell(ks[space], c)));
@@ -93,7 +93,7 @@ function Lots({ d, space }: { d: Design; space: number | null }) {
 }
 
 /** Put a lot of one object in the selected space, or the one it suits best. */
-function addLot(object: string, space: number | null) {
+export function addLot(object: string, space: number | null) {
   const st = useStore.getState();
   const d = st.design;
   const ks = spaces(d);
@@ -185,7 +185,7 @@ function TemplateSliders({ d }: { d: Design }) {
  * *More about this box*: the same folding section as every card (ONE_FRAME_PLAN.md U7), one level deeper in place: the
  * box's facts as Quick build's card shows them, then its corner lists (Guided's own, through its guarded apply).
  */
-function MoreAboutBox({ d }: { d: Design }) {
+export function MoreAboutBox({ d }: { d: Design }) {
   const t = useT();
   const paper = d.material.kind !== 'plywood';
   const list = (group: JointGroup, label: string) => {

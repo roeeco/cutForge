@@ -3670,6 +3670,51 @@ What a student sees:
 - A divider closer to a wall than the wall's corner flap is thick, running along it, is named, not fixed.
 - *Glue crossed dividers' feet too* is one setting per material kind for the design.
 
+## The sentence on a phone, and *Make it yours* (`PHONE_SENTENCE_PLAN.md`, PS1–PS8) ✅
+
+A phone gets its own mode, `src/phone/`, loaded only there: the sentence builder made for a thumb, and a wizard with
+Guided's own steps to make the design yours. The full app is untouched on a computer and a tablet.
+
+- **Reached** by itself on a phone (touch only, shorter side under 600 px) and at `#/phone` anywhere. The menu's
+  *Open the full app* leaves it for the visit; the full app's notice now says it is made for a computer and offers
+  *Use the phone version*. The owner's five questions (§5) were built with the answers written in the plan.
+- **Start:** material chips, then the sentence's first word as a picture gallery under its group headings, the cards
+  the material can make (`sentenceEntries`). The list is found a few cards at a time
+  (`sentenceEntriesSoon`, new in the catalogue): checking every card builds each one, about five seconds here, and the
+  screen now paints at once (1.2 s instead of 6 s on this machine) and fills in. *Keep working* returns to the open design.
+- **The sentence:** the 3D stage on top (pinch to zoom, double tap or the button to reset, the flat picture while it
+  loads), the sentence as pills, each opening a bottom sheet: picture cards for a choice, a number row with − / +
+  (held repeats), a ruler that snaps by speed and a keypad that takes sums, the size sheet (inside / outside and three
+  rows), the spaces sheet with a small plan of the spaces, *+ more* for add-ons, × to take one away. The boards a sheet
+  changes are lit in 3D (`StageLit`). A refused number says its range and why; a change says what it did, with Undo.
+  The Back button closes a sheet.
+- **Make it yours:** six steps (*Size & shape*, *Lid*, *Inside*, *Extras*, *Decorate*, *Check & send*), each word of each
+  card in exactly one (`steps.ts`, a template may override). *Inside* is Guided's: tap a space to split it, a divider to
+  take it away, *What goes inside* with fit. *Decorate* and *Check & send* are Guided's own steps without their side
+  sheet (`bare`); send shares the file where the phone offers a share sheet, else downloads it.
+- **One design:** the words live in the design (`template.params`); a word rebuilds through `regenerate`, keeping what
+  was split, added or decorated by hand, inside `guidedApply` so it never adds a blocking problem; when Guided's own
+  actions change the box's size (fit, inside size) the size words follow, so the next word does not undo them.
+- Hebrew mirrors throughout (arrows, ruler ticks, sheets); the numbers and the stage are never mirrored.
+
+**Verified**
+- Unit: `tests/phoneNumber.test.ts` (11: snapping, ruler, refusing, keypad sums, hold timing),
+  `tests/phoneSteps.test.ts` (9: every shown word of every card on each material in exactly one step, and that step
+  offered), `tests/phoneWords.test.ts` (12: a word and Undo, a refused size, a lid added and removed, hand splits and
+  contents kept, sizes following fit and inside size, the routes, and `sentenceEntriesSoon` ending with the very list
+  `sentenceEntries` gives on every material), `tests/guidedwords.test.ts` (the phone imports Guided; only App and
+  the phone do, and App loads the phone lazily). `npm run typecheck` and `npm run build` pass.
+- e2e (iPhone 13 and Pixel 5): `tests/e2e/phone.spec.ts` (4: keypad entry and a refused size, Back closing a sheet,
+  every pill's sheet, *+ more* and ×, the whole wizard with a hand split, a name and the check ready, Hebrew) and the
+  rewritten `tests/e2e/mobile-notice.spec.ts` (5). In the browser, English and Hebrew: each screen and sheet looked at.
+  The e2e runs here started only the dev server, as the Worker could not start in this container.
+
+**Limitations**
+- Not yet measured on a real mid-range phone (§3.3), and the owner's Hebrew check (PS7) is still to come.
+- Finding the start list still takes seconds; the cards appear as they are found. The structure sheet on the sentence
+  screen fills in the same way.
+- A design started on a phone stays in that browser (§5, question 4).
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

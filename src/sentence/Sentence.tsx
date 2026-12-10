@@ -22,7 +22,7 @@ import { STYLES, isAlias, styleById, styleDesc, styleName, styleOf, styleWord } 
 import { entryChoice, entryGroupKey, entryLabel, sentenceEntries } from '../templates/catalogue';
 
 const pics = new Map<string, string | null>();
-function picture(def: TemplateDef, m: MaterialProfile, p: Record<string, Value>, w = 96, h = 64): string | null {
+export function picture(def: TemplateDef, m: MaterialProfile, p: Record<string, Value>, w = 96, h = 64): string | null {
   const key = JSON.stringify([def.id, m.id, m.thickness, p, w]);
   if (!pics.has(key)) {
     let src: string | null = null;

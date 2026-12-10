@@ -21,6 +21,7 @@ import { View3D } from './views/View3D';
 import { LazySculptView, LazySketchView } from './sculpt/ui/lazy';
 import { isSculpture } from './sculpt/ops';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
+import { wantsPhone } from './phone/route';
 
 // Fold it and Build from boards (milestones 126, 127): their code loads with the shape kernel
 registerOutcomeLoader(() => import('./make/register'));
@@ -34,6 +35,8 @@ const ExportDialog = preloadable(() => import('./ui/ExportDialog').then((m) => m
 const TeacherApp = lazy(() => import('./teacher/TeacherApp').then((m) => ({ default: m.TeacherApp })));
 // Guided's shell (milestone 105): its own chunk
 const GuidedApp = preloadable(() => import('./guided/GuidedApp').then((m) => m.GuidedApp));
+// the phone mode (PHONE_SENTENCE_PLAN.md): its own chunk, at #/phone and on a phone
+const PhoneApp = preloadable(() => import('./phone/PhoneApp').then((m) => m.PhoneApp));
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
@@ -58,11 +61,20 @@ export function App() {
   const drawerOpen = useStore((s) => s.drawerOpen);
   useEffect(() => void joinClassFromLink(), []);
   const [route, setRoute] = useState(() => location.hash);
+  // the phone mode left for the full app (*Open the full app*), at the same address
+  const [, setRouteTick] = useState(0);
   useEffect(() => {
     const h = () => setRoute(location.hash);
+    const r = () => setRouteTick((n) => n + 1);
     window.addEventListener('hashchange', h);
-    return () => window.removeEventListener('hashchange', h);
+    window.addEventListener('cutforge:route', r);
+    return () => {
+      window.removeEventListener('hashchange', h);
+      window.removeEventListener('cutforge:route', r);
+    };
   }, []);
+  // (wantsPhone also reads the visit's choice of the full app: the tick above renders again when it is made)
+  const phone = wantsPhone(route);
   const teacher = route.startsWith('#/teacher');
   const otherTab = useStore((s) => s.otherTab);
   const guided = useMode() === 'guided';
@@ -85,13 +97,14 @@ export function App() {
   useKeyboard();
   // the parts loaded when first used are fetched once the editor is up, so they are there offline too
   useEffect(() => {
-    if (!loaded) return;
+    // (a phone fetches none of the editor's parts: the phone mode loads what it uses when it uses it)
+    if (!loaded || phone) return;
     const h = setTimeout(() => {
       // (fetched through the parts themselves, so the first switch to each renders at once, not a blank screen)
       for (const part of [Plan2D, NetView, ExportDialog, GuidedApp]) part.preload().catch(() => {});
     }, 0);
     return () => clearTimeout(h);
-  }, [loaded]);
+  }, [loaded, phone]);
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -133,6 +146,15 @@ export function App() {
       </Suspense>
     );
   if (!loaded) return <div className="loading" aria-busy="true" />;
+  if (phone)
+    return (
+      <div className="app phone-app">
+        <Suspense fallback={<Loading />}>
+          <PhoneApp />
+        </Suspense>
+        <AppDialog lang={lang} />
+      </div>
+    );
   return (
     <div className={guided ? 'app guided' : 'app'}>
       {guided ? (

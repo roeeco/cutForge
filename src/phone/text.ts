@@ -1,0 +1,63 @@
+// The phone's words as text: a word's name and value, the first word's entries (the catalogue's cards and styles),
+// and the change note, as the sentence words them (src/sentence/Sentence.tsx).
+import { catalogs, type MsgKey } from '../i18n';
+import type { ParamDef, TemplateDef } from '../templates/types';
+import type { Change, Value } from '../sentence/resolve';
+import { templateById } from '../templates/registry';
+import { STYLES, isAlias, styleById, styleDesc, styleName, styleWord } from '../templates/styles';
+import { entryGroupKey, entryLabel } from '../templates/catalogue';
+
+type T = (k: MsgKey, v?: Record<string, string | number>) => string;
+
+export const paramOf = (def: TemplateDef, key: string) => def.params.find((p) => p.key === key) as ParamDef | undefined;
+
+/** A choice's option as the sentence says it. */
+export function optText(t: T, def: TemplateDef, key: string, v: Value): string {
+  const d = paramOf(def, key);
+  const o = d?.type === 'choice' ? d.options.find((x) => x.value === v) : undefined;
+  return o ? t(o.label) : String(v);
+}
+
+/** A choice's option on a card: its card name where the sentence's word does not read alone (*into* → *By count*). */
+export function cardText(t: T, def: TemplateDef, key: string, v: Value): string {
+  const d = paramOf(def, key);
+  const o = d?.type === 'choice' ? d.options.find((x) => x.value === v) : undefined;
+  return o ? t(o.card ?? o.label) : String(v);
+}
+
+/** The first word's text for an entry (a card, a named style or a structure). */
+export function entryText(t: T, v: Value, current?: Value): string {
+  const k = String(v);
+  const lab = entryLabel(v, current);
+  if (lab.card) return t(lab.card);
+  if (k.startsWith('style:')) return t(styleWord(styleById(k.slice(6))!));
+  const def = templateById(k);
+  return def?.word ? t(def.word) : k;
+}
+
+/** The line under an entry's name: its kinds, or a style's description. */
+export function entryDetail(t: T, v: Value, current?: Value): string | null {
+  const lab = entryLabel(v, current);
+  if (lab.kinds) return lab.kinds.map((x) => (x.style ? t(styleName(styleById(x.style)!)) : t(templateById(x.structure!)!.word!))).join(' · ');
+  const k = String(v);
+  if (k.startsWith('style:')) return t(styleDesc(styleById(k.slice(6))!));
+  const def = templateById(k);
+  if (!def) return null;
+  const alias = STYLES.find((x) => x.structure === def.id && isAlias(x));
+  if (alias) return t(styleDesc(alias));
+  const desc = `${def.word}.desc`;
+  return def.word && desc in catalogs.en ? t(desc as MsgKey) : null;
+}
+
+export const entryGroup = (t: T, v: Value) => t(entryGroupKey(v));
+
+/** The change note: *Lid: lifts off — why*. */
+export function noteText(t: T, def: TemplateDef | null, c: Change): string {
+  const what =
+    c.key === 'structure'
+      ? `${t('sen.structure')}: ${t(templateById(String(c.to))?.word ?? 'sen.box')}`
+      : def
+        ? `${t(paramOf(def, c.key)?.label ?? 'sen.structure')}: ${optText(t, def, c.key, c.to)}`
+        : String(c.to);
+  return t('sen.note', { what, why: t(c.why) });
+}

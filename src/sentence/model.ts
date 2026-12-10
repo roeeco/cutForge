@@ -71,6 +71,11 @@ export function readout(def: TemplateDef, m: MaterialProfile, p: Params): Readou
   } catch {
     return { lines: [], problem: null, design: null };
   }
+  return readoutOf(d, p);
+}
+
+/** The line of values of a design already built (the phone's, which may hold a student's own dividers or decorations). */
+export function readoutOf(d: Design, p: Params): Readout {
   const lines: Readout['lines'] = [];
   const tr = mainTray(d);
   if (tr) {

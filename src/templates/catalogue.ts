@@ -498,10 +498,12 @@ function cachedChoice(value: Value, m: MaterialProfile, p: Params, current: Valu
 
 export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryChoice; key: string };
 
-/** Every first-word entry this material can make from these words, before the same designs are made one (for the tests). */
-export function sentenceCandidates(m: MaterialProfile, p: Params, current?: Value): Candidate[] {
+/**
+ * The walk behind `sentenceCandidates`, one step at a time: it pushes each entry this material can make onto `out`,
+ * and yields after each check that builds a design, so `sentenceEntriesSoon` can let the page paint in between.
+ */
+function* candidateSteps(m: MaterialProfile, p: Params, current: Value | undefined, out: Candidate[]): Generator<void> {
   const structs = new Set(STRUCTURES().filter((x) => makes(x, m)).map((x) => x.id));
-  const out: Candidate[] = [];
   for (const g of SENTENCE_GROUPS)
     for (const card of CATALOGUE) {
       if (card.group !== g || card.status === 'planned') continue;
@@ -510,12 +512,21 @@ export function sentenceCandidates(m: MaterialProfile, p: Params, current?: Valu
         const value = valueOf(v);
         if (value === null) continue;
         if (v.style) {
-          if (!styleListed(styleById(v.style)!, m, p, templateById)) continue;
+          const listed = styleListed(styleById(v.style)!, m, p, templateById);
+          yield;
+          if (!listed) continue;
         } else if (!structs.has(v.structure!)) continue;
         const choice = cachedChoice(value, m, p, current);
         if (choice) out.push({ value, card, v, choice, key: choiceKey(choice.id, choice.params) });
+        yield;
       }
     }
+}
+
+/** Every first-word entry this material can make from these words, before the same designs are made one (for the tests). */
+export function sentenceCandidates(m: MaterialProfile, p: Params, current?: Value): Candidate[] {
+  const out: Candidate[] = [];
+  for (const _ of candidateSteps(m, p, current, out));
   return out;
 }
 
@@ -526,7 +537,38 @@ export function sentenceCandidates(m: MaterialProfile, p: Params, current?: Valu
  * entry: the one the word shows now, else the named style, else the first.
  */
 export function sentenceEntries(m: MaterialProfile, p: Params, current?: Value): Value[] {
-  const listed = sentenceCandidates(m, p, current);
+  return entriesOf(sentenceCandidates(m, p, current), current);
+}
+
+/**
+ * `sentenceEntries`, worked out a little at a time so the page stays live (the phone's start screen, PHONE_SENTENCE_PLAN.md
+ * PS2: checking every card of a material builds each one, seconds on a phone). `some` is called with the list so far
+ * whenever it has grown, in the same order; the promise ends with the whole list, the very one `sentenceEntries` gives,
+ * or with null once `live` says the answer is no longer wanted.
+ */
+export async function sentenceEntriesSoon(
+  m: MaterialProfile,
+  p: Params,
+  current?: Value,
+  some?: (entries: Value[]) => void,
+  live: () => boolean = () => true,
+): Promise<Value[] | null> {
+  const out: Candidate[] = [];
+  let since = performance.now(), told = 0;
+  for (const _ of candidateSteps(m, p, current, out)) {
+    if (performance.now() - since < 12) continue;
+    if (some && out.length > told) {
+      told = out.length;
+      some(entriesOf(out, current));
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    if (!live()) return null;
+    since = performance.now();
+  }
+  return live() ? entriesOf(out, current) : null;
+}
+
+function entriesOf(listed: Candidate[], current: Value | undefined): Value[] {
   const keep = new Map<string, Candidate>();
   // the same: the same design, or the same named style at other sizes (a carton on 4 mm board is the RSC)
   const same = (e: Candidate) => {

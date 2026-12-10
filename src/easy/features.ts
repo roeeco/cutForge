@@ -382,6 +382,12 @@ export function useMode(): Mode {
  * The stage's own controls read this through `useFeature`.
  */
 export const StagePreview = createContext(false);
+
+/**
+ * Boards lit on the stage (PHONE_SENTENCE_PLAN.md §2.5): while a word's sheet is open on the phone, the boards that
+ * word changes stand out and the rest are faded. Null (the default) lights nothing; a selection still wins.
+ */
+export const StageLit = createContext<ReadonlySet<string> | null>(null);
 const PREVIEW_HIDES = new Set<string>(['stage.edges', 'stage.panelWidgets', 'stage.floorGizmo', 'stage.placedGizmo', 'stage.dividerButton', 'stage.dividerSlide', 'stage.shapeGizmo', 'stage.dock', 'stage.hint', 'gizmo']);
 
 export function useFeature(f: Feature): FeatureState {

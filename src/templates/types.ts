@@ -27,6 +27,11 @@ export type ParamRules = {
   clause?: (value: string | number, p: Params) => MsgKey;
   /** The roles of the boards this word changes, lit up in the picture while it is focused. */
   affects?: string[];
+  /**
+   * The phone's wizard (PHONE_SENTENCE_PLAN.md §2.4): the step this word is set in, where `src/phone/steps.ts`'s table
+   * guesses wrong for this template. Absent: the table decides, and a key not in it goes to *Extras*.
+   */
+  step?: 'size' | 'lid' | 'inside' | 'extras';
 };
 
 export type ParamDef = ParamRules &

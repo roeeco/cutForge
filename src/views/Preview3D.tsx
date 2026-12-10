@@ -2,7 +2,7 @@
 // floor and grid as the 3D view, with an orthographic camera that starts isometric and always looks at the design's
 // middle. The viewer can only turn it (drag); a double click turns it back. A new design (a changed word) is framed
 // again from the angle it was turned to.
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -20,6 +20,7 @@ import { computeFoldPullbacks } from './foldFillet';
 import { pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
 import { openBases } from '../model/place';
+import { StageLit } from '../easy/features';
 
 const IDM = new THREE.Matrix4();
 const NOOP = () => {};
@@ -42,6 +43,8 @@ function Model({ d }: { d: Design }) {
   const hiddenSet = useMemo(() => new Set(bowIds), [bowIds]);
   // (a carton's open base is a guide, not a board; its folds get no fillet (foldFillet skips them), its closing flaps do)
   const guides = useMemo(() => openBases(d), [d]);
+  // the phone's lit boards (StageLit), and the rest faded
+  const lit = useContext(StageLit);
   return (
     <>
       {pillow && <BowObject d={d} pl={pillow} xf={display.xf} k={1} />}
@@ -58,7 +61,7 @@ function Model({ d }: { d: Design }) {
             extraNotches={foldData.extraNotches.get(id)}
             skipSegments={foldData.skipSegments.get(id)}
             selected={false}
-            emphasis={0}
+            emphasis={lit ? (lit.has(id) ? 1 : -1) : 0}
             hover={false}
             outlines
             showEdges={false}
@@ -132,19 +135,35 @@ class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, {
   }
 }
 
-export function Preview3D({ design, fallback }: { design: Design | null; fallback?: ReactNode }) {
+/**
+ * `zoom`: two fingers (or the wheel) zoom, and a double tap goes back to the usual view as a double click does (the
+ * phone's stage, PHONE_SENTENCE_PLAN.md §2.5). `dpr`: the most pixels per CSS pixel it draws (a phone's is capped).
+ * `home`: a number that, when it changes, turns the view back too (the stage's own button).
+ */
+export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeAsk = 0 }: { design: Design | null; fallback?: ReactNode; zoom?: boolean; dpr?: number; home?: number }) {
   const box = useMemo(() => (design ? shownBox(design) : new THREE.Box3()), [design]);
   const [home, setHome] = useState(0);
+  const lastTap = useRef(0);
+  useEffect(() => {
+    if (homeAsk) setHome((h) => h + 1);
+  }, [homeAsk]);
   return (
     <Fallback fallback={fallback ?? null}>
       <Canvas
         className="preview3d"
         onDoubleClick={() => setHome((h) => h + 1)}
+        onPointerUp={(e) => {
+          // a double tap (touch has no double click)
+          if (e.pointerType !== 'touch') return;
+          const now = performance.now();
+          if (now - lastTap.current < 320) setHome((h) => h + 1);
+          lastTap.current = now;
+        }}
         orthographic
         shadows
         frameloop="demand"
         camera={{ position: ISO.clone().multiplyScalar(1200).toArray(), zoom: 1, near: 1, far: 40000 }}
-        dpr={[1, 2]}
+        dpr={[1, dpr]}
         gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }}
         fallback={fallback}
         data-testid="preview3d"
@@ -169,7 +188,7 @@ export function Preview3D({ design, fallback }: { design: Design | null; fallbac
         <GroundShadow />
         {design && <Model d={design} />}
         {/* turned like a turntable: from above down to level with the floor, never from under it */}
-        <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={false} minPolarAngle={0.05} maxPolarAngle={Math.PI / 2 - 0.02} />
+        <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={zoom} minZoom={0.05} maxZoom={60} minPolarAngle={0.05} maxPolarAngle={Math.PI / 2 - 0.02} />
         <Rig box={box} home={home} />
       </Canvas>
     </Fallback>

@@ -20,3 +20,23 @@ export function nominalSvgs(d: Design, kiss: { kissUp: string; kissUpShort: stri
 export function downloadNominalSvg(d: Design, kiss: { kissUp: string; kissUpShort: string }) {
   for (const f of nominalSvgs(d, kiss)) downloadText(f.name, f.svg, 'image/svg+xml');
 }
+
+/**
+ * The phone's *Download* (PHONE_SENTENCE_PLAN.md §2.4): the files through the phone's share sheet, where it takes
+ * files (to save them, or send them on to a computer), else downloaded. `cancelled` when the sheet was closed.
+ */
+export async function shareNominalSvg(d: Design, kiss: { kissUp: string; kissUpShort: string }): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const fs = nominalSvgs(d, kiss);
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { canShare?: (x: ShareData) => boolean });
+  const files = typeof File === 'undefined' ? [] : fs.map((f) => new File([f.svg], f.name, { type: 'image/svg+xml' }));
+  if (files.length && nav?.share && nav.canShare?.({ files })) {
+    try {
+      await nav.share({ files, title: d.name || 'CutForge' });
+      return 'shared';
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  for (const f of fs) downloadText(f.name, f.svg, 'image/svg+xml');
+  return 'downloaded';
+}

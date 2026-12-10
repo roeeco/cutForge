@@ -72,7 +72,7 @@ import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
 import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
-import { StagePreview, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
+import { StageLit, StagePreview, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
 import { placePart, placePartBoard } from '../ui/partActions';
@@ -823,6 +823,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   // several panels selected (milestone 31): the group gizmo instead of one panel's widgets
   const multi = selAlso.length > 1;
   const selPanel = sel?.kind === 'panel' && !multi ? sel.id : null;
+  // the phone's lit boards (StageLit): the ones a sheet is about stand out while nothing is selected
+  const lit = useContext(StageLit);
   const guideBases = useMemo(() => openBases(design), [design]);
   const selDetailPanels = useMemo(() => new Set(selectedDetailIds(sel).map((id) => findDetail(design, id)?.panel.id)), [sel, design]);
   const focus = selPanel;
@@ -868,7 +870,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             index={index}
             m={display.xf.get(id) ?? IDM}
             selected={selPanel === id || selAlso.includes(id)}
-            emphasis={selected ? 1 : sel ? -1 : hoverPart === id ? 0.5 : 0}
+            emphasis={selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
             hover={hoverPart === id}
             outlines={prefs.outlines}
             showEdges={(tool === 'select' || tool === 'wall') && !folded && !jointsOn && (selPanel === id || hoverPart === id) && !locked(id)}

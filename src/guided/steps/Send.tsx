@@ -14,13 +14,14 @@ import { playAssembly } from '../../easy/assemble';
 import { workshopOnly, setMode } from '../../easy/mode';
 import { lessBoard } from '../../ui/SplitUI';
 import { printPlan } from '../../ui/printPlan';
-import { downloadNominalSvg } from '../../export/files';
+import { downloadNominalSvg, shareNominalSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
 import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
 import { Icon } from '../../ui/icons';
 import { SideSheet } from '../SideSheet';
 import { AddBar } from '../../ui/AddBar';
+import { Bare, BareBar } from './Decorate';
 import { guidedApply } from '../apply';
 import { shown, useFeature } from '../../easy/features';
 
@@ -85,7 +86,7 @@ function Mission({ d }: { d: Design }) {
 
 type Sending = { kind: 'idle' } | { kind: 'name' } | { kind: 'code' } | { kind: 'sending' } | { kind: 'switch'; cls: ClassInfo } | { kind: 'sent' } | { kind: 'downloaded' } | { kind: 'error'; key: MsgKey };
 
-function SendButton({ ready }: { ready: boolean }) {
+function SendButton({ ready, share = false }: { ready: boolean; share?: boolean }) {
   const t = useT();
   const [code, setCode] = useState(() => remember(CODE_KEY));
   const [name, setName] = useState(() => remember(NAME_KEY));
@@ -166,13 +167,14 @@ function SendButton({ ready }: { ready: boolean }) {
         <button
           className="primary g-big"
           disabled={!ready}
-          onClick={() => {
-            downloadNominalSvg(useStore.getState().design, kiss);
-            setState({ kind: 'downloaded' });
+          onClick={async () => {
+            // on a phone the share sheet, where it is offered (to save the file or send it on), else a download
+            const how = share ? await shareNominalSvg(useStore.getState().design, kiss) : (downloadNominalSvg(useStore.getState().design, kiss), 'downloaded');
+            if (how !== 'cancelled') setState({ kind: 'downloaded' });
           }}
           data-testid="g-download"
         >
-          <Icon name="download" /> {t('g.send.download')}
+          <Icon name={share ? 'send' : 'download'} /> {t(share ? 'g.send.share' : 'g.send.download')}
         </button>
       )}
       <div className="g-row g-send-more">
@@ -189,7 +191,8 @@ function SendButton({ ready }: { ready: boolean }) {
   );
 }
 
-export function Send() {
+/** `bare` (the phone's wizard): without Guided's side sheet, its add bar as a row above; *Download* shares. */
+export function Send({ bare = false }: { bare?: boolean } = {}) {
   const t = useT();
   const live = useStore((s) => s.design);
   const d = useDeferredValue(live);
@@ -200,9 +203,11 @@ export function Send() {
   const use = useMemo(() => sheetUse(d), [d]);
   const [less, setLess] = useState<number | null>(null);
   const printable = shown(useFeature('export.spec'));
+  const Wrap = bare ? Bare : SideSheet;
   return (
     <>
-      <SideSheet>
+      {bare && <BareBar>{addButtons()}</BareBar>}
+      <Wrap>
         <div className="subsection" data-testid="g-check">
           <h4>{t('g.send.title')}</h4>
           <CheckList d={d} />
@@ -218,15 +223,21 @@ export function Send() {
         </div>
         <Mission d={d} />
         <div className="subsection" data-testid="g-send-section">
-          <SendButton ready={ready} />
+          <SendButton ready={ready} share={bare} />
           {printable && (
             <button className="link g-print" onClick={() => printPlan(useStore.getState().design, 'A4', t, lang)} data-testid="g-print">
               {t('g.send.print')}
             </button>
           )}
         </div>
-      </SideSheet>
-      <AddBar>
+      </Wrap>
+      {!bare && <AddBar>{addButtons()}</AddBar>}
+    </>
+  );
+
+  function addButtons() {
+    return (
+      <>
         {view !== '2d' ? (
           <button
             onClick={() => {
@@ -263,7 +274,7 @@ export function Send() {
             <span>{t('g.send.flat')}</span>
           </button>
         )}
-      </AddBar>
-    </>
-  );
+      </>
+    );
+  }
 }

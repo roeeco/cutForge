@@ -41,11 +41,20 @@ describe("Guided's words", () => {
 });
 
 describe('Guided stays apart', () => {
-  it('only App.tsx imports src/guided/, and lazily', () => {
-    const outside = files('src').filter((f) => !f.startsWith(join('src', 'guided')));
+  // the phone mode (PHONE_SENTENCE_PLAN.md §3.2) wraps Guided's steps rather than copy them; it is loaded lazily itself
+  it('only App.tsx imports src/guided/ (and the phone mode, which wraps it), and lazily', () => {
+    const outside = files('src').filter((f) => !f.startsWith(join('src', 'guided')) && !f.startsWith(join('src', 'phone')));
     const hits = outside.filter((f) => /from '\.{1,2}\/(\.\.\/)*guided\//.test(readFileSync(f, 'utf8')) || /import\('\.\/guided\//.test(readFileSync(f, 'utf8')));
     expect(hits).toEqual(['src/App.tsx']);
     expect(readFileSync('src/App.tsx', 'utf8')).not.toMatch(/from '\.\/guided\//);
+  });
+
+  it('only App.tsx loads the phone mode, and lazily; its route check (also read by the phone notice) loads nothing of Guided', () => {
+    const outside = files('src').filter((f) => !f.startsWith(join('src', 'phone')));
+    const hits = outside.filter((f) => /from '\.{1,2}\/(\.\.\/)*phone\/(?!route')/.test(readFileSync(f, 'utf8')));
+    expect(hits).toEqual([]);
+    expect(readFileSync('src/App.tsx', 'utf8')).toMatch(/import\('\.\/phone\/PhoneApp'\)/);
+    expect(readFileSync('src/phone/route.ts', 'utf8')).not.toMatch(/guided/);
   });
 
   it("Guided never mounts the other levels' cards and rails", () => {

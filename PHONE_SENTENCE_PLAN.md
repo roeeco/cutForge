@@ -1,7 +1,11 @@
 # The sentence on a phone, and a wizard to make it yours (milestones PS1–PS8)
 
-10 December 2026, at `129abb3` (main). A plan and a mockup; nothing is built. The mockup is
-`redesign mocks/phone-sentence-wizard.html` (kept local, like the other mocks).
+10 December 2026, at `129abb3` (main). A plan and a mockup. The mockup is `redesign mocks/phone-sentence-wizard.html`
+(kept local, like the other mocks).
+
+**Built, 10 December 2026: PS1–PS8** (`src/phone/`, the entry in `PROGRESS.md`). The owner's questions (§5) were not
+answered yet; each was built with the answer written under it, and each is a small change if the owner picks another.
+Not done: the speed check on a real mid-range Android phone (§3.3), and the owner's Hebrew check (PS7).
 
 The owner, 10 December 2026: *"Let's focus on adapting a great interface for our already functioning sentence builder
 for smartphones, and integrate it within a new wizard interface for further customisations (it could have the
@@ -197,8 +201,15 @@ Android phone in PS2.
 
 1. **How is the phone mode reached?** Automatically on a phone-sized touch screen, at its own address (`/phone`), or
    both?
+   *Built: both.* A phone opens it by itself (touch only, shorter side under 600 px, as the old notice measured);
+   `#/phone` opens it anywhere. *Open the full app* (the menu) leaves it for the rest of the visit; the full app's
+   notice then says it is made for a computer and offers *Use the phone version*. A tablet never sees either.
 2. **Which cards on the phone?** All stable and beta cards, as the sentence offers, or a shorter list to start?
+   *Built: all of them*, the sentence's own list (`sentenceEntries`) for the material.
 3. **Should *Get the file* skip the wizard?** The mockup offers it beside *Make it yours*.
+   *Built: yes*, it opens the wizard at *Check & send*.
 4. **Does a design started on the phone open in Workshop on a computer?** If yes, it needs a way across (send to
    class, or a saved-designs store).
+   *Built: no way across yet.* The design autosaves in the phone's browser, as everywhere.
 5. **Decorate on the phone:** the same three things as Guided (name, sticker, window), or more?
+   *Built: the same three*, Guided's own step.

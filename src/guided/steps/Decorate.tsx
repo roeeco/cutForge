@@ -1,7 +1,7 @@
 // Decorate (milestone 108, GUIDED_MODE.md §3.4): tap a side and it opens face-on; *Name*, *Sticker* and
 // *Window* each land in the middle, ready to drag. A selected decoration has its words, size and letters
 // (a name), its shape and how it is made (a window), *Copy* and *Remove*. Every change is one undo step.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { detailSel, selectedDetailIds, useStore, useT } from '../../store/store';
 import type { Design, Detail } from '../../model/types';
 import { findDetail, setText, updateDetail } from '../../model/ops';
@@ -120,7 +120,11 @@ function WindowControls({ dt }: { dt: Detail }) {
   );
 }
 
-export function Decorate() {
+/**
+ * `bare` (the phone's wizard, PHONE_SENTENCE_PLAN.md §3.2): the same controls without Guided's side sheet, and its add
+ * bar as a row of buttons above them, for the phone to place in its own layout.
+ */
+export function Decorate({ bare = false }: { bare?: boolean } = {}) {
   const t = useT();
   const d = useStore((s) => s.design);
   const view = useStore((s) => s.view);
@@ -139,9 +143,12 @@ export function Decorate() {
   const dt = ids.length === 1 ? findDetail(d, ids[0])?.detail : undefined;
   const isText = dt?.shape === 'text';
   const isWindow = dt && (dt.shape === 'circle' || dt.shape === 'rect' || dt.shape === 'roundrect');
+  const Wrap = bare ? Bare : SideSheet;
+  const Bar = bare ? BareBar : AddBar;
   return (
     <>
-      <SideSheet>
+      {bare && <Bar>{addButtons()}</Bar>}
+      <Wrap>
         <div className="subsection" data-testid="g-deco">
           {view === 'solo' && solo && d.panels[solo] ? (
             <h4 data-testid="g-deco-side">{t('g.deco.side', { part: panelLabel(d, solo, t) })}</h4>
@@ -202,8 +209,14 @@ export function Decorate() {
             />
           </div>
         )}
-      </SideSheet>
-      <AddBar>
+      </Wrap>
+      {!bare && <Bar>{addButtons()}</Bar>}
+    </>
+  );
+
+  function addButtons() {
+    return (
+      <>
         <button onClick={() => (setPanel(null), make((x, side) => addName(x, side, studentName() || t('g.deco.namePlaceholder'))))} data-testid="g-add-name">
           <Icon name="text" />
           <span>{t('g.deco.name')}</span>
@@ -216,7 +229,21 @@ export function Decorate() {
           <Icon name="hole" />
           <span>{t('g.deco.window')}</span>
         </button>
-      </AddBar>
-    </>
+      </>
+    );
+  }
+}
+
+/** The phone's frame for a step's controls: no side sheet. */
+export function Bare({ children }: { children?: ReactNode }) {
+  return <div className="g-bare">{children}</div>;
+}
+
+/** The phone's row of a step's add buttons. */
+export function BareBar({ children }: { children?: ReactNode }) {
+  return (
+    <div className="g-bare-bar" role="toolbar">
+      {children}
+    </div>
   );
 }
