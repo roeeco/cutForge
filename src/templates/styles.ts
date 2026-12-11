@@ -98,6 +98,15 @@ export const STYLES: StyleDef[] = [
   { id: 'stackRack', structure: 'shelf', words: { rails: 'rails', stack: 'feet' }, sizes: { shelves: 4 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   // milestone 176 (E5, plywood; boxes.py's IntegratedHingeBox, UniversalBox's hinge edges): a lid on pin hinges
   { id: 'pinHinge', structure: 'box', words: { lid: 'pins' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // PLYWOOD_PRESETS_PLAN.md §3.1 (P2), on pins (the owner, 11 December 2026): a low keepsake box on an overhanging base,
+  // a square gift box, and a tall bottle box with a window cut in its front
+  { id: 'keepsake', structure: 'box', words: { lid: 'pins', overhang: 'plate' }, sizes: { width: 100, depth: 70, height: 35 }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  { id: 'giftBox', structure: 'box', words: { lid: 'pins' }, sizes: { width: 120, depth: 120, height: 60 }, fits: (p) => Math.abs(Number(p.width) - Number(p.depth)) < 0.5 && Number(p.height) < 1.5 * Number(p.width), group: 'boxes', uses: ['gift'], status: 'beta' },
+  { id: 'bottleBox', structure: 'box', words: { lid: 'pins', window: 'rect' }, sizes: { width: 90, depth: 90, height: 190 }, fits: (p) => Number(p.height) >= 2 * Math.max(Number(p.width), Number(p.depth)), group: 'boxes', uses: ['gift', 'food'], status: 'beta' },
+  // PLYWOOD_PRESETS_PLAN.md §3.4, §4 (P3): the slotted box with hand slots in its ends (a planter crate), and with a
+  // wavy top (a wavy planter: raw plywood needs a liner)
+  { id: 'planterCrate', structure: 'slotBox', words: { handles: 'slots' }, sizes: { width: 300, depth: 200, height: 140 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
+  { id: 'wavyPlanter', structure: 'slotBox', words: { edge: 'wave' }, sizes: { width: 160, depth: 160, height: 140, wave: 20 }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): a lid box turning on knuckles and discs
   { id: 'chestHinge', structure: 'box', words: { lid: 'chest' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // milestone 174 (boxes.py's ShutterBox, double, and BreadBox; plywood): the roll-top box over two corners, and the bread box

@@ -76,6 +76,19 @@ export const CATALOGUE: Card[] = [
       { id: 'rolledTray', structure: 'box', style: 'rolledTray', match: { body: 'cross', lid: 'none', rolled: true } },
     ],
   },
+  // PLYWOOD_PRESETS_PLAN.md P2–P3 (beta, plywood): walls crossing in half-laps at the corners, no glue; with hand slots
+  // (a planter crate) and a wavy top (a wavy planter); and the basket. On plywood they are kinds of the Open box, the
+  // Crate and cards of their own (PLY_SPEC)
+  { id: 'slotBox', title: 'card.slotBox', group: 'boxes', status: 'beta', challenges: [], variants: [
+    { id: 'slotBox', structure: 'slotBox', match: { body: 'slot', crossing: true, grid: true, shelves: true, lapped: true } },
+    { id: 'planterCrate', structure: 'slotBox', style: 'planterCrate', match: { body: 'slot', crossing: true, grid: true, shelves: true, lapped: true } },
+  ] },
+  { id: 'wavyPlanter', title: 'card.wavyPlanter', group: 'boxes', status: 'beta', challenges: [], variants: [
+    { id: 'wavyPlanter', structure: 'slotBox', style: 'wavyPlanter', match: { body: 'slot', crossing: true, grid: true, shelves: true, lapped: true, cradles: true } },
+  ] },
+  { id: 'basket', title: 'card.basket', group: 'boxes', status: 'beta', challenges: [], view: { dir: 'high' }, variants: [
+    { id: 'basket', structure: 'basket', match: { body: 'slot', shelves: true, slant: true, tiers: true, carry: true } },
+  ] },
   // milestone 162 (beta; BOXES_PRESETS_PLAN.md): boards with no top and no front, on plywood and 4 mm board only
   { id: 'frontOpen', title: 'card.frontOpen', group: 'boxes', status: 'beta', view: { prop: 'paper' }, challenges: [], variants: [{ id: 'frontOpen', structure: 'frontOpen', match: { body: 'cross', lid: 'none', open: 1 } }, { id: 'stackNotes', structure: 'frontOpen', style: 'stackNotes', match: { body: 'cross', lid: 'none', open: 1, stack: true } }] },
   // milestone 164 (beta): a box of boards with a plate partway down, pens standing in its holes
@@ -119,6 +132,10 @@ export const CATALOGUE: Card[] = [
       // the back wall; first, so it is the card's kind on plywood (the owner, 11 December 2026: pins, not a living
       // hinge, for a flat hinged lid; card and corrugated, which cannot make it, start from the hinged tray)
       { id: 'pinHinge', structure: 'box', style: 'pinHinge', match: { body: 'cross', lid: 'hinged', pins: true } },
+      // PLYWOOD_PRESETS_PLAN.md §3.1 (P2, beta, plywood): the pin-hinge box's kinds, told apart by their words and sizes
+      { id: 'keepsake', structure: 'box', style: 'keepsake', match: { body: 'cross', lid: 'hinged', pins: true } },
+      { id: 'giftBox', structure: 'box', style: 'giftBox', match: { body: 'cross', lid: 'hinged', pins: true } },
+      { id: 'bottleBox', structure: 'box', style: 'bottleBox', match: { body: 'cross', lid: 'hinged', pins: true, window: true } },
       { id: 'hingedTray', structure: 'box', style: 'hingedTray', match: { body: 'cross', lid: 'hinged' } },
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
       // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
@@ -518,7 +535,7 @@ type PlyCardSpec = { id: string; title?: MsgKey; word?: MsgKey; cards: string[];
  */
 const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
   { group: 'everyday', cards: [
-    { id: 'openBox', cards: ['openBox', 'frontOpen'], minus: ['crate'] },
+    { id: 'openBox', cards: ['openBox', 'frontOpen'], plus: ['slotBox'] },
     { id: 'liddedBox', cards: ['liddedBox'] },
     { id: 'hingedBox', cards: ['hingedBox', 'diceBox'] },
     { id: 'slideBox', cards: ['slideBox'] },
@@ -538,8 +555,10 @@ const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
     { id: 'bookCover', cards: ['bookCover'] },
   ] },
   { group: 'crates', cards: [
-    { id: 'crate', title: 'card.crate', word: 'card.crate.word', cards: ['stackBin', 'sieveStack'], plus: ['crate'] },
+    { id: 'crate', title: 'card.crate', word: 'card.crate.word', cards: ['stackBin', 'sieveStack'], plus: ['crate', 'planterCrate'] },
+    { id: 'basket', cards: ['basket'] },
     { id: 'caddy', cards: ['caddy'] },
+    { id: 'wavyPlanter', cards: ['wavyPlanter'] },
     { id: 'birdHouse', cards: ['birdHouse'] },
     { id: 'louvreBox', cards: ['louvreBox'] },
   ] },
@@ -582,14 +601,16 @@ export function plyCatalogue(): { group: PlyGroup | 'more'; cards: Card[] }[] {
   const byId = new Map(CATALOGUE.map((c) => [c.id, c]));
   const vById = new Map(CATALOGUE.flatMap((c) => c.variants.map((v) => [v.id, v] as const)));
   const taken = new Set<string>();
+  // a variant one plywood card takes from another card is that card's no longer (the crate is not the open box's)
+  const moved = new Set(PLY_SPEC.flatMap((g) => g.cards.flatMap((c) => c.plus ?? [])));
   const out: { group: PlyGroup | 'more'; cards: Card[] }[] = PLY_SPEC.map((g) => ({
     group: g.group,
     cards: g.cards.map((spec) => {
       const from = spec.cards.map((id) => byId.get(id)).filter((c): c is Card => !!c);
       for (const c of from) taken.add(c.id);
-      const host = from[0];
+      const host = from[0] ?? byId.get(cardOfVariantId(spec.plus?.[0] ?? '') ?? '')!;
       const minus = new Set(spec.minus ?? []);
-      const variants = [...(spec.plus ?? []).map((id) => vById.get(id)).filter((v): v is Variant => !!v), ...from.flatMap((c) => c.variants)].filter((v) => !minus.has(v.id));
+      const variants = [...(spec.plus ?? []).map((id) => vById.get(id)).filter((v): v is Variant => !!v), ...from.flatMap((c) => c.variants).filter((v) => !moved.has(v.id))].filter((v) => !minus.has(v.id));
       const live = from.filter((c) => c.status !== 'planned');
       return {
         ...host,
@@ -604,7 +625,7 @@ export function plyCatalogue(): { group: PlyGroup | 'more'; cards: Card[] }[] {
       } satisfies Card;
     }),
   }));
-  const rest = CATALOGUE.filter((c) => !taken.has(c.id) && c.group !== 'shapes');
+  const rest = CATALOGUE.filter((c) => !taken.has(c.id) && c.group !== 'shapes' && !c.variants.every((v) => moved.has(v.id))).map((c) => ({ ...c, variants: c.variants.filter((v) => !moved.has(v.id)) }));
   out.push({ group: 'more', cards: rest });
   plyList = out;
   return out;

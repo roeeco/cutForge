@@ -30,6 +30,7 @@ import { chamferBox, coffinBox, starBox, tetrominoBox } from './structures/board
 import { heartBox, roundPolyBox, roundTrapBox, uBox } from './structures/boardBends';
 import { dividerTray, scoopOrganiser } from './structures/boardTrays';
 import { caddy, castle, consoleBox, dispenser, gridfinityBase } from './structures/boardCases';
+import { basket, slotBox } from './structures/boardRustic';
 import { flyerStand, honeycombRack, motorBracket, pegboard, recordRack } from './structures/boardMounts';
 import { flexDoor, rollTop } from './structures/boardFlex';
 import { drillStand, hopper, pinRow, pliersHolder, rollHolder, toolHolder, wallHooks, wallSteps } from './structures/boardWall';
@@ -42,7 +43,7 @@ import { chest, diceBox } from './structures/boardHinges';
 
 // the card stand in the sentence (milestone 98): a change the engine would not cut clean (a stand bigger than a sheet) is refused
 stand.accepts = (m, p) => (cleanAll(stand, m, p) ? null : 'sen.why.engineSize');
-export const TEMPLATES: TemplateDef[] = [organiser, stand, box, tray, carton, sleeve, drawer, envelope, folder, cardHolder, flatCard, insert, magazineFile, diceTower, mailer, frontOpen, penHolder, scoopTray, birdHouse, laptopStand, gridInsert, shelf, bottleRack, deskSign, slantedShelf, bookend, slideBox, binRack, wallRack, frame, spool, stackBin, sieveStack, chamferBox, coffinBox, tetrominoBox, starBox, uBox, roundPolyBox, roundTrapBox, heartBox, dividerTray, scoopOrganiser, consoleBox, dispenser, castle, gridfinityBase, caddy, recordRack, flyerStand, motorBracket, pegboard, honeycombRack, diceBox, chest, rollTop, flexDoor, gearbox, gameBoard, toolHolder, pliersHolder, wallHooks, pinRow, rollHolder, hopper, wallSteps, drillStand, showcase, louvreBox, canDispenser, bottleStack, jarRack, bookCover, clockFace, foldedStrip, pillow, ringBox, folderBox];
+export const TEMPLATES: TemplateDef[] = [organiser, stand, box, tray, carton, sleeve, drawer, envelope, folder, cardHolder, flatCard, insert, magazineFile, diceTower, mailer, frontOpen, penHolder, scoopTray, birdHouse, laptopStand, gridInsert, shelf, bottleRack, deskSign, slantedShelf, bookend, slideBox, binRack, wallRack, frame, spool, stackBin, sieveStack, chamferBox, coffinBox, tetrominoBox, starBox, uBox, roundPolyBox, roundTrapBox, heartBox, dividerTray, scoopOrganiser, consoleBox, dispenser, castle, gridfinityBase, caddy, recordRack, flyerStand, motorBracket, pegboard, honeycombRack, diceBox, chest, rollTop, flexDoor, gearbox, gameBoard, toolHolder, pliersHolder, wallHooks, pinRow, rollHolder, hopper, wallSteps, drillStand, showcase, louvreBox, canDispenser, bottleStack, jarRack, bookCover, clockFace, foldedStrip, pillow, ringBox, folderBox, slotBox, basket];
 /** The sentence's structures (milestone 95): templates with a word of their own, never `planned` ones. */
 export const STRUCTURES = (): TemplateDef[] => TEMPLATES.filter((t) => t.word && t.status !== 'planned');
 /** The preset cards of the welcome screen's older grid: templates that are not sentence structures. */

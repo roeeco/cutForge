@@ -19,6 +19,7 @@ import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
 import { flexDoors, isStripBand } from '../model/stripTrim';
+import { toWorld } from '../model/frame';
 
 export type Body = 'tube' | 'cross' | 'flat' | 'folded' | 'stand' | 'slot' | 'solid' | 'free' | 'layers' | 'ring';
 
@@ -130,7 +131,7 @@ export type PresetRecord = {
   crenels?: boolean;
   /** Milestone 178: a level plate in a box with square openings 30 mm or more (a Gridfinity base). */
   openings?: boolean;
-  /** Milestone 178: a board of its own rising well above a box's walls with a hand hole (a caddy's handle). */
+  /** Milestone 178: a board of its own rising well above a box's walls with a hand hole (a caddy's handle); PLYWOOD_PRESETS_PLAN.md P3, in a slot body, an upright board with a hole wholly above every slanted board (a basket's handle bar). */
   carry?: boolean;
   /** Milestone 178: a board with a row of long narrow slits (a record rack's). */
   combs?: boolean;
@@ -188,6 +189,8 @@ export type PresetRecord = {
   cradles?: boolean;
   /** Milestone 178 (part 2): a strip of three boards bent on living hinges, the middle one narrower than the others (a book cover's spine). */
   spine?: boolean;
+  /** PLYWOOD_PRESETS_PLAN.md P2: four upright boards or more each crossing two others in half-laps, on a level board (walls lapped at their corners: a slotted box, a planter crate). */
+  lapped?: boolean;
 };
 
 /** Milestone 176: the boards of pin-hinged lids (the lid, its knuckles, a crown built on it) and the box's knuckles: the lid's, not boards in the box. */
@@ -552,6 +555,20 @@ function slotOf(d: Design, ids: string[]): PresetRecord | null {
   if (ids.some((id) => upright(id) && hollows(d.panels[id]) >= 2)) rec.cradles = true;
   if (ids.some((id) => isRound(d.panels[id]))) rec.disc = true;
   if (hungBoards(d).size && !rec.shelves && hasBar(d, ids)) rec.bar = true;
+  // PLYWOOD_PRESETS_PLAN.md P2–P3: walls lapped at the corners; a handle bar over slanted boards
+  const laps = (id: string) => cs.filter((c) => c.kind === 'halflap' && (c.a.panelId === id || c.b.panelId === id)).length;
+  if (rec.shelves && ids.filter((id) => upright(id) && laps(id) === 2).length >= 4) rec.lapped = true;
+  const ys = (id: string) => {
+    const P = d.panels[id];
+    const pts = (P.sketch as { pts?: { x: number; y: number }[] }).pts ?? [{ x: 0, y: 0 }, { x: P.w, y: P.h }];
+    const y = pts.map((q) => toWorld(P.frame, q.x, q.y)[1]);
+    return { lo: Math.min(...y), hi: Math.max(...y) };
+  };
+  const slants = ids.filter((id) => !level(id) && !upright(id));
+  if (slants.length) {
+    const top = Math.max(...slants.map((id) => ys(id).hi));
+    if (ids.some((id) => upright(id) && d.panels[id].details.some((x) => x.op === 'cut') && ys(id).lo > top - 1e-6)) rec.carry = true;
+  }
   return rec;
 }
 

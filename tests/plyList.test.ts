@@ -17,9 +17,9 @@ describe('the plywood list (P1)', () => {
     // the groups in order, each once
     const order = groups.filter((g, i) => g !== groups[i - 1]);
     expect(order).toEqual(['ply.group.everyday', 'ply.group.gift', 'ply.group.bent', 'ply.group.crates', 'ply.group.desk', 'ply.group.shelves', 'ply.group.games']);
-    // 42 cards today (46 once the four new designs are built), down from 62
-    expect(entries.length).toBeGreaterThanOrEqual(40);
-    expect(entries.length).toBeLessThanOrEqual(42);
+    // 46 once the four new designs are built (Basket and Wavy planter are, P3), down from 62
+    expect(entries.length).toBeGreaterThanOrEqual(42);
+    expect(entries.length).toBeLessThanOrEqual(46);
   });
 
   it('every variant plywood listed before is still a kind on some plywood card', { timeout: 300_000 }, () => {
