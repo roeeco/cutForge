@@ -205,7 +205,13 @@ function wingBandsOf(d: Design, c: Connection): Band[] {
     let pattern = bandPattern({ m, r: Math.max(0, r), len: H, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
     // T: the base's tabs through the band, the slits kept clear of them
     const tabs = baseTabs(d, c, m, lb, phi, lift, tOf(d, base.id), matOf(d, base.id).clearance);
-    if (tabs?.tabs.length) pattern = keepOut(pattern, tabs.tabs.map((q) => ({ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: -Infinity, y1: q.top + 2 * t })));
+    // (4c: and the same tabs up into a rim ring on the walls' tops, the slits kept clear of them at the top too)
+    const ring = c.trayId ? ringOn(d, c.trayId) : null;
+    if (tabs?.tabs.length)
+      pattern = keepOut(pattern, tabs.tabs.flatMap((q) => [
+        { x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: -Infinity, y1: q.top + 2 * t },
+        ...(ring ? [{ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: H - 2 * t, y1: Infinity }] : []),
+      ]));
     out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos, ...(tabs?.tabs.length ? { tabs: tabs.tabs } : {}), ...(tabs?.short ? { tabsShort: true } : {}) });
     pos += lb;
   }
@@ -223,13 +229,33 @@ export const bendTabWidth = (t: number) => Math.max(8, 3 * t);
  */
 function baseTabs(d: Design, c: Connection, m: MaterialProfile, lb: number, phi: number, lift: number, tB: number, clB: number): { tabs: { s: number; w: number; top: number }[]; short: boolean } | null {
   const tray = c.trayId ? d.trays[c.trayId] : undefined;
-  if (tray?.bendTabs !== 'base' || m.kind !== 'plywood' || lift >= tB - 1e-6) return null;
+  if (!tray?.bendTabs || m.kind !== 'plywood' || lift >= tB - 1e-6) return null;
+  // 4b: seated, the band's own tabs down into the plate under the base (none without one); the notch's top is the band's bottom
+  const seated = tray.bendTabs === 'seated';
+  if (seated && !plateUnder(d, tray.baseId)) return null;
   const t = m.thickness;
   const n = phi > (4 * Math.PI) / 3 + 1e-6 ? 3 : phi > (2 * Math.PI) / 3 + 1e-6 ? 2 : 1;
   const w = bendTabWidth(t) + clB;
   const room = lb / (n + 1) - (w / 2 + 2 * t);
   if (room < Math.max(4, 2 * t)) return { tabs: [], short: true };
-  return { tabs: Array.from({ length: n }, (_, k) => ({ s: (lb * (k + 1)) / (n + 1), w, top: tB - lift + clB / 2 })), short: false };
+  return { tabs: Array.from({ length: n }, (_, k) => ({ s: (lb * (k + 1)) / (n + 1), w, top: seated ? 0 : tB - lift + clB / 2 })), short: false };
+}
+
+/** 4c: the rim ring on a tray's walls (`addTopRing`), or null. */
+export function ringOn(d: Design, trayId: string): Panel | null {
+  for (const id of d.order) if (d.panels[id]?.topRing?.tray === trayId) return d.panels[id];
+  return null;
+}
+
+/** 4b: the base plate laminated under a base (`addBasePlate`), or null. */
+export function plateUnder(d: Design, baseId: string): Panel | null {
+  for (const c of Object.values(d.connections)) {
+    if (c.kind !== 'laminate') continue;
+    const o = c.a.panelId === baseId ? c.b.panelId : c.b.panelId === baseId ? c.a.panelId : null;
+    const P = o ? d.panels[o] : undefined;
+    if (P?.place?.host === baseId && P.place.face === -1) return P;
+  }
+  return null;
 }
 
 /** A band's pattern with its lines kept out of some areas (band coordinates): straight lines cut short, paths through them dropped. */
@@ -441,7 +467,7 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
       const b = bs[j], arc = arcs[j];
       const ext = 0.002 * b.lb;
       // T: the base is left whole where its tabs reach out through the band
-      const keep = (b.tabs ?? []).map((q) => [q.s - (q.w - clB) / 2, q.s + (q.w - clB) / 2] as const);
+      const keep = tray.bendTabs === 'seated' ? [] : (b.tabs ?? []).map((q) => [q.s - (q.w - clB) / 2, q.s + (q.w - clB) / 2] as const);
       const runs: [number, number][] = [];
       let from = -ext;
       for (const [k0, k1] of keep) {
@@ -451,6 +477,34 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
       runs.push([from, b.lb + ext]);
       for (const [r0, r1] of runs) if (r1 - r0 > 1e-6) g.cuts = [...(g.cuts ?? []), { panelId: base.id, poly: sector(j, r0, r1, -0.5, arc.r - b.r + clB / 2) }];
       const X = x0 + (b.pos ?? 0);
+      // 4c: the bend's tabs up into its slots in a rim ring on the walls' tops
+      const ring = ringOn(d, tray.id);
+      if (ring)
+        for (const q of b.tabs ?? []) {
+          const tR = tOf(d, ring.id), clR = matOf(d, ring.id).clearance;
+          const s0 = q.s - (q.w - clB) / 2, s1 = q.s + (q.w - clB) / 2;
+          const toRing = (p: P2) => {
+            const l = toLocal(ring.frame, toWorld(base.frame, p.x, p.y, 0));
+            return { x: l.x, y: l.y };
+          };
+          g.adds.push({ panelId: A.id, poly: [{ x: X + s0, y: H - 0.01 }, { x: X + s1, y: H - 0.01 }, { x: X + s1, y: H + tR }, { x: X + s0, y: H + tR }] });
+          g.holes.push({ panelId: ring.id, poly: sector(j, s0 - clR / 2, s1 + clR / 2, off - clR / 2 + CURVE_WEB, off + mA.thickness + clR / 2 + CURVE_WEB).map(toRing) });
+        }
+      const plate = tray.bendTabs === 'seated' ? plateUnder(d, base.id) : null;
+      if (plate) {
+        // 4b, seated: the base cut back all along; the band's tabs go down through the plate, in slots following the curve
+        const tP = tOf(d, plate.id), clP = matOf(d, plate.id).clearance;
+        const toPlate = (q: P2) => {
+          const l = toLocal(plate.frame, toWorld(base.frame, q.x, q.y, 0));
+          return { x: l.x, y: l.y };
+        };
+        for (const q of b.tabs ?? []) {
+          const s0 = q.s - (q.w - clB) / 2, s1 = q.s + (q.w - clB) / 2;
+          g.adds.push({ panelId: A.id, poly: [{ x: X + s0, y: 0.01 }, { x: X + s1, y: 0.01 }, { x: X + s1, y: -tP }, { x: X + s0, y: -tP }] });
+          g.holes.push({ panelId: plate.id, poly: sector(j, s0 - clP / 2, s1 + clP / 2, off - clP / 2 + CURVE_WEB, off + mA.thickness + clP / 2 + CURVE_WEB).map(toPlate) });
+        }
+        continue;
+      }
       for (const q of b.tabs ?? []) {
         // the tab's head outside the band, a play off its outer face, and its neck through the band's notch
         const n0 = q.s - (q.w - clB) / 2, n1 = q.s + (q.w - clB) / 2, hd = Math.max(2, mA.thickness);

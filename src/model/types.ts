@@ -236,6 +236,8 @@ export type Panel = {
    * box on every solve. Absent: none.
    */
   pinLid?: PinLid;
+  /** PLYWOOD_ENGINE_PLAN.md 4c: a rim ring lying on the walls' tops of this tray (a bent-wall box's), held by their tabs and the bends' top tabs. */
+  topRing?: { tray: string };
   /**
    * A lid that follows the walls (the owner, 5 December 2026; src/model/followLid.ts): this board is the first of a
    * chain folded off a box wall's top edge, lying on the tops of the walls beside it. How it locks at the far wall,
@@ -915,9 +917,10 @@ export type Tray = {
   /**
    * PLYWOOD_ENGINE_PLAN.md T: tabs midway along its bends. *base*: where its walls stand down beside the base (plywood
    * fingers), the base keeps a tab at each bend's middle (two, at its thirds, past 120°; three past 240°) reaching out
-   * through a notch in the band's bottom edge, a head outside it; the band's slits are kept clear of it. Absent: none.
+   * through a notch in the band's bottom edge, a head outside it; the band's slits are kept clear of it. *seated* (4b):
+   * on a box standing on a base plate, the band's bottom edge grows a tab there, down into a slot in the plate. Absent: none.
    */
-  bendTabs?: 'base';
+  bendTabs?: 'base' | 'seated';
   /** Milestone 71: this tray is the telescoping lid of the tray named (its base follows that box's outline, turned over on top of it). */
   lidOf?: string;
   /**

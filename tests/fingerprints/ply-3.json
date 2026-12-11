@@ -1156,6 +1156,17 @@
   "record": "f1b7b5992aafc9d9",
   "pieces": "747c16fb8a1da9b6"
  },
+ "heartBox/bendTabs=seated": {
+  "boards": 8,
+  "joints": {
+   "finger": 8,
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f1b7b5992aafc9d9",
+  "pieces": "d4471785db1cec60"
+ },
  "heartBox/lid=none": {
   "boards": 7,
   "joints": {
@@ -1555,6 +1566,18 @@
   "record": "ef042a5640c50556",
   "pieces": "544442bbe1a14ef0"
  },
+ "roundPolyBox/bendTabs=seated": {
+  "boards": 6,
+  "joints": {
+   "finger": 5,
+   "fold": 4,
+   "key": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ef042a5640c50556",
+  "pieces": "544442bbe1a14ef0"
+ },
  "roundPolyBox/corners=6": {
   "boards": 7,
   "joints": {
@@ -1626,6 +1649,18 @@
   "sheets": 1,
   "record": "117f6533945ac040",
   "pieces": "1b7c54d3464cdd4e"
+ },
+ "roundTrapBox/bendTabs=seated": {
+  "boards": 5,
+  "joints": {
+   "finger": 4,
+   "fold": 3,
+   "key": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "117f6533945ac040",
+  "pieces": "e677523530793e1d"
  },
  "roundTrapBox/rounded=back": {
   "boards": 5,

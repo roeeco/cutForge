@@ -22,7 +22,7 @@ import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray'
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addDetail, type PlateCorner, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
@@ -309,8 +309,9 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     out.push({
       key: 'overhang', label: 'sen.overhang', type: 'choice', default: 'none', addon: { off: 'none' },
       options: (['none', 'plate'] as const).map((v) => ({ value: v, label: `sen.overhang.${v}` as MsgKey })),
-      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && (p.shape === 'rect' || p.shape === 'poly') && cleanWith(box, m, p, 'overhang', v)),
-      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || p.shape === 'poly' ? 'sen.why.engine' : 'sen.why.lidShape'),
+      // (4b: and under a rounded box, its corners round about the box's)
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && (p.shape === 'rect' || p.shape === 'poly' || p.shape === 'rounded') && cleanWith(box, m, p, 'overhang', v)),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || p.shape === 'poly' || p.shape === 'rounded' ? 'sen.why.engine' : 'sen.why.lidShape'),
       affects: ['base'],
     });
   if (o.lid) {
@@ -319,7 +320,8 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     out.push({
       key: 'plateCorner', label: 'sen.plateCorner', type: 'choice', default: 'square', addon: { off: 'square' },
       options: (['square', 'round', 'chamfer'] as const).map((v) => ({ value: v, label: `sen.plateCorner.${v}` as MsgKey })),
-      when: (p) => p.overhang === 'plate',
+      // (a rounded box's plate is rounded already)
+      when: (p) => p.overhang === 'plate' && p.shape !== 'rounded',
       allowed: (v, p, m) => v === 'square' || (m.kind === 'plywood' && p.overhang === 'plate' && cleanWith(box, m, p, 'plateCorner', v)),
       why: () => 'sen.why.engine',
       affects: ['base'],
@@ -365,6 +367,15 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // PLYWOOD_ENGINE_PLAN.md 4c: a rim ring on a rounded box's walls, open on top (it keeps the bends round at the top)
+  out.push({
+    key: 'topRing', label: 'sen.topRing', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.topRing.none' }, { value: 'ring', label: 'sen.topRing.ring' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rounded',
+    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && p.shape === 'rounded' && (p.lid ?? 'none') === 'none' && cleanWith(def(), m, p, 'topRing', v)),
+    why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : (p.lid ?? 'none') !== 'none' ? 'sen.why.topRingLid' : 'sen.why.engine'),
+    affects: ['walls'],
+  });
   // PLYWOOD_ENGINE_PLAN.md T: tabs of the base through the middle of each bend (a rounded or round box of plywood)
   out.push(bendTabsWord(def, (p, m) => m.kind === 'plywood' && (p.shape === 'rounded' || p.shape === 'round')));
   // PLYWOOD_ENGINE_PLAN.md G2: slotted corners, the walls running past each other and crossing in half-laps (the
@@ -710,6 +721,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     if (l.kind === 'liftoff' && l.style !== 'cap' && l.style !== 'dropin') addLidHandle(d, l.top);
   }
   if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)), (p.plateCorner ?? 'square') as PlateCorner);
+  // 4c: a rim ring on a bent-wall box's walls (no lid)
+  if (p.topRing === 'ring' && p.shape === 'rounded' && d.material.kind === 'plywood' && (p.lid ?? 'none') === 'none') addTopRing(d, tray);
   if (kindLid && p.lidField === 'field') addLidField(d, tray);
   // milestone 184: a rack's front panel, or Eurorack rails (the dividers stop under the rails)
   if (kindLid && (p.rack === '19' || p.rack === '10')) addRackFront(d, tray, p.rack);
@@ -799,8 +812,8 @@ export function addHolePattern(d: Design, wallId: string): string | null {
 
 /** T: give a tray's bends the base's tabs, as the word asks (plywood). */
 export function setBendTabs(d: Design, trayId: string | null | undefined, p: Params) {
-  if (!trayId || p.bendTabs !== 'base' || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
-  d.trays[trayId].bendTabs = 'base';
+  if (!trayId || (p.bendTabs !== 'base' && p.bendTabs !== 'seated') || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
+  d.trays[trayId].bendTabs = p.bendTabs;
   solve(d);
 }
 
@@ -817,10 +830,11 @@ export function bendTabsMissing(d: Design): boolean {
 export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: MaterialProfile) => boolean): ParamDef {
   return {
     key: 'bendTabs', label: 'sen.bendTabs', type: 'choice', default: 'none', addon: { off: 'none' },
-    options: [{ value: 'none', label: 'sen.bendTabs.none' }, { value: 'base', label: 'sen.bendTabs.base' }],
+    // 4b: *seated*, the bends' own tabs down into a base plate (`overhang: plate`)
+    options: [{ value: 'none', label: 'sen.bendTabs.none' }, { value: 'base', label: 'sen.bendTabs.base' }, { value: 'seated', label: 'sen.bendTabs.seated' }],
     when,
-    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && when(p, m) && cleanWith(def(), m, p, 'bendTabs', v) && !bendTabsMissing(builtFor(def(), m, { ...p, bendTabs: v }))),
-    why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.bendTabsShort'),
+    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && when(p, m) && (v !== 'seated' || p.overhang === 'plate') && cleanWith(def(), m, p, 'bendTabs', v) && !bendTabsMissing(builtFor(def(), m, { ...p, bendTabs: v }))),
+    why: (v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : v === 'seated' && p.overhang !== 'plate' ? 'sen.why.bendTabsPlate' : 'sen.why.bendTabsShort'),
     affects: ['walls'],
   };
 }

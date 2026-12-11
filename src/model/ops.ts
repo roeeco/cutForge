@@ -775,7 +775,8 @@ export function addLidHandle(d: Design, lidId: string): string | null {
 export function addBasePlate(d: Design, trayId: string, over: number, corner: PlateCorner = 'square'): string | null {
   const box = d.trays?.[trayId];
   const B = box && d.panels[box.baseId];
-  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve)) return null;
+  // (4b: a base with rounded corners too: its plate's corners round about the same centres)
+  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve && q.curve !== 'round')) return null;
   const t = tOf(d, B.id);
   const grown = plateCorners(grownPtsOf(B.sketch.pts, over), over, corner);
   const x0 = Math.min(...grown.map((q) => q.x)), y0 = Math.min(...grown.map((q) => q.y));
@@ -791,6 +792,36 @@ export function addBasePlate(d: Design, trayId: string, over: number, corner: Pl
   return id;
 }
 
+/** A rim ring's web (mm, 4c): what it leaves outside the walls and inside them, past their thickness. */
+export const ringWeb = (m: MaterialProfile) => Math.max(minWeb(m), m.thickness) + 2;
+
+/**
+ * A rim ring on a box's walls (PLYWOOD_ENGINE_PLAN.md 4c; plywood): a board lying on the walls' tops, its outline the
+ * base's grown by a web, its hole the base's shrunk by the walls' thickness and a web. The walls' tops are held in it
+ * by tabs; a bend's tabs (`Tray.bendTabs`) reach up into slots in it too (wings.ts). Returns its id, or null where the
+ * box has a lid, or its base is not an outline of straight and rounded corners.
+ */
+export function addTopRing(d: Design, trayId: string): string | null {
+  const box = d.trays?.[trayId];
+  const B = box && d.panels[box.baseId];
+  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve && q.curve !== 'round') || lidOn(d, trayId)) return null;
+  const m = matOf(d, B.id), t = m.thickness, web = ringWeb(m);
+  const walls = trayRing(d, box).map((r) => d.panels[r.wall]).filter((P): P is Panel => !!P);
+  if (!walls.length) return null;
+  const top = Math.max(...walls.map((P) => Math.max(toWorldOfFrame(P.frame, 0, P.h)[1], toWorldOfFrame(P.frame, P.w, P.h)[1])));
+  const flat = (pts: SketchPt[]) => sketchRing({ w: 1, h: 1, sketch: { kind: 'poly', pts, edgeIds: pts.map((_, i) => `e${i}`) } }).map((e) => ({ x: e.a.x, y: e.a.y }));
+  const inner = grownPtsOf(B.sketch.pts, -(t + web)).map((q) => (q.curve === 'round' && (q.r ?? 0) <= 0.5 ? { x: q.x, y: q.y } : q));
+  const o = toWorldOfFrame(B.frame, 0, 0);
+  const id = addFreePanel(d, { frame: { o: [o[0], top, o[2]], u: B.frame.u, v: B.frame.v }, side: 1, outer: flat(grownPtsOf(B.sketch.pts, web)), holes: [flat(inner)] });
+  if (!id) return null;
+  if (B.material) d.panels[id].material = B.material;
+  d.panels[id].topRing = { tray: trayId };
+  solve(d);
+  connectSeams(d, id);
+  solve(d);
+  return id;
+}
+
 /** The corners of a base plate (PLYWOOD_ENGINE_PLAN.md G3): square (as before), rounded about the box's corner, or cut off. */
 export type PlateCorner = 'square' | 'round' | 'chamfer';
 
@@ -800,10 +831,15 @@ export type PlateCorner = 'square' | 'round' | 'chamfer';
  */
 export function plateCorners(pts: SketchPt[], over: number, corner: PlateCorner): SketchPt[] {
   if (corner === 'square') return pts;
-  if (corner === 'round') return pts.map((q) => ({ ...q, curve: 'round' as const, r: over }));
+  // (4b: a corner already rounded, grown from the box's, stays so)
+  if (corner === 'round') return pts.map((q) => (q.curve ? q : { ...q, curve: 'round' as const, r: over }));
   const n = pts.length, out: SketchPt[] = [];
   for (let i = 0; i < n; i++) {
     const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    if (p.curve) {
+      out.push(p);
+      continue;
+    }
     const toward = (q: P2) => {
       const L = Math.hypot(q.x - p.x, q.y - p.y);
       const c = Math.min(over, L / 3);

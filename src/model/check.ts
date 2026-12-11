@@ -208,6 +208,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   // G1: a lid on the front wall, reaching part of the way: a bad value is dropped, the lid kept on the back, whole
   if (isObj(x.pinLid) && x.pinLid.edge !== undefined && x.pinLid.edge !== 'front') delete x.pinLid.edge;
   if (isObj(x.pinLid) && x.pinLid.span !== undefined && !(Number.isFinite(x.pinLid.span) && x.pinLid.span > 0 && x.pinLid.span < 10000)) delete x.pinLid.span;
+  if (x.topRing !== undefined && !(isObj(x.topRing) && typeof x.topRing.tray === 'string')) delete x.topRing;
   if (x.disc !== undefined && !(isObj(x.disc) && typeof x.disc.lid === 'string' && (x.disc.side === 'left' || x.disc.side === 'right'))) delete x.disc;
   if (x.knuckle !== undefined && !(isObj(x.knuckle) && typeof x.knuckle.lid === 'string' && (x.knuckle.on === 'lid' || x.knuckle.on === 'wall') && Number.isInteger(x.knuckle.k) && x.knuckle.k >= 0)) delete x.knuckle;
   // a cleat's board (milestone 179): an unknown kind is dropped, the board kept
@@ -401,7 +402,7 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;
   // G2 and T: slotted corners' reach and tabs along the bends; a bad value is dropped, the tray kept
   if (x.slotCorners !== undefined && !(Number.isFinite(x.slotCorners) && x.slotCorners > 0 && x.slotCorners < 1000)) delete x.slotCorners;
-  if (x.bendTabs !== undefined && x.bendTabs !== 'base') delete x.bendTabs;
+  if (x.bendTabs !== undefined && x.bendTabs !== 'base' && x.bendTabs !== 'seated') delete x.bendTabs;
   if (x.lidAt !== undefined && !(isObj(x.lidAt) && Number.isFinite(x.lidAt.x) && Number.isFinite(x.lidAt.y) && Math.abs(x.lidAt.x) <= COORD_LIMIT && Math.abs(x.lidAt.y) <= COORD_LIMIT)) delete x.lidAt;
   if (x.pin !== undefined) {
     if (!isObj(x.pin)) delete x.pin;

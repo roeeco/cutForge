@@ -4,7 +4,7 @@ import { MATERIALS } from '../src/model/materials';
 import { defaults, generate, templateById } from '../src/templates/registry';
 import { validate } from '../src/model/validate';
 import { mainTray } from '../src/templates/structures/box';
-import { wingBands } from '../src/model/wings';
+import { plateUnder, ringOn, wingBands } from '../src/model/wings';
 import type { Design } from '../src/model/types';
 
 const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
@@ -52,5 +52,42 @@ describe('the tabbed living hinge (T)', () => {
     const w = box.params.find((x) => x.key === 'bendTabs')!;
     expect(w.when!({ ...defaults(box), shape: 'rounded' }, MATERIALS.find((m) => m.kind === 'card')!)).toBe(false);
     expect(w.allowed!('base', { ...defaults(box), width: 120, depth: 90, height: 50, shape: 'rounded', bendRadius: 10 }, PLY)).toBe(false);
+  });
+
+  it('4b: a rounded box on a base plate, its corners round; seated, the bends tab down into curved slots in it', { timeout: 120_000 }, () => {
+    const at = { ...defaults(box), width: 120, depth: 90, height: 50, shape: 'rounded', bendRadius: 30, lid: 'none', overhang: 'plate' };
+    const plate = generate(box, PLY, at);
+    expect(validate(plate).map((i) => i.key)).toEqual([]);
+    const B = plate.panels[plate.trays[mainTray(plate)!].baseId];
+    const P = plateUnder(plate, B.id)!;
+    expect(P).toBeTruthy();
+    expect(P.sketch.kind === 'poly' && P.sketch.pts.every((q) => q.curve === 'round')).toBe(true);
+    const d = generate(box, PLY, { ...at, bendTabs: 'seated' });
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+    const Q = plateUnder(d, d.trays[mainTray(d)!].baseId)!;
+    expect(bands(d).every((b) => b.tabs?.length === 1 && b.tabs[0].top === 0)).toBe(true);
+    // a curved slot in the plate for each, the base cut back all along the bends (no head)
+    expect(Object.values(d.connections).filter((c) => c.wing).length).toBe(4);
+    expect(Q.id).toBeTruthy();
+    const w = box.params.find((x) => x.key === 'bendTabs')!;
+    expect(w.allowed!('seated', { ...at, overhang: 'none' }, PLY)).toBe(false);
+    expect(w.why!('seated', { ...at, overhang: 'none' }, PLY)).toBe('sen.why.bendTabsPlate');
+  });
+
+  it('4c: a rim ring on the walls, held by their tabs; the bends tab up into it too, the slits clear at both edges', { timeout: 120_000 }, () => {
+    const at = { ...defaults(box), width: 120, depth: 90, height: 50, shape: 'rounded', bendRadius: 30, lid: 'none', topRing: 'ring' };
+    const d = generate(box, PLY, { ...at, bendTabs: 'base' });
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+    const R = ringOn(d, mainTray(d)!)!;
+    expect(R).toBeTruthy();
+    expect(Object.values(d.connections).filter((c) => c.kind === 'tabslot' && (c.a.panelId === R.id || c.b.panelId === R.id))).toHaveLength(4);
+    for (const b of bands(d)) {
+      const q = b.tabs![0], H = b.span[1];
+      for (const l of b.pattern.lines.cuts)
+        if (Math.abs(l.a.x - q.s) < q.w / 2 + 2 * 3) expect(Math.max(l.a.y, l.b.y)).toBeLessThanOrEqual(H - 2 * 3 + 1e-9);
+    }
+    // a ring alone, no tabs on the bends: clean; not with a lid
+    expect(validate(generate(box, PLY, at)).map((i) => i.key)).toEqual([]);
+    expect(box.params.find((x) => x.key === 'topRing')!.allowed!('ring', { ...at, lid: 'liftoff' }, PLY)).toBe(false);
   });
 });
