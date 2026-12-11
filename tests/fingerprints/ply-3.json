@@ -162,6 +162,16 @@
   "record": "7b77ed6eed70cef2",
   "pieces": "b085301a8ad11e57"
  },
+ "box/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7b77ed6eed70cef2",
+  "pieces": "27427630df16697d"
+ },
  "box/finger=notch": {
   "boards": 5,
   "joints": {
@@ -497,6 +507,17 @@
   "record": "19c74d69d580c6de",
   "pieces": "b5acf69ee3b06d8e"
  },
+ "box/wallJoin=slotted": {
+  "boards": 5,
+  "joints": {
+   "finger": 4,
+   "halflap": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7b77ed6eed70cef2",
+  "pieces": "73cfe9405cf476a2"
+ },
  "box/window=circle": {
   "boards": 5,
   "joints": {
@@ -506,6 +527,16 @@
   "sheets": 1,
   "record": "5a073b96a9fe124a",
   "pieces": "f5cc280aba59cab8"
+ },
+ "box/window=pattern": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7b77ed6eed70cef2",
+  "pieces": "4039746445df003e"
  },
  "box/window=rect": {
   "boards": 5,
@@ -913,6 +944,36 @@
   "sheets": 1,
   "record": "e2fde4b5acdf8218",
   "pieces": "92547baf62030eb1"
+ },
+ "finLantern": {
+  "boards": 10,
+  "joints": {
+   "halflap": 16
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "386f6807ca7e9b74",
+  "pieces": "676a69df72bdeb42"
+ },
+ "finLantern/twist=15": {
+  "boards": 10,
+  "joints": {
+   "halflap": 16
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "386f6807ca7e9b74",
+  "pieces": "a10bcca997d1daef"
+ },
+ "finLantern/twist=30": {
+  "boards": 10,
+  "joints": {
+   "halflap": 16
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "386f6807ca7e9b74",
+  "pieces": "d1045d9a43174ea7"
  },
  "flexDoor": {
   "boards": 7,
@@ -2714,6 +2775,16 @@
   "record": "7b77ed6eed70cef2",
   "pieces": "2f7ffef78154e5a9"
  },
+ "tray/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7b77ed6eed70cef2",
+  "pieces": "a6d8466eb2de0cd6"
+ },
  "tray/handles=grips": {
   "boards": 5,
   "joints": {
@@ -2820,6 +2891,17 @@
   "sheets": 1,
   "record": "19c74d69d580c6de",
   "pieces": "2531cf84cd3715b7"
+ },
+ "tray/wallJoin=slotted": {
+  "boards": 5,
+  "joints": {
+   "finger": 4,
+   "halflap": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7b77ed6eed70cef2",
+  "pieces": "9c061f274df801be"
  },
  "uBox": {
   "boards": 5,

@@ -309,7 +309,10 @@ export function crossFit(A: Panel, B: Panel, t: number, tB = t): CrossFit | null
   const xA = v3dot(v3sub(midB, midA), mB) / ka; // where B's mid-plane crosses A
   const xB = v3dot(v3sub(midA, midB), mA) / kb;
   const hA = widthA / 2 + 0.5, hB = widthB / 2 + 0.5;
-  if (xA < hA || xA > A.w - hA || xB < hB || xB > B.w - hB) return null;
+  // G2: walls running past a slotted corner cross in what they reach past it (`Tray.slotCorners`)
+  const sl = A.ext?.slot && B.ext?.slot;
+  const [a0, a1] = sl ? [-A.ext!.s, A.w + A.ext!.e] : [0, A.w], [b0, b1] = sl ? [-B.ext!.s, B.w + B.ext!.e] : [0, B.w];
+  if (xA < a0 + hA || xA > a1 - hA || xB < b0 + hB || xB > b1 - hB) return null;
   // vertical overlap along the shared v axis
   const yA0 = v3dot(A.frame.o, A.frame.v), yB0 = v3dot(B.frame.o, A.frame.v);
   const lo = Math.max(yA0, yB0), hi = Math.min(yA0 + A.h, yB0 + B.h);
@@ -931,7 +934,8 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     // a wall reaching past its parent edge (an inside corner of a tray) sits on the parent's face there
     // (a reach past a rigid outside corner too: part of it lies over the base's corner, so it stands on the base; the
     // nub past the outline is left that far off the floor)
-    if (c.grown && B.ext) {
+    // (G2: a wall running past a slotted corner runs on past the base, down to the floor)
+    if (c.grown && B.ext && !B.ext.slot) {
       const L = segLength(findEdge(B, c.b.edge)!);
       if (B.ext.s > 0) nb.push({ s0: 0, s1: B.ext.s, depth: tA });
       if (B.ext.e > 0) nb.push({ s0: L - B.ext.e, s1: L, depth: tA });
@@ -955,8 +959,10 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     }
     const wA = fit.widthA + cl, wB = fit.widthB + cl;
     // A (the earlier panel) is slotted from its top edge, B from its bottom edge.
-    g.edges.push({ panelId: A.id, edge: 'e2', notches: [{ s0: A.w - fit.xA - wA / 2, s1: A.w - fit.xA + wA / 2, depth: fit.depthA }] });
-    g.edges.push({ panelId: B.id, edge: 'e0', notches: [{ s0: fit.xB - wB / 2, s1: fit.xB + wB / 2, depth: fit.depthB }] });
+    // (G2: a wall running past a slotted corner has its top and bottom edges that much longer)
+    const eA = A.ext?.slot ? A.ext.e : 0, sB = B.ext?.slot ? B.ext.s : 0;
+    g.edges.push({ panelId: A.id, edge: 'e2', notches: [{ s0: A.w + eA - fit.xA - wA / 2, s1: A.w + eA - fit.xA + wA / 2, depth: fit.depthA }] });
+    g.edges.push({ panelId: B.id, edge: 'e0', notches: [{ s0: sB + fit.xB - wB / 2, s1: sB + fit.xB + wB / 2, depth: fit.depthB }] });
     return g;
   }
 

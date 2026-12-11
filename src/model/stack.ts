@@ -86,7 +86,8 @@ function stepPolys(W: number, H: number, s: PanelStack): P2[][] {
 }
 
 /** Does the design stack (any board with stacking edges that fit)? */
-export const stacks = (d: Design): boolean => Object.values(d.panels).some((p) => stackPolys(p).length > 0);
+// (G4: feet alone, with no tongue on any board, raise a box; nothing stacks on it)
+export const stacks = (d: Design): boolean => Object.values(d.panels).some((p) => p.stack?.tongue !== false && stackPolys(p).length > 0);
 
 /**
  * How far up a box like this one stands when stacked on it: from the lowest foot to the highest top edge a foot
@@ -105,9 +106,9 @@ export function stackPitch(d: Design): number | null {
 }
 
 /** Give boards stacking edges for the design's board (`inset` from their ends, default the board's thickness). */
-export function addStack(d: Design, ids: (string | null | undefined)[], inset?: number, shape?: 'steps') {
+export function addStack(d: Design, ids: (string | null | undefined)[], inset?: number, shape?: 'steps', tongue?: false) {
   for (const id of ids) {
     const p = id ? d.panels[id] : undefined;
-    if (p) p.stack = { ...stackFor(d.material, inset), ...(shape ? { shape } : {}) };
+    if (p) p.stack = { ...stackFor(d.material, inset), ...(shape ? { shape } : {}), ...(tongue === false ? { tongue } : {}) };
   }
 }

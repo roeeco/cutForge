@@ -435,6 +435,8 @@ export const CATALOGUE: Card[] = [
   { id: 'louvreBox', title: 'card.louvreBox', group: 'boxes', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'louvreBox', structure: 'louvreBox', match: { body: 'cross', lid: 'none', open: 2, baffles: true, plate: true } }] },
   { id: 'canDispenser', title: 'card.canDispenser', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'canDispenser', structure: 'canDispenser', match: { body: 'slot', shelves: true, slant: true, tiers: true } }] },
   { id: 'bookCover', title: 'card.bookCover', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'bookCover', structure: 'bookCover', match: { body: 'folded', strip: true, spine: true } }] },
+  // PLYWOOD_ENGINE_PLAN.md 7c (beta, plywood): fins crossing two rings in slots at their own angle, for an LED candle
+  { id: 'finLantern', title: 'card.finLantern', group: 'more', status: 'beta', challenges: [], view: { dir: 'high' }, variants: [{ id: 'finLantern', structure: 'finLantern', match: { body: 'slot', crossing: true, grid: true, shelves: true, disc: true, lapped: true, fins: true } }] },
   { id: 'clockFace', title: 'card.clockFace', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'clockFace', structure: 'clockFace', match: { body: 'slot', crossing: true, grid: true, disc: true } }] },
   // ready shapes (Guided; the Shapes way in makes its own)
   { id: 'pyramid', title: 'card.pyramid', group: 'shapes', status: 'stable', challenges: [], variants: [{ id: 'pyramid', solid: 'pyramid', match: { body: 'solid', solid: 'pyramid' }, guided: { id: 'pyramid', title: 'g.thing.pyramid', blurb: 'g.thing.pyramid.blurb', words: {} } }] },
@@ -574,6 +576,7 @@ const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
     { id: 'deskSign', cards: ['deskSign'] },
     { id: 'bookend', cards: ['bookend'] },
     { id: 'clockFace', cards: ['clockFace'] },
+    { id: 'finLantern', cards: ['finLantern'] },
     { id: 'dispenser', word: 'card.dispenser.word', cards: ['dispenser', 'hopper', 'canDispenser'] },
   ] },
   { group: 'shelves', cards: [

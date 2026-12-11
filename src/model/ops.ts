@@ -9,7 +9,7 @@ import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStri
 import { pieceRoot, placementPiece } from './keys';
 // shapes feed the edge layer: make sure the own-outline hook is installed
 import './outline';
-import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
+import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, PinLid, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
@@ -673,12 +673,16 @@ export function addLayeredLid(d: Design, trayId: string, kind: 'plug' | 'brim'):
  * slots; the lid rests on the walls and is joined to none of them. Returns the lid's id, or null when the box is not
  * a walled rectangle with room for the hinges, or already has a lid.
  */
-export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles?: number; play?: number; open?: number } = {}): string | null {
+export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles?: number; play?: number; open?: number; edge?: 'front'; span?: number } = {}): string | null {
   const box = d.trays?.[trayId];
-  if (!box || box.lidOf || lidOn(d, trayId) || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  // G1: a second lid only on the other wall (two lids meeting over a divider)
+  const same = (P: Panel | undefined) => P?.pinLid?.tray === trayId && (P.pinLid.edge ?? 'back') === (o.edge ?? 'back');
+  if (!box || box.lidOf || lidOn(d, trayId) || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || same(d.panels[id]))) return null;
   const B = d.panels[box.baseId];
   if (!B) return null;
-  const h = { tray: trayId, pin: o.pin ?? pinFor(tOf(d, B.id)), knuckles: o.knuckles ?? KNUCKLES, play: o.play ?? KNUCKLE_PLAY, open: o.open ?? PIN_OPEN };
+  const h: PinLid = { tray: trayId, pin: o.pin ?? pinFor(tOf(d, B.id)), knuckles: o.knuckles ?? KNUCKLES, play: o.play ?? KNUCKLE_PLAY, open: o.open ?? PIN_OPEN };
+  if (o.edge) h.edge = o.edge;
+  if (o.span !== undefined) h.span = o.span;
   const lay = pinLayout(d, trayId, h);
   if (!lay) return null;
   const board = (pts: P2[], fr: Panel['frame']) => {

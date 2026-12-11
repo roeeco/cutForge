@@ -34,7 +34,7 @@ export type BoxLid =
   /** A lid of its own that lifts off: in milestone 73 the cap (a shallow tray over the box). */
   | { kind: 'liftoff'; style: LidStyle; tray?: string; top: string }
   /** Folded off the back wall's top: a tuck or tab lid on card and corrugated, a living hinge on plywood; or (milestone 176) a plywood lid hinged on pins. */
-  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string }
+  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string; /** G1: the second pin-hinged lid, on the front wall, meeting `lid` over a divider. */ second?: string }
   | { kind: 'arched'; lid: string; flap: string }
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
   | { kind: 'fixed'; lid: string }
@@ -93,8 +93,10 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   const flat = flatLidsOf(d, trayId)[0];
   if (flat) return { kind: 'liftoff', style: flat.lidOf!.kind, top: flat.id };
   // milestone 176: a lid hinged on pins
-  const pin = d.order.find((id) => d.panels[id]?.pinLid?.tray === trayId);
-  if (pin) return { kind: 'hinged', lid: pin, living: false, pins: true };
+  const pins = d.order.filter((id) => d.panels[id]?.pinLid?.tray === trayId);
+  const pin = pins.find((id) => !d.panels[id].pinLid!.edge) ?? pins[0];
+  const second = pins.find((id) => id !== pin);
+  if (pin) return second ? { kind: 'hinged', lid: pin, living: false, pins: true, second } : { kind: 'hinged', lid: pin, living: false, pins: true };
   // a lid that follows the walls (5 December 2026)
   const fol = d.order.find((id) => d.panels[id]?.followLid?.tray === trayId);
   if (fol) return { kind: 'follow', lid: fol, lock: d.panels[fol].followLid!.lock };
@@ -122,7 +124,7 @@ export function lidParts(d: Design, lid: BoxLid): string[] {
   if (lid.kind === 'liftoff') return [lid.top, ...grownOff(d, lid.top), ...placedOn(d, lid.top)];
   // milestone 176: a pin-hinged lid and its hinges' knuckles, the lid's and the box's
   if (lid.kind === 'hinged' && lid.chest) return [...new Set([...(d.trays[lid.chest] ? chestTurning(d, d.trays[lid.chest]) : [lid.lid]), ...grownOff(d, lid.lid), ...placedOn(d, lid.lid)])];
-  if (lid.kind === 'hinged' && lid.pins) return [...new Set([...pinLidBoards(d, lid.lid), ...knucklesOf(d, lid.lid).map((p) => p.id), ...placedOn(d, lid.lid)])];
+  if (lid.kind === 'hinged' && lid.pins) return [...new Set([lid.lid, ...(lid.second ? [lid.second] : [])].flatMap((x) => [...pinLidBoards(d, x), ...knucklesOf(d, x).map((p) => p.id), ...placedOn(d, x)]))];
   if (lid.kind === 'follow') return [...new Set([...followChain(d, lid.lid), ...placedOn(d, lid.lid)])];
   return [lid.lid, ...grownOff(d, lid.lid)];
 }

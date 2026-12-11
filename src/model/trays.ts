@@ -193,6 +193,16 @@ export function insideCornerExtensions(d: Design, isWallOn: (baseId: string, key
       const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === base.id);
       if (turn > 1e-6) {
         // an outside corner: rigid corners reach past it (`Tray.outsideCorners`)
+        // G2: slotted corners run both walls on past a square corner, to cross there
+        if (tray?.slotCorners && tray.slotCorners > 0 && Math.abs(a.x * b.x + a.y * b.y) < 1e-6) {
+          const wa = isWallOn(base.id, prev.key), wb = isWallOn(base.id, cur.key);
+          const A = wa && d.panels[wa], B = wb && d.panels[wb];
+          if (A && B) {
+            A.ext = { s: A.ext?.s ?? 0, e: (A.ext?.e ?? 0) + tray.slotCorners, slot: true };
+            B.ext = { s: (B.ext?.s ?? 0) + tray.slotCorners, e: B.ext?.e ?? 0, slot: true };
+          }
+          continue;
+        }
         if (tray?.outsideCorners === 'reach') {
           const wa = isWallOn(base.id, prev.key), wb = isWallOn(base.id, cur.key);
           if (wa && wb && d.panels[wa] && d.panels[wb]) reachPast(d, d.panels[wa], d.panels[wb], a.x * b.x + a.y * b.y, turn);

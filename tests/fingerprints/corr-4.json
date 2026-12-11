@@ -94,6 +94,17 @@
   "record": "b2cde7ee197968f1",
   "pieces": "6a324b3225bd6803"
  },
+ "box/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "45665016935e74ed"
+ },
  "box/cornerJoin=open": {
   "boards": 5,
   "joints": {
@@ -566,6 +577,17 @@
   "sheets": 1,
   "record": "8db57f1452b3877f",
   "pieces": "b97de8f181bb551d"
+ },
+ "box/window=pattern": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "45665016935e74ed"
  },
  "box/window=rect": {
   "boards": 5,
@@ -2874,6 +2896,17 @@
   "sheets": 1,
   "record": "b2cde7ee197968f1",
   "pieces": "4358e46345ab0bdd"
+ },
+ "tray/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "61f76d4d28a48cd5"
  },
  "tray/cornerJoin=open": {
   "boards": 5,

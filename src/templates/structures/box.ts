@@ -23,7 +23,7 @@ import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
 import { addBasePlate, addDetail, type PlateCorner, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
-import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
+import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
@@ -247,6 +247,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.pinRoom'),
       affects: ['lid'],
     });
+  if (o.lid)
+    // PLYWOOD_ENGINE_PLAN.md G1: two lids on pins, one hinged at the back and one at the front, meeting over a divider
+    out.push({
+      key: 'lids', label: 'sen.lids', type: 'choice', default: 1, addon: { off: 1 },
+      options: [1, 2].map((v) => ({ value: v, label: `sen.lids.${v}` as MsgKey })),
+      when: (p) => p.lid === 'pins',
+      allowed: (v, p, m) => Number(v) === 1 || (m.kind === 'plywood' && p.shape === 'rect' && cleanWith(box, m, p, 'lids', v) && pinLids(builtFor(box, m, { ...p, lids: v })).length === 2),
+      why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.lidsTwo'),
+      affects: ['lid', 'dividers'],
+    });
   out.push(
     {
       key: 'spacesBy', label: 'sen.spacesBy', type: 'choice', default: 'none', addon: { off: 'none' },
@@ -264,10 +274,11 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   if (o.addons.includes('window'))
     out.push({
       key: 'window', label: 'sen.window', type: 'choice', default: 'none', addon: { off: 'none' },
-      options: [{ value: 'none', label: 'sen.window.none' }, { value: 'circle', label: 'sen.window.circle' }, { value: 'rect', label: 'sen.window.rect' }],
+      // G4: *pattern*, a field of small round holes on plywood, kept clear of the joints
+      options: [{ value: 'none', label: 'sen.window.none' }, { value: 'circle', label: 'sen.window.circle' }, { value: 'rect', label: 'sen.window.rect' }, { value: 'pattern', label: 'sen.window.pattern' }],
       // on a flat front wall tall enough for one
-      allowed: (v, p, m) => v === 'none' || ((p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
-      why: () => 'sen.why.window',
+      allowed: (v, p, m) => v === 'none' || ((v !== 'pattern' || m.kind === 'plywood') && (p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
+      why: (v, _p, m) => (v === 'pattern' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.window'),
       affects: ['walls'],
     });
   if (o.addons.includes('finger'))
@@ -331,6 +342,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : (p.lid ?? 'none') !== 'none' ? 'sen.why.stackLid' : p.handles === 'grips' ? 'sen.why.stackGrips' : p.shape !== 'rect' ? 'sen.why.stackShape' : !stackRoom(m, p) ? 'sen.why.stackRoom' : 'sen.why.engine'),
       affects: ['walls'],
     });
+  if (o.addons.includes('handles'))
+    // PLYWOOD_ENGINE_PLAN.md G4: the stacking feet alone (milestone 177's, no tongues), raising the box off the table;
+    // any lid, as nothing stacks on it; not with stacking edges (they have their feet), a base plate or grips
+    out.push({
+      key: 'boxFeet', label: 'sen.boxFeet', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.boxFeet.none' }, { value: 'corner', label: 'sen.boxFeet.corner' }],
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && p.shape === 'rect' && (p.stack ?? 'none') === 'none' && (p.overhang ?? 'none') === 'none' && p.handles !== 'grips' && (p.wallJoin ?? 'fingers') === 'fingers' && stackRoom(m, p) && engine('boxFeet')(v, p, m)),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.stackShape' : !stackRoom(m, p) ? 'sen.why.stackRoom' : (p.stack ?? 'none') !== 'none' || (p.overhang ?? 'none') !== 'none' || p.handles === 'grips' || (p.wallJoin ?? 'fingers') !== 'fingers' ? 'sen.why.boxFeetWith' : 'sen.why.engine'),
+      affects: ['walls'],
+    });
   if (o.lid)
     // milestone 184 (boxes.py's Rack19Box, Rack10Box, EuroRackSkiff): a front panel with a rack's ears on a box with a
     // top screwed on or fixed on, or Eurorack rails along an open box's front and back walls; plywood, a rectangle
@@ -343,6 +364,17 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // PLYWOOD_ENGINE_PLAN.md G2: slotted corners, the walls running past each other and crossing in half-laps (the
+  // slotted box's corner, keeping the box's lid, window, handles and spaces); not with a lid that sits over or round
+  // the walls' ends, stacking tongues, or grips cut in the walls' corners
+  out.push({
+    key: 'wallJoin', label: 'sen.wallJoin', type: 'choice', default: 'fingers', addon: { off: 'fingers' },
+    options: [{ value: 'fingers', label: 'sen.wallJoin.fingers' }, { value: 'slotted', label: 'sen.wallJoin.slotted' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rect',
+    allowed: (v, p, m) => v === 'fingers' || (slotJoinWhy(p, m) === null && cleanWith(def(), m, p, 'wallJoin', v)),
+    why: (_v, p, m) => slotJoinWhy(p, m) ?? 'sen.why.engine',
+    affects: ['walls'],
+  });
   // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): on card, corner flaps that lock with arrow tongues through
   // slots in the walls beside them, no glue; a box of straight walls only (a round one's corners are bands)
   out.push({
@@ -590,12 +622,15 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   const r = boxRecipe(d, footprint(p, W, D, H, rr), H, 'open');
   if (!r) return;
   const tray = mainTray(d)!;
+  // G2: slotted corners on a box of plywood (after its size is set, below)
+  const slotted = p.wallJoin === 'slotted' && d.material.kind === 'plywood' && p.shape === 'rect';
   // rigid corners on a many-sided box of boards (exploratory test report, the coffin box)
   if (p.corners === 'rigid' && p.shape === 'poly') d.trays[tray].outsideCorners = 'reach';
   if (as !== 'outside') d.sizeAs = as;
   // the base and walls at the sizes as stated (a round box's base never smaller than its walls bend round)
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
+  if (slotted) slotWallCorners(d, tray);
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
   // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
@@ -611,7 +646,9 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.spacesBy && p.spacesBy !== 'none') addSpaces(d, tray, p);
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
-  if (fw && p.window && p.window !== 'none') {
+  if (fw && p.window === 'pattern') {
+    if (d.material.kind === 'plywood') addHolePattern(d, fw.id);
+  } else if (fw && p.window && p.window !== 'none') {
     // in the wall's lower middle, clear of a finger notch at its top
     const s = Math.min(fw.w * 0.4, fw.h * 0.35);
     holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, fw.h * 0.42, s, s);
@@ -634,6 +671,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // milestone 177: stacking feet and tongues on every wall
   if (p.stack === 'feet') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall));
+  // G4: corner feet alone
+  else if (p.boxFeet === 'corner' && d.material.kind === 'plywood') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall), undefined, undefined, false);
   if (kindLid && p.lid === 'closed') addClosedTop(d, tray);
   // milestone 184: a top screwed on corner blocks; the dividers stop under the blocks
   else if (kindLid && p.lid === 'screwed') {
@@ -641,6 +680,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     lowerUnder(d, tray, (tOf(d, d.trays[tray].baseId) < 5 - 1e-9 ? 3 : 2) * tOf(d, d.trays[tray].baseId));
   }
   // milestone 176: a lid hinged on pins
+  else if (kindLid && p.lid === 'pins' && Number(p.lids) === 2) addTwoPinLids(d, tray, pinOf(p, d.material));
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
   // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
   else if (kindLid && p.lid === 'chest') addChestLid(d, tray);
@@ -732,6 +772,83 @@ function rollCap(d: Design, tray: string) {
 
 /** Can these words roll a box's side walls (card or corrugated, a box of four straight walls)? */
 const rollable = (p: Params, m: Pick<MaterialProfile, 'kind'>) => (m.kind === 'card' || m.kind === 'corrugated') && p.shape === 'rect';
+
+/**
+ * A field of small round holes in a wall (G4, a window's *pattern*): in the wall's middle, over about three fifths of
+ * its width and half its height, each hole twice the board across (4 to 8 mm) with a web of the board's or more
+ * between, and three boards or more clear of every edge (its joints' notches and the web past them).
+ */
+export function addHolePattern(d: Design, wallId: string): string | null {
+  const P = d.panels[wallId], t = tOf(d, wallId);
+  const dia = Math.max(4, Math.min(8, 2 * t)), pitch = dia + Math.max(minWeb(d.material), t);
+  const keep = 3 * t + dia / 2;
+  const w = Math.min(P.w * 0.6, P.w - 2 * keep), h = Math.min(P.h * 0.5, P.h - 2 * keep);
+  const nx = Math.floor((w - dia) / pitch) + 1, ny = Math.floor((h - dia) / pitch) + 1;
+  if (nx < 2 || ny < 2) return null;
+  // (an array's place is its first hole's)
+  const id = addDetail(d, wallId, 'circle', 'cut', P.w / 2 - ((nx - 1) * pitch) / 2, P.h * 0.45 - ((ny - 1) * pitch) / 2, dia, dia);
+  const dt = id ? d.panels[wallId].details.find((x) => x.id === id) : undefined;
+  if (dt) dt.array = { nx, ny, dx: pitch, dy: pitch };
+  return id;
+}
+
+/** How far walls run past a slotted corner (mm, G2): as the slotted box's, at least a web and the board's thickness. */
+export const slotCornerReach = (t: number) => Math.max(12, t + 4);
+
+/** Why slotted corners (G2) cannot be had with these words, or null. */
+function slotJoinWhy(p: Params, m: MaterialProfile): MsgKey | null {
+  if (m.kind !== 'plywood') return 'sen.why.plyOnly';
+  if (p.shape !== 'rect') return 'sen.why.slotJoinShape';
+  if (!['none', 'pins', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.overhang ?? 'none') !== 'none' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
+  return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= 4 * m.thickness + 12 ? null : 'sen.why.slotJoinLow';
+}
+
+/**
+ * Slotted corners (G2): the walls run on past each square corner (`Tray.slotCorners`) and cross there in half-laps in
+ * place of the corner joint; the front and the back are slotted from their tops, the sides from their bottoms.
+ */
+function slotWallCorners(d: Design, trayId: string) {
+  const tray = d.trays[trayId];
+  const ring = trayRing(d, tray);
+  const walls = ring.map((r) => r.wall);
+  tray.slotCorners = slotCornerReach(tOf(d, tray.baseId));
+  for (const c of Object.values(d.connections)) if (walls.includes(c.a.panelId) && walls.includes(c.b.panelId)) delete d.connections[c.id];
+  solve(d);
+  for (const w of walls) connectSeams(d, w);
+  const fb = ring.filter((r) => r.edge === 'e0' || r.edge === 'e2').map((r) => r.wall);
+  for (const c of Object.values(d.connections))
+    if (c.kind === 'halflap' && walls.includes(c.a.panelId) && walls.includes(c.b.panelId) && !fb.includes(c.a.panelId)) [c.a, c.b] = [c.b, c.a];
+  solve(d);
+}
+
+/** The play between two pin-hinged lids where they meet over the divider (mm, G1). */
+export const LIDS_PLAY = 1;
+
+/**
+ * Two lids on pins (PLYWOOD_ENGINE_PLAN.md G1): one hinged at the back wall, one at the front, each reaching to the
+ * middle of the depth, a play apart, over a divider from side to side whose top they rest on. A divider already at the
+ * middle (an even number of spaces from front to back) serves; any other from side to side would stand under a lid's
+ * edge, so then only the back lid is made (the word refuses two).
+ */
+function addTwoPinLids(d: Design, trayId: string, pin: number) {
+  const base = d.panels[d.trays[trayId].baseId];
+  if (base.sketch.kind !== 'poly') return;
+  const ys = base.sketch.pts.map((q) => q.y), xs = base.sketch.pts.map((q) => q.x);
+  const y0 = Math.min(...ys), y1 = Math.max(...ys), mid = (y0 + y1) / 2;
+  const across = dividersOn(d, base.id).filter((id) => Math.abs(Math.sin((d.panels[id].divider!.rot * Math.PI) / 180)) < 1e-6);
+  const atMid = across.some((id) => Math.abs(d.panels[id].divider!.at.y - mid) < 0.5);
+  const half = (y1 - y0) / 2 - LIDS_PLAY / 2;
+  if (across.some((id) => Math.abs(d.panels[id].divider!.at.y - mid) >= 0.5)) {
+    addPinLid(d, trayId, { pin });
+    return;
+  }
+  if (!atMid) {
+    const t = tOf(d, base.id), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    dividerLine(d, base.id, { x: x0 + t + 1, y: mid }, { x: x1 - t - 1, y: mid });
+  }
+  addPinLid(d, trayId, { pin, span: half });
+  addPinLid(d, trayId, { pin, edge: 'front', span: half });
+}
 
 /** The pin's diameter these words ask for (milestone 176): the board's own, or the one said. */
 export const pinOf = (p: Params, m: Pick<MaterialProfile, 'thickness'>) => (p.pin === undefined || p.pin === 'auto' ? pinFor(m.thickness) : Number(p.pin));
@@ -942,8 +1059,8 @@ export function nameRoles(d: Design, role: (name: string, id: string) => void) {
   // milestone 176: a lid on pin hinges and its knuckles, left to right
   for (const id of d.order) {
     const p = d.panels[id];
-    if (p?.pinLid) name('lid', id);
-    else if (p?.knuckle) name(`knuckle-${p.knuckle.k + 1}`, id);
+    if (p?.pinLid) name(p.pinLid.edge === 'front' ? 'lid-front' : 'lid', id);
+    else if (p?.knuckle) name(`knuckle-${d.panels[p.knuckle.lid]?.pinLid?.edge === 'front' ? 'front-' : ''}${p.knuckle.k + 1}`, id);
   }
   let k = 0;
   for (const id of d.order) if (!named.has(id)) name(`part-${++k}`, id);

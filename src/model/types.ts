@@ -185,7 +185,7 @@ export type Panel = {
    * Derived (re-made by `solve`): how far a wall reaches past the start/end of
    * its parent edge, to close an inside corner of a tray.
    */
-  ext?: { s: number; e: number };
+  ext?: { s: number; e: number; /** G2: the reach is a slotted corner's (`Tray.slotCorners`), crossed in half-laps. */ slot?: true };
   /**
    * Derived (with `ext`): the ends of a wall at a rigid outside corner (`Tray.outsideCorners`), each with how far of its
    * `ext` reaches past the corner (0 at an acute corner, where the wall's end is only left untrimmed). Its joint there is
@@ -279,7 +279,13 @@ export type PanelStack = {
   tongue?: false;
 };
 /** A lid hinged on pins (milestone 176): see `Panel.pinLid`. `knuckles` per hinge (odd: the outer ones on the wall), `play` between knuckles along the pin (mm), `open` the angle it rests at (degrees). */
-export type PinLid = { tray: string; pin: number; knuckles: number; play: number; open: number };
+export type PinLid = {
+  tray: string; pin: number; knuckles: number; play: number; open: number;
+  /** PLYWOOD_ENGINE_PLAN.md G1: hinged on the front wall (e0) instead of the back (e2), one of two lids meeting over a divider. */
+  edge?: 'front';
+  /** How far the lid reaches from its hinge's wall (mm, its outside); the whole depth when absent. */
+  span?: number;
+};
 /** A pin hinge's knuckle (milestone 176): see `Panel.knuckle`. */
 export type PanelKnuckle = { lid: string; on: 'lid' | 'wall'; k: number };
 
@@ -932,6 +938,12 @@ export type Tray = {
    * and the square ends leave a wedge open at the corner.
    */
   outsideCorners?: 'reach';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md G2: slotted corners. At each square outside corner both walls run on past the other's outer
+   * face by this much (mm) and cross it in half-laps (each cut halfway down, the one from its top, the other from its
+   * bottom), no glue; the slotted box's corner on a box of its own. Absent: the tray's corner joint.
+   */
+  slotCorners?: number;
 };
 
 /** How a carton's top closes (milestones 68, C2). */

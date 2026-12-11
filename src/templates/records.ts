@@ -191,6 +191,8 @@ export type PresetRecord = {
   spine?: boolean;
   /** PLYWOOD_PRESETS_PLAN.md P2: four upright boards or more each crossing two others in half-laps, on a level board (walls lapped at their corners: a slotted box, a planter crate). */
   lapped?: boolean;
+  /** PLYWOOD_ENGINE_PLAN.md 7c: five upright boards or more each crossing two level round boards in half-laps (a fin lantern's fins and rings). */
+  fins?: boolean;
 };
 
 /** Milestone 176: the boards of pin-hinged lids (the lid, its knuckles, a crown built on it) and the box's knuckles: the lid's, not boards in the box. */
@@ -558,6 +560,11 @@ function slotOf(d: Design, ids: string[]): PresetRecord | null {
   // PLYWOOD_PRESETS_PLAN.md P2–P3: walls lapped at the corners; a handle bar over slanted boards
   const laps = (id: string) => cs.filter((c) => c.kind === 'halflap' && (c.a.panelId === id || c.b.panelId === id)).length;
   if (rec.shelves && ids.filter((id) => upright(id) && laps(id) === 2).length >= 4) rec.lapped = true;
+  const lapsRound = (id: string) => cs.filter((c) => c.kind === 'halflap' && (c.a.panelId === id || c.b.panelId === id)).every((c) => {
+    const o = c.a.panelId === id ? c.b.panelId : c.a.panelId;
+    return level(o) && isRound(d.panels[o]);
+  });
+  if (ids.filter((id) => upright(id) && laps(id) >= 2 && lapsRound(id)).length >= 5) rec.fins = true;
   const ys = (id: string) => {
     const P = d.panels[id];
     const pts = (P.sketch as { pts?: { x: number; y: number }[] }).pts ?? [{ x: 0, y: 0 }, { x: P.w, y: P.h }];
@@ -875,7 +882,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

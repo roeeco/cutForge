@@ -278,7 +278,8 @@ export function panelFit(d: Design, p: Panel): PanelFit {
   const inset = [0, 1, 2, 3].map((e) => Math.max(0, ...(notches[`e${e}`] ?? []).map((n) => n.depth)));
   const lim = { x0: inset[3], y0: inset[0], x1: p.w - inset[1], y1: p.h - inset[2] };
   const own = ownOutline(p);
-  const plainRect = own.rings.length === 1 && isRectSketch(p) && own.rings[0].length === 4 && own.rings[0].every((e, i) => e.key === `e${i}`);
+  // (G2: a wall running past slotted corners is notched deep at its ends only: its shapes are checked against its outline)
+  const plainRect = !p.ext?.slot && own.rings.length === 1 && isRectSketch(p) && own.rings[0].length === 4 && own.rings[0].every((e, i) => e.key === `e${i}`);
   return { min, lim, own, plainRect, outlines: own.rings.flatMap((r) => panelOutlines(p, notches, r)) };
 }
 
