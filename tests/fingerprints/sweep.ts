@@ -8,7 +8,10 @@ import { chooseStyle, STYLES, styleListed } from '../../src/templates/styles';
 import { makes } from '../../src/templates/types';
 import { fingerprint, type Fingerprint } from './fingerprint';
 
+/** '1': rewrite every fingerprint (an R2 or R3 change). 'add': write the new cases only (a new word or style), and still
+ * fail on any case that changed or went. */
 export const UPDATE = process.env.UPDATE_FINGERPRINTS === '1';
+export const ADD = process.env.UPDATE_FINGERPRINTS === 'add';
 
 export type Case = { name: string; template: string; params: Record<string, unknown> };
 
@@ -85,5 +88,7 @@ export function check(m: MaterialProfile) {
       const keys = Object.keys({ ...a, ...b }).filter((f) => JSON.stringify(a[f]) !== JSON.stringify(b[f]));
       return { name: k, ...(k in was ? {} : { added: true }), ...(k in now ? {} : { gone: true }), was: Object.fromEntries(keys.map((f) => [f, a[f]])), now: Object.fromEntries(keys.map((f) => [f, b[f]])) };
     });
-  expect(changed).toEqual([]);
+  const old = changed.filter((c) => !c.added);
+  if (ADD && !old.length && changed.length) writeFileSync(file, JSON.stringify({ ...was, ...now }, null, 1) + '\n');
+  expect(ADD ? old : changed).toEqual([]);
 }

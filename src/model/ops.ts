@@ -768,14 +768,14 @@ export function addLidHandle(d: Design, lidId: string): string | null {
  * `over` more all round, glued face to face under it (`laminate`), so the walls keep their own joints with the base.
  * The box is lifted by the plate's thickness so it stands on it. Returns the plate's id, or null.
  */
-export function addBasePlate(d: Design, trayId: string, over: number): string | null {
+export function addBasePlate(d: Design, trayId: string, over: number, corner: PlateCorner = 'square'): string | null {
   const box = d.trays?.[trayId];
   const B = box && d.panels[box.baseId];
   if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve)) return null;
   const t = tOf(d, B.id);
-  const grown = grownPtsOf(B.sketch.pts, over);
+  const grown = plateCorners(grownPtsOf(B.sketch.pts, over), over, corner);
   const x0 = Math.min(...grown.map((q) => q.x)), y0 = Math.min(...grown.map((q) => q.y));
-  const id = placeBoardOn(d, B.id, { face: -1, x: x0, y: y0, rot: 0, pose: 'flat' }, grown.map((q) => ({ x: q.x - x0, y: q.y - y0 })));
+  const id = placeBoardOn(d, B.id, { face: -1, x: x0, y: y0, rot: 0, pose: 'flat' }, grown.map((q) => ({ ...q, x: q.x - x0, y: q.y - y0 })));
   laminateBoards(d, B.id, id);
   // the box stands on its plate: lifted by its thickness
   const up = matDirOf(B.frame);
@@ -785,6 +785,29 @@ export function addBasePlate(d: Design, trayId: string, over: number): string | 
   for (const s of findOpenSeams(d, id)) if (s.type === 'face') connectSeam(d, s, 'butt');
   solve(d);
   return id;
+}
+
+/** The corners of a base plate (PLYWOOD_ENGINE_PLAN.md G3): square (as before), rounded about the box's corner, or cut off. */
+export type PlateCorner = 'square' | 'round' | 'chamfer';
+
+/**
+ * A grown outline's corners made round (radius `over`, about the box's own corner) or cut off `over` along each edge.
+ * The cut line passes the corner at 0.7·over at a right angle, so it never reaches the box standing `over` inside.
+ */
+export function plateCorners(pts: SketchPt[], over: number, corner: PlateCorner): SketchPt[] {
+  if (corner === 'square') return pts;
+  if (corner === 'round') return pts.map((q) => ({ ...q, curve: 'round' as const, r: over }));
+  const n = pts.length, out: SketchPt[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    const toward = (q: P2) => {
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      const c = Math.min(over, L / 3);
+      return { x: p.x + ((q.x - p.x) * c) / L, y: p.y + ((q.y - p.y) * c) / L };
+    };
+    out.push(toward(a), toward(b));
+  }
+  return out;
 }
 
 /** Padlock hasps on a Flat lid (milestone 82): how many along the front (null: none), and the hole (mm). */

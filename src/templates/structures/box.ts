@@ -22,7 +22,7 @@ import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray'
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addDetail, type PlateCorner, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
@@ -292,6 +292,26 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || p.shape === 'poly' ? 'sen.why.engine' : 'sen.why.lidShape'),
       affects: ['base'],
     });
+  if (o.lid) {
+    // PLYWOOD_ENGINE_PLAN.md G3 (the Gift box, the Keepsake): the base plate's corners square, rounded about the box's
+    // corner or cut off; and a field engraved on the lid's top, to write a name or a message in
+    out.push({
+      key: 'plateCorner', label: 'sen.plateCorner', type: 'choice', default: 'square', addon: { off: 'square' },
+      options: (['square', 'round', 'chamfer'] as const).map((v) => ({ value: v, label: `sen.plateCorner.${v}` as MsgKey })),
+      when: (p) => p.overhang === 'plate',
+      allowed: (v, p, m) => v === 'square' || (m.kind === 'plywood' && p.overhang === 'plate' && cleanWith(box, m, p, 'plateCorner', v)),
+      why: () => 'sen.why.engine',
+      affects: ['base'],
+    });
+    out.push({
+      key: 'lidField', label: 'sen.lidField', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: (['none', 'field'] as const).map((v) => ({ value: v, label: `sen.lidField.${v}` as MsgKey })),
+      when: (p, m) => m.kind === 'plywood' && LID_FIELD_ON.has(String(p.lid ?? 'none')),
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && LID_FIELD_ON.has(String(p.lid ?? 'none')) && !!lidFieldOf(builtFor(box, m, { ...p, lidField: v }))),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : !LID_FIELD_ON.has(String(p.lid ?? 'none')) ? 'sen.why.lidField' : 'sen.why.engine'),
+      affects: ['walls'],
+    });
+  }
   if (o.addons.includes('handles'))
     // milestone 177 (boxes.py's Crate, UniversalBox's stackable edges): feet under the walls and tongues on their tops,
     // so one box stacks on another like it; on plywood, a square box with no lid (a lid would rest on the tongues)
@@ -603,7 +623,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     const l = boxLid(d, tray);
     if (l.kind === 'liftoff' && l.style !== 'cap' && l.style !== 'dropin') addLidHandle(d, l.top);
   }
-  if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)));
+  if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)), (p.plateCorner ?? 'square') as PlateCorner);
+  if (kindLid && p.lidField === 'field') addLidField(d, tray);
   // milestone 184: a rack's front panel, or Eurorack rails (the dividers stop under the rails)
   if (kindLid && (p.rack === '19' || p.rack === '10')) addRackFront(d, tray, p.rack);
   if (kindLid && p.rack === 'euro') {
@@ -719,6 +740,38 @@ export function rackWhy(v: string | number, p: Params, m: MaterialProfile): MsgK
 
 /** How far a base plate stands out past the walls (milestone 173): two boards, never under 6 mm. */
 export const overhangOf = (t: number) => Math.max(6, 2 * t);
+
+/** The lids whose top is one flat board a field can be engraved on (G3). */
+const LID_FIELD_ON = new Set(['liftoff', 'pins', 'hinged', 'chest', 'closed', 'screwed', 'plug', 'brim']);
+/** The engraved field's id on a lid (fixed, so a design rebuilt keeps one field). */
+const LID_FIELD = 'lidField';
+
+/** The board a lid's field is engraved on: the lid's top, if it is one flat board. */
+function lidTopOf(d: Design, tray: string): string | null {
+  const l = boxLid(d, tray);
+  const id = l.kind === 'liftoff' ? l.top : l.kind === 'hinged' || l.kind === 'fixed' ? l.lid : null;
+  return id && d.panels[id] ? id : null;
+}
+
+/**
+ * A field engraved on the lid's top (G3): a rounded rectangle a margin inside the board (at least 10 mm, an eighth of
+ * its shorter side), as the plaque's back has. None on a lid too small to leave a field 15 mm across.
+ */
+function addLidField(d: Design, tray: string) {
+  const id = lidTopOf(d, tray);
+  if (!id) return;
+  const P = d.panels[id];
+  const m = Math.max(10, Math.min(P.w, P.h) / 8);
+  const w = P.w - 2 * m, h = P.h - 2 * m;
+  if (Math.min(w, h) < 15) return;
+  addDetail(d, id, 'roundrect', 'engrave', P.w / 2, P.h / 2, w, h, `${id}:${LID_FIELD}`);
+}
+
+/** The engraved field on a box's lid, if it has one (G3). */
+export function lidFieldOf(d: Design): string | null {
+  for (const id of d.order) if (d.panels[id].details.some((x) => x.id.endsWith(`:${LID_FIELD}`))) return id;
+  return null;
+}
 
 /** A lid's handle (milestone 173): the board standing on a box's lid top, if it has one. */
 export function handleOf(d: Design): string | null {
