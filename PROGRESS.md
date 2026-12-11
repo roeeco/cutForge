@@ -3769,22 +3769,21 @@ built, the sentence's add-ons are laid out as lines, and the screens were compar
 - On a short screen a sheet covers most of the stage; the size arrow shows above it only on taller phones.
 - Not yet measured on a real mid-range phone, and the owner's Hebrew check (PS7) is still to come.
 
-## Send to laser, See through, and the face view's onion skin ✅
+## Send to my class, See through, and the face view's onion skin ✅
 
-The owner, 11 December 2026: a *Send to laser* button that mails the file, with its creator's and project's names, to
-the laser room (the address hidden from spammers); the 3D view see-through in some steps and a toggle in others (on
-the desktop too); and an onion skin in a board's face view, so a hole that cannot go somewhere shows why.
+The owner, 11 December 2026: a send that opens into its creator's and project's names; the 3D view see-through in
+some steps and a toggle in others (on the desktop too); and an onion skin in a board's face view, so a hole that
+cannot go somewhere shows why.
 
-- **Send to laser** (`src/ui/LaserButton.tsx`, `src/net/laser.ts`, `worker/index.ts` `/api/laser`): in Check & send
-  (Guided and the phone) and the download dialog. Pressed, it opens into *Your name* and *Project name* (the name
-  remembered, the project the design's name), then mails the cut files (the same SVGs *Download* writes) and the
-  `.cutforge.json` project to the laser room, with who, what, the material and the time in the mail. The address is
-  a Worker secret (`LASER_TO`) and never reaches the app, which only asks whether sending is on; the button is not
-  shown where it is off. Sent through Cloudflare's own email sending (the `send_email` binding); each send is logged
-  in D1 (`laser_sends`, migration `0002_laser.sql`), at most 3 a device in 10 minutes and 40 an hour from the site.
-  **To turn it on** (see `wrangler.toml`): a domain of yours on Cloudflare with Email Service sending set up; uncomment
-  the `[[send_email]]` binding and `LASER_FROM` (an address on that domain); `npx wrangler secret put LASER_TO`
-  (laser.skb@smkb.ac.il); `npx wrangler d1 migrations apply cutforge --remote`; deploy.
+- **Send to my class** (`src/guided/steps/Send.tsx`, Guided and the phone's *Check & send*): first built as *Send to
+  laser*, mailing the files through Cloudflare's email sending; the owner then dropped mail and a later OneDrive
+  folder (*"lay on the send to class implementation - this way sends are walled by provided class code"*), so it was
+  taken out again (no `/api/laser`, no mail binding, no migration). With no class code yet the file is downloaded (or
+  shared, on a phone) first, and *Send to my class* is beside it; pressed, it opens into *Your name*, *Project name*
+  and *Class code*, all three needed, and sends through the class's own submission (`submitDesign`): an unknown or
+  closed class is refused, the class material is offered, and the teacher downloads it as *name-project*. A class link
+  brings the code, so there the fields are open from the start while a name is missing. The Workshop keeps its
+  *Submit to class* dialog, which already asks for the same three.
 - **See through** (`StageSeeThrough`, `viewPrefs.seeThrough`, `src/ui/SeeThroughButton.tsx`): boards faded and writing
   no depth, so dividers and what is inside show through the walls; the selected and lit boards stay solid. On by itself
   in the phone's *Inside* and *Decorate*; a toggle on the phone's stage in its other steps, on Guided's view buttons and
@@ -3805,21 +3804,14 @@ the desktop too); and an onion skin in a board's face view, so a hole that canno
   sliced edge showed as a green bar), and the summary's lower edge turns teal while there is more above.
 
 **Verified**
-- Unit: `worker/api.test.ts` (3 new: off until configured and the address never sent to the app; the mail's subject,
-  text and attachments; refusals, header injection, floods, a failed mail), `tests/onion.test.ts` (2).
-- e2e: `tests/e2e/phone.spec.ts` (2 new: see-through in *Inside* and the toggle in *Lid*, *Send to laser* end to end
-  with the server mocked; not offered when off; no grips on the stage, the plan opened and both dividers dragged by
-  their pills, each space's size changing, one Undo step each), `tests/e2e/see-through.spec.ts` (2: Guided's and the Workshop's
-  toggle, kept after a reload; the onion skin on a wall's face). The full unit suite (3812 passed; its one failure, a
-  string added after the run began, passes now). The Guided, finish, flow, outline, boards, editing and
-  mobile-notice specs pass. `npm run typecheck`.
-
-**Limitations**
-- The real mail was not sent from here: Cloudflare's sending needs the domain set up, and its docs could not be read
-  from this container (the call follows the published Workers API: `env.EMAIL.send({ from, to, subject, text,
-  attachments })`, base64 attachments). Try one send after setting it up.
-- Moving to a OneDrive folder later means a Microsoft Graph upload from the Worker with an app registered in the
-  school's Microsoft 365 (its admin's consent); the button and the fields stay as they are.
+- Unit: `tests/onion.test.ts` (2). The full unit suite (3812 passed; its one failure, a string added after the run
+  began, passes now).
+- e2e: `tests/e2e/phone.spec.ts` (see-through in *Inside* and the toggle in *Lid*; *Send to my class* opened, refused
+  without a code and with an unknown one, then sent with name and project, the class server mocked; no grips on the
+  stage, the plan opened and both dividers dragged by their pills, each space's size changing, one Undo step each),
+  `tests/e2e/see-through.spec.ts` (2: Guided's and the Workshop's toggle, kept after a reload; the onion skin on a
+  wall's face), `tests/e2e/classroom.spec.ts` (the class link's send against the real Worker). The Guided, finish,
+  flow and mobile-notice specs pass. `npm run typecheck`.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

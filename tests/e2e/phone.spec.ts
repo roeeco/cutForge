@@ -165,8 +165,13 @@ test('the wizard: the lid kinds in place, the lid opened and shut, a swipe to th
   await expect(page.getByTestId('ph-sheet-viewer')).toHaveCount(0);
 });
 
-test('see-through by itself in Inside, a toggle elsewhere; Send to laser opens into its two fields', async ({ page }) => {
-  await page.route('**/api/laser', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { on: true } }) : r.fulfill({ status: 201, json: { id: 'l_1' } })));
+test('see-through by itself in Inside, a toggle elsewhere; Send to my class opens into name, project and code', async ({ page }) => {
+  // the class server, mocked: a send goes only to a class its code names
+  await page.route('**/api/class/**', (r) => {
+    if (r.request().method() !== 'GET') return r.fulfill({ status: 201, json: { id: 's_1' } });
+    if (r.request().url().endsWith('/ABC123')) return r.fulfill({ json: { name: 'Class 7', open: true, material: null } });
+    return r.fulfill({ status: 404, json: { error: 'noClass' } });
+  });
   await openBox(page);
   await page.getByTestId('ph-make').click();
   const pref = () => page.evaluate(() => !!(window as any).__cutforge.store.getState().viewPrefs.seeThrough);
@@ -180,29 +185,29 @@ test('see-through by itself in Inside, a toggle elsewhere; Send to laser opens i
   expect(await pref()).toBe(true);
   await page.getByTestId('ph-view-through').click();
   expect(await pref()).toBe(false);
-  // Check & send: Send to laser, with who and what
-  await page.getByTestId('ph-stp-send').click();
-  const posted = page.waitForRequest((r) => r.url().endsWith('/api/laser') && r.method() === 'POST');
-  await page.getByTestId('laser-open').click();
-  await page.getByTestId('laser-creator').fill('Noa');
-  await page.getByTestId('laser-project').fill('Pencil box');
-  await page.getByTestId('laser-go').click();
-  const body = (await posted).postDataJSON();
-  expect(body.creator).toBe('Noa');
-  expect(body.project).toBe('Pencil box');
-  expect(body.files.length).toBeGreaterThan(0);
-  expect(body.files[0].svg).toContain('<svg');
-  expect(JSON.stringify(body)).not.toMatch(/@/);
-  await expect(page.getByTestId('laser-sent')).toBeVisible();
-});
-
-test('Send to laser is not offered where the site does not send', async ({ page }) => {
-  await page.route('**/api/laser', (r) => r.fulfill({ json: { on: false } }));
-  await openBox(page);
-  await page.getByTestId('ph-make').click();
+  // Check & send: the file to share, and Send to my class beside it
   await page.getByTestId('ph-stp-send').click();
   await expect(page.getByTestId('g-download')).toBeVisible();
-  await expect(page.getByTestId('laser-open')).toHaveCount(0);
+  await expect(page.getByTestId('g-send-form')).toHaveCount(0);
+  await page.getByTestId('g-have-code').click();
+  await expect(page.getByTestId('g-send-form')).toBeVisible();
+  await page.getByTestId('g-send-name').fill('Noa');
+  await page.getByTestId('g-send-project').fill('Pencil box');
+  // no code, no send
+  await expect(page.getByTestId('g-send-teacher')).toBeDisabled();
+  await page.getByTestId('g-send-code').fill('zzz999');
+  await page.getByTestId('g-send-teacher').click();
+  await expect(page.getByTestId('g-send-error')).toBeVisible();
+  // the class's code
+  await page.getByTestId('g-send-code').fill('abc123');
+  await expect(page.getByTestId('g-send-code')).toHaveValue('ABC123');
+  const posted = page.waitForRequest((r) => r.url().endsWith('/api/class/ABC123/submit') && r.method() === 'POST');
+  await page.getByTestId('g-send-teacher').click();
+  const body = (await posted).postDataJSON();
+  expect(body.displayName).toBe('Noa');
+  expect(body.title).toBe('Pencil box');
+  expect(body.project).toContain('"panels"');
+  await expect(page.getByTestId('g-sent')).toBeVisible();
 });
 
 test('no grips on the phone stage; the little plan opens large and a divider drags, its spaces sized as it goes', async ({ page }) => {

@@ -1937,16 +1937,13 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 .export-prints .field { margin-top: 6px; }
 .prints-section .part-actions .danger { color: var(--danger, #c0392b); }
 
-/* *Send to laser*: a button that opens into two fields (LaserButton.tsx) */
-.laser { margin-top: 10px; }
-.laser > button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.laser-form { border: 1.5px solid var(--accent); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface, #fff); }
-.laser-form h4 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--accent); }
-.laser-form .field { display: grid; gap: 4px; margin: 0; }
-.laser-form .field > span { color: var(--ink-muted); font-size: 13px; }
-.laser-form .field input { width: 100%; max-width: none; box-sizing: border-box; min-height: 40px; font-size: 16px; }
-.laser-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.laser-actions .primary { min-width: 96px; }
+/* *Send to my teacher*, opened: who made it, what it is, the class code (Send.tsx) */
+.g-send-form { border: 1.5px solid var(--accent); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.g-send-form h4 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--accent); }
+.g-send-form .field { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 0; }
+.g-send-form .field > span { color: var(--ink-muted); font-size: 13px; }
+.g-send-form .field input { width: 100%; max-width: none; box-sizing: border-box; min-height: 40px; font-size: 16px; }
+.g-send-form .field input[aria-invalid] { border-color: var(--warn, #b4532a); }
 
 /* the face view's onion skin: where the other boards meet this face (src/model/onion.ts) */
 .onion-2d .onion { fill: rgba(20, 163, 154, 0.12); stroke: #14a39a; stroke-opacity: 0.75; }

@@ -1,7 +1,7 @@
 // Send (milestone 109, GUIDED_MODE.md §3.5): the sheet as the laser will cut it (a picture), the check in plain
 // words with *Fix*, *Use less board*, the mission's goals, *Watch it go together*, and one button: *Send to my
 // teacher* with a class, else *Download the file*. The button waits until the check is clear.
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../../store/store';
 import type { Design } from '../../model/types';
 import type { MsgKey } from '../../i18n';
@@ -18,7 +18,6 @@ import { downloadNominalSvg, shareNominalSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
 import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
-import { LaserButton } from '../../ui/LaserButton';
 import { Icon } from '../../ui/icons';
 import { SideSheet } from '../SideSheet';
 import { AddBar } from '../../ui/AddBar';
@@ -85,21 +84,41 @@ function Mission({ d }: { d: Design }) {
   );
 }
 
-type Sending = { kind: 'idle' } | { kind: 'name' } | { kind: 'code' } | { kind: 'sending' } | { kind: 'switch'; cls: ClassInfo } | { kind: 'sent' } | { kind: 'downloaded' } | { kind: 'error'; key: MsgKey };
+type Sending = { kind: 'idle' } | { kind: 'name' } | { kind: 'sending' } | { kind: 'switch'; cls: ClassInfo } | { kind: 'sent' } | { kind: 'downloaded' } | { kind: 'error'; key: MsgKey };
 
+/**
+ * *Send to my teacher*: the class's own submission (`submitDesign`), so a send goes only where a class code lets it
+ * (the owner, 11 December 2026: *"lay on the send to class implementation - this way sends are walled by provided class
+ * code"*). Pressed, it opens into who made it, what it is and the class code; the teacher downloads it as
+ * *name-project*. With no code yet, *Download* first and *Send to my class* beside it.
+ */
 function SendButton({ ready, share = false }: { ready: boolean; share?: boolean }) {
   const t = useT();
   const [code, setCode] = useState(() => remember(CODE_KEY));
   const [name, setName] = useState(() => remember(NAME_KEY));
+  // the project's name: the design's until typed over
+  const [title, setTitle] = useState<string | null>(null);
+  const dName = useStore((s) => s.design.name ?? '');
+  // a class link brings the code: the fields show at once while a name is missing, and stay while it is typed
+  const [open, setOpen] = useState(() => !!code && !name);
   const [state, setState] = useState<Sending>({ kind: 'idle' });
+  const first = useRef<HTMLInputElement>(null);
   const kiss = { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') };
+  const form = open;
   const send = async (design: Design) => {
     setState({ kind: 'sending' });
-    const r = await submitDesign({ code, name, title: design.name, design });
+    const r = await submitDesign({ code, name, title: (title ?? design.name ?? '').trim(), design });
     setState(r.ok ? { kind: 'sent' } : { kind: 'error', key: errKeyOf(r.error) });
   };
+  const expand = () => {
+    setOpen(true);
+    setState({ kind: 'idle' });
+    requestAnimationFrame(() => first.current?.focus());
+  };
   const go = async () => {
+    if (!form) return expand();
     if (!name.trim()) return setState({ kind: 'name' });
+    if (!code.trim() || !(title ?? useStore.getState().design.name ?? '').trim()) return;
     remember(NAME_KEY, name.trim());
     remember(CODE_KEY, code.trim().toUpperCase());
     setState({ kind: 'sending' });
@@ -109,20 +128,58 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
     if (profileMismatch(c.cls, d)) return setState({ kind: 'switch', cls: c.cls });
     await send(d);
   };
+  const keys = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') void go();
+  };
   const matName = (m: ClassInfo['material']) => (m ? (MATERIALS.some((b) => b.nameKey === m.nameKey) ? t(m.nameKey as 'mat.ply3') : t('mat.customNamed', { mm: m.thickness })) : '');
+  const download = (
+    <button
+      className={`g-big${code || form ? '' : ' primary'}`}
+      disabled={!ready}
+      onClick={async () => {
+        // on a phone the share sheet, where it is offered (to save the file or send it on), else a download
+        const how = share ? await shareNominalSvg(useStore.getState().design, kiss) : (downloadNominalSvg(useStore.getState().design, kiss), 'downloaded');
+        if (how !== 'cancelled') setState({ kind: 'downloaded' });
+      }}
+      data-testid="g-download"
+    >
+      <Icon name={share ? 'send' : 'download'} /> {t(share ? 'g.send.share' : 'g.send.download')}
+    </button>
+  );
+  const teacher = (
+    <button className="primary g-big" disabled={!ready || state.kind === 'sending' || (form && (!code.trim() || !name.trim() || !(title ?? dName).trim()))} onClick={() => void go()} data-testid="g-send-teacher">
+      <Icon name="send" /> {state.kind === 'sending' ? t('g.send.sending') : t('g.send.toTeacher')}
+    </button>
+  );
   return (
     <div className="g-send" data-testid="g-send">
-      {(state.kind === 'name' || (code && !name)) && (
-        <label className="field">
-          <span>{t('g.send.askName')}</span>
-          <input value={name} dir="auto" maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-testid="g-send-name" />
-        </label>
-      )}
-      {state.kind === 'code' && (
-        <label className="field">
-          <span>{t('g.send.code')}</span>
-          <input value={code} dir="ltr" maxLength={10} autoComplete="off" onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.stopPropagation()} data-testid="g-send-code" />
-        </label>
+      {!code && !form && download}
+      {form && (
+        <form
+          className="g-send-form"
+          data-testid="g-send-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void go();
+          }}
+        >
+          <h4>
+            <Icon name="send" /> {t('g.send.toTeacher')}
+          </h4>
+          <label className="field">
+            <span>{t('g.send.askName')}</span>
+            <input ref={first} value={name} dir="auto" maxLength={40} autoComplete="name" aria-invalid={state.kind === 'name' || undefined} onChange={(e) => setName(e.target.value)} onKeyDown={keys} data-testid="g-send-name" />
+          </label>
+          <label className="field">
+            <span>{t('g.send.project')}</span>
+            <input value={title ?? dName} dir="auto" maxLength={80} onChange={(e) => setTitle(e.target.value)} onKeyDown={keys} data-testid="g-send-project" />
+          </label>
+          <label className="field">
+            <span>{t('g.send.code')}</span>
+            <input value={code} dir="ltr" maxLength={10} autoComplete="off" autoCapitalize="characters" onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={keys} data-testid="g-send-code" />
+          </label>
+        </form>
       )}
       {state.kind === 'switch' && (
         <div className="warn" data-testid="g-send-switch">
@@ -149,40 +206,33 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
         </div>
       )}
       {state.kind === 'sent' && (
-        <p className="ok-text" data-testid="g-sent">
+        <p className="ok-text" role="status" data-testid="g-sent">
           {t('g.send.sent')}
         </p>
       )}
       {state.kind === 'downloaded' && <p className="ok-text">{t('g.send.downloaded')}</p>}
+      {state.kind === 'name' && (
+        <p className="warn-text" role="alert">
+          {t('g.send.askName')}
+        </p>
+      )}
       {state.kind === 'error' && (
         <p className="warn-text" role="alert" data-testid="g-send-error">
           {t(state.key)}
         </p>
       )}
       {!ready && <p className="note">{t('g.send.waits')}</p>}
-      {code || state.kind === 'code' ? (
-        <button className="primary g-big" disabled={!ready || state.kind === 'sending' || !code.trim()} onClick={() => void go()} data-testid="g-send-teacher">
-          <Icon name="send" /> {state.kind === 'sending' ? t('g.send.sending') : t('g.send.toTeacher')}
-        </button>
+      {code || form ? (
+        teacher
       ) : (
-        <button
-          className="primary g-big"
-          disabled={!ready}
-          onClick={async () => {
-            // on a phone the share sheet, where it is offered (to save the file or send it on), else a download
-            const how = share ? await shareNominalSvg(useStore.getState().design, kiss) : (downloadNominalSvg(useStore.getState().design, kiss), 'downloaded');
-            if (how !== 'cancelled') setState({ kind: 'downloaded' });
-          }}
-          data-testid="g-download"
-        >
-          <Icon name={share ? 'send' : 'download'} /> {t(share ? 'g.send.share' : 'g.send.download')}
+        <button className="g-big" disabled={!ready} onClick={expand} data-testid="g-have-code">
+          <Icon name="send" /> {t('g.send.toClass')}
         </button>
       )}
-      <LaserButton ready={ready} big />
       <div className="g-row g-send-more">
-        {!code && state.kind !== 'code' && (
-          <button className="link" onClick={() => setState({ kind: 'code' })} data-testid="g-have-code">
-            {t('g.send.haveCode')}
+        {open && !remember(CODE_KEY) && (
+          <button className="link" onClick={() => setOpen(false)} data-testid="g-send-cancel">
+            {t('g.send.cancel')}
           </button>
         )}
         <button className="link" onClick={() => useStore.getState().set({ exportOpen: true })} data-testid="g-more-download">

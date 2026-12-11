@@ -21,17 +21,6 @@ migrations_dir = "drizzle"
 binding = "FILES"
 bucket_name = "cutforge-submissions"
 
-# *Send to laser* (mails a design's cut files to the laser room). Off until all three are set:
-#   1. a domain of yours on Cloudflare, with Email Service sending set up for it (Dashboard > Email > Email Service);
-#   2. uncomment these lines, with a sender address on that domain:
-# [[send_email]]
-# name = "EMAIL"
-# [vars]
-# LASER_FROM = "cutforge@your-domain.example"
-#   3. the address mails go to, as a secret (never in this file or the app, so it cannot be harvested):
-#        npx wrangler secret put LASER_TO
-#   then apply the new table: npx wrangler d1 migrations apply cutforge --remote
-
 # Secrets (not in this file):
 #   npx wrangler secret put TEACHER_KEY      # the teacher's sign-in key
 #   npx wrangler secret put SESSION_SECRET   # long random string for signing sessions
