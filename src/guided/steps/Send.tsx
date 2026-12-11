@@ -252,6 +252,7 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
   const view = useStore((s) => s.view);
   const lang = useStore((s) => s.lang);
   const foldT = useStore((s) => s.foldT);
+  const flat = view === '3d' && foldT < 0.5;
   const ready = useMemo(() => blockers(d).length === 0, [d]);
   const use = useMemo(() => sheetUse(d), [d]);
   const [less, setLess] = useState<number | null>(null);
@@ -315,16 +316,18 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
           <span>{t('g.send.watch')}</span>
         </button>
         {d.material.kind !== 'plywood' && (
+          // a toggle: flat, and back to folded (the owner: *"there no way to toggle it off and get back to folded model"*)
           <button
-            className={view === '3d' && foldT < 0.5 ? 'on' : ''}
+            className={flat ? 'on' : ''}
+            aria-pressed={flat}
             onClick={() => {
               useStore.getState().setView('3d');
-              useStore.getState().set({ foldT: 0 });
+              useStore.getState().set({ foldT: flat ? 1 : 0 });
             }}
             data-testid="g-flat"
           >
             <Icon name="fold" />
-            <span>{t('g.send.flat')}</span>
+            <span>{t(flat ? 'g.send.folded' : 'g.send.flat')}</span>
           </button>
         )}
       </>

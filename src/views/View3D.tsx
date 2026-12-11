@@ -829,8 +829,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   // see-through (the phone's steps, or the viewer's toggle): the boards faded so what is behind them shows
   const forcedThrough = useContext(StageSeeThrough);
   const seeThrough = useStore((s) => forcedThrough || !!s.viewPrefs.seeThrough);
-  const guideBases = useMemo(() => openBases(design), [design]);
   const selDetailPanels = useMemo(() => new Set(selectedDetailIds(sel).map((id) => findDetail(design, id)?.panel.id)), [sel, design]);
+  // see-through reaches a card box's flaps and folds too (the owner: *"joints and lids aren't made translucent"*):
+  // the boards that stay solid, the rest faded with their flaps and the folds between them
+  const solidKey = !seeThrough ? '' : [...(lit ?? []), ...(selPanel ? [selPanel] : []), ...selAlso, ...selDetailPanels, ...(selEdge ? [selEdge.panelId] : [])].filter(Boolean).sort().join(' ');
+  const through = useMemo(() => (seeThrough ? new Set(solidKey ? solidKey.split(' ') : []) : null), [seeThrough, solidKey]);
+  const guideBases = useMemo(() => openBases(design), [design]);
   const focus = selPanel;
   const selGrown = selPanel ? parentConnection(design, selPanel) : undefined;
   const selLocked = locked(selPanel);
@@ -919,7 +923,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} />
+      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
       {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
       {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
@@ -935,6 +939,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         pullbacks={foldData}
         hidden={filletHidden}
         outlines={prefs.outlines}
+        through={through}
       />
       {display.bands.filter((s) => !hiddenIds.has(s.band.parent)).map((s) => (
         <BandObject key={s.band.id} s={s} d={design} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={design.order.indexOf(s.band.parent)} outlines={prefs.outlines} />
@@ -1205,6 +1210,10 @@ function BaseFootprint({ p, m }: { p: Panel; m: THREE.Matrix4 }) {
   );
 }
 
+/** See-through: a board faded and writing no depth, so what is behind it shows (and back). */
+const GHOSTLY = { transparent: true, opacity: 0.28, depthWrite: false } as const;
+const SOLID = { transparent: false, opacity: 1, depthWrite: true } as const;
+
 export function PanelObject(props: {
   d: Design;
   p: Panel;
@@ -1260,7 +1269,7 @@ export function PanelObject(props: {
   const role = partRoles(d).get(p.id) ?? 'body';
   const isTopLid = Object.values(d.trays ?? {}).some((tr) => tr.top === 'tuck' && topLidId(tr) === p.id);
   const mats = useMemo(() => {
-    const ghostly = props.ghost ? { transparent: true, opacity: 0.28, depthWrite: false } : {};
+    const ghostly = props.ghost ? GHOSTLY : {};
     const c = stageColors(d, p.id, props.index, role, lift);
     const mKind = matOf(d, p.id).kind;
     const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
@@ -1665,6 +1674,7 @@ export function FoldFillets({
   pullbacks,
   hidden,
   outlines,
+  through = null,
 }: {
   d: Design;
   xf: Map<string, THREE.Matrix4>;
@@ -1675,27 +1685,32 @@ export function FoldFillets({
   pullbacks?: PanelFoldData;
   hidden?: Set<string>;
   outlines: boolean;
+  /** See-through: the boards that stay solid (a fold between two others is faded); null = all solid. */
+  through?: Set<string> | null;
 }) {
-  const faceMat = useMemo(
+  const faceMats = useMemo(
     () =>
-      groundShaded(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.86,
-          metalness: 0,
-        }),
-        { creaseAO: true },
-      ),
+      [false, true].map((g) =>
+        groundShaded(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            roughness: 0.86,
+            metalness: 0,
+            ...(g ? GHOSTLY : {}),
+          }),
+          { creaseAO: true },
+        ),
+      ) as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial],
     [],
   );
-  useEffect(() => () => faceMat.dispose(), [faceMat]);
+  useEffect(() => () => faceMats.forEach((m) => m.dispose()), [faceMats]);
 
   const edgePool = useMemo(() => {
     const cache = new Map<string, THREE.MeshStandardMaterial>();
     return {
-      get(kind: 'plain' | 'corrugated' | 'plywood', color: THREE.Color): THREE.MeshStandardMaterial {
-        const key = `${kind}:${color.getHexString()}`;
+      get(kind: 'plain' | 'corrugated' | 'plywood', color: THREE.Color, ghost = false): THREE.MeshStandardMaterial {
+        const key = `${kind}:${color.getHexString()}:${ghost}`;
         let m = cache.get(key);
         if (!m) {
           m = groundShaded(
@@ -1704,6 +1719,7 @@ export function FoldFillets({
               vertexColors: false,
               roughness: 0.92,
               metalness: 0,
+              ...(ghost ? GHOSTLY : {}),
             }),
             { edgeKind: kind },
           );
@@ -1749,9 +1765,10 @@ export function FoldFillets({
         const mKind = matOf(d, item.panelA).kind;
         const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
         const edgeColor = stageColors(d, item.panelA, item.indexA, item.roleA).edge;
-        return { item, mats: [faceMat, edgePool.get(edgeKind, edgeColor)] as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] };
+        const ghost = !!through && !through.has(item.panelA) && !through.has(item.panelB);
+        return { item, ghost, mats: [faceMats[ghost ? 1 : 0], edgePool.get(edgeKind, edgeColor, ghost)] as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial] };
       }),
-    [items, d, faceMat, edgePool],
+    [items, d, faceMats, edgePool, through],
   );
 
   const unfolding = foldT < 0.999;
@@ -1805,8 +1822,8 @@ export function FoldFillets({
 
   return (
     <>
-      {rendered.map(({ item, mats }) => (
-        <mesh key={item.key} geometry={item.geom} material={mats} castShadow receiveShadow raycast={NO_RAYCAST} />
+      {rendered.map(({ item, mats, ghost }) => (
+        <mesh key={item.key} geometry={item.geom} material={mats} castShadow={!ghost} receiveShadow={!ghost} raycast={NO_RAYCAST} />
       ))}
       {creaseLines.map((ls, i) => (
         <primitive key={i} object={ls} raycast={NO_RAYCAST} />
@@ -1881,6 +1898,7 @@ export function Flaps({
   closeK,
   hidden = '',
   outlines = true,
+  through = null,
 }: {
   d: Design;
   xf: Map<string, THREE.Matrix4>;
@@ -1890,6 +1908,8 @@ export function Flaps({
   closeK?: number;
   hidden?: string;
   outlines?: boolean;
+  /** See-through: the boards whose flaps stay solid; null = all solid. */
+  through?: Set<string> | null;
 }) {
   const staticFlaps = useMemo(() => {
     const out: {
@@ -1965,11 +1985,23 @@ export function Flaps({
     }
     return out;
   }, [staticFlaps, d, xf, foldT, shut, selected, closeK, hidden]);
+  // each flap has its own materials: faded with its board
+  const ghostOf = (x: (typeof staticFlaps)[number]) => !!through && !through.has(x.owner) && !through.has(x.on);
+  useEffect(() => {
+    for (const x of staticFlaps) {
+      const g = ghostOf(x);
+      for (const m of x.mats) {
+        if (m.transparent === g) continue;
+        Object.assign(m, g ? GHOSTLY : SOLID);
+        m.needsUpdate = true;
+      }
+    }
+  });
   return (
     <>
       {posedFlaps.map((x) => (
         <group key={x.key} matrixAutoUpdate={false} matrix={x.matrix}>
-          <mesh geometry={x.geom} material={x.mats} castShadow receiveShadow raycast={NO_RAYCAST} userData={{ flapOwner: x.owner, flapOn: x.on }} />
+          <mesh geometry={x.geom} material={x.mats} castShadow={!ghostOf(x)} receiveShadow={!ghostOf(x)} raycast={NO_RAYCAST} userData={{ flapOwner: x.owner, flapOn: x.on }} />
           {outlines !== false && x.outline && (
             <lineSegments geometry={x.outline} raycast={NO_RAYCAST}>
               <lineBasicMaterial color={STAGE.outline} transparent opacity={STAGE.outlineOpacity * 0.8} />

@@ -2544,6 +2544,7 @@ export const he: Record<MsgKey, string> = {
   "g.send.lessDone": "עכשיו {n} לוחות.",
   "g.send.watch": "לראות איך מרכיבים",
   "g.send.flat": "לראות שטוח",
+  "g.send.folded": "לראות מקופל",
   "g.send.showSheet": "להראות את הלוח",
   "g.send.print": "להדפיס תוכנית",
   "g.send.toTeacher": "לשלוח למורה",

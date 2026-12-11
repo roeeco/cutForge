@@ -2561,6 +2561,7 @@ export const en = {
   "g.send.lessDone": "Now {n} sheets.",
   "g.send.watch": "Watch it go together",
   "g.send.flat": "See it flat",
+  "g.send.folded": "See it folded",
   "g.send.showSheet": "Show the sheet",
   "g.send.print": "Print a plan",
   "g.send.toTeacher": "Send to my teacher",

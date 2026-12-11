@@ -246,3 +246,19 @@ test('no grips on the phone stage; the little plan opens large and a divider dra
   await page.getByTestId('ph-divplan-done').click();
   await expect(page.getByTestId('ph-divplan')).toHaveCount(0);
 });
+
+test('See it flat is a toggle: flat, then folded again', async ({ page }) => {
+  await page.goto('/#/phone');
+  await page.getByTestId('ph-start-mat-card-0.5').click();
+  await page.getByTestId('ph-card-box').click();
+  await page.getByTestId('ph-make').click();
+  await page.getByTestId('ph-stp-send').click();
+  const foldT = () => page.evaluate(() => (window as any).__cutforge.store.getState().foldT);
+  await page.getByTestId('g-flat').click();
+  await expect(page.getByTestId('g-flat')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(foldT).toBe(0);
+  await expect(page.getByTestId('g-flat')).toContainText('folded');
+  await page.getByTestId('g-flat').click();
+  await expect(page.getByTestId('g-flat')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(foldT).toBe(1);
+});
