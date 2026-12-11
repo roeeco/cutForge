@@ -20,7 +20,7 @@ describe('the rounded box\'s radius (4a)', () => {
     expect(r).toBeGreaterThan(least);
     expect(validate(generate(box, PLY, p()))).toEqual([]);
     // the least itself still does not bend there (what made the box refused)
-    expect(validate(generate(box, PLY, p({ radius: least }))).some((i) => i.key === 'val.bendTight')).toBe(true);
+    expect(validate(generate(box, PLY, p({ bendRadius: least }))).some((i) => i.key === 'val.bendTight')).toBe(true);
   });
 
   it('where the least is clean, auto is the least (as before)', { timeout: 60_000 }, () => {
@@ -28,12 +28,12 @@ describe('the rounded box\'s radius (4a)', () => {
   });
 
   it('a radius asked is kept, and never less than the least', () => {
-    expect(roundedRadius(box, PLY, p({ radius: 50 }), 160, 110, 45)).toBe(50);
-    expect(roundedRadius(box, PLY, p({ radius: 1 }), 160, 110, 45)).toBe(roundedMin(PLY, 55));
+    expect(roundedRadius(box, PLY, p({ bendRadius: 50 }), 160, 110, 45)).toBe(50);
+    expect(roundedRadius(box, PLY, p({ bendRadius: 1 }), 160, 110, 45)).toBe(roundedMin(PLY, 55));
   });
 
   it('offered only on a rounded box, a radius the box is wide enough for', { timeout: 120_000 }, () => {
-    const def = box.params.find((x) => x.key === 'radius')!;
+    const def = box.params.find((x) => x.key === 'bendRadius')!;
     expect(def.when!(defaults(box), PLY)).toBe(false);
     expect(def.when!(p(), PLY)).toBe(true);
     expect(def.allowed!(60, p(), PLY)).toBe(false); // 2·60 + 10 > 110

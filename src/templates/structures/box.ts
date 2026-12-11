@@ -175,10 +175,10 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     { key: 'sides', label: 'sen.sides', type: 'int', min: 3, max: 12, default: 6, when: (p) => p.shape === 'poly' },
     // PLYWOOD_ENGINE_PLAN.md 4a: a rounded box's corner radius, or the least that bends clean
     {
-      key: 'radius', label: 'sen.radius', type: 'choice', default: 'auto',
+      key: 'bendRadius', label: 'sen.radius', type: 'choice', default: 'auto',
       options: [{ value: 'auto', label: 'sen.radius.auto' }, ...RADII.map((v) => ({ value: v, label: `sen.radius.${v}` as MsgKey }))],
       when: (p) => p.shape === 'rounded',
-      allowed: (v, p, m) => v === 'auto' || (Number(v) >= roundedMin(m, Number(p.height) + 10) && 2 * Number(v) + 10 <= Math.min(Number(p.width), Number(p.depth)) && cleanWith(def(), m, p, 'radius', v)),
+      allowed: (v, p, m) => v === 'auto' || (Number(v) >= roundedMin(m, Number(p.height) + 10) && 2 * Number(v) + 10 <= Math.min(Number(p.width), Number(p.depth)) && cleanWith(def(), m, p, 'bendRadius', v)),
       why: (v, p, m) => (Number(v) < roundedMin(m, Number(p.height) + 10) ? 'sen.why.radiusTight' : 2 * Number(v) + 10 > Math.min(Number(p.width), Number(p.depth)) ? 'sen.why.radiusWide' : 'sen.why.engine'),
       affects: ['base', 'walls'],
     },
@@ -521,11 +521,11 @@ const autoRadii = new Map<string, number>();
  */
 export function roundedRadius(def: TemplateDef, m: MaterialProfile, p: Params, W: number, D: number, H: number): number {
   const least = roundedMin(m, H + 10);
-  if (p.radius !== undefined && p.radius !== 'auto') return Math.max(Number(p.radius), least);
-  const key = JSON.stringify([def.id, m, { ...p, radius: 'auto' }]);
+  if (p.bendRadius !== undefined && p.bendRadius !== 'auto') return Math.max(Number(p.bendRadius), least);
+  const key = JSON.stringify([def.id, m, { ...p, bendRadius: 'auto' }]);
   const hit = autoRadii.get(key);
   if (hit !== undefined) return hit;
-  const bends = (r: number) => !validate(builtFor(def, m, { ...p, radius: r })).some((i) => BEND_KEYS.has(i.key));
+  const bends = (r: number) => !validate(builtFor(def, m, { ...p, bendRadius: r })).some((i) => BEND_KEYS.has(i.key));
   let out = least;
   if (!bends(least))
     for (let r = Math.round(least * 1.2 * 2) / 2; 2 * r + 10 <= Math.min(W, D); r = Math.round(r * 1.2 * 2) / 2)
