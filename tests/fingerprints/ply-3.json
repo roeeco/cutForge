@@ -2902,5 +2902,17 @@
   "sheets": 1,
   "record": "d2f5136c1e7637c2",
   "pieces": "1973de1609da84f5"
+ },
+ "slideBox/slideTop=frame": {
+  "boards": 9,
+  "joints": {
+   "finger": 8,
+   "slide": 4,
+   "tabslot": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "2637d2305643c977",
+  "pieces": "9cf84c3a71cb1c66"
  }
 }

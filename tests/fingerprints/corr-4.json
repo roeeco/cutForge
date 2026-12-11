@@ -3080,5 +3080,16 @@
   "sheets": 1,
   "record": "b4ce0aa7755797a2",
   "pieces": "ef92b2743cff4e47"
+ },
+ "slideBox/slideTop=frame": {
+  "boards": 9,
+  "joints": {
+   "slide": 4,
+   "tabslot": 13
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4e4b1a51f80ef68d",
+  "pieces": "58a430573b93e27f"
  }
 }
