@@ -1,5 +1,5 @@
 // The size being changed, drawn on the stage (PHONE_SENTENCE_PLAN.md §2.3, milestone PS9): while the size sheet is
-// open, an arrow across the box along that size (width along the front, depth along the side, height up a front
+// open, or the wizard's *Size & shape* (where it stands in for Guided's drag handles, too busy on a phone), an arrow across the box along that size (width along the front, depth along the side, height up a front
 // corner), in the size's colour, with its value. Drawn inside the 3D scene through View3D's `layer` slot.
 import { useMemo } from 'react';
 import * as THREE from 'three';
@@ -46,8 +46,10 @@ function Arrow({ a, b, colour }: { a: V3; b: V3; colour: string }) {
 export function SizeArrow() {
   const t = useT();
   const d = useStore((s) => s.design);
-  const open = usePhone((s) => s.sheet?.kind === 'size');
-  const key = usePhone((s) => s.sizeKey);
+  // the size sheet open, or the wizard's *Size & shape* with its size rows in place (the first row open at first)
+  const inStep = usePhone((s) => s.screen === 'wizard' && s.step === 'size' && !s.sheet);
+  const open = usePhone((s) => s.sheet?.kind === 'size') || inStep;
+  const key = usePhone((s) => s.sizeKey) ?? (inStep ? 'width' : null);
   const tray = boxTrayOf(d);
   const B = useMemo(() => (tray ? basisOf(d, tray) : null), [d, tray]);
   const value = Number(d.template?.params?.[key ?? ''] ?? NaN);

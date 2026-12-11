@@ -4,7 +4,8 @@
 // Chips at the corner: *Look around*, *From above*, *Watch it go together*. Without WebGL the flat picture is shown.
 //
 // One stage for both screens, the app's own (View3D): the sentence's is a preview (nothing picked), the wizard's is
-// Guided's (a tap picks a space or a side, the arrows resize, the grips slide dividers). The cut plan is never shown
+// Guided's (a tap picks a space or a side, the grips slide dividers) without its drag handles, too busy on a
+// phone: the size rows below resize, and the open size's one arrow shows which. The cut plan is never shown
 // here: a phone sees the sheet as a picture in *Check & send* (the stage has no room for the plan's tools).
 import { Component, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -23,6 +24,7 @@ import { boxSize } from '../model/boxSize';
 import { mainTray } from '../templates/structures/box';
 import { Icon } from '../ui/icons';
 import { SizeArrow } from './SizeArrow';
+import { usePhone } from './state';
 
 const Plan2D = lazy(() => import('../views/Plan2D').then((m) => ({ default: m.Plan2D })));
 
@@ -122,6 +124,8 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
   const solo = useStore((s) => (s.soloPanel && s.design.panels[s.soloPanel] ? s.soloPanel : null));
   const key = useStore((s) => frameKey(s.design));
   const playing = useStore((s) => s.assemble !== null);
+  // the dividers' grips only where the dividers are the topic
+  const inside = usePhone((s) => s.step === 'inside');
   const shutKey = useStore((s) => JSON.stringify(s.lidShut));
   // the cut plan is not drawn on a phone's stage: back to 3D (a face-on view of one board stays, Decorate's)
   useEffect(() => {
@@ -163,7 +167,18 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
           flat
         ) : (
           <Fallback fallback={flat}>
-            {props.live ? <View3D layer={<GuidedLayer />} /> : <View3D preview layer={<SizeArrow />} />}
+            {props.live ? (
+              <View3D
+                layer={
+                  <>
+                    <GuidedLayer arrows={false} grips={inside} />
+                    <SizeArrow />
+                  </>
+                }
+              />
+            ) : (
+              <View3D preview layer={<SizeArrow />} />
+            )}
           </Fallback>
         )}
       </StageLit.Provider>

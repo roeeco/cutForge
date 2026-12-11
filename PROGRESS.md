@@ -3755,6 +3755,9 @@ built, the sentence's add-ons are laid out as lines, and the screens were compar
   cards named as the cards are; the stage framed on the thing as shown, for the stage's shape (and again after a new
   stage restores the last camera); the step's boards outlined in teal (View3D's `glow`); the phone's buttons keep
   their own type (a `.ph button` reset had outranked them).
+- **No drag handles on the phone's stage** (the owner, 11 December 2026: *"sizing arrows on 3d view are very messy on
+  small screen"*): Guided's resize handles are off on a phone (`GuidedLayer arrows={false}`); *Size & shape* draws the
+  one arrow of the open size row instead, in its colour. The dividers' grips show only in *Inside*.
 
 **Verified**
 - e2e (iPhone 13): `tests/e2e/phone.spec.ts` (7, three new: the material first, add-on lines and ×, the size arrow;

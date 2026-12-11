@@ -215,7 +215,9 @@ function Spaces({ d, B }: { d: Design; B: Basis }) {
   );
 }
 
-export function GuidedLayer() {
+/** `arrows`: the drag handles that resize the box (off on a phone, where its size rows and one arrow do it);
+ *  `grips`: the handles that slide the dividers (on a phone, only in *Inside*). */
+export function GuidedLayer({ arrows = true, grips = true }: { arrows?: boolean; grips?: boolean } = {}) {
   const step = useStore((s) => s.step);
   const d = useStore((s) => s.design);
   const foldT = useStore((s) => s.foldT);
@@ -239,8 +241,8 @@ export function GuidedLayer() {
   if (!on || !tray || !B) return <group name="guided-layer" />;
   return (
     <group name="guided-layer">
-      <Arrows d={d} trayId={tray} B={B} />
-      <Grips d={d} baseId={d.trays[tray].baseId} B={B} />
+      {arrows && <Arrows d={d} trayId={tray} B={B} />}
+      {grips && <Grips d={d} baseId={d.trays[tray].baseId} B={B} />}
       <Spaces d={d} B={B} />
     </group>
   );
