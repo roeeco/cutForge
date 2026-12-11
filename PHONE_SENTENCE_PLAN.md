@@ -223,6 +223,8 @@ empty"*):
   are named as the cards are (*Open box*); the stage frames the thing as it is shown (a lid lying beside its tray)
   for the stage's own shape, and lights the step's boards (the lid in *Lid*, the dividers in *Inside*) with a teal
   outline.
+- *No drag handles on the stage* (the owner, 11 December 2026: too messy on a small screen). The size rows resize;
+  the open row's one arrow shows which size. The dividers' grips stay, in *Inside* only.
 
 ## 5. Questions for the owner
 
