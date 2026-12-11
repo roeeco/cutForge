@@ -926,6 +926,11 @@ export type Tray = {
    * on a box standing on a base plate, the band's bottom edge grows a tab there, down into a slot in the plate. Absent: none.
    */
   bendTabs?: 'base' | 'seated';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md 5b: a window cut in the bend where the box faces front (`w` × `h`, its middle `y` up the
+   * wall), the slits kept a web clear of it. Absent: none.
+   */
+  bendWindow?: { shape: 'circle' | 'rect'; w: number; h: number; y: number };
   /** Milestone 71: this tray is the telescoping lid of the tray named (its base follows that box's outline, turned over on top of it). */
   lidOf?: string;
   /**

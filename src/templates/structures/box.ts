@@ -278,8 +278,13 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // G4: *pattern*, a field of small round holes on plywood, kept clear of the joints
       options: [{ value: 'none', label: 'sen.window.none' }, { value: 'circle', label: 'sen.window.circle' }, { value: 'rect', label: 'sen.window.rect' }, { value: 'pattern', label: 'sen.window.pattern' }],
       // on a flat front wall tall enough for one
-      allowed: (v, p, m) => v === 'none' || ((v !== 'pattern' || m.kind === 'plywood') && (p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
-      why: (v, _p, m) => (v === 'pattern' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.window'),
+      // (5b: on a round box of plywood, a circle or a rectangle cut in the bend, the slits kept clear of it)
+      allowed: (v, p, m) =>
+        v === 'none' ||
+        (p.shape === 'round'
+          ? m.kind === 'plywood' && v !== 'pattern' && Number(p.height) >= 30 && engine('window')(v, p, m) && bendWindowHolds(builtFor(def(), m, { ...p, window: v }))
+          : (v !== 'pattern' || m.kind === 'plywood') && (p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
+      why: (v, p, m) => (v === 'pattern' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'round' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.window'),
       affects: ['walls'],
     });
   if (o.addons.includes('finger'))
@@ -677,7 +682,13 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.spacesBy && p.spacesBy !== 'none') addSpaces(d, tray, p);
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
-  if (fw && p.window === 'pattern') {
+  if (p.shape === 'round' && d.material.kind === 'plywood' && (p.window === 'circle' || p.window === 'rect') && d.trays[tray]) {
+    // 5b: in the bend where the box faces front, its lower middle as on a flat wall
+    const H = d.trays[tray] && Math.max(...trayRing(d, d.trays[tray]).map((r) => d.panels[r.wall]?.h ?? 0));
+    const s = H * 0.35;
+    d.trays[tray].bendWindow = { shape: p.window, w: s, h: s, y: H * 0.45 };
+    solve(d);
+  } else if (fw && p.window === 'pattern') {
     if (d.material.kind === 'plywood') addHolePattern(d, fw.id);
   } else if (fw && p.window && p.window !== 'none') {
     // in the wall's lower middle, clear of a finger notch at its top
@@ -830,6 +841,12 @@ export function setBendTabs(d: Design, trayId: string | null | undefined, p: Par
   if (!trayId || (p.bendTabs !== 'base' && p.bendTabs !== 'seated') || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
   d.trays[trayId].bendTabs = p.bendTabs;
   solve(d);
+}
+
+/** 5b: does every tray that asks for a window in its bend have one cut? */
+export function bendWindowHolds(d: Design): boolean {
+  const bs = Object.values(d.connections).flatMap((c) => (c.wing ? wingBands(d, c) : []));
+  return bs.some((b) => b.window) && !bs.some((b) => b.windowShort);
 }
 
 /** 4d(ii): is every tray that asks for its strip keyed mid-wall keyed there (not at the corner: the strip outgrew the sheet)? */

@@ -997,6 +997,28 @@
   "record": "793b35cbfdf125e5",
   "pieces": "23570b1ca6de532c"
  },
+ "flexDoor/flexEnds=half": {
+  "boards": 7,
+  "joints": {
+   "fold": 4,
+   "tabslot": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "927d0fd053c53677",
+  "pieces": "a981859aff984457"
+ },
+ "flexDoor/opening=bottom": {
+  "boards": 7,
+  "joints": {
+   "fold": 4,
+   "tabslot": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "927d0fd053c53677",
+  "pieces": "86c63e9285ca1321"
+ },
  "flyerStand": {
   "boards": 2,
   "joints": {

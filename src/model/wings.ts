@@ -212,10 +212,42 @@ function wingBandsOf(d: Design, c: Connection): Band[] {
         { x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: -Infinity, y1: q.top + 2 * t },
         ...(ring ? [{ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: H - 2 * t, y1: Infinity }] : []),
       ]));
-    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos, ...(tabs?.tabs.length ? { tabs: tabs.tabs } : {}), ...(tabs?.short ? { tabsShort: true } : {}) });
+    // 5b: a window where the box faces front, if that is in this band, the slits kept a web clear of it
+    const win = bendWindowAt(d, c, { x: -nrm.x, y: -nrm.y }, phi, lb, H, t);
+    if (win?.window) {
+      const q = win.window;
+      pattern = keepOut(pattern, [{ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: q.y - q.h / 2 - 2 * t, y1: q.y + q.h / 2 + 2 * t }]);
+      pattern = { ...pattern, lines: { ...pattern.lines, paths: [...pattern.lines.paths, { pts: windowOutline(q), closed: true }] } };
+    }
+    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos, ...(tabs?.tabs.length ? { tabs: tabs.tabs } : {}), ...(tabs?.short ? { tabsShort: true } : {}), ...(win?.window ? { window: win.window } : {}), ...(win?.short ? { windowShort: true } : {}) });
     pos += lb;
   }
   return out;
+}
+
+/**
+ * 5b: the tray's bend window in a band, if the outline faces front (-y in the base) somewhere along it: the outline's
+ * outward normal turns from `n0` by `phi` along the band. `short`: it faces front here but the window, its web and the
+ * band's edges leave no room.
+ */
+function bendWindowAt(d: Design, c: Connection, n0: P2, phi: number, lb: number, H: number, t: number): { window?: NonNullable<Band['window']>; short?: boolean } | null {
+  const tray = c.trayId ? d.trays[c.trayId] : undefined;
+  const w = tray?.bendWindow;
+  if (!w || matOf(d, c.a.panelId).kind !== 'plywood') return null;
+  const a0 = Math.atan2(n0.y, n0.x);
+  let da = -Math.PI / 2 - a0;
+  while (da < -1e-9) da += 2 * Math.PI;
+  if (da > phi + 1e-9) return null;
+  const s = (lb * da) / phi;
+  const ok = s - w.w / 2 - 2 * t >= 0 && s + w.w / 2 + 2 * t <= lb && w.y - w.h / 2 >= 3 * t && w.y + w.h / 2 <= H - 3 * t;
+  return ok ? { window: { s, y: w.y, w: w.w, h: w.h, shape: w.shape } } : { short: true };
+}
+
+/** 5b: a bend window's outline in band coordinates (a circle as a polygon of 48 sides). */
+function windowOutline(q: NonNullable<Band['window']>): P2[] {
+  if (q.shape === 'rect')
+    return [{ x: q.s - q.w / 2, y: q.y - q.h / 2 }, { x: q.s + q.w / 2, y: q.y - q.h / 2 }, { x: q.s + q.w / 2, y: q.y + q.h / 2 }, { x: q.s - q.w / 2, y: q.y + q.h / 2 }];
+  return Array.from({ length: 48 }, (_, i) => ({ x: q.s + (q.w / 2) * Math.cos((i * Math.PI) / 24), y: q.y + (q.h / 2) * Math.sin((i * Math.PI) / 24) }));
 }
 
 /** A bend tab's width along the band (mm, T): as a curved slot's tab. */
