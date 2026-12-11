@@ -17,9 +17,13 @@ import { setMode } from '../easy/mode';
 import { thingsFor, type Thing } from './things';
 import { StartModes } from '../ui/StartModes';
 
+function thingAssetKey(th: Thing): string {
+  return th.mission ? `mission:${th.mission}` : `guided:${th.id}`;
+}
+
 const thumbs = new Map<string, string | null>();
 function thumbOf(th: Thing, m: MaterialProfile): string | null {
-  const staticUrl = presetAssetUrl(m.id, `guided:${th.id}`);
+  const staticUrl = presetAssetUrl(m.id, thingAssetKey(th));
   if (staticUrl) return staticUrl;
   const key = `thing:${th.id}:${m.id}:${m.thickness}`;
   if (!thumbs.has(key)) {
@@ -58,7 +62,7 @@ function Card({ th, m }: { th: Thing; m: MaterialProfile }) {
   }, [th.id, m.id, m.thickness, ok]);
   return (
     <button className={`g-card${ok ? '' : ' off'}`} disabled={!ok} onClick={() => startThing(th, m, t(th.title))} data-testid={`g-thing-${th.id}`} aria-describedby={ok ? undefined : `g-why-${th.id}`}>
-      <span className="art"><PresetThumb src={src} matId={ok ? m.id : undefined} cutPlanKey={ok ? `guided:${th.id}` : null} /></span>
+      <span className="art"><PresetThumb src={src} matId={ok ? m.id : undefined} cutPlanKey={ok ? thingAssetKey(th) : null} /></span>
       <span className="cap">
         {th.mission && <span className="g-tag">{t('g.start.mission')}</span>}
         <strong>{t(th.title)}</strong>
