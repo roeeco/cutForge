@@ -522,7 +522,11 @@ function planStrip(d: Design, t: Tray) {
     const c = wing(k);
     if (c.kind === 'fold') {
       const lb = wingLength(d, c);
-      const add = lb + (d.panels[k.b]?.w ?? 0);
+      // the closing corner's band goes with the wall before it: counted with the last wall (4d(i)); a strip that fitted
+      // with it fits as before, so only a strip too long for the sheet changes
+      const then = next.get(k.b);
+      const tail = then && then === close ? wingLength(d, wing(then)) : 0;
+      const add = lb + (d.panels[k.b]?.w ?? 0) + tail;
       if (acc + add > max + 1e-6) {
         c.kind = 'key';
         acc = 0;

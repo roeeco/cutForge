@@ -131,6 +131,11 @@ export type RoundShape = {
    * start and close on a flat place. Added when a circle or oval is walled.
    */
   seam?: { at: number; w: number };
+  /**
+   * PLYWOOD_ENGINE_PLAN.md 4d(i): a second seam flat across from the first, so a wall too long for the sheet stands on
+   * two flats and is keyed at each, in two strips. Absent: one flat, as before.
+   */
+  seamB?: { at: number; w: number };
 };
 export type WallCorner = 'tl' | 'tr' | 'bl' | 'br';
 export type WallSketch = {

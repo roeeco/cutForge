@@ -1,6 +1,7 @@
 // Quick build's five actions as recipes over the existing ops (milestone 38).
 import { bestReach } from '../model/bendPatterns';
 import { defaultEnd, defaultSeam, MIN_END } from '../model/round';
+import { stripMax } from '../model/wings';
 // Each one is what doing the same steps in Workshop makes; the stage runs it
 // as one preview transaction confirmed with ✓ (one undo step).
 import type { Design, DetailOp, DetailShape, DividerRec, MaterialProfile, P2, SketchPt, V3 } from '../model/types';
@@ -149,7 +150,13 @@ export function addRoundBox(d: Design, x0: number, z0: number, x1: number, z1: n
   const rEnd = circle ? undefined : Math.min(Math.min(w, h) / 2, Math.max(defaultEnd(w, h), min));
   // with its seam flat from the start, so the walls rising as a ghost stand on it
   const seam = defaultSeam(d.material.kind);
-  return addRoundPanel(d, cx - w / 2, cz + h / 2, w, h, circle ? { shape: 'circle', seam } : { shape: 'oval', rEnd, seam });
+  // PLYWOOD_ENGINE_PLAN.md 4d(i): a plywood wall longer than the sheet stands on two flats, across from each other, and
+  // is keyed at each (before, the box was refused as too big for the sheet)
+  const a = Math.max(w, h) / 2, b = Math.min(w, h) / 2;
+  const around = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))) + Math.PI * d.material.thickness;
+  const two = d.material.kind === 'plywood' && around > stripMax(d, d.material);
+  const seamB = two ? { at: seam.at - Math.PI, w: seam.w } : undefined;
+  return addRoundPanel(d, cx - w / 2, cz + h / 2, w, h, circle ? { shape: 'circle', seam, ...(seamB ? { seamB } : {}) } : { shape: 'oval', rEnd, seam, ...(seamB ? { seamB } : {}) });
 }
 
 /**

@@ -143,6 +143,8 @@ function sketch(s: unknown, where: string) {
       if (k.round.rEnd !== undefined) num(k.round.rEnd, `${where}.round.rEnd`, { min: 0 });
       // its seam flat (milestone 65)
       if (k.round.seam !== undefined && !(isObj(k.round.seam) && Number.isFinite(k.round.seam.at) && Number.isFinite(k.round.seam.w) && k.round.seam.w > 0)) delete k.round.seam;
+      // and a second one across from it (PLYWOOD_ENGINE_PLAN.md 4d(i)), only beside a first
+      if (k.round.seamB !== undefined && !(k.round.seam && isObj(k.round.seamB) && Number.isFinite(k.round.seamB.at) && Number.isFinite(k.round.seamB.w) && k.round.seamB.w > 0)) delete k.round.seamB;
     }
   } else if (k.kind === 'wall') {
     // a matched wall's leader (milestone 46): a link to a board that is not there is dropped (solve keeps the shape)

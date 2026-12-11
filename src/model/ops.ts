@@ -2813,7 +2813,7 @@ export function addRoundPanel(d: Design, x: number, z: number, w: number, h: num
   if (w < MIN_PANEL || h < MIN_PANEL) return null;
   const id = addRootPanel(d, x, z, w, h);
   const p = d.panels[id];
-  const shape: RoundShape = { ...(round.shape === 'oval' ? { shape: 'oval', rEnd: round.rEnd ?? defaultEnd(w, h) } : { shape: round.shape }), ...(round.seam && round.shape !== 'stadium' ? { seam: round.seam } : {}) };
+  const shape: RoundShape = { ...(round.shape === 'oval' ? { shape: 'oval', rEnd: round.rEnd ?? defaultEnd(w, h) } : { shape: round.shape }), ...(round.seam && round.shape !== 'stadium' ? { seam: round.seam, ...(round.seamB ? { seamB: round.seamB } : {}) } : {}) };
   const r = roundPts(w, h, shape);
   p.sketch = { kind: 'poly', pts: r.pts, edgeIds: r.edgeIds, round: shape };
   normalizeSketch(p);
@@ -2831,7 +2831,7 @@ export function setRoundShape(d: Design, panelId: string, patch: Partial<RoundSh
   // a circle is as wide as it is deep: the size typed (or the larger, from another shape)
   if (shape === 'circle') w = h = patch.w ?? patch.h ?? Math.max(w, h);
   const rEnd = shape === 'oval' ? (patch.rEnd ?? (cur.shape === 'oval' ? cur.rEnd : undefined) ?? defaultEnd(w, h)) : undefined;
-  p.sketch.round = { shape, ...(rEnd !== undefined ? { rEnd: Math.max(MIN_END, Math.round(rEnd * 100) / 100) } : {}), ...(cur.seam && shape !== 'stadium' ? { seam: cur.seam } : {}) };
+  p.sketch.round = { shape, ...(rEnd !== undefined ? { rEnd: Math.max(MIN_END, Math.round(rEnd * 100) / 100) } : {}), ...(cur.seam && shape !== 'stadium' ? { seam: cur.seam, ...(cur.seamB ? { seamB: cur.seamB } : {}) } : {}) };
   remakeRound(p, w, h);
   solve(d);
   return true;
