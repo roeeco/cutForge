@@ -1,0 +1,56 @@
+// PLYWOOD_ENGINE_PLAN.md T: the tabbed living hinge, the base's tabs through the middle of each bend.
+import { describe, expect, it } from 'vitest';
+import { MATERIALS } from '../src/model/materials';
+import { defaults, generate, templateById } from '../src/templates/registry';
+import { validate } from '../src/model/validate';
+import { mainTray } from '../src/templates/structures/box';
+import { wingBands } from '../src/model/wings';
+import type { Design } from '../src/model/types';
+
+const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
+const box = templateById('box')!;
+const bands = (d: Design) => Object.values(d.connections).flatMap((c) => (c.wing ? wingBands(d, c) : []));
+
+describe('the tabbed living hinge (T)', () => {
+  it('none is as today; base: one tab at each corner bend, its slits kept clear of the notch, clean', { timeout: 60_000 }, () => {
+    const at = { ...defaults(box), width: 120, depth: 90, height: 50, shape: 'rounded', bendRadius: 30 };
+    const plain = generate(box, PLY, at);
+    expect(plain.trays[mainTray(plain)!].bendTabs).toBeUndefined();
+    expect(bands(plain).every((b) => !b.tabs)).toBe(true);
+    const d = generate(box, PLY, { ...at, bendTabs: 'base' });
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+    const bs = bands(d);
+    expect(bs).toHaveLength(4);
+    for (const b of bs) {
+      expect(b.tabs).toHaveLength(1);
+      expect(b.tabs![0].s).toBeCloseTo(b.lb / 2, 6);
+      // no slit comes within two boards of the notch
+      const q = b.tabs![0];
+      for (const l of b.pattern.lines.cuts)
+        if (Math.abs(l.a.x - q.s) < q.w / 2 + 2 * 3) expect(Math.min(l.a.y, l.b.y)).toBeGreaterThanOrEqual(q.top + 2 * 3 - 1e-9);
+    }
+    // fewer slits than without the tabs, the same columns
+    expect(bs[0].pattern.count).toBe(bands(plain)[0].pattern.count);
+  });
+
+  it('a round box takes three tabs round its one long bend', { timeout: 60_000 }, () => {
+    const d = generate(box, PLY, { ...defaults(box), width: 100, depth: 100, height: 50, shape: 'round', bendTabs: 'base' });
+    expect(validate(d).map((i) => i.key)).toEqual([]);
+    expect(bands(d).flatMap((b) => b.tabs ?? [])).toHaveLength(3);
+  });
+
+  it('is offered on the bent-wall presets, refused on card and on a bend too short', { timeout: 120_000 }, () => {
+    // (the rounded polygon's own corners, 72° at 25 mm, are too short for a tab: at 50 mm they take one)
+    for (const [id, more] of [['roundPolyBox', { radius: 50, size: 200 }], ['roundTrapBox', {}], ['heartBox', {}]] as const) {
+      const t = templateById(id)!;
+      const d = generate(t, PLY, { ...defaults(t), ...more, bendTabs: 'base' });
+      expect(validate(d).map((i) => i.key), id).toEqual([]);
+      expect(bands(d).some((b) => b.tabs?.length), id).toBe(true);
+    }
+    const poly = templateById('roundPolyBox')!;
+    expect(poly.params.find((x) => x.key === 'bendTabs')!.allowed!('base', defaults(poly), PLY)).toBe(false);
+    const w = box.params.find((x) => x.key === 'bendTabs')!;
+    expect(w.when!({ ...defaults(box), shape: 'rounded' }, MATERIALS.find((m) => m.kind === 'card')!)).toBe(false);
+    expect(w.allowed!('base', { ...defaults(box), width: 120, depth: 90, height: 50, shape: 'rounded', bendRadius: 10 }, PLY)).toBe(false);
+  });
+});

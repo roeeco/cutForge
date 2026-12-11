@@ -207,3 +207,46 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 | 6 | Keep today's crown chest as a kind when the arched chest arrives? | Yes; the arched chest goes first only after the cut |
 | 7 | Drop the lug-and-ear hinge (G7) and leave shared cut lines (G8) for later? | Yes |
 | 8 | Order: E0, then the small G steps, 4a/4d(i)/4e and 7, then T, while the test sheet waits for the rest? | Yes |
+
+## 12. Status (11 December 2026)
+
+**Built**, in the approved order, each behind a word whose default builds as before (fingerprints changed by additions only, except 4a's two sizes refused before that now build, R3):
+
+| Step | What it gives |
+|---|---|
+| E0 | Fingerprints of every preset on every material (`tests/fingerprints`) |
+| G3 | Base plate corners *square / round / chamfer*; an engraved field on a box's lid |
+| G5 | Stacking bin fronts *slope / hand slot / scoop / slats*; rounded step feet (`feet`) |
+| G6 | Sliding-lid box with a framed top (`slideTop`) |
+| 4a | Bend radius word (`bendRadius`: *auto* or 10–50 mm) |
+| 4d(i) | A round box too long for the sheet is keyed in two strips |
+| 4e | Oval box (a style on the round box card) |
+| 7a, 7b | Boards crossing at any angle in half-slots (`crossAny`), with the reason when they cannot |
+| 7c | **Fin lantern** (new plywood card, LED candle only) |
+| G1 | Two lids on pins meeting over a divider (`lids`) |
+| G2 | Slotted corners on the box and tray (`wallJoin`) |
+| G4 | Corner feet without tongues (`boxFeet`); a window's *pattern* of small holes |
+| T (base) | Tabbed living hinge at the base (`bendTabs: base`) on the box's *rounded* and *round* shapes and on the rounded polygon, rounded trapezoid and heart boxes |
+
+**T as built, against §3.** The base's edge is flush with the band's bottom, so the *through-slot* is a notch up from the band's bottom edge, and the base's tab carries a head outside the band (it keeps the curve from bowing out). *Base and top* waits for a board to fix into at the top (4c's rim ring). T is not yet on the flex-door, roll-top, bread box or the arched lid: they are bands of their own (`slitStrip`, `bands.ts`), not a tray's corners.
+
+**Left to build:**
+
+| Step | Presets it gives or changes |
+|---|---|
+| T on other bends | Flex-door (both kinds), roll-top, bread box (tabs into the side plates); the box's arched lid (tabs into the end walls) |
+| 4b | Bent-wall boxes *seated* on an overhanging base: `overhang: plate` on rounded outlines |
+| 4c | Rim ring on a bent-wall box (`topRing`); with it `bendTabs: base and top` |
+| 4d(ii) | A bent-wall box keyed in the middle of a straight wall (`seam`: *corner* / *flat run*) |
+| 5a | **Tissue box** (half-round ends, height = 2R) |
+| 5b | A window in a bent wall (slits kept out of it) |
+| 5c | Flex-door box opening underneath (`opening`) |
+| 5d | **Arched lid box** (open strip: back, hinge and flap; peg catch) |
+| 6a | Shaped lid tray on the integrated hinge |
+| 6b | Sloped split of box and lid (`splitFront`, `splitBack`) |
+| 6c | Hasp on a chest's lid tray |
+| 6d | **Treasure chest**: the arched chest as a kind on the Chest card |
+| 6e | **Flip-top box** (new card) |
+| P8 | *Rustic* grain wired into the plywood settings |
+
+**For the owner (R2: after the test cut, preset by preset):** tabs on today's bent presets; the *Keepsake* with slotted corners; the *Gift box*'s chamfered plate; the *Bottle box* with a pattern and corner feet; the arched chest first on the Chest card.

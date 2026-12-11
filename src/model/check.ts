@@ -399,6 +399,9 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.chest !== undefined && !(isObj(x.chest) && Number.isFinite(x.chest.open) && x.chest.open > 0 && x.chest.open <= 180)) delete x.chest;
   if (x.insideCorners !== undefined && x.insideCorners !== 'finger') delete x.insideCorners;
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;
+  // G2 and T: slotted corners' reach and tabs along the bends; a bad value is dropped, the tray kept
+  if (x.slotCorners !== undefined && !(Number.isFinite(x.slotCorners) && x.slotCorners > 0 && x.slotCorners < 1000)) delete x.slotCorners;
+  if (x.bendTabs !== undefined && x.bendTabs !== 'base') delete x.bendTabs;
   if (x.lidAt !== undefined && !(isObj(x.lidAt) && Number.isFinite(x.lidAt.x) && Number.isFinite(x.lidAt.y) && Math.abs(x.lidAt.x) <= COORD_LIMIT && Math.abs(x.lidAt.y) <= COORD_LIMIT)) delete x.lidAt;
   if (x.pin !== undefined) {
     if (!isObj(x.pin)) delete x.pin;

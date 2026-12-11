@@ -912,6 +912,12 @@ export type Tray = {
   ends?: { top?: EndSpec; bottom?: EndSpec };
   /** Milestone 65: what holds its curved walls to the base (glue teeth, tabs in curved slots, nothing); absent: by the base and material (`curveKindOf`). */
   curveKind?: 'teeth' | 'tabslot' | 'none';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md T: tabs midway along its bends. *base*: where its walls stand down beside the base (plywood
+   * fingers), the base keeps a tab at each bend's middle (two, at its thirds, past 120°; three past 240°) reaching out
+   * through a notch in the band's bottom edge, a head outside it; the band's slits are kept clear of it. Absent: none.
+   */
+  bendTabs?: 'base';
   /** Milestone 71: this tray is the telescoping lid of the tray named (its base follows that box's outline, turned over on top of it). */
   lidOf?: string;
   /**

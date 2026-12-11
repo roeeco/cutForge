@@ -57,6 +57,13 @@ export type Band = {
   wing?: boolean;
   /** A corner's band: where it starts along the strip from the wall's end (milestone 65: a corner may have several). */
   pos?: number;
+  /**
+   * PLYWOOD_ENGINE_PLAN.md T: the base's tabs through this band (band coordinates: `s` the middle along it, `w` the
+   * notch's width, `top` the notch's top above the band's bottom edge); `short`: the band is too short to leave its
+   * hinge room either side of them, so it has none.
+   */
+  tabs?: { s: number; w: number; top: number }[];
+  tabsShort?: boolean;
 };
 
 /** A fold's inner radius: its own, else the material's pattern radius on plywood (a living hinge), else a crease (0). */

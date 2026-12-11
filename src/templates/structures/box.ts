@@ -27,6 +27,7 @@ import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
+import { wingBands } from '../../model/wings';
 import { minWeb, tOf } from '../../model/materials';
 import { chestSizes } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
@@ -364,6 +365,8 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // PLYWOOD_ENGINE_PLAN.md T: tabs of the base through the middle of each bend (a rounded or round box of plywood)
+  out.push(bendTabsWord(def, (p, m) => m.kind === 'plywood' && (p.shape === 'rounded' || p.shape === 'round')));
   // PLYWOOD_ENGINE_PLAN.md G2: slotted corners, the walls running past each other and crossing in half-laps (the
   // slotted box's corner, keeping the box's lid, window, handles and spaces); not with a lid that sits over or round
   // the walls' ends, stacking tongues, or grips cut in the walls' corners
@@ -631,6 +634,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
   if (slotted) slotWallCorners(d, tray);
+  // T: the base's tabs through the bends
+  if (p.shape === 'rounded' || p.shape === 'round') setBendTabs(d, tray, p);
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
   // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
@@ -790,6 +795,34 @@ export function addHolePattern(d: Design, wallId: string): string | null {
   const dt = id ? d.panels[wallId].details.find((x) => x.id === id) : undefined;
   if (dt) dt.array = { nx, ny, dx: pitch, dy: pitch };
   return id;
+}
+
+/** T: give a tray's bends the base's tabs, as the word asks (plywood). */
+export function setBendTabs(d: Design, trayId: string | null | undefined, p: Params) {
+  if (!trayId || p.bendTabs !== 'base' || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
+  d.trays[trayId].bendTabs = 'base';
+  solve(d);
+}
+
+/** T: does a design ask for tabs on its bends and leave a bend without them (too short), or have no bend to take one? */
+export function bendTabsMissing(d: Design): boolean {
+  const bands = Object.values(d.connections).flatMap((c) => (c.wing ? wingBands(d, c) : []));
+  return !bands.some((b) => b.tabs?.length) || bands.some((b) => b.tabsShort);
+}
+
+/**
+ * T, the tabbed living hinge: the word `bendTabs` on a template whose box has bends round its base's corners (plywood):
+ * *base*, a tab of the base through each bend's middle; refused where a bend is too short to keep its hinge round one.
+ */
+export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: MaterialProfile) => boolean): ParamDef {
+  return {
+    key: 'bendTabs', label: 'sen.bendTabs', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.bendTabs.none' }, { value: 'base', label: 'sen.bendTabs.base' }],
+    when,
+    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && when(p, m) && cleanWith(def(), m, p, 'bendTabs', v) && !bendTabsMissing(builtFor(def(), m, { ...p, bendTabs: v }))),
+    why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.bendTabsShort'),
+    affects: ['walls'],
+  };
 }
 
 /** How far walls run past a slotted corner (mm, G2): as the slotted box's, at least a web and the board's thickness. */

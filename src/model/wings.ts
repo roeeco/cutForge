@@ -18,7 +18,7 @@ import { findEdge, segLength, sketchFillets } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { flatK, matOf, minWeb, tOf } from './materials';
 import { v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
-import { bandPattern } from './bendPatterns';
+import { bandPattern, type BandPattern, type Seg } from './bendPatterns';
 import type { Band } from './bands';
 import { autoFlap } from './seams';
 import { memo } from './derived';
@@ -202,11 +202,56 @@ function wingBandsOf(d: Design, c: Connection): Band[] {
     const up = v3norm(v3sub(W({ x: P.x + nrm.x, y: P.y + nrm.y }), Aw));
     const T1 = { x: 0, y: 0 }, Cc = { x: 0, y: Ro };
     const T2 = { x: -Ro * Math.sin(phi), y: Ro * (1 - Math.cos(phi)) };
-    const pattern = bandPattern({ m, r: Math.max(0, r), len: H, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
-    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos });
+    let pattern = bandPattern({ m, r: Math.max(0, r), len: H, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
+    // T: the base's tabs through the band, the slits kept clear of them
+    const tabs = baseTabs(d, c, m, lb, phi, lift, tOf(d, base.id), matOf(d, base.id).clearance);
+    if (tabs?.tabs.length) pattern = keepOut(pattern, tabs.tabs.map((q) => ({ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: -Infinity, y1: q.top + 2 * t })));
+    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos, ...(tabs?.tabs.length ? { tabs: tabs.tabs } : {}), ...(tabs?.short ? { tabsShort: true } : {}) });
     pos += lb;
   }
   return out;
+}
+
+/** A bend tab's width along the band (mm, T): as a curved slot's tab. */
+export const bendTabWidth = (t: number) => Math.max(8, 3 * t);
+
+/**
+ * T: where the base's tabs go through a corner's band, or null where it has none (the tray asks for none, or its
+ * walls stand on the base, where `curveKindOf` holds the bands). One at the middle; two at the thirds past 120°;
+ * three past 240°. A band too short to leave its hinge room (the slits' keep-out and a web) either side of every tab
+ * takes none, and says so (`short`).
+ */
+function baseTabs(d: Design, c: Connection, m: MaterialProfile, lb: number, phi: number, lift: number, tB: number, clB: number): { tabs: { s: number; w: number; top: number }[]; short: boolean } | null {
+  const tray = c.trayId ? d.trays[c.trayId] : undefined;
+  if (tray?.bendTabs !== 'base' || m.kind !== 'plywood' || lift >= tB - 1e-6) return null;
+  const t = m.thickness;
+  const n = phi > (4 * Math.PI) / 3 + 1e-6 ? 3 : phi > (2 * Math.PI) / 3 + 1e-6 ? 2 : 1;
+  const w = bendTabWidth(t) + clB;
+  const room = lb / (n + 1) - (w / 2 + 2 * t);
+  if (room < Math.max(4, 2 * t)) return { tabs: [], short: true };
+  return { tabs: Array.from({ length: n }, (_, k) => ({ s: (lb * (k + 1)) / (n + 1), w, top: tB - lift + clB / 2 })), short: false };
+}
+
+/** A band's pattern with its lines kept out of some areas (band coordinates): straight lines cut short, paths through them dropped. */
+function keepOut(p: BandPattern, areas: { x0: number; x1: number; y0: number; y1: number }[]): BandPattern {
+  const inX = (x: number) => areas.filter((a) => x >= a.x0 && x <= a.x1);
+  const clip = (l: Seg): Seg[] => {
+    let parts: Seg[] = [l];
+    for (const a of inX(l.a.x)) {
+      parts = parts.flatMap((q) => {
+        const lo = Math.min(q.a.y, q.b.y), hi = Math.max(q.a.y, q.b.y);
+        const out: Seg[] = [];
+        if (lo < a.y0) out.push({ a: { x: q.a.x, y: lo }, b: { x: q.a.x, y: Math.min(hi, a.y0) } });
+        if (hi > a.y1) out.push({ a: { x: q.a.x, y: Math.max(lo, a.y1) }, b: { x: q.a.x, y: hi } });
+        return out;
+      });
+    }
+    // what is left of a slit too short to be one is left uncut
+    return parts.filter((q) => Math.abs(q.b.y - q.a.y) >= 2);
+  };
+  const hit = (q: { x: number; y: number }) => areas.some((a) => q.x >= a.x0 && q.x <= a.x1 && q.y >= a.y0 && q.y <= a.y1);
+  const L = p.lines;
+  return { ...p, lines: { scores: L.scores.flatMap(clip), cuts: L.cuts.flatMap(clip), paths: L.paths.filter((q) => !q.pts.some(hit)) } };
 }
 
 /** Is this wing's next wall folded off the base (so it cannot also continue the band in the net)? */
@@ -395,7 +440,29 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
     for (let j = 0; j < arcs.length; j++) {
       const b = bs[j], arc = arcs[j];
       const ext = 0.002 * b.lb;
-      g.cuts = [...(g.cuts ?? []), { panelId: base.id, poly: sector(j, -ext, b.lb + ext, -0.5, arc.r - b.r + clB / 2) }];
+      // T: the base is left whole where its tabs reach out through the band
+      const keep = (b.tabs ?? []).map((q) => [q.s - (q.w - clB) / 2, q.s + (q.w - clB) / 2] as const);
+      const runs: [number, number][] = [];
+      let from = -ext;
+      for (const [k0, k1] of keep) {
+        runs.push([from, k0]);
+        from = k1;
+      }
+      runs.push([from, b.lb + ext]);
+      for (const [r0, r1] of runs) if (r1 - r0 > 1e-6) g.cuts = [...(g.cuts ?? []), { panelId: base.id, poly: sector(j, r0, r1, -0.5, arc.r - b.r + clB / 2) }];
+      const X = x0 + (b.pos ?? 0);
+      for (const q of b.tabs ?? []) {
+        // the tab's head outside the band, a play off its outer face, and its neck through the band's notch
+        const n0 = q.s - (q.w - clB) / 2, n1 = q.s + (q.w - clB) / 2, hd = Math.max(2, mA.thickness);
+        const out0 = off - clB / 2, out1 = out0 - hd;
+        const arcPts = (s0: number, s1: number, inward: number) => {
+          const k = Math.max(2, Math.ceil(((s1 - s0) / Math.max(1e-9, b.lb)) * arc.turn / 0.05));
+          return Array.from({ length: k + 1 }, (_, i) => onArc(j, s0 + ((s1 - s0) * i) / k, inward));
+        };
+        g.adds.push({ panelId: base.id, poly: [...arcPts(n0 - hd, n1 + hd, out1), onArc(j, n1 + hd, out0), onArc(j, n1, out0), ...arcPts(n1, n0, off + 0.5), onArc(j, n0, out0), onArc(j, n0 - hd, out0)] });
+        // its notch up from the band's bottom edge
+        g.cuts = [...(g.cuts ?? []), { panelId: A.id, poly: [{ x: X + q.s - q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: q.top }, { x: X + q.s - q.w / 2, y: q.top }] }];
+      }
     }
   // tabs need a web between their slots and the base's edge: under a wall standing at the edge (a fold) the bands are glued with teeth instead
   const want = curveKindOf(d, tray);
