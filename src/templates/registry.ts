@@ -176,6 +176,37 @@ export function regenerate(old: Design, params: Params, material: MaterialProfil
   return { design: d, lost };
 }
 
+/**
+ * Another structure for a design (PLYWOOD_PRESETS_PLAN.md P1: a plywood card's kind built on another structure, the
+ * scoop tray under the organiser): the new structure's design at these words, keeping the design's name, its sheet
+ * settings, what goes inside, and where the student moved it. The student's own shapes and boards are not carried
+ * across structures: they are returned as lost.
+ */
+export function restructure(old: Design, id: string, params: Params): { design: Design; lost: Lost[] } {
+  const t = templateById(id);
+  const was = old.template && templateById(old.template.id);
+  if (!t) return { design: old, lost: [] };
+  if (was && was.id === id) return regenerate(old, params);
+  const d = generate(t, old.material, params);
+  d.id = old.id;
+  d.name = old.name;
+  d.sheetMargin = old.sheetMargin;
+  d.sheetSpacing = old.sheetSpacing;
+  d.allowRotate = old.allowRotate;
+  if (old.materials) d.materials = JSON.parse(JSON.stringify(old.materials));
+  const lost: Lost[] = [];
+  const fresh = was ? generate(was, old.material, old.template!.params) : null;
+  for (const pid of old.order) {
+    const o = old.panels[pid];
+    if (!o) continue;
+    const mine = pid.startsWith(PREFIX) ? studentDetails(o.details, fresh?.panels[pid]?.details ?? []).mine.length : o.details.length + 1;
+    if (mine) lost.push({ panel: o.name, shapes: pid.startsWith(PREFIX) ? mine : o.details.length });
+  }
+  if (fresh) keepMove(old, fresh, d);
+  solve(d);
+  return { design: d, lost };
+}
+
 const isRoot = (x: Design, id: string) => !!x.panels[id] && !Object.values(x.connections).some((c) => c.grown && c.b.panelId === id);
 const unit = (f: Frame): [V3, V3, V3] => {
   const u = v3norm(f.u), v = v3norm(f.v);

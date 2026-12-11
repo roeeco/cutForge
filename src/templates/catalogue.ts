@@ -498,7 +498,130 @@ function cachedChoice(value: Value, m: MaterialProfile, p: Params, current: Valu
   return choices.get(key)!;
 }
 
-export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryChoice; key: string };
+// ---------------------------------------------------------------------------
+// The plywood list (PLYWOOD_PRESETS_PLAN.md §6, P1): seven groups, and cards that take others in as kinds
+
+/** The plywood list's groups, in order (`ply.group.<id>`). */
+export type PlyGroup = 'everyday' | 'gift' | 'bent' | 'crates' | 'desk' | 'shelves' | 'games';
+
+/**
+ * A card of the plywood list: the catalogue cards it takes in, whole (`cards`, the first its host: its title and its
+ * word unless it has its own), and single variants of others (`plus`, taken from their cards; `minus`, left out).
+ */
+type PlyCardSpec = { id: string; title?: MsgKey; word?: MsgKey; cards: string[]; plus?: string[]; minus?: string[] };
+
+/**
+ * The plywood list (the owner, 11 December 2026): 62 cards in two headings became 46 in seven groups (the four new
+ * designs, Flip-top box, Basket, Wavy planter and Fin lantern, are added when built). A card's id is its host's, or
+ * its own where it is new; every variant keeps its id and its structure, so saved designs and class lists keep
+ * working. Card and corrugated lists are the catalogue's own.
+ */
+const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
+  { group: 'everyday', cards: [
+    { id: 'openBox', cards: ['openBox', 'frontOpen'], minus: ['crate'] },
+    { id: 'liddedBox', cards: ['liddedBox'] },
+    { id: 'hingedBox', cards: ['hingedBox', 'diceBox'] },
+    { id: 'slideBox', cards: ['slideBox'] },
+    { id: 'drawerBox', cards: ['drawerBox'] },
+    { id: 'organiser', word: 'card.organiser.word', cards: ['organiser', 'scoopTray', 'scoopOrganiser', 'gridfinityBase', 'gridInsert'] },
+    { id: 'shapedBox', title: 'card.shapedBox', word: 'card.shapedBox.word', cards: ['chamferBox', 'coffinBox', 'tetrominoBox', 'starBox'] },
+  ] },
+  { group: 'gift', cards: [
+    { id: 'chest', cards: ['chest'] },
+    { id: 'showcase', cards: ['showcase'] },
+    { id: 'frame', cards: ['frame'] },
+  ] },
+  { group: 'bent', cards: [
+    { id: 'bentWall', title: 'card.bentWall', word: 'card.bentWall.word', cards: ['roundBox', 'roundPolyBox', 'roundTrapBox', 'uBox', 'heartBox'] },
+    { id: 'flexDoor', cards: ['flexDoor'] },
+    { id: 'rollTop', cards: ['rollTop'] },
+    { id: 'bookCover', cards: ['bookCover'] },
+  ] },
+  { group: 'crates', cards: [
+    { id: 'crate', title: 'card.crate', word: 'card.crate.word', cards: ['stackBin', 'sieveStack'], plus: ['crate'] },
+    { id: 'caddy', cards: ['caddy'] },
+    { id: 'birdHouse', cards: ['birdHouse'] },
+    { id: 'louvreBox', cards: ['louvreBox'] },
+  ] },
+  { group: 'desk', cards: [
+    { id: 'penHolder', word: 'card.penHolder.word', cards: ['penHolder', 'penCup'] },
+    { id: 'magazineFile', cards: ['magazineFile'] },
+    { id: 'stand', cards: ['stand'] },
+    { id: 'laptopStand', cards: ['laptopStand'] },
+    { id: 'deskSign', cards: ['deskSign'] },
+    { id: 'bookend', cards: ['bookend'] },
+    { id: 'clockFace', cards: ['clockFace'] },
+    { id: 'dispenser', word: 'card.dispenser.word', cards: ['dispenser', 'hopper', 'canDispenser'] },
+  ] },
+  { group: 'shelves', cards: [
+    { id: 'shelf', cards: ['shelf', 'binRack', 'slantedShelf'] },
+    { id: 'bottleRack', word: 'card.bottleRack.word', cards: ['bottleRack', 'honeycombRack'] },
+    { id: 'recordRack', cards: ['recordRack'] },
+    { id: 'wallRack', cards: ['wallRack'] },
+    { id: 'toolHolder', cards: ['toolHolder'] },
+    { id: 'wallHooks', cards: ['wallHooks'] },
+    { id: 'rollHolder', cards: ['rollHolder'] },
+    { id: 'wallSteps', cards: ['wallSteps'] },
+    { id: 'pegboard', cards: ['pegboard'] },
+  ] },
+  { group: 'games', cards: [
+    { id: 'diceTower', cards: ['diceTower'] },
+    { id: 'gameBoard', cards: ['gameBoard'] },
+    { id: 'castle', cards: ['castle'] },
+    { id: 'gearbox', cards: ['gearbox'] },
+    { id: 'motorBracket', cards: ['motorBracket'] },
+    { id: 'spool', cards: ['spool'] },
+    { id: 'console', cards: ['console'] },
+  ] },
+];
+
+/** The plywood list's groups and cards, resolved from `PLY_SPEC`; a card it does not place goes under *More*. */
+let plyList: { group: PlyGroup | 'more'; cards: Card[] }[] | null = null;
+export function plyCatalogue(): { group: PlyGroup | 'more'; cards: Card[] }[] {
+  if (plyList) return plyList;
+  const byId = new Map(CATALOGUE.map((c) => [c.id, c]));
+  const vById = new Map(CATALOGUE.flatMap((c) => c.variants.map((v) => [v.id, v] as const)));
+  const taken = new Set<string>();
+  const out: { group: PlyGroup | 'more'; cards: Card[] }[] = PLY_SPEC.map((g) => ({
+    group: g.group,
+    cards: g.cards.map((spec) => {
+      const from = spec.cards.map((id) => byId.get(id)).filter((c): c is Card => !!c);
+      for (const c of from) taken.add(c.id);
+      const host = from[0];
+      const minus = new Set(spec.minus ?? []);
+      const variants = [...(spec.plus ?? []).map((id) => vById.get(id)).filter((v): v is Variant => !!v), ...from.flatMap((c) => c.variants)].filter((v) => !minus.has(v.id));
+      const live = from.filter((c) => c.status !== 'planned');
+      return {
+        ...host,
+        id: spec.id,
+        title: spec.title ?? host.title,
+        word: spec.word ?? host.word,
+        variants,
+        challenges: from.flatMap((c) => c.challenges),
+        status: live.some((c) => c.status === 'stable') ? 'stable' : live.length ? 'beta' : 'planned',
+        // (a crate's picture as the crate's, not the stacking bin's)
+        view: spec.plus?.length ? byId.get(cardOfVariantId(spec.plus[0]) ?? '')?.view ?? host.view : host.view,
+      } satisfies Card;
+    }),
+  }));
+  const rest = CATALOGUE.filter((c) => !taken.has(c.id) && c.group !== 'shapes');
+  out.push({ group: 'more', cards: rest });
+  plyList = out;
+  return out;
+}
+
+/** The catalogue card a variant is on, by the variant's id. */
+function cardOfVariantId(id: string): string | null {
+  return CATALOGUE.find((c) => c.variants.some((v) => v.id === id))?.id ?? null;
+}
+
+/** The plywood list's card a variant is a kind of (by the variant's id), and its group. */
+export function plyCardOf(variantId: string): { card: Card; group: PlyGroup | 'more' } | null {
+  for (const g of plyCatalogue()) for (const card of g.cards) if (card.variants.some((v) => v.id === variantId)) return { card, group: g.group };
+  return null;
+}
+
+export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryChoice; key: string; /** Its list's group heading. */ group: MsgKey };
 
 /**
  * The walk behind `sentenceCandidates`, one step at a time: it pushes each entry this material can make onto `out`,
@@ -506,9 +629,8 @@ export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryCho
  */
 function* candidateSteps(m: MaterialProfile, p: Params, current: Value | undefined, out: Candidate[]): Generator<void> {
   const structs = new Set(STRUCTURES().filter((x) => makes(x, m)).map((x) => x.id));
-  for (const g of SENTENCE_GROUPS)
-    for (const card of CATALOGUE) {
-      if (card.group !== g || card.status === 'planned') continue;
+  for (const { card, group } of listCards(m)) {
+      if (card.status === 'planned') continue;
       for (const v of card.variants) {
         if (!inSentence(v)) continue;
         const value = valueOf(v);
@@ -519,10 +641,19 @@ function* candidateSteps(m: MaterialProfile, p: Params, current: Value | undefin
           if (!listed) continue;
         } else if (!structs.has(v.structure!)) continue;
         const choice = cachedChoice(value, m, p, current);
-        if (choice) out.push({ value, card, v, choice, key: choiceKey(choice.id, choice.params) });
+        if (choice) out.push({ value, card, v, choice, key: choiceKey(choice.id, choice.params), group });
         yield;
       }
-    }
+  }
+}
+
+/**
+ * The cards a material's list walks, in order, each with its group heading: on plywood the plywood list's seven
+ * groups (PLYWOOD_PRESETS_PLAN.md §6), elsewhere the catalogue's groups.
+ */
+function listCards(m: Pick<MaterialProfile, 'kind'>): { card: Card; group: MsgKey }[] {
+  if (m.kind === 'plywood') return plyCatalogue().flatMap((g) => g.cards.map((card) => ({ card, group: (g.group === 'more' ? 'style.group.more' : `ply.group.${g.group}`) as MsgKey })));
+  return SENTENCE_GROUPS.flatMap((g) => CATALOGUE.filter((c) => c.group === g).map((card) => ({ card, group: `style.group.${g}` as MsgKey })));
 }
 
 /** Every first-word entry this material can make from these words, before the same designs are made one (for the tests). */
@@ -591,12 +722,18 @@ function entriesOf(listed: Candidate[], current: Value | undefined): Value[] {
   for (const e of once) if (!byCard.has(e.card.id) || e.value === current) byCard.set(e.card.id, e);
   const shown = new Set([...byCard.values()].map((e) => e.value));
   lastKinds.clear();
-  for (const e of once) if (shown.has(e.value)) lastKinds.set(String(e.value), once.filter((x) => x.card.id === e.card.id).map((x) => x.v));
+  for (const e of once)
+    if (shown.has(e.value)) {
+      lastKinds.set(String(e.value), once.filter((x) => x.card.id === e.card.id).map((x) => x.v));
+      lastCard.set(String(e.value), { card: e.card, group: e.group });
+    }
   return once.filter((e) => shown.has(e.value)).map((e) => e.value);
 }
 
 /** The variants each entry of a list stood for (milestone 153), by the entry's value: the last list's. */
 const lastKinds = new Map<string, Variant[]>();
+/** The card and group heading each entry of the last list stood under (on plywood, its plywood card). */
+const lastCard = new Map<string, { card: Card; group: MsgKey }>();
 
 /**
  * How the sentence's list names an entry (milestone 153): a card that stands for more than one variant there by its
@@ -605,16 +742,16 @@ const lastKinds = new Map<string, Variant[]>();
  */
 export function entryLabel(value: Value, current?: Value): { card?: MsgKey; kinds?: Variant[] } {
   const kinds = lastKinds.get(String(value));
-  const at = variantOfValue(value);
-  if (!at || !kinds || kinds.length < 2 || value === current || !at.card.word) return {};
-  return { card: at.card.word, kinds };
+  const card = lastCard.get(String(value))?.card ?? variantOfValue(value)?.card;
+  if (!card || !kinds || kinds.length < 2 || value === current || !card.word) return {};
+  return { card: card.word, kinds };
 }
 
 /** The groups of the sentence's first word, in order. */
 export const SENTENCE_GROUPS: CardGroup[] = ['boxes', 'cartons', 'flat', 'more'];
 
 /** A first-word entry's group heading key. */
-export const entryGroupKey = (value: Value): MsgKey => `style.group.${variantOfValue(value)?.card.group ?? 'more'}` as MsgKey;
+export const entryGroupKey = (value: Value): MsgKey => lastCard.get(String(value))?.group ?? (`style.group.${variantOfValue(value)?.card.group ?? 'more'}` as MsgKey);
 
 // ---------------------------------------------------------------------------
 // Guided's gallery and the missions
@@ -694,8 +831,9 @@ export function variantOfWords(def: TemplateDef, p: Params): { card: Card; v: Va
  * The variants a design's card offers it as a switch (milestone 151): those of its own card on its own structure
  * that the sentence would list for these words, its own among them; fewer than two, none.
  */
-const siblingCache = new Map<string, { value: Value; v: Variant; params: Params }[]>();
-export function siblingsOf(d: Design): { value: Value; v: Variant; params: Params }[] {
+export type Sibling = { value: Value; v: Variant; params: Params; /** The structure it builds (on plywood, a merged card's kind may be another). */ id: string };
+const siblingCache = new Map<string, Sibling[]>();
+export function siblingsOf(d: Design): Sibling[] {
   const def = d.template && templateById(d.template.id);
   if (!def || !d.template) return [];
   const m = d.material, p = d.template.params;
@@ -704,7 +842,7 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
   if (hit) return hit;
   const at = variantOfWords(def, p);
   const own = at ? valueOf(at.v) : null;
-  const out: { value: Value; v: Variant; params: Params }[] = [];
+  const out: Sibling[] = [];
   // the structure's own entry beside the style the design is: that style's words back at their off values (kept, it
   // made the same design and dropped out: a rolled drawer's row, or a compartment box's, offered nothing to go back to)
   const ownStyle = at?.v.style ? styleById(at.v.style) : undefined;
@@ -720,7 +858,9 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
   };
   if (at && own !== null) {
     const seen = new Set<string>();
-    for (const v of at.card.variants) {
+    // (on plywood, its plywood card's kinds: the crate is a card of its own there, not the open box's)
+    const ply = m.kind === 'plywood' ? plyCardOf(at.v.id) : null;
+    for (const v of ply?.card.variants ?? at.card.variants) {
       if (v.structure !== def.id || !inSentence(v)) continue;
       const value = valueOf(v);
       if (value === null) continue;
@@ -737,7 +877,24 @@ export function siblingsOf(d: Design): { value: Value; v: Variant; params: Param
       const k = s && !isAlias(s) ? `style:${s.id}` : choiceKey(c.id, c.params);
       if (seen.has(k) && value !== own) continue;
       seen.add(k);
-      out.push({ value, v, params: c.params });
+      out.push({ value, v, params: c.params, id: def.id });
+    }
+    // on plywood, a card that took others in (PLYWOOD_PRESETS_PLAN.md §6): its kinds on other structures, built from
+    // these words as the list would build them
+    for (const v of ply?.card.variants ?? []) {
+      if (v.structure === def.id || !inSentence(v)) continue;
+      const value = valueOf(v);
+      if (value === null) continue;
+      if (v.style && !styleListed(styleById(v.style)!, m, p, templateById)) continue;
+      const other = v.structure ? templateById(v.structure) : undefined;
+      if (!other || !makes(other, m)) continue;
+      const c = cachedChoice(value, m, p, own);
+      if (!c || variantOfWords(templateById(c.id)!, c.params)?.v.id !== v.id) continue;
+      const s = styleOf(c.id, c.params);
+      const k = s && !isAlias(s) ? `style:${s.id}` : choiceKey(c.id, c.params);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ value, v, params: c.params, id: c.id });
     }
   }
   // the structure's own entry when a named style of it is there too and is the same design: the style stands for it
