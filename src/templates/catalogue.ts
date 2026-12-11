@@ -145,7 +145,11 @@ export const CATALOGUE: Card[] = [
   {
     // owner question 12 (milestone 106): the round box is 100 × 100 outside, its inside measured; milestone 155: in the sentence
     id: 'roundBox', title: 'card.roundBox', group: 'boxes', status: 'stable', challenges: [],
-    variants: [{ id: 'roundBox', structure: 'box', style: 'roundBox', match: { body: 'cross', footprint: 'round', lid: 'none' }, guided: { id: 'round-box', title: 'g.thing.round', blurb: 'g.thing.round.blurb', words: { width: 100, depth: 100, height: 45, sizeAs: 'inside', shape: 'round' } } }],
+    variants: [
+      { id: 'roundBox', structure: 'box', style: 'roundBox', match: { body: 'cross', footprint: 'round', lid: 'none' }, guided: { id: 'round-box', title: 'g.thing.round', blurb: 'g.thing.round.blurb', words: { width: 100, depth: 100, height: 45, sizeAs: 'inside', shape: 'round' } } },
+      // PLYWOOD_ENGINE_PLAN.md 4e: a long oval, its wall in two strips where it outgrows the sheet (4d(i))
+      { id: 'ovalBox', structure: 'box', style: 'ovalBox', match: { body: 'cross', footprint: 'round', lid: 'none' } },
+    ],
   },
   // milestone 155: a tall cup with sides, pencils standing in it; the dice tray (a low hexagon) is a challenge on it
   { id: 'penCup', title: 'card.penCup', group: 'boxes', status: 'stable', challenges: ['dice-tray'], view: { prop: 'cup' }, variants: [{ id: 'penCup', structure: 'box', style: 'penCup', match: { body: 'cross', footprint: 'poly', lid: 'none' } }] },

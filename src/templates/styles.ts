@@ -71,6 +71,9 @@ export const STYLES: StyleDef[] = [
   { id: 'rolledDrawer', structure: 'drawer', words: { double: 'ends' }, group: 'boxes', uses: ['gift', 'jewelry'], status: 'stable' },
   // milestone 155: new styles on the engine as it is
   { id: 'roundBox', structure: 'box', words: { shape: 'round', lid: 'none' }, group: 'boxes', uses: ['gift'], status: 'stable' },
+  // PLYWOOD_ENGINE_PLAN.md 4e (Oval Box): the round box drawn long, its ends half round; at least half as long again as
+  // it is wide, so a round box of the usual proportions stays a round box
+  { id: 'ovalBox', structure: 'box', words: { shape: 'round', lid: 'none' }, sizes: { width: 240, depth: 110, height: 60 }, fits: (p) => Math.max(Number(p.width), Number(p.depth)) >= 1.5 * Math.min(Number(p.width), Number(p.depth)), group: 'boxes', uses: ['gift', 'stationery'], status: 'beta' },
   { id: 'penCup', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'none' }, sizes: { width: 75, depth: 75, height: 100 }, group: 'boxes', uses: ['stationery'], status: 'stable' },
   { id: 'windowCarton', structure: 'carton', words: { top: 'tuck', bottom: 'snap', window: 'rect' }, sizes: { width: 70, depth: 40, height: 110 }, group: 'cartons', uses: ['retail', 'food'], status: 'stable' },
   // milestone 156: the insert's profiles (FEFCO 09), on the strip builder

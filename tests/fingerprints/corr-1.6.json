@@ -2237,6 +2237,17 @@
   "record": "51b1d035f7b2f52f",
   "pieces": "73b463bd525169de"
  },
+ "style:ovalBox": {
+  "boards": 2,
+  "joints": {
+   "glue": 1,
+   "tabslot": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "526fdccc39f35f2d",
+  "pieces": "b00b42492aa59e49"
+ },
  "style:penCup": {
   "boards": 7,
   "joints": {

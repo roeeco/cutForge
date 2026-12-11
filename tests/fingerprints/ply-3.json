@@ -2354,6 +2354,17 @@
   "record": "7b77ed6eed70cef2",
   "pieces": "2f7ffef78154e5a9"
  },
+ "style:ovalBox": {
+  "boards": 2,
+  "joints": {
+   "finger": 1,
+   "key": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7e739e005b5bdece",
+  "pieces": "fe3fa474eba21fc2"
+ },
  "style:pegboardStand": {
   "boards": 3,
   "joints": {
