@@ -875,6 +875,11 @@ export type Tray = {
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**
+   * PLYWOOD_ENGINE_PLAN.md 4d(ii): where a closed plywood strip is keyed shut: at its closing corner (absent, as
+   * before) or in the middle of the straight wall after it (`flat`), the corner then bent round in one piece.
+   */
+  seamRun?: 'flat';
+  /**
    * Milestone 68: an open base (`open`): the base only places the walls (never
    * cut or joined); the walls fold off each other in one strip, glued at one
    * corner (the back left): a tube. Absent: a base that is cut.

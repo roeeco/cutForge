@@ -27,7 +27,7 @@ import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
-import { wingBands } from '../../model/wings';
+import { flatSeam, wingBands } from '../../model/wings';
 import { minWeb, tOf } from '../../model/materials';
 import { chestSizes } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
@@ -376,6 +376,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : (p.lid ?? 'none') !== 'none' ? 'sen.why.topRingLid' : 'sen.why.engine'),
     affects: ['walls'],
   });
+  // PLYWOOD_ENGINE_PLAN.md 4d(ii): the strip keyed shut at its closing corner (as before) or in the middle of the
+  // straight wall after it, that corner bent round in one piece too; refused where the strip is keyed there anyway
+  out.push({
+    key: 'seamRun', label: 'sen.seamRun', type: 'choice', default: 'corner', addon: { off: 'corner' },
+    options: [{ value: 'corner', label: 'sen.seamRun.corner' }, { value: 'flat', label: 'sen.seamRun.flat' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rounded',
+    allowed: (v, p, m) => v === 'corner' || (m.kind === 'plywood' && p.shape === 'rounded' && cleanWith(def(), m, p, 'seamRun', v) && seamRunHolds(builtFor(def(), m, { ...p, seamRun: v }))),
+    why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.seamRunLong'),
+    affects: ['walls'],
+  });
   // PLYWOOD_ENGINE_PLAN.md T: tabs of the base through the middle of each bend (a rounded or round box of plywood)
   out.push(bendTabsWord(def, (p, m) => m.kind === 'plywood' && (p.shape === 'rounded' || p.shape === 'round')));
   // PLYWOOD_ENGINE_PLAN.md G2: slotted corners, the walls running past each other and crossing in half-laps (the
@@ -647,6 +657,11 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (slotted) slotWallCorners(d, tray);
   // T: the base's tabs through the bends
   if (p.shape === 'rounded' || p.shape === 'round') setBendTabs(d, tray, p);
+  // 4d(ii): the strip keyed in the middle of a straight wall
+  if (p.seamRun === 'flat' && p.shape === 'rounded' && d.material.kind === 'plywood' && d.trays[tray]) {
+    d.trays[tray].seamRun = 'flat';
+    solve(d);
+  }
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
   // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
@@ -815,6 +830,12 @@ export function setBendTabs(d: Design, trayId: string | null | undefined, p: Par
   if (!trayId || (p.bendTabs !== 'base' && p.bendTabs !== 'seated') || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
   d.trays[trayId].bendTabs = p.bendTabs;
   solve(d);
+}
+
+/** 4d(ii): is every tray that asks for its strip keyed mid-wall keyed there (not at the corner: the strip outgrew the sheet)? */
+export function seamRunHolds(d: Design): boolean {
+  const ts = Object.values(d.trays ?? {}).filter((t) => t.seamRun === 'flat');
+  return ts.length > 0 && ts.every((t) => !!flatSeam(d, t));
 }
 
 /** T: does a design ask for tabs on its bends and leave a bend without them (too short), or have no bend to take one? */

@@ -616,6 +616,20 @@ export function closingCorner(d: Design, t: Tray, corners = trayCorners(d, t)): 
   return corners.find((k) => k.a === t.closeAt) ?? corners.reduce<TrayCorner | undefined>((x, y) => (!x || -y.c.x + y.c.y > -x.c.x + x.c.y ? y : x), undefined);
 }
 
+/**
+ * 4d(ii): a tray whose closed strip is keyed in the middle of a straight wall: that wall, and the closing corner
+ * (bent round in one piece, its band the strip's last). Null when the tray does not ask for it, or the strip is keyed
+ * at the corner after all (it outgrew the sheet there).
+ */
+export function flatSeam(d: Design, t: Tray): { wall: string; close: Connection } | null {
+  if (t.seamRun !== 'flat') return null;
+  const corners = trayCorners(d, t);
+  const close = closingCorner(d, t, corners);
+  const c = close && d.connections[wingId(close.a, close.b)];
+  if (!c || c.kind !== 'fold' || !corners.every((k) => d.connections[wingId(k.a, k.b)]?.kind === 'fold')) return null;
+  return { wall: close!.b, close: c };
+}
+
 /** Plywood: a tray's walls joined round its corners in one piece are one strip; it is keyed shut once when it closes, and wherever it outgrows the sheet. */
 function planStrip(d: Design, t: Tray) {
   const corners = trayCorners(d, t);
@@ -627,26 +641,33 @@ function planStrip(d: Design, t: Tray) {
   const walls = new Set(corners.flatMap((k) => [k.a, k.b]));
   const closed = corners.length === walls.size && corners.every((k) => wing(k)?.kind === 'fold');
   const close = closed ? closingCorner(d, t, corners) : undefined;
-  if (close) wing(close).kind = 'key';
+  // 4d(ii): keyed in the middle of the wall after the closing corner, the corner bent in one piece
+  const flat = !!close && t.seamRun === 'flat';
+  if (close && !flat) wing(close).kind = 'key';
   // the walls in strip order, from just after the closing corner (or a wall nothing joins before)
   const next = new Map(corners.map((k) => [k.a, k]));
   const before = new Set(corners.filter((k) => wing(k)?.kind === 'fold').map((k) => k.b));
   let id = close ? close.b : [...walls].find((w) => !before.has(w));
   const seen = new Set<string>();
   const max = stripMax(d, m);
-  let acc = 0;
+  let acc = flat ? -(d.panels[close!.b]?.w ?? 0) / 2 : 0;
   while (id && !seen.has(id)) {
     seen.add(id);
     acc += d.panels[id]?.w ?? 0;
     const k = next.get(id);
     if (!k) break;
     const c = wing(k);
+    if (flat && k === close) {
+      // the strip's last run: the closing band and the first half of the wall it started from
+      if (acc + wingLength(d, c) + (d.panels[k.b]?.w ?? 0) / 2 > max + 1e-6) c.kind = 'key';
+      break;
+    }
     if (c.kind === 'fold') {
       const lb = wingLength(d, c);
       // the closing corner's band goes with the wall before it: counted with the last wall (4d(i)); a strip that fitted
       // with it fits as before, so only a strip too long for the sheet changes
       const then = next.get(k.b);
-      const tail = then && then === close ? wingLength(d, wing(then)) : 0;
+      const tail = then && then === close ? wingLength(d, wing(then)) + (flat ? (d.panels[close.b]?.w ?? 0) / 2 : 0) : 0;
       const add = lb + (d.panels[k.b]?.w ?? 0) + tail;
       if (acc + add > max + 1e-6) {
         c.kind = 'key';

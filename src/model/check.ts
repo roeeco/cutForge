@@ -385,6 +385,7 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.fixes !== undefined && !isObj(x.fixes)) delete x.fixes;
   if (x.fixPlan !== undefined && !isObj(x.fixPlan)) delete x.fixPlan;
   if (x.closeAt !== undefined && typeof x.closeAt !== 'string') delete x.closeAt;
+  if (x.seamRun !== undefined && x.seamRun !== 'flat') delete x.seamRun;
   // cartons (milestone 68)
   if (x.base !== undefined && x.base !== 'open') delete x.base;
   if (x.top !== undefined && !(TRAY_TOPS as string[]).includes(x.top)) delete x.top;

@@ -80,27 +80,7 @@ export function planKeySplit(merged: MultiPolygon, contours: TaggedContour[], m:
     if (cap < 50) continue;
     const L = hi - lo;
     const n = Math.max(2, Math.ceil(L / cap));
-    const along = (q: P2) => (axis === 'x' ? q.x : q.y);
-    const bands = shapes.map((q) => [Math.min(...q.map(along)), Math.max(...q.map(along))] as const);
-    const corners = merged.flatMap((poly) => poly.flatMap((r) => r.map((q) => (axis === 'x' ? q[0] : q[1]))));
-    const placeAt = (s: number): number[] | null => {
-      // clear of every shape by a web, the key and its socket included, and no corner of the outline beside the cut
-      if (bands.some(([a, b]) => b > s - web - cl && a < s + key.depth + web + cl)) return null;
-      if (corners.some((a) => Math.abs(a - s) < web && Math.abs(a - s) > 1e-9)) return null;
-      const keys: number[] = [];
-      for (const [a, b] of spans(merged, axis, s)) {
-        const len = b - a;
-        if (len < key.head + 2 * (web + cl)) continue;
-        const k = Math.max(1, Math.round(len / KEY_EVERY));
-        for (let j = 0; j < k; j++) {
-          const c = a + (len * (j + 0.5)) / k;
-          // the key and its socket in the material all round (a notch in the outline beside the cut would cut it off)
-          const ok = [0, key.depth / 2, key.depth + cl].every((da) => [-1, 1].every((sg) => inMaterial(merged, axis, s + da, c + sg * (key.head / 2 + cl + web)))) && inMaterial(merged, axis, s - web, c);
-          if (ok) keys.push(c);
-        }
-      }
-      return keys.length ? keys : null;
-    };
+    const placeAt = keyPlacer(merged, shapes, axis, key, cl, web);
     const cuts: { at: number; keys: number[] }[] = [];
     let prev = lo;
     for (let k = 1; k < n && cuts.length === k - 1; k++) {
@@ -123,6 +103,51 @@ export function planKeySplit(merged: MultiPolygon, contours: TaggedContour[], m:
   }
   if (!tries.length) return null;
   return tries.sort((p, q) => p.cuts.length - q.cuts.length)[0];
+}
+
+/** The keys along a cut at `s` (across), or null where the cut may not go: near a shape or a corner of the outline. */
+function keyPlacer(merged: MultiPolygon, shapes: P2[][], axis: 'x' | 'y', key: KeyDims, cl: number, web: number): (s: number) => number[] | null {
+  const along = (q: P2) => (axis === 'x' ? q.x : q.y);
+  const bands = shapes.map((q) => [Math.min(...q.map(along)), Math.max(...q.map(along))] as const);
+  const corners = merged.flatMap((poly) => poly.flatMap((r) => r.map((q) => (axis === 'x' ? q[0] : q[1]))));
+  return (s: number): number[] | null => {
+    // clear of every shape by a web, the key and its socket included, and no corner of the outline beside the cut
+    if (bands.some(([a, b]) => b > s - web - cl && a < s + key.depth + web + cl)) return null;
+    if (corners.some((a) => Math.abs(a - s) < web && Math.abs(a - s) > 1e-9)) return null;
+    const keys: number[] = [];
+    for (const [a, b] of spans(merged, axis, s)) {
+      const len = b - a;
+      if (len < key.head + 2 * (web + cl)) continue;
+      const k = Math.max(1, Math.round(len / KEY_EVERY));
+      for (let j = 0; j < k; j++) {
+        const c = a + (len * (j + 0.5)) / k;
+        // the key and its socket in the material all round (a notch in the outline beside the cut would cut it off)
+        const ok = [0, key.depth / 2, key.depth + cl].every((da) => [-1, 1].every((sg) => inMaterial(merged, axis, s + da, c + sg * (key.head / 2 + cl + web)))) && inMaterial(merged, axis, s - web, c);
+        if (ok) keys.push(c);
+      }
+    }
+    return keys.length ? keys : null;
+  };
+}
+
+/**
+ * PLYWOOD_ENGINE_PLAN.md 4d(ii): one keyed cut across x, as near `ideal` as it can go between `from` and `to`, clear
+ * of the board's shapes and its outline's corners; null when no place there is clear.
+ */
+export function keyCutNear(merged: MultiPolygon, contours: TaggedContour[], m: MaterialProfile, ideal: number, from: number, to: number): KeyPlan | null {
+  const key = keyDims(m, Infinity);
+  if (!key) return null;
+  const cl = Math.max(0.02, m.clearance), web = Math.max(minWeb(m), m.thickness);
+  const shapes = contours.map((c) => flattenContour(c.contour, 0.2)).filter((q) => q.length);
+  const placeAt = keyPlacer(merged, shapes, 'x', key, cl, web);
+  const cands: number[] = [];
+  for (let s = from; s <= to + 1e-9; s += STEP) cands.push(s);
+  cands.sort((p, q) => Math.abs(p - ideal) - Math.abs(q - ideal));
+  for (const s of cands) {
+    const keys = placeAt(s);
+    if (keys) return { axis: 'x', cuts: [{ at: s, keys }], key, clearance: cl };
+  }
+  return null;
 }
 
 /** A polygon given in (along, across) for this plan's axis, as the piece's (x, y). */
