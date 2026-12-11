@@ -115,10 +115,12 @@ export const CATALOGUE: Card[] = [
   {
     id: 'hingedBox', title: 'card.hingedBox', word: 'card.hingedBox.word', group: 'boxes', status: 'stable', challenges: ['escape-box'],
     variants: [
+      // milestone 176 (beta, plywood; boxes.py's IntegratedHingeBox): the lid on pin hinges, knuckles and a pin behind
+      // the back wall; first, so it is the card's kind on plywood (the owner, 11 December 2026: pins, not a living
+      // hinge, for a flat hinged lid; card and corrugated, which cannot make it, start from the hinged tray)
+      { id: 'pinHinge', structure: 'box', style: 'pinHinge', match: { body: 'cross', lid: 'hinged', pins: true } },
       { id: 'hingedTray', structure: 'box', style: 'hingedTray', match: { body: 'cross', lid: 'hinged' } },
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
-      // milestone 176 (beta, plywood; boxes.py's IntegratedHingeBox): the lid on pin hinges, knuckles and a pin behind the back wall
-      { id: 'pinHinge', structure: 'box', style: 'pinHinge', match: { body: 'cross', lid: 'hinged', pins: true } },
       // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
       { id: 'chestHinge', structure: 'box', style: 'chestHinge', match: { body: 'cross', lid: 'hinged', chest: true } },
     ],

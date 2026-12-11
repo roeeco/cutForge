@@ -10,7 +10,7 @@ import type { MsgKey } from '../../i18n';
 import { cornersWord } from './corners';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
 import { boxRecipe, dividerLine, holeRecipe, roundedMin, type Footprint } from '../../easy/recipes';
-import { boxLid, lidWhy, setBoxLid, setCapRim, type CapRim, type LidChoice } from '../../easy/lid';
+import { boxLid, hingeStyleWhy, lidWhy, setBoxLid, setCapRim, type CapRim, type LidChoice } from '../../easy/lid';
 import { validate } from '../../model/validate';
 import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
@@ -183,7 +183,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // milestone 184 (boxes.py's ElectronicsBox): *screwed*, a top screwed on corner blocks, on plywood
       // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): *chest*, a shallow box turning on
       // knuckles and discs at the side walls' back corners, on plywood
-      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      options: (['none', 'liftoff', 'pins', 'hinged', 'arched', 'closed', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
@@ -193,7 +193,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
-        return !!tr && !lidWhy(d, tr, v as LidChoice) && cleanWith(box, m, p, 'lid', v);
+        return !!tr && !wordLidWhy(d, tr, v as LidChoice) && cleanWith(box, m, p, 'lid', v);
       },
       why: (v, p, m) => {
         if (v === 'closed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.closedShape';
@@ -203,7 +203,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'plug' || v === 'brim') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || (v === 'plug' && p.shape === 'poly') ? 'sen.why.engine' : 'sen.why.lidShape';
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
-        return (tr ? lidWhy(d, tr, v as LidChoice) : 'lid.why.none') ?? 'sen.why.engine';
+        return (tr ? wordLidWhy(d, tr, v as LidChoice) : 'lid.why.none') ?? 'sen.why.engine';
       },
       affects: ['lid'],
     });
@@ -590,7 +590,9 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   } else if (kindLid && p.lid && p.lid !== 'none') {
     // milestone 171: a rim asks for a cap (a shallow tray over the box) as deep as it says
     const rim = p.lid === 'liftoff' && (p.rim === 'half' || p.rim === 'full') ? (p.rim as CapRim) : null;
-    setBoxLid(d, tray, p.lid as LidChoice, rim ? 'cap' : undefined);
+    // (the word *hinged* is a living hinge on plywood: pins and the integrated hinge are words of their own; the Lid
+    // section's *Hinged* puts a flat lid on pins, 11 December 2026)
+    setBoxLid(d, tray, p.lid as LidChoice, rim ? 'cap' : undefined, p.lid === 'hinged' && d.material.kind === 'plywood' ? 'living' : undefined);
     if (rim) {
       setCapRim(d, tray, rim);
       solve(d);
@@ -677,6 +679,11 @@ export function pinFits(m: MaterialProfile, p: Params): boolean {
   const room = pinRoom(m.thickness, pinOf(p, m));
   const out = (v: number) => Number(v) + (p.sizeAs === 'outside' ? 0 : 2 * m.thickness);
   return out(Number(p.width)) >= room.width && Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= room.height;
+}
+
+/** Why the lid word cannot be had on this box: as `lidWhy`, but *hinged* on plywood is the living hinge it builds. */
+function wordLidWhy(d: Design, tr: string, v: LidChoice): MsgKey | null {
+  return v === 'hinged' && d.material.kind === 'plywood' ? hingeStyleWhy(d, tr, 'living') : lidWhy(d, tr, v);
 }
 
 /** Is the box tall enough for an integrated hinge's knuckle above the walls' joint with the base (`hingeStyleWhy`)? */

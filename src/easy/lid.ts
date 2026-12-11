@@ -9,9 +9,9 @@
 // modes and Quick build's Wall / lid use these, so a lid is made one way.
 import type { ClosureStyle, ConnectionKind, Design, Detail, FollowLock, Panel } from '../model/types';
 import type { CloseAs } from '../store/store';
-import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addFlatLid, addLayeredLid, addLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
+import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addFlatLid, addLayeredLid, addLid, addPinLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
-import { knucklesOf, pinLidBoards } from '../model/pinHinge';
+import { KNUCKLE_PLAY, KNUCKLES, knucklesOf, PIN_OPEN, pinFor, pinLayout, pinLidBoards } from '../model/pinHinge';
 import { chestFrame, chestSizes, chestTurning } from '../model/chestHinge';
 import { archLids, boxOf, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
@@ -203,6 +203,9 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
   if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style)) && (choice !== 'hinged' || !hinge || hingeStyleOf(cur) === hinge)) return { ok: true, dropped: 0 };
   // a carton closes with its tuck top or not at all
   if (t.base === 'open' && choice !== 'hinged' && choice !== 'none') return { ok: false, dropped: 0 };
+  // a flat hinged lid on plywood turns on pins unless another hinge is asked for (the owner, 11 December 2026,
+  // PLYWOOD_PRESETS_PLAN.md §9 question 1): a living hinge only where pins cannot be had
+  const how = choice === 'hinged' && !hinge && t.base !== 'open' && matOf(d, t.baseId).kind === 'plywood' ? defaultHinge(d, trayId) : hinge;
   const carried = removeLid(d, trayId, cur);
   if (choice === 'liftoff') {
     const st = style ?? autoStyle(d, trayId);
@@ -211,7 +214,9 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     else if (st === 'dropin') addDropinLid(d, trayId);
     else addLid(d, trayId);
   }
-  else if (choice === 'hinged' && hinge === 'chest') addChestLid(d, trayId);
+  else if (choice === 'hinged' && how === 'chest') addChestLid(d, trayId);
+  // (pins that cannot be made after all: the living hinge)
+  else if (choice === 'hinged' && how === 'pins' && addPinLid(d, trayId)) solve(d);
   else if (choice === 'hinged') setTrayEnds(d, trayId, { top: 'tuck' });
   else if (choice === 'arched') addArchedLid(d, trayId);
   else if (choice === 'fixed') addFixedTop(d, trayId);
@@ -237,17 +242,23 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
 }
 
 /**
- * How a plywood box's hinged lid turns (the owner, 6 December 2026): on a living hinge folded off the back wall, or on
- * the integrated hinge (boxes.py's IntegratedHingeBox: knuckles in the side walls, a lid of the box's outline standing
- * on the walls; no living hinge and nothing bought).
+ * How a plywood box's hinged lid turns: on pins (milestone 176: knuckles behind the back wall, a dowel or a wire
+ * through them; the default for a flat lid, the owner, 11 December 2026), on a living hinge folded off the back wall,
+ * or on the integrated hinge (the owner, 6 December 2026; boxes.py's IntegratedHingeBox: knuckles in the side walls,
+ * a lid of the box's outline standing on the walls; no living hinge and nothing bought).
  */
-export type HingeStyle = 'living' | 'chest';
-export const HINGE_STYLES: HingeStyle[] = ['living', 'chest'];
+export type HingeStyle = 'pins' | 'living' | 'chest';
+export const HINGE_STYLES: HingeStyle[] = ['pins', 'living', 'chest'];
 
 /** The hinge a box's lid turns on, when it is a plywood hinged lid of one of these kinds. */
 export function hingeStyleOf(lid: BoxLid): HingeStyle | null {
-  if (lid.kind !== 'hinged' || lid.pins) return null;
-  return lid.chest ? 'chest' : lid.living ? 'living' : null;
+  if (lid.kind !== 'hinged') return null;
+  return lid.pins ? 'pins' : lid.chest ? 'chest' : lid.living ? 'living' : null;
+}
+
+/** The hinge a flat hinged lid on a plywood box gets when none is asked for: pins where they fit, else a living hinge. */
+export function defaultHinge(d: Design, trayId: string): HingeStyle {
+  return hingeStyleWhy(d, trayId, 'pins') ? 'living' : 'pins';
 }
 
 /** Why a hinge cannot be had on this box (null when it can). */
@@ -255,7 +266,19 @@ export function hingeStyleWhy(d: Design, trayId: string, h: HingeStyle): MsgKey 
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return 'lid.why.none';
   if (matOf(d, t.baseId).kind !== 'plywood') return 'lid.why.chestPly';
-  if (h === 'living') return hingeStyleOf(boxLid(d, trayId)) === 'chest' ? null : lidWhy(d, trayId, 'hinged');
+  const B = d.panels[t.baseId];
+  if (h === 'living') {
+    if (hingeStyleOf(boxLid(d, trayId)) === 'living') return null;
+    // (as `lidWhy`: a flat board folded off the back wall covers only part of a rounded opening)
+    if (B?.sketch.kind === 'poly' && B.sketch.pts.some((q) => q.curve)) return 'lid.why.hingeRound';
+    return livingWhy(d, trayId);
+  }
+  if (h === 'pins') {
+    // a flat board on the walls' tops, the hinges behind a straight back wall, as `addPinLid` lays them out
+    if (B?.sketch.kind === 'poly' && (B.sketch.round || B.sketch.pts.some((q) => q.curve))) return 'sen.why.pinShape';
+    const pin = pinFor(matOf(d, t.baseId).thickness);
+    return pinLayout(d, trayId, { pin, knuckles: KNUCKLES, play: KNUCKLE_PLAY, open: PIN_OPEN }) ? null : 'sen.why.pinRoom';
+  }
   if (!chestFrame(d, trayId)) return 'lid.why.chestShape';
   // the knuckle's corner and the walls' joint with the base below it
   const m = matOf(d, t.baseId);
@@ -385,11 +408,23 @@ function boxKey(d: Design, trayId: string): string {
   return JSON.stringify([{ ...t, fixes: undefined, fixPlan: undefined }, B.w, B.h, B.sketch, B.material, m, walls]);
 }
 
-function probeWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | null {
+/** Why a living hinge, in particular, cannot be had on this plywood box (a hinged lid's default is pins). */
+function livingWhy(d: Design, trayId: string): MsgKey | null {
+  const key = boxKey(d, trayId) + '|living';
+  if (whyCache.has(key)) return whyCache.get(key)!;
+  const why = probeWhy(d, trayId, 'hinged', 'living');
+  if (whyCache.size > 200) whyCache.delete(whyCache.keys().next().value!);
+  whyCache.set(key, why);
+  return why;
+}
+
+function probeWhy(d: Design, trayId: string, choice: LidChoice, hinge?: HingeStyle): MsgKey | null {
   const t = d.trays[trayId];
   const no: MsgKey = choice === 'arched' ? 'lid.why.arch' : choice === 'fixed' ? 'lid.why.cannot' : matOf(d, t.baseId).kind === 'plywood' ? 'lid.why.hingeSmall' : 'lid.why.cannot';
   const probe = structuredClone(d) as Design;
-  if (!setBoxLid(probe, trayId, choice).ok) return no;
+  // (a living hinge asked for on a box that has another hinged lid: that lid goes first)
+  if (hinge && boxLid(probe, trayId).kind === 'hinged') setBoxLid(probe, trayId, 'none');
+  if (!setBoxLid(probe, trayId, choice, undefined, hinge).ok) return no;
   const lid = boxLid(probe, trayId);
   // a fixed top is joined on every wall it meets, so it is offered only where that leaves no new problem (26 November)
   if (lid.kind === 'fixed') {
@@ -397,8 +432,8 @@ function probeWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | null {
     const had = new Set(validate(d).filter((i) => !NOTE_KEYS.has(i.key)).map(sig));
     if (validate(probe).some((i) => !NOTE_KEYS.has(i.key) && !had.has(sig(i)))) return 'lid.why.fixedProblem';
   }
-  // a hinged lid closes the box (it reaches the far wall)
-  if (lid.kind === 'hinged' && !sealOf(probe, lid.lid)) return no;
+  // a hinged lid closes the box (it reaches the far wall; a lid on pins lies on the walls' tops)
+  if (lid.kind === 'hinged' && !lid.pins && !sealOf(probe, lid.lid)) return no;
   for (const id of lidParts(probe, lid)) {
     const c = parentConnection(probe, id);
     const b = c?.kind === 'fold' ? bandOf(probe, c) : null;

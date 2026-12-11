@@ -98,13 +98,19 @@ test('a cap lies beside the box and Put on shows it in place; a hinged lid is sh
 });
 
 // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox): a plywood hinged lid turns on a living hinge or on the
-// integrated hinge, a shallow lid box on knuckles and discs; a box too low for the knuckle greys it with why
-test('Hinged on plywood: Living hinge or Integrated hinge, and back', async ({ page }) => {
+// integrated hinge, a shallow lid box on knuckles and discs; a box too low for the knuckle greys it with why.
+// 11 December 2026: or on pins, the default for a flat lid
+test('Hinged on plywood: Pin hinges first, then Living hinge or Integrated hinge, and back', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tray } = await box(page, 'ply-3');
   await page.getByTestId('lid-hinged').click();
+  await expect(page.getByTestId('lid-hinge-pins')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('lid-help')).toContainText('dowel');
+  expect(Object.values((await design(page)).panels).some((p: any) => p.pinLid)).toBe(true);
+  await page.getByTestId('lid-hinge-living').click();
   await expect(page.getByTestId('lid-hinge-living')).toHaveAttribute('aria-checked', 'true');
+  expect(Object.values((await design(page)).panels).some((p: any) => p.pinLid || p.knuckle)).toBe(false);
   await page.getByTestId('lid-hinge-chest').click();
   await expect(page.getByTestId('lid-hinge-chest')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('lid-help')).toContainText('knuckle');

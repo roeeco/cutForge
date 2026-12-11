@@ -66,7 +66,8 @@ for (const lang of ['en', 'he'])
       await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'hinged');
       const h = await design(page);
       expect((Object.values(h.trays) as any[]).filter((t) => t.lidOf)).toHaveLength(0);
-      expect((Object.values(h.trays) as any[])[0].top).toBe('tuck');
+      // (a flat lid on pins, plywood's hinge by default since 11 December 2026)
+      expect((Object.values(h.panels) as any[]).filter((p) => p.pinLid)).toHaveLength(1);
       await expect(page.getByTestId('ready-badge')).toHaveAttribute('data-ok', 'true');
       // None, then Wall / lid across the top: the box's lid again, never fingers
       await page.getByTestId('lid-none').click();

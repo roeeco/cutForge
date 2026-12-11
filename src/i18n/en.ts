@@ -1251,6 +1251,8 @@ export const en = {
   'lid.help.living': "One piece with the back wall, bent on a living hinge (rows of slits). It rests on the walls.",
   'lid.help.chest': "A shallow box of the same size standing on the walls. It turns on a knuckle at the top back corner of each side wall, with a disc turning inside it; pins on the lid's back wall sit in the discs. Nothing to buy and no living hinge.",
   'lid.hinge': "Hinge",
+  'lid.hinge.pins': "Pin hinges",
+  'lid.help.pins': "A board resting on the walls, turning on two wooden hinges behind the back wall: knuckles on the box and the lid in turn, a dowel or a wire through them. It opens past upright and rests there.",
   'lid.hinge.living': "Living hinge",
   'lid.hinge.chest': "Integrated hinge",
   'lid.why.chestPly': "This hinge needs plywood",
