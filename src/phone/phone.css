@@ -57,28 +57,36 @@
 .ph-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .ph-grab { width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); margin: 9px auto 0; flex: none; }
 
-/* the sentence */
-.ph-sen { padding: 6px 0 4px; }
-.ph-sentence { font-size: 20px; line-height: 2.05; padding: 6px 20px 4px; margin: 0; letter-spacing: -0.004em; color: #3a342e; }
-.ph-pill { display: inline; border: 0; font: inherit; font-weight: 600; color: var(--accent-hover); background: var(--ph-soft); padding: 3px 8px; border-radius: 10px; margin: 0 1px; line-height: 1.2; box-decoration-break: clone; -webkit-box-decoration-break: clone; text-decoration: underline dotted rgba(21, 112, 107, 0.45); text-underline-offset: 5px; text-decoration-thickness: 2px; transition: background 0.2s, transform 0.15s; }
-.ph .ph-pill { color: var(--accent-hover); }
-.ph-pill:active { transform: scale(0.97); }
-.ph-pill.num { font-variant-numeric: tabular-nums; font-weight: 700; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(21, 112, 107, 0.4); text-decoration: none; padding: 2px 9px; }
-.ph-pill.flash { animation: ph-flash 1.4s ease-out; }
-@keyframes ph-flash { 0%, 40% { background: #ffe2a6; color: #7a4b00; } }
-/* the add-ons, a line each under the sentence, grouped by the wizard's steps */
-.ph-adds { margin: 2px 14px 0; padding-inline-start: 10px; border-inline-start: 2px solid #d5ece8; display: flex; flex-direction: column; gap: 2px; }
-.ph-add-group h5 { margin: 8px 6px 2px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); }
-.ph-add-row { display: flex; align-items: center; gap: 10px; padding: 3px 4px; border-radius: 14px; }
-.ph-add-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; border: 0; background: var(--ph-soft); color: var(--accent); display: grid; place-items: center; padding: 0; }
-.ph-add-ico svg { width: 19px; height: 19px; }
-.ph-add-text { flex: 1; min-width: 0; margin: 0; font-size: 17.5px; line-height: 1.95; color: #3a342e; }
-.ph-add-text .ph-pill { padding: 2px 7px; }
-.ph-add-more { display: flex; align-items: center; gap: 10px; margin: 10px 14px 4px; width: calc(100% - 28px); border: 1.5px dashed rgba(21, 112, 107, 0.45); background: #fbfefd; border-radius: 16px; padding: 7px 10px; text-align: start; min-height: 52px; }
-.ph-add-more .ph-add-ico { background: var(--accent); color: #fff; }
-.ph-add-more .txt { display: flex; flex-direction: column; min-width: 0; }
-.ph-add-more b { color: var(--accent-hover); font-size: 15.5px; }
-.ph-add-more small { color: var(--ink-muted); font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* the spec sheet (the owner's pick of three mockups, 11 December 2026): the sizes, then a row a word */
+.ph-spec { padding: 10px 16px 6px; }
+.ph-dims { display: grid; gap: 8px; }
+.ph-dim { border: 0; background: var(--surface-sunk); border-radius: 16px; padding: 10px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--ink); min-height: 66px; }
+.ph-dim:active { transform: scale(0.98); }
+.ph-dim b { font-size: 25px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ph-dim b small { font-size: 12px; font-weight: 500; color: var(--ink-faint); margin-inline-start: 3px; }
+.ph-dim span { font-size: 12.5px; color: var(--ink-muted); }
+.ph-dim.flash, .ph-li.flash { animation: ph-flash 1.4s ease-out; }
+@keyframes ph-flash { 0%, 40% { background: #ffe2a6; } }
+.ph-seg.ph-dims-as { width: max-content; max-width: 100%; margin: 8px auto 0; padding: 3px; border-radius: 12px; }
+.ph-seg.ph-dims-as button { flex: none; min-height: 30px; padding: 0 14px; font-size: 13px; border-radius: 9px; }
+.ph-list { margin-top: 14px; border: 1.5px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; }
+.ph-li { display: flex; align-items: center; border-top: 1px solid var(--line); min-height: 54px; padding-inline-end: 10px; }
+.ph-li:first-child { border-top: 0; }
+.ph-li-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 8px 4px 8px 12px; text-align: start; color: var(--ink); min-height: 54px; }
+.ph .ph-li-open { box-shadow: none; }
+.ph-li .ic { flex: none; width: 34px; height: 34px; border-radius: 11px; background: var(--ph-soft); color: var(--accent); display: grid; place-items: center; }
+.ph-li .ic svg { width: 18px; height: 18px; }
+.ph-li .k { flex: none; color: var(--ink-muted); font-size: 15px; max-width: 42%; }
+.ph-li .v { flex: 1; min-width: 0; text-align: end; font-weight: 600; font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.ph-li .ph-fwd { flex: none; color: var(--ink-faint); }
+.ph-li .ph-fwd svg { width: 16px; height: 16px; }
+.ph-li .ph-x { margin-inline-start: 2px; width: 28px; height: 28px; }
+.ph-li-add { width: 100%; border: 0; border-top: 1px solid var(--line); background: #fbfefd; gap: 12px; padding: 8px 12px; text-align: start; }
+.ph-li-add:first-child { border-top: 0; }
+.ph-li-add .ic { background: var(--accent); color: #fff; }
+.ph-li-add .k { max-width: none; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ph-li-add b { color: var(--accent-hover); font-size: 15.5px; }
+.ph-li-add small { color: var(--ink-muted); font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--surface-sunk); color: var(--ink-muted); padding: 0; }
 .ph-x svg { width: 13px; height: 13px; }
 

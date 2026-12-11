@@ -3813,6 +3813,30 @@ cannot go somewhere shows why.
   wall's face), `tests/e2e/classroom.spec.ts` (the class link's send against the real Worker). The Guided, finish,
   flow and mobile-notice specs pass. `npm run typecheck`.
 
+## The phone's setup screen as a spec sheet; see-through for card; See it flat as a toggle ✅
+
+The owner, 11 December 2026: *"we need to revise the 2d translucent view - joints and lids aren't made translucent.
+also, when toggling flat view before print there no way to toggle it off and get back to folded model. the sentence
+disaasembly youve just made is great step in the right direction, but we need to go even further and make that
+interface more readable and less busy. we can also ditch the "sentence" definition of it"*; then, of three mockups:
+*"go with A, with C's pictures in the row sheets"*.
+
+- **See through** fades a card or corrugated box's flaps (`Flaps`) and the rounded folds between boards
+  (`FoldFillets`), the lid's edges among them; the selected or lit boards stay solid with their flaps.
+- **See it flat** (Check & send) is a toggle: pressed again, as *See it folded*, the model folds back.
+- **The spec sheet** (`SpecSheet`, `src/phone/PhoneSentence.tsx`): the sizes as three large numbers (`ph-dim-*`) with
+  *inside / outside* under them; then one list: *What to make*, the main words (*Shape: Square corners*), and each
+  add-on that is on (*Lid: Lid that lifts off*, *Window: Round window*), one row each with its icon, name and value,
+  an add-on's row with its ×; *Add to it* ends the list. A value is the option's words said short (`shortText`: no
+  leading *with* / *a*, Hebrew *עם*), two lines at most. A row's sheet shows the choices as picture cards (the same
+  short names) and, when the row has more words (*Rounded corners, 5 mm radius*), those under the pictures, the
+  sheet staying open. The wizard's rows and cards use the same short names.
+
+**Verified**: `tests/e2e/phone.spec.ts` (11: every size and row opens its sheet; Hebrew reads *מה להכין* and
+*פינות ישרות*; add-ons as rows with ×, their short values, a row's picture sheet; a card's rounded corners with their
+radius in one sheet; *See it flat* back to folded), `tests/e2e/see-through.spec.ts`. `npm run typecheck`, the i18n
+test. Screenshots in English and Hebrew; card and corrugated boxes see-through.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

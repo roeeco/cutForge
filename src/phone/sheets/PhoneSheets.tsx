@@ -8,7 +8,7 @@ import type { Design } from '../../model/types';
 import type { ParamDef } from '../../templates/types';
 import { templateById } from '../../templates/registry';
 import { listOf, rangeNow, shownNow, type Value } from '../../sentence/resolve';
-import { addable } from '../../sentence/model';
+import { addable, clausesOf, slotsOf } from '../../sentence/model';
 import { picture } from '../../sentence/Sentence';
 import { entryChoice, sentenceEntriesSoon } from '../../templates/catalogue';
 import { MATERIALS } from '../../model/materials';
@@ -18,8 +18,8 @@ import { spaces } from '../../guided/box';
 import { usePhone } from '../state';
 import { removeAddon, setEntry, setMaterial, setWord } from '../actions';
 import { structureValue, wordsOfDesign, type Words } from '../words';
-import { cardText, entryDetail, entryGroup, entryText, paramOf } from '../text';
-import { ChoiceSheet } from './ChoiceSheet';
+import { cardText, entryDetail, entryGroup, entryText, paramOf, shortText } from '../text';
+import { ChoiceGrid, ChoiceSheet } from './ChoiceSheet';
 import { NumberRow } from './NumberRow';
 import { Sheet } from './Sheet';
 import type { NumRange } from '../number';
@@ -311,10 +311,24 @@ export function PhoneSheets() {
   }
   const p = paramOf(w.def, sheet.key);
   if (!p) return null;
-  if (p.type !== 'choice')
+  // the row's other words (*with {rails}, {rail} mm wide*): in the same sheet, under its pictures
+  const clause = clausesOf(w.def, w.m, w.params).find((c) => c.key === p.key);
+  const extras = clause ? slotsOf(t(clause.text)).filter((k) => k !== p.key && shownKeys(w, [k]).length > 0) : [];
+  if (p.type !== 'choice' || extras.length)
     return (
-      <Sheet title={t(p.label)} onClose={close} testId={`ph-sheet-${p.key}`}>
-        <NumRowFor w={w} k={p.key} active />
+      <Sheet title={t(p.label)} onClose={close} tall={p.type === 'choice'} testId={`ph-sheet-${p.key}`}>
+        {p.type === 'choice' ? <WordChoices w={w} k={p.key} /> : <NumRowFor w={w} k={p.key} active />}
+        {extras.map((k) => {
+          const x = paramOf(w.def, k)!;
+          return x.type === 'choice' ? (
+            <section key={k} className="ph-sec">
+              <h5>{t(x.label)}</h5>
+              <WordChoices w={w} k={k} />
+            </section>
+          ) : (
+            <NumRowFor key={k} w={w} k={k} />
+          );
+        })}
       </Sheet>
     );
   return (
@@ -323,11 +337,35 @@ export function PhoneSheets() {
       title={t(p.label)}
       value={w.params[p.key] as Value}
       options={() => listOf(w.def, w.m, w.params, p.key)}
-      text={(v) => (p.addon && v === p.addon.off ? offText(t, w, p.key) : cardText(t, w.def, p.key, v))}
+      text={(v) => optionText(t, w, p.key, v)}
       picture={NO_PICTURE.has(p.key) ? undefined : (v) => picture(w.def, w.m, { ...w.params, [p.key]: v }, 160, 112)}
       onPick={(v) => (p.addon && v === p.addon.off ? removeAddon(p.key) : setWord(p.key, v))}
       onClose={close}
       testId={`ph-sheet-${p.key}`}
+    />
+  );
+}
+
+/** An option's name on its card: short (*Lid that lifts off*), an add-on's *off* in its own words. */
+export function optionText(t: ReturnType<typeof useT>, w: Words, key: string, v: Value): string {
+  const p = paramOf(w.def, key);
+  return p?.addon && v === p.addon.off ? shortText(offText(t, w, key)) : shortText(cardText(t, w.def, key, v));
+}
+
+/** A word's options as picture cards that stay open (a sheet with more than one word): drawn again as the words change. */
+function WordChoices({ w, k }: { w: Words; k: string }) {
+  const t = useT();
+  const p = paramOf(w.def, k)!;
+  return (
+    <ChoiceGrid
+      key={k + JSON.stringify(w.params) + w.m.id}
+      title={t(p.label)}
+      value={w.params[k] as Value}
+      options={() => listOf(w.def, w.m, w.params, k)}
+      text={(v) => optionText(t, w, k, v)}
+      picture={NO_PICTURE.has(k) ? undefined : (v) => picture(w.def, w.m, { ...w.params, [k]: v }, 160, 112)}
+      onPick={(v) => (v === w.params[k] ? undefined : p.addon && v === p.addon.off ? (removeAddon(k), close()) : setWord(k, v))}
+      testId={`ph-sheet-${k}`}
     />
   );
 }

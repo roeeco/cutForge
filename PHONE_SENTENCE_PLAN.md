@@ -11,6 +11,15 @@ on the sentence's stage (§2.5). **PS9, 11 December 2026**, built them, laid the
 and brought the screens closer to the mockup (below, §4). Not done: the speed check on a real mid-range Android phone
 (§3.3), and the owner's Hebrew check (PS7).
 
+**The sentence became a spec sheet, 11 December 2026.** The owner: *"make that interface more readable and less busy.
+we can also ditch the "sentence" definition of it"*. Three mockups (`redesign mocks/setup-variants/`, local) were a spec
+sheet, size and chips, and one topic at a time; the owner chose *"A, with C's pictures in the row sheets"*. §2.2 below
+describes the sentence as first built; the screen is now the sizes as three large numbers with *inside / outside*, then
+a row a word (its name, its value said short, a tap to its sheet), the add-ons that are on as rows with ×, and *Add*
+last (`SpecSheet` in `PhoneSentence.tsx`). A row's sheet shows its choices as picture cards and, under them, the row's
+other words (a card's *Rounded corners* with its radius). The sentence's words still drive the design; only the screen
+stopped reading as one. The desktop's sentence is next, once the phone's works well.
+
 The owner, 10 December 2026: *"Let's focus on adapting a great interface for our already functioning sentence builder
 for smartphones, and integrate it within a new wizard interface for further customisations (it could have the
 customisation level of Guided mode, expanded to the sentence builder's capabilities). Plan the interface and provide a

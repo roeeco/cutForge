@@ -1,22 +1,22 @@
-// The sentence on the phone (PHONE_SENTENCE_PLAN.md §2.2, milestone PS2): the stage on top, then the sentence in
-// large type with its words as pills (a thumb's size), each opening a sheet; the add-on clauses with × and *+ more*;
-// the last change's note with Undo; the line of values; *Make it yours* and *Get the file*.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+// The phone's setup screen (PHONE_SENTENCE_PLAN.md §2.2, milestone PS2; a spec sheet since 11 December 2026): the
+// stage on top, then the sizes and a row a word, each opening its sheet; the add-ons as rows with ×, and *Add*; the
+// last change's note with Undo; the line of values; *Make it yours* and *Get the file*.
+import { useEffect, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import { fmtNum, type MsgKey } from '../i18n';
-import { parts, clausesOf, readoutOf, type Readout } from '../sentence/model';
-import { shownNow } from '../sentence/resolve';
+import { parts, clausesOf, readoutOf, slotsOf, type Readout } from '../sentence/model';
+import { listOf, shownNow } from '../sentence/resolve';
 import { issueVars } from '../model/names';
 import { Icon } from '../ui/icons';
 import { Stage } from './Stage';
 import { PhoneTop } from './PhoneTop';
 import { usePhone, type SheetOpen } from './state';
-import { removeAddon } from './actions';
+import { removeAddon, setWord } from './actions';
 import { structureValue, wordsOfDesign, type Words } from './words';
-import { entryText, entryTitle, noteText, optText, paramOf } from './text';
+import { cardText, entryText, entryTitle, noteText, optText, paramOf, shortText } from './text';
 import { ADDON_ICON, moreOf, sheetAffects, SIZE_KEYS, SPACE_KEYS } from './sheets/PhoneSheets';
-import { STEP_NAME, STEP_ORDER, stepOf, stepsFor } from './steps';
+import { stepsFor } from './steps';
 
 /** The sheet a word opens. */
 export function sheetFor(key: string): SheetOpen {
@@ -26,110 +26,143 @@ export function sheetFor(key: string): SheetOpen {
   return { kind: 'word', key };
 }
 
-/** A word of the sentence: a pill that opens its sheet. It flashes once when it changed by itself. */
-export function Pill({ w, k }: { w: Words; k: string }) {
-  const t = useT();
-  const flash = usePhone((s) => s.flash.includes(k));
-  const at = usePhone((s) => s.at);
-  if (k === 'structure') {
-    const v = structureValue(w);
-    return (
-      <button type="button" key={flash ? at : 0} className={`ph-pill${flash ? ' flash' : ''}`} aria-label={t('sen.change', { name: t('sen.structure'), value: entryText(t, v, v) })} onClick={() => usePhone.getState().set({ sheet: sheetFor(k) })} data-testid="ph-pill-structure">
-        {entryText(t, v, v)}
-      </button>
-    );
-  }
+/** A word's value on its own: a choice's words, short (*Lid that lifts off*); a number with its unit. */
+export function valueText(t: ReturnType<typeof useT>, w: Words, k: string): string {
+  if (k === 'structure') return entryTitle(t, structureValue(w));
   const d = paramOf(w.def, k);
-  if (!d || !shownNow(d, w.params, w.m)) return null;
+  if (!d) return '';
   const v = w.params[k];
-  const num = d.type !== 'choice';
-  const text = num ? fmtNum(Number(v), d.type === 'int' ? 0 : 1) : optText(t, w.def, k, v);
-  return (
-    <button
-      type="button"
-      key={flash ? at : 0}
-      className={`ph-pill${num ? ' num' : ''}${flash ? ' flash' : ''}`}
-      aria-label={t('sen.change', { name: t(d.label), value: text })}
-      onClick={() => usePhone.getState().set({ sheet: sheetFor(k), ...(SIZE_KEYS.includes(k) ? { sizeKey: k } : {}) })}
-      data-testid={`ph-pill-${k}`}
-    >
-      {num ? <bdi dir="ltr">{text}</bdi> : text}
-    </button>
-  );
+  if (d.type === 'choice') return shortText(cardText(t, w.def, k, v));
+  return `${fmtNum(Number(v), d.type === 'int' ? 0 : 1)}${d.type === 'number' ? ` ${t('unit.mm')}` : ''}`;
+}
+
+/** The icon of a row that is not an add-on. */
+const WORD_ICON: Record<string, string> = { structure: 'box', shape: 'roundrect', sides: 'polygon' };
+
+type Row = { key: string; label: string; value: string; icon: string; removable: boolean; keys: string[] };
+
+/** The rows: what it is and its other words, then each add-on that is on (one row for all its words). */
+function rowsOf(t: ReturnType<typeof useT>, w: Words): Row[] {
+  const shown = (k: string) => {
+    const d = paramOf(w.def, k);
+    return !!d && shownNow(d, w.params, w.m);
+  };
+  const out: Row[] = [];
+  for (const k of slotsOf(t(w.def.sentence!.main))) {
+    if (SIZE_KEYS.includes(k) || k === 'sizeAs' || (k !== 'structure' && !shown(k))) continue;
+    out.push({ key: k, label: k === 'structure' ? t('sen.structure') : t(paramOf(w.def, k)!.label), value: valueText(t, w, k), icon: WORD_ICON[k] ?? 'pencil', removable: false, keys: [k] });
+  }
+  for (const c of clausesOf(w.def, w.m, w.params)) {
+    const d = paramOf(w.def, c.key);
+    if (!d) continue;
+    const slots = slotsOf(t(c.text)).filter(shown);
+    const value =
+      c.key === 'spacesBy'
+        ? w.params.spacesBy === 'size'
+          ? `${fmtNum(Number(w.params.sx))} × ${fmtNum(Number(w.params.sy))} ${t('unit.mm')}`
+          : `${fmtNum(Number(w.params.nx))} × ${fmtNum(Number(w.params.ny))}`
+        : (slots.length ? slots : [c.key]).map((k) => valueText(t, w, k)).join(' · ');
+    out.push({ key: c.key, label: t(d.label), value, icon: ADDON_ICON[c.key] ?? WORD_ICON[c.key] ?? 'plus', removable: c.removable, keys: slots.length ? slots : [c.key] });
+  }
+  return out;
 }
 
 /**
- * The sentence, kept readable however much is added (the owner, 10 December 2026: *"make the sentence much less
- * chaotic once add-ons are added"*). The thing and its size stay one short sentence; each add-on is a line of its
- * own under it, its words still pills, with its icon and its own ×, grouped by the wizard's steps (*Lid*, *Inside*,
- * *Extras*: `steps.ts`, so a new word finds its group by itself). *+ Add to it* ends the list.
+ * The design as a spec sheet (the owner, 11 December 2026, from three mockups: *"go with A, with C's pictures in the
+ * row sheets"*; the sentence is gone): the sizes as three large numbers with *inside / outside*, then a row a word —
+ * its name, its value, a tap to its sheet (the choices as pictures) — the add-ons that are on as rows with their own
+ * ×, and *Add* last. Nothing wraps word by word, so it reads the same however much is added.
  */
-export function SentenceText({ w, removable = true }: { w: Words; removable?: boolean }) {
+export function SpecSheet({ w, removable = true }: { w: Words; removable?: boolean }) {
   const t = useT();
-  const main = parts(t(w.def.sentence!.main));
-  const clauses = clausesOf(w.def, w.m, w.params);
-  const more = moreOf(w);
-  const slot = (x: ReturnType<typeof parts>[number], i: number): ReactNode => ('slot' in x ? <Pill key={i} w={w} k={x.slot} /> : <span key={i}>{x.text}</span>);
-  const stepOfClause = (key: string) => {
-    const p = paramOf(w.def, key);
-    return p ? stepOf(p) : 'extras';
+  const flash = usePhone((s) => s.flash);
+  const at = usePhone((s) => s.at);
+  const main = slotsOf(t(w.def.sentence!.main));
+  const shown = (k: string) => {
+    const d = paramOf(w.def, k);
+    return !!d && shownNow(d, w.params, w.m);
   };
-  // the clauses about the thing's size and shape (*with 6 sides*) stay in the sentence; the rest are lines
-  const inline = clauses.filter((c) => stepOfClause(c.key) === 'size');
-  const lines = clauses.filter((c) => stepOfClause(c.key) !== 'size');
-  const groups = STEP_ORDER.map((s) => ({ s, cs: lines.filter((c) => stepOfClause(c.key) === s) })).filter((g) => g.cs.length > 0);
-  const heads = lines.length > 1;
+  const sizes = SIZE_KEYS.filter((k) => main.includes(k) && shown(k));
+  const asOpts = main.includes('sizeAs') && shown('sizeAs') ? listOf(w.def, w.m, w.params, 'sizeAs') : [];
+  const rows = rowsOf(t, w);
+  const more = moreOf(w);
+  const open = (k: string) => usePhone.getState().set({ sheet: sheetFor(k) });
+  const lit = (keys: string[]) => keys.some((k) => flash.includes(k));
   return (
-    <div className="ph-sen" data-testid="ph-sentence" data-structure={w.def.id}>
-      <p className="ph-sentence">
-        {main.map(slot)}
-        {inline.map((c) => (
-          <span key={c.key} className="ph-clause" data-testid={`ph-clause-${c.key}`}>
-            {t('sen.join')}
-            {parts(t(c.text)).map(slot)}
-          </span>
-        ))}
-        {lines.length ? '' : t('sen.end')}
-      </p>
-      {groups.length > 0 && (
-        <div className="ph-adds">
-          {groups.map((g) => (
-            <section key={g.s} className="ph-add-group" aria-label={t(STEP_NAME[g.s])}>
-              {heads && <h5>{t(STEP_NAME[g.s])}</h5>}
-              {g.cs.map((c) => (
-                <div key={c.key} className="ph-add-row" data-testid={`ph-clause-${c.key}`}>
-                  <button type="button" className="ph-add-ico" aria-label={t(paramOf(w.def, c.key)!.label)} onClick={() => usePhone.getState().set({ sheet: sheetFor(c.key) })} data-testid={`ph-add-open-${c.key}`}>
-                    <Icon name={ADDON_ICON[c.key] ?? 'plus'} />
-                  </button>
-                  <p className="ph-add-text">{parts(t(c.text)).map(slot)}</p>
-                  {removable && c.removable && (
-                    <button type="button" className="ph-x" aria-label={t('sen.remove', { name: t(paramOf(w.def, c.key)!.label) })} onClick={() => removeAddon(c.key)} data-testid={`ph-remove-${c.key}`}>
-                      <Icon name="close" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </section>
+    <div className="ph-spec" data-testid="ph-spec" data-structure={w.def.id}>
+      {sizes.length > 0 && (
+        <div className="ph-dims" style={{ gridTemplateColumns: `repeat(${sizes.length}, 1fr)` }}>
+          {sizes.map((k) => {
+            const d = paramOf(w.def, k)!;
+            const text = fmtNum(Number(w.params[k]), d.type === 'int' ? 0 : 1);
+            return (
+              <button
+                key={flash.includes(k) ? `${k}${at}` : k}
+                type="button"
+                className={`ph-dim${flash.includes(k) ? ' flash' : ''}`}
+                aria-label={t('sen.change', { name: t(d.label), value: text })}
+                onClick={() => usePhone.getState().set({ sheet: { kind: 'size' }, sizeKey: k })}
+                data-testid={`ph-dim-${k}`}
+              >
+                <b>
+                  <bdi dir="ltr">{text}</bdi>
+                  <small>{t('unit.mm')}</small>
+                </b>
+                <span>{t(d.label)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {asOpts.length > 1 && (
+        <div className="ph-seg ph-dims-as" role="radiogroup" aria-label={t(paramOf(w.def, 'sizeAs')!.label)}>
+          {asOpts.map((v) => (
+            <button key={String(v)} type="button" role="radio" aria-checked={w.params.sizeAs === v} onClick={() => v !== w.params.sizeAs && setWord('sizeAs', v)} data-testid={`ph-sizeAs-${v}`}>
+              {cardText(t, w.def, 'sizeAs', v)}
+            </button>
           ))}
         </div>
       )}
-      {more.length > 0 && (
-        <button type="button" className="ph-add-more" onClick={() => usePhone.getState().set({ sheet: { kind: 'more' } })} data-testid="ph-more">
-          <span className="ph-add-ico">
-            <Icon name="plus" />
-          </span>
-          <span className="txt">
-            <b>{t('ph.more.title')}</b>
-            <small>
-              {more
-                .slice(0, 3)
-                .map((d) => t(d.label))
-                .join(' · ')}
-              {more.length > 3 ? ' …' : ''}
-            </small>
-          </span>
-        </button>
-      )}
+      <div className="ph-list">
+        {rows.map((r) => (
+          <div key={lit(r.keys) ? `${r.key}${at}` : r.key} className={`ph-li${lit(r.keys) ? ' flash' : ''}`} data-testid={`ph-spec-row-${r.key}`}>
+            <button type="button" className="ph-li-open" aria-label={t('sen.change', { name: r.label, value: r.value })} onClick={() => open(r.key)} data-testid={`ph-spec-${r.key}`}>
+              <span className="ic" aria-hidden>
+                <Icon name={r.icon} />
+              </span>
+              <span className="k">{r.label}</span>
+              <span className="v" dir="auto">
+                {r.value}
+              </span>
+              <span className="ph-fwd" aria-hidden>
+                <Icon name="chevRight" />
+              </span>
+            </button>
+            {removable && r.removable && (
+              <button type="button" className="ph-x" aria-label={t('sen.remove', { name: r.label })} onClick={() => removeAddon(r.key)} data-testid={`ph-remove-${r.key}`}>
+                <Icon name="close" />
+              </button>
+            )}
+          </div>
+        ))}
+        {more.length > 0 && (
+          <button type="button" className="ph-li ph-li-add" onClick={() => usePhone.getState().set({ sheet: { kind: 'more' } })} data-testid="ph-more">
+            <span className="ic" aria-hidden>
+              <Icon name="plus" />
+            </span>
+            <span className="k">
+              <b>{t('ph.more.title')}</b>
+              <small>
+                {more
+                  .slice(0, 4)
+                  .map((d) => t(d.label))
+                  .join(' · ')}
+                {more.length > 4 ? ' …' : ''}
+              </small>
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -245,7 +278,7 @@ export function PhoneSentence() {
       <div className="ph-card">
         <div className="ph-grab" aria-hidden />
         <div className="ph-scroll">
-          {w ? <SentenceText w={w} /> : <p className="ph-note-plain" data-testid="ph-no-words">{t('ph.noWords')}</p>}
+          {w ? <SpecSheet w={w} /> : <p className="ph-note-plain" data-testid="ph-no-words">{t('ph.noWords')}</p>}
           <Notes w={w} />
         </div>
         <div className="ph-bottom">

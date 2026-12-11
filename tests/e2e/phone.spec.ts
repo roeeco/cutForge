@@ -1,6 +1,7 @@
-// The phone mode (PHONE_SENTENCE_PLAN.md PS2–PS9): the sentence on a 390 px phone, its sheets, Back closing a sheet,
-// the add-ons as lines of their own, the wizard's steps (the lid's kinds in place, a swipe to the next step, the lid
-// opened and shut), the size arrow, the stage's views, the sheet as a picture, and Hebrew mirrored.
+// The phone mode (PHONE_SENTENCE_PLAN.md PS2–PS9): the spec sheet on a 390 px phone (it was a sentence until 11
+// December 2026), its sheets, Back closing a sheet, the add-ons as rows of their own, the wizard's steps (the lid's kinds
+// in place, a swipe to the next step, the lid opened and shut), the size arrow, the stage's views, the sheet as a
+// picture, and Hebrew mirrored.
 import { test, expect, devices, type Page } from '@playwright/test';
 
 const like = (name: string) => {
@@ -20,7 +21,7 @@ async function openBox(page: Page, lang: 'en' | 'he' = 'en') {
 
 test('a size typed on the keypad, one refused with its reason, Back closing the sheet', async ({ page }) => {
   await openBox(page);
-  await page.getByTestId('ph-pill-width').click();
+  await page.getByTestId('ph-dim-width').click();
   await expect(page.getByTestId('ph-sheet-size')).toBeVisible();
   await page.getByTestId('ph-num-width-value').click();
   await page.getByTestId('ph-num-width-input').fill('175');
@@ -34,12 +35,12 @@ test('a size typed on the keypad, one refused with its reason, Back closing the 
   await page.goBack();
   await expect(page.getByTestId('ph-sheet-size')).toHaveCount(0);
   await expect(page.getByTestId('ph-sentence-screen')).toBeVisible();
-  await expect(page.getByTestId('ph-pill-width')).toHaveText('175');
+  await expect(page.getByTestId('ph-dim-width')).toContainText('175');
 });
 
-test('every word of the box opens its sheet; + more adds a lid, × takes it away', async ({ page }) => {
+test('every size and row of the box opens its sheet; Add puts a lid on, × takes it away', async ({ page }) => {
   await openBox(page);
-  for (const id of await page.locator('[data-testid^=ph-pill-]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-testid')!))) {
+  for (const id of await page.locator('button[data-testid^=ph-dim-], button[data-testid^=ph-spec-]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-testid')!))) {
     await page.getByTestId(id).click();
     await expect(page.locator('.ph-sheet')).toHaveCount(1);
     await page.locator('.ph-sheet [data-testid$=-done]').click();
@@ -76,15 +77,16 @@ test('Make it yours: the steps, a divider split by hand, a name, and the check',
   await expect(page.getByTestId('ph-sentence-screen')).toBeVisible();
 });
 
-test('in Hebrew the phone mirrors and the sentence is whole', async ({ page }) => {
+test('in Hebrew the phone mirrors and the spec sheet reads in Hebrew', async ({ page }) => {
   await openBox(page, 'he');
   await expect(page.getByTestId('phone')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByTestId('ph-sentence')).toContainText('אני רוצה להכין');
+  await expect(page.getByTestId('ph-spec')).toContainText('מה להכין');
+  await expect(page.getByTestId('ph-spec-shape')).toContainText('פינות ישרות');
   await page.getByTestId('ph-make').click();
   await expect(page.getByTestId('ph-stp-size')).toContainText('גודל וצורה');
 });
 
-test('the class material first; add-ons as lines with their own ×; the size arrow while a size is open', async ({ page }) => {
+test('the class material first; add-ons as rows with their own ×, short values, the row sheet; the size arrow while a size is open', async ({ page }) => {
   await page.goto('/#/phone');
   // the material comes before the things, and what can be made follows it
   const mats = page.locator('[data-testid^=ph-start-mat-]');
@@ -95,23 +97,26 @@ test('the class material first; add-ons as lines with their own ×; the size arr
   expect(box && mat && card && mat.y < card.y).toBeTruthy();
   await page.getByTestId('ph-card-box').click();
   await expect(page.getByTestId('ph-sentence-screen')).toBeVisible();
-  // two add-ons: each a line of its own, under the sentence, with its own ×
+  // two add-ons: each a row of its own, with its own ×; a value on its own, not a sentence's words
   for (const k of ['lid', 'window']) {
     await page.getByTestId('ph-more').click();
     await page.getByTestId(`ph-more-${k}`).click();
     await page.locator('.ph-sheet [data-testid$=-done]').click();
     await expect(page.locator('.ph-sheet')).toHaveCount(0);
   }
-  await expect(page.locator('.ph-add-row')).toHaveCount(2);
+  await expect(page.locator('.ph-li .ph-x')).toHaveCount(2);
+  await expect(page.getByTestId('ph-spec-lid')).toContainText('Lid that lifts off');
+  await expect(page.getByTestId('ph-spec-window')).toContainText('Round window');
   await expect(page.getByTestId('ph-remove-window')).toBeVisible();
-  await page.getByTestId('ph-add-open-window').click();
+  await page.getByTestId('ph-spec-window').click();
   await expect(page.locator('.ph-sheet')).toHaveCount(1);
+  await expect(page.locator('.ph-sheet .ph-opt img').first()).toBeVisible();
   await page.locator('.ph-sheet [data-testid$=-close]').click();
   await page.getByTestId('ph-remove-window').click();
   await expect.poll(async () => (await params(page)).window).toBe('none');
-  await expect(page.locator('.ph-add-row')).toHaveCount(1);
+  await expect(page.locator('.ph-li .ph-x')).toHaveCount(1);
   // the size arrow on the stage while that size is being changed
-  await page.getByTestId('ph-pill-depth').click();
+  await page.getByTestId('ph-dim-depth').click();
   await expect(page.getByTestId('ph-size-arrow-depth')).toBeVisible();
   await page.getByTestId('ph-num-height-value').click();
   await expect(page.getByTestId('ph-size-arrow-height')).toBeVisible();
@@ -261,4 +266,25 @@ test('See it flat is a toggle: flat, then folded again', async ({ page }) => {
   await page.getByTestId('g-flat').click();
   await expect(page.getByTestId('g-flat')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(foldT).toBe(1);
+});
+
+test("a row's sheet: its pictures and its other words together (a card's rounded corners and their radius)", async ({ page }) => {
+  await page.goto('/#/phone');
+  await page.getByTestId('ph-start-mat-card-0.5').click();
+  await page.getByTestId('ph-card-box').click();
+  await page.getByTestId('ph-spec-structure').click();
+  await page.getByTestId('ph-sheet-structure-opt-flatCard').click();
+  await expect(page.getByTestId('ph-spec')).toHaveAttribute('data-structure', 'flatCard');
+  await page.getByTestId('ph-more').click();
+  await page.getByTestId('ph-more-rounded').click();
+  if (await page.locator('.ph-sheet').count()) await page.locator('.ph-sheet [data-testid$=-done]').click();
+  await expect(page.getByTestId('ph-spec-rounded')).toContainText('Rounded corners · 5 mm');
+  await page.getByTestId('ph-spec-rounded').click();
+  await expect(page.locator('.ph-sheet .ph-opt')).toHaveCount(2);
+  await expect(page.getByTestId('ph-num-cornerR')).toBeVisible();
+  // Square corners takes the add-on away: the sheet closes and its row goes
+  await page.locator('.ph-sheet .ph-opt').first().click();
+  await expect.poll(async () => (await params(page)).rounded).toBe('none');
+  await expect(page.locator('.ph-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('ph-spec-rounded')).toHaveCount(0);
 });

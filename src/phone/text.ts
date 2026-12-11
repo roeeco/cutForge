@@ -87,3 +87,12 @@ export function entryBlurb(t: T, v: Value): string | null {
   if (desc && desc in catalogs.en) return t(desc as MsgKey);
   return entryDetail(t, v);
 }
+
+/**
+ * A choice's words as a value on its own, not in a sentence: without a leading *with* / *a* / *an* (Hebrew *עם*),
+ * first letter up (*a lid that lifts off* → *Lid that lifts off*, *with square corners* → *Square corners*).
+ */
+export function shortText(s: string): string {
+  const r = s.replace(/^(with|a|an)\s+/i, '').replace(/^עם\s+/, '');
+  return r ? r.charAt(0).toUpperCase() + r.slice(1) : s;
+}

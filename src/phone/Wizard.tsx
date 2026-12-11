@@ -10,7 +10,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import type { ParamDef } from '../templates/types';
-import { fmtNum } from '../i18n';
 import { listOf, type Value } from '../sentence/resolve';
 import { picture } from '../sentence/Sentence';
 import { partRoles } from '../model/names';
@@ -24,10 +23,9 @@ import { PhoneTop } from './PhoneTop';
 import { usePhone } from './state';
 import { removeAddon, setWord } from './actions';
 import { wordsOfDesign, type Words } from './words';
-import { cardText, optText } from './text';
-import { ADDON_ICON, NumRowFor, offText, sheetAffects, SizeBody, SIZE_KEYS, SPACE_KEYS } from './sheets/PhoneSheets';
+import { ADDON_ICON, NumRowFor, optionText, sheetAffects, SizeBody, SIZE_KEYS, SPACE_KEYS } from './sheets/PhoneSheets';
 import { ChoiceGrid } from './sheets/ChoiceSheet';
-import { Notes, sheetFor, summaryLine } from './PhoneSentence';
+import { Notes, sheetFor, summaryLine, valueText } from './PhoneSentence';
 import { STEP_NAME, stepsFor, wordsOf, type StepId } from './steps';
 import { InsideStep } from './steps/Inside';
 import { SheetPicture } from './SheetPicture';
@@ -42,7 +40,7 @@ const NO_PICTURE = new Set(['sizeAs', 'spacesBy']);
 function WordRow({ w, d }: { w: Words; d: ParamDef }) {
   const t = useT();
   const v = w.params[d.key];
-  const text = d.type === 'choice' ? cardText(t, w.def, d.key, v) : `${fmtNum(Number(v), d.type === 'int' ? 0 : 1)}${d.type === 'number' ? ` ${t('unit.mm')}` : ''}`;
+  const text = valueText(t, w, d.key);
   return (
     <button type="button" className="ph-row" onClick={() => usePhone.getState().set({ sheet: sheetFor(d.key) })} data-testid={`ph-row-${d.key}`}>
       <span className="txt">
@@ -82,7 +80,7 @@ function AddonRow({ w, d, order = 0 }: { w: Words; d: ParamDef; order?: number }
       <button type="button" className="txt" onClick={() => (on && opts.length > 1 ? usePhone.getState().set({ sheet: sheetFor(d.key) }) : toggle())} data-testid={`ph-addon-${d.key}-open`}>
         {t(d.label)}
         <small dir="auto">
-          {on ? optText(t, w.def, d.key, v) : offText(t, w, d.key)}
+          {optionText(t, w, d.key, v as Value)}
           {on && opts.length > 1 && <Icon name="chevDown" />}
         </small>
       </button>
@@ -112,7 +110,7 @@ function ChoiceHere({ w, d }: { w: Words; d: ParamDef }) {
         title={t(d.label)}
         value={v}
         options={() => cards}
-        text={(x) => (off !== undefined && x === off ? offText(t, w, d.key) : cardText(t, w.def, d.key, x))}
+        text={(x) => optionText(t, w, d.key, x)}
         picture={NO_PICTURE.has(d.key) ? undefined : (x) => picture(w.def, w.m, { ...w.params, [d.key]: x }, 160, 112)}
         onPick={(x) => (x === v ? undefined : off !== undefined && x === off ? removeAddon(d.key) : setWord(d.key, x))}
         testId={`ph-here-${d.key}`}
