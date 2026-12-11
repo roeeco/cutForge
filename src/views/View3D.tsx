@@ -39,6 +39,7 @@ import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
 import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
+import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
 import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
@@ -72,7 +73,7 @@ import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
 import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
-import { StageLit, StagePreview, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
+import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
 import { placePart, placePartBoard } from '../ui/partActions';
@@ -825,6 +826,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const selPanel = sel?.kind === 'panel' && !multi ? sel.id : null;
   // the phone's lit boards (StageLit): the ones a sheet is about stand out while nothing is selected
   const lit = useContext(StageLit);
+  // see-through (the phone's steps, or the viewer's toggle): the boards faded so what is behind them shows
+  const forcedThrough = useContext(StageSeeThrough);
+  const seeThrough = useStore((s) => forcedThrough || !!s.viewPrefs.seeThrough);
   const guideBases = useMemo(() => openBases(design), [design]);
   const selDetailPanels = useMemo(() => new Set(selectedDetailIds(sel).map((id) => findDetail(design, id)?.panel.id)), [sel, design]);
   const focus = selPanel;
@@ -872,6 +876,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             selected={selPanel === id || selAlso.includes(id)}
             emphasis={selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
             glow={!sel && !!lit?.has(id)}
+            ghost={seeThrough && !selected && !lit?.has(id)}
             hover={hoverPart === id}
             outlines={prefs.outlines}
             showEdges={(tool === 'select' || tool === 'wall') && !folded && !jointsOn && (selPanel === id || hoverPart === id) && !locked(id)}
@@ -1210,6 +1215,8 @@ export function PanelObject(props: {
   emphasis: number;
   /** One of the boards the phone's sheet or step is about: drawn with a teal outline (the mockup's). */
   glow?: boolean;
+  /** Drawn see-through (the stage's *See through*): faded, writing no depth, so the boards behind it show. */
+  ghost?: boolean;
   hover: boolean;
   outlines: boolean;
   showEdges: boolean;
@@ -1253,15 +1260,16 @@ export function PanelObject(props: {
   const role = partRoles(d).get(p.id) ?? 'body';
   const isTopLid = Object.values(d.trays ?? {}).some((tr) => tr.top === 'tuck' && topLidId(tr) === p.id);
   const mats = useMemo(() => {
+    const ghostly = props.ghost ? { transparent: true, opacity: 0.28, depthWrite: false } : {};
     const c = stageColors(d, p.id, props.index, role, lift);
     const mKind = matOf(d, p.id).kind;
     const edgeKind = mKind === 'corrugated' || mKind === 'plywood' ? mKind : 'plain';
     const lidOffset = isTopLid ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {};
     return [
-      groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0, ...lidOffset })),
-      groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0, ...lidOffset }), { edgeKind }),
+      groundShaded(new THREE.MeshStandardMaterial({ color: c.face, roughness: 0.86, metalness: 0, ...lidOffset, ...ghostly })),
+      groundShaded(new THREE.MeshStandardMaterial({ color: c.edge, roughness: 0.92, metalness: 0, ...lidOffset, ...ghostly }), { edgeKind }),
     ];
-  }, [d.material, d.materials, d.connections, p.id, p.material, props.index, lift, role, isTopLid]);
+  }, [d.material, d.materials, d.connections, p.id, p.material, props.index, lift, role, isTopLid, props.ghost]);
   useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
   const free = panelEdges(p).filter((e) => segLength(e) >= MIN_PANEL && !isCurveKey(e.key) && edgeHasRoom(d, p.id, e.key, MIN_PANEL));
   // *Add from an edge* (the Workshop brief, milestone 2): this board's free edges are lit and named while its chooser is open
@@ -1271,8 +1279,8 @@ export function PanelObject(props: {
       <mesh
         geometry={geom}
         material={mats}
-        castShadow
-        receiveShadow
+        castShadow={!props.ghost}
+        receiveShadow={!props.ghost}
         onPointerDown={props.onPanelDown}
         raycast={props.inert ? NO_RAYCAST : THREE.Mesh.prototype.raycast}
         onPointerOver={(e) => {
@@ -3879,6 +3887,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
           <button onClick={playAssembly} title={t('assemble.go')} aria-label={t('assemble.go')} data-testid="assemble-go">
             <Icon name="play" />
           </button>
+          <SeeThroughButton />
           <button className={settings ? 'on' : ''} onClick={() => setSettings((s) => !s)} title={t('viewset.title')} aria-label={t('viewset.title')} aria-expanded={settings} data-testid="open-view-settings">
             <Icon name="settings" />
           </button>

@@ -1,7 +1,8 @@
 // The phone's stage (PHONE_SENTENCE_PLAN.md §2.5, milestones PS3 and PS9): the 3D design on top the whole time. One
 // finger turns it, two zoom, a double tap goes back to the usual view. While a sheet is about some boards they are
 // lit and the rest faded (the word's `affects`); while a size is being changed its arrow is drawn across the box.
-// Chips at the corner: *Look around*, *From above*, *Watch it go together*. Without WebGL the flat picture is shown.
+// Chips at the corner: *Look around*, *From above*, *Watch it go together*, *See through* (on by itself in *Inside*
+// and *Decorate*, where what is inside matters). Without WebGL the flat picture is shown.
 //
 // One stage for both screens, the app's own (View3D): the sentence's is a preview (nothing picked), the wizard's is
 // Guided's (a tap picks a space or a side, the grips slide dividers) without its drag handles, too busy on a
@@ -15,7 +16,8 @@ import { shownBox } from '../views/pose';
 import { View3D } from '../views/View3D';
 import { designPicture } from '../views/picture';
 import { partRoles } from '../model/names';
-import { StageLit } from '../easy/features';
+import { StageLit, StageSeeThrough } from '../easy/features';
+import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { requestCamera } from '../tour/stage';
 import { GuidedLayer } from '../guided/GuidedLayer';
 import { aboveCamera, guidedCamera } from '../guided/camera';
@@ -124,8 +126,8 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
   const solo = useStore((s) => (s.soloPanel && s.design.panels[s.soloPanel] ? s.soloPanel : null));
   const key = useStore((s) => frameKey(s.design));
   const playing = useStore((s) => s.assemble !== null);
-  // the dividers' grips only where the dividers are the topic
-  const inside = usePhone((s) => s.step === 'inside');
+  // see-through by itself where what is inside matters (*Inside*, *Decorate*); elsewhere the toggle on the stage
+  const through = usePhone((s) => !!props.live && (s.step === 'inside' || s.step === 'decorate'));
   const shutKey = useStore((s) => JSON.stringify(s.lidShut));
   // the cut plan is not drawn on a phone's stage: back to 3D (a face-on view of one board stays, Decorate's)
   useEffect(() => {
@@ -157,6 +159,7 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
   return (
     <div className={`ph-stage${props.live ? ' live' : ''}`} role="img" aria-label={props.label ?? t('sen.picture')} data-testid="ph-stage" onPointerUp={tap}>
       <StageLit.Provider value={lit}>
+        <StageSeeThrough.Provider value={through}>
         {solid ? (
           <div className="ph-plan">
             <Suspense fallback={<div className="loading" aria-busy="true" />}>
@@ -171,7 +174,7 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
               <View3D
                 layer={
                   <>
-                    <GuidedLayer arrows={false} grips={inside} />
+                    <GuidedLayer arrows={false} grips={false} />
                     <SizeArrow />
                   </>
                 }
@@ -181,6 +184,7 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
             )}
           </Fallback>
         )}
+        </StageSeeThrough.Provider>
       </StageLit.Provider>
       {!solid && hasWebGL() && (
         <div className="ph-stage-tools" role="group" aria-label={t('g.view.label')}>
@@ -205,6 +209,7 @@ export function Stage(props: { live?: boolean; affects: string[]; children?: Rea
           >
             <Icon name="play" />
           </button>
+          {!through && <SeeThroughButton testId="ph-view-through" />}
         </div>
       )}
       {props.children}

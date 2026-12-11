@@ -18,6 +18,7 @@ import { downloadNominalSvg, shareNominalSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
 import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
+import { LaserButton } from '../../ui/LaserButton';
 import { Icon } from '../../ui/icons';
 import { SideSheet } from '../SideSheet';
 import { AddBar } from '../../ui/AddBar';
@@ -177,6 +178,7 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
           <Icon name={share ? 'send' : 'download'} /> {t(share ? 'g.send.share' : 'g.send.download')}
         </button>
       )}
+      <LaserButton ready={ready} big />
       <div className="g-row g-send-more">
         {!code && state.kind !== 'code' && (
           <button className="link" onClick={() => setState({ kind: 'code' })} data-testid="g-have-code">

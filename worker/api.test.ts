@@ -179,3 +179,62 @@ describe('the shape kernel', () => {
     expect(wasmTyped(new URL('https://x/assets/a.js'), js)).toBe(js);
   });
 });
+
+describe('send to laser', () => {
+  const laserEnv = (fail = false) => {
+    const { env } = testEnv();
+    const sent: any[] = [];
+    Object.assign(env, { LASER_TO: 'laser@school.test', LASER_FROM: 'cutforge@site.test', EMAIL: { send: async (m: any) => (fail ? Promise.reject(new Error('down')) : void sent.push(m)) } });
+    return { env, sent };
+  };
+  const laser = (env: any, b: object) => call(env, '/api/laser', { method: 'POST', body: JSON.stringify(b) });
+  const ok = () => {
+    const p = project();
+    return { creator: 'נועה', project: 'Pencil box', deviceId: 'dev-laser001', design: p.text, files: [{ name: 'Box-ply3-nominal.svg', svg: p.preview }] };
+  };
+
+  it('is off until the mail binding, the address and the sender are set; the address never reaches the app', async () => {
+    const { env } = testEnv();
+    expect(await (await call(env, '/api/laser')).json()).toEqual({ on: false });
+    expect((await laser(env, ok())).status).toBe(503);
+    const on = laserEnv().env;
+    const r = await call(on, '/api/laser');
+    const text = await r.text();
+    expect(JSON.parse(text)).toEqual({ on: true });
+    expect(text).not.toContain('laser@school.test');
+  });
+
+  it('mails the cut files and the project to the laser room, with who made it and what it is', async () => {
+    const { env, sent } = laserEnv();
+    const r = await laser(env, ok());
+    expect(r.status).toBe(201);
+    expect(JSON.stringify(await r.json())).not.toContain('laser@school.test');
+    expect(sent).toHaveLength(1);
+    const m = sent[0];
+    expect(m.to).toBe('laser@school.test');
+    expect(m.from.email).toBe('cutforge@site.test');
+    expect(m.subject).toBe('CutForge · Pencil box · נועה');
+    expect(m.text).toContain('נועה');
+    expect(m.text).toContain('Pencil box');
+    expect(m.attachments.map((a: any) => a.filename)).toEqual(['Box-ply3-nominal.svg', 'נועה - Pencil box.cutforge.json']);
+    const svg = new TextDecoder().decode(Uint8Array.from(atob(m.attachments[0].content), (c) => c.charCodeAt(0)));
+    expect(svg).toBe(ok().files[0].svg);
+  });
+
+  it('refuses a missing name, a file that is not a cut file, a damaged project, floods, and says when the mail failed', async () => {
+    const { env, sent } = laserEnv();
+    expect((await laser(env, { ...ok(), creator: ' ' })).status).toBe(400);
+    expect((await laser(env, { ...ok(), project: '' })).status).toBe(400);
+    expect((await laser(env, { ...ok(), files: [{ name: 'x.svg', svg: '<svg onload="x()"/>' }] })).status).toBe(400);
+    expect((await laser(env, { ...ok(), files: [{ name: 'x.svg', svg: 'hello' }] })).status).toBe(400);
+    expect((await laser(env, { ...ok(), files: [] })).status).toBe(400);
+    expect((await laser(env, { ...ok(), design: '{"hello":1}' })).status).toBe(400);
+    // a subject cannot be broken into extra headers
+    expect((await laser(env, { ...ok(), project: 'A\r\nBcc: x@y.z' })).status).toBe(201);
+    expect(sent.at(-1).subject).not.toMatch(/[\r\n]/);
+    for (let i = 1; i < LIMITS.laserPerDevicePer10Min; i++) expect((await laser(env, ok())).status).toBe(201);
+    expect((await laser(env, ok())).status).toBe(429);
+    const down = laserEnv(true).env;
+    expect((await laser(down, ok())).status).toBe(502);
+  });
+});

@@ -388,6 +388,13 @@ export const StagePreview = createContext(false);
  * word changes stand out and the rest are faded. Null (the default) lights nothing; a selection still wins.
  */
 export const StageLit = createContext<ReadonlySet<string> | null>(null);
+
+/**
+ * The stage's boards drawn see-through (the owner, 11 December 2026): the phone's steps where what is inside matters
+ * (*Inside*, *Decorate*) turn it on; elsewhere it follows the viewer's toggle (`viewPrefs.seeThrough`). Lit and
+ * selected boards stay solid.
+ */
+export const StageSeeThrough = createContext(false);
 const PREVIEW_HIDES = new Set<string>(['stage.edges', 'stage.panelWidgets', 'stage.floorGizmo', 'stage.placedGizmo', 'stage.dividerButton', 'stage.dividerSlide', 'stage.shapeGizmo', 'stage.dock', 'stage.hint', 'gizmo']);
 
 export function useFeature(f: Feature): FeatureState {

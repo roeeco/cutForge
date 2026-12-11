@@ -19,6 +19,7 @@ import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
 import { useNoFix } from '../easy/ReadyBadge';
 import { Icon } from './icons';
+import { LaserButton } from './LaserButton';
 import { downloadBlob, downloadText, safeName } from './download';
 import { allPrints, hasPrints } from '../model/prints';
 import { sheetPng, withMarks, type Drawable, type PrintImage } from '../export/prints';
@@ -333,6 +334,7 @@ export function ExportDialog() {
         </div>
           </div>
         )}
+        <LaserButton ready={!!d.order.length && !blocked} />
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
           <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!d.order.length || blocked}>

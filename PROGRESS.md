@@ -3769,6 +3769,58 @@ built, the sentence's add-ons are laid out as lines, and the screens were compar
 - On a short screen a sheet covers most of the stage; the size arrow shows above it only on taller phones.
 - Not yet measured on a real mid-range phone, and the owner's Hebrew check (PS7) is still to come.
 
+## Send to laser, See through, and the face view's onion skin ✅
+
+The owner, 11 December 2026: a *Send to laser* button that mails the file, with its creator's and project's names, to
+the laser room (the address hidden from spammers); the 3D view see-through in some steps and a toggle in others (on
+the desktop too); and an onion skin in a board's face view, so a hole that cannot go somewhere shows why.
+
+- **Send to laser** (`src/ui/LaserButton.tsx`, `src/net/laser.ts`, `worker/index.ts` `/api/laser`): in Check & send
+  (Guided and the phone) and the download dialog. Pressed, it opens into *Your name* and *Project name* (the name
+  remembered, the project the design's name), then mails the cut files (the same SVGs *Download* writes) and the
+  `.cutforge.json` project to the laser room, with who, what, the material and the time in the mail. The address is
+  a Worker secret (`LASER_TO`) and never reaches the app, which only asks whether sending is on; the button is not
+  shown where it is off. Sent through Cloudflare's own email sending (the `send_email` binding); each send is logged
+  in D1 (`laser_sends`, migration `0002_laser.sql`), at most 3 a device in 10 minutes and 40 an hour from the site.
+  **To turn it on** (see `wrangler.toml`): a domain of yours on Cloudflare with Email Service sending set up; uncomment
+  the `[[send_email]]` binding and `LASER_FROM` (an address on that domain); `npx wrangler secret put LASER_TO`
+  (laser.skb@smkb.ac.il); `npx wrangler d1 migrations apply cutforge --remote`; deploy.
+- **See through** (`StageSeeThrough`, `viewPrefs.seeThrough`, `src/ui/SeeThroughButton.tsx`): boards faded and writing
+  no depth, so dividers and what is inside show through the walls; the selected and lit boards stay solid. On by itself
+  in the phone's *Inside* and *Decorate*; a toggle on the phone's stage in its other steps, on Guided's view buttons and
+  the Workshop's, one choice kept for the viewer.
+- **Onion skin** (`src/model/onion.ts`): in a board's face view (the Workshop's, and the phone's *Decorate*), where the
+  other boards meet it, faint, outlined and named (*Divider 1*, *Left wall*, *Base*). Each other board's slab is cut by
+  this board's slab; boards lying flat against it, or only touching its edge, are left out.
+- **The dividers moved on a plan, not on the phone's stage** (the owner, the same day: *"we don't need these
+  positioning arrows in mobile view … tap on the 2D divider layout preview, than it will enlarge and they could drag
+  each divider and see the affected changed dimension in each cell"*): the phone's stage has no sizing arrows and no
+  grips. In *Inside* the little plan (beside the spaces' numbers, or alone when dividers were put in by hand) says *Tap
+  to move*; tapped, it opens large (`src/phone/DividerPlan.tsx`). Each divider drags by its pill, along the way it
+  moves, stopping where the spaces either side are equal and 5 mm short of the next board; each space shows
+  *side to side × front to back* in mm, and the size a drag changes stands out in teal. A drag is Guided's own slide
+  (`moveDivider`), one change with Undo. Where two dividers meet, each pill still takes its own divider.
+- **The step's card, scrolled** (the owner: *"remove this ugly green decoration and instead elegantly color the bottom
+  edge of the field above it"*): what scrolls up under the summary line fades out instead of being cut off (a button's
+  sliced edge showed as a green bar), and the summary's lower edge turns teal while there is more above.
+
+**Verified**
+- Unit: `worker/api.test.ts` (3 new: off until configured and the address never sent to the app; the mail's subject,
+  text and attachments; refusals, header injection, floods, a failed mail), `tests/onion.test.ts` (2).
+- e2e: `tests/e2e/phone.spec.ts` (2 new: see-through in *Inside* and the toggle in *Lid*, *Send to laser* end to end
+  with the server mocked; not offered when off; no grips on the stage, the plan opened and both dividers dragged by
+  their pills, each space's size changing, one Undo step each), `tests/e2e/see-through.spec.ts` (2: Guided's and the Workshop's
+  toggle, kept after a reload; the onion skin on a wall's face). The full unit suite (3812 passed; its one failure, a
+  string added after the run began, passes now). The Guided, finish, flow, outline, boards, editing and
+  mobile-notice specs pass. `npm run typecheck`.
+
+**Limitations**
+- The real mail was not sent from here: Cloudflare's sending needs the domain set up, and its docs could not be read
+  from this container (the call follows the published Workers API: `env.EMAIL.send({ from, to, subject, text,
+  attachments })`, base64 attachments). Try one send after setting it up.
+- Moving to a OneDrive folder later means a Microsoft Graph upload from the Worker with an app registered in the
+  school's Microsoft 365 (its admin's consent); the button and the fields stay as they are.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

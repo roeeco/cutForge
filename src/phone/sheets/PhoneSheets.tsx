@@ -2,6 +2,7 @@
 // store. Choice words open picture cards; a number its row with the ruler; any size opens the three sizes together;
 // the spaces their own sheet with a small top view; *+ more* the add-ons as tiles; the menu and the material.
 import { useEffect, useMemo, useState } from 'react';
+import { DividerPlan } from '../DividerPlan';
 import { useStore, useT } from '../../store/store';
 import type { Design } from '../../model/types';
 import type { ParamDef } from '../../templates/types';
@@ -120,6 +121,21 @@ function MiniGrid({ d }: { d: Design }) {
   );
 }
 
+/** The little plan, a tap away from the large one where the dividers move by hand. */
+export function PlanButton({ d }: { d: Design }) {
+  const t = useT();
+  const [plan, setPlan] = useState(false);
+  return (
+    <>
+      {plan && <DividerPlan onClose={() => setPlan(false)} />}
+      <button type="button" className="ph-minigrid-btn" onClick={() => setPlan(true)} aria-label={t('ph.div.title')} data-testid="ph-divplan-open">
+        <MiniGrid d={d} />
+        <small>{t('ph.div.tap')}</small>
+      </button>
+    </>
+  );
+}
+
 /** The spaces: by count or by size (or none, where the step shows it), the two numbers beside a top view, and the
  * size of each space as built. */
 export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?: boolean }) {
@@ -149,7 +165,7 @@ export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?:
               <NumRowFor key={k} w={w} k={k} collapse />
             ))}
           </div>
-          <MiniGrid d={d} />
+          {ks.length > 1 ? <PlanButton d={d} /> : <MiniGrid d={d} />}
         </div>
       )}
       {by !== 'none' && ks.length > 1 && (

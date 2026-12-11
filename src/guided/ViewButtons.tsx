@@ -1,8 +1,10 @@
-// Guided's view buttons (milestone 105): look around (the opening view), from above, closer and further.
+// Guided's view buttons (milestone 105): look around (the opening view), from above, closer and further, and see
+// through (the boards faded).
 // Dragging empty space turns the view; nothing pans.
 import { requestCamera, zoomStage } from '../tour/stage';
 import { useStore, useT } from '../store/store';
 import { Icon } from '../ui/icons';
+import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { aboveCamera, guidedCamera } from './camera';
 
 export function ViewButtons() {
@@ -18,6 +20,7 @@ export function ViewButtons() {
       {b('above', 'above', 'g.view.above', () => requestCamera(...aboveCamera(useStore.getState().design)))}
       {b('in', 'plus', 'g.view.zoomIn', () => zoomStage(0.8))}
       {b('out', 'minus', 'g.view.zoomOut', () => zoomStage(1.25))}
+      <SeeThroughButton className="g-view-btn" testId="g-view-through" />
     </div>
   );
 }

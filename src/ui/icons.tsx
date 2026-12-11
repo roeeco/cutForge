@@ -163,6 +163,13 @@ const P: Record<string, ReactElement> = {
       <path d="M4 20 20 4" />
     </>
   ),
+  seeThrough: (
+    <g>
+      <rect x="4" y="8" width="12" height="12" rx="1" />
+      <path d="M8 4h11a1 1 0 0 1 1 1v11M4.5 7.5l3.5-3.5M15.5 7.5l4-3.5M15.5 19.5l4-3.5" />
+      <path d="M8 4v12h12M8 16l-3.5 3.5" strokeDasharray="1.6 2.2" />
+    </g>
+  ),
   eye: (
     <>
       <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />

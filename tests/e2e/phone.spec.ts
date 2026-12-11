@@ -164,3 +164,80 @@ test('the wizard: the lid kinds in place, the lid opened and shut, a swipe to th
   await page.getByTestId('ph-sheet-viewer-close').click();
   await expect(page.getByTestId('ph-sheet-viewer')).toHaveCount(0);
 });
+
+test('see-through by itself in Inside, a toggle elsewhere; Send to laser opens into its two fields', async ({ page }) => {
+  await page.route('**/api/laser', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { on: true } }) : r.fulfill({ status: 201, json: { id: 'l_1' } })));
+  await openBox(page);
+  await page.getByTestId('ph-make').click();
+  const pref = () => page.evaluate(() => !!(window as any).__cutforge.store.getState().viewPrefs.seeThrough);
+  // Inside: see-through already, no toggle
+  await page.getByTestId('ph-stp-inside').click();
+  await expect(page.getByTestId('ph-view-through')).toHaveCount(0);
+  // Lid: the toggle, kept as the viewer's choice
+  await page.getByTestId('ph-stp-lid').click();
+  await page.getByTestId('ph-view-through').click();
+  await expect(page.getByTestId('ph-view-through')).toHaveAttribute('aria-pressed', 'true');
+  expect(await pref()).toBe(true);
+  await page.getByTestId('ph-view-through').click();
+  expect(await pref()).toBe(false);
+  // Check & send: Send to laser, with who and what
+  await page.getByTestId('ph-stp-send').click();
+  const posted = page.waitForRequest((r) => r.url().endsWith('/api/laser') && r.method() === 'POST');
+  await page.getByTestId('laser-open').click();
+  await page.getByTestId('laser-creator').fill('Noa');
+  await page.getByTestId('laser-project').fill('Pencil box');
+  await page.getByTestId('laser-go').click();
+  const body = (await posted).postDataJSON();
+  expect(body.creator).toBe('Noa');
+  expect(body.project).toBe('Pencil box');
+  expect(body.files.length).toBeGreaterThan(0);
+  expect(body.files[0].svg).toContain('<svg');
+  expect(JSON.stringify(body)).not.toMatch(/@/);
+  await expect(page.getByTestId('laser-sent')).toBeVisible();
+});
+
+test('Send to laser is not offered where the site does not send', async ({ page }) => {
+  await page.route('**/api/laser', (r) => r.fulfill({ json: { on: false } }));
+  await openBox(page);
+  await page.getByTestId('ph-make').click();
+  await page.getByTestId('ph-stp-send').click();
+  await expect(page.getByTestId('g-download')).toBeVisible();
+  await expect(page.getByTestId('laser-open')).toHaveCount(0);
+});
+
+test('no grips on the phone stage; the little plan opens large and a divider drags, its spaces sized as it goes', async ({ page }) => {
+  await openBox(page);
+  await page.getByTestId('ph-make').click();
+  await page.getByTestId('ph-stp-inside').click();
+  for (let k = 0; k < 2; k++) {
+    const n = await page.evaluate(() => (window as any).__cutforge.store.getState().design.order.length);
+    await page.getByTestId('g-add-divider').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__cutforge.store.getState().design.order.length)).toBe(n + 1);
+  }
+  await expect(page.locator('.ph-stage [data-testid^="g-grip"]')).toHaveCount(0);
+  await page.getByTestId('ph-divplan-open').click();
+  await expect(page.getByTestId('ph-divplan')).toBeVisible();
+  const sizes = () => page.locator('[data-testid^="ph-divplan-space-"] text').allTextContents();
+  const before = await sizes();
+  expect(before).toHaveLength(3);
+  const undo = await page.evaluate(() => (window as any).__cutforge.store.getState().past.length);
+  // each divider by its pill, the way it moves; where they meet, each pill still takes its own
+  const pills = page.locator('[data-testid^="ph-divplan-pill-"]');
+  await expect(pills).toHaveCount(2);
+  let last = before;
+  for (let k = 0; k < 2; k++) {
+    const b = (await pills.nth(k).boundingBox())!;
+    const x = b.x + b.width / 2, y = b.y + b.height / 2, across = b.height > b.width;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(across ? x + 40 : x, across ? y : y - 40, { steps: 8 });
+    await expect(page.locator('.ph-divplan .size .hot').first()).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(sizes).not.toEqual(last);
+    last = await sizes();
+  }
+  // one change each, with Undo
+  expect(await page.evaluate(() => (window as any).__cutforge.store.getState().past.length)).toBe(undo + 2);
+  await page.getByTestId('ph-divplan-done').click();
+  await expect(page.getByTestId('ph-divplan')).toHaveCount(0);
+});

@@ -3,7 +3,7 @@
 // submission and the teacher view do.
 import { drizzle } from 'drizzle-orm/d1';
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
-import { classes, submissions } from './schema';
+import { classes, laserSends, submissions } from './schema';
 import { parseProject } from '../src/model/serialize';
 import { pieceCopies } from '../src/model/pack';
 
@@ -17,7 +17,24 @@ export type Env = {
   SESSION_SECRET: string;
   /** Optional shared password for the whole site (Worker secret). Unset = open site. */
   SITE_PASSWORD?: string;
+  /** *Send to laser*: Cloudflare's email sending (the `send_email` binding). Unset = the button is not offered. */
+  EMAIL?: Mailer;
+  /** Where *Send to laser* mails go (Worker secret: never in the app, so it cannot be harvested from it). */
+  LASER_TO?: string;
+  /** The sender, an address on a domain set up for sending in Cloudflare (a Worker variable). */
+  LASER_FROM?: string;
 };
+
+/** A mail as Cloudflare's email sending takes it; attachments are base64. */
+export type MailMessage = {
+  from: { email: string; name: string };
+  to: string;
+  subject: string;
+  text: string;
+  attachments: { filename: string; content: string; type: string; disposition: 'attachment' }[];
+};
+/** The `send_email` binding (only the part used here). */
+export type Mailer = { send(m: MailMessage): Promise<unknown> };
 
 export const LIMITS = {
   projectBytes: 2_000_000,
@@ -28,6 +45,12 @@ export const LIMITS = {
   perClassPer10Min: 120,
   /** Submissions accepted per device in any 10-minute window. */
   perDevicePer10Min: 6,
+  /** *Send to laser*: the cut files together, and how many. */
+  laserBytes: 4_000_000,
+  laserFiles: 8,
+  /** Mails to the laser room per device in any 10 minutes, and from the whole site in an hour. */
+  laserPerDevicePer10Min: 3,
+  laserPerHour: 40,
 };
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
@@ -184,6 +207,82 @@ export default {
   },
 };
 
+const laserOn = (env: Env) => !!(env.EMAIL && env.LASER_TO && env.LASER_FROM);
+
+/** Text as base64, through its UTF-8 bytes (a file in a mail). */
+function base64(text: string): string {
+  const b = new TextEncoder().encode(text);
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** A file name kept to letters, digits and a few marks, ending as asked. */
+const fileName = (s: string, ext: string) => (s.replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/\.+$/, '').slice(0, 100) || 'cutforge') + ext;
+
+/**
+ * *Send to laser*: the design's cut files mailed to the laser room, with who made it and what it is. The address is
+ * the Worker's secret; the app only ever asks whether sending is on. Each send is logged (and limited per device and
+ * per hour, so the address cannot be flooded through the site).
+ */
+async function sendToLaser(req: Request, env: Env, db: ReturnType<typeof drizzle>): Promise<Response> {
+  if (!laserOn(env)) return err(503, 'laserOff');
+  const b = await body<{ creator: string; project: string; deviceId: string; design: string; files: { name: string; svg: string }[] }>(req, LIMITS.laserBytes + LIMITS.projectBytes + 8192);
+  if (!b) return err(413, 'tooLarge');
+  const creator = clean(b.creator, LIMITS.nameChars), project = clean(b.project, LIMITS.titleChars), device = clean(b.deviceId, 64);
+  if (!creator || !project || !/^[\w-]{8,64}$/.test(device)) return err(400, 'badRequest');
+  if (!Array.isArray(b.files) || !b.files.length || b.files.length > LIMITS.laserFiles) return err(400, 'badRequest');
+  let bytes = 0;
+  for (const f of b.files) {
+    if (typeof f?.svg !== 'string' || typeof f?.name !== 'string') return err(400, 'badRequest');
+    bytes += f.svg.length;
+    if (!/^\s*(<\?xml|<svg)/.test(f.svg) || /<script|\son\w+\s*=/i.test(f.svg)) return err(400, 'badPreview');
+  }
+  if (bytes > LIMITS.laserBytes || typeof b.design !== 'string' || b.design.length > LIMITS.projectBytes) return err(413, 'tooLarge');
+  let design;
+  try {
+    design = parseProject(b.design);
+  } catch {
+    return err(400, 'badProject');
+  }
+  const now = Date.now();
+  const mine = await db.select({ n: sql<number>`count(*)` }).from(laserSends).where(and(eq(laserSends.deviceId, device), gt(laserSends.createdAt, now - 10 * 60_000))).get();
+  if ((mine?.n ?? 0) >= LIMITS.laserPerDevicePer10Min) return err(429, 'rateLimited');
+  const all = await db.select({ n: sql<number>`count(*)` }).from(laserSends).where(gt(laserSends.createdAt, now - 3600_000)).get();
+  if ((all?.n ?? 0) >= LIMITS.laserPerHour) return err(429, 'rateLimited');
+  const id = randomId('l_');
+  await db.insert(laserSends).values({ id, deviceId: device, creator, project, sheets: b.files.length, createdAt: now });
+  const m = design.material;
+  const when = new Date(now).toLocaleString('en-GB', { timeZone: 'Asia/Jerusalem' });
+  const text = [
+    `Creator / יוצר: ${creator}`,
+    `Project / פרויקט: ${project}`,
+    `Material / חומר: ${m.kind} ${m.thickness} mm`,
+    `Pieces / חלקים: ${pieceCopies(design).length}`,
+    `Files / קבצים: ${b.files.length}`,
+    `Sent / נשלח: ${when}`,
+    '',
+    'Sent from CutForge (Send to laser). The .cutforge.json file opens the design in CutForge.',
+  ].join('\n');
+  const msg: MailMessage = {
+    from: { email: env.LASER_FROM!, name: 'CutForge' },
+    to: env.LASER_TO!,
+    subject: `CutForge · ${project} · ${creator}`,
+    text,
+    attachments: [
+      ...b.files.map((f) => ({ filename: fileName(clean(f.name, 120).replace(/\.svg$/i, ''), '.svg'), content: base64(f.svg), type: 'image/svg+xml', disposition: 'attachment' as const })),
+      { filename: fileName(`${creator} - ${project}`, '.cutforge.json'), content: base64(b.design), type: 'application/json', disposition: 'attachment' },
+    ],
+  };
+  try {
+    await env.EMAIL!.send(msg);
+  } catch {
+    return err(502, 'mailFailed');
+  }
+  await db.update(laserSends).set({ ok: true }).where(eq(laserSends.id, id));
+  return json({ id }, 201);
+}
+
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const db = drizzle(env.DB);
   const p = url.pathname.replace(/\/+$/, '');
@@ -242,6 +341,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     });
     return json({ id }, 201);
   }
+
+  // ---- send to laser ---------------------------------------------------------
+  if (p === '/api/laser' && M === 'GET') return json({ on: laserOn(env) });
+  if (p === '/api/laser' && M === 'POST') return sendToLaser(req, env, db);
 
   // ---- teacher ---------------------------------------------------------------
   if (p === '/api/teacher/login' && M === 'POST') {

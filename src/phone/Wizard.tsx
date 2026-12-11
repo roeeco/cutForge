@@ -244,6 +244,8 @@ export function Wizard() {
     if (st.view !== '3d') st.setView('3d');
     usePhone.getState().set({ screen: 'sentence', sheet: null, notes: [], refused: null });
   };
+  const [under, setUnder] = useState(false);
+  useEffect(() => setUnder(false), [cur]);
   const swipe = useSwipe((by) => {
     const n = steps[i + by];
     if (n) go(n);
@@ -261,14 +263,16 @@ export function Wizard() {
         ))}
       </nav>
       <Stage live affects={affects} />
-      <div className="ph-card">
+      {/* content scrolled up under the summary fades out, and the summary's lower edge takes the colour instead of
+          a sliced-off button (the owner, 11 December 2026) */}
+      <div className="ph-card" data-scrolled={under || undefined}>
         {w && (
           <button type="button" className="ph-summary" onClick={back} aria-label={t('ph.back.sentence')} data-testid="ph-summary">
             <Icon name="pencil" />
             <span dir="auto">{summaryLine(t, w)}</span>
           </button>
         )}
-        <div ref={body} className="ph-scroll" {...swipe}>
+        <div ref={body} className="ph-scroll" onScroll={(e) => setUnder(e.currentTarget.scrollTop > 2)} {...swipe}>
           <Notes w={w} />
           {cur === 'inside' ? (
             <InsideStep w={w} d={d} />

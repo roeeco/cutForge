@@ -43,3 +43,18 @@ export const submissions = sqliteTable(
   },
   (t) => [index('submissions_class').on(t.classId, t.createdAt)],
 );
+
+/** Designs sent to the laser room by email (*Send to laser*): who, what, when, and whether the mail went. */
+export const laserSends = sqliteTable(
+  'laser_sends',
+  {
+    id: text('id').primaryKey(),
+    deviceId: text('device_id').notNull(),
+    creator: text('creator').notNull(),
+    project: text('project').notNull(),
+    sheets: integer('sheets').notNull(),
+    ok: integer('ok', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('laser_sends_time').on(t.createdAt)],
+);

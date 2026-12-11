@@ -15,7 +15,7 @@ import { ObjectPic } from '../../guided/pictures';
 import { addLot, Lots, split } from '../../guided/steps/Build';
 import { shownNow } from '../../sentence/resolve';
 import { paramOf } from '../text';
-import { SpacesBody } from '../sheets/PhoneSheets';
+import { PlanButton, SpacesBody } from '../sheets/PhoneSheets';
 import type { Words } from '../words';
 
 export function InsideStep({ w, d }: { w: Words | null; d: Design }) {
@@ -41,6 +41,12 @@ export function InsideStep({ w, d }: { w: Words | null; d: Design }) {
       {kind === 'box' && (
         <>
           <h5>{t('ph.inside.spaces')}</h5>
+          {/* dividers put in by hand: the same little plan to tap, where the spaces' words show none */}
+          {ks.length > 1 && !(byShown && w && String(w.params.spacesBy ?? 'none') !== 'none') && (
+            <div className="ph-spaces ph-spaces-plan">
+              <PlanButton d={d} />
+            </div>
+          )}
           {k ? (
             <div className="ph-sub" data-testid="g-space">
               <p className="ph-hint">

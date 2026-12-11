@@ -136,7 +136,7 @@ the sheet while it is open.
 | --- | --- | --- |
 | **Size & shape** | width, depth, height, `sizeAs`, shape, sides | pull an arrow on the stage to resize (Guided's arrows) |
 | **Lid** | lid, rim, lidHandle, pin, top / bottom (cartons), close | open and close the lid on the stage |
-| **Inside** | spacesBy, nx, ny, sx, sy | tap a space to split it; slide a divider by its grip; *What goes inside* with fit badges and *Make it fit* |
+| **Inside** | spacesBy, nx, ny, sx, sy | tap a space to split it; tap the little plan to move the dividers on it, large (no grips on the stage); *What goes inside* with fit badges and *Make it fit* |
 | **Extras** | window, finger, handles, overhang, stack, rack, cornerLock, double, header, and every other add-on; *How the corners hold* collapsed at the bottom | — |
 | **Decorate** | — | tap a side; *Name*, *Sticker*, *Window*; drag to place; size and letters |
 | **Check & send** | — | the sheet as it will be cut; the check with *Fix*; *Use less board*; *Watch it go together*; *Send to my teacher* or *Download* / *Share* |
@@ -224,7 +224,8 @@ empty"*):
   for the stage's own shape, and lights the step's boards (the lid in *Lid*, the dividers in *Inside*) with a teal
   outline.
 - *No drag handles on the stage* (the owner, 11 December 2026: too messy on a small screen). The size rows resize;
-  the open row's one arrow shows which size. The dividers' grips stay, in *Inside* only.
+  the open row's one arrow shows which size. The dividers' grips went too (11 December): in *Inside* the little plan,
+  tapped, opens large, and the dividers drag there (`DividerPlan.tsx`).
 
 ## 5. Questions for the owner
 
