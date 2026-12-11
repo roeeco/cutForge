@@ -81,6 +81,6 @@ test('card stand template in corrugated', async ({ page }) => {
   await page.getByTestId('start-sentence').click();
   const d = await design(page);
   expect(d.order).toEqual(expect.arrayContaining(['t:base', 't:support1', 't:support3', 't:lip']));
-  await page.getByTestId('tp-angle').selectOption('30');
+  await chooseWord(page, 'angle', '30', 'tp');
   expect((await design(page)).connections['t:c:base.0-support1.0'].angle).toBe(30);
 });

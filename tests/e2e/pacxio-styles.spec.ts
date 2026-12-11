@@ -421,7 +421,7 @@ for (const lang of ['en', 'he'] as const)
   });
 
 // pacxio's divider (a card divider kit): the grid insert on card, strips crossing in half-height slots
-const GRID = { en: 'a grid insert', he: 'רשת חוצצים' };
+const GRID = { en: 'grid insert', he: 'רשת חוצצים' };
 for (const lang of ['en', 'he'] as const)
   test(`on card, the grid insert is a divider kit: strips crossing in half-height slots (${lang})`, async ({ page }) => {
     const errors: string[] = [];
