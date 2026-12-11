@@ -1,7 +1,7 @@
 # Preset Preview Images — Swap Status Checklist
 
 Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `corr-1.6`, `corr-4`, `ply-3`).
-- **Tier 1 (`WebP`)**: Main presets, Guided gallery, and Missions (`540×360` transparent WebP).
+- **Tier 1 (`WebP`)**: Main presets, Guided gallery, and Missions (`420×280` transparent WebP).
 - **Tier 2 (`SVG`)**: Sub-variant switches (clean architectural SVG).
 - **Cut Plan**: Pre-baked all-green vector cut plans in `public/presets/cutplans-<matId>.json` (shown on hover).
 - **Fallback**: Any `⬜` entry (or newly added preset not yet listed here) automatically falls back to `designPicture()`.
