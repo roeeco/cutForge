@@ -15,7 +15,7 @@ import type { Design, V3 } from '../model/types';
 import { shownBox } from '../views/pose';
 import { View3D } from '../views/View3D';
 import { designPicture } from '../views/picture';
-import { partRoles } from '../model/names';
+import { litBoards } from '../views/litBoards';
 import { StageLit, StageSeeThrough } from '../easy/features';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { requestCamera } from '../tour/stage';
@@ -30,18 +30,7 @@ import { usePhone } from './state';
 
 const Plan2D = lazy(() => import('../views/Plan2D').then((m) => ({ default: m.Plan2D })));
 
-/** A word's roles (`affects`) to the boards' roles on the built design. */
-const ROLE: Record<string, string[]> = { base: ['base'], walls: ['body'], dividers: ['divider'], lid: ['lid', 'tuck'] };
-
-/** The boards with these roles (`affects`), or null for none (nothing lit). */
-export function litBoards(d: Design, affects: string[]): ReadonlySet<string> | null {
-  if (!affects.length) return null;
-  const want = new Set(affects.flatMap((a) => ROLE[a] ?? [a]));
-  const roles = partRoles(d);
-  const out = new Set<string>();
-  for (const id of d.order) if (want.has(roles.get(id) ?? '')) out.add(id);
-  return out.size ? out : null;
-}
+export { litBoards };
 
 /**
  * The phone's opening view: from in front, `up` degrees above, as close as the thing *as the stage shows it* (a lid

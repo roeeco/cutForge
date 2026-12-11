@@ -1,6 +1,6 @@
 // Milestone 99 (SENTENCE_BUILDER_PLAN.md S6): after Start, the preset card follows the sentence's rules.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum } from './util';
+import { setNum, chooseWord } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
@@ -9,16 +9,15 @@ test('the card hides what does not apply, says what a change dropped, and refuse
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('cutforge'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
   await page.goto('/');
   await page.getByTestId('mat-ply-3').click();
-  await page.getByTestId('sen-more').click();
-  await page.getByTestId('sen-more-opt-spacesBy').click();
+  await chooseWord(page, 'more', 'spacesBy');
   await expect(page.getByTestId('sen-nx')).toBeVisible({ timeout: 15_000 });
-  // ten spaces (the count ends at 11: ten dividers)
-  await page.getByTestId('sen-nx').fill('10');
+  // nine spaces (the range says 11, but past 9 the pieces would not cut cleanly at this size)
+  await page.getByTestId('sen-nx').fill('9');
   await page.getByTestId('sen-nx').press('Enter');
-  await expect(page.getByTestId('sen-nx')).toHaveValue('10', { timeout: 15_000 });
+  await expect(page.getByTestId('sen-nx')).toHaveValue('9', { timeout: 15_000 });
   await page.getByTestId('start-sentence').click();
   let d = await design(page);
-  expect(d.template.params.nx).toBe(10);
+  expect(d.template.params.nx).toBe(9);
   await expect(page.getByTestId('template-section')).toBeVisible();
   // words a count does not use are not on the card
   await expect(page.getByTestId('tp-sx')).toHaveCount(0);
@@ -28,9 +27,11 @@ test('the card hides what does not apply, says what a change dropped, and refuse
   await expect(page.getByTestId('template-notes')).toBeVisible({ timeout: 15_000 });
   d = await design(page);
   expect(d.template.params.width).toBe(60);
-  expect(d.template.params.nx).toBeLessThan(10);
+  expect(d.template.params.nx).toBeLessThan(9);
   // past its end: refused, with the range
   // (the field's own bound is 11, ten dividers; the box holds fewer)
+  // the count is in the spaces' row, opened in place
+  await page.getByTestId('tp-spacesBy').click();
   await page.getByTestId('tp-nx').click();
   await page.getByTestId('tp-nx').press('ControlOrMeta+a');
   await page.getByTestId('tp-nx').pressSequentially('20');

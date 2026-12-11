@@ -14,8 +14,10 @@ import { PhoneTop } from './PhoneTop';
 import { usePhone, type SheetOpen } from './state';
 import { removeAddon, setWord } from './actions';
 import { structureValue, wordsOfDesign, type Words } from './words';
-import { cardText, entryText, entryTitle, noteText, optText, paramOf, shortText } from './text';
-import { ADDON_ICON, moreOf, sheetAffects, SIZE_KEYS, SPACE_KEYS } from './sheets/PhoneSheets';
+import { cardText, entryText, entryTitle, noteText, optText, paramOf } from './text';
+import { sheetAffects } from './sheets/PhoneSheets';
+import { moreOf, rowsOf, sizesOf, SIZE_KEYS, SPACE_KEYS, valueText } from '../sentence/spec';
+export { valueText };
 import { stepsFor } from './steps';
 
 /** The sheet a word opens. */
@@ -24,47 +26,6 @@ export function sheetFor(key: string): SheetOpen {
   if (SIZE_KEYS.includes(key)) return { kind: 'size' };
   if (SPACE_KEYS.includes(key)) return { kind: 'spaces' };
   return { kind: 'word', key };
-}
-
-/** A word's value on its own: a choice's words, short (*Lid that lifts off*); a number with its unit. */
-export function valueText(t: ReturnType<typeof useT>, w: Words, k: string): string {
-  if (k === 'structure') return entryTitle(t, structureValue(w));
-  const d = paramOf(w.def, k);
-  if (!d) return '';
-  const v = w.params[k];
-  if (d.type === 'choice') return shortText(cardText(t, w.def, k, v));
-  return `${fmtNum(Number(v), d.type === 'int' ? 0 : 1)}${d.type === 'number' ? ` ${t('unit.mm')}` : ''}`;
-}
-
-/** The icon of a row that is not an add-on. */
-const WORD_ICON: Record<string, string> = { structure: 'box', shape: 'roundrect', sides: 'polygon' };
-
-type Row = { key: string; label: string; value: string; icon: string; removable: boolean; keys: string[] };
-
-/** The rows: what it is and its other words, then each add-on that is on (one row for all its words). */
-function rowsOf(t: ReturnType<typeof useT>, w: Words): Row[] {
-  const shown = (k: string) => {
-    const d = paramOf(w.def, k);
-    return !!d && shownNow(d, w.params, w.m);
-  };
-  const out: Row[] = [];
-  for (const k of slotsOf(t(w.def.sentence!.main))) {
-    if (SIZE_KEYS.includes(k) || k === 'sizeAs' || (k !== 'structure' && !shown(k))) continue;
-    out.push({ key: k, label: k === 'structure' ? t('sen.structure') : t(paramOf(w.def, k)!.label), value: valueText(t, w, k), icon: WORD_ICON[k] ?? 'pencil', removable: false, keys: [k] });
-  }
-  for (const c of clausesOf(w.def, w.m, w.params)) {
-    const d = paramOf(w.def, c.key);
-    if (!d) continue;
-    const slots = slotsOf(t(c.text)).filter(shown);
-    const value =
-      c.key === 'spacesBy'
-        ? w.params.spacesBy === 'size'
-          ? `${fmtNum(Number(w.params.sx))} × ${fmtNum(Number(w.params.sy))} ${t('unit.mm')}`
-          : `${fmtNum(Number(w.params.nx))} × ${fmtNum(Number(w.params.ny))}`
-        : (slots.length ? slots : [c.key]).map((k) => valueText(t, w, k)).join(' · ');
-    out.push({ key: c.key, label: t(d.label), value, icon: ADDON_ICON[c.key] ?? WORD_ICON[c.key] ?? 'plus', removable: c.removable, keys: slots.length ? slots : [c.key] });
-  }
-  return out;
 }
 
 /**
@@ -77,13 +38,7 @@ export function SpecSheet({ w, removable = true }: { w: Words; removable?: boole
   const t = useT();
   const flash = usePhone((s) => s.flash);
   const at = usePhone((s) => s.at);
-  const main = slotsOf(t(w.def.sentence!.main));
-  const shown = (k: string) => {
-    const d = paramOf(w.def, k);
-    return !!d && shownNow(d, w.params, w.m);
-  };
-  const sizes = SIZE_KEYS.filter((k) => main.includes(k) && shown(k));
-  const asOpts = main.includes('sizeAs') && shown('sizeAs') ? listOf(w.def, w.m, w.params, 'sizeAs') : [];
+  const { sizes, asOpts } = sizesOf(t, w);
   const rows = rowsOf(t, w);
   const more = moreOf(w);
   const open = (k: string) => usePhone.getState().set({ sheet: sheetFor(k) });

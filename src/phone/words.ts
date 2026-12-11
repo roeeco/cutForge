@@ -4,18 +4,17 @@
 // names and stickers), as one undo step through Guided's guarded apply. Guided's own actions change the design
 // directly; when one changes the box's size (an arrow, *Make it fit*), the size words follow it (`followSizes`), so
 // the next word changed does not take the box back.
-import type { Design, MaterialProfile } from '../model/types';
-import type { Params, TemplateDef } from '../templates/types';
+import type { Design } from '../model/types';
+import type { Params } from '../templates/types';
 import type { MsgKey } from '../i18n';
 import { generate, regenerate, templateById } from '../templates/registry';
 import { choose, type Change, type Value } from '../sentence/resolve';
 import { entryChoice } from '../templates/catalogue';
-import { styleOf, isAlias } from '../templates/styles';
 import { boxSize } from '../model/boxSize';
 import { mainTray } from '../templates/structures/box';
 import { kindOf } from '../guided/box';
-
-export type Words = { def: TemplateDef; params: Params; m: MaterialProfile };
+import { structureValue, type Words } from '../sentence/spec';
+export { structureValue, type Words };
 
 /** The design's template and words, or null (a design not made from a sentence). */
 export function wordsOfDesign(d: Design): Words | null {
@@ -24,12 +23,6 @@ export function wordsOfDesign(d: Design): Words | null {
   const params: Params = {};
   for (const p of def.params) params[p.key] = d.template.params[p.key] ?? p.default;
   return { def, params, m: d.material };
-}
-
-/** The sentence's first word as the catalogue names it: a named style, or the structure itself. */
-export function structureValue(w: Words): Value {
-  const s = styleOf(w.def.id, w.params);
-  return s && !isAlias(s) ? `style:${s.id}` : w.def.id;
 }
 
 /** The design made again with other words (and maybe another structure), keeping the student's own work. */

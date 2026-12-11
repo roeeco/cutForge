@@ -1,6 +1,8 @@
 # The desktop's sentence as a spec sheet (milestones DS1–DS4)
 
-11 December 2026, at `3c89e3f` (main). A plan, for the owner to confirm before building.
+11 December 2026, at `3c89e3f` (main). Confirmed the same day (*"go ahead, yes to all three proposals"*) and built:
+DS1–DS4 are done, and the settings card after Start (§6, question 1) shows the same rows (see `PROGRESS.md`). Short
+names (§6, question 3) are still to come.
 
 The owner, after the phone's spec sheet (`PHONE_SENTENCE_PLAN.md`, *The sentence became a spec sheet*): *"this went
 out amazing. your challenge now is to transform the sentence interface in the desktop version into this. plan first in

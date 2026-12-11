@@ -3837,6 +3837,37 @@ interface more readable and less busy. we can also ditch the "sentence" definiti
 radius in one sheet; *See it flat* back to folded), `tests/e2e/see-through.spec.ts`. `npm run typecheck`, the i18n
 test. Screenshots in English and Hebrew; card and corrugated boxes see-through.
 
+## The desktop's sentence as a spec sheet (`DESKTOP_SPEC_PLAN.md`, DS1–DS4) ✅
+
+The owner, 11 December 2026: *"your challenge now is to transform the sentence interface in the desktop version into
+this"* (the phone's spec sheet); then, of the plan: *"go ahead, yes to all three proposals"* (rows that open in place;
+the settings card after Start next; short names later).
+
+- **One set of rows** (`src/sentence/spec.ts`, with the words as text in `src/sentence/text.ts`): the sizes, the rows
+  (icon, name, value said short), the add-ons that can be added, a row's other words. The phone and the desktop both
+  take them from there; the card pictures from `src/sentence/picture.ts`, the lit boards from `src/views/litBoards.ts`.
+- **The start screen's card** (`SpecSheet`, `src/sentence/SpecSheet.tsx`, in place of `Sentence.tsx` and `Word.tsx`,
+  removed): the thing's name; the sizes as three large numbers to type over, with their slider, range and reason;
+  *inside / outside*; then the rows, each add-on's with its ×, and *Add to it*. The picture beside them (above, under
+  900 px) stays in view; the line of values and *Start* at the column's foot (in view at 1440 × 900 and 1024 × 768).
+- **A row opens in place**, one at a time: its choices as picture cards three across (the first word's with its
+  groups and each entry's line), its other words under them (*divided by count*: the two numbers). A pick on a row of
+  one word closes it; Esc closes and gives the row back its focus. The cards are a listbox, as the old word's list
+  was: the arrows, Home, End and type-ahead move, Enter picks. *Add to it* opens as tiles with icons; an add-on with
+  more than one way, or more words, opens its row.
+- **The picture lights the boards** the open row (or the size being typed) is about, as the phone's stage does.
+- **The settings card after Start** (*Design settings → Template*, `TemplateSection`) shows a template with a sentence
+  as the same rows (`SpecRows`, test ids `tp-…`), narrower, two cards across; a word no row holds stays a field
+  under them, and templates with no sentence (the organiser) keep their fields.
+- **The last change's note** with **Undo** for that change; a refused choice says why; the screen reader hears each
+  change.
+- **Tests** keep the sentence's ids (`sen-<key>` a row or a size, `sen-<key>-list` and `-opt-<value>` its cards,
+  `sen-more…`, `sen-remove-<key>`, `sen-clause-<key>`). `chooseWord` (tests/e2e/util.ts) opens a row unless it is
+  open already. First words are said as titles (*Overlap shipping box (OSC)*), so those checks ignore case.
+  `tests/specRows.test.ts` checks the shared rows.
+- **Found on the way:** a box's space count says it ends at 11, but at 160 mm wide the engine refuses 10 and 11
+  (*the pieces would not cut cleanly*); the tests that typed 10 failed on main as well, and now type 9.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

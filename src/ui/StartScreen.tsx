@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TOUR_OFFERED } from '../tour/TourNudge';
 import { tourDone, useStore, useT } from '../store/store';
 import { defaults, templateById } from '../templates/registry';
-import { Sentence } from '../sentence/Sentence';
+import { SpecSheet } from '../sentence/SpecSheet';
 import { chooseMaterial, type Change } from '../sentence/resolve';
 import type { SentenceValue } from '../sentence/model';
 import { DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
@@ -226,13 +226,12 @@ export function StartScreen() {
           {mission ? (
             <MissionView m={mission} all={missions} mat={mat} onPick={setMissionId} onStart={() => start(`mission:${mission.id}`)} onBack={() => setMissionId(null)} />
           ) : (
-            <Sentence
+            <SpecSheet
               m={mat}
               value={sentence}
               onChange={(v) => setSentence(v)}
               notes={notes}
               picture={[520, 380]}
-              top={<h2 className="cs-way-title">{t('start.describe')}</h2>}
               actions={
                 <div className="composer-actions">
                   <button className="primary go" onClick={() => start('sentence')} data-testid="start-sentence">

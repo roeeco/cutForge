@@ -18,7 +18,7 @@ describes the sentence as first built; the screen is now the sizes as three larg
 a row a word (its name, its value said short, a tap to its sheet), the add-ons that are on as rows with ×, and *Add*
 last (`SpecSheet` in `PhoneSentence.tsx`). A row's sheet shows its choices as picture cards and, under them, the row's
 other words (a card's *Rounded corners* with its radius). The sentence's words still drive the design; only the screen
-stopped reading as one. The desktop's sentence is next, once the phone's works well.
+stopped reading as one. The desktop's sentence followed the same day (`DESKTOP_SPEC_PLAN.md`).
 
 The owner, 10 December 2026: *"Let's focus on adapting a great interface for our already functioning sentence builder
 for smartphones, and integrate it within a new wizard interface for further customisations (it could have the

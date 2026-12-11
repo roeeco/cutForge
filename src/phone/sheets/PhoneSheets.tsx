@@ -8,8 +8,9 @@ import type { Design } from '../../model/types';
 import type { ParamDef } from '../../templates/types';
 import { templateById } from '../../templates/registry';
 import { listOf, rangeNow, shownNow, type Value } from '../../sentence/resolve';
-import { addable, clausesOf, slotsOf } from '../../sentence/model';
-import { picture } from '../../sentence/Sentence';
+import { ADDON_ICON, extrasOf, moreOf, offText, optionText, shownKeys } from '../../sentence/spec';
+export { ADDON_ICON, moreOf, offText, optionText, shownKeys };
+import { picture } from '../../sentence/picture';
 import { entryChoice, sentenceEntriesSoon } from '../../templates/catalogue';
 import { MATERIALS } from '../../model/materials';
 import { fmtNum, type MsgKey } from '../../i18n';
@@ -18,7 +19,7 @@ import { spaces } from '../../guided/box';
 import { usePhone } from '../state';
 import { removeAddon, setEntry, setMaterial, setWord } from '../actions';
 import { structureValue, wordsOfDesign, type Words } from '../words';
-import { cardText, entryDetail, entryGroup, entryText, paramOf, shortText } from '../text';
+import { cardText, entryDetail, entryGroup, entryText, paramOf } from '../text';
 import { ChoiceGrid, ChoiceSheet } from './ChoiceSheet';
 import { NumberRow } from './NumberRow';
 import { Sheet } from './Sheet';
@@ -55,13 +56,6 @@ export function NumRowFor({ w, k, active, onActive, swatch, collapse }: { w: Wor
   const r = useRange(w, d);
   if (!d || d.type === 'choice') return null;
   return <NumberRow name={t(d.label)} value={Number(w.params[k])} int={d.type === 'int'} range={r} onCommit={(v) => setWord(k, v)} active={active} onActive={onActive} swatch={swatch} collapse={collapse} testId={`ph-num-${k}`} />;
-}
-
-export function shownKeys(w: Words, keys: string[]) {
-  return keys.filter((k) => {
-    const d = paramOf(w.def, k);
-    return !!d && shownNow(d, w.params, w.m);
-  });
 }
 
 /**
@@ -186,23 +180,6 @@ function SpacesSheet({ w, d }: { w: Words; d: Design }) {
   );
 }
 
-/** An add-on's icon on its tile. */
-export const ADDON_ICON: Record<string, string> = { lid: 'closure', window: 'hole', finger: 'finger', handles: 'grow', stack: 'repack', rack: 'grid', cornerLock: 'lock', double: 'laminate', header: 'text', overhang: 'lean', spacesBy: 'divider', hanger: 'magnet', thumb: 'finger', tear: 'opCut', dust: 'fold', innerEars: 'tabslot', display: 'eye', backWall: 'wall', topFlaps: 'fold' };
-
-/** An add-on's *off* in words (*no lid*), or *Off* where its option has no words of its own. */
-export function offText(t: ReturnType<typeof useT>, w: Words, key: string): string {
-  const p = paramOf(w.def, key);
-  const off = p?.addon?.off;
-  if (off === undefined) return t('ph.addon.off');
-  const s = cardText(t, w.def, key, off);
-  return s && s !== String(off) && !/^(none|off)$/i.test(s) ? s : t('ph.addon.off');
-}
-
-/** The add-ons that can be added now, as the sentence's *+ more* lists them. */
-export function moreOf(w: Words): ParamDef[] {
-  return addable(w.def, w.m, w.params).filter((d) => listOf(w.def, w.m, w.params, d.key).some((v) => v !== d.addon!.off));
-}
-
 function MoreSheet({ w }: { w: Words }) {
   const t = useT();
   const more = useMemo(() => moreOf(w), [w]);
@@ -312,8 +289,7 @@ export function PhoneSheets() {
   const p = paramOf(w.def, sheet.key);
   if (!p) return null;
   // the row's other words (*with {rails}, {rail} mm wide*): in the same sheet, under its pictures
-  const clause = clausesOf(w.def, w.m, w.params).find((c) => c.key === p.key);
-  const extras = clause ? slotsOf(t(clause.text)).filter((k) => k !== p.key && shownKeys(w, [k]).length > 0) : [];
+  const extras = extrasOf(t, w, p.key);
   if (p.type !== 'choice' || extras.length)
     return (
       <Sheet title={t(p.label)} onClose={close} tall={p.type === 'choice'} testId={`ph-sheet-${p.key}`}>
@@ -344,12 +320,6 @@ export function PhoneSheets() {
       testId={`ph-sheet-${p.key}`}
     />
   );
-}
-
-/** An option's name on its card: short (*Lid that lifts off*), an add-on's *off* in its own words. */
-export function optionText(t: ReturnType<typeof useT>, w: Words, key: string, v: Value): string {
-  const p = paramOf(w.def, key);
-  return p?.addon && v === p.addon.off ? shortText(offText(t, w, key)) : shortText(cardText(t, w.def, key, v));
 }
 
 /** A word's options as picture cards that stay open (a sheet with more than one word): drawn again as the words change. */

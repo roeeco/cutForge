@@ -1,6 +1,7 @@
 // PACXIO_PORT_PLAN.md §3.3.1: the slotted boxes ported from pacxio, from the start sentence on 4 mm corrugated:
 // overlapping flaps (FEFCO 0202) name the overlap shipping box, an open top on shipping flaps (0200) the open-top one.
 import { test, expect, type Page } from '@playwright/test';
+import { chooseWord } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -24,7 +25,7 @@ async function slottedBox(page: Page, lang: 'en' | 'he') {
 
 const NAMES = {
   en: { osc: 'overlap shipping box', hsc: 'open-top shipping box' },
-  he: { osc: 'קרטון משלוח בחפיפה', hsc: 'קרטון משלוח פתוח למעלה' },
+  he: { osc: 'קרטון משלוח בחפיפה', hsc: 'קרטון משלוח פתוח' },
 };
 
 for (const lang of ['en', 'he'] as const) {
@@ -33,10 +34,9 @@ for (const lang of ['en', 'he'] as const) {
     page.on('pageerror', (e) => errors.push(e.message));
     await slottedBox(page, lang);
     for (const end of ['top', 'bottom']) {
-      await page.getByTestId(`sen-${end}`).click();
-      await page.getByTestId(`sen-${end}-opt-overlap`).click();
+      await chooseWord(page, `${end}`, `overlap`);
     }
-    await expect(page.getByTestId('sen-structure')).toContainText(NAMES[lang].osc);
+    await expect(page.getByTestId('sen-structure')).toContainText(NAMES[lang].osc, { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'carton', params: { top: 'overlap', bottom: 'overlap' } });
@@ -50,11 +50,9 @@ for (const lang of ['en', 'he'] as const) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await slottedBox(page, lang);
-    await page.getByTestId('sen-top').click();
-    await page.getByTestId('sen-top-opt-open').click();
-    await page.getByTestId('sen-bottom').click();
-    await page.getByTestId('sen-bottom-opt-rsc').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(NAMES[lang].hsc);
+    await chooseWord(page, 'top', 'open');
+    await chooseWord(page, 'bottom', 'rsc');
+    await expect(page.getByTestId('sen-structure')).toContainText(NAMES[lang].hsc, { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'carton', params: { top: 'open', bottom: 'rsc' } });
@@ -66,7 +64,7 @@ for (const lang of ['en', 'he'] as const) {
 }
 
 // PACXIO_PORT_PLAN.md §3.3.2: a hang tab on a tuck carton, from the start sentence, then changed on the tray's card
-const HANGING = { en: 'hanging snap-lock carton', he: 'קרטון עם נעילה מהירה לתלייה' };
+const HANGING = { en: 'hanging snap-lock carton', he: 'נעילה מהירה לתלייה' };
 for (const lang of ['en', 'he'] as const)
   test(`a hang tab names the hanging carton; the tab stands on the back, the tuck folds off the front; its card changes the hole and height (${lang})`, async ({ page }) => {
     const errors: string[] = [];
@@ -75,12 +73,10 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('mat-card-0.5').click();
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-hanger').click();
+    await chooseWord(page, 'more', 'hanger');
     await expect(page.getByTestId('sen-hanger')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-hanger').click();
-    await page.getByTestId('sen-hanger-opt-euro').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(HANGING[lang]);
+    await chooseWord(page, 'hanger', 'euro');
+    await expect(page.getByTestId('sen-structure')).toContainText(HANGING[lang], { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     let d = await design(page);
     expect(d.template.params).toMatchObject({ top: 'tuck', bottom: 'snap', hanger: 'euro' });
@@ -119,12 +115,10 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('mat-card-0.5').click();
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-tear').click();
+    await chooseWord(page, 'more', 'tear');
     await expect(page.getByTestId('sen-tear')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-tear').click();
-    await page.getByTestId('sen-tear-opt-strip').click();
-    await expect(page.getByTestId('sen-tear')).toContainText(lang === 'en' ? 'a tear strip' : 'רצועת קריעה');
+    await chooseWord(page, 'tear', 'strip');
+    await expect(page.getByTestId('sen-tear')).toContainText(lang === 'en' ? 'tear strip' : 'רצועת קריעה', { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     let d = await design(page);
     expect(d.template.params).toMatchObject({ top: 'tuck', bottom: 'snap', tear: 'strip' });
@@ -161,7 +155,7 @@ for (const lang of ['en', 'he'] as const)
   });
 
 // PACXIO_PORT_PLAN.md §3.3.3: the four-corner locking tray (pacxio's tray_lock), from the start sentence on card
-const LOCKING = { en: 'locking tray', he: 'מגש עם פינות ננעלות' };
+const LOCKING = { en: 'locking tray', he: 'פינות ננעלות' };
 for (const lang of ['en', 'he'] as const)
   test(`corners that lock name the locking tray: every corner a tongue through a slot, no glue (${lang})`, async ({ page }) => {
     const errors: string[] = [];
@@ -170,12 +164,10 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('mat-card-0.5').click();
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-cornerLock').click();
+    await chooseWord(page, 'more', 'cornerLock');
     await expect(page.getByTestId('sen-cornerLock')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-cornerLock').click();
-    await page.getByTestId('sen-cornerLock-opt-lock').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(LOCKING[lang]);
+    await chooseWord(page, 'cornerLock', 'lock');
+    await expect(page.getByTestId('sen-structure')).toContainText(LOCKING[lang], { ignoreCase: true });
     // and listed as a first word of its own
     await page.getByTestId('sen-structure').click();
     await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:lockTray')).toBeVisible();
@@ -204,17 +196,15 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
     for (const [k, v] of [['lid', 'hinged'], ['double', 'sides']]) {
       if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
-        await page.getByTestId('sen-more').click();
-        await page.getByTestId(`sen-more-opt-${k}`).click();
+        await chooseWord(page, 'more', `${k}`);
       }
       await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
-      await page.getByTestId(`sen-${k}`).click();
-      await page.getByTestId(`sen-${k}-opt-${v}`).click();
+      await chooseWord(page, `${k}`, `${v}`);
     }
-    await expect(page.getByTestId('sen-structure')).toContainText(ROLL_END[lang]);
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLL_END[lang], { ignoreCase: true });
     // and listed as a first word of its own
     await page.getByTestId('sen-structure').click();
-    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rollEndMailer')).toContainText(ROLL_END[lang]);
+    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rollEndMailer')).toContainText(ROLL_END[lang], { ignoreCase: true });
     await page.keyboard.press('Escape');
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
@@ -258,16 +248,14 @@ for (const lang of ['en', 'he'] as const)
       await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
       for (const [k, v] of [['lid', 'hinged'], ['double', 'sides'], ['close', close]]) {
         if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
-          await page.getByTestId('sen-more').click();
-          await page.getByTestId(`sen-more-opt-${k}`).click();
+          await chooseWord(page, 'more', `${k}`);
         }
         await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
-        await page.getByTestId(`sen-${k}`).click();
-        await page.getByTestId(`sen-${k}-opt-${v}`).click();
+        await chooseWord(page, `${k}`, `${v}`);
       }
-      await expect(page.getByTestId('sen-structure')).toContainText(MAILERS[close][lang]);
+      await expect(page.getByTestId('sen-structure')).toContainText(MAILERS[close][lang], { ignoreCase: true });
       await page.getByTestId('sen-structure').click();
-      await expect(page.getByTestId('sen-structure-list').getByTestId(`sen-structure-opt-style:${MAILERS[close].style}`)).toContainText(MAILERS[close][lang]);
+      await expect(page.getByTestId('sen-structure-list').getByTestId(`sen-structure-opt-style:${MAILERS[close].style}`)).toContainText(MAILERS[close][lang], { ignoreCase: true });
       await page.keyboard.press('Escape');
       await page.getByTestId('start-sentence').click();
       const d = await design(page);
@@ -293,7 +281,7 @@ for (const lang of ['en', 'he'] as const)
     });
 
 // pacxio's tray_lid (FEFCO 0330): a lid that lifts off over rolled side walls is rolled too, as deep as the box, notched
-const ROLLED_TWO = { en: 'two-piece box with rolled ends', he: 'קופסה משני חלקים עם קצוות מגולגלים' };
+const ROLLED_TWO = { en: 'rolled two-piece box', he: 'קופסה משני חלקים עם קצוות מגולגלים' };
 for (const lang of ['en', 'he'] as const)
   test(`a lid that lifts off over rolled side walls names the rolled two-piece box: both rolled, the lid notched, no glue (${lang})`, async ({ page }) => {
     const errors: string[] = [];
@@ -304,16 +292,14 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
     for (const [k, v] of [['lid', 'liftoff'], ['double', 'sides']]) {
       if (!(await page.getByTestId(`sen-${k}`).isVisible())) {
-        await page.getByTestId('sen-more').click();
-        await page.getByTestId(`sen-more-opt-${k}`).click();
+        await chooseWord(page, 'more', `${k}`);
       }
       await expect(page.getByTestId(`sen-${k}`)).toBeVisible({ timeout: 15_000 });
-      await page.getByTestId(`sen-${k}`).click();
-      await page.getByTestId(`sen-${k}-opt-${v}`).click();
+      await chooseWord(page, `${k}`, `${v}`);
     }
-    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_TWO[lang]);
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_TWO[lang], { ignoreCase: true });
     await page.getByTestId('sen-structure').click();
-    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rolledTwoPiece')).toContainText(ROLLED_TWO[lang]);
+    await expect(page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:rolledTwoPiece')).toContainText(ROLLED_TWO[lang], { ignoreCase: true });
     await page.keyboard.press('Escape');
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
@@ -337,7 +323,7 @@ for (const lang of ['en', 'he'] as const)
   });
 
 // pacxio's drawer: its tray's front and back rolled, in the sleeve; the card's row goes back to the plain drawer
-const ROLLED_DRAWER = { en: 'drawer box with a rolled front and back', he: 'קופסת מגירה עם דופן קדמית ואחורית מגולגלות' };
+const ROLLED_DRAWER = { en: 'rolled drawer box', he: 'קופסת מגירה עם קצוות מגולגלים' };
 for (const lang of ['en', 'he'] as const)
   test(`a rolled front and back name the rolled drawer box: the sides' ears held, no glue in the drawer; the row goes back (${lang})`, async ({ page }) => {
     const errors: string[] = [];
@@ -347,13 +333,11 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-drawer').click();
     if (!(await page.getByTestId('sen-double').isVisible())) {
-      await page.getByTestId('sen-more').click();
-      await page.getByTestId('sen-more-opt-double').click();
+      await chooseWord(page, 'more', 'double');
     }
     await expect(page.getByTestId('sen-double')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-double').click();
-    await page.getByTestId('sen-double-opt-ends').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_DRAWER[lang]);
+    await chooseWord(page, 'double', 'ends');
+    await expect(page.getByTestId('sen-structure')).toContainText(ROLLED_DRAWER[lang], { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'drawer', params: { double: 'ends' } });
@@ -385,15 +369,13 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('mat-card-0.5').click();
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:bellyBand').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(BAND[lang]);
+    await expect(page.getByTestId('sen-structure')).toContainText(BAND[lang], { ignoreCase: true });
     if (!(await page.getByTestId('sen-pull').isVisible())) {
-      await page.getByTestId('sen-more').click();
-      await page.getByTestId('sen-more-opt-pull').click();
+      await chooseWord(page, 'more', 'pull');
     }
     await expect(page.getByTestId('sen-pull')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-pull').click();
-    await page.getByTestId('sen-pull-opt-both').click();
-    await expect(page.getByTestId('sen-pull')).toContainText(lang === 'en' ? 'thumb notches in the front and back' : 'חריצים לאגודל');
+    await chooseWord(page, 'pull', 'both');
+    await expect(page.getByTestId('sen-pull')).toContainText(lang === 'en' ? 'thumb notches in the front and back' : 'חריצים לאגודל', { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'sleeve', params: { height: 25, pull: 'both' } });
@@ -419,15 +401,12 @@ for (const lang of ['en', 'he'] as const)
     // listed under *an insert*, its profile a word
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: PLATFORM_NAME[lang] }).click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'insert');
-    await page.getByTestId('sen-profile').click();
-    await page.getByTestId('sen-profile-opt-platform').click();
-    await expect(page.getByTestId('sen-structure')).toContainText(PLATFORM[lang]);
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-holes').click();
+    await chooseWord(page, 'profile', 'platform');
+    await expect(page.getByTestId('sen-structure')).toContainText(PLATFORM[lang], { ignoreCase: true });
+    await chooseWord(page, 'more', 'holes');
     await expect(page.getByTestId('sen-holes')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-holes').click();
-    await page.getByTestId('sen-holes-opt-rect').click();
-    await expect(page.getByTestId('sen-holes')).toContainText(lang === 'en' ? 'rectangular holes' : 'חורים מלבניים');
+    await chooseWord(page, 'holes', 'rect');
+    await expect(page.getByTestId('sen-holes')).toContainText(lang === 'en' ? 'rectangular holes' : 'חורים מלבניים', { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'insert', params: { profile: 'platform', holes: 'rect', cols: 2, rows: 1 } });
@@ -452,7 +431,7 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-gridInsert').click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'gridInsert');
-    await expect(page.getByTestId('sen-structure')).toContainText(GRID[lang]);
+    await expect(page.getByTestId('sen-structure')).toContainText(GRID[lang], { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template.id).toBe('gridInsert');
@@ -478,9 +457,9 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: COUNTER[lang] }).first().click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'box');
-    await expect(page.getByTestId('sen-structure')).toContainText(COUNTER[lang]);
-    await expect(page.getByTestId('sen-finger')).toContainText(SCOOP[lang]);
-    await expect(page.getByTestId('sen-header')).toContainText(HEADER_CARD[lang]);
+    await expect(page.getByTestId('sen-structure')).toContainText(COUNTER[lang], { ignoreCase: true });
+    await expect(page.getByTestId('sen-finger')).toContainText(SCOOP[lang].replace(/^an? /, ''), { ignoreCase: true });
+    await expect(page.getByTestId('sen-header')).toContainText(HEADER_CARD[lang].replace(/^an? /, ''), { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'box', params: { lid: 'none', double: 'sides', header: 'card', finger: 'scoop' } });
@@ -509,12 +488,10 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: FLAT_CARD[lang] }).first().click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'flatCard');
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-hangHole').click();
+    await chooseWord(page, 'more', 'hangHole');
     await expect(page.getByTestId('sen-hangHole')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('sen-hangHole').click();
-    await page.getByTestId('sen-hangHole-opt-euro').click();
-    await expect(page.getByTestId('sen-hangHole')).toContainText(EURO[lang]);
+    await chooseWord(page, 'hangHole', 'euro');
+    await expect(page.getByTestId('sen-hangHole')).toContainText(EURO[lang].replace(/^an? /, ''), { ignoreCase: true });
     await page.getByTestId('start-sentence').click();
     const d = await design(page);
     expect(d.template).toMatchObject({ id: 'flatCard', params: { hangHole: 'euro', fold: 'none' } });

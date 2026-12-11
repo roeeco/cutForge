@@ -6,7 +6,7 @@ import { MATERIALS } from '../model/materials';
 import { useStore, useT } from '../store/store';
 import { defaults, templateById } from '../templates/registry';
 import { chooseMaterial, type Change } from './resolve';
-import { Sentence } from './Sentence';
+import { SpecSheet } from './SpecSheet';
 import type { SentenceValue } from './model';
 import type { MsgKey } from '../i18n';
 
@@ -40,7 +40,7 @@ export function SentenceDev() {
           {t('lang.toggle')}
         </button>
       </div>
-      <Sentence m={mat} value={v} onChange={(n) => setV(n)} notes={notes} />
+      <SpecSheet m={mat} value={v} onChange={(n) => setV(n)} notes={notes} />
     </div>
   );
 }

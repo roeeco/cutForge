@@ -13,6 +13,9 @@ import { builtFor } from '../templates/structures/box';
 import { designPicture } from '../views/picture';
 import { standardOf } from '../standards/name';
 import { StdCode } from './StdCode';
+import { SpecRows, keysInRows } from '../sentence/SpecSheet';
+import type { Words } from '../sentence/spec';
+import type { NumRange } from '../sentence/NumberWord';
 import { stdText } from '../standards/entries';
 
 type Translate = ReturnType<typeof useT>;
@@ -44,13 +47,22 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
   const params = d.template?.params;
   // the lists a word offers now (each can take a build to answer; worked out once per set of words)
   const lists = useMemo(() => (tpl && params ? Object.fromEntries(tpl.params.filter((p) => p.type === 'choice').map((p) => [p.key, optionsNow(p, params, d.material)])) : {}), [tpl, params, d.material]);
+  // a template with a sentence shows its words as the start screen's rows (DESKTOP_SPEC_PLAN.md §6, question 1); the
+  // words no row has stay fields under them
+  const words: Words | null = useMemo(() => {
+    if (!tpl?.sentence || !params) return null;
+    const full: Record<string, number | string> = {};
+    for (const p of tpl.params) full[p.key] = params[p.key] ?? p.default;
+    return { def: tpl, params: full, m: d.material };
+  }, [tpl, params, d.material]);
+  const inRows = useMemo(() => (words ? keysInRows(t, words) : new Set<string>()), [words, t]);
   if (!tpl || !d.template || !params) return null;
-  const set = (key: string, v: number | string) => {
+  const set = (key: string, v: number | string): NumRange | null => {
     const st = useStore.getState();
     const c = choose(tpl, st.design.material, params, key, v);
     if ('refused' in c) {
       setRefused({ key, ...c.refused });
-      return;
+      return c.refused;
     }
     setRefused(null);
     const r = regenerate(st.design, c.params);
@@ -60,6 +72,7 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
     });
     setLost(r.lost);
     setNotes(c.changes);
+    return null;
   };
   const label = (key: string) => {
     const p = tpl.params.find((x) => x.key === key);
@@ -105,8 +118,9 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
           </div>
         </>
       )}
+      {words && <SpecRows w={words} onWord={(k, v) => (String(words.params[k]) === String(v) ? null : set(k, v))} ids="tp" compact />}
       {tpl.params
-        .filter((p) => shownNow(p, params, d.material))
+        .filter((p) => shownNow(p, params, d.material) && !inRows.has(p.key))
         .map((p) =>
           p.type === 'choice' ? (
             <div className="field" key={p.key}>

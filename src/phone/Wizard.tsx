@@ -11,7 +11,7 @@ import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import type { ParamDef } from '../templates/types';
 import { listOf, type Value } from '../sentence/resolve';
-import { picture } from '../sentence/Sentence';
+import { picture } from '../sentence/picture';
 import { partRoles } from '../model/names';
 import { Icon } from '../ui/icons';
 import { boxTrayOf, kindOf } from '../guided/box';

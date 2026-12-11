@@ -1,5 +1,5 @@
 // Milestone 5: start from a template, change parameters, keep user edits.
-import { QUICK_STATE, setNum, startTemplate, quickShape } from './util';
+import { QUICK_STATE, setNum, startTemplate, quickShape, chooseWord } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -76,8 +76,7 @@ test('card stand template in corrugated', async ({ page }) => {
   await page.goto('/');
   // milestone 98: *a card stand* in the sentence
   await page.getByTestId('mat-corr-1.6').click();
-  await page.getByTestId('sen-structure').click();
-  await page.getByTestId('sen-structure-opt-stand').click();
+  await chooseWord(page, 'structure', 'stand');
   await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'stand');
   await page.getByTestId('start-sentence').click();
   const d = await design(page);

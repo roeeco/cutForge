@@ -1,5 +1,6 @@
 // Milestone 98 (SENTENCE_BUILDER_PLAN.md S5): the welcome screen's step 2 is Blank design or the sentence.
 import { test, expect, type Page } from '@playwright/test';
+import { chooseWord } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 const MATS = ['card-0.5', 'corr-1.6', 'corr-4', 'ply-3'];
@@ -134,8 +135,7 @@ test(`every structure the sentence lists starts, in every material that lists it
     for (const id of ids) {
       await fresh(page);
       await page.getByTestId(`mat-${m}`).click();
-      await page.getByTestId('sen-structure').click();
-      await page.getByTestId(`sen-structure-opt-${id}`).click();
+      await chooseWord(page, 'structure', `${id}`);
       // a named style (milestone C1) is a structure with some of its words set
       const want = await page.getByTestId('sentence').getAttribute('data-structure');
       if (!id.startsWith('style:')) expect(want).toBe(id);

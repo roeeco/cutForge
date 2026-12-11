@@ -139,3 +139,14 @@ export async function quickShape(page: Page, tool: 'rect' | 'rounded' | 'circle'
   if (!(await page.getByTestId(`add-${tool}`).isVisible().catch(() => false))) await page.getByTestId('step-details').click();
   await page.getByTestId(`add-${tool}`).click();
 }
+
+/**
+ * Choose a word's option on the start screen's spec sheet (DESKTOP_SPEC_PLAN.md): its row opened (unless it is open
+ * already, as a row is when *Add* has just put it on), then the option's card.
+ */
+export async function chooseWord(page: Page, key: string, value: string) {
+  const row = page.getByTestId(`sen-${key}`);
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+  await page.getByTestId(`sen-${key}-opt-${value}`).click();
+}

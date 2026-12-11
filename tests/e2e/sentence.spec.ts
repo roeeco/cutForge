@@ -1,5 +1,6 @@
 // Milestone 97 (SENTENCE_BUILDER_PLAN.md S4): the sentence on its own (`?sentence`, development only).
 import { test, expect, type Page } from '@playwright/test';
+import { chooseWord } from './util';
 
 async function open(page: Page, lang: 'en' | 'he', width = 1366) {
   await page.setViewportSize({ width, height: 860 });
@@ -43,16 +44,15 @@ for (const lang of ['en', 'he'] as const) {
 
   test(`a narrower box lowers the space count and says so; a refused number shows its range (${lang})`, async ({ page }) => {
     await open(page, lang);
-    await page.getByTestId('sen-more').click();
-    await page.getByTestId('sen-more-opt-spacesBy').click();
+    await chooseWord(page, 'more', 'spacesBy');
     await expect(page.getByTestId('sen-nx')).toBeVisible({ timeout: 15_000 });
-    // ten spaces (the count ends at 11: ten dividers)
-    await page.getByTestId('sen-nx').fill('10');
+    // nine spaces (the range says 11, but past 9 the pieces would not cut cleanly at this size)
+    await page.getByTestId('sen-nx').fill('9');
     await page.getByTestId('sen-nx').press('Enter');
-    await expect(page.getByTestId('sen-nx')).toHaveValue('10', { timeout: 15_000 });
+    await expect(page.getByTestId('sen-nx')).toHaveValue('9', { timeout: 15_000 });
     await page.getByTestId('sen-width').fill('60');
     await page.getByTestId('sen-width').press('Enter');
-    await expect(page.getByTestId('sen-nx')).not.toHaveValue('10', { timeout: 20_000 });
+    await expect(page.getByTestId('sen-nx')).not.toHaveValue('9', { timeout: 20_000 });
     await expect(page.getByTestId('sen-note')).toBeVisible();
     await expect(page.getByTestId('sen-live')).not.toBeEmpty();
     // past its end: refused, the range shown, the value kept
@@ -64,9 +64,11 @@ for (const lang of ['en', 'he'] as const) {
   });
 }
 
-test('the narrow layout shows the same words as rows', async ({ page }) => {
+test('a narrow screen shows the picture above the same rows', async ({ page }) => {
   await open(page, 'en', 375);
-  await expect(page.locator('.sentence.narrow')).toBeVisible();
+  const pic = await page.getByTestId('sen-picture').boundingBox();
+  const list = await page.getByTestId('sen-spec-list').boundingBox();
+  expect(pic!.y + pic!.height).toBeLessThanOrEqual(list!.y);
   await expect(page.getByTestId('sen-width')).toHaveValue('160');
   await expect(page.getByTestId('sen-structure')).toBeVisible();
   await page.getByTestId('sen-depth').fill('90');

@@ -9,7 +9,7 @@ import { MATERIALS, DEFAULT_MATERIAL } from '../model/materials';
 import { fmtNum, type MsgKey } from '../i18n';
 import { defaults, templateById } from '../templates/registry';
 import { entryChoice, sentenceEntriesSoon } from '../templates/catalogue';
-import { picture } from '../sentence/Sentence';
+import { picture } from '../sentence/picture';
 import type { Value } from '../sentence/resolve';
 import { designPicture } from '../views/picture';
 import { Logo } from '../ui/icons';
