@@ -26,11 +26,8 @@ import { leavePhone } from '../route';
 
 /** Choices whose options are words, not things to picture. */
 const NO_PICTURE = new Set(['sizeAs', 'spacesBy']);
-/** The sizes, said together in one sheet. */
-export const SIZE_KEYS = ['width', 'depth', 'height'];
-export const SPACE_KEYS = ['spacesBy', 'nx', 'ny', 'sx', 'sy'];
-/** Each size's colour on the stage's arrows and in its row. */
-export const SIZE_COLOUR: Record<string, string> = { width: '#e5322d', depth: '#2f7d4f', height: '#2563eb' };
+import { SIZE_COLOUR, SIZE_KEYS, SPACE_KEYS } from './sizes';
+export { SIZE_COLOUR, SIZE_KEYS, SPACE_KEYS };
 
 const close = () => usePhone.getState().set({ sheet: null });
 
@@ -51,30 +48,35 @@ function useRange(w: Words, d: ParamDef | undefined): NumRange {
   return r;
 }
 
-function NumRowFor({ w, k, active, onActive, swatch }: { w: Words; k: string; active?: boolean; onActive?: () => void; swatch?: string }) {
+export function NumRowFor({ w, k, active, onActive, swatch, collapse }: { w: Words; k: string; active?: boolean; onActive?: () => void; swatch?: string; collapse?: boolean }) {
   const t = useT();
   const d = paramOf(w.def, k);
   const r = useRange(w, d);
   if (!d || d.type === 'choice') return null;
-  return <NumberRow name={t(d.label)} value={Number(w.params[k])} int={d.type === 'int'} range={r} onCommit={(v) => setWord(k, v)} active={active} onActive={onActive} swatch={swatch} testId={`ph-num-${k}`} />;
+  return <NumberRow name={t(d.label)} value={Number(w.params[k])} int={d.type === 'int'} range={r} onCommit={(v) => setWord(k, v)} active={active} onActive={onActive} swatch={swatch} collapse={collapse} testId={`ph-num-${k}`} />;
 }
 
-function shownKeys(w: Words, keys: string[]) {
+export function shownKeys(w: Words, keys: string[]) {
   return keys.filter((k) => {
     const d = paramOf(w.def, k);
     return !!d && shownNow(d, w.params, w.m);
   });
 }
 
-function SizeSheet({ w }: { w: Words }) {
+/**
+ * The sizes together: *inside / outside*, then a row each; the active one (the one tapped, its arrow on the stage)
+ * has its ruler and range, the others only − value + (the mockup's).
+ */
+export function SizeBody({ w }: { w: Words }) {
   const t = useT();
   const keys = shownKeys(w, SIZE_KEYS);
-  const [active, setActive] = useState(keys[0]);
+  const want = usePhone((s) => s.sizeKey);
+  const active = want && keys.includes(want) ? want : keys[0];
   const sizeAs = paramOf(w.def, 'sizeAs');
   const asShown = sizeAs && shownKeys(w, ['sizeAs']).length > 0;
   const asOpts = asShown ? listOf(w.def, w.m, w.params, 'sizeAs') : [];
   return (
-    <Sheet title={t('ph.sheet.size')} onClose={close} tall testId="ph-sheet-size">
+    <>
       {asOpts.length > 1 && (
         <div className="ph-seg" role="radiogroup" aria-label={t(sizeAs!.label)}>
           {asOpts.map((v) => (
@@ -85,8 +87,17 @@ function SizeSheet({ w }: { w: Words }) {
         </div>
       )}
       {keys.map((k) => (
-        <NumRowFor key={k} w={w} k={k} active={active === k} onActive={() => setActive(k)} swatch={SIZE_COLOUR[k]} />
+        <NumRowFor key={k} w={w} k={k} active={active === k} onActive={() => usePhone.getState().set({ sizeKey: k })} swatch={SIZE_COLOUR[k]} collapse />
       ))}
+    </>
+  );
+}
+
+function SizeSheet({ w }: { w: Words }) {
+  const t = useT();
+  return (
+    <Sheet title={t('ph.sheet.size')} onClose={close} tall testId="ph-sheet-size">
+      <SizeBody w={w} />
     </Sheet>
   );
 }
@@ -109,42 +120,67 @@ function MiniGrid({ d }: { d: Design }) {
   );
 }
 
-function SpacesSheet({ w, d }: { w: Words; d: Design }) {
+/** The spaces: by count or by size (or none, where the step shows it), the two numbers beside a top view, and the
+ * size of each space as built. */
+export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?: boolean }) {
   const t = useT();
   const by = String(w.params.spacesBy ?? 'none');
-  const opts = shownKeys(w, ['spacesBy']).length ? listOf(w.def, w.m, w.params, 'spacesBy') : [];
+  const opts = (shownKeys(w, ['spacesBy']).length ? listOf(w.def, w.m, w.params, 'spacesBy') : []).filter((v) => none || v !== 'none' || by === 'none');
   const ks = spaces(d);
   const ws = ks.map((k) => k.x1 - k.x0), ds = ks.map((k) => k.y1 - k.y0);
   const r1 = (v: number) => fmtNum(Math.round(v * 10) / 10);
   const same = ks.length > 0 && Math.max(...ws) - Math.min(...ws) < 0.11 && Math.max(...ds) - Math.min(...ds) < 0.11;
+  const pick = (v: Value) => (v === 'none' ? removeAddon('spacesBy') : setWord('spacesBy', v));
   return (
-    <Sheet title={t('ph.sheet.spaces')} onClose={close} tall testId="ph-sheet-spaces">
+    <>
       {opts.length > 1 && (
         <div className="ph-seg" role="radiogroup" aria-label={t('sen.spacesBy')}>
           {opts.map((v) => (
-            <button key={String(v)} type="button" role="radio" aria-checked={by === v} onClick={() => setWord('spacesBy', v)} data-testid={`ph-spacesBy-${v}`}>
+            <button key={String(v)} type="button" role="radio" aria-checked={by === v} onClick={() => pick(v)} data-testid={`ph-spacesBy-${v}`}>
               {v === 'none' ? t('ph.spaces.none') : cardText(t, w.def, 'spacesBy', v)}
             </button>
           ))}
         </div>
       )}
-      <div className="ph-spaces">
-        <MiniGrid d={d} />
-        {shownKeys(w, by === 'size' ? ['sx', 'sy'] : ['nx', 'ny']).map((k) => (
-          <NumRowFor key={k} w={w} k={k} />
-        ))}
-      </div>
-      {ks.length > 1 && (
+      {by !== 'none' && (
+        <div className="ph-spaces">
+          <div className="ph-spaces-rows">
+            {shownKeys(w, by === 'size' ? ['sx', 'sy'] : ['nx', 'ny']).map((k) => (
+              <NumRowFor key={k} w={w} k={k} collapse />
+            ))}
+          </div>
+          <MiniGrid d={d} />
+        </div>
+      )}
+      {by !== 'none' && ks.length > 1 && (
         <p className="ph-each" data-testid="ph-spaces-each">
           {same ? t('ph.spaces.each', { w: r1(ws[0]), d: r1(ds[0]) }) : t('sen.out.spaceRange', { a: r1(Math.min(...ws, ...ds)), b: r1(Math.max(...ws, ...ds)) })}
         </p>
       )}
+    </>
+  );
+}
+
+function SpacesSheet({ w, d }: { w: Words; d: Design }) {
+  const t = useT();
+  return (
+    <Sheet title={t('ph.sheet.spaces')} onClose={close} tall testId="ph-sheet-spaces">
+      <SpacesBody w={w} d={d} />
     </Sheet>
   );
 }
 
 /** An add-on's icon on its tile. */
-const ADDON_ICON: Record<string, string> = { lid: 'closure', window: 'hole', finger: 'finger', handles: 'grow', stack: 'repack', rack: 'grid', cornerLock: 'lock', double: 'laminate', header: 'text', overhang: 'lean', spacesBy: 'divider', hanger: 'magnet', thumb: 'finger', tear: 'opCut', dust: 'fold', innerEars: 'tabslot', display: 'eye', backWall: 'wall', topFlaps: 'fold' };
+export const ADDON_ICON: Record<string, string> = { lid: 'closure', window: 'hole', finger: 'finger', handles: 'grow', stack: 'repack', rack: 'grid', cornerLock: 'lock', double: 'laminate', header: 'text', overhang: 'lean', spacesBy: 'divider', hanger: 'magnet', thumb: 'finger', tear: 'opCut', dust: 'fold', innerEars: 'tabslot', display: 'eye', backWall: 'wall', topFlaps: 'fold' };
+
+/** An add-on's *off* in words (*no lid*), or *Off* where its option has no words of its own. */
+export function offText(t: ReturnType<typeof useT>, w: Words, key: string): string {
+  const p = paramOf(w.def, key);
+  const off = p?.addon?.off;
+  if (off === undefined) return t('ph.addon.off');
+  const s = cardText(t, w.def, key, off);
+  return s && s !== String(off) && !/^(none|off)$/i.test(s) ? s : t('ph.addon.off');
+}
 
 /** The add-ons that can be added now, as the sentence's *+ more* lists them. */
 export function moreOf(w: Words): ParamDef[] {
@@ -164,7 +200,7 @@ function MoreSheet({ w }: { w: Words }) {
     usePhone.getState().set({ sheet: next });
   };
   return (
-    <Sheet title={t('sen.more')} onClose={close} testId="ph-sheet-more">
+    <Sheet title={t('ph.more.title')} onClose={close} testId="ph-sheet-more">
       {more.length ? (
         <div className="ph-tiles">
           {more.map((d) => (
@@ -177,6 +213,7 @@ function MoreSheet({ w }: { w: Words }) {
       ) : (
         <p className="ph-note-plain">{t('ph.more.none')}</p>
       )}
+      <p className="ph-sheet-note">{t('ph.start.hidden')}</p>
     </Sheet>
   );
 }
@@ -270,7 +307,7 @@ export function PhoneSheets() {
       title={t(p.label)}
       value={w.params[p.key] as Value}
       options={() => listOf(w.def, w.m, w.params, p.key)}
-      text={(v) => (p.addon && v === p.addon.off ? t('ph.addon.off') : cardText(t, w.def, p.key, v))}
+      text={(v) => (p.addon && v === p.addon.off ? offText(t, w, p.key) : cardText(t, w.def, p.key, v))}
       picture={NO_PICTURE.has(p.key) ? undefined : (v) => picture(w.def, w.m, { ...w.params, [p.key]: v }, 160, 112)}
       onPick={(v) => (p.addon && v === p.addon.off ? removeAddon(p.key) : setWord(p.key, v))}
       onClose={close}
@@ -284,7 +321,10 @@ export function sheetAffects(w: Words | null, sheet: ReturnType<typeof usePhone.
   if (!w || !sheet) return [];
   const of = (k: string) => paramOf(w.def, k)?.affects ?? [];
   if (sheet.kind === 'word') return of(sheet.key);
-  if (sheet.kind === 'size') return [...new Set(SIZE_KEYS.flatMap(of))];
+  if (sheet.kind === 'size') {
+    const k = usePhone.getState().sizeKey;
+    return k && SIZE_KEYS.includes(k) ? of(k) : [...new Set(SIZE_KEYS.flatMap(of))];
+  }
   if (sheet.kind === 'spaces') return ['dividers'];
   return [];
 }

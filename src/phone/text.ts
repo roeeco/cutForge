@@ -5,7 +5,7 @@ import type { ParamDef, TemplateDef } from '../templates/types';
 import type { Change, Value } from '../sentence/resolve';
 import { templateById } from '../templates/registry';
 import { STYLES, isAlias, styleById, styleDesc, styleName, styleWord } from '../templates/styles';
-import { entryGroupKey, entryLabel } from '../templates/catalogue';
+import { entryGroupKey, entryLabel, valueOf, variants } from '../templates/catalogue';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
@@ -60,4 +60,30 @@ export function noteText(t: T, def: TemplateDef | null, c: Change): string {
         ? `${t(paramOf(def, c.key)?.label ?? 'sen.structure')}: ${optText(t, def, c.key, c.to)}`
         : String(c.to);
   return t('sen.note', { what, why: t(c.why) });
+}
+
+/** An entry's title, as a card names it (*Open box*): the top bar's and the start gallery's (the mockup's). */
+export function entryTitle(t: T, v: Value): string {
+  const k = String(v);
+  if (k.startsWith('style:')) {
+    const st = styleById(k.slice(6));
+    if (st) return t(styleName(st));
+  }
+  const on = variants().find((x) => valueOf(x.v) === v);
+  if (on) return on.card.name ?? t(on.card.title);
+  const s = entryText(t, v);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** The line under a start card: what it is (its description), else its kinds. */
+export function entryBlurb(t: T, v: Value): string | null {
+  const k = String(v);
+  if (k.startsWith('style:')) {
+    const st = styleById(k.slice(6));
+    if (st) return t(styleDesc(st));
+  }
+  const def = templateById(k);
+  const desc = def?.word ? `${def.word}.desc` : '';
+  if (desc && desc in catalogs.en) return t(desc as MsgKey);
+  return entryDetail(t, v);
 }

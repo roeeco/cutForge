@@ -23,6 +23,8 @@ export function NumberRow(props: {
   onActive?: () => void;
   /** A swatch beside the name (the Size sheet's colour for each dimension). */
   swatch?: string;
+  /** Not the active row: only its name and − value +; a tap on it makes it the active one (the Size sheet's rows). */
+  collapse?: boolean;
   testId: string;
 }) {
   const t = useT();
@@ -59,7 +61,6 @@ export function NumberRow(props: {
   // − and +: one step on a tap, repeating while held; the value is committed when the finger lifts
   const pressed = useRef<number | null>(null);
   const startHold = (by: number) => {
-    props.onActive?.();
     let n = stepBy(props.value, by, r, props.int);
     pressed.current = n;
     setLive(n);
@@ -75,6 +76,7 @@ export function NumberRow(props: {
     };
     tick();
   };
+  // (the row opens when the finger lifts, not when it lands: opening moves the rows, and the tap would end elsewhere)
   const endHold = () => {
     clearTimeout(hold.current);
     if (pressed.current === null) return;
@@ -82,6 +84,7 @@ export function NumberRow(props: {
     pressed.current = null;
     setLive(null);
     commit(n);
+    props.onActive?.();
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -124,8 +127,9 @@ export function NumberRow(props: {
 
   const why = refused ?? (r.why ? r : null);
   const unit = props.unit ?? (props.int ? '' : t('unit.mm'));
+  const shut = !!props.collapse && !props.active && !refused;
   return (
-    <div className={`ph-num${props.active ? ' active' : ''}`} data-testid={props.testId}>
+    <div className={`ph-num${props.active ? ' active' : ''}${shut ? ' shut' : ''}`} onClick={() => !props.active && props.onActive?.()} data-testid={props.testId}>
       <div className="ph-num-head">
         <span className="lab">
           {props.swatch && <i style={{ background: props.swatch }} aria-hidden />}
@@ -163,7 +167,7 @@ export function NumberRow(props: {
           <Icon name="plus" />
         </button>
       </div>
-      {!props.int && (
+      {!props.int && !shut && (
         <div
           ref={ruler}
           className="ph-ruler"
@@ -186,19 +190,19 @@ export function NumberRow(props: {
           <div className="ph-ticks" style={{ transform: `translateX(${rw / 2}px) scaleX(${rtl ? -1 : 1})` }}>
             {ticks(v, rw / 2, r).map((k) => (
               <span key={k.mm} className={`mm ${k.kind}${k.out ? ' out' : ''}`} style={{ left: k.x }}>
-                {k.kind === 'ten' && !k.out && <b style={{ transform: `translateX(-50%) scaleX(${rtl ? -1 : 1})` }}>{k.mm}</b>}
+                {k.kind === 'ten' && !k.out && Math.abs(k.x) > 14 && <b style={{ transform: `translateX(-50%) scaleX(${rtl ? -1 : 1})` }}>{k.mm}</b>}
               </span>
             ))}
           </div>
           <div className="ph-needle" aria-hidden />
         </div>
       )}
-      <p className="ph-range">
+      {!shut && <p className="ph-range">
         <bdi dir="ltr">
           {fmtNum(r.min, 1)}–{fmtNum(r.max, 1)} {unit}
         </bdi>
         {why?.why && !refused && <span> · {t(why.why as MsgKey)}</span>}
-      </p>
+      </p>}
       {refused && (
         <p className="ph-refused" role="alert" data-testid={`${props.testId}-refused`}>
           {refused.why

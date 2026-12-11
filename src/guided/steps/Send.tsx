@@ -192,7 +192,8 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
 }
 
 /** `bare` (the phone's wizard): without Guided's side sheet, its add bar as a row above; *Download* shares. */
-export function Send({ bare = false }: { bare?: boolean } = {}) {
+/** `sheetView`: offer *Show the sheet* (the cut plan on the stage); the phone draws the sheet itself instead. */
+export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheetView?: boolean } = {}) {
   const t = useT();
   const live = useStore((s) => s.design);
   const d = useDeferredValue(live);
@@ -238,7 +239,7 @@ export function Send({ bare = false }: { bare?: boolean } = {}) {
   function addButtons() {
     return (
       <>
-        {view !== '2d' ? (
+        {view !== '2d' && sheetView ? (
           <button
             onClick={() => {
               useStore.getState().set({ foldT: 1 });

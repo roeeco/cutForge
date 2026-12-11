@@ -3735,6 +3735,37 @@ Guided's own steps to make the design yours. The full app is untouched on a comp
   screen fills in the same way.
 - A design started on a phone stays in that browser (§5, question 4).
 
+## Phone: the five missing pieces, add-ons as lines, closer to the mockup (PS9) ✅
+
+`PHONE_SENTENCE_PLAN.md` §4, PS9 (11 December 2026). PS1–PS8 had left out five things the plan asks for; they are
+built, the sentence's add-ons are laid out as lines, and the screens were compared with the mockup's, side by side.
+
+- **Add-ons as lines** (`PhoneSentence.tsx`): the sentence keeps the thing and its size; each add-on is a line under
+  it, grouped by the wizard's steps when there are several, with its icon (opens its sheet) and its own ×. *Add to it*
+  names what can still be added. The wizard's one-line summary is built the same way (`summaryLine`).
+- **Layout view fixed**: the screen scrolled inside itself as sheets opened (an `overflow: hidden` box can be scrolled);
+  it now clips. The stage shows only the 3D view; *Check & send* shows the sheet as a picture of the file sent
+  (`SheetPicture.tsx`), full screen on a tap with zoom.
+- **The five pieces**: the class material first on the start screen; the size arrow on the stage (`SizeArrow.tsx`); a
+  swipe between steps; *Put the lid on / Take it off* in *Lid*; *Look around*, *From above*, *Watch it go together* on
+  both stages.
+- **Against the mockup**: sheets with a big *Done* and a ×; sizes as rows, only the open one with its ruler (a row opens
+  when the tap ends, so the rows do not move under the finger); the steps' controls in place (the lid's kinds as cards
+  with *More kinds*, the spaces beside their little plan, add-ons with a picture and a switch); *Next: Lid*; the start
+  cards named as the cards are; the stage framed on the thing as shown, for the stage's shape (and again after a new
+  stage restores the last camera); the step's boards outlined in teal (View3D's `glow`); the phone's buttons keep
+  their own type (a `.ph button` reset had outranked them).
+
+**Verified**
+- e2e (iPhone 13): `tests/e2e/phone.spec.ts` (7, three new: the material first, add-on lines and ×, the size arrow;
+  the stage's three views and the screen never scrolled; the lid's kinds in place, the lid put on and off, a swipe to
+  the next step, the sheet picture full screen) and `tests/e2e/mobile-notice.spec.ts` (5). The whole unit suite (one
+  copy check, fixed and run again), `npm run typecheck`. Each screen looked at beside the mockup's, English and Hebrew.
+
+**Limitations**
+- On a short screen a sheet covers most of the stage; the size arrow shows above it only on taller phones.
+- Not yet measured on a real mid-range phone, and the owner's Hebrew check (PS7) is still to come.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).

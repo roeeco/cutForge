@@ -15,11 +15,11 @@ import { boxTrayOf, insideSize, kindOf, moveDivider, setInsideSize, spaces } fro
 /** The least inside size a Guided box takes (mm). */
 const GUIDED_MIN_SIZE = 10;
 
-type Basis = { o: V3; u: V3; v: V3; up: V3; top: number };
+export type Basis = { o: V3; u: V3; v: V3; up: V3; top: number };
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 /** The base's frame in the world, and the height of the box's rim above it. */
-function basisOf(d: Design, trayId: string): Basis | null {
+export function basisOf(d: Design, trayId: string): Basis | null {
   const t = d.trays[trayId];
   const b = t && d.panels[t.baseId];
   if (!b) return null;
@@ -38,7 +38,7 @@ function basisOf(d: Design, trayId: string): Basis | null {
   }
   return { o: f.o, u: f.u, v: f.v, up, top };
 }
-const at = (B: Basis, x: number, y: number, z: number): V3 => add(add(add(B.o, B.u, x), B.v, y), B.up, z);
+export const at = (B: Basis, x: number, y: number, z: number): V3 => add(add(add(B.o, B.u, x), B.v, y), B.up, z);
 
 const tooBig = (d: Design) => validate(d).some((i) => i.key === 'val.tooBig' || i.key === 'val.tooBigGrain');
 

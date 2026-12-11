@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { MATERIALS, DEFAULT_MATERIAL } from '../model/materials';
-import type { MsgKey } from '../i18n';
+import { fmtNum, type MsgKey } from '../i18n';
 import { defaults, templateById } from '../templates/registry';
 import { entryChoice, sentenceEntriesSoon } from '../templates/catalogue';
 import { picture } from '../sentence/Sentence';
@@ -15,17 +15,22 @@ import { designPicture } from '../views/picture';
 import { Logo } from '../ui/icons';
 import { startFrom } from './actions';
 import { usePhone } from './state';
-import { entryDetail, entryGroup, entryText } from './text';
+import { entryBlurb, entryGroup, entryTitle } from './text';
 import { matPic } from './sheets/PhoneSheets';
 import { LangSwitch } from './PhoneTop';
 
+/** A material's short name without its thickness (*Corrugated*), shown over it on the chip. */
+const matTitle = (s: string) => s.replace(/\s*[\d.,]+\s*(mm|מ״מ|מ"מ)\s*$/, '');
 const short = (nameKey: string) => nameKey.replace(/^mat\./, 'mat.short.') as MsgKey;
 
 export function PhoneStart() {
   const t = useT();
   const open = useStore((s) => (s.design.order.length > 0 ? s.design : null));
-  const [matId, setMatId] = useState(() => (open ? open.material.id : DEFAULT_MATERIAL.id));
-  const m = MATERIALS.find((x) => x.id === matId) ?? DEFAULT_MATERIAL;
+  // the class's board first, and chosen at the start (PHONE_SENTENCE_PLAN.md §2.1); the others stay a tap away
+  const cls = useStore((s) => s.viewPrefs.classMaterial ?? null);
+  const mats = useMemo(() => (cls ? [cls, ...MATERIALS.filter((x) => x.id !== cls.id)] : MATERIALS), [cls]);
+  const [matId, setMatId] = useState(() => (open ? open.material.id : (cls?.id ?? useStore.getState().viewPrefs.guidedMaterial ?? DEFAULT_MATERIAL.id)));
+  const m = mats.find((x) => x.id === matId) ?? cls ?? DEFAULT_MATERIAL;
   const base = useMemo(() => defaults(templateById('box')!), []);
   // the cards, as they are found; `done` once the list is whole
   const [found, setFound] = useState<{ mat: string; entries: Value[]; done: boolean }>({ mat: m.id, entries: [], done: false });
@@ -105,10 +110,13 @@ export function PhoneStart() {
           {t('start.material')}
         </p>
         <div className="ph-mats" role="radiogroup" aria-labelledby="ph-mat-label">
-          {MATERIALS.map((x) => (
-            <button key={x.id} type="button" role="radio" className="ph-mat" aria-checked={x.id === matId} aria-label={t(x.nameKey as MsgKey)} onClick={() => setMatId(x.id)} data-testid={`ph-start-mat-${x.id}`}>
+          {mats.map((x) => (
+            <button key={x.id} type="button" role="radio" className="ph-mat" aria-checked={x.id === m.id} aria-label={t(x.nameKey as MsgKey)} onClick={() => setMatId(x.id)} data-testid={`ph-start-mat-${x.id}`}>
               <img className="sw" src={matPic(x.nameKey)} alt="" />
-              <span>{t(short(x.nameKey))}</span>
+              <span className="txt">
+                <b>{matTitle(t(short(x.nameKey)))}</b>
+                <small>{x.id === cls?.id ? t('ph.start.class') : `${fmtNum(x.thickness)} ${t('unit.mm')}`}</small>
+              </span>
             </button>
           ))}
         </div>
@@ -121,8 +129,8 @@ export function PhoneStart() {
               {g.items.map((v) => (
                 <button key={String(v)} type="button" className="ph-thing" onClick={() => startFrom(v, m, base)} data-testid={`ph-card-${v}`}>
                   <span className="pic">{pics[`${m.id}:${String(v)}`] ? <img src={pics[`${m.id}:${String(v)}`]!} alt="" /> : null}</span>
-                  <b>{entryText(t, v)}</b>
-                  {entryDetail(t, v) && <span>{entryDetail(t, v)}</span>}
+                  <b>{entryTitle(t, v)}</b>
+                  {entryBlurb(t, v) && <span>{entryBlurb(t, v)}</span>}
                 </button>
               ))}
             </div>

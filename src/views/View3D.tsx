@@ -871,6 +871,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             m={display.xf.get(id) ?? IDM}
             selected={selPanel === id || selAlso.includes(id)}
             emphasis={selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
+            glow={!sel && !!lit?.has(id)}
             hover={hoverPart === id}
             outlines={prefs.outlines}
             showEdges={(tool === 'select' || tool === 'wall') && !folded && !jointsOn && (selPanel === id || hoverPart === id) && !locked(id)}
@@ -1207,6 +1208,8 @@ export function PanelObject(props: {
   selected: boolean;
   /** 1 selected, 0.5 hovered, 0 normal, −1 dimmed (something else is selected). */
   emphasis: number;
+  /** One of the boards the phone's sheet or step is about: drawn with a teal outline (the mockup's). */
+  glow?: boolean;
   hover: boolean;
   outlines: boolean;
   showEdges: boolean;
@@ -1287,6 +1290,7 @@ export function PanelObject(props: {
         {(props.selected || props.hover || props.cutHit) && (
           <MeshEdges geometry={geom} threshold={25} lineWidth={props.selected ? 2.6 : props.cutHit ? 2.2 : 1.6} color={props.cutHit ? '#d97706' : props.selected ? STAGE.selected : STAGE.hover} renderOrder={4} />
         )}
+        {props.glow && !props.selected && !props.hover && !props.cutHit && <MeshEdges geometry={geom} threshold={25} lineWidth={2.2} color={STAGE_GLOW} renderOrder={4} />}
       </mesh>
       {removed && <RemovedGhost d={d} p={p} />}
       {props.through && tool === 'select' && !props.inert && <ThroughLinks p={p} hit={props.through} z0={z0} z1={z1} />}
@@ -3340,6 +3344,9 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
     </>
   );
 }
+
+/** The teal of the phone's lit boards (the mockup's accent). */
+const STAGE_GLOW = '#14a39a';
 
 /** 3D camera kept while another view is open, so returning restores the same framing. */
 const savedCam: { ortho: boolean; position?: [number, number, number]; target?: [number, number, number]; zoom?: number } = { ortho: false };

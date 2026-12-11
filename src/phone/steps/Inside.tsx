@@ -1,5 +1,5 @@
-// *Inside* (PHONE_SENTENCE_PLAN.md §2.4, milestone PS5): the spaces as the sentence says them (by count or by size,
-// its own sheet with a top view), then Guided's hands-on spaces: tap a space on the stage and split it, slide a
+// *Inside* (PHONE_SENTENCE_PLAN.md §2.4, milestone PS5): the spaces as the sentence says them (none, by count or by
+// size, with a top view, in place as the mockup's), then Guided's hands-on spaces: tap a space on the stage and split it, slide a
 // divider by its grip, take one away; *What goes inside*, each lot with *fits* or *needs n mm more* and *Make it fit*.
 // The actions are Guided's own (`split`, `addLot`, `Lots`), so they do the same here as there.
 import { useMemo } from 'react';
@@ -14,8 +14,8 @@ import { guidedApply } from '../../guided/apply';
 import { ObjectPic } from '../../guided/pictures';
 import { addLot, Lots, split } from '../../guided/steps/Build';
 import { shownNow } from '../../sentence/resolve';
-import { usePhone } from '../state';
-import { cardText, paramOf } from '../text';
+import { paramOf } from '../text';
+import { SpacesBody } from '../sheets/PhoneSheets';
 import type { Words } from '../words';
 
 export function InsideStep({ w, d }: { w: Words | null; d: Design }) {
@@ -30,25 +30,13 @@ export function InsideStep({ w, d }: { w: Words | null; d: Design }) {
   const by = w && paramOf(w.def, 'spacesBy');
   const byShown = !!w && !!by && shownNow(by, w.params, w.m);
   const r1 = (v: number) => fmtNum(Math.round(v * 10) / 10);
-  const spacesText = () => {
-    if (!w) return '';
-    const v = String(w.params.spacesBy);
-    if (v === 'none') return t('ph.spaces.none');
-    const n = v === 'size' ? `${fmtNum(Number(w.params.sx))} × ${fmtNum(Number(w.params.sy))} ${t('unit.mm')}` : `${w.params.nx} × ${w.params.ny}`;
-    return `${cardText(t, w.def, 'spacesBy', v)} · ${n}`;
-  };
   return (
     <div className="ph-panel" data-testid="ph-step-inside">
-      {byShown && (
-        <button type="button" className="ph-row" onClick={() => usePhone.getState().set({ sheet: { kind: 'spaces' } })} data-testid="ph-row-spaces">
-          <span className="txt">
-            {t('ph.sheet.spaces')}
-            <small dir="auto">{spacesText()}</small>
-          </span>
-          <span className="ph-fwd" aria-hidden>
-            <Icon name="chevRight" />
-          </span>
-        </button>
+      {byShown && w && (
+        <section className="ph-sec" data-testid="ph-row-spaces">
+          <h5>{t('ph.sheet.spaces')}</h5>
+          <SpacesBody w={w} d={d} none />
+        </section>
       )}
       {kind === 'box' && (
         <>

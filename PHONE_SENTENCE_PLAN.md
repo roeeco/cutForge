@@ -1,11 +1,15 @@
-# The sentence on a phone, and a wizard to make it yours (milestones PS1–PS8)
+# The sentence on a phone, and a wizard to make it yours (milestones PS1–PS9)
 
 10 December 2026, at `129abb3` (main). A plan and a mockup. The mockup is `redesign mocks/phone-sentence-wizard.html`
 (kept local, like the other mocks).
 
 **Built, 10 December 2026: PS1–PS8** (`src/phone/`, the entry in `PROGRESS.md`). The owner's questions (§5) were not
 answered yet; each was built with the answer written under it, and each is a small change if the owner picks another.
-Not done: the speed check on a real mid-range Android phone (§3.3), and the owner's Hebrew check (PS7).
+That first build left out five things this plan asks for: the class material first on the start screen (§2.1), the
+size arrow on the stage (§2.3), a swipe between steps and the lid opened and shut in *Lid* (§2.4), and the view chips
+on the sentence's stage (§2.5). **PS9, 11 December 2026**, built them, laid the add-ons out as lines of their own (§2.2),
+and brought the screens closer to the mockup (below, §4). Not done: the speed check on a real mid-range Android phone
+(§3.3), and the owner's Hebrew check (PS7).
 
 The owner, 10 December 2026: *"Let's focus on adapting a great interface for our already functioning sentence builder
 for smartphones, and integrate it within a new wizard interface for further customisations (it could have the
@@ -196,6 +200,29 @@ Android phone in PS2.
 | PS6 | *Decorate* and *Check & send*, wrapping Guided's | Send and download work on a phone; share sheet where offered |
 | PS7 | How it is reached (§5, question 1), Hebrew mirror pass, phone speed | The owner's Hebrew check |
 | PS8 | Light tests: typecheck, unit tests, one quick look at a phone viewport | As the testing routine says |
+| PS9 | The five pieces PS1–PS8 left out; the add-ons as lines; the screens against the mockup; the cut plan off the stage | e2e for each piece; each screen side by side with the mockup's |
+
+**PS9, what changed** (the owner, 10 December 2026: *"make the sentence much less chaotic once addons are added … keep
+looking back at the mockup … when going to layout view the sheet is half out of screen and half the screen is
+empty"*):
+- *The sentence with add-ons.* The sentence keeps only the thing and its size (*I'd like to make an open box that is
+  160 wide, 110 deep and 45 mm tall inside*). Each add-on is then a line of its own under it (*with a round window in
+  front*), grouped by the wizard's steps (*Lid*, *Inside*, *Extras*) when there are several, each with its icon (a tap
+  opens its sheet), its pills and its own ×. *Add to it* (was *+ more*) names a few of what can still be added. A long
+  sentence no longer wraps its add-ons into one paragraph, and one can be found, changed and taken away on its own.
+- *Layout view.* The phone's screen scrolled inside itself (an `overflow: hidden` box can still be scrolled, and
+  opening sheets did), and the cut plan's own view did not fit the stage. The screen now clips (`overflow: clip`), the
+  stage only ever shows the 3D view, and *Check & send* shows the sheet as a picture of the very file sent; a tap opens
+  it on the whole screen, to zoom in.
+- *The five pieces.* The material first, chosen for the class (§2.1); the size's arrow, in its colour, across the box
+  while that size is open (`SizeArrow.tsx`); a swipe sideways on a step; *Put the lid on / Take it off* (*Open / Close*)
+  in *Lid*; *Look around*, *From above* and *Watch it go together* on both stages.
+- *Against the mockup.* Sheets end with a big *Done* and have a × at the top; sizes are rows, only the open one with its
+  ruler; the wizard's steps hold their controls in place (sizes, the lid's kinds as cards with *More kinds*, the
+  spaces beside their little plan, add-ons with their picture and switch); *Back* and *Next: Lid*; the start cards
+  are named as the cards are (*Open box*); the stage frames the thing as it is shown (a lid lying beside its tray)
+  for the stage's own shape, and lights the step's boards (the lid in *Lid*, the dividers in *Inside*) with a teal
+  outline.
 
 ## 5. Questions for the owner
 

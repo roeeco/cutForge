@@ -1,5 +1,6 @@
-// The phone mode (PHONE_SENTENCE_PLAN.md PS2–PS8): the sentence on a 390 px phone, its sheets, Back closing a sheet,
-// the wizard's steps, and Hebrew mirrored.
+// The phone mode (PHONE_SENTENCE_PLAN.md PS2–PS9): the sentence on a 390 px phone, its sheets, Back closing a sheet,
+// the add-ons as lines of their own, the wizard's steps (the lid's kinds in place, a swipe to the next step, the lid
+// opened and shut), the size arrow, the stage's views, the sheet as a picture, and Hebrew mirrored.
 import { test, expect, devices, type Page } from '@playwright/test';
 
 const like = (name: string) => {
@@ -41,7 +42,7 @@ test('every word of the box opens its sheet; + more adds a lid, × takes it away
   for (const id of await page.locator('[data-testid^=ph-pill-]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-testid')!))) {
     await page.getByTestId(id).click();
     await expect(page.locator('.ph-sheet')).toHaveCount(1);
-    await page.locator('.ph-sheet .ph-done').click();
+    await page.locator('.ph-sheet [data-testid$=-done]').click();
     await expect(page.locator('.ph-sheet')).toHaveCount(0);
   }
   await page.getByTestId('ph-more').click();
@@ -81,4 +82,85 @@ test('in Hebrew the phone mirrors and the sentence is whole', async ({ page }) =
   await expect(page.getByTestId('ph-sentence')).toContainText('אני רוצה להכין');
   await page.getByTestId('ph-make').click();
   await expect(page.getByTestId('ph-stp-size')).toContainText('גודל וצורה');
+});
+
+test('the class material first; add-ons as lines with their own ×; the size arrow while a size is open', async ({ page }) => {
+  await page.goto('/#/phone');
+  // the material comes before the things, and what can be made follows it
+  const mats = page.locator('[data-testid^=ph-start-mat-]');
+  await expect(mats.first()).toBeVisible();
+  const box = await page.getByTestId('ph-start').boundingBox();
+  const mat = await mats.first().boundingBox();
+  const card = await page.getByTestId('ph-card-box').boundingBox();
+  expect(box && mat && card && mat.y < card.y).toBeTruthy();
+  await page.getByTestId('ph-card-box').click();
+  await expect(page.getByTestId('ph-sentence-screen')).toBeVisible();
+  // two add-ons: each a line of its own, under the sentence, with its own ×
+  for (const k of ['lid', 'window']) {
+    await page.getByTestId('ph-more').click();
+    await page.getByTestId(`ph-more-${k}`).click();
+    await page.locator('.ph-sheet [data-testid$=-done]').click();
+    await expect(page.locator('.ph-sheet')).toHaveCount(0);
+  }
+  await expect(page.locator('.ph-add-row')).toHaveCount(2);
+  await expect(page.getByTestId('ph-remove-window')).toBeVisible();
+  await page.getByTestId('ph-add-open-window').click();
+  await expect(page.locator('.ph-sheet')).toHaveCount(1);
+  await page.locator('.ph-sheet [data-testid$=-close]').click();
+  await page.getByTestId('ph-remove-window').click();
+  await expect.poll(async () => (await params(page)).window).toBe('none');
+  await expect(page.locator('.ph-add-row')).toHaveCount(1);
+  // the size arrow on the stage while that size is being changed
+  await page.getByTestId('ph-pill-depth').click();
+  await expect(page.getByTestId('ph-size-arrow-depth')).toBeVisible();
+  await page.getByTestId('ph-num-height-value').click();
+  await expect(page.getByTestId('ph-size-arrow-height')).toBeVisible();
+  await page.getByTestId('ph-sheet-size-close').click();
+  await expect(page.locator('[data-testid^=ph-size-arrow-]')).toHaveCount(0);
+});
+
+test('the stage: Look around, From above, Watch it go together; the layout never scrolls the screen', async ({ page }) => {
+  await openBox(page);
+  const cam = () => page.evaluate(() => ((window as any).__cutforge.camera?.()?.position ?? [0, 0, 0]) as number[]);
+  await page.getByTestId('ph-view-above').click();
+  await expect.poll(async () => { const [x, y, z] = await cam(); return y > 5 * Math.abs(z) && Math.abs(x) < y; }).toBe(true);
+  await page.getByTestId('ph-view-around').click();
+  await expect.poll(async () => { const [, y, z] = await cam(); return z > 0.5 * y; }).toBe(true);
+  await page.getByTestId('ph-view-play').click();
+  await expect(page.getByTestId('ph-view-play')).toHaveAttribute('aria-pressed', 'true');
+  // sheets and add-ons do not scroll the phone's screen away (the owner, 10 December 2026)
+  await page.getByTestId('ph-more').click();
+  await page.getByTestId('ph-more-lid').click();
+  await page.locator('.ph-sheet [data-testid$=-done]').click();
+  expect(await page.evaluate(() => [...document.querySelectorAll('.ph, .ph-screen, .ph-stage')].every((e) => e.scrollTop === 0))).toBe(true);
+});
+
+test('the wizard: the lid kinds in place, the lid opened and shut, a swipe to the next step, the sheet as a picture', async ({ page }) => {
+  await openBox(page);
+  await page.getByTestId('ph-make').click();
+  await page.getByTestId('ph-stp-lid').click();
+  // the lid's kinds as cards, the rest a tap away
+  await expect(page.getByTestId('ph-here-lid')).toBeVisible();
+  await page.getByTestId('ph-here-lid-opt-liftoff').click();
+  await expect.poll(async () => (await params(page)).lid).toBe('liftoff');
+  // put on and taken off again
+  const tray = () => page.evaluate(() => { const s = (window as any).__cutforge.store.getState(); return Object.values(s.lidShut)[0] ?? false; });
+  await page.getByTestId('ph-lid-pose').click();
+  await expect.poll(tray).toBe(true);
+  await page.getByTestId('ph-lid-pose').click();
+  await expect.poll(tray).toBe(false);
+  // a swipe to the left reads on to Inside
+  const at = await page.locator('.ph-scroll').boundingBox();
+  const y = at!.y + 40;
+  await page.locator('.ph-scroll').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 300, clientY: y, isPrimary: true });
+  await page.locator('.ph-scroll').dispatchEvent('pointerup', { pointerType: 'touch', clientX: 120, clientY: y + 6, isPrimary: true });
+  await expect(page.getByTestId('ph-wizard')).toHaveAttribute('data-step', 'inside');
+  // Check & send: the sheet as a picture, the whole screen on a tap
+  await page.getByTestId('ph-stp-send').click();
+  await expect(page.getByTestId('ph-sheet-pic-0')).toBeVisible();
+  await page.getByTestId('ph-sheet-pic-0').click();
+  const v = await page.getByTestId('ph-sheet-viewer').boundingBox();
+  expect(v!.y).toBeLessThan(10);
+  await page.getByTestId('ph-sheet-viewer-close').click();
+  await expect(page.getByTestId('ph-sheet-viewer')).toHaveCount(0);
 });

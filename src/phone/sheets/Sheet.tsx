@@ -3,6 +3,7 @@
 // opening it adds a history entry, so Back closes the sheet and not the page. Focus stays inside while it is open,
 // and goes back to what opened it.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '../../ui/icons';
 import { useT } from '../../store/store';
 
 /** Sheets open now, innermost last (a sheet's Back closes only the top one). */
@@ -106,13 +107,18 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
           <div className="ph-grab" aria-hidden />
           <header>
             <h4 id={`${id}-title`}>{props.title}</h4>
-            <button type="button" className="ph-done" onClick={props.onClose} data-testid={`${props.testId}-done`}>
-              {t('ph.done')}
+            <button type="button" className="ph-close" aria-label={t('ph.close')} onClick={props.onClose} data-testid={`${props.testId}-close`}>
+              <Icon name="close" />
             </button>
           </header>
         </div>
         <div className="ph-sheet-body">{props.children}</div>
-        {props.footer && <footer>{props.footer}</footer>}
+        <footer>
+          {props.footer}
+          <button type="button" className="ph-btn primary" onClick={props.onClose} data-testid={`${props.testId}-done`}>
+            {t('ph.done')}
+          </button>
+        </footer>
       </div>
     </>
   );

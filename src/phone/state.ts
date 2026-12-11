@@ -29,6 +29,8 @@ type PhoneState = {
   at: number;
   /** Why the last change was not made, or null. */
   refused: { key: MsgKey; vars?: Record<string, string | number> } | null;
+  /** The size being changed (its row open, its arrow on the stage), or null. */
+  sizeKey: string | null;
   set: (p: Partial<Omit<PhoneState, 'set'>>) => void;
 };
 
@@ -40,5 +42,6 @@ export const usePhone = create<PhoneState>((set) => ({
   flash: [],
   at: 0,
   refused: null,
+  sizeKey: null,
   set: (p) => set(p),
 }));
