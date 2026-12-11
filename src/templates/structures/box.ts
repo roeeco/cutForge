@@ -173,6 +173,15 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       affects: ['base', 'walls'],
     },
     { key: 'sides', label: 'sen.sides', type: 'int', min: 3, max: 12, default: 6, when: (p) => p.shape === 'poly' },
+    // PLYWOOD_ENGINE_PLAN.md 4a: a rounded box's corner radius, or the least that bends clean
+    {
+      key: 'radius', label: 'sen.radius', type: 'choice', default: 'auto',
+      options: [{ value: 'auto', label: 'sen.radius.auto' }, ...RADII.map((v) => ({ value: v, label: `sen.radius.${v}` as MsgKey }))],
+      when: (p) => p.shape === 'rounded',
+      allowed: (v, p, m) => v === 'auto' || (Number(v) >= roundedMin(m, Number(p.height) + 10) && 2 * Number(v) + 10 <= Math.min(Number(p.width), Number(p.depth)) && cleanWith(def(), m, p, 'radius', v)),
+      why: (v, p, m) => (Number(v) < roundedMin(m, Number(p.height) + 10) ? 'sen.why.radiusTight' : 2 * Number(v) + 10 > Math.min(Number(p.width), Number(p.depth)) ? 'sen.why.radiusWide' : 'sen.why.engine'),
+      affects: ['base', 'walls'],
+    },
   ];
   if (o.lid)
     out.push({
@@ -500,13 +509,44 @@ function boxLimits(def: TemplateDef) {
   };
 }
 
+/** The warnings that say a bent wall does not bend there (too tight, no room, too short). */
+const BEND_KEYS = new Set(['val.bendTight', 'val.bendRoom', 'val.bendShort']);
+const autoRadii = new Map<string, number>();
+
+/**
+ * A rounded box's corner radius (PLYWOOD_ENGINE_PLAN.md 4a): the one asked (never under the least the board bends
+ * round), or *auto*: the least, as before, unless a box built at it has a bend that does not bend; then the next
+ * radius up (a fifth more each time) that builds every bend clean, while the box is wide enough for it. A box clean at
+ * the least is built exactly as before; one refused at every radius stays as it was.
+ */
+export function roundedRadius(def: TemplateDef, m: MaterialProfile, p: Params, W: number, D: number, H: number): number {
+  const least = roundedMin(m, H + 10);
+  if (p.radius !== undefined && p.radius !== 'auto') return Math.max(Number(p.radius), least);
+  const key = JSON.stringify([def.id, m, { ...p, radius: 'auto' }]);
+  const hit = autoRadii.get(key);
+  if (hit !== undefined) return hit;
+  const bends = (r: number) => !validate(builtFor(def, m, { ...p, radius: r })).some((i) => BEND_KEYS.has(i.key));
+  let out = least;
+  if (!bends(least))
+    for (let r = Math.round(least * 1.2 * 2) / 2; 2 * r + 10 <= Math.min(W, D); r = Math.round(r * 1.2 * 2) / 2)
+      if (bends(r)) {
+        out = r;
+        break;
+      }
+  autoRadii.set(key, out);
+  return out;
+}
+
+/** The radii a rounded box offers (4a), mm, beside *auto*. */
+const RADII = [10, 15, 20, 25, 30, 40, 50];
+
 /** The footprint on the floor for these words, centred on the origin. */
-function footprint(p: Params, W: number, D: number, H: number): Footprint {
+function footprint(p: Params, W: number, D: number, H: number, r = 0): Footprint {
   const x0 = -W / 2, x1 = W / 2, z0 = -D / 2, z1 = D / 2;
   switch (p.shape) {
     case 'rounded':
       // the walls end up taller than stated inside: bend for a little more
-      return { kind: 'rounded', x0, z0, x1, z1, r: 0, height: H + 10 };
+      return { kind: 'rounded', x0, z0, x1, z1, r, height: H + 10 };
     case 'round':
       return { kind: 'round', x0, z0, x1, z1, height: H + 10 };
     case 'poly':
@@ -546,7 +586,8 @@ export function addSpaces(d: Design, trayId: string, p: Params) {
 function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string, id: string) => void) {
   const as = (p.sizeAs as SizeAs) ?? 'inside';
   const W = Number(p.width), D = Number(p.depth), H = Number(p.height);
-  const r = boxRecipe(d, footprint(p, W, D, H), H, 'open');
+  const rr = p.shape === 'rounded' ? roundedRadius(defOf(kindLid), d.material, p, W, D, H) : 0;
+  const r = boxRecipe(d, footprint(p, W, D, H, rr), H, 'open');
   if (!r) return;
   const tray = mainTray(d)!;
   // rigid corners on a many-sided box of boards (exploratory test report, the coffin box)
@@ -941,3 +982,8 @@ tray.limits = boxLimits(tray);
 tray.sameAs = (p) => ({ id: 'box', params: { ...p, lid: 'none', window: 'none', finger: 'none' } });
 tray.accepts = (m, p) => (cleanAll(tray, m, p) ? null : 'sen.why.engineSize');
 
+
+/** The box (with a lid) or the tray (without): the structure a build of `generateBox` is for. */
+function defOf(lid: boolean): TemplateDef {
+  return lid ? box : tray;
+}

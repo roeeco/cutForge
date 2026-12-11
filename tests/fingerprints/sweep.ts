@@ -70,12 +70,15 @@ export function sweep(m: MaterialProfile): Record<string, Entry> {
   return out;
 }
 
+/** The file's text: cases in name order, so a rewrite shows only what changed. */
+const sorted = (o: Record<string, Entry>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), null, 1) + '\n';
+
 /** Compare with tests/fingerprints/<material>.json, or write it with UPDATE_FINGERPRINTS=1. */
 export function check(m: MaterialProfile) {
   const file = `tests/fingerprints/${m.id}.json`;
   const now = sweep(m);
   if (UPDATE || !existsSync(file)) {
-    writeFileSync(file, JSON.stringify(now, null, 1) + '\n');
+    writeFileSync(file, sorted(now));
     return;
   }
   const was = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Entry>;
@@ -89,6 +92,6 @@ export function check(m: MaterialProfile) {
       return { name: k, ...(k in was ? {} : { added: true }), ...(k in now ? {} : { gone: true }), was: Object.fromEntries(keys.map((f) => [f, a[f]])), now: Object.fromEntries(keys.map((f) => [f, b[f]])) };
     });
   const old = changed.filter((c) => !c.added);
-  if (ADD && !old.length && changed.length) writeFileSync(file, JSON.stringify({ ...was, ...now }, null, 1) + '\n');
+  if (ADD && !old.length && changed.length) writeFileSync(file, sorted({ ...was, ...now }));
   expect(ADD ? old : changed).toEqual([]);
 }
