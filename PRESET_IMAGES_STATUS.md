@@ -7,9 +7,9 @@ Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `c
 - **Fallback**: Any `⬜` entry (or newly added preset not yet listed here) automatically falls back to `designPicture()`.
 
 ## Summary
-- **Main presets (WebP):** 10 / 134
-- **Guided gallery (WebP):** 0 / 22
-- **Missions (WebP):** 0 / 28
+- **Main presets (WebP):** 134 / 134
+- **Guided gallery (WebP):** 22 / 22
+- **Missions (WebP):** 28 / 28
 - **Sub-variants (SVG):** 124 / 124
 - **Pre-baked Cut Plans:** 4 material JSONs generated ✅
 
@@ -17,115 +17,115 @@ Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `c
 
 | Group | Card ID | Name | card-0.5 | corr-1.6 | corr-4 | ply-3 |
 |---|---|---|---|---|---|---|
-| boxes | `openBox` | Open box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `liddedBox` | Box with a lid that lifts off | ✅ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `hingedBox` | Box with a hinged lid | ✅ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `roundBox` | Round box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `penCup` | Pen cup | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `drawerBox` | Drawer box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `magazineFile` | Magazine file | ✅ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `ringBox` | Ring box | ✅ `WebP` | ⬜ `WebP` | ⬜ `WebP` | — |
-| boxes | `folderBox` | Folder box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | — |
-| cartons | `windowCarton` | Window carton | ✅ `WebP` | ⬜ `WebP` | — | — |
-| cartons | `tuckCarton` | Tuck-end carton | ✅ `WebP` | ⬜ `WebP` | — | — |
-| cartons | `counterDisplay` | Counter display box | ✅ `WebP` | ⬜ `WebP` | — | — |
-| cartons | `gableBox` | Gable box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | — |
-| cartons | `flappedBox` | Box with flaps | ⬜ `WebP` | ⬜ `WebP` | ✅ `WebP` | — |
-| cartons | `sleeve` | Sleeve | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | — |
-| cartons | `mailer` | Mailer box | ⬜ `WebP` | ✅ `WebP` | ⬜ `WebP` | — |
-| cartons | `pillow` | Pillow pack | ⬜ `WebP` | — | — | — |
-| flat | `envelope` | Envelope | ⬜ `WebP` | — | — | — |
-| flat | `folder` | Presentation folder | ⬜ `WebP` | — | — | — |
-| flat | `cardHolder` | Gift-card holder | ⬜ `WebP` | — | — | — |
-| flat | `flatCard` | Flat card or tag | ⬜ `WebP` | — | — | — |
-| more | `stand` | Stand | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| more | `diceTower` | Dice tower | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| more | `gridInsert` | Grid insert | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| more | `insert` | Insert | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | — |
-| boxes | `frontOpen` | Open-front box | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `penHolder` | Pen holder | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `scoopTray` | Scoop tray | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `slideBox` | Sliding-lid box | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `laptopStand` | Laptop stand | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `shelf` | Shelf | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `bottleRack` | Bottle rack | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `deskSign` | Desk sign | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `slantedShelf` | Slanted shelf | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| more | `bookend` | Half box | — | — | ⬜ `WebP` | ⬜ `WebP` |
-| boxes | `organiser` | Organiser | — | — | — | ⬜ `WebP` |
+| boxes | `openBox` | Open box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `liddedBox` | Box with a lid that lifts off | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `hingedBox` | Box with a hinged lid | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `roundBox` | Round box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `penCup` | Pen cup | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `drawerBox` | Drawer box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `magazineFile` | Magazine file | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| boxes | `ringBox` | Ring box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| boxes | `folderBox` | Folder box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| cartons | `windowCarton` | Window carton | ✅ `WebP` | ✅ `WebP` | — | — |
+| cartons | `tuckCarton` | Tuck-end carton | ✅ `WebP` | ✅ `WebP` | — | — |
+| cartons | `counterDisplay` | Counter display box | ✅ `WebP` | ✅ `WebP` | — | — |
+| cartons | `gableBox` | Gable box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| cartons | `flappedBox` | Box with flaps | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| cartons | `sleeve` | Sleeve | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| cartons | `mailer` | Mailer box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| cartons | `pillow` | Pillow pack | ✅ `WebP` | — | — | — |
+| flat | `envelope` | Envelope | ✅ `WebP` | — | — | — |
+| flat | `folder` | Presentation folder | ✅ `WebP` | — | — | — |
+| flat | `cardHolder` | Gift-card holder | ✅ `WebP` | — | — | — |
+| flat | `flatCard` | Flat card or tag | ✅ `WebP` | — | — | — |
+| more | `stand` | Stand | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| more | `diceTower` | Dice tower | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| more | `gridInsert` | Grid insert | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| more | `insert` | Insert | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | — |
+| boxes | `frontOpen` | Open-front box | — | — | ✅ `WebP` | ✅ `WebP` |
+| boxes | `penHolder` | Pen holder | — | — | ✅ `WebP` | ✅ `WebP` |
+| boxes | `scoopTray` | Scoop tray | — | — | ✅ `WebP` | ✅ `WebP` |
+| boxes | `slideBox` | Sliding-lid box | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `laptopStand` | Laptop stand | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `shelf` | Shelf | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `bottleRack` | Bottle rack | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `deskSign` | Desk sign | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `slantedShelf` | Slanted shelf | — | — | ✅ `WebP` | ✅ `WebP` |
+| more | `bookend` | Half box | — | — | ✅ `WebP` | ✅ `WebP` |
+| boxes | `organiser` | Organiser | — | — | — | ✅ `WebP` |
 | boxes | `rollTop` | Roll-top box | — | — | — | ✅ `WebP` |
-| boxes | `flexDoor` | Flex-door box | — | — | — | ⬜ `WebP` |
-| boxes | `stackBin` | Stacking bin | — | — | — | ⬜ `WebP` |
-| boxes | `sieveStack` | Sieve stack | — | — | — | ⬜ `WebP` |
-| boxes | `chamferBox` | Chamfered box | — | — | — | ⬜ `WebP` |
-| boxes | `coffinBox` | Coffin box | — | — | — | ⬜ `WebP` |
-| boxes | `tetrominoBox` | Tetromino box | — | — | — | ⬜ `WebP` |
-| boxes | `starBox` | Star box | — | — | — | ⬜ `WebP` |
-| boxes | `uBox` | U box | — | — | — | ⬜ `WebP` |
-| boxes | `roundPolyBox` | Rounded polygon box | — | — | — | ⬜ `WebP` |
-| boxes | `roundTrapBox` | Rounded trapezoid box | — | — | — | ⬜ `WebP` |
-| boxes | `heartBox` | Heart box | — | — | — | ⬜ `WebP` |
-| boxes | `scoopOrganiser` | Scoop organiser | — | — | — | ⬜ `WebP` |
-| boxes | `console` | Console | — | — | — | ⬜ `WebP` |
-| boxes | `dispenser` | Dispenser | — | — | — | ⬜ `WebP` |
-| boxes | `gridfinityBase` | Gridfinity base | — | — | — | ⬜ `WebP` |
-| boxes | `caddy` | Cutlery caddy | — | — | — | ⬜ `WebP` |
-| boxes | `diceBox` | Dice box | — | — | — | ⬜ `WebP` |
-| boxes | `chest` | Chest | — | — | — | ⬜ `WebP` |
-| boxes | `hopper` | Hopper | — | — | — | ⬜ `WebP` |
-| boxes | `showcase` | Showcase | — | — | — | ⬜ `WebP` |
-| boxes | `louvreBox` | Louvred box | — | — | — | ⬜ `WebP` |
-| more | `birdHouse` | Bird house | — | — | — | ⬜ `WebP` |
-| more | `binRack` | Bin rack | — | — | — | ⬜ `WebP` |
-| more | `wallRack` | Wall rack | — | — | — | ⬜ `WebP` |
-| more | `frame` | Frame | — | — | — | ⬜ `WebP` |
-| more | `spool` | Spool | — | — | — | ⬜ `WebP` |
-| more | `castle` | Castle tower | — | — | — | ⬜ `WebP` |
-| more | `recordRack` | Record rack | — | — | — | ⬜ `WebP` |
-| more | `motorBracket` | Motor bracket | — | — | — | ⬜ `WebP` |
-| more | `honeycombRack` | Honeycomb rack | — | — | — | ⬜ `WebP` |
-| more | `pegboard` | Pegboard | — | — | — | ⬜ `WebP` |
-| more | `gearbox` | Gearbox | — | — | — | ⬜ `WebP` |
-| more | `gameBoard` | Game board | — | — | — | ⬜ `WebP` |
-| more | `toolHolder` | Tool holder | — | — | — | ⬜ `WebP` |
-| more | `wallHooks` | Hooks | — | — | — | ⬜ `WebP` |
-| more | `rollHolder` | Roll holder | — | — | — | ⬜ `WebP` |
-| more | `wallSteps` | Wall steps | — | — | — | ⬜ `WebP` |
-| more | `canDispenser` | Can dispenser | — | — | — | ⬜ `WebP` |
-| more | `bookCover` | Book cover | — | — | — | ⬜ `WebP` |
-| more | `clockFace` | Clock face | — | — | — | ⬜ `WebP` |
+| boxes | `flexDoor` | Flex-door box | — | — | — | ✅ `WebP` |
+| boxes | `stackBin` | Stacking bin | — | — | — | ✅ `WebP` |
+| boxes | `sieveStack` | Sieve stack | — | — | — | ✅ `WebP` |
+| boxes | `chamferBox` | Chamfered box | — | — | — | ✅ `WebP` |
+| boxes | `coffinBox` | Coffin box | — | — | — | ✅ `WebP` |
+| boxes | `tetrominoBox` | Tetromino box | — | — | — | ✅ `WebP` |
+| boxes | `starBox` | Star box | — | — | — | ✅ `WebP` |
+| boxes | `uBox` | U box | — | — | — | ✅ `WebP` |
+| boxes | `roundPolyBox` | Rounded polygon box | — | — | — | ✅ `WebP` |
+| boxes | `roundTrapBox` | Rounded trapezoid box | — | — | — | ✅ `WebP` |
+| boxes | `heartBox` | Heart box | — | — | — | ✅ `WebP` |
+| boxes | `scoopOrganiser` | Scoop organiser | — | — | — | ✅ `WebP` |
+| boxes | `console` | Console | — | — | — | ✅ `WebP` |
+| boxes | `dispenser` | Dispenser | — | — | — | ✅ `WebP` |
+| boxes | `gridfinityBase` | Gridfinity base | — | — | — | ✅ `WebP` |
+| boxes | `caddy` | Cutlery caddy | — | — | — | ✅ `WebP` |
+| boxes | `diceBox` | Dice box | — | — | — | ✅ `WebP` |
+| boxes | `chest` | Chest | — | — | — | ✅ `WebP` |
+| boxes | `hopper` | Hopper | — | — | — | ✅ `WebP` |
+| boxes | `showcase` | Showcase | — | — | — | ✅ `WebP` |
+| boxes | `louvreBox` | Louvred box | — | — | — | ✅ `WebP` |
+| more | `birdHouse` | Bird house | — | — | — | ✅ `WebP` |
+| more | `binRack` | Bin rack | — | — | — | ✅ `WebP` |
+| more | `wallRack` | Wall rack | — | — | — | ✅ `WebP` |
+| more | `frame` | Frame | — | — | — | ✅ `WebP` |
+| more | `spool` | Spool | — | — | — | ✅ `WebP` |
+| more | `castle` | Castle tower | — | — | — | ✅ `WebP` |
+| more | `recordRack` | Record rack | — | — | — | ✅ `WebP` |
+| more | `motorBracket` | Motor bracket | — | — | — | ✅ `WebP` |
+| more | `honeycombRack` | Honeycomb rack | — | — | — | ✅ `WebP` |
+| more | `pegboard` | Pegboard | — | — | — | ✅ `WebP` |
+| more | `gearbox` | Gearbox | — | — | — | ✅ `WebP` |
+| more | `gameBoard` | Game board | — | — | — | ✅ `WebP` |
+| more | `toolHolder` | Tool holder | — | — | — | ✅ `WebP` |
+| more | `wallHooks` | Hooks | — | — | — | ✅ `WebP` |
+| more | `rollHolder` | Roll holder | — | — | — | ✅ `WebP` |
+| more | `wallSteps` | Wall steps | — | — | — | ✅ `WebP` |
+| more | `canDispenser` | Can dispenser | — | — | — | ✅ `WebP` |
+| more | `bookCover` | Book cover | — | — | — | ✅ `WebP` |
+| more | `clockFace` | Clock face | — | — | — | ✅ `WebP` |
 
 ## 2. Guided Gallery (Tier 1 · WebP)
 
 | Guided ID | Name | card-0.5 | corr-1.6 | corr-4 | ply-3 |
 |---|---|---|---|---|---|
-| `box` | Box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `box-lid` | Box with a lid | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `round-box` | Round box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `carton` | Carton | ⬜ `WebP` | ⬜ `WebP` | — | — |
-| `pyramid` | Pyramid | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `diamond` | Diamond | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
+| `box` | Box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `box-lid` | Box with a lid | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `round-box` | Round box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `carton` | Carton | ✅ `WebP` | ✅ `WebP` | — | — |
+| `pyramid` | Pyramid | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `diamond` | Diamond | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
 
 ## 3. Missions (Tier 1 · WebP)
 
 | Mission ID | Name | card-0.5 | corr-1.6 | corr-4 | ply-3 |
 |---|---|---|---|---|---|
-| `pencil-box` | Pencil box | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `dice-tray` | Dice tray | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `card-stand` | Card stand | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `game-organiser` | Game organiser | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` | ⬜ `WebP` |
-| `escape-box` | Escape box | — | — | — | ⬜ `WebP` |
-| `wall-tray` | Wall tray | — | — | — | ⬜ `WebP` |
-| `card-box` | Card box | — | — | — | ⬜ `WebP` |
-| `display-case` | Display case | — | — | — | ⬜ `WebP` |
-| `traffic-light` | Traffic light | — | — | — | ⬜ `WebP` |
-| `sbc-rack` | Computer board rack | — | — | — | ⬜ `WebP` |
-| `game-insert` | Game box insert | — | — | — | ⬜ `WebP` |
-| `electronics-box` | Electronics box | — | — | — | ⬜ `WebP` |
-| `rack-box` | 19-inch rack box | — | — | — | ⬜ `WebP` |
-| `euro-skiff` | Eurorack case | — | — | — | ⬜ `WebP` |
-| `led-matrix` | LED matrix box | — | — | — | ⬜ `WebP` |
-| `segment-clock` | Seven-segment clock | — | — | — | ⬜ `WebP` |
+| `pencil-box` | Pencil box | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `dice-tray` | Dice tray | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `card-stand` | Card stand | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `game-organiser` | Game organiser | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` | ✅ `WebP` |
+| `escape-box` | Escape box | — | — | — | ✅ `WebP` |
+| `wall-tray` | Wall tray | — | — | — | ✅ `WebP` |
+| `card-box` | Card box | — | — | — | ✅ `WebP` |
+| `display-case` | Display case | — | — | — | ✅ `WebP` |
+| `traffic-light` | Traffic light | — | — | — | ✅ `WebP` |
+| `sbc-rack` | Computer board rack | — | — | — | ✅ `WebP` |
+| `game-insert` | Game box insert | — | — | — | ✅ `WebP` |
+| `electronics-box` | Electronics box | — | — | — | ✅ `WebP` |
+| `rack-box` | 19-inch rack box | — | — | — | ✅ `WebP` |
+| `euro-skiff` | Eurorack case | — | — | — | ✅ `WebP` |
+| `led-matrix` | LED matrix box | — | — | — | ✅ `WebP` |
+| `segment-clock` | Seven-segment clock | — | — | — | ✅ `WebP` |
 
 ## 4. Sub-Variants (Tier 2 · SVG)
 
