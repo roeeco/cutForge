@@ -12,6 +12,7 @@ import { guidedDesign } from '../templates/guidedDesigns';
 import { styleById, styleName, styleOf } from '../templates/styles';
 import { startMission } from '../easy/missions';
 import { designPicture, MISSION_PROP } from '../views/picture';
+import { presetAssetUrl } from '../views/presetArt';
 import { useT } from '../store/store';
 import type { MsgKey } from '../i18n';
 import type { Prop } from '../views/illustrate';
@@ -69,17 +70,17 @@ function tiles(m: MaterialProfile, t: (k: MsgKey) => string): Tile[] {
     if (!at || !r) continue;
     const s = styleOf(r.id, r.params);
     const name = String(v).startsWith('style:') ? t(styleName(styleById(String(v).slice(6))!)) : t(templateById(r.id)!.word ?? templateById(r.id)!.name);
-    out.push({ list: 'sentence', id: at.v.id, card: at.card.title, name: s && s.id !== at.v.id ? `${name} (${s.id})` : name, src: draw(generate(templateById(r.id)!, m, r.params), r.id === 'tray' ? 'sweets' : undefined) });
+    out.push({ list: 'sentence', id: at.v.id, card: at.card.title, name: s && s.id !== at.v.id ? `${name} (${s.id})` : name, src: presetAssetUrl(m.id, at.card.id) ?? draw(generate(templateById(r.id)!, m, r.params), r.id === 'tray' ? 'sweets' : undefined) });
   }
   // Guided's plain things and ready shapes (its missions are the missions below)
   for (const { card, v, g } of guidedEntries()) {
     if (!guidedCan(v, g, m)) continue;
-    out.push({ list: 'guided', id: g.id, card: card.title, name: t(g.title), src: draw(guidedDesign(v, g, m)) });
+    out.push({ list: 'guided', id: g.id, card: card.title, name: t(g.title), src: presetAssetUrl(m.id, `guided:${g.id}`) ?? draw(guidedDesign(v, g, m)) });
   }
   for (const ms of catalogueMissions()) {
     if (!ms.materials.includes(m.kind)) continue;
     const d = startMission(ms, m);
-    out.push({ list: 'missions', id: ms.id, card: cardOfDesign(d)?.card.title ?? null, name: t(ms.title), src: draw(d, MISSION_PROP[ms.id]) });
+    out.push({ list: 'missions', id: ms.id, card: cardOfDesign(d)?.card.title ?? null, name: t(ms.title), src: presetAssetUrl(m.id, `mission:${ms.id}`) ?? draw(d, MISSION_PROP[ms.id]) });
   }
   return out;
 }

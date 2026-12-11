@@ -13,7 +13,8 @@ import type { MsgKey } from '../i18n';
 import { useStore, useT } from '../store/store';
 import { templateById } from '../templates/registry';
 import type { ParamDef } from '../templates/types';
-import { entryChoice, sentenceEntries } from '../templates/catalogue';
+import { entryChoice, sentenceEntries, variantOfValue } from '../templates/catalogue';
+import { presetAssetUrl } from '../views/presetArt';
 import { Icon } from '../ui/icons';
 import { Preview3D } from '../views/Preview3D';
 import { designPicture } from '../views/picture';
@@ -130,9 +131,14 @@ export function SpecRows(props: { w: Words; onWord: OnWord; onEntry?: (v: Value)
           detail={(v) => entryDetail(t, v, cur)}
           group={(v) => entryGroup(t, v)}
           picture={(v) => {
+            const at = variantOfValue(v);
+            const staticUrl = at ? presetAssetUrl(m.id, at.card.id) : null;
+            if (staticUrl) return staticUrl;
             const x = entryChoice(v, m, p, cur);
             return x ? picture(templateById(x.id)!, m, x.params, 160, 112) : null;
           }}
+          matId={m.id}
+          cutPlanKey={(v) => variantOfValue(v)?.card.id ?? null}
           onPick={(v) => {
             props.onEntry?.(v);
             closeRow();

@@ -20,6 +20,8 @@ import type { MsgKey } from '../i18n';
 import { Icon, Logo } from './icons';
 import { startWay } from './startWay';
 import { designPicture, MISSION_PROP } from '../views/picture';
+import { presetAssetUrl } from '../views/presetArt';
+import { PresetThumb } from './PresetThumb';
 import { listDesigns, loadDesign, type DesignMeta } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
 import { missionById, startMission, type Mission } from '../easy/missions';
@@ -30,6 +32,8 @@ import { StartModes } from './StartModes';
 
 const thumbCache = new Map<string, string | null>();
 function missionThumb(id: string, m: MaterialProfile, w: number, h: number): string | null {
+  const staticUrl = presetAssetUrl(m.id, `mission:${id}`);
+  if (staticUrl) return staticUrl;
   const key = `mission:${id}:${m.id}:${w}`;
   if (!thumbCache.has(key)) {
     const ms = missionById(id);
@@ -327,7 +331,7 @@ function MissionView(props: { m: Mission; all: Mission[]; mat: MaterialProfile; 
 
 function MissionArt({ id, mat }: { id: string; mat: MaterialProfile }) {
   const src = useMemo(() => missionThumb(id, mat, 520, 380), [id, mat]);
-  return src ? <img src={src} alt="" /> : null;
+  return <PresetThumb src={src} matId={mat.id} cutPlanKey={`mission:${id}`} />;
 }
 
 /** The card a mission is a challenge on (milestone 153). */

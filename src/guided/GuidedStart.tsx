@@ -5,6 +5,8 @@ import { useStore, useT } from '../store/store';
 import { DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
 import type { MaterialProfile } from '../model/types';
 import { designPicture, MISSION_PROP } from '../views/picture';
+import { presetAssetUrl } from '../views/presetArt';
+import { PresetThumb } from '../ui/PresetThumb';
 import { listDesigns, loadDesign, type DesignMeta } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
 import { openFromLibrary, Library } from '../ui/Library';
@@ -17,6 +19,8 @@ import { StartModes } from '../ui/StartModes';
 
 const thumbs = new Map<string, string | null>();
 function thumbOf(th: Thing, m: MaterialProfile): string | null {
+  const staticUrl = presetAssetUrl(m.id, `guided:${th.id}`);
+  if (staticUrl) return staticUrl;
   const key = `thing:${th.id}:${m.id}:${m.thickness}`;
   if (!thumbs.has(key)) {
     try {
@@ -54,7 +58,7 @@ function Card({ th, m }: { th: Thing; m: MaterialProfile }) {
   }, [th.id, m.id, m.thickness, ok]);
   return (
     <button className={`g-card${ok ? '' : ' off'}`} disabled={!ok} onClick={() => startThing(th, m, t(th.title))} data-testid={`g-thing-${th.id}`} aria-describedby={ok ? undefined : `g-why-${th.id}`}>
-      <span className="art">{src ? <img src={src} alt="" /> : null}</span>
+      <span className="art"><PresetThumb src={src} matId={ok ? m.id : undefined} cutPlanKey={ok ? `guided:${th.id}` : null} /></span>
       <span className="cap">
         {th.mission && <span className="g-tag">{t('g.start.mission')}</span>}
         <strong>{t(th.title)}</strong>

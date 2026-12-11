@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../store/store';
 import type { Value } from './resolve';
+import { PresetThumb } from '../ui/PresetThumb';
 
 type Found = Promise<Value[] | null>;
 export type Options = (some: (found: Value[]) => void, live: () => boolean) => Value[] | Found;
@@ -18,6 +19,8 @@ export function ChoiceCards(props: {
   options: Options;
   text: (v: Value) => string;
   picture?: (v: Value) => string | null;
+  matId?: string;
+  cutPlanKey?: (v: Value) => string | null;
   /** An icon per option (the add-ons' tiles). */
   icon?: (v: Value) => ReactNode;
   group?: (v: Value) => string | null;
@@ -137,7 +140,11 @@ export function ChoiceCards(props: {
             data-testid={`${props.testId}-opt-${v}`}
           >
             {props.icon && <span className="tile-ic">{props.icon(v)}</span>}
-            {props.picture && <span className="pic">{pics[String(v)] ? <img src={pics[String(v)]!} alt="" /> : null}</span>}
+            {props.picture && (
+              <span className="pic">
+                <PresetThumb src={pics[String(v)] ?? null} matId={props.matId} cutPlanKey={props.cutPlanKey?.(v)} />
+              </span>
+            )}
             <span className="name">{props.text(v)}</span>
             {detail && <small>{detail}</small>}
           </div>,

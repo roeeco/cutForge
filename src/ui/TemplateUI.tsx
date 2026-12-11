@@ -11,6 +11,8 @@ import { siblingsOf, variantOfWords } from '../templates/catalogue';
 import { styleById, styleName } from '../templates/styles';
 import { builtFor } from '../templates/structures/box';
 import { designPicture } from '../views/picture';
+import { presetAssetUrl } from '../views/presetArt';
+import { PresetThumb } from './PresetThumb';
 import { standardOf } from '../standards/name';
 import { StdCode } from './StdCode';
 import { SpecRows, keysInRows } from '../sentence/SpecSheet';
@@ -105,7 +107,16 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
           <span className="label">{t('tpl.variant')}</span>
           <span className={`pictures n${Math.min(4, siblings.length)}`} role="radiogroup" aria-label={t('tpl.variant')} data-testid="variant-switch">
             {siblings.map((s) => (
-              <VariantButton key={s.v.id} name={s.v.style ? t(styleName(styleById(s.v.style)!)) : t(tpl.word ?? tpl.name)} on={current?.v.id === s.v.id} src={variantPicture(tpl.id, d.material, s.params)} onPick={() => current?.v.id !== s.v.id && pick(s.params)} testId={`variant-${s.v.id}`} />
+              <VariantButton
+                key={s.v.id}
+                name={s.v.style ? t(styleName(styleById(s.v.style)!)) : t(tpl.word ?? tpl.name)}
+                on={current?.v.id === s.v.id}
+                src={presetAssetUrl(d.material.id, `v:${s.v.id}`) ?? variantPicture(tpl.id, d.material, s.params)}
+                matId={d.material.id}
+                cutPlanKey={`v:${s.v.id}`}
+                onPick={() => current?.v.id !== s.v.id && pick(s.params)}
+                testId={`variant-${s.v.id}`}
+              />
             ))}
           </span>
         </div>
@@ -208,10 +219,10 @@ export function variantPicture(id: string, m: Design['material'], params: Record
   return variantPics.get(key) ?? null;
 }
 
-function VariantButton(props: { name: string; on: boolean; src: string | null; onPick: () => void; testId: string }) {
+function VariantButton(props: { name: string; on: boolean; src: string | null; matId?: string; cutPlanKey?: string; onPick: () => void; testId: string }) {
   return (
     <button type="button" role="radio" aria-checked={props.on} className={props.on ? 'on' : ''} title={props.name} onClick={props.onPick} data-testid={props.testId}>
-      {props.src ? <img src={props.src} alt="" width={96} height={64} /> : <span className="pic-blank" />}
+      {props.src ? <PresetThumb src={props.src} matId={props.matId} cutPlanKey={props.cutPlanKey} width={96} height={64} /> : <span className="pic-blank" />}
       <span className="pic-label">{props.name}</span>
     </button>
   );
