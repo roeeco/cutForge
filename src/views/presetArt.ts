@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { PRESET_ASSETS } from './presetManifest';
+import { CUT_PLAN_FILES } from './cutPlanIndex';
 
 export type CutPlanData = {
   vb: string;
@@ -10,54 +11,84 @@ export type CutPlanData = {
   e: string;
 };
 
-type PlanMap = Record<string, CutPlanData>;
-
-const planCache = new Map<string, PlanMap>();
-const inflight = new Map<string, Promise<PlanMap>>();
-
 /** Returns the static WebP/SVG URL for a preset key in a material, or null if not yet swapped. */
 export function presetAssetUrl(matId: string, key: string): string | null {
   const rel = PRESET_ASSETS[`${matId}:${key}`];
   return rel ? `${import.meta.env.BASE_URL}${rel}` : null;
 }
 
-function loadCutPlans(matId: string): Promise<PlanMap> {
-  if (planCache.has(matId)) return Promise.resolve(planCache.get(matId)!);
-  if (inflight.has(matId)) return inflight.get(matId)!;
-  const p = fetch(`${import.meta.env.BASE_URL}presets/cutplans-${matId}.json`)
-    .then((r) => (r.ok ? (r.json() as Promise<PlanMap>) : {}))
-    .catch(() => ({}))
-    .then((data) => {
-      planCache.set(matId, data);
-      inflight.delete(matId);
-      return data;
-    });
-  inflight.set(matId, p);
+/** Loaded plans by file (`<mat>/<hash>`); a file shared by a card and its variant is fetched once. */
+const planCache = new Map<string, CutPlanData | null>();
+const inflight = new Map<string, Promise<CutPlanData | null>>();
+
+/** The plan's file for a preset key in a material, or undefined when it has none. */
+function planFile(matId: string, key: string): string | undefined {
+  const hash = CUT_PLAN_FILES[`${matId}:${key}`];
+  return hash ? `${matId}/${hash}` : undefined;
+}
+
+function loadPlan(file: string): Promise<CutPlanData | null> {
+  if (planCache.has(file)) return Promise.resolve(planCache.get(file)!);
+  let p = inflight.get(file);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}presets/cutplans/${file}.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<CutPlanData>) : null))
+      .catch(() => null)
+      .then((data) => {
+        planCache.set(file, data);
+        inflight.delete(file);
+        return data;
+      });
+    inflight.set(file, p);
+  }
   return p;
 }
 
 const canHover = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover)').matches;
 
-/** Lazily loads the pre-baked all-green cut plan for hover-capable viewports. */
-export function useCutPlan(matId: string | undefined, key: string | null | undefined): CutPlanData | null {
-  const [plan, setPlan] = useState<CutPlanData | null>(() => (matId && key ? planCache.get(matId)?.[key] ?? null : null));
+/** Does a preset key have a pre-baked cut plan in a material? */
+export const hasCutPlan = (matId: string | undefined, key: string | null | undefined): boolean => !!(matId && key && planFile(matId, key));
+
+/**
+ * The pre-baked all-green cut plan for hover-capable viewports. Each plan is its own small file, fetched
+ * once the element `near` comes within a screen of view, so a long list never loads every plan at once.
+ */
+export function useCutPlan(matId: string | undefined, key: string | null | undefined, near: RefObject<Element | null>): CutPlanData | null {
+  const file = matId && key ? planFile(matId, key) : undefined;
+  const [plan, setPlan] = useState<CutPlanData | null>(() => (file ? planCache.get(file) ?? null : null));
   useEffect(() => {
-    if (!matId || !key || !canHover()) {
+    if (!file || !canHover()) {
       setPlan(null);
       return;
     }
-    const cached = planCache.get(matId);
-    if (cached) {
-      setPlan(cached[key] ?? null);
+    if (planCache.has(file)) {
+      setPlan(planCache.get(file)!);
       return;
     }
+    setPlan(null);
     let live = true;
-    void loadCutPlans(matId).then((m) => {
-      if (live) setPlan(m[key] ?? null);
-    });
+    const load = () => void loadPlan(file).then((d) => live && setPlan(d));
+    const el = near.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      load();
+      return () => {
+        live = false;
+      };
+    }
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          load();
+        }
+      },
+      { rootMargin: '100% 0px' },
+    );
+    io.observe(el);
     return () => {
       live = false;
+      io.disconnect();
     };
-  }, [matId, key]);
+  }, [file, near]);
   return plan;
 }

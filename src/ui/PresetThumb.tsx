@@ -1,4 +1,5 @@
-import { useCutPlan } from '../views/presetArt';
+import { useRef } from 'react';
+import { hasCutPlan, useCutPlan } from '../views/presetArt';
 
 /**
  * Renders a preset preview image at rest and cross-fades to its pre-baked
@@ -11,10 +12,11 @@ export function PresetThumb(props: {
   width?: number;
   height?: number;
 }) {
-  const plan = useCutPlan(props.matId, props.cutPlanKey);
-  if (!props.src && !plan) return null;
+  const at = useRef<HTMLSpanElement>(null);
+  const plan = useCutPlan(props.matId, props.cutPlanKey, at);
+  if (!props.src && !hasCutPlan(props.matId, props.cutPlanKey)) return null;
   return (
-    <span className={`preset-thumb${plan ? ' has-plan' : ''}`}>
+    <span ref={at} className={`preset-thumb${plan ? ' has-plan' : ''}`}>
       {props.src && (
         <img
           src={props.src}

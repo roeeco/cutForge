@@ -3,7 +3,7 @@
 Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `corr-1.6`, `corr-4`, `ply-3`).
 - **Tier 1 (`WebP`)**: Main presets, Guided gallery, and Missions (`420×280` transparent WebP).
 - **Tier 2 (`SVG`)**: Sub-variant switches (clean architectural SVG).
-- **Cut Plan**: Pre-baked all-green vector cut plans in `public/presets/cutplans-<matId>.json` (shown on hover).
+- **Cut Plan**: Pre-baked all-green vector cut plans, shown on hover: one small file per plan in `public/presets/cutplans/<matId>/<hash>.json`, indexed by `src/views/cutPlanIndex.ts`. A card fetches its own plan once it nears the screen. After exporting new combined `public/presets/cutplans-<matId>.json` files, run `node tools/split-cutplans.mjs` to split them (it removes the combined files).
 - **Fallback**: Any `⬜` entry (or newly added preset not yet listed here) automatically falls back to `designPicture()`.
 
 ## Summary
