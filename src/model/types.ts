@@ -263,7 +263,16 @@ export type Panel = {
 };
 
 /** A board's stacking edges (milestone 177): see `Panel.stack`. */
-export type PanelStack = { h: number; w: number; inset: number; play: number };
+export type PanelStack = {
+  h: number;
+  w: number;
+  inset: number;
+  play: number;
+  /** PLYWOOD_ENGINE_PLAN.md G5: the feet's inner flanks a quarter round (and the tongue's shoulders hollowed to take them); absent: sloped, as before. */
+  shape?: 'steps';
+  /** G5: no tongue on this board (a front scooped down in the middle); absent: a tongue, as before. */
+  tongue?: false;
+};
 /** A lid hinged on pins (milestone 176): see `Panel.pinLid`. `knuckles` per hinge (odd: the outer ones on the wall), `play` between knuckles along the pin (mm), `open` the angle it rests at (degrees). */
 export type PinLid = { tray: string; pin: number; knuckles: number; play: number; open: number };
 /** A pin hinge's knuckle (milestone 176): see `Panel.knuckle`. */

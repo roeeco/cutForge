@@ -2851,5 +2851,56 @@
   "sheets": 1,
   "record": "e2fde4b5acdf8218",
   "pieces": "92547baf62030eb1"
+ },
+ "stackBin/binWall=slot": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "19c74d69d580c6de",
+  "pieces": "a44f99f51c767309"
+ },
+ "stackBin/binWall=scoop": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "c3ba218d183172fa",
+  "pieces": "726d5a0a3972c7f4"
+ },
+ "stackBin/binWall=slats": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "19c74d69d580c6de",
+  "pieces": "e677c82840ae550b"
+ },
+ "stackBin/feet=steps": {
+  "boards": 5,
+  "joints": {
+   "finger": 5,
+   "tabslot": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e5d0bffabe3255a3",
+  "pieces": "8b9425c17e15bebe"
+ },
+ "sieveStack/feet=steps": {
+  "boards": 5,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d2f5136c1e7637c2",
+  "pieces": "1973de1609da84f5"
  }
 }
