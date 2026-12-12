@@ -1665,33 +1665,36 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .cs-mats { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
 .cs-mats-label { font-size: 14px; color: var(--ink-muted); }
 .cs-mats .mat-chips { margin: 0; }
+/* the material row spans the page: one equal chip a material, larger as the page widens (11 December) */
+@media (min-width: 601px) {
+  .cs-mats { flex-wrap: nowrap; }
+  .cs-mats-label { flex: none; font-size: 15px; }
+  .cs-mats .mat-chips { flex: 1; flex-wrap: nowrap; gap: 12px; }
+  .cs-mats .mat-chip { flex: 1 1 0; min-width: 0; justify-content: center; min-height: 52px; padding: 5px 18px 5px 6px; font-size: clamp(14px, 1.25vw, 17px); white-space: nowrap; }
+  [dir='rtl'] .cs-mats .mat-chip { padding: 5px 6px 5px 18px; }
+  .cs-mats .mat-chip .swatch { width: 40px; height: 40px; }
+}
 .cs-way-title { font-size: 20px; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.01em; }
-.cs-top { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: stretch; }
-.cs-ways { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
-.way-card { flex: 1; display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: start; font: inherit; color: var(--ink); cursor: pointer;
+/* the ways in sit under the spec card at every width, never beside it: a column beside it stretched the card and left a
+   gap under its button (11 December) */
+.cs-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.cs-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; min-height: 0; }
+@media (min-width: 901px) { .cs-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.way-card { flex: 1; display: flex; flex-direction: row; align-items: center; padding: 0; overflow: hidden; text-align: start; font: inherit; color: var(--ink); cursor: pointer;
   background: var(--surface); border: 2px solid transparent; border-radius: 22px; box-shadow: var(--shadow-float); position: relative; transition: border-color 0.15s, transform 0.15s; }
 .way-card:hover { border-color: var(--accent-bright); transform: translateY(-2px); }
 .way-card:focus-visible { outline: none; box-shadow: var(--focus), var(--shadow-float); }
 /* the pictures' own background, so a picture shown whole meets the card without a seam */
-.way-card .art { flex: 1 0 112px; min-height: 0; background: #eceef1; display: grid; place-items: center; padding: 0; overflow: hidden; }
+.way-card .art { flex: none; width: 120px; min-height: 0; align-self: stretch; background: #eceef1; display: grid; place-items: center; padding: 6px; overflow: hidden; }
 .way-card .art img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .way-card .art img.popup-entry-art { position: absolute; inset: 0; object-fit: cover; }
 .way-card:has(.popup-entry-art) .art { position: relative; padding: 0; background: #d6b697; }
-@media (min-width: 1101px) { .way-card:has(.popup-entry-art) .art { min-height: 138px; } }
-.way-card .cap { display: flex; flex-direction: column; gap: 4px; padding: 14px 64px 16px 18px; }
+.way-card .cap { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 14px 64px 16px 18px; }
 [dir='rtl'] .way-card .cap { padding: 14px 18px 16px 64px; }
 .way-card .cap strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .way-card .cap small { color: var(--ink-muted); font-size: 13.5px; line-height: 1.4; }
-.way-go { position: absolute; inset-inline-end: 16px; bottom: 18px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.way-go { position: absolute; inset-inline-end: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
 [dir='rtl'] .way-go svg { transform: scaleX(-1); }
-@media (max-width: 1100px) {
-  .cs-top { grid-template-columns: 1fr; }
-  .cs-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
-  .way-card { flex-direction: row; align-items: center; }
-  .way-card .art { flex: none; width: 120px; min-height: 0; align-self: stretch; padding: 6px; }
-  .way-card .cap { flex: 1; }
-  .way-go { top: 50%; bottom: auto; transform: translateY(-50%); }
-}
 @media (max-width: 700px) { .cs-ways { display: flex; flex-direction: column; } }
 @media (max-width: 600px) { .cs-mats .mat-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; width: calc(100% + 32px); } .cs-mats-label { display: none; } }
 .cs-library { scroll-margin-top: 16px; }
@@ -1701,7 +1704,6 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .cs-foot-links { display: flex; gap: 18px; }
 /* a Chromebook's 768 px: the Ideas row's cards start above the fold */
 @media (max-height: 820px) and (min-width: 901px) {
-  .way-card .art { flex-basis: 96px; }
   .way-card .cap { padding-block: 10px 12px; }
   .start.cs { padding-top: 12px; }
   .cs-wrap { gap: 12px; }
