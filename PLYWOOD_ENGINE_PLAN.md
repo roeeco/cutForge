@@ -230,23 +230,29 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 
 **T as built, against §3.** The base's edge is flush with the band's bottom, so the *through-slot* is a notch up from the band's bottom edge, and the base's tab carries a head outside the band (it keeps the curve from bowing out). *Base and top* waits for a board to fix into at the top (4c's rim ring). T is not yet on the flex-door, roll-top, bread box or the arched lid: they are bands of their own (`slitStrip`, `bands.ts`), not a tray's corners.
 
+**Built since (same rules):**
+
+| Step | What it gives |
+|---|---|
+| 4b | Bends *seated* in a base plate (`bendTabs: seated`, with `overhang: plate`, now offered on rounded outlines) |
+| 4c | Rim ring on a rounded box's walls (`topRing`); the bends' tabs then go up into it too |
+| 4d(ii) | A rounded box's strip keyed mid-wall (`seamRun`: *corner* / *mid-wall*) |
+| 5a | Half-round ends on the flex-door box (`flexEnds`): the tissue-box shape, radius half the height |
+| 5b | A circle or rectangle window in a round box's bend, where it faces front (`window` on shape *round*) |
+| 5c | Flex-door box doors underneath (`opening`) |
+| 5d | **Arched lid box** (new card `archLid`): back, arched top and flap in one strip, a peg catch |
+
+**Dropped:** P8 (the owner, 11 December 2026).
+
 **Left to build:**
 
 | Step | Presets it gives or changes |
 |---|---|
 | T on other bends | Flex-door (both kinds), roll-top, bread box (tabs into the side plates); the box's arched lid (tabs into the end walls) |
-| 4b | Bent-wall boxes *seated* on an overhanging base: `overhang: plate` on rounded outlines |
-| 4c | Rim ring on a bent-wall box (`topRing`); with it `bendTabs: base and top` |
-| 4d(ii) | A bent-wall box keyed in the middle of a straight wall (`seam`: *corner* / *flat run*) |
-| 5a | **Tissue box** (half-round ends, height = 2R) |
-| 5b | A window in a bent wall (slits kept out of it) |
-| 5c | Flex-door box opening underneath (`opening`) |
-| 5d | **Arched lid box** (open strip: back, hinge and flap; peg catch) |
 | 6a | Shaped lid tray on the integrated hinge |
 | 6b | Sloped split of box and lid (`splitFront`, `splitBack`) |
 | 6c | Hasp on a chest's lid tray |
 | 6d | **Treasure chest**: the arched chest as a kind on the Chest card |
 | 6e | **Flip-top box** (new card) |
-| P8 | *Rustic* grain wired into the plywood settings |
 
 **For the owner (R2: after the test cut, preset by preset):** tabs on today's bent presets; the *Keepsake* with slotted corners; the *Gift box*'s chamfered plate; the *Bottle box* with a pattern and corner feet; the arched chest first on the Chest card.

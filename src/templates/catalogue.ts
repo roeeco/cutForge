@@ -336,6 +336,8 @@ export const CATALOGUE: Card[] = [
       { id: 'flexBox', structure: 'flexDoor', style: 'flexBox', match: { body: 'ring', doors: 1 } },
     ],
   },
+  // PLYWOOD_ENGINE_PLAN.md 5d (beta, plywood): one strip of living hinge as the back, the arched top and a flap down the front, a peg catch
+  { id: 'archLid', title: 'card.archLid', group: 'boxes', status: 'beta', challenges: [], view: { dir: 'side34' }, variants: [{ id: 'archLid', structure: 'archLid', match: { body: 'ring', doors: 1, flap: true } }] },
   // milestone 156: inserts, one strip folded on parallel creases (the strip builder)
   {
     id: 'insert', title: 'card.insert', word: 'card.insert.word', group: 'more', status: 'stable', challenges: [],
@@ -557,6 +559,7 @@ const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
   { group: 'bent', cards: [
     { id: 'bentWall', title: 'card.bentWall', word: 'card.bentWall.word', cards: ['roundBox', 'roundPolyBox', 'roundTrapBox', 'uBox', 'heartBox'] },
     { id: 'flexDoor', cards: ['flexDoor'] },
+    { id: 'archLid', cards: ['archLid'] },
     { id: 'rollTop', cards: ['rollTop'] },
     { id: 'bookCover', cards: ['bookCover'] },
   ] },

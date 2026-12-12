@@ -1,4 +1,15 @@
 {
+ "archLid": {
+  "boards": 8,
+  "joints": {
+   "fold": 2,
+   "tabslot": 10
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9f73c336580e4aef",
+  "pieces": "2346da9ddb4cec26"
+ },
  "basket": {
   "boards": 10,
   "joints": {
