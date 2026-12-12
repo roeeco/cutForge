@@ -90,6 +90,9 @@ export type Motion = Pivot | Swing | Hinge | Slide;
 /** A spur gear cut as a board (M4): its sizes, and its pitch centre in the board's own coordinates (a tooth on +x). */
 export type GearSpec = { module: number; teeth: number; angle: number; backlash: number; at: P2 };
 
+/** A rack cut as a board (M5): its sizes, and the left end of its pitch line in the board's own coordinates (teeth along +x, tips towards +y). */
+export type RackSpec = { module: number; teeth: number; angle: number; backlash: number; body: number; at: P2 };
+
 /**
  * Two motions that move together (M4–M6): `b` moves `ratio` of its units for each of `a`'s (degrees per degree for
  * two gears meshing, `−z_a / z_b`; mm per degree for a pinion driving a rack). Kept apart from the motions: removing

@@ -46,14 +46,14 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff), a card flap on its own crease and a pinned lid on its own pins (the fifth handoff); no cut stop or arc-slot limit, no exported-hinge coupon.* |
 | [~] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. *Done for two guides (`sliderSlot`: two split pins in one slot, a drawn slot reused, two markers sharing one track; see the sixth handoff); one pin in a slot, captive rails, the crank-and-yoke and a standing upright not yet.* |
 | [~] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. *Done for spur gears on pins through one support: Add matching gear (same or half speed), Mesh with / Move to mesh, Unlink, phase and spacing checked on the real teeth (see the seventh handoff); Turn together on a keyed hub (needs F0) not yet.* |
-| [ ] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. |
+| [~] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. *Done for a separate rack beside a pinned gear (`Panel.rack`, a `rack` coupling, the rack sliding on two pins in a slot, travel cut to the engaged teeth; see the eighth handoff); teeth cut into a board's own edge not yet.* |
 | [ ] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. |
 | [ ] | [X1](#x1) · Preserve motion when changing layout | L3, M1, then each supported family | A dial on a lid keeps working after a compatible change. Incompatible changes explain why. |
 | [ ] | [X2](#x1) · Broaden coverage and pilot | Relevant units above | More standard families, compound assemblies and physical evidence by material. |
 
 ### What is left (kept up to date with the table)
 
-Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, face centres, points and straight edges, mates (A1) with *Align only*, *Fixed joint* and *Moving part*, the edge hinge between two mated edges, and creases and pinned lids as moving parts (M2). Still to build, in plan order:
+Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, face centres, points and straight edges, mates (A1) with *Align only*, *Fixed joint* and *Moving part*, the edge hinge between two mated edges, creases and pinned lids as moving parts (M2), two pins in a slot (M3), spur gears in mesh (M4) and a rack driven by a gear (M5). Still to build, in plan order:
 
 - **L0–L1 · Protect edits:** reproduce and fix the lost second tray; preview a repaired candidate exactly as Apply commits it. *Not started.*
 - **L2 · Compare existing boxes:** the original plus two alternatives on one screen. *Not started.*
@@ -66,7 +66,8 @@ Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, f
 - **L3 · Recognize more boxes:** floor, grown and placed boards with windows, dividers, cap depth and slopes. *Not started.*
 - **M3 · Slide:** one pin in a slot (`pinSlotLink`), captive rails (`sliderRails`), the crank-and-yoke linkage, a standing upright on a guided foot. *Two pins in a slot are done.*
 - **M4 · Couple gears:** *Turn together* on a shared axis (the rotating keyed hub, after F0); a gear from the Shapes menu put on a support in one step (today it is placed, then pinned).
-- **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
+- **M5 · Drive a slider:** teeth cut into a selected straight edge of a board (with its preview of the lost edge, occupied seams and crossed cutouts); load checks on the rack. *A separate rack driven by a pinned gear is done.*
+- **M6 · Right-angle drive:** *not started.*
 - **X1 · Preserve motion when changing layout**, **X2 · Broaden coverage and pilot:** *not started.*
 
 [L1 preview and commit](#l1) · [M1 wheel fixture](#m1) · [Shared clearance and export checks](#checks) · [Verification checklist](#verification)
@@ -769,3 +770,29 @@ turn, Move to mesh never moving the driver, refusals, loops, removal), `tests/e2
 **Not done.** Turn together on a shared axis; gears of other profiles; a gear's outline edited by hand keeps its sizes
 (not re-read from the teeth); spacers between stacked layers.
 
+
+## Handoff · eighth change (a rack driven by a pinion, M5)
+
+**What it does.** On a gear turning on its pin (M4) the card offers **Add rack**: a straight toothed board
+(`rack` in the Shapes menu too: module, teeth, pressure angle, body depth, backlash; `Panel.rack` keeps them and the
+left end of its pitch line) on the same support, its pitch line tangent to the pinion's pitch circle plus `MESH_PLAY`,
+on the first of eight sides where it lies on the support, clears the boards there and a slot along it has travel. A
+tooth faces the pinion's gap. The rack then slides on two split pins in one slot (M3's slide, the slot along the rack,
+`slideOffer(…, { dir })`), and a `rack` coupling joins the pin to the slide. One edit; Undo takes all three away.
+
+**Coupling.** `ratio` is mm per degree, `s · (m z / 2) · π/180`, `s` the sign of the pinion's axis against the support's
+normal; Test motion on either side moves the other (`coupledValues`). The rack's phase stays tooth-to-gap since
+both move by the same pitches (`rackGeometry`: `frac(f − g) = ½`, `g` the rack's pitch at the contact).
+
+**Travel.** `rackEngaged` keeps the contact a tooth in from either end of the rack; `slideRange` takes the smaller of
+that and the slot's stops, and the pinion's scrub is limited to the same angles (no Play, since it cannot turn round).
+`val.rackOff` reports a linked pair whose pitch line or phase no longer fits.
+
+**Tests.** `tests/rack.test.ts`: the plan's 31.416 mm over 90° for a module-2, 20-tooth pinion, the real outlines
+clear through the whole travel and clashing half a pitch out, the rack on the other side when one side has no room,
+reversal, the travel stopping before the last tooth (an eight-tooth rack in a longer slot), Unlink keeping all parts.
+`tests/e2e/motion-rack.spec.ts`: Add rack, the scrub's limits, the stage only, one Undo.
+
+**Not done.** Teeth cut into a board's own edge (the plan's first option: preview of the lost edge, occupied seams,
+cutouts crossed by tooth roots); load checks; dragging the rack by a handle on the stage (the slide's scrub is
+limited to the engaged travel).

@@ -44,7 +44,7 @@ const toWorldOf = (p: Panel, x: number, y: number) => toWorldOfFrame(p.frame, x,
 import { baseKey, connectionGeom, findOpenSeams, minContact, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
 import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
-import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
+import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, rackCentre, type PartSpec } from './parts';
 import { FACE, edgeNeighbours, edgePieces, ek, findEdge, isRectSketch, rectEdgeIndex, rectSketch, segDir, segLength, sketchOf, sketchRing, straightRing, isCurveKey, type EdgeArg, type EdgeSeg } from './edges';
 import { grooveUnderFlaps } from './settleDivider';
 
@@ -2518,6 +2518,12 @@ export function addPartBoard(d: Design, spec: PartSpec, x: number, z: number): s
   if (spec.kind === 'gear') {
     const q = partParams(spec);
     p.gear = { module: Number(q.module), teeth: Number(q.teeth), angle: Number(q.angle), backlash: Number(q.backlash), at: { x: -minX, y: -minY } };
+  }
+  if (spec.kind === 'rack') {
+    const q = partParams(spec);
+    const m = Number(q.module), n = Number(q.teeth), body = Number(q.body);
+    const c = rackCentre(m, body);
+    p.rack = { module: m, teeth: n, angle: Number(q.angle), backlash: Number(q.backlash), body, at: { x: (-n * Math.PI * m) / 2 - minX, y: -c.y - minY } };
   }
   if (isPiece(spec.kind)) for (const h of o.polys.slice(1)) addPolygonShape(d, id, h.map((q) => ({ x: q.x - minX, y: q.y - minY })), 'cut');
   else {

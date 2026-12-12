@@ -134,6 +134,8 @@ export function boardCentre(d: Design, panelId: string): P2 {
   const p = d.panels[panelId];
   // a gear's centre is its pitch centre (an odd count of teeth leaves its box off it)
   if (p.gear) return { ...p.gear.at };
+  // a rack's middle is its body's (under the teeth), where pins can go
+  if (p.rack) return { x: p.rack.at.x + (p.rack.teeth * Math.PI * p.rack.module) / 2, y: p.rack.at.y - 1.25 * p.rack.module - p.rack.body / 2 };
   const mid = { x: p.w / 2, y: p.h / 2 };
   if (p.sketch.kind === 'poly' && p.sketch.round) return mid;
   const ring = sketchRing(p).map((e) => e.a);

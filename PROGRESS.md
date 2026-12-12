@@ -3904,6 +3904,9 @@ the settings card after Start next; short names later).
 - **Gears**: a gear turning on its pin can **Add matching gear** (or one at half speed) beside it on the same board,
   already meshing; two gears drawn apart can be moved to mesh and linked. Test motion turns them together, the second
   the other way by the ratio of their teeth.
+- **Rack and pinion**: a gear on its pin can **Add rack**: a toothed strip beside it on the same board, sliding on two
+  pins in a slot, already meshing. Turning the gear moves the rack (a 20-tooth module-2 gear: 31.4 mm a quarter turn),
+  and it stops a tooth before the rack would run off.
 - Not yet: a feature on a grown board, slots and gears as picked features, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)

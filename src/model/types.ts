@@ -2,7 +2,7 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
-import type { Coupling, GearSpec, MateSpec, Motion } from './motionTypes';
+import type { Coupling, GearSpec, MateSpec, Motion, RackSpec } from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -257,6 +257,8 @@ export type Panel = {
   knuckle?: PanelKnuckle;
   /** M4 (mech_and_optimise plan): a board cut as a spur gear keeps what it is (module, teeth, pressure angle, backlash) and its pitch centre in its own coordinates, so it can be meshed with another without guessing from its teeth. */
   gear?: GearSpec;
+  /** M5: a board cut as a rack keeps its sizes and the left end of its pitch line. */
+  rack?: RackSpec;
   /**
    * Milestone 179 (BOXES_PLYWOOD_PLAN.md §3.3): a board of a cleat to hang the thing on a wall by (`hangByCleat`):
    * `item`, glued on the thing's back (its hook and stand-off); `wall`, the matching board screwed to the wall. The

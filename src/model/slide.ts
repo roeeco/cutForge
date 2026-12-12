@@ -79,7 +79,7 @@ function ownSlot(d: Design, host: string, centre: P2, pinD: number, slotW: numbe
  * (or the other, `across`), the pins through the moving board's middle, the slot as long as the fixed board allows
  * from where the moving board lies. A slot the student drew under the board's middle is used instead, its own way.
  */
-export function slideOffer(d: Design, panelId: string, opts: { across?: boolean } = {}): SlideOffer | NoSlide {
+export function slideOffer(d: Design, panelId: string, opts: { across?: boolean; /** A way of its own (the fixed board's coordinates; a rack runs along its teeth). */ dir?: P2 } = {}): SlideOffer | NoSlide {
   const pair = flatPair(d, panelId);
   if (!pair.ok) return pair;
   const { p, fixed } = pair;
@@ -90,8 +90,10 @@ export function slideOffer(d: Design, panelId: string, opts: { across?: boolean 
   const rot = p.place!.rot;
   const c = boardCentre(d, p.id);
   const cH = onHost(d, p.id, c)!;
-  const own = ownSlot(d, fixed, cH, plan.fastener.diameter, slotW);
-  const tries: P2[] = own
+  const own = opts.dir ? null : ownSlot(d, fixed, cH, plan.fastener.diameter, slotW);
+  const tries: P2[] = opts.dir
+    ? [opts.dir]
+    : own
     ? [own.dir]
     : (() => {
         const ways = [{ x: 1, y: 0 }, { x: 0, y: 1 }];

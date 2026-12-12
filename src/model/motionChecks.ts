@@ -15,6 +15,7 @@ import { measuredLay, movingRefOf } from './mateFrame';
 import { boreFits, motionGroup } from './motionOps';
 import { boreDiameter, coupledValues, motionsOf, onHost, pivotPointOn, slotOf } from './motion';
 import { meshGeometry } from './gears';
+import { rackCouplingOf, rackEngaged, rackGeometry } from './rack';
 import { hingeLimits } from './existingHinge';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
 
@@ -269,6 +270,10 @@ export function slideRange(d: Design, m: Slide): SlideRange {
   const lim = (s: Sweep, max: number) => (s.status === 'blocked' ? Math.max(0, Math.min(max, Math.abs(s.from) - 0.5)) : s.status === 'clear' ? max : 0);
   const hit = a.status === 'blocked' ? { mover: a.mover, obstacle: a.obstacle } : b.status === 'blocked' ? { mover: b.mover, obstacle: b.obstacle } : null;
   r = { fwd: round(lim(a, m.axis.fwd)), back: round(lim(b, m.axis.back)), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
+  // a rack driven by a pinion stops a tooth before it runs off its teeth
+  const rk = rackCouplingOf(d, m);
+  const eng = rk && rackEngaged(d, rk);
+  if (eng) r = { ...r, fwd: round(Math.max(0, Math.min(r.fwd, eng.hi))), back: round(Math.max(0, Math.min(r.back, -eng.lo))) };
   map.set(m.id, r);
   return r;
 }
@@ -290,8 +295,14 @@ export function motionIssues(d: Design): Issue[] {
     if (!lay || turnOff > 0.01 || Math.abs(lay.gapMm - p.mate.gapMm) > 0.05 || Math.abs(lay.alongMm - (p.mate.fixed.kind === 'edge' ? (p.mate.alongMm ?? 0) : 0)) > 0.05)
       out.push({ key: 'val.mateBroken', vars: { a: name(id), b: name(p.mate.fixed.panel) }, target: { kind: 'panel', id } });
   }
-  // gears in mesh (M4): still the spacing apart and a tooth facing a gap
+  // gears in mesh (M4): still the spacing apart and a tooth facing a gap; a rack the same off its pinion (M5)
   for (const c of Object.values(d.couplings ?? {})) {
+    if (c.kind === 'rack') {
+      const pv = d.motions?.[c.a]?.moving, rk = d.motions?.[c.b]?.moving;
+      const g = pv && rk ? rackGeometry(d, pv, rk) : null;
+      if (pv && rk && (!g || Math.abs(g.distance - g.spacing) > 0.05 || g.phaseOff > 0.02)) out.push({ key: 'val.rackOff', vars: { a: name(pv), b: name(rk) }, target: { kind: 'panel', id: rk } });
+      continue;
+    }
     if (c.kind !== 'mesh') continue;
     const ga = d.motions?.[c.a]?.moving, gb = d.motions?.[c.b]?.moving;
     const g = ga && gb ? meshGeometry(d, ga, gb) : null;

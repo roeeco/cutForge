@@ -1323,3 +1323,7 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   `Coupling` between two motions, not a motion: each gear keeps its own pin, Unlink leaves both, removing either motion
   removes the coupling, and a trial follows every coupling from the motion tried. A gear board stores its sizes and
   pitch centre (`Panel.gear`) when it is made: its teeth are never read back from its outline.
+- **A rack is its own board first** (same day, M5): of the plan's two options, the separate rack on its own slide is
+  built first, since it needs nothing of the board beside it and reuses M3's two pins in a slot; cutting teeth into a
+  board's edge waits. Its travel is the smaller of the slot's stops and the teeth kept engaged (a tooth in from either
+  end), and the pinion's scrub is held to the same.

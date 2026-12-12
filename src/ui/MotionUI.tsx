@@ -17,6 +17,7 @@ import { NumField, Segmented } from './NumField';
 import { addSlide, slideOffer, type NoSlide, type SlideOffer } from '../model/slide';
 import { addMatchingGear, couplingsOf, linkGears, matchOffer, meshState, pivotOf, snapMesh, unlinkCoupling } from '../model/gears';
 import { hostedOn } from '../model/place';
+import { addRackFor, rackOffer } from '../model/rack';
 import { Icon } from './icons';
 import { fmtNum } from '../i18n';
 
@@ -105,6 +106,8 @@ function GearSection({ d, m }: { d: Design; m: Pivot }) {
   const apply = useStore((s) => s.apply);
   const name = (id: string) => panelLabel(d, id, t);
   const links = couplingsOf(d, m.id).filter((c) => c.kind === 'mesh');
+  const racks = couplingsOf(d, m.id).filter((c) => c.kind === 'rack');
+  const rack = useMemo(() => (racks.length ? null : rackOffer(d, m.moving)), [d, m.moving, racks.length]);
   const linkedTo = new Set(links.map((c) => d.motions?.[c.a === m.id ? c.b : c.a]?.moving));
   const others = hostedOn(d, m.fixed).filter((id) => id !== m.moving && d.panels[id]?.gear && pivotOf(d, id) && !linkedTo.has(id));
   const same = matchOffer(d, m.moving, 1), half = matchOffer(d, m.moving, 0.5);
@@ -122,6 +125,14 @@ function GearSection({ d, m }: { d: Design; m: Pivot }) {
           </p>
         );
       })}
+      {racks.map((c) => (
+        <p key={c.id} dir="auto" data-testid="rack-link">
+          {t('rack.drives', { b: name(d.motions?.[c.b]?.moving ?? ''), mm: fmtNum(Math.round(Math.abs(c.ratio) * 360 * 10) / 10) })}{' '}
+          <button onClick={() => apply((x) => unlinkCoupling(x, c.id))} data-testid="rack-unlink">
+            {t('gear.unlink')}
+          </button>
+        </p>
+      ))}
       <div className="row">
         <button disabled={!same.ok} title={same.ok ? undefined : t(`gear.no.${same.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 1))} data-testid="gear-add-same">
           {t('gear.addSame')}
@@ -129,6 +140,11 @@ function GearSection({ d, m }: { d: Design; m: Pivot }) {
         <button disabled={!half.ok} title={half.ok ? undefined : t(`gear.no.${half.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 0.5))} data-testid="gear-add-half">
           {t('gear.addHalf')}
         </button>
+        {rack && (
+          <button disabled={!rack.ok} title={rack.ok ? t('rack.offer', { mm: fmtNum(Math.round(rack.travel)) }) : t(`gear.no.${rack.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addRackFor(x, m.moving))} data-testid="gear-add-rack">
+            {t('rack.add')}
+          </button>
+        )}
       </div>
       {others.map((id) => {
         const st = meshState(d, m.moving, id);
@@ -316,7 +332,16 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
   const value = trial?.motion === m.id && trial.design === d.id ? trial.value : 0;
   const name = (id: string) => panelLabel(d, id, t);
   const sweep = useMemo(() => sweepOf(d, m), [d, m]);
-  const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: ((Math.round(v * 10) / 10) % 360 + 360) % 360 });
+  // a pinion driving a rack turns only as far as the rack travels (both ways from rest)
+  const rackLim = useMemo(() => {
+    const c = Object.values(d.couplings ?? {}).find((k) => k.kind === 'rack' && k.a === m.id);
+    const sl = c && d.motions?.[c.b];
+    if (!c || !sl || sl.kind !== 'slide') return null;
+    const r = slideRange(d, sl);
+    const a = -r.back / c.ratio, b = r.fwd / c.ratio;
+    return { lo: Math.ceil(Math.min(a, b)), hi: Math.floor(Math.max(a, b)) };
+  }, [d, m]);
+  const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: rackLim ? Math.max(rackLim.lo, Math.min(rackLim.hi, Math.round(v * 10) / 10)) : ((Math.round(v * 10) / 10) % 360 + 360) % 360 });
   useEffect(() => {
     if (!playing || trial?.motion !== m.id) return;
     let raf = 0, last = performance.now();
@@ -338,8 +363,8 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
         <span>{t('motion.test')}</span>
         <input
           type="range"
-          min={0}
-          max={360}
+          min={rackLim ? rackLim.lo : 0}
+          max={rackLim ? rackLim.hi : 360}
           step={1}
           value={value}
           onChange={(e) => set(Number(e.target.value))}
@@ -354,6 +379,7 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
       </label>
       <div className="row">
         <button
+          disabled={!!rackLim}
           onClick={() => {
             if (!playing && trial?.motion !== m.id) set(0.001);
             setPlaying(!playing);

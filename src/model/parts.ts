@@ -13,7 +13,7 @@
 import type { MsgKey } from '../i18n';
 import type { P2 } from './types';
 
-export type PartKind = 'gear' | 'pulley' | 'knob' | 'holes' | 'fan' | 'nema' | 'digits' | 'gauge';
+export type PartKind = 'gear' | 'rack' | 'pulley' | 'knob' | 'holes' | 'fan' | 'nema' | 'digits' | 'gauge';
 /** A part's sizes: its kind and its words (numbers in mm or degrees, or a choice's value). */
 export type PartSpec = { kind: PartKind; p: Record<string, number | string> };
 
@@ -40,6 +40,10 @@ export const PARTS: PartDef[] = [
   {
     kind: 'gear', key: 'part.gear', icon: 'gear', piece: true,
     params: [num('module', 'part.module', 1, 10, 2, 0.25), int('teeth', 'part.teeth', 8, 120, 20), num('angle', 'part.angle', 14.5, 25, 20, 0.5, 'deg'), num('bore', 'part.bore', 0, 100, 6), choice('boreKind', 'part.boreKind', BORES, 'round', 'part.boreKind'), num('backlash', 'part.backlash', 0, 1, 0.2, 0.05)],
+  },
+  {
+    kind: 'rack', key: 'part.rack', icon: 'gear', piece: true,
+    params: [num('module', 'part.module', 1, 10, 2, 0.25), int('teeth', 'part.teeth', 4, 60, 16), num('angle', 'part.angle', 14.5, 25, 20, 0.5, 'deg'), num('body', 'part.body', 3, 50, 12), num('backlash', 'part.backlash', 0, 1, 0.2, 0.05)],
   },
   {
     kind: 'pulley', key: 'part.pulley', icon: 'pulley', piece: true,
@@ -200,6 +204,30 @@ export function gearOutline(m: number, z: number, angleDeg = 20, backlash = 0.2)
   }
   return dedupe(pts, 1e-3);
 }
+
+// --- the rack (M5) ---
+
+/**
+ * A straight rack's outline (CCW): `n` teeth of pitch πm along +x from x = 0, the pitch line on y = 0, tips m above it,
+ * roots 1.25m below, flanks at the pressure angle, each tooth thinned by `backlash` at the pitch line; a body `body`
+ * deep under the roots. Tooth k's centre is at x = (k + ½)πm.
+ */
+export function rackOutline(m: number, n: number, angleDeg = 20, backlash = 0.2, body = 12): P2[] {
+  const p = Math.PI * m, ta = Math.tan((angleDeg * Math.PI) / 180);
+  const h0 = Math.max(0.05, p / 4 - Math.min(backlash, p / 4) / 2);
+  const tip = Math.max(0.02, h0 - m * ta), root = Math.min(p / 2 - 0.02, h0 + 1.25 * m * ta);
+  const yr = -1.25 * m, yb = yr - body;
+  const pts: P2[] = [{ x: 0, y: yb }, { x: n * p, y: yb }, { x: n * p, y: yr }];
+  for (let k = n - 1; k >= 0; k--) {
+    const c = (k + 0.5) * p;
+    pts.push({ x: c + root, y: yr }, { x: c + tip, y: m }, { x: c - tip, y: m }, { x: c - root, y: yr });
+  }
+  pts.push({ x: 0, y: yr });
+  return dedupe(pts, 1e-6);
+}
+
+/** A rack part's box centre in its own coordinates (its outline is drawn about it). */
+export const rackCentre = (m: number, body: number) => ({ x: 0, y: (m - 1.25 * m - body) / 2 });
 
 // --- the pulley ---
 
@@ -435,6 +463,11 @@ export function partOutline(spec: PartSpec): PartOutline {
     case 'gear': {
       const g = gearCircles(n('module'), n('teeth'), n('angle'));
       return { polys: [gearOutline(n('module'), n('teeth'), n('angle'), n('backlash')), ...bore(g.rf - n('module'))], piece: true };
+    }
+    case 'rack': {
+      // drawn about its box's centre: the left end of its pitch line is at (−nπm/2, −centre.y)
+      const n0 = n('teeth'), L = n0 * Math.PI * n('module'), c = rackCentre(n('module'), n('body'));
+      return { polys: [rackOutline(n('module'), n0, n('angle'), n('backlash'), n('body')).map((q) => ({ x: q.x - L / 2, y: q.y - c.y }))], piece: true };
     }
     case 'pulley': {
       const R = pulleyDiameter(s('profile'), n('teeth')) / 2;
