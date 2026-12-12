@@ -3888,7 +3888,10 @@ the settings card after Start next; short names later).
   Apply is one undo step; Escape cancels.
 - A connected board follows its anchor through moves, resizes, material changes, reload and Undo; its card offers
   Flip, Swap fixed part, Turn, Gap and Unlink (it stays where it is).
-- Not yet: edges as features, a feature on a grown board, L1's single-transaction refactor.
+- **Edges** (later the same day): click near a board's straight edge, or pick *Edge n* from the list. Two edges meet
+  along one line; Turn folds the board about it and *Along the edge* slides it. **Fixed joint** makes the joint the
+  corner takes; a hinge on an edge is not offered yet.
+- Not yet: a feature on a grown board, slots and gears, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

@@ -1297,3 +1297,6 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   where it is.
 - **Align only makes nothing**: no cut, no joint, and the seam finder skips the pair.
 - **Net roots only, for now**: a feature on a grown board is refused rather than re-rooting its net.
+- **Edges meet along a line** (same day): two picked edges run against each other with the picked faces flush, and
+  Turn is the fold about that line; any other pair with an edge lies face to face as before. An edge is a sketch edge
+  (its key), so cutting a hole beside it does not change what was picked; a curved edge is not a feature.

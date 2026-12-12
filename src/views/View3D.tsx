@@ -880,7 +880,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           if (!floorHover || floorHover[0] !== q[0] || floorHover[2] !== q[2]) setFloorHover(q);
         }}
         onPointerOut={() => floorHover && setFloorHover(null)}
-        onClick={(e) => tool === 'select' && e.delta < 4 && performance.now() - closedAt.t > 600 && e.intersections[0]?.object === e.object && useStore.getState().select(null)} visible={false}>
+        onClick={(e) => tool === 'select' && !useMatePick.getState().pick && e.delta < 4 && performance.now() - closedAt.t > 600 && e.intersections[0]?.object === e.object && useStore.getState().select(null)} visible={false}>
         <planeGeometry args={[4000, 4000]} />
         <meshBasicMaterial />
       </mesh>

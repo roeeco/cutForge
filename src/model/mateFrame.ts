@@ -3,6 +3,7 @@
 // feature's frame is laid on the fixed one face to face: n_d = −n_f, x_d = R(n_f, turn)·x_f, y_d = n_d × x_d, its origin
 // `gap` out along n_f. With D = [x y n] (columns), R = D_desired · D_currentᵀ (a proper rotation, det +1), and the root
 // moves by Δ = T(o_d) · R · T(−o_m). Flip lays the other face down (the moving reference's face reversed).
+// Two edges are the exception: they meet along one line and Turn folds about it (`layFrame`).
 import type { Design, Frame, Panel, V3 } from './types';
 import type { FeatureRef, MateSpec } from './motionTypes';
 import { edgeAxes, edgeOf, featureLocal, resolveFeature, type ResolvedFeature } from './featureRefs';

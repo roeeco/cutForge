@@ -37,7 +37,7 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 |---|---|---|---|
 | [ ] | [L0–L1](#l0) · Protect edits | Current code | A second tray survives. A repaired candidate previews exactly what Apply commits. |
 | [ ] | [L2](#l2) · Compare existing boxes | L1 | Original plus two relevant alternatives on one screen, with actual plans and measurable trade-offs. |
-| [~] | [A0](#a0) · Pick features | Current code | Two bores, two edges or a mixed pair reach the same preview by mouse, touch and keyboard. *Done for holes, face centres and points (mouse, Shift-click two boards, keyboard lists); edges not yet. See the second handoff.* |
+| [~] | [A0](#a0) · Pick features | Current code | Two bores, two edges or a mixed pair reach the same preview by mouse, touch and keyboard. *Done for holes, face centres, points and straight edges (mouse, Shift-click two boards, keyboard lists); slots, gears and a touch-specific flow not yet. See the second and third handoffs.* |
 | [~] | [M0](#m0) · Data and checks | A0 | References survive resize, save, removal and Undo. *Partial: pivot record, schema 12, file checks, solve reconciliation, removal; no rigid-graph conflicts beyond the pivot's own check.* |
 | [~] | [A1](#a1) · Mate and connect | A0, M0, L1 | Align without cuts, choose a fixed joint, swap the anchor or unlink in place. *Done for a board that is its net's root (Align only, Fixed joint as a laminate, Moving part as the M1 pin); L1 not built, so Apply is one ordinary edit.* |
 | [~] | [F0](#f0) · Fastener coupons | Stock profiles | A split pin or same-sheet keeper fits the actual assembly. Verify each stock separately. *Partial: split-pin choice by stock and the same-sheet rules evaluated; no coupons cut.* |
@@ -590,9 +590,36 @@ resolves or the lay does not match. Files: `src/model/mate.ts`, `mateFrame.ts`, 
 `src/views/matePick3d.tsx`, `View3D.tsx`, `Inspector.tsx`, `MultiPanel.tsx`; features `assembly.mate` (Workshop and
 Quick build) and `assembly.mateMore` (Gap; Workshop), both hidden in Guided.
 
-**Limits.** The moving feature must be on its net's root (refused with a reason otherwise); edges cannot be picked;
+**Limits.** The moving feature must be on its net's root (refused with a reason otherwise); edges came in the third change;
 no touch-specific flow beyond tap = click; the mate is one ordinary edit until L1 exists.
 
 **Tests run.** `tests/mate.test.ts` (13), `tests/e2e/assembly-pick.spec.ts` (2: mouse pick, preview without change,
 Escape, Moving part as one step and Undo; Shift-click two boards, keyboard list, Flip, Align only adds no cuts or
 joints, Swap), the M1 tests, `npm test`, `npm run typecheck`, `npm run build`.
+
+## Handoff · third change (edges as features)
+
+**What it does.** A straight sketch edge is a feature (`{ kind: 'edge', edge, fraction }`, the key from the board's
+sketch so a hole near it does not rename it; curved and missing edges do not resolve). A click within 3 mm of an edge
+picks its middle; the lists offer *Edge n (length)*; the stage shows a bar along each edge. Its frame: n out across
+the edge, y out of the picked face, x = y × n. Two edges meet along one line, running against each other, the picked
+faces flush (the second edge is read on the first's face); Turn swings the moving board about that line (+: up off the
+picked face) and *Along the edge* (Workshop) slides it. An edge with any other feature lies as before (n against n, Turn
+about the fixed normal): a wall stood on a face, a board laid on an edge. **Fixed joint** on an edge pair makes the
+joint the seam finder offers where they meet on a picked edge (`connectSeam`, the default kind), else says no joint
+fits; **Moving part** says a hinge on an edge is not offered yet (M2). `MateSpec.alongMm` is optional (schema 12
+unchanged); the mate check and `val.mateBroken` include it.
+
+**Also changed.** While a pick is open the selected board's handles and gizmo are hidden (a click near an edge picks
+it) and a click on the floor no longer clears the selection (which closed the pick).
+
+**Frame math.** `mateFrame` now works for any feature: the moving feature's axes are fixed coefficients of its board's
+(u, v, W) (`edgeAxes`, or x = u, y = face·side·v, n = face·W), so the root's axes are Cᵀ times the laid-out axes; still
+computed from the anchor alone (idempotent across solves and reloads). `measuredLay` returns turn, gap and along.
+
+**Tests run.** `tests/mate.test.ts` (19: six new for edges: listing and picking, side by side and stable, fold/along/
+flip/swap, an edge on a face, Fixed joint makes one connection, file check), `tests/e2e/assembly-pick.spec.ts` (3: the
+new one clicks two edges, folds −90°, applies a Fixed joint), the M1 spec.
+
+**Not done.** Slots and gears; choosing a point along an edge by the click (the middle is picked, Along moves it); an
+edge-to-edge hinge; side-by-side flat edges have no joint to offer.
