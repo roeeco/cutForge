@@ -1264,9 +1264,9 @@
   "issues": [],
   "sheets": 1,
   "record": "f1b7b5992aafc9d9",
-  "pieces": "d4471785db1cec60"
+  "pieces": "747c16fb8a1da9b6"
  },
- "heartBox/bendTabs=base": {
+ "heartBox/bendTabs=none": {
   "boards": 8,
   "joints": {
    "finger": 8,
@@ -1275,7 +1275,7 @@
   "issues": [],
   "sheets": 1,
   "record": "f1b7b5992aafc9d9",
-  "pieces": "747c16fb8a1da9b6"
+  "pieces": "d4471785db1cec60"
  },
  "heartBox/bendTabs=seated": {
   "boards": 8,
@@ -1297,7 +1297,7 @@
   "issues": [],
   "sheets": 1,
   "record": "e9d8840749420472",
-  "pieces": "53d95f775897765b"
+  "pieces": "8a8c8cc472e05f9c"
  },
  "heartBox/sizeAs=outside": {
   "boards": 8,
@@ -1308,7 +1308,7 @@
   "issues": [],
   "sheets": 1,
   "record": "f1b7b5992aafc9d9",
-  "pieces": "d227845dbfc554c9"
+  "pieces": "4d507db5eeab0f3d"
  },
  "honeycombRack": {
   "boards": 9,
@@ -1767,9 +1767,9 @@
   "issues": [],
   "sheets": 1,
   "record": "117f6533945ac040",
-  "pieces": "e677523530793e1d"
+  "pieces": "1b7c54d3464cdd4e"
  },
- "roundTrapBox/bendTabs=base": {
+ "roundTrapBox/bendTabs=none": {
   "boards": 5,
   "joints": {
    "finger": 4,
@@ -1779,7 +1779,7 @@
   "issues": [],
   "sheets": 1,
   "record": "117f6533945ac040",
-  "pieces": "1b7c54d3464cdd4e"
+  "pieces": "e677523530793e1d"
  },
  "roundTrapBox/bendTabs=seated": {
   "boards": 5,
@@ -1802,7 +1802,7 @@
   "issues": [],
   "sheets": 1,
   "record": "117f6533945ac040",
-  "pieces": "878cd19b56ad4a19"
+  "pieces": "5601aa55e30b4877"
  },
  "roundTrapBox/rounded=front": {
   "boards": 5,
@@ -1813,7 +1813,7 @@
   "issues": [],
   "sheets": 1,
   "record": "117f6533945ac040",
-  "pieces": "63adb1a4c5a832c1"
+  "pieces": "e2c07ce68b6c55e1"
  },
  "roundTrapBox/sizeAs=outside": {
   "boards": 5,
@@ -1825,7 +1825,7 @@
   "issues": [],
   "sheets": 1,
   "record": "117f6533945ac040",
-  "pieces": "4227dd58b27cc5d4"
+  "pieces": "f8f9beef092f1ab2"
  },
  "scoopOrganiser": {
   "boards": 11,
@@ -2495,8 +2495,8 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "37c6d1c5faff0285",
-  "pieces": "6886d798fd78070b"
+  "record": "13ac9a949a697780",
+  "pieces": "414d1ff356f436e7"
  },
  "style:breadBox": {
   "boards": 16,
@@ -2596,15 +2596,17 @@
   "pieces": "23570b1ca6de532c"
  },
  "style:giftBox": {
-  "boards": 12,
+  "boards": 13,
   "joints": {
+   "butt": 4,
    "finger": 8,
+   "laminate": 1,
    "tabslot": 6
   },
   "issues": [],
   "sheets": 1,
   "record": "13ac9a949a697780",
-  "pieces": "0c1cc51f5eca4f9c"
+  "pieces": "c2ae7dcd49aad04f"
  },
  "style:gridInsert": {
   "boards": 3,
@@ -2643,14 +2645,15 @@
   "boards": 13,
   "joints": {
    "butt": 4,
-   "finger": 8,
+   "finger": 4,
+   "halflap": 4,
    "laminate": 1,
    "tabslot": 6
   },
   "issues": [],
   "sheets": 1,
   "record": "13ac9a949a697780",
-  "pieces": "76479d65be74f869"
+  "pieces": "dd55145a534302d0"
  },
  "style:keyBoard": {
   "boards": 10,

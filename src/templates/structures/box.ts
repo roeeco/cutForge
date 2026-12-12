@@ -773,7 +773,12 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     const l = boxLid(d, tray);
     if (l.kind === 'liftoff' && l.style !== 'cap' && l.style !== 'dropin') addLidHandle(d, l.top);
   }
-  if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)), (p.plateCorner ?? 'square') as PlateCorner);
+  // (slotted corners: the plate reaches past the walls' ends by the same overhang, so they stand on it; the owner,
+  // 12 December 2026, the Keepsake)
+  if (kindLid && p.overhang === 'plate') {
+    const tb = tOf(d, d.trays[tray].baseId);
+    addBasePlate(d, tray, overhangOf(tb) + (slotted ? slotCornerReach(d.material.thickness) + d.material.thickness : 0), (p.plateCorner ?? 'square') as PlateCorner);
+  }
   // 4c: a rim ring on a bent-wall box's walls (no lid)
   if (p.topRing === 'ring' && p.shape === 'rounded' && d.material.kind === 'plywood' && (p.lid ?? 'none') === 'none') addTopRing(d, tray);
   if (kindLid && p.lidField === 'field') addLidField(d, tray);
@@ -904,9 +909,9 @@ export function bendTabsMissing(d: Design): boolean {
  * T, the tabbed living hinge: the word `bendTabs` on a template whose box has bends round its base's corners (plywood):
  * *base*, a tab of the base through each bend's middle; refused where a bend is too short to keep its hinge round one.
  */
-export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: MaterialProfile) => boolean): ParamDef {
+export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: MaterialProfile) => boolean, dflt: 'none' | 'base' = 'none'): ParamDef {
   return {
-    key: 'bendTabs', label: 'sen.bendTabs', type: 'choice', default: 'none', addon: { off: 'none' },
+    key: 'bendTabs', label: 'sen.bendTabs', type: 'choice', default: dflt, addon: { off: 'none' },
     // 4b: *seated*, the bends' own tabs down into a base plate (`overhang: plate`)
     options: [{ value: 'none', label: 'sen.bendTabs.none' }, { value: 'base', label: 'sen.bendTabs.base' }, { value: 'seated', label: 'sen.bendTabs.seated' }],
     when,
@@ -923,7 +928,8 @@ export const slotCornerReach = (t: number) => Math.max(12, t + 4);
 function slotJoinWhy(p: Params, m: MaterialProfile): MsgKey | null {
   if (m.kind !== 'plywood') return 'sen.why.plyOnly';
   if (p.shape !== 'rect') return 'sen.why.slotJoinShape';
-  if (!['none', 'pins', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.overhang ?? 'none') !== 'none' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
+  // (an overhanging base plate reaches past the walls' ends: the owner, 12 December 2026, the Keepsake)
+  if (!['none', 'pins', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
   return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= 4 * m.thickness + 12 ? null : 'sen.why.slotJoinLow';
 }
 

@@ -135,7 +135,8 @@ export const CATALOGUE: Card[] = [
       // PLYWOOD_PRESETS_PLAN.md §3.1 (P2, beta, plywood): the pin-hinge box's kinds, told apart by their words and sizes
       { id: 'keepsake', structure: 'box', style: 'keepsake', match: { body: 'cross', lid: 'hinged', pins: true } },
       { id: 'giftBox', structure: 'box', style: 'giftBox', match: { body: 'cross', lid: 'hinged', pins: true } },
-      { id: 'bottleBox', structure: 'box', style: 'bottleBox', match: { body: 'cross', lid: 'hinged', pins: true, window: true } },
+      // (12 December 2026: its window a pattern of small holes, no window to the record; told by its words, as the two above)
+      { id: 'bottleBox', structure: 'box', style: 'bottleBox', match: { body: 'cross', lid: 'hinged', pins: true } },
       { id: 'hingedTray', structure: 'box', style: 'hingedTray', match: { body: 'cross', lid: 'hinged' } },
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
       // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
@@ -410,9 +411,9 @@ export const CATALOGUE: Card[] = [
   // PLYWOOD_ENGINE_PLAN.md 6e (beta, plywood): the integrated hinge parted along a sloped line, a plate with a hole inside
   { id: 'flipTop', title: 'card.flipTop', group: 'boxes', status: 'beta', challenges: [], view: { dir: 'side34' }, variants: [{ id: 'flipTop', structure: 'flipTop', match: { body: 'cross', lid: 'hinged', chest: true, plate: true } }] },
   { id: 'chest', title: 'card.chest', group: 'boxes', status: 'beta', challenges: [], variants: [
-    { id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } },
-    // PLYWOOD_ENGINE_PLAN.md 6d: the arched chest (second: the crown chest stays first until the owner's test cut, R2)
+    // PLYWOOD_ENGINE_PLAN.md 6d: the arched chest, first (the owner, 12 December 2026, R2); the crown chest a kind
     { id: 'archChest', structure: 'chest', style: 'archChest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true, arch: true } },
+    { id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } },
   ] },
   // milestone 183 (beta, plywood; BOXES_PLYWOOD_PLAN.md E10): cards built on parts (gears, a game's board)
   { id: 'gearbox', title: 'card.gearbox', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'gearbox', structure: 'gearbox', match: { body: 'cross', lid: 'none', gears: true } }] },

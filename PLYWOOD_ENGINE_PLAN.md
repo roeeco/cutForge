@@ -264,4 +264,14 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 | 6a | Shaped lid tray on the integrated hinge. Not built: the lid is a tray, and a tray's base is its flat top; arched sides take a top that is not a tray's base (slats or a bent strip), so the lid needs a structure of its own, not an option on the tray |
 | 6d's lock | A hasp on the arched chest's front |
 
-**For the owner (R2: after the test cut, preset by preset):** tabs on today's bent presets; the *Keepsake* with slotted corners; the *Gift box*'s chamfered plate; the *Bottle box* with a pattern and corner feet; the arched chest first on the Chest card.
+**R2, switched by the owner (12 December 2026):**
+
+| Preset | Now |
+|---|---|
+| *Keepsake* | Slotted corners (`wallJoin: slotted`). Slotted corners now sit on an overhanging base plate: the plate reaches past the walls' ends by its overhang. |
+| *Gift box* | On a base plate with chamfered corners (`overhang: plate`, `plateCorner: chamfer`) |
+| *Bottle box* | A pattern of holes for its window, on corner feet (`window: pattern`, `boxFeet: corner`); told by its words, its pattern being no window to the record |
+| Chest card | The arched chest first; the crown chest a kind |
+| Rounded trapezoid, heart box | Tabs at the base by default (`bendTabs: base`); a design saved before has none |
+
+**Not switched (the engine refuses at the preset's own size):** tabs on the round box, the oval box, the rounded box and the rounded polygon. Their bends are too short for a tab, or the oval's long bends take none. They stay offered as a word where they fit.
