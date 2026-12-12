@@ -43,13 +43,29 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [~] | [F0](#f0) · Fastener coupons | Stock profiles | A split pin or same-sheet keeper fits the actual assembly. Verify each stock separately. *Partial: split-pin choice by stock and the same-sheet rules evaluated; no coupons cut.* |
 | [~] | [M1](#m1) · Spin and test | A1, F0 for selected stock | A wheel has aligned bores, a retained pin and a view-only motion control. *Done for the short path (a board already lying flat on its host); see the handoff at the end.* |
 | [ ] | [L3](#l3) · Recognize more boxes | L2 | Floor, grown and placed boards preserve orientation, windows, dividers, cap depth and display slopes. |
-| [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff); existing creases and pinned lids are not exposed yet.* |
+| [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff), a card flap on its own crease and a pinned lid on its own pins (the fifth handoff); no cut stop or arc-slot limit, no exported-hinge coupon.* |
 | [ ] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. |
 | [ ] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. |
 | [ ] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. |
 | [ ] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. |
 | [ ] | [X1](#x1) · Preserve motion when changing layout | L3, M1, then each supported family | A dial on a lid keeps working after a compatible change. Incompatible changes explain why. |
 | [ ] | [X2](#x1) · Broaden coverage and pilot | Relevant units above | More standard families, compound assemblies and physical evidence by material. |
+
+### What is left (kept up to date with the table)
+
+Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, face centres, points and straight edges, mates (A1) with *Align only*, *Fixed joint* and *Moving part*, the edge hinge between two mated edges, and creases and pinned lids as moving parts (M2). Still to build, in plan order:
+
+- **L0–L1 · Protect edits:** reproduce and fix the lost second tray; preview a repaired candidate exactly as Apply commits it. *Not started.*
+- **L2 · Compare existing boxes:** the original plus two alternatives on one screen. *Not started.*
+- **A0 · Pick features:** slots, gears (pitch circles, teeth) and a touch-specific flow.
+- **M0 · Data and checks:** rigid-graph conflicts between motions, mates and joints beyond each motion's own check.
+- **A1 · Mate and connect:** mates on boards that are not their net's root; Apply through the L1 preview once L1 exists.
+- **F0 · Fastener coupons:** cut and verify split-pin and same-sheet keeper coupons per stock; the same-sheet pin as an option.
+- **M1 · Spin and test:** the full A1 route for any wheel (not only one lying flat on its host); an optional limited pivot with a follower in an arc slot.
+- **M2 · Swing:** a verified exported hinge with its cut axle and keeper; a physical stop (an optional limited pivot with a follower in an arc slot). *Creases and pinned lids are done.*
+- **L3 · Recognize more boxes:** floor, grown and placed boards with windows, dividers, cap depth and slopes. *Not started.*
+- **M3 · Slide**, **M4 · Couple gears**, **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
+- **X1 · Preserve motion when changing layout**, **X2 · Broaden coverage and pilot:** *not started.*
 
 [L1 preview and commit](#l1) · [M1 wheel fixture](#m1) · [Shared clearance and export checks](#checks) · [Verification checklist](#verification)
 
@@ -661,3 +677,33 @@ step, swings the lid on the stage only and undoes it) and `motion-pivot.spec.ts`
 **Not done.** No physical coupon of the knuckle or its joint on any stock; no stop (it opens until it lies on the
 base); a hinge on an existing crease or a pinned lid (M2 *First*/*Second*); a same-sheet axle instead of the split pin;
 a cabinet hinge between an edge and a face.
+
+## Handoff · fifth change (creases and pinned lids, M2 *First* and *Second*)
+
+**What it does.** *Make it move* on a grown card flap whose only tie to the rest of its net is its own fold offers
+**Swing on its fold**; on a pin-hinged lid (or one of its knuckles), **Open on its pins**. Apply adds one record
+(`Hinge`, `kind: 'hinge'`, `axis.via` `'crease'` with the connection id, or `'pinLid'`) and nothing else. Test motion
+turns the flap about the fold view's crease line, or the lid (with its own knuckles and riders, not the wall's) about
+`pinAxis`, from its assembled pose (0), positive opening.
+
+**Range.** A crease: from lying on its board's face (−(angle − 2°)) to lying on its underside (360° − angle − 2°); a
+pinned lid: 0 to its knuckles' stop (`pinLid.open`). Within that, `swingRange` sweeps against every other board (the
+fold's own board is left out: it always meets the flap at the crease) and stops 1° short of the first contact.
+
+**Refusals.** A flap glued or seamed to any board outside its part of the net: *It is joined to {board}* (a box wall
+with its corners glued). A curved fold (a band): refused with why. Shapes and Make results: not offered.
+
+**Code.** `src/model/existingHinge.ts` (offer, record, axis, group, limits); `motionPose.pivotAxis`,
+`motionOps.motionGroup`, `motionChecks.swingRange` (`ignore` and the hinge's limits), `check.ts` (a hinge carries no
+pin and no bores), `hardwareList` and the printed plan skip it (nothing to buy). `MotionUI`: `HingeOfferCard`, and the
+swing card takes a hinge. View3D: the trial's boards count as selected for the lid poses, so a lid under trial is shown
+shut and turned by the trial only.
+
+**Tests.** `tests/existingHinge.test.ts` (record only, angle untouched, range on both faces, a fold the other way, a
+far flap blocking at about 53°, a glued wall refused, a pinned lid adds no pin and opens to its stop with its knuckles);
+`tests/e2e/existing-hinge.spec.ts` (Apply is one step, scrub limits, design and cut file unchanged by the trial,
+refusal text, the pinned lid's range).
+
+**Not done.** A cut stop or arc-slot limit; physical evidence of a crease's fatigue; a flap on a grown board that
+also carries a mate.
+

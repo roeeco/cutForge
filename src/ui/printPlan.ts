@@ -38,7 +38,7 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
     // moving boards (mech_and_optimise plan): the split pins a piece's pivots need, per copy cut
     hardware: (pieceKey) => {
       const here = new Set(pieceCopies(d).find((c) => c.pieceKey === pieceKey)?.panels.map((n) => n.panelId) ?? []);
-      const pins = Object.values(d.motions ?? {}).filter((m) => here.has(m.moving));
+      const pins = Object.values(d.motions ?? {}).filter((m): m is Exclude<typeof m, { kind: 'hinge' }> => m.kind !== 'hinge' && here.has(m.moving));
       if (!pins.length) return null;
       const row = (m: (typeof pins)[number]) => {
         const v = { d: fmtNum(m.pin.diameter), a: panelLabel(d, m.moving, t), b: panelLabel(d, m.fixed, t) };

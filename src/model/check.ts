@@ -554,11 +554,17 @@ function mate(m: unknown, key: string, d: Record<string, any>): boolean {
 
 /** A motion record (mech_and_optimise plan M0): its kind, boards, axis references, bores and fastener. */
 function motion(m: unknown, key: string, d: Record<string, any>): boolean {
-  if (!isObj(m) || m.id !== key || (m.kind !== 'pivot' && m.kind !== 'swing')) return false;
+  if (!isObj(m) || m.id !== key || (m.kind !== 'pivot' && m.kind !== 'swing' && m.kind !== 'hinge')) return false;
   const board = (id: unknown) => typeof id === 'string' && own(d.panels, id);
   if (!board(m.fixed) || !board(m.moving) || m.fixed === m.moving) return false;
   const size = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const pinOk = (pin: any) => isObj(pin) && pin.kind === 'splitPin' && size(pin.diameter, 0.5, 50) && size(pin.fixedPlay, 0, 5) && size(pin.movingPlay, 0, 5) && size(pin.length, 1, 500);
+  if (m.kind === 'hinge') {
+    // a hinge the design already has: its crease (a connection) or the lid's own pin; nothing of its own
+    if (!isObj(m.axis) || !Array.isArray(m.bores) || m.bores.length || m.pin !== undefined) return false;
+    if (m.axis.via === 'crease') return typeof m.axis.connection === 'string' && !badId(m.axis.connection);
+    return m.axis.via === 'pinLid';
+  }
   if (m.kind === 'swing') {
     // an edge hinge: its line from the moving board's mate, its knuckles boards of their own, owned once
     if (!isObj(m.axis) || m.axis.via !== 'mate' || !pinOk(m.pin) || !Array.isArray(m.bores) || m.bores.length) return false;

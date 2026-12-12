@@ -3894,7 +3894,11 @@ the settings card after Start next; short names later).
 - **Edge hinge**: two boards connected edge to edge can be a **Moving part**: they swing on one or two hinges of three
   knuckles each (boards cut from the same sheets, joined to their boards), each on a split pin of the right length.
   Test motion swings it between the angles it clears; the printed plan lists the pins.
-- Not yet: a feature on a grown board, slots and gears, a hinge on an existing fold or lid, L1's single-transaction refactor.
+- **Folds and pinned lids move** (later the same day): *Make it move* on a card flap folded off a board (with
+  nothing else holding it) makes its fold the hinge; on a lid hinged on pins, its own pins. Nothing is cut, added or
+  bought. Test motion turns it as far as the fold (to lying on its board, either face) or the lid's stop allows, and
+  stops where another board is in the way. A flap glued at a corner says what holds it.
+- Not yet: a feature on a grown board, slots and gears, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

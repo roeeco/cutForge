@@ -99,7 +99,7 @@ describe('a pinned wheel', () => {
     expect(circles(d, base)[0].w).toBe(4.2);
     expect(circles(d, disc)[0].w).toBe(4.5);
     setPinDiameter(d, id, 9);
-    expect(d.motions![id].pin.diameter).toBe(5);
+    expect((d.motions![id] as Pivot).pin.diameter).toBe(5);
     const once = JSON.stringify(d);
     solve(d);
     reconcileMotions(d);

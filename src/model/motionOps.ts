@@ -12,6 +12,7 @@ import { pointInPolygon } from '../geom/vec';
 import { pivotFastener, SPLIT_PIN, type FastenerPlan } from './mechanismFit';
 import { areaCentroid, boardCentre } from './featureRefs';
 import { boreDiameter, dropMotionRecord, motionsFor } from './motion';
+import { hingeGroup } from './existingHinge';
 
 export type PivotCandidate = {
   ok: true;
@@ -188,13 +189,14 @@ export function movePivot(d: Design, id: string, at: P2): boolean {
 /** The pin's diameter (3–5 mm, the classroom split pin's range); both bores follow. */
 export function setPinDiameter(d: Design, id: string, dia: number) {
   const m = d.motions?.[id];
-  if (!m || !Number.isFinite(dia)) return;
+  if (!m || m.kind === 'hinge' || !Number.isFinite(dia)) return;
   m.pin.diameter = Math.max(SPLIT_PIN.min, Math.min(SPLIT_PIN.max, Math.round(dia * 100) / 100));
   solve(d);
 }
 
 /** The boards that turn with a motion: its moving root's net and everything placed on them (a swing's moving knuckles too). */
 export function motionGroup(d: Design, m: Motion): Set<string> {
+  if (m.kind === 'hinge') return hingeGroup(d, m);
   const out = moverSet(d, [m.moving]);
   if (m.kind === 'swing') for (const k of m.knuckles) if (k.on === 'moving' && d.panels[k.panel]) out.add(k.panel);
   return out;
@@ -204,7 +206,8 @@ export function motionGroup(d: Design, m: Motion): Set<string> {
 export function hardwareList(d: Design): { kind: 'splitPin'; diameter: number; length: number; count: number }[] {
   const out = new Map<string, { kind: 'splitPin'; diameter: number; length: number; count: number }>();
   for (const m of Object.values(d.motions ?? {})) {
-    if (!d.panels[m.fixed] || !d.panels[m.moving]) continue;
+    // a hinge the design already has buys nothing new (a crease; a lid's pin is the box's own)
+    if (m.kind === 'hinge' || !d.panels[m.fixed] || !d.panels[m.moving]) continue;
     // one pin to a hinge
     const q = Math.max(1, d.pieces[m.moving]?.quantity ?? 1) * (m.kind === 'swing' ? new Set(m.knuckles.map((k) => k.group)).size : 1);
     const k = `${m.pin.kind}:${m.pin.diameter}:${m.pin.length}`;

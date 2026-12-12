@@ -1305,3 +1305,12 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   lid's), the split pin is the one bought part a new mechanism may use, and its length is chosen from the stack. The
   hinge line sits a knuckle's radius plus a clearance off both faces, so the boards clear each other and every
   knuckle by construction; the sweep confirms it and gives the opening range. No stop is made yet.
+- **A hinge the design has is used as it is** (same day, M2 *First*/*Second*): a card flap's own fold and a pinned
+  lid's own pins become a `hinge` motion record that names the fold (its grown connection) or the lid, and nothing
+  else: no board, hole or pin is made, so one crease stays one crease and no second pin appears. The assembled pose is
+  0 and the trial's angle is relative to it (positive opens); `Connection.angle` is never written. The line is the
+  fold view's crease line or `pinAxis`; the range is the fold's own (lying on its board either face, 2° short for the
+  card) or the lid's stop, cut short by the sweep against every other board (the fold's own board is left to the
+  fold's limit, since the two always meet at the crease). A flap with any seam or glue to a board outside its part of
+  the net is refused with that board's name. While a lid is under Test motion it is shown shut (as when picked), so
+  the trial and the stage's opened-back lid never turn it twice.

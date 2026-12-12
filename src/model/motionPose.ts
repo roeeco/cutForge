@@ -6,13 +6,16 @@ import type { Motion } from './motionTypes';
 import { resolveFeature } from './featureRefs';
 import { motionGroup } from './motionOps';
 import { swingAxis } from './edgeHinge';
+import { hingeAxis } from './existingHinge';
 
 /**
  * A motion's axis in the world (a point on it and its direction), or null when it does not resolve. A pivot: a point
- * on the fixed board's face and the direction out of it. A swing: its hinge line (src/model/edgeHinge.ts).
+ * on the fixed board's face and the direction out of it. A swing: its hinge line (src/model/edgeHinge.ts). A hinge
+ * the design already has: its crease or the lid's pin, turned so a positive turn opens (src/model/existingHinge.ts).
  */
 export function pivotAxis(d: Design, m: Motion): { p: V3; n: V3 } | null {
   if (m.kind === 'swing') return swingAxis(d, m);
+  if (m.kind === 'hinge') return hingeAxis(d, m);
   const f = resolveFeature(d, m.axis.fixedRef);
   return f ? { p: f.origin, n: f.n } : null;
 }

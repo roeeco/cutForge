@@ -14,6 +14,7 @@ import { pivotAxis } from './motionPose';
 import { measuredLay, movingRefOf } from './mateFrame';
 import { boreFits, motionGroup } from './motionOps';
 import { boreDiameter, motionsOf, pivotPointOn } from './motion';
+import { hingeLimits } from './existingHinge';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
 
 export type Sweep =
@@ -26,6 +27,7 @@ export type SweepOpts = {
   /** Most pose × obstacle tests (default 40000). */ budget?: number;
   /** Swept range, degrees (default a full turn). */ range?: number;
   /** Turn the other way (negative angles; `from` and `to` are then negative too). */ back?: boolean;
+  /** Boards not tested as obstacles (a crease's own board: the hinge's limits stand for it). */ ignore?: string[];
 };
 
 type Body = { id: string; poly: [number, number][]; z0: number; z1: number; box: [number, number, number, number] };
@@ -75,7 +77,7 @@ export function sweepPivot(d: Design, m: Motion, opts: SweepOpts = {}): Sweep {
   const mz0 = Math.min(...movers.map((b) => b.z0)), mz1 = Math.max(...movers.map((b) => b.z1));
   // the swept disk and the moving boards' thickness: boards outside both cannot be met
   const obstacles = d.order
-    .filter((id) => !group.has(id) && !guides.has(id) && d.panels[id])
+    .filter((id) => !group.has(id) && !guides.has(id) && !opts.ignore?.includes(id) && d.panels[id])
     .map(body)
     .filter((b): b is Body => !!b && Math.min(b.z1, mz1) - Math.max(b.z0, mz0) > Z_EPS && boxDist(b.box) < R + 1e-6);
   const step = opts.step ?? 0.5, range = opts.range ?? 360;
@@ -175,10 +177,14 @@ export function swingRange(d: Design, m: Motion): SwingRange {
   if (!map) ranges.set(d, (map = new Map()));
   let r = map.get(m.id);
   if (r) return r;
-  const a = sweepPivot(d, m), b = sweepPivot(d, m, { back: true });
-  const lim = (s: Sweep) => (s.status === 'blocked' ? Math.max(0, Math.abs(s.from) - 1) : s.status === 'clear' ? 360 : 0);
+  // a hinge the design has: only as far as the crease or the lid's stop lets it, the crease's own board left to that
+  const L = m.kind === 'hinge' ? hingeLimits(d, m) : { fwd: 360, back: 360 };
+  const ignore = m.kind === 'hinge' && m.axis.via === 'crease' ? [m.fixed] : [];
+  const sweep = (range: number, back: boolean): Sweep => (range > 0 ? sweepPivot(d, m, { range, back, ignore }) : { status: 'clear', resolution: 0 });
+  const a = sweep(L.fwd, false), b = sweep(L.back, true);
+  const lim = (s: Sweep, max: number) => (s.status === 'blocked' ? Math.max(0, Math.min(max, Math.abs(s.from) - 1)) : s.status === 'clear' ? max : 0);
   const hit = a.status === 'blocked' ? { mover: a.mover, obstacle: a.obstacle } : b.status === 'blocked' ? { mover: b.mover, obstacle: b.obstacle } : null;
-  r = { fwd: lim(a), back: lim(b), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
+  r = { fwd: lim(a, L.fwd), back: lim(b, L.back), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
   map.set(m.id, r);
   return r;
 }
@@ -204,8 +210,8 @@ export function motionIssues(d: Design): Issue[] {
     const fx = d.panels[m.fixed], mv = d.panels[m.moving];
     const target = { kind: 'panel' as const, id: m.moving };
     if (!fx || !mv) continue;
-    if (m.kind === 'swing') {
-      // a hinge: its line found from the mate, and some opening one way or the other
+    if (m.kind === 'swing' || m.kind === 'hinge') {
+      // a hinge: its line found (from the mate, the crease or the lid's pin), and some opening one way or the other
       if (!pivotAxis(d, m)) {
         out.push({ key: 'val.motionOff', vars: { a: name(m.moving), b: name(m.fixed) }, target });
         continue;

@@ -60,7 +60,19 @@ export type Swing = MotionBase & {
   pin: Fastener;
 };
 
-export type Motion = Pivot | Swing;
+/**
+ * A board turning on a hinge the design already has (M2): a grown card flap on its crease (`connection`, the flap's
+ * own grown fold) or a pin-hinged lid on its pin (`Panel.pinLid`). Nothing is made: no board, no hole, no pin; the
+ * crease stays one crease and keeps its angle (the assembled pose is 0; the trial's angle is relative to it).
+ */
+export type Hinge = MotionBase & {
+  kind: 'hinge';
+  axis: { via: 'crease'; connection: string } | { via: 'pinLid' };
+  /** Always empty: the crease or the lid's own pin holds it. */
+  bores: Bore[];
+};
+
+export type Motion = Pivot | Swing | Hinge;
 
 /**
  * A persistent alignment (mech_and_optimise plan A1), kept on the moving **root** board (`Panel.mate`): its own feature

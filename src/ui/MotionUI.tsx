@@ -9,7 +9,8 @@ import { addPivot, detachMotion, movePivot, pivotCandidate, removeMotion, setPin
 import { boreDiameter, motionsFor } from '../model/motion';
 import { sweepOf, swingRange } from '../model/motionChecks';
 import { SPLIT_PIN } from '../model/mechanismFit';
-import type { Pivot, Swing } from '../model/motionTypes';
+import type { Hinge, Pivot, Swing } from '../model/motionTypes';
+import { addHinge, hingeOffer, type HingeOffer, type NoHinge } from '../model/existingHinge';
 import type { Design } from '../model/types';
 import { panelLabel } from '../model/names';
 import { NumField } from './NumField';
@@ -27,12 +28,15 @@ export function MotionSection({ panelId }: { panelId: string }) {
   const apply = useStore((s) => s.apply);
   const [offer, setOffer] = useState(false);
   const motions = motionsFor(d, panelId);
-  const cand = useMemo(() => (motions.length ? null : pivotCandidate(d, panelId)), [d, panelId, motions.length]);
+  // a hinge the design already has (a crease, a lid's pins) is offered before a new pin
+  const hinge = useMemo(() => (motions.length ? null : hingeOffer(d, panelId)), [d, panelId, motions.length]);
+  const cand = useMemo(() => (motions.length || hinge ? null : pivotCandidate(d, panelId)), [d, panelId, motions.length, hinge]);
   // a new board, or a motion made or undone: back to the plain button
   useEffect(() => setOffer(false), [panelId, motions.length]);
-  if (motions.length) return <>{motions.map((m) => (m.kind === 'swing' ? <SwingCard key={m.id} d={d} m={m} /> : <PivotCard key={m.id} d={d} m={m} />))}</>;
-  if (!cand || (!cand.ok && QUIET.includes(cand.reason))) return null;
+  if (motions.length) return <>{motions.map((m) => (m.kind === 'pivot' ? <PivotCard key={m.id} d={d} m={m} /> : <SwingCard key={m.id} d={d} m={m} />))}</>;
   const name = (id: string) => panelLabel(d, id, t);
+  if (hinge) return hinge.ok || !HINGE_QUIET.includes(hinge.reason) ? <HingeOfferCard d={d} offer={hinge} panelId={panelId} offer_={offer} setOffer={setOffer} /> : null;
+  if (!cand || (!cand.ok && QUIET.includes(cand.reason))) return null;
   return (
     <div className="subsection motion" data-testid="motion-section">
       {!offer ? (
@@ -64,6 +68,44 @@ export function MotionSection({ panelId }: { panelId: string }) {
         <div className="motion-offer" data-testid="motion-refused">
           <p className="note" role="status">
             {t(`motion.no.${cand.reason}` as 'motion.no.joined', { other: cand.other ? name(cand.other) : '' })}
+          </p>
+          <button onClick={() => setOffer(false)}>{t('motion.cancel')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const HINGE_QUIET: NoHinge['reason'][] = ['hasMotion', 'linked', 'guide'];
+
+/** *Make it move* on a crease or a pinned lid: the hinge is already there, so the offer says so and Apply makes the record only. */
+function HingeOfferCard({ d, offer, panelId, offer_, setOffer }: { d: Design; offer: HingeOffer | NoHinge; panelId: string; offer_: boolean; setOffer: (v: boolean) => void }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const name = (id: string) => panelLabel(d, id, t);
+  return (
+    <div className="subsection motion" data-testid="motion-section">
+      {!offer_ ? (
+        <button onClick={() => setOffer(true)} data-testid="motion-make">
+          <Icon name="play" size={16} /> {t('motion.make')}
+        </button>
+      ) : offer.ok ? (
+        <div className="motion-offer" data-testid="motion-offer">
+          <strong>{t(offer.via === 'crease' ? 'motion.crease' : 'motion.pinLid')}</strong>
+          <p className="note">{t(offer.via === 'crease' ? 'motion.creaseNote' : 'motion.pinLidNote', { moving: name(offer.moving), fixed: name(offer.fixed) })}</p>
+          <div className="row">
+            <button className="primary" onClick={() => apply((x) => { const o = hingeOffer(x, panelId); if (o?.ok) addHinge(x, o); })} data-testid="motion-apply">
+              {t('motion.apply')}
+            </button>
+            <button onClick={() => setOffer(false)} data-testid="motion-cancel">
+              {t('motion.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="motion-offer" data-testid="motion-refused">
+          <p className="note" role="status">
+            {t(`motion.no.${offer.reason}` as 'motion.no.joined', { other: offer.other ? name(offer.other) : '' })}
           </p>
           <button onClick={() => setOffer(false)}>{t('motion.cancel')}</button>
         </div>
@@ -169,22 +211,26 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
  * what blocks it past them, the pins to buy, how it goes together, and Remove (the knuckles go; the boards stay lined
  * up, as *Align only*).
  */
-function SwingCard({ d, m }: { d: Design; m: Swing }) {
+function SwingCard({ d, m }: { d: Design; m: Swing | Hinge }) {
   const t = useT();
   const apply = useStore((s) => s.apply);
   const trial = useMotionTrial((s) => s.trial);
   const { setTrial } = useMotionTrial.getState();
   const name = (id: string) => panelLabel(d, id, t);
   const r = useMemo(() => swingRange(d, m), [d, m]);
-  const free = r.fwd >= 360 && r.back >= 360;
-  const lo = -Math.min(r.back, 180), hi = free ? 180 : Math.min(r.fwd, 360 - Math.min(r.back, 180));
+  const free = m.kind === 'swing' && r.fwd >= 360 && r.back >= 360;
+  // a hinge the design has: its own range (a crease's two faces, a lid's stop), never more than a turn in all
+  const lo = m.kind === 'hinge' ? -r.back : -Math.min(r.back, 180), hi = m.kind === 'hinge' ? r.fwd : free ? 180 : Math.min(r.fwd, 360 - Math.min(r.back, 180));
   const value = trial?.motion === m.id && trial.design === d.id ? trial.value : 0;
   const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: Math.max(lo, Math.min(hi, Math.round(v * 10) / 10)) });
-  const pins = new Set(m.knuckles.map((k) => k.group)).size;
+  const pins = m.kind === 'swing' ? new Set(m.knuckles.map((k) => k.group)).size : 0;
+  const via = m.kind === 'hinge' ? m.axis.via : null;
   const deg = t('unit.deg');
+  // from −back (0 when it cannot go back at all)
+  const backTxt = Math.round(Math.min(r.back, 360)) ? `−${fmtNum(Math.round(Math.min(r.back, 360)))}` : fmtNum(0);
   return (
     <div className="subsection motion" data-testid="motion-section">
-      <strong>{t('motion.swings', { moving: name(m.moving), fixed: name(m.fixed) })}</strong>
+      <strong>{t(via === 'crease' ? 'motion.creaseSwings' : via === 'pinLid' ? 'motion.lidSwings' : 'motion.swings', { moving: name(m.moving), fixed: name(m.fixed) })}</strong>
       <label className="motion-test">
         <span>{t('motion.test')}</span>
         <input
@@ -215,12 +261,12 @@ function SwingCard({ d, m }: { d: Design; m: Swing }) {
             ? t('motion.swingStuck', { a: name(r.hit.mover), b: name(r.hit.obstacle) })
             : r.unverified
               ? t('motion.unverified')
-              : t('motion.swingRange', { fwd: fmtNum(Math.round(Math.min(r.fwd, 360))), back: fmtNum(Math.round(Math.min(r.back, 360))), a: name(r.hit?.mover ?? m.moving), b: name(r.hit?.obstacle ?? m.fixed) })}
+              : t(r.hit ? 'motion.swingRange' : 'motion.hingeRange', { fwd: fmtNum(Math.round(Math.min(r.fwd, 360))), back: backTxt, a: name(r.hit?.mover ?? m.moving), b: name(r.hit?.obstacle ?? m.fixed) })}
       </p>
       <p dir="auto" data-testid="motion-hardware">
-        {t(pins === 1 ? 'motion.swingHardware.one' : 'motion.swingHardware', { n: pins, d: fmtNum(m.pin.diameter), l: fmtNum(m.pin.length) })}
+        {m.kind === 'swing' ? t(pins === 1 ? 'motion.swingHardware.one' : 'motion.swingHardware', { n: pins, d: fmtNum(m.pin.diameter), l: fmtNum(m.pin.length) }) : t(via === 'crease' ? 'motion.creaseHardware' : 'motion.pinLidHardware')}
       </p>
-      <p className="note">{t('motion.swingHowTo')}</p>
+      <p className="note">{t(via === 'crease' ? 'motion.creaseHowTo' : via === 'pinLid' ? 'motion.pinLidHowTo' : 'motion.swingHowTo')}</p>
       <div className="row">
         <button onClick={() => apply((x) => removeMotion(x, m.id))} data-testid="motion-remove">
           <Icon name="trash" size={16} /> {t('motion.remove')}
