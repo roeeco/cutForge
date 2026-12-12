@@ -117,6 +117,8 @@ export const STYLES: StyleDef[] = [
   { id: 'breadBox', structure: 'rollTop', words: { roll: 'bread' }, group: 'boxes', uses: ['food'], status: 'beta' },
   // milestone 175 (boxes.py's FlexBox; plywood): the flex-door box with one door
   { id: 'flexBox', structure: 'flexDoor', words: { doors: 'one' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // PLYWOOD_ENGINE_PLAN.md 6d (plywood): the chest with an arched crown of living hinge
+  { id: 'archChest', structure: 'chest', words: { crown: 'arch' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'phoneStand', structure: 'stand', words: { slots: 1 }, sizes: { cardWidth: 80, cardThickness: 11 }, group: 'flat', uses: ['retail'], status: 'stable' },
   // cartons
   { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: { card: 'ECMA A20.20.01.01', corrugated: 'FEFCO 0210' }, codeChecked: true, status: 'stable' },

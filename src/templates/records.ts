@@ -167,6 +167,8 @@ export type PresetRecord = {
   fittings?: string;
   /** Milestone 176: boards built up on a pin-hinged lid (a chest's crown of slats between two ends). */
   crown?: boolean;
+  /** PLYWOOD_ENGINE_PLAN.md 6d: that crown an arch of living hinge over two ends (an arched chest). */
+  arch?: boolean;
   /** Milestone 183: boards of their own with teeth round them (gears) inside a box: a gearbox. */
   gears?: boolean;
   /** Milestone 183: a board with a game's squares engraved on it (twelve or more of one size). */
@@ -788,7 +790,12 @@ export function recordOf(d: Design): PresetRecord {
       if (lid.kind === 'liftoff' && (lid.style === 'plug' || lid.style === 'brim')) rec[lid.style] = true;
       if (lid.kind === 'hinged' && lid.pins) rec.pins = true;
       if (lid.kind === 'hinged' && lid.chest) rec.chest = true;
-      if (lid.kind === 'hinged' && lid.pins && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) rec.crown = true;
+      if (lid.kind === 'hinged' && lid.pins && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) {
+        rec.crown = true;
+        // 6d: the crown an arch of living hinge (boards on the lid bent round on each other)
+        const on = new Set(pinLidBoards(d, lid.lid));
+        if (Object.values(d.connections).some((c) => c.grown && c.kind === 'fold' && (c.radius ?? 0) > 0 && on.has(c.a.panelId) && on.has(c.b.panelId))) rec.arch = true;
+      }
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
       rec.corner = t.cornerKind;
@@ -891,7 +898,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

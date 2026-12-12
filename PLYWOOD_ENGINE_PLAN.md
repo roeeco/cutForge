@@ -208,7 +208,7 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 | 7 | Drop the lug-and-ear hinge (G7) and leave shared cut lines (G8) for later? | Yes |
 | 8 | Order: E0, then the small G steps, 4a/4d(i)/4e and 7, then T, while the test sheet waits for the rest? | Yes |
 
-## 12. Status (11 December 2026)
+## 12. Status (12 December 2026)
 
 **Built**, in the approved order, each behind a word whose default builds as before (fingerprints changed by additions only, except 4a's two sizes refused before that now build, R3):
 
@@ -241,6 +241,18 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 | 5b | A circle or rectangle window in a round box's bend, where it faces front (`window` on shape *round*) |
 | 5c | Flex-door box doors underneath (`opening`) |
 | 5d | **Arched lid box** (new card `archLid`): back, arched top and flap in one strip, a peg catch |
+| 6b | Sloped split of box and integrated-hinge lid (`splitDrop`: *level* / falling 10, 20 or 30 mm to the front), a tongue on the lid's front in a notch in the box's |
+| 6c | Padlock hasps on an integrated-hinge lid (`chestHasp`: 0, 1 or 2) |
+| 6d | **Arched chest**: an arched crown on the pin-hinged chest (`crown`: *polygon* / *arch*), a kind on the Chest card |
+| 6e | **Flip-top box** (new card `flipTop`): the integrated hinge on the sloped split, a plate with a hole half way up |
+
+**6b as built.** One word, the drop at the front, in place of §6's `splitFront` and `splitBack`: the line is level behind the knuckles (their clearance and a joint's room) and falls straight to the front. The lid's front grows down only between its side walls, which own the corners there.
+
+**6c as built.** The lid's walls stand flush on the box's, so no tongue can grow up from the box's front through the lid as milestone 82's does on a flat lid. Each hasp is a board standing on the box's base behind the front wall, tabbed into the base, up through a slot in the lid's top, with the padlock's hole above it. The lid's top and front wall move back a little as the lid opens. The board stands that far behind the front wall, and the slot is that much longer forward; both distances come from turning the lid in steps. The boards are refused where a divider stands.
+
+**6d as built.** On the pin-hinged chest (`chest` card), not the integrated hinge: two arched end plates and the strip over them. The arched chest's lock is not built.
+
+**Also fixed:** the boards of a lid with a tray of its own (the integrated hinge's lid) took the box's own names (`base`, `wall-e0`...) in `nameAll`, so ids collided. They are now `lidbase`, `lidwall-eN`, as `nameRoles` already names them.
 
 **Dropped:** P8 (the owner, 11 December 2026).
 
@@ -249,10 +261,7 @@ The app itself draws one 3 mm sheet once T, 4c, 4d(ii), 5a, 5b, 5d, 6b, 6c, G1, 
 | Step | Presets it gives or changes |
 |---|---|
 | T on other bends | Flex-door (both kinds), roll-top, bread box (tabs into the side plates); the box's arched lid (tabs into the end walls) |
-| 6a | Shaped lid tray on the integrated hinge |
-| 6b | Sloped split of box and lid (`splitFront`, `splitBack`) |
-| 6c | Hasp on a chest's lid tray |
-| 6d | **Treasure chest**: the arched chest as a kind on the Chest card |
-| 6e | **Flip-top box** (new card) |
+| 6a | Shaped lid tray on the integrated hinge. Not built: the lid is a tray, and a tray's base is its flat top; arched sides take a top that is not a tray's base (slats or a bent strip), so the lid needs a structure of its own, not an option on the tray |
+| 6d's lock | A hasp on the arched chest's front |
 
 **For the owner (R2: after the test cut, preset by preset):** tabs on today's bent presets; the *Keepsake* with slotted corners; the *Gift box*'s chamfered plate; the *Bottle box* with a pattern and corner feet; the arched chest first on the Chest card.

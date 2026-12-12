@@ -22,14 +22,14 @@ import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray'
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addChestHasps, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
 import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
 import { flatSeam, wingBands } from '../../model/wings';
 import { minWeb, tOf } from '../../model/materials';
-import { chestSizes } from '../../model/chestHinge';
+import { chestHaspPlan, chestSizes, splitLine } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
 import { addStack, stackLeast } from '../../model/stack';
 import { addEuroRails, addRackFront, addScrewTop, blockRoom, EURO_DEPTH, fittingsOf, rackFits, type RackKind } from './enclosure';
@@ -372,6 +372,24 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // PLYWOOD_ENGINE_PLAN.md 6b: the box and its integrated-hinge lid parted along a line falling to the front
+  out.push({
+    key: 'splitDrop', label: 'sen.splitDrop', type: 'choice', default: 0, addon: { off: 0 },
+    options: [0, 10, 20, 30].map((v) => ({ value: v, label: `sen.splitDrop.${v}` as MsgKey })),
+    when: (p, m) => m.kind === 'plywood' && p.lid === 'chest',
+    allowed: (v, p, m) => Number(v) === 0 || (m.kind === 'plywood' && p.lid === 'chest' && cleanWith(def(), m, p, 'splitDrop', v) && splitHolds(builtFor(def(), m, { ...p, splitDrop: v }))),
+    why: () => 'sen.why.splitDrop',
+    affects: ['walls'],
+  });
+  // PLYWOOD_ENGINE_PLAN.md 6c: padlock hasps through the integrated-hinge lid's top
+  out.push({
+    key: 'chestHasp', label: 'sen.chestHasp', type: 'choice', default: 0, addon: { off: 0 },
+    options: [0, 1, 2].map((v) => ({ value: v, label: `sen.chestHasp.${v}` as MsgKey })),
+    when: (p, m) => m.kind === 'plywood' && p.lid === 'chest',
+    allowed: (v, p, m) => Number(v) === 0 || (m.kind === 'plywood' && p.lid === 'chest' && haspFits(builtFor(def(), m, { ...p, chestHasp: 0 }), Number(v)) && cleanWith(def(), m, p, 'chestHasp', v)),
+    why: () => 'sen.why.chestHasp',
+    affects: ['walls'],
+  });
   // PLYWOOD_ENGINE_PLAN.md 4c: a rim ring on a rounded box's walls, open on top (it keeps the bends round at the top)
   out.push({
     key: 'topRing', label: 'sen.topRing', type: 'choice', default: 'none', addon: { off: 'none' },
@@ -725,7 +743,16 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   else if (kindLid && p.lid === 'pins' && Number(p.lids) === 2) addTwoPinLids(d, tray, pinOf(p, d.material));
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
   // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
-  else if (kindLid && p.lid === 'chest') addChestLid(d, tray);
+  else if (kindLid && p.lid === 'chest') {
+    const lt = addChestLid(d, tray);
+    // 6b: parted along a line falling to the front
+    if (lt && Number(p.splitDrop) > 0 && d.trays[lt]?.chest) {
+      d.trays[lt].chest!.split = Number(p.splitDrop);
+      solve(d);
+    }
+    // 6c: padlock hasps through its top
+    if (lt && Number(p.chestHasp) > 0) addChestHasps(d, lt, Number(p.chestHasp));
+  }
   else if (kindLid && (p.lid === 'plug' || p.lid === 'brim')) {
     // milestone 173: a plug or a brim under the lid's top reaches into the box: the dividers stop under it
     setBoxLid(d, tray, 'liftoff', p.lid);
@@ -841,6 +868,18 @@ export function setBendTabs(d: Design, trayId: string | null | undefined, p: Par
   if (!trayId || (p.bendTabs !== 'base' && p.bendTabs !== 'seated') || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
   d.trays[trayId].bendTabs = p.bendTabs;
   solve(d);
+}
+
+/** 6c: do `n` padlock hasps fit through a design's integrated-hinge lid (built without them)? */
+export function haspFits(d: Design, n: number): boolean {
+  const lid = Object.values(d.trays ?? {}).find((t) => !!t.chest);
+  return !!lid && !!chestHaspPlan(d, lid, n, 8);
+}
+
+/** 6b: does every integrated-hinge lid that asks for a sloped split part along one? */
+export function splitHolds(d: Design): boolean {
+  const ls = Object.values(d.trays ?? {}).filter((t) => (t.chest?.split ?? 0) > 0);
+  return ls.length > 0 && ls.every((t) => !!splitLine(d, t));
 }
 
 /** 5b: does every tray that asks for a window in its bend have one cut? */

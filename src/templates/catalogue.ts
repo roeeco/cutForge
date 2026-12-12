@@ -397,7 +397,13 @@ export const CATALOGUE: Card[] = [
   },
   // milestone 176 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.6, E5): boxes whose lids are on pin hinges
   { id: 'diceBox', title: 'card.diceBox', group: 'boxes', status: 'beta', view: { dir: 'high' }, challenges: [], variants: [{ id: 'diceBox', structure: 'diceBox', match: { body: 'cross', lid: 'hinged', pins: true, plate: true } }] },
-  { id: 'chest', title: 'card.chest', group: 'boxes', status: 'beta', challenges: [], variants: [{ id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } }] },
+  // PLYWOOD_ENGINE_PLAN.md 6e (beta, plywood): the integrated hinge parted along a sloped line, a plate with a hole inside
+  { id: 'flipTop', title: 'card.flipTop', group: 'boxes', status: 'beta', challenges: [], view: { dir: 'side34' }, variants: [{ id: 'flipTop', structure: 'flipTop', match: { body: 'cross', lid: 'hinged', chest: true, plate: true } }] },
+  { id: 'chest', title: 'card.chest', group: 'boxes', status: 'beta', challenges: [], variants: [
+    { id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } },
+    // PLYWOOD_ENGINE_PLAN.md 6d: the arched chest (second: the crown chest stays first until the owner's test cut, R2)
+    { id: 'archChest', structure: 'chest', style: 'archChest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true, arch: true } },
+  ] },
   // milestone 183 (beta, plywood; BOXES_PLYWOOD_PLAN.md E10): cards built on parts (gears, a game's board)
   { id: 'gearbox', title: 'card.gearbox', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'gearbox', structure: 'gearbox', match: { body: 'cross', lid: 'none', gears: true } }] },
   { id: 'gameBoard', title: 'card.gameBoard', group: 'more', status: 'beta', view: { dir: 'high' }, challenges: [], variants: [{ id: 'gameBoard', structure: 'gameBoard', match: { body: 'cross', lid: 'liftoff', game: true } }] },
@@ -553,6 +559,7 @@ const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
   ] },
   { group: 'gift', cards: [
     { id: 'chest', cards: ['chest'] },
+    { id: 'flipTop', cards: ['flipTop'] },
     { id: 'showcase', cards: ['showcase'] },
     { id: 'frame', cards: ['frame'] },
   ] },

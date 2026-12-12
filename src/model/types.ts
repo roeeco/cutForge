@@ -939,7 +939,12 @@ export type Tray = {
    * outer face on knuckles in the side walls (discs turning in them, its back wall's pins in their slots). Absent: a
    * cap that lifts off.
    */
-  chest?: { open: number };
+  /**
+   * `split` (PLYWOOD_ENGINE_PLAN.md 6b): the line the box and its lid part along falls this much (mm) from a level run
+   * at the back (the knuckles') to the front, the lid's side and front walls reaching down as far as the box's are cut
+   * away, a tongue on the lid's front in a notch in the box's. Absent or 0: level, as before.
+   */
+  chest?: { open: number; split?: number };
   /** A lid of its own moved by the student (milestone 76): where it lies beside its box, the corner of its outline nearest the box's front left, in the box base's coordinates. Absent: at the box's front right, 20 mm clear. */
   lidAt?: { x: number; y: number };
   /**

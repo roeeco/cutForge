@@ -14,11 +14,11 @@ import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, w
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
-import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
+import { CHEST_OPEN, applyChestHinges, chestFrame, chestHaspPlan, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
-import { v3dot } from '../geom/v3';
+import { v3cross, v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
@@ -742,6 +742,37 @@ export function addChestLid(d: Design, trayId: string, h?: number): string | nul
   }
   solve(d);
   return tid;
+}
+
+/**
+ * 6c: padlock hasps on an integrated-hinge lid (`chestHaspPlan`): `n` boards standing on the box's base behind its
+ * front wall, tabbed into the base, each through a slot in the lid's top with a padlock's hole above it. Returns their
+ * ids (left to right), or null when they do not fit.
+ */
+export function addChestHasps(d: Design, lidTray: string, n: number, hole = 8): string[] | null {
+  const lid = d.trays?.[lidTray];
+  const P = lid?.chest ? chestHaspPlan(d, lid, n, hole) : null;
+  if (!lid || !P) return null;
+  const { F } = P;
+  const Lt = d.panels[lid.baseId];
+  // the board's material from a0 forward: along u × v (u the line, v up) or against it
+  const side = v3dot(v3cross(F.dir, F.up), F.fwd) >= 0 ? 1 : -1;
+  const ids: string[] = [];
+  for (const [s0, s1] of P.spans) {
+    // the slot in the lid's top: the board's span and the play along the line, the slot's run across it
+    const c0 = toLocalOf(Lt.frame, F.at(s0 - P.fit, P.slot[0], 0)), c1 = toLocalOf(Lt.frame, F.at(s1 + P.fit, P.slot[1], 0));
+    addDetail(d, Lt.id, 'rect', 'cut', (c0.x + c1.x) / 2, (c0.y + c1.y) / 2, Math.abs(c1.x - c0.x), Math.abs(c1.y - c0.y));
+    const w = s1 - s0, h = P.top - P.foot, cy = P.holeB - P.foot;
+    const ring = Array.from({ length: 36 }, (_, k) => ({ x: w / 2 + (P.hole / 2) * Math.cos((k * Math.PI) / 18), y: cy + (P.hole / 2) * Math.sin((k * Math.PI) / 18) }));
+    const id = addFreePanel(d, { frame: { o: F.at(s0, P.a0, P.foot), u: F.dir, v: F.up }, side, outer: [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], holes: [ring] });
+    if (!id) return null;
+    if (d.panels[lid.baseId].material) d.panels[id].material = d.panels[lid.baseId].material;
+    ids.push(id);
+  }
+  solve(d);
+  for (const id of ids) connectSeams(d, id);
+  solve(d);
+  return ids;
 }
 
 /**
