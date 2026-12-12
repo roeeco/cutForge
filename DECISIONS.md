@@ -1314,3 +1314,8 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   fold's limit, since the two always meet at the crease). A flap with any seam or glue to a board outside its part of
   the net is refused with that board's name. While a lid is under Test motion it is shown shut (as when picked), so
   the trial and the stage's opened-back lid never turn it twice.
+- **A slide is two split pins in one slot** (same day, M3): of the plan's guides, the one the allowed hardware builds
+  with nothing else to cut: two pins S apart (so it cannot turn) in a round-ended slot whose ends are the stops, the
+  legs folded across the slot to keep it on. Stroke `L − W − S`. The slot is laid out from the record on every solve,
+  like a pivot's bores; a slot the student drew is used as it is. Two slides may share a slot (a reused bore may have
+  several users, a made one one owner); the sweep keeps them apart.

@@ -72,7 +72,20 @@ export type Hinge = MotionBase & {
   bores: Bore[];
 };
 
-export type Motion = Pivot | Swing | Hinge;
+/**
+ * A board sliding on another (M3, `sliderSlot`): two split pins, fixed in the moving board along `dir`, run in one
+ * straight slot cut through the fixed board; the slot's ends are the stops. Rest is the moving board where it lies;
+ * it travels `back` mm against `dir` and `fwd` mm along it (the slot's length is `back + spacing + fwd + width`).
+ * The pins' bores in the moving board and the slot are its `bores` (the slot reused when the student drew it).
+ */
+export type Slide = MotionBase & {
+  kind: 'slide';
+  axis: { via: 'slot'; /** Unit direction in the fixed board's own coordinates. */ dir: P2; /** The pins in the moving board's coordinates. */ pins: P2[]; back: number; fwd: number };
+  bores: Bore[];
+  pin: Fastener;
+};
+
+export type Motion = Pivot | Swing | Hinge | Slide;
 
 /**
  * A persistent alignment (mech_and_optimise plan A1), kept on the moving **root** board (`Panel.mate`): its own feature

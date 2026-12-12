@@ -44,7 +44,7 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [~] | [M1](#m1) · Spin and test | A1, F0 for selected stock | A wheel has aligned bores, a retained pin and a view-only motion control. *Done for the short path (a board already lying flat on its host); see the handoff at the end.* |
 | [ ] | [L3](#l3) · Recognize more boxes | L2 | Floor, grown and placed boards preserve orientation, windows, dividers, cap depth and display slopes. |
 | [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff), a card flap on its own crease and a pinned lid on its own pins (the fifth handoff); no cut stop or arc-slot limit, no exported-hinge coupon.* |
-| [ ] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. |
+| [~] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. *Done for two guides (`sliderSlot`: two split pins in one slot, a drawn slot reused, two markers sharing one track; see the sixth handoff); one pin in a slot, captive rails, the crank-and-yoke and a standing upright not yet.* |
 | [ ] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. |
 | [ ] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. |
 | [ ] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. |
@@ -64,7 +64,8 @@ Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, f
 - **M1 · Spin and test:** the full A1 route for any wheel (not only one lying flat on its host); an optional limited pivot with a follower in an arc slot.
 - **M2 · Swing:** a verified exported hinge with its cut axle and keeper; a physical stop (an optional limited pivot with a follower in an arc slot). *Creases and pinned lids are done.*
 - **L3 · Recognize more boxes:** floor, grown and placed boards with windows, dividers, cap depth and slopes. *Not started.*
-- **M3 · Slide**, **M4 · Couple gears**, **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
+- **M3 · Slide:** one pin in a slot (`pinSlotLink`), captive rails (`sliderRails`), the crank-and-yoke linkage, a standing upright on a guided foot. *Two pins in a slot are done.*
+- **M4 · Couple gears**, **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
 - **X1 · Preserve motion when changing layout**, **X2 · Broaden coverage and pilot:** *not started.*
 
 [L1 preview and commit](#l1) · [M1 wheel fixture](#m1) · [Shared clearance and export checks](#checks) · [Verification checklist](#verification)
@@ -706,4 +707,33 @@ refusal text, the pinned lid's range).
 
 **Not done.** A cut stop or arc-slot limit; physical evidence of a crease's fatigue; a flap on a grown board that
 also carries a mate.
+
+## Handoff · sixth change (two pins in a slot, M3 *Two guides*)
+
+**What it does.** *Make it move* on a board lying flat on another now asks **How it moves**: *Spin* (the M1 pin) or
+*Slide*. A slide is two classroom split pins fixed in the moving board, S apart along the travel, in one straight
+round-ended slot through the board under it; the slot's ends are the stops, so the stroke is `L − W − S` (L the slot's
+overall length, W its width, the pin plus running play). The legs fold across the slot underneath, keeping the board
+on; two pins keep it from turning. Apply is one step; Test motion is in mm; Remove takes the slot and the pins' holes.
+
+**Choices.** The way: the fixed board's longer usable way through the moving board's middle (*Slide the other way*
+for the other). The slot runs as far as the fixed board allows from the rest pins (a web from its outline and other
+cuts, every half millimetre); S is six tenths of the moving board's usable length along the travel, at least two slot
+widths. A round-ended slot the student drew under the board's middle (its centre line within 0.5 mm) is used as it is,
+its own way and length, and kept on Remove. A second board on a slot another slide made shares it (one track); each
+then stops at the other's footprint (the sweep), so markers on one number line never cross, and when the first goes
+its slot passes to the second.
+
+**Code.** `src/model/slide.ts` (offer, add), `Slide` in `motionTypes.ts`, `slotOf`/`onHost` and the slide's
+reconciliation in `motion.ts`, `motionPose` (a translation along the fixed board's own axes), `sweepSlide`,
+`slideRange` and the slide's issues in `motionChecks.ts` (the turning and sliding sweeps share `bodies`, `firstHit`,
+`poseHit`), `flatPair` shared with the pivot in `motionOps.ts`, `check.ts` (two pins, three bores, a shared slot),
+`MotionUI` (`Segmented` kind, `SlideOfferBody`, `SlideCard`), the printed plan (`spec.slidePins`).
+
+**Tests.** `tests/slide.test.ts` (stroke formula, slot sized and turned, symmetric travel, pose along the fixed board's
+x, a board in the way, a drawn slot reused and kept, refusals), `tests/motionRail.test.ts` (the plan's number line: two
+markers on one track, no crossing, not glued, the slot handed over), `tests/e2e/motion-slide.spec.ts`.
+
+**Not done.** One pin in a slot (a swivelling link), captive rails and lips with a removable end stop, the crank and
+yoke, a standing upright on a guided foot, and a physical coupon of the split pin's legs across a slot.
 

@@ -43,7 +43,7 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
       const row = (m: (typeof pins)[number]) => {
         const v = { d: fmtNum(m.pin.diameter), a: panelLabel(d, m.moving, t), b: panelLabel(d, m.fixed, t) };
         // an edge hinge: one pin to each hinge, long enough for its knuckles
-        return m.kind === 'swing' ? t('spec.hingePins', { ...v, n: new Set(m.knuckles.map((k) => k.group)).size, l: fmtNum(m.pin.length) }) : t('spec.splitPin', v);
+        return m.kind === 'swing' ? t('spec.hingePins', { ...v, n: new Set(m.knuckles.map((k) => k.group)).size, l: fmtNum(m.pin.length) }) : m.kind === 'slide' ? t('spec.slidePins', { ...v, l: fmtNum(m.pin.length) }) : t('spec.splitPin', v);
       };
       return t('spec.hardware', { list: pins.map(row).join(' · ') });
     },

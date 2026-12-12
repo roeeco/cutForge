@@ -7,13 +7,14 @@ import { useStore, useT } from '../store/store';
 import { useMotionTrial } from '../store/motionTrial';
 import { addPivot, detachMotion, movePivot, pivotCandidate, removeMotion, setPinDiameter, type NoPivot } from '../model/motionOps';
 import { boreDiameter, motionsFor } from '../model/motion';
-import { sweepOf, swingRange } from '../model/motionChecks';
+import { slideRange, sweepOf, swingRange } from '../model/motionChecks';
 import { SPLIT_PIN } from '../model/mechanismFit';
-import type { Hinge, Pivot, Swing } from '../model/motionTypes';
+import type { Hinge, Pivot, Slide, Swing } from '../model/motionTypes';
 import { addHinge, hingeOffer, type HingeOffer, type NoHinge } from '../model/existingHinge';
 import type { Design } from '../model/types';
 import { panelLabel } from '../model/names';
-import { NumField } from './NumField';
+import { NumField, Segmented } from './NumField';
+import { addSlide, slideOffer, type NoSlide, type SlideOffer } from '../model/slide';
 import { Icon } from './icons';
 import { fmtNum } from '../i18n';
 
@@ -27,22 +28,39 @@ export function MotionSection({ panelId }: { panelId: string }) {
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const [offer, setOffer] = useState(false);
+  // what the offer makes: a pin to spin on, or two pins in a slot to slide along (its way along or across the board under it)
+  const [kind, setKind] = useState<'pivot' | 'slide'>('pivot');
+  const [across, setAcross] = useState(false);
   const motions = motionsFor(d, panelId);
   // a hinge the design already has (a crease, a lid's pins) is offered before a new pin
   const hinge = useMemo(() => (motions.length ? null : hingeOffer(d, panelId)), [d, panelId, motions.length]);
   const cand = useMemo(() => (motions.length || hinge ? null : pivotCandidate(d, panelId)), [d, panelId, motions.length, hinge]);
   // a new board, or a motion made or undone: back to the plain button
   useEffect(() => setOffer(false), [panelId, motions.length]);
-  if (motions.length) return <>{motions.map((m) => (m.kind === 'pivot' ? <PivotCard key={m.id} d={d} m={m} /> : <SwingCard key={m.id} d={d} m={m} />))}</>;
+  const slide = useMemo(() => (offer && kind === 'slide' && cand ? slideOffer(d, panelId, { across }) : null), [d, panelId, offer, kind, across, cand]);
+  if (motions.length) return <>{motions.map((m) => (m.kind === 'pivot' ? <PivotCard key={m.id} d={d} m={m} /> : m.kind === 'slide' ? <SlideCard key={m.id} d={d} m={m} /> : <SwingCard key={m.id} d={d} m={m} />))}</>;
   const name = (id: string) => panelLabel(d, id, t);
   if (hinge) return hinge.ok || !HINGE_QUIET.includes(hinge.reason) ? <HingeOfferCard d={d} offer={hinge} panelId={panelId} offer_={offer} setOffer={setOffer} /> : null;
   if (!cand || (!cand.ok && QUIET.includes(cand.reason))) return null;
   return (
     <div className="subsection motion" data-testid="motion-section">
+      {offer && (
+        <Segmented
+          label={t('motion.kind')}
+          value={kind}
+          options={[
+            { value: 'pivot', label: t('motion.kind.pivot'), testId: 'motion-kind-pivot' },
+            { value: 'slide', label: t('motion.kind.slide'), testId: 'motion-kind-slide' },
+          ]}
+          onChange={(v) => setKind(v as 'pivot' | 'slide')}
+        />
+      )}
       {!offer ? (
         <button onClick={() => setOffer(true)} data-testid="motion-make">
           <Icon name="play" size={16} /> {t('motion.make')}
         </button>
+      ) : kind === 'slide' && slide ? (
+        <SlideOfferBody d={d} o={slide} panelId={panelId} across={across} setAcross={setAcross} cancel={() => setOffer(false)} />
       ) : cand.ok ? (
         <div className="motion-offer" data-testid="motion-offer">
           <strong>{t('motion.pivot')}</strong>
@@ -72,6 +90,116 @@ export function MotionSection({ panelId }: { panelId: string }) {
           <button onClick={() => setOffer(false)}>{t('motion.cancel')}</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The slide on offer: two split pins in the moving board, the slot in the board under it, the travel; or why not. */
+function SlideOfferBody({ d, o, panelId, across, setAcross, cancel }: { d: Design; o: SlideOffer | NoSlide; panelId: string; across: boolean; setAcross: (v: boolean) => void; cancel: () => void }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const name = (id: string) => panelLabel(d, id, t);
+  if (!o.ok)
+    return (
+      <div className="motion-offer" data-testid="motion-refused">
+        <p className="note" role="status">
+          {t(`motion.no.${o.reason}` as 'motion.no.joined', { other: o.other ? name(o.other) : '' })}
+        </p>
+        {!across && o.reason === 'noTravel' && (
+          <button onClick={() => setAcross(true)} data-testid="slide-across">
+            {t('motion.slideAcross')}
+          </button>
+        )}
+        <button onClick={cancel}>{t('motion.cancel')}</button>
+      </div>
+    );
+  return (
+    <div className="motion-offer" data-testid="motion-offer">
+      <strong>{t('motion.slide')}</strong>
+      <p className="note">{t('motion.slideNote', { moving: name(o.moving), fixed: name(o.fixed) })}</p>
+      <p dir="auto" data-testid="slide-travel">
+        {t('motion.slideTravel', { mm: fmtNum(Math.round((o.back + o.fwd) * 10) / 10) })}
+      </p>
+      <p className="note" dir="auto" data-testid="motion-holes">
+        {o.slot
+          ? t('motion.slideOwnSlot', { fixed: name(o.fixed), a: fmtNum(boreDiameter(o.plan.fastener, false)), moving: name(o.moving) })
+          : t('motion.slideHoles', { w: fmtNum(boreDiameter(o.plan.fastener, true)), fixed: name(o.fixed), a: fmtNum(boreDiameter(o.plan.fastener, false)), moving: name(o.moving), s: fmtNum(o.spacing) })}
+      </p>
+      {!o.slot && (
+        <button onClick={() => setAcross(!across)} aria-pressed={across} data-testid="slide-across">
+          {t('motion.slideAcross')}
+        </button>
+      )}
+      <div className="row">
+        <button className="primary" onClick={() => apply((x) => { const n = slideOffer(x, panelId, { across }); if (n.ok) addSlide(x, n); })} data-testid="motion-apply">
+          {t('motion.apply')}
+        </button>
+        <button onClick={cancel} data-testid="motion-cancel">
+          {t('motion.cancel')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A board sliding on two pins in a slot (M3): Test motion along its travel in mm (view only), where it stops and
+ * why, the pins to buy, how it goes together, and Remove (the pins' holes and its own slot go).
+ */
+function SlideCard({ d, m }: { d: Design; m: Slide }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const trial = useMotionTrial((s) => s.trial);
+  const { setTrial } = useMotionTrial.getState();
+  const name = (id: string) => panelLabel(d, id, t);
+  const r = useMemo(() => slideRange(d, m), [d, m]);
+  const value = trial?.motion === m.id && trial.design === d.id ? trial.value : 0;
+  const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: Math.max(-r.back, Math.min(r.fwd, Math.round(v * 10) / 10)) });
+  const mm = t('unit.mm');
+  const short = r.fwd < m.axis.fwd - 0.01 || r.back < m.axis.back - 0.01;
+  return (
+    <div className="subsection motion" data-testid="motion-section">
+      <strong>{t('motion.slides', { moving: name(m.moving), fixed: name(m.fixed) })}</strong>
+      <label className="motion-test">
+        <span>{t('motion.test')}</span>
+        <input
+          type="range"
+          min={-r.back}
+          max={r.fwd}
+          step={0.5}
+          value={value}
+          onChange={(e) => set(Number(e.target.value))}
+          onKeyDown={(e) => e.key === 'Escape' && setTrial(null)}
+          aria-valuetext={`${fmtNum(value)} ${mm}`}
+          data-testid="motion-scrub"
+        />
+        <span dir="ltr" data-testid="motion-angle">
+          {fmtNum(value)} {mm}
+        </span>
+      </label>
+      <div className="row">
+        <button onClick={() => setTrial(null)} disabled={!value} data-testid="motion-reset">
+          {t('motion.reset')}
+        </button>
+      </div>
+      <p className="note" role="status" data-testid="motion-clearance" data-status={r.fwd < 0.5 && r.back < 0.5 && r.hit ? 'blocked' : r.unverified ? 'unverified' : short ? 'range' : 'clear'}>
+        {r.fwd < 0.5 && r.back < 0.5 && r.hit
+          ? t('motion.swingStuck', { a: name(r.hit.mover), b: name(r.hit.obstacle) })
+          : r.unverified
+            ? t('motion.unverified')
+            : short && r.hit
+              ? t('motion.slideBlocked', { back: fmtNum(r.back), fwd: fmtNum(r.fwd), a: name(r.hit.mover), b: name(r.hit.obstacle) })
+              : t('motion.slideStops', { back: fmtNum(r.back), fwd: fmtNum(r.fwd) })}
+      </p>
+      <p dir="auto" data-testid="motion-hardware">
+        {t('motion.swingHardware', { n: m.axis.pins.length, d: fmtNum(m.pin.diameter), l: fmtNum(m.pin.length) })}
+      </p>
+      <p className="note">{t('motion.slideHowTo')}</p>
+      <div className="row">
+        <button onClick={() => apply((x) => removeMotion(x, m.id))} data-testid="motion-remove">
+          <Icon name="trash" size={16} /> {t('motion.remove')}
+        </button>
+      </div>
     </div>
   );
 }

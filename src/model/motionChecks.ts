@@ -3,7 +3,7 @@
 // apart: clear within the tested resolution, blocked (with the pair and the first blocked interval), unverified.
 import polygonClipping, { type Polygon } from 'polygon-clipping';
 import type { Design, V3 } from './types';
-import type { Motion } from './motionTypes';
+import type { Motion, Slide } from './motionTypes';
 import type { Issue } from './validate';
 import { frameNormal, matDir, toWorld } from './frame';
 import { tOf } from './materials';
@@ -13,7 +13,7 @@ import { coaxial, resolveFeature } from './featureRefs';
 import { pivotAxis } from './motionPose';
 import { measuredLay, movingRefOf } from './mateFrame';
 import { boreFits, motionGroup } from './motionOps';
-import { boreDiameter, motionsOf, pivotPointOn } from './motion';
+import { boreDiameter, motionsOf, onHost, pivotPointOn, slotOf } from './motion';
 import { hingeLimits } from './existingHinge';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
 
@@ -49,11 +49,80 @@ export function sweepPivot(d: Design, m: Motion, opts: SweepOpts = {}): Sweep {
   const n = v3norm(ax.n);
   const e1 = v3norm(Math.abs(n[0]) < 0.9 ? v3cross(n, [1, 0, 0]) : v3cross(n, [0, 1, 0]));
   const e2 = v3cross(n, e1);
+  const group = motionGroup(d, m);
+  const { movers, all } = bodies(d, group, { o: ax.p, e1, e2, n }, opts.ignore);
+  if (!movers.length) return { status: 'clear', resolution: 0 };
+  const R = Math.max(...movers.flatMap((b) => b.poly.map((q) => Math.hypot(q[0], q[1]))));
+  const mz0 = Math.min(...movers.map((b) => b.z0)), mz1 = Math.max(...movers.map((b) => b.z1));
+  // the swept disk and the moving boards' thickness: boards outside both cannot be met
+  const obstacles = all.filter((b) => Math.min(b.z1, mz1) - Math.max(b.z0, mz0) > Z_EPS && boxDist(b.box) < R + 1e-6);
+  const step = opts.step ?? 0.5, range = opts.range ?? 360;
+  const dTheta = Math.min(5, ((step / Math.max(R, 1e-6)) * 180) / Math.PI);
+  const N = Math.max(1, Math.ceil(range / dTheta));
+  if (!obstacles.length) return { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
+  if ((N + 1) * obstacles.length * movers.length > (opts.budget ?? 40000)) return { status: 'unverified', reason: 'budget' };
+  const sign = opts.back ? -1 : 1;
+  const hit = firstHit(N, (i) => {
+    const deg = (sign * range * i) / N;
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    return { at: deg, hit: poseHit(movers, obstacles, ([x, y]) => [c * x - sn * y, sn * x + c * y]) };
+  });
+  return hit ?? { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
+}
+
+/**
+ * Slide a slide along its travel (one way, `range` mm) and find the first place a moving board's material meets
+ * another board's, in the fixed board's plane: boards lying in it by their outlines, boards across it by their slabs.
+ */
+export function sweepSlide(d: Design, m: Slide, opts: SweepOpts = {}): Sweep {
+  const F = d.panels[m.fixed]?.frame;
+  if (!F) return { status: 'unverified', reason: 'noAxis' };
+  const group = motionGroup(d, m);
+  const { movers, all } = bodies(d, group, { o: F.o, e1: F.u, e2: F.v, n: frameNormal(F) }, opts.ignore);
+  const range = opts.range ?? 0, step = opts.step ?? 0.5;
+  if (!movers.length || range <= 0) return { status: 'clear', resolution: 0 };
+  const sign = opts.back ? -1 : 1;
+  const dx = sign * m.axis.dir.x, dy = sign * m.axis.dir.y;
+  const mz0 = Math.min(...movers.map((b) => b.z0)), mz1 = Math.max(...movers.map((b) => b.z1));
+  // the box the moving boards sweep: boards outside it, or off their thickness, cannot be met
+  const bx = [Math.min(...movers.map((b) => b.box[0])), Math.min(...movers.map((b) => b.box[1])), Math.max(...movers.map((b) => b.box[2])), Math.max(...movers.map((b) => b.box[3]))];
+  const sw = [bx[0] + Math.min(0, dx * range), bx[1] + Math.min(0, dy * range), bx[2] + Math.max(0, dx * range), bx[3] + Math.max(0, dy * range)];
+  const obstacles = all.filter((b) => Math.min(b.z1, mz1) - Math.max(b.z0, mz0) > Z_EPS && !(b.box[2] <= sw[0] || sw[2] <= b.box[0] || b.box[3] <= sw[1] || sw[3] <= b.box[1]));
+  const N = Math.max(1, Math.ceil(range / step));
+  if (!obstacles.length) return { status: 'clear', resolution: round(range / N) };
+  if ((N + 1) * obstacles.length * movers.length > (opts.budget ?? 40000)) return { status: 'unverified', reason: 'budget' };
+  const hit = firstHit(N, (i) => {
+    const t = (range * i) / N;
+    return { at: sign * t, hit: poseHit(movers, obstacles, ([x, y]) => [x + dx * t, y + dy * t]) };
+  });
+  return hit ?? { status: 'clear', resolution: round(range / N) };
+}
+
+/** Walk the poses 0…N; the first blocked interval, or null when none is. */
+function firstHit(N: number, at: (i: number) => { at: number; hit: { mover: string; obstacle: string } | null }): Sweep | null {
+  let first: { mover: string; obstacle: string; from: number } | null = null;
+  let last = 0;
+  for (let i = 0; i <= N; i++) {
+    const p = at(i);
+    if (p.hit && !first) first = { ...p.hit, from: p.at };
+    if (first) {
+      if (!p.hit) break;
+      last = p.at;
+    }
+  }
+  return first ? { status: 'blocked', mover: first.mover, obstacle: first.obstacle, from: round(first.from), to: round(last) } : null;
+}
+
+/**
+ * Every board as a body in a projection (a point, two axes across `n`, and `n`): the moving group's and the rest
+ * (guides and `ignore` left out).
+ */
+function bodies(d: Design, group: Set<string>, P: { o: V3; e1: V3; e2: V3; n: V3 }, ignore?: string[]): { movers: Body[]; all: Body[] } {
+  const { e1, e2, n } = P;
   const to2 = (w: V3): [number, number, number] => {
-    const q = v3sub(w, ax.p);
+    const q = v3sub(w, P.o);
     return [v3dot(q, e1), v3dot(q, e2), v3dot(q, n)];
   };
-  const group = motionGroup(d, m);
   const guides = constructionSet(d);
   const body = (id: string): Body | null => {
     const p = d.panels[id];
@@ -72,40 +141,17 @@ export function sweepPivot(d: Design, m: Motion, opts: SweepOpts = {}): Sweep {
     return { id, poly, z0: Math.min(...zs), z1: Math.max(...zs), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
   };
   const movers = [...group].map(body).filter((b): b is Body => !!b);
-  if (!movers.length) return { status: 'clear', resolution: 0 };
-  const R = Math.max(...movers.flatMap((b) => b.poly.map((q) => Math.hypot(q[0], q[1]))));
-  const mz0 = Math.min(...movers.map((b) => b.z0)), mz1 = Math.max(...movers.map((b) => b.z1));
-  // the swept disk and the moving boards' thickness: boards outside both cannot be met
-  const obstacles = d.order
-    .filter((id) => !group.has(id) && !guides.has(id) && !opts.ignore?.includes(id) && d.panels[id])
+  const all = d.order
+    .filter((id) => !group.has(id) && !guides.has(id) && !ignore?.includes(id) && d.panels[id])
     .map(body)
-    .filter((b): b is Body => !!b && Math.min(b.z1, mz1) - Math.max(b.z0, mz0) > Z_EPS && boxDist(b.box) < R + 1e-6);
-  const step = opts.step ?? 0.5, range = opts.range ?? 360;
-  const dTheta = Math.min(5, ((step / Math.max(R, 1e-6)) * 180) / Math.PI);
-  const N = Math.max(1, Math.ceil(range / dTheta));
-  if (!obstacles.length) return { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
-  if ((N + 1) * obstacles.length * movers.length > (opts.budget ?? 40000)) return { status: 'unverified', reason: 'budget' };
-  let first: { mover: string; obstacle: string; from: number } | null = null;
-  let last = 0;
-  const sign = opts.back ? -1 : 1;
-  for (let i = 0; i <= N; i++) {
-    const deg = (sign * range * i) / N;
-    const hit = poseHit(movers, obstacles, deg);
-    if (hit && !first) first = { ...hit, from: deg };
-    if (first) {
-      if (!hit) break;
-      last = deg;
-    }
-  }
-  if (!first) return { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
-  return { status: 'blocked', mover: first.mover, obstacle: first.obstacle, from: round(first.from), to: round(last) };
+    .filter((b): b is Body => !!b);
+  return { movers, all };
 }
 
-/** The first moving board and obstacle that overlap at this angle, or null. */
-function poseHit(movers: Body[], obstacles: Body[], deg: number): { mover: string; obstacle: string } | null {
-  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+/** The first moving board and obstacle that overlap with the moving boards moved by `X` (in the projection), or null. */
+function poseHit(movers: Body[], obstacles: Body[], X: (q: [number, number]) => [number, number]): { mover: string; obstacle: string } | null {
   for (const mv of movers) {
-    const poly = mv.poly.map(([x, y]) => [c * x - s * y, s * x + c * y] as [number, number]);
+    const poly = mv.poly.map(X);
     const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
     const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     for (const ob of obstacles) {
@@ -189,6 +235,34 @@ export function swingRange(d: Design, m: Motion): SwingRange {
   return r;
 }
 
+/** Does a slot (centre, overall length, width, turn) lie on its board, a web clear of the outline and other cuts? */
+function slotFits(d: Design, panelId: string, sl: { cx: number; cy: number; w: number; h: number; rot: number }, ignore: string[]): boolean {
+  const a = (sl.rot * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), half = (sl.w - sl.h) / 2;
+  const n = Math.max(1, Math.ceil((2 * half) / 0.5));
+  for (let i = 0; i <= n; i++) {
+    const s = -half + (2 * half * i) / n;
+    if (boreFits(d, panelId, { x: sl.cx + dx * s, y: sl.cy + dy * s }, sl.h, ignore) !== null) return false;
+  }
+  return true;
+}
+
+/** How far a slide travels each way from rest (mm): its slot's ends, cut short where a board is in the way. */
+export type SlideRange = { fwd: number; back: number; hit: { mover: string; obstacle: string } | null; unverified: boolean };
+const slideRanges = new WeakMap<Design, Map<string, SlideRange>>();
+export function slideRange(d: Design, m: Slide): SlideRange {
+  let map = slideRanges.get(d);
+  if (!map) slideRanges.set(d, (map = new Map()));
+  let r = map.get(m.id);
+  if (r) return r;
+  // the fixed board is what the board slides on (its slot is the guide): only other boards can be in the way
+  const a = sweepSlide(d, m, { range: m.axis.fwd, ignore: [m.fixed] }), b = sweepSlide(d, m, { range: m.axis.back, back: true, ignore: [m.fixed] });
+  const lim = (s: Sweep, max: number) => (s.status === 'blocked' ? Math.max(0, Math.min(max, Math.abs(s.from) - 0.5)) : s.status === 'clear' ? max : 0);
+  const hit = a.status === 'blocked' ? { mover: a.mover, obstacle: a.obstacle } : b.status === 'blocked' ? { mover: b.mover, obstacle: b.obstacle } : null;
+  r = { fwd: round(lim(a, m.axis.fwd)), back: round(lim(b, m.axis.back)), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
+  map.set(m.id, r);
+  return r;
+}
+
 /**
  * The issues a design's motions raise (kept editable and removable; never fixed by turning a moving joint into a
  * fixed one): a board that no longer lies on its pivot, a bore with no room, a turn something blocks.
@@ -210,6 +284,39 @@ export function motionIssues(d: Design): Issue[] {
     const fx = d.panels[m.fixed], mv = d.panels[m.moving];
     const target = { kind: 'panel' as const, id: m.moving };
     if (!fx || !mv) continue;
+    if (m.kind === 'slide') {
+      // a slide: still lying flat on its board, its pins on the slot's centre line, room for both, some travel
+      const pl = mv.place;
+      if (!pl || pl.host !== m.fixed || pl.pose !== 'flat' || pl.roll || pl.tilt) {
+        out.push({ key: 'val.motionOff', vars: { a: name(m.moving), b: name(m.fixed) }, target });
+        continue;
+      }
+      const slot = m.bores.find((b) => b.panel === m.fixed);
+      const dt = slot && fx.details.find((x) => x.id === slot.detail);
+      if (slot?.ownership === 'reused' && !dt) {
+        out.push({ key: 'val.motionHoleGone', vars: { panel: name(m.fixed) }, target: { kind: 'panel', id: m.fixed } });
+        continue;
+      }
+      if (dt && slot?.ownership === 'reused') {
+        // the student's own slot: the pins must still lie on its centre line, inside it
+        const dir = { x: Math.cos(((dt.rot ?? 0) * Math.PI) / 180), y: Math.sin(((dt.rot ?? 0) * Math.PI) / 180) };
+        const off = m.axis.pins.map((q) => onHost(d, m.moving, q)!).some((q) => {
+          const rx = q.x - dt.cx, ry = q.y - dt.cy;
+          return Math.abs(rx * dir.y - ry * dir.x) > 0.05 || Math.abs(rx * dir.x + ry * dir.y) > (dt.w - dt.h) / 2 + 1e-6;
+        });
+        if (off) {
+          out.push({ key: 'val.motionOff', vars: { a: name(m.moving), b: name(m.fixed) }, target });
+          continue;
+        }
+      }
+      const pw = boreDiameter(m.pin, false);
+      if (m.axis.pins.some((q) => boreFits(d, m.moving, q, pw, m.bores.map((b) => b.detail)) !== null)) out.push({ key: 'val.motionBore', vars: { panel: name(m.moving) }, target: { kind: 'panel', id: m.moving } });
+      const sl = slotOf(d, m);
+      if (sl && slot?.ownership === 'generated' && !slotFits(d, m.fixed, sl, [slot.detail])) out.push({ key: 'val.motionBore', vars: { panel: name(m.fixed) }, target: { kind: 'panel', id: m.fixed } });
+      const r = slideRange(d, m);
+      if (r.fwd < 0.5 && r.back < 0.5 && r.hit) out.push({ key: 'val.motionBlocked', vars: { a: name(r.hit.mover), b: name(r.hit.obstacle), deg: 0 }, target, pair: [r.hit.mover, r.hit.obstacle] });
+      continue;
+    }
     if (m.kind === 'swing' || m.kind === 'hinge') {
       // a hinge: its line found (from the mate, the crease or the lid's pin), and some opening one way or the other
       if (!pivotAxis(d, m)) {

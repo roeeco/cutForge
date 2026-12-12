@@ -3898,7 +3898,10 @@ the settings card after Start next; short names later).
   nothing else holding it) makes its fold the hinge; on a lid hinged on pins, its own pins. Nothing is cut, added or
   bought. Test motion turns it as far as the fold (to lying on its board, either face) or the lid's stop allows, and
   stops where another board is in the way. A flap glued at a corner says what holds it.
-- Not yet: a feature on a grown board, slots and gears, L1's single-transaction refactor.
+- **Slide in a slot**: a board lying on another can **Slide** instead of spin: two split pins in it run in one slot
+  cut through the board underneath, whose ends stop it. A slot you drew is used; two markers can share one track and
+  never pass each other. Test motion slides it in millimetres.
+- Not yet: a feature on a grown board, slots and gears as picked features, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

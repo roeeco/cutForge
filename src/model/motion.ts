@@ -3,7 +3,7 @@
 // The student's operations (make, move, remove a pivot) are in motionOps.ts; poses in motionPose.ts; the sweep and
 // the issues in motionChecks.ts.
 import type { Design, Detail, P2 } from './types';
-import type { Fastener, Motion, Pivot } from './motionTypes';
+import type { Fastener, Motion, Pivot, Slide } from './motionTypes';
 import { featureLocal } from './featureRefs';
 
 export const motionsOf = (d: Pick<Design, 'motions'>): Motion[] => Object.values(d.motions ?? {});
@@ -43,6 +43,10 @@ export function pivotPointOn(m: Pivot, panelId: string): P2 | null {
  */
 export function reconcileMotions(d: Design) {
   for (const m of motionsOf(d)) {
+    if (m.kind === 'slide') {
+      if (d.panels[m.fixed] && d.panels[m.moving]) reconcileSlide(d, m);
+      continue;
+    }
     if (m.kind !== 'pivot') continue;
     const mv = d.panels[m.moving];
     if (!d.panels[m.fixed] || !mv) continue;
@@ -86,6 +90,50 @@ export function reconcileMotions(d: Design) {
   }
 }
 
+/** A point of a moving board (its own coordinates) on the board it lies flat on, at rest (that board's coordinates). */
+export function onHost(d: Pick<Design, 'panels'>, moving: string, q: P2): P2 | null {
+  const pl = d.panels[moving]?.place;
+  if (!pl) return null;
+  const a = (pl.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: pl.x + c * q.x - s * q.y, y: pl.y + s * q.x + c * q.y };
+}
+
+/** The slot a slide's record asks for on the fixed board, the moving board at rest: its centre, size, ends' radius and turn. */
+export function slotOf(d: Pick<Design, 'panels'>, m: Pick<Slide, 'moving' | 'pin'> & { axis: Pick<Slide['axis'], 'dir' | 'pins' | 'back' | 'fwd'> }) {
+  const hp = m.axis.pins.map((q) => onHost(d, m.moving, q));
+  if (hp.length !== 2 || !hp[0] || !hp[1]) return null;
+  const { dir, back, fwd } = m.axis;
+  const a = { x: hp[0].x - dir.x * back, y: hp[0].y - dir.y * back }, b = { x: hp[1].x + dir.x * fwd, y: hp[1].y + dir.y * fwd };
+  const w = boreDiameter(m.pin, true);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  return { cx: clean3((a.x + b.x) / 2), cy: clean3((a.y + b.y) / 2), w: clean3(len + w), h: w, r: w / 2, rot: clean3((Math.atan2(dir.y, dir.x) * 180) / Math.PI) };
+}
+const clean3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** A slide's derived state (`reconcileMotions`): its pins' bores where its record puts them, its own slot round them. */
+function reconcileSlide(d: Design, m: Slide) {
+  const s = slotOf(d, m);
+  for (const bore of m.bores) {
+    if (bore.ownership !== 'generated') continue;
+    const p = d.panels[bore.panel];
+    if (!p) continue;
+    const i = bore.panel === m.moving ? m.bores.filter((b) => b.panel === m.moving).indexOf(bore) : -1;
+    const want = i >= 0 ? (m.axis.pins[i] ? { cx: m.axis.pins[i].x, cy: m.axis.pins[i].y, w: boreDiameter(m.pin, false), h: boreDiameter(m.pin, false), shape: 'circle' as const, r: undefined, rot: undefined } : null) : s ? { ...s, shape: 'roundrect' as const } : null;
+    if (!want) continue;
+    let dt = p.details.find((x) => x.id === bore.detail);
+    if (!dt) p.details.push((dt = { id: bore.detail, shape: want.shape, op: 'cut', cx: want.cx, cy: want.cy, w: want.w, h: want.h }));
+    if (dt.shape !== want.shape) dt.shape = want.shape;
+    if (dt.op !== 'cut') dt.op = 'cut';
+    for (const k of ['cx', 'cy', 'w', 'h'] as const) if (dt[k] !== want[k]) dt[k] = want[k];
+    if (want.r === undefined) delete dt.r;
+    else if (dt.r !== want.r) dt.r = want.r;
+    if (!want.rot) delete dt.rot;
+    else if (dt.rot !== want.rot) dt.rot = want.rot;
+    if (dt.through) delete dt.through;
+    if (dt.array) delete dt.array;
+  }
+}
+
 export const boreDetail = (id: string, at: P2, dia: number): Detail => ({ id, shape: 'circle', op: 'cut', cx: at.x, cy: at.y, w: dia, h: dia });
 
 /**
@@ -107,6 +155,12 @@ export function dropMotionRecord(d: Design, id: string) {
   if (!m) return;
   for (const b of m.bores) {
     if (b.ownership !== 'generated') continue;
+    // a slot another slide still runs in is handed to it (its record lays out the same slot)
+    const heir = motionsOf(d).find((o) => o.id !== m.id && o.bores.some((x) => x.detail === b.detail));
+    if (heir) {
+      for (const x of heir.bores) if (x.detail === b.detail) x.ownership = 'generated';
+      continue;
+    }
     const p = d.panels[b.panel];
     if (p) p.details = p.details.filter((x) => x.id !== b.detail);
   }

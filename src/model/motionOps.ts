@@ -1,6 +1,6 @@
 // The student's operations on moving boards (mech_and_optimise plan M1, *Make it move*): find the pair, make the
 // pivot with its aligned bores, move its pin, change the pin, remove it or keep its holes as ordinary cuts.
-import type { Design, P2 } from './types';
+import type { Design, P2, Panel } from './types';
 import type { Bore, Motion, Pivot } from './motionTypes';
 import { addDetail, newId, parentConnection, solve } from './ops';
 import { hostedOn, isConstruction } from './place';
@@ -40,6 +40,26 @@ export type NoPivot = {
  * moving board's coordinates) says where.
  */
 export function pivotCandidate(d: Design, panelId: string, at?: P2): PivotCandidate | NoPivot {
+  const pair = flatPair(d, panelId);
+  if (!pair.ok) return pair;
+  const { p, fixed } = pair;
+  const plan = pivotFastener(matOf(d, fixed), matOf(d, p.id));
+  if (plan.problem === 'tooShort') return { ok: false, reason: 'pinShort' };
+  // the pin's place: where asked; else the board's centre, or its outline's centroid when the centre has no room
+  const tries = at ? [at] : [boardCentre(d, p.id), areaCentroid(d, p.id)];
+  let res: PivotCandidate | NoPivot = { ok: false, reason: 'noRoomMoving', other: p.id };
+  for (const movingAt of tries) {
+    res = pivotAt(d, p.id, fixed, movingAt, plan);
+    if (res.ok) return res;
+  }
+  return res;
+}
+
+/**
+ * The pair every flat mechanism starts from (a pivot, a slide): the board itself when it lies flat on another, or the
+ * one board lying flat on it; free of anything that would hold it still.
+ */
+export function flatPair(d: Design, panelId: string): { ok: true; p: Panel; fixed: string } | NoPivot {
   // Shapes and Make results are left out of new authoring in V1
   if (d.sculpt || d.make) return { ok: false, reason: 'linked' };
   let p = d.panels[panelId];
@@ -65,16 +85,7 @@ export function pivotCandidate(d: Design, panelId: string, at?: P2): PivotCandid
     const ia = group.has(c.a.panelId), ib = group.has(c.b.panelId);
     if (ia !== ib) return { ok: false, reason: 'joined', other: ia ? c.b.panelId : c.a.panelId };
   }
-  const plan = pivotFastener(matOf(d, fixed), matOf(d, p.id));
-  if (plan.problem === 'tooShort') return { ok: false, reason: 'pinShort' };
-  // the pin's place: where asked; else the board's centre, or its outline's centroid when the centre has no room
-  const tries = at ? [at] : [boardCentre(d, p.id), areaCentroid(d, p.id)];
-  let res: PivotCandidate | NoPivot = { ok: false, reason: 'noRoomMoving', other: p.id };
-  for (const movingAt of tries) {
-    res = pivotAt(d, p.id, fixed, movingAt, plan);
-    if (res.ok) return res;
-  }
-  return res;
+  return { ok: true, p, fixed };
 }
 
 function pivotAt(d: Design, moving: string, fixed: string, movingAt: P2, plan: FastenerPlan): PivotCandidate | NoPivot {
@@ -209,7 +220,7 @@ export function hardwareList(d: Design): { kind: 'splitPin'; diameter: number; l
     // a hinge the design already has buys nothing new (a crease; a lid's pin is the box's own)
     if (m.kind === 'hinge' || !d.panels[m.fixed] || !d.panels[m.moving]) continue;
     // one pin to a hinge
-    const q = Math.max(1, d.pieces[m.moving]?.quantity ?? 1) * (m.kind === 'swing' ? new Set(m.knuckles.map((k) => k.group)).size : 1);
+    const q = Math.max(1, d.pieces[m.moving]?.quantity ?? 1) * (m.kind === 'swing' ? new Set(m.knuckles.map((k) => k.group)).size : m.kind === 'slide' ? m.axis.pins.length : 1);
     const k = `${m.pin.kind}:${m.pin.diameter}:${m.pin.length}`;
     const row = out.get(k) ?? { kind: m.pin.kind, diameter: m.pin.diameter, length: m.pin.length, count: 0 };
     row.count += q;
