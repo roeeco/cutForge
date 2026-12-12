@@ -2514,6 +2514,11 @@ export function addPartBoard(d: Design, spec: PartSpec, x: number, z: number): s
   if (!id) return null;
   const minX = Math.min(...outer.map((q) => q.x)), minY = Math.min(...outer.map((q) => q.y));
   const p = d.panels[id];
+  // a gear keeps what it is (M4): its sizes and its pitch centre, so it can be meshed without guessing from its teeth
+  if (spec.kind === 'gear') {
+    const q = partParams(spec);
+    p.gear = { module: Number(q.module), teeth: Number(q.teeth), angle: Number(q.angle), backlash: Number(q.backlash), at: { x: -minX, y: -minY } };
+  }
   if (isPiece(spec.kind)) for (const h of o.polys.slice(1)) addPolygonShape(d, id, h.map((q) => ({ x: q.x - minX, y: q.y - minY })), 'cut');
   else {
     const b = partBox(o.polys);

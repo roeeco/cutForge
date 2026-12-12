@@ -13,7 +13,8 @@ import { coaxial, resolveFeature } from './featureRefs';
 import { pivotAxis } from './motionPose';
 import { measuredLay, movingRefOf } from './mateFrame';
 import { boreFits, motionGroup } from './motionOps';
-import { boreDiameter, motionsOf, onHost, pivotPointOn, slotOf } from './motion';
+import { boreDiameter, coupledValues, motionsOf, onHost, pivotPointOn, slotOf } from './motion';
+import { meshGeometry } from './gears';
 import { hingeLimits } from './existingHinge';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
 
@@ -208,8 +209,16 @@ export function sweepOf(d: Design, m: Motion): Sweep {
   let map = sweeps.get(d);
   if (!map) sweeps.set(d, (map = new Map()));
   let s = map.get(m.id);
-  if (!s) map.set(m.id, (s = sweepPivot(d, m)));
+  if (!s) map.set(m.id, (s = sweepPivot(d, m, { ignore: partners(d, m.id) })));
   return s;
+}
+
+/**
+ * The boards of the motions coupled to this one (gears in mesh, a rack and its pinion): they move with it, so their
+ * meeting is the drive, not a collision. The mesh's own check stands for it (`val.meshOff`).
+ */
+function partners(d: Design, id: string): string[] {
+  return [...coupledValues(d, id, 1).keys()].filter((x) => x !== id && d.motions?.[x]).flatMap((x) => [...motionGroup(d, d.motions![x])]);
 }
 
 /**
@@ -255,7 +264,8 @@ export function slideRange(d: Design, m: Slide): SlideRange {
   let r = map.get(m.id);
   if (r) return r;
   // the fixed board is what the board slides on (its slot is the guide): only other boards can be in the way
-  const a = sweepSlide(d, m, { range: m.axis.fwd, ignore: [m.fixed] }), b = sweepSlide(d, m, { range: m.axis.back, back: true, ignore: [m.fixed] });
+  const ignore = [m.fixed, ...partners(d, m.id)];
+  const a = sweepSlide(d, m, { range: m.axis.fwd, ignore }), b = sweepSlide(d, m, { range: m.axis.back, back: true, ignore });
   const lim = (s: Sweep, max: number) => (s.status === 'blocked' ? Math.max(0, Math.min(max, Math.abs(s.from) - 0.5)) : s.status === 'clear' ? max : 0);
   const hit = a.status === 'blocked' ? { mover: a.mover, obstacle: a.obstacle } : b.status === 'blocked' ? { mover: b.mover, obstacle: b.obstacle } : null;
   r = { fwd: round(lim(a, m.axis.fwd)), back: round(lim(b, m.axis.back)), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
@@ -279,6 +289,13 @@ export function motionIssues(d: Design): Issue[] {
     const turnOff = lay ? Math.abs(((lay.turnDeg - p.mate.turnDeg + 540) % 360) - 180) : Infinity;
     if (!lay || turnOff > 0.01 || Math.abs(lay.gapMm - p.mate.gapMm) > 0.05 || Math.abs(lay.alongMm - (p.mate.fixed.kind === 'edge' ? (p.mate.alongMm ?? 0) : 0)) > 0.05)
       out.push({ key: 'val.mateBroken', vars: { a: name(id), b: name(p.mate.fixed.panel) }, target: { kind: 'panel', id } });
+  }
+  // gears in mesh (M4): still the spacing apart and a tooth facing a gap
+  for (const c of Object.values(d.couplings ?? {})) {
+    if (c.kind !== 'mesh') continue;
+    const ga = d.motions?.[c.a]?.moving, gb = d.motions?.[c.b]?.moving;
+    const g = ga && gb ? meshGeometry(d, ga, gb) : null;
+    if (ga && gb && (!g || Math.abs(g.distance - g.spacing) > 0.05 || g.phaseOff > 0.02)) out.push({ key: 'val.meshOff', vars: { a: name(ga), b: name(gb) }, target: { kind: 'panel', id: gb } });
   }
   for (const m of motionsOf(d)) {
     const fx = d.panels[m.fixed], mv = d.panels[m.moving];

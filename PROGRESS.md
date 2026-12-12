@@ -3901,6 +3901,9 @@ the settings card after Start next; short names later).
 - **Slide in a slot**: a board lying on another can **Slide** instead of spin: two split pins in it run in one slot
   cut through the board underneath, whose ends stop it. A slot you drew is used; two markers can share one track and
   never pass each other. Test motion slides it in millimetres.
+- **Gears**: a gear turning on its pin can **Add matching gear** (or one at half speed) beside it on the same board,
+  already meshing; two gears drawn apart can be moved to mesh and linked. Test motion turns them together, the second
+  the other way by the ratio of their teeth.
 - Not yet: a feature on a grown board, slots and gears as picked features, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)

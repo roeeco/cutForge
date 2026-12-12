@@ -1319,3 +1319,7 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   legs folded across the slot to keep it on. Stroke `L − W − S`. The slot is laid out from the record on every solve,
   like a pivot's bores; a slot the student drew is used as it is. Two slides may share a slot (a reused bore may have
   several users, a made one one owner); the sweep keeps them apart.
+- **Couplings are their own records** (same day, M4): two gears meshing (and later a rack, a crown wheel) is a
+  `Coupling` between two motions, not a motion: each gear keeps its own pin, Unlink leaves both, removing either motion
+  removes the coupling, and a trial follows every coupling from the motion tried. A gear board stores its sizes and
+  pitch centre (`Panel.gear`) when it is made: its teeth are never read back from its outline.

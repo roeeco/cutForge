@@ -87,6 +87,16 @@ export type Slide = MotionBase & {
 
 export type Motion = Pivot | Swing | Hinge | Slide;
 
+/** A spur gear cut as a board (M4): its sizes, and its pitch centre in the board's own coordinates (a tooth on +x). */
+export type GearSpec = { module: number; teeth: number; angle: number; backlash: number; at: P2 };
+
+/**
+ * Two motions that move together (M4–M6): `b` moves `ratio` of its units for each of `a`'s (degrees per degree for
+ * two gears meshing, `−z_a / z_b`; mm per degree for a pinion driving a rack). Kept apart from the motions: removing
+ * the coupling leaves both moving on their own; removing either motion removes it.
+ */
+export type Coupling = { id: string; kind: 'mesh' | 'rack' | 'crown'; a: string; b: string; ratio: number };
+
 /**
  * A persistent alignment (mech_and_optimise plan A1), kept on the moving **root** board (`Panel.mate`): its own feature
  * (`moving`) sits on another board's feature (`fixed`), the two faces against each other, turned `turnDeg` about the

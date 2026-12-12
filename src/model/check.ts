@@ -210,6 +210,8 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   if (isObj(x.pinLid) && x.pinLid.span !== undefined && !(Number.isFinite(x.pinLid.span) && x.pinLid.span > 0 && x.pinLid.span < 10000)) delete x.pinLid.span;
   if (x.topRing !== undefined && !(isObj(x.topRing) && typeof x.topRing.tray === 'string')) delete x.topRing;
   if (x.disc !== undefined && !(isObj(x.disc) && typeof x.disc.lid === 'string' && (x.disc.side === 'left' || x.disc.side === 'right'))) delete x.disc;
+  // a gear board's sizes (M4): dropped when malformed, the board kept
+  if (x.gear !== undefined && !(isObj(x.gear) && [x.gear.module, x.gear.teeth, x.gear.angle].every((v: unknown) => Number.isFinite(v) && (v as number) > 0 && (v as number) < 1000) && Number.isInteger(x.gear.teeth) && Number.isFinite(x.gear.backlash) && x.gear.backlash >= 0 && isObj(x.gear.at) && Number.isFinite(x.gear.at.x) && Number.isFinite(x.gear.at.y))) delete x.gear;
   if (x.knuckle !== undefined && !(isObj(x.knuckle) && typeof x.knuckle.lid === 'string' && (x.knuckle.on === 'lid' || x.knuckle.on === 'wall') && Number.isInteger(x.knuckle.k) && x.knuckle.k >= 0)) delete x.knuckle;
   // a cleat's board (milestone 179): an unknown kind is dropped, the board kept
   if (x.cleat !== undefined && x.cleat !== 'item' && x.cleat !== 'wall') delete x.cleat;
@@ -525,6 +527,16 @@ export function checkDesign(raw: unknown): asserts raw is Design {
     else {
       for (const k of Object.keys(d.motions)) if (badId(k) || !motion(d.motions[k], k, d)) delete d.motions[k];
       if (!Object.keys(d.motions).length) delete d.motions;
+    }
+  }
+  // motions turning together (M4–M6): two distinct motions that exist, a finite ratio; a bad record is dropped
+  if (d.couplings !== undefined) {
+    if (!isObj(d.couplings)) delete d.couplings;
+    else {
+      const ok = (c: any, k: string) =>
+        isObj(c) && c.id === k && ['mesh', 'rack', 'crown'].includes(c.kind) && typeof c.a === 'string' && typeof c.b === 'string' && c.a !== c.b && own(d.motions ?? {}, c.a) && own(d.motions ?? {}, c.b) && Number.isFinite(c.ratio) && c.ratio !== 0 && Math.abs(c.ratio) < 1000;
+      for (const k of Object.keys(d.couplings)) if (badId(k) || !ok(d.couplings[k], k)) delete d.couplings[k];
+      if (!Object.keys(d.couplings).length) delete d.couplings;
     }
   }
   if (d.joints !== undefined && !isObj(d.joints)) delete d.joints;

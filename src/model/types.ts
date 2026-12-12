@@ -2,7 +2,7 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
-import type { MateSpec, Motion } from './motionTypes';
+import type { Coupling, GearSpec, MateSpec, Motion } from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -255,6 +255,8 @@ export type Panel = {
   disc?: { lid: string; side: 'left' | 'right' };
   /** Milestone 176: a knuckle of a pin hinge: the lid it hinges, whether it stands on the lid or on the back wall, and which one it is (from the left). */
   knuckle?: PanelKnuckle;
+  /** M4 (mech_and_optimise plan): a board cut as a spur gear keeps what it is (module, teeth, pressure angle, backlash) and its pitch centre in its own coordinates, so it can be meshed with another without guessing from its teeth. */
+  gear?: GearSpec;
   /**
    * Milestone 179 (BOXES_PLYWOOD_PLAN.md §3.3): a board of a cleat to hang the thing on a wall by (`hangByCleat`):
    * `item`, glued on the thing's back (its hook and stand-off); `wall`, the matching board screwed to the wall. The
@@ -700,6 +702,8 @@ export type Design = {
    * on a pin…), by id. Kept apart from `connections` (the seams). Absent: nothing moves.
    */
   motions?: Record<string, Motion>;
+  /** M4–M6: motions that turn together (two gears meshing; a pinion and a rack), by id. Absent: none. */
+  couplings?: Record<string, Coupling>;
 };
 
 /**

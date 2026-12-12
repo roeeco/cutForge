@@ -36,9 +36,8 @@ import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
-import { applyMotionTrial } from './motionPose';
+import { applyMotionTrial, trialBoards } from './motionPose';
 import { useMotionTrial } from '../store/motionTrial';
-import { motionGroup } from '../model/motionOps';
 import { useMatePick } from '../store/matePick';
 import { MatePickMarkers, applyMatePreview, pickEdge, pickOnBoard } from './matePick3d';
 import { clippedLine } from '../model/lines';
@@ -302,8 +301,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     const r = foldDisplay(design, shownT);
     const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
     // a lid under Test motion (M2) is not opened back on its own: it is shut, as while it is picked, and the trial turns it
-    const tried = motionTrial && motionTrial.design === design.id ? design.motions?.[motionTrial.motion] : undefined;
-    const selected = [...(selKey ? selKey.split(' ') : []), ...(tried ? motionGroup(design, tried) : [])];
+    const selected = [...(selKey ? selKey.split(' ') : []), ...trialBoards(design, motionTrial)];
     // lids beside their box or opened back (milestone 76): shown so, not changed
     const away = applyLidPoses(design, r, { shut: lidShut, selected, foldT: phases.bodyFold, assembling: assemble !== null, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) });
     // milestone 160: a wrap's lid (the mailer) opened too, so its inside can be worked in

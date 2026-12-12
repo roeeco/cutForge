@@ -45,7 +45,7 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [ ] | [L3](#l3) · Recognize more boxes | L2 | Floor, grown and placed boards preserve orientation, windows, dividers, cap depth and display slopes. |
 | [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff), a card flap on its own crease and a pinned lid on its own pins (the fifth handoff); no cut stop or arc-slot limit, no exported-hinge coupon.* |
 | [~] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. *Done for two guides (`sliderSlot`: two split pins in one slot, a drawn slot reused, two markers sharing one track; see the sixth handoff); one pin in a slot, captive rails, the crank-and-yoke and a standing upright not yet.* |
-| [ ] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. |
+| [~] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. *Done for spur gears on pins through one support: Add matching gear (same or half speed), Mesh with / Move to mesh, Unlink, phase and spacing checked on the real teeth (see the seventh handoff); Turn together on a keyed hub (needs F0) not yet.* |
 | [ ] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. |
 | [ ] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. |
 | [ ] | [X1](#x1) · Preserve motion when changing layout | L3, M1, then each supported family | A dial on a lid keeps working after a compatible change. Incompatible changes explain why. |
@@ -65,7 +65,8 @@ Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, f
 - **M2 · Swing:** a verified exported hinge with its cut axle and keeper; a physical stop (an optional limited pivot with a follower in an arc slot). *Creases and pinned lids are done.*
 - **L3 · Recognize more boxes:** floor, grown and placed boards with windows, dividers, cap depth and slopes. *Not started.*
 - **M3 · Slide:** one pin in a slot (`pinSlotLink`), captive rails (`sliderRails`), the crank-and-yoke linkage, a standing upright on a guided foot. *Two pins in a slot are done.*
-- **M4 · Couple gears**, **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
+- **M4 · Couple gears:** *Turn together* on a shared axis (the rotating keyed hub, after F0); a gear from the Shapes menu put on a support in one step (today it is placed, then pinned).
+- **M5 · Drive a slider**, **M6 · Right-angle drive:** *not started.*
 - **X1 · Preserve motion when changing layout**, **X2 · Broaden coverage and pilot:** *not started.*
 
 [L1 preview and commit](#l1) · [M1 wheel fixture](#m1) · [Shared clearance and export checks](#checks) · [Verification checklist](#verification)
@@ -736,4 +737,35 @@ markers on one track, no crossing, not glued, the slot handed over), `tests/e2e/
 
 **Not done.** One pin in a slot (a swivelling link), captive rails and lips with a removable end stop, the crank and
 yoke, a standing upright on a guided foot, and a physical coupon of the split pin's legs across a slot.
+
+## Handoff · seventh change (gears in mesh, M4)
+
+**What it does.** A board cut as a spur gear keeps what it is (`Panel.gear`: module, teeth, pressure angle, backlash
+and its pitch centre in its own coordinates; set by the Shapes menu's gear and by `addGearOn`), so its pin goes
+through its pitch centre (`boardCentre`) and it can be meshed without reading its teeth. On a gear turning on its pin
+(M1) the card shows **Add matching gear** / **Add gear at half speed** (a new gear on the same support at
+`m(z₁ + z₂)/2 + MESH_PLAY`, in the first of eight directions with room, its tips on the support and clear of the
+boards there; pinned; coupled), **Mesh with {gear}** for another pinned gear on the support that already fits, **Move
+{gear} to mesh and link** when its spacing or phase is off (the driven gear and its pin move; the driving gear's never),
+and **Unlink**.
+
+**Coupling.** `Design.couplings` (`Coupling`: `kind`, motion `a`, motion `b`, signed `ratio`), apart from the
+motions: Test motion on either gear turns every motion coupled to it (`coupledValues`, either way along a chain) by its
+ratio, `−z₁/z₂` for a mesh, with one axis sign (both pins through the same face). Removing a pin or a gear removes its
+couplings; Unlink leaves both turning on their own. A link that would close a loop is refused.
+
+**Phase.** A gear's teeth stand on the line of centres at `frac((φ − rot)/p)` pitches (0 a tooth, ½ a gap; a tooth on
++x of its own coordinates). Two gears mesh when the two sum to ½; turning the driver by ε and the follower by
+`−ε z₁/z₂` keeps the sum. `tests/gears.test.ts` checks it on the real outlines (no overlap at rest or every 2.5° for
+40°, a clash half a pitch out) for 18/36, 13/13 and 20/40.
+
+**Checks.** `meshState` refuses: the same gear, not a gear, no pin, another support, the other face, another module
+or pressure angle, already linked, a loop; spacing and phase are fixable. `val.meshOff` reports a linked pair that no
+longer fits. The meshing teeth are left out of each other's sweep (the coupling is the drive).
+
+**Tests.** `tests/gears.test.ts` (the plan's 54 / 54.3 mm, −180° for a turn, either gear drives, a standing wall at a
+turn, Move to mesh never moving the driver, refusals, loops, removal), `tests/e2e/motion-gears.spec.ts`.
+
+**Not done.** Turn together on a shared axis; gears of other profiles; a gear's outline edited by hand keeps its sizes
+(not re-read from the teeth); spacers between stacked layers.
 

@@ -6,6 +6,7 @@ import { MobileNotice } from './ui/MobileNotice';
 import './styles.css';
 import { useStore } from './store/store';
 import * as ops from './model/ops';
+import * as gears from './model/gears';
 import { validate } from './model/validate';
 import { defaults, generate, templateById } from './templates/registry';
 import { loadBundledFonts, onFontsChange } from './text/fonts';
@@ -27,6 +28,8 @@ if (import.meta.env.DEV || location.search.includes('test'))
   (window as unknown as { __cutforge: unknown }).__cutforge = {
     store: useStore,
     ops: import.meta.env.DEV ? ops : undefined,
+    // M4: gears on a support, for scripted tests (dev only)
+    gears: import.meta.env.DEV ? gears : undefined,
     issues: () => validate(useStore.getState().design).map((i) => i.key),
     // the shape kernel (milestone 120): loaded on demand, so tests can wait for it
     kernel: () => import('./sculpt/kernel').then((m) => m.kernel()),

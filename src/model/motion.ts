@@ -166,8 +166,30 @@ export function dropMotionRecord(d: Design, id: string) {
   }
   delete d.motions![id];
   if (!Object.keys(d.motions!).length) delete d.motions;
+  // what turned with it no longer does
+  for (const c of Object.values(d.couplings ?? {})) if (c.a === id || c.b === id) delete d.couplings![c.id];
+  if (d.couplings && !Object.keys(d.couplings).length) delete d.couplings;
   // the record first: removing a knuckle drops the motions it belongs to
   if (m.kind === 'swing') for (const k of m.knuckles) if (d.panels[k.panel]) removeBoard(d, k.panel);
+}
+
+/**
+ * The value every motion coupled to `motionId` (along any chain of couplings) takes when it is at `value`: degrees
+ * for a turn, mm for a slide. Itself first.
+ */
+export function coupledValues(d: Pick<Design, 'couplings'>, motionId: string, value: number): Map<string, number> {
+  const out = new Map([[motionId, value]]);
+  const todo = [motionId];
+  while (todo.length) {
+    const x = todo.shift()!;
+    for (const c of Object.values(d.couplings ?? {})) {
+      if (c.a === x && !out.has(c.b)) out.set(c.b, out.get(x)! * c.ratio);
+      else if (c.b === x && !out.has(c.a)) out.set(c.a, out.get(x)! / c.ratio);
+      else continue;
+      todo.push(c.a === x ? c.b : c.a);
+    }
+  }
+  return out;
 }
 
 const clean = (v: number) => Math.round(v * 1e9) / 1e9;

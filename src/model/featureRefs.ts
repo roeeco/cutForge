@@ -132,6 +132,8 @@ export function featureLocal(d: Design, ref: FeatureRef): P2 | null {
  */
 export function boardCentre(d: Design, panelId: string): P2 {
   const p = d.panels[panelId];
+  // a gear's centre is its pitch centre (an odd count of teeth leaves its box off it)
+  if (p.gear) return { ...p.gear.at };
   const mid = { x: p.w / 2, y: p.h / 2 };
   if (p.sketch.kind === 'poly' && p.sketch.round) return mid;
   const ring = sketchRing(p).map((e) => e.a);

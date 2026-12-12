@@ -15,6 +15,8 @@ import type { Design } from '../model/types';
 import { panelLabel } from '../model/names';
 import { NumField, Segmented } from './NumField';
 import { addSlide, slideOffer, type NoSlide, type SlideOffer } from '../model/slide';
+import { addMatchingGear, couplingsOf, linkGears, matchOffer, meshState, pivotOf, snapMesh, unlinkCoupling } from '../model/gears';
+import { hostedOn } from '../model/place';
 import { Icon } from './icons';
 import { fmtNum } from '../i18n';
 
@@ -90,6 +92,69 @@ export function MotionSection({ panelId }: { panelId: string }) {
           <button onClick={() => setOffer(false)}>{t('motion.cancel')}</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A gear turning on its pin (M4): the gears it turns (Unlink), *Add matching gear* at the same speed or half, and the
+ * other gears on its support it could mesh with (Link, or Snap and link when the spacing or the teeth are off).
+ */
+function GearSection({ d, m }: { d: Design; m: Pivot }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const name = (id: string) => panelLabel(d, id, t);
+  const links = couplingsOf(d, m.id).filter((c) => c.kind === 'mesh');
+  const linkedTo = new Set(links.map((c) => d.motions?.[c.a === m.id ? c.b : c.a]?.moving));
+  const others = hostedOn(d, m.fixed).filter((id) => id !== m.moving && d.panels[id]?.gear && pivotOf(d, id) && !linkedTo.has(id));
+  const same = matchOffer(d, m.moving, 1), half = matchOffer(d, m.moving, 0.5);
+  return (
+    <div className="gears" data-testid="gear-section">
+      {links.map((c) => {
+        const other = d.motions?.[c.a === m.id ? c.b : c.a]?.moving ?? '';
+        const ratio = c.a === m.id ? c.ratio : 1 / c.ratio;
+        return (
+          <p key={c.id} dir="auto" data-testid="gear-link">
+            {t('gear.turns', { b: name(other), r: fmtNum(Math.round(Math.abs(ratio) * 1000) / 1000) })}{' '}
+            <button onClick={() => apply((x) => unlinkCoupling(x, c.id))} data-testid="gear-unlink">
+              {t('gear.unlink')}
+            </button>
+          </p>
+        );
+      })}
+      <div className="row">
+        <button disabled={!same.ok} title={same.ok ? undefined : t(`gear.no.${same.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 1))} data-testid="gear-add-same">
+          {t('gear.addSame')}
+        </button>
+        <button disabled={!half.ok} title={half.ok ? undefined : t(`gear.no.${half.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 0.5))} data-testid="gear-add-half">
+          {t('gear.addHalf')}
+        </button>
+      </div>
+      {others.map((id) => {
+        const st = meshState(d, m.moving, id);
+        return (
+          <p key={id} dir="auto" data-testid={`gear-with-${id}`}>
+            {st.ok ? (
+              <button onClick={() => apply((x) => void linkGears(x, m.moving, id))} data-testid="gear-link-ok">
+                {t('gear.link', { b: name(id) })}
+              </button>
+            ) : 'fixable' in st ? (
+              <button
+                onClick={() =>
+                  apply((x) => {
+                    if (snapMesh(x, m.moving, id)) linkGears(x, m.moving, id);
+                  })
+                }
+                data-testid="gear-snap"
+              >
+                {t('gear.snap', { b: name(id), mm: fmtNum(Math.round(st.spacing * 100) / 100) })}
+              </button>
+            ) : (
+              <span className="note">{t(`gear.no.${st.reason}` as 'gear.no.noRoom', { b: name(id) })}</span>
+            )}
+          </p>
+        );
+      })}
     </div>
   );
 }
@@ -313,6 +378,7 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
         {t('motion.hardware', { d: fmtNum(m.pin.diameter) })}
       </p>
       <p className="note">{t('motion.howTo', { moving: name(m.moving) })}</p>
+      {d.panels[m.moving]?.gear && <GearSection d={d} m={m} />}
       <details data-testid="motion-details">
         <summary>{t('motion.details')}</summary>
         <NumField label={t('motion.pinD')} value={m.pin.diameter} unit={mm} min={SPLIT_PIN.min} max={SPLIT_PIN.max} decimals={1} onCommit={(v) => apply((x) => setPinDiameter(x, m.id, v))} testId="motion-pin-d" />
