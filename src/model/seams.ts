@@ -1648,7 +1648,8 @@ function seamsBetweenNow(d: Design, A0: Panel, B0: Panel): OpenSeam[] {
   if (!A.knuckle && !B.knuckle && crossFit(A, B, tA, tB)) cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
   // 7a: two plywood boards crossing at an angle their slots would not share, with nothing else to join them (before:
   // reported as running into each other); every pair joined before is joined as before
-  else if (!cand.length && !A.knuckle && !B.knuckle && matOf(d, A.id).kind === 'plywood' && matOf(d, B.id).kind === 'plywood' && crossAny(A, B, tA, tB))
+  // (not on boards made from a shape's faces: those meet at their faces' edges, joined by the make's own seams)
+  else if (!cand.length && !A.knuckle && !B.knuckle && !A.src && !B.src && matOf(d, A.id).kind === 'plywood' && matOf(d, B.id).kind === 'plywood' && crossAny(A, B, tA, tB))
     cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
   // nothing else joins them: an edge running past the face of a board that stood in from its edge (`standIn`), as a
   // wall kept on its base's edge beside walls changed to tabs and slots
