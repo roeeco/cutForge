@@ -337,6 +337,9 @@ export type CrossAny = { slotA: P2[]; slotB: P2[]; sin: number };
 /** How a pair of boards crossing at an angle cannot be half-slotted (7b), or null where `crossAny` makes them. */
 export type CrossWhy = 'parallel' | 'apart' | 'twice' | 'locked';
 
+/** Boards stiff enough to cross in half-slots at an angle: plywood, and corrugated of 3 mm or more (the owner, 12 December 2026). */
+const rigidStock = (m: { kind: string; thickness: number }) => m.kind === 'plywood' || (m.kind === 'corrugated' && m.thickness >= 3 - 1e-9);
+
 export function crossAny(A: Panel, B: Panel, tA: number, tB: number, cl = 0): CrossAny | null {
   const r = crossPlan(A, B, tA, tB, cl);
   return 'why' in r ? null : r;
@@ -1649,7 +1652,7 @@ function seamsBetweenNow(d: Design, A0: Panel, B0: Panel): OpenSeam[] {
   // 7a: two plywood boards crossing at an angle their slots would not share, with nothing else to join them (before:
   // reported as running into each other); every pair joined before is joined as before
   // (not on boards made from a shape's faces: those meet at their faces' edges, joined by the make's own seams)
-  else if (!cand.length && !A.knuckle && !B.knuckle && !A.src && !B.src && matOf(d, A.id).kind === 'plywood' && matOf(d, B.id).kind === 'plywood' && crossAny(A, B, tA, tB))
+  else if (!cand.length && !A.knuckle && !B.knuckle && !A.src && !B.src && rigidStock(matOf(d, A.id)) && rigidStock(matOf(d, B.id)) && crossAny(A, B, tA, tB))
     cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
   // nothing else joins them: an edge running past the face of a board that stood in from its edge (`standIn`), as a
   // wall kept on its base's edge beside walls changed to tabs and slots

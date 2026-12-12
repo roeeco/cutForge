@@ -19,7 +19,7 @@ import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
 import { flexDoors, isStripBand } from '../model/stripTrim';
-import { toWorld } from '../model/frame';
+import { frameNormal, toWorld } from '../model/frame';
 
 export type Body = 'tube' | 'cross' | 'flat' | 'folded' | 'stand' | 'slot' | 'solid' | 'free' | 'layers' | 'ring';
 
@@ -189,6 +189,8 @@ export type PresetRecord = {
   stepped?: boolean;
   /** Milestone 178 (part 2): a board at a slant inside a box, of its own, with a round hole 15 mm or more (a showcase's coin plate). */
   coin?: boolean;
+  /** The owner (12 December 2026): three or more slanted boards of a slot body, each higher one further back than the one below (a stadium: stepped tiers, a stepped bin rack's rows). */
+  stadium?: boolean;
   /** Milestone 178 (part 2): an upright board of a slot body with two hollows or more in its outline (a bottle stack's cradles). */
   cradles?: boolean;
   /** Milestone 178 (part 2): a strip of three boards bent on living hinges, the middle one narrower than the others (a book cover's spine). */
@@ -576,6 +578,25 @@ function slotOf(d: Design, ids: string[]): PresetRecord | null {
     return { lo: Math.min(...y), hi: Math.max(...y) };
   };
   const slants = ids.filter((id) => !level(id) && !upright(id));
+  if (slants.length >= 3) {
+    // each higher one moved back past the one below, the same way (stacked tiers have none, chutes turn back and forth)
+    const mid = (id: string) => {
+      const P = d.panels[id];
+      const pts = (P.sketch as { pts?: { x: number; y: number }[] }).pts ?? [{ x: 0, y: 0 }, { x: P.w, y: P.h }];
+      const w = pts.map((q) => toWorld(P.frame, q.x, q.y));
+      return { x: w.reduce((a, q) => a + q[0], 0) / w.length, z: w.reduce((a, q) => a + q[2], 0) / w.length, lo: Math.min(...w.map((q) => q[1])) };
+    };
+    // (the large ones: a tier's lip is a slanted strip of its own)
+    const big = Math.max(...slants.map((id) => sketchArea(d.panels[id])));
+    const bigs = slants.filter((id) => sketchArea(d.panels[id]) >= 0.5 * big);
+    // all tilted the same way (a dispenser's chutes turn to and fro)
+    const nOf = (id: string) => frameNormal(d.panels[id].frame);
+    const n0 = nOf(bigs[0]);
+    const same = bigs.every((id) => Math.abs(nOf(id)[0] * n0[0] + nOf(id)[1] * n0[1] + nOf(id)[2] * n0[2]) > 0.995);
+    const m = same ? bigs.map(mid).sort((a, b) => a.lo - b.lo) : [];
+    const steps = m.slice(1).map((q, i) => ({ dx: q.x - m[i].x, dz: q.z - m[i].z, dy: q.lo - m[i].lo }));
+    if (m.length >= 3 && steps.every((q) => q.dy > 5 && Math.hypot(q.dx, q.dz) > 5 && q.dx * steps[0].dx + q.dz * steps[0].dz > 0)) rec.stadium = true;
+  }
   if (slants.length) {
     const top = Math.max(...slants.map((id) => ys(id).hi));
     if (ids.some((id) => upright(id) && d.panels[id].details.some((x) => x.op === 'cut') && ys(id).lo > top - 1e-6)) rec.carry = true;
@@ -898,7 +919,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch', 'stadium'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

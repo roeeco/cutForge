@@ -75,19 +75,73 @@ deskSign.accepts = (m, p) => (cleanAll(deskSign, m, p) ? null : 'sen.why.engineS
  * A word on the slanted shelf from milestone 172, offered on plywood only, off at its first value (an add-on). `room`
  * says why a value has no room (null when it has).
  */
-function plyWord(key: string, label: MsgKey, values: readonly (string | number)[], room: (v: string | number, p: Params) => MsgKey | null): ParamDef {
+function plyWord(key: string, label: MsgKey, values: readonly (string | number)[], room: (v: string | number, p: Params) => MsgKey | null, dflt: string | number = values[0]): ParamDef {
   return {
-    key, label, type: 'choice', default: values[0], addon: { off: values[0] },
+    key, label, type: 'choice', default: dflt, addon: { off: values[0] },
     options: values.map((v) => ({ value: v, label: `${label}.${v}` as MsgKey })),
-    allowed: (v, p, m) => v === values[0] || (m.kind === 'plywood' && !room(v, p) && cleanWith(slantedShelf, m, p, key, v)),
-    why: (v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : room(v, p) ?? 'sen.why.engine'),
+    // (the owner, 12 December 2026: on 4 mm board too, where it builds clean)
+    allowed: (v, p, m) => v === values[0] || (boardStock(m) && !room(v, p) && cleanWith(slantedShelf, m, p, key, v)),
+    why: (v, p, m) => (!boardStock(m) ? 'sen.why.plyOnly' : room(v, p) ?? 'sen.why.engine'),
   };
 }
 
 /** A tier's lip heights on offer (mm above its top face). */
 const LIPS = [10, 20, 30] as const;
 
+/**
+ * The lip at each tier's front (`dflt` mm, or none). Stacked, it needs room under the tier above; stepped, the tier
+ * above stands behind it.
+ */
+const lipWord = (def: () => TemplateDef, dflt: number): ParamDef => ({
+  ...plyWord('lip', 'sen.lip', ['none', ...LIPS], (v, p) => (v === 'none' || (p.stagger ?? 'stack') === 'steps' ? null : Number(v) + 25 > (Number(p.height) - 30) / Math.max(1, Number(p.tiers)) ? 'sen.why.lipRoom' : null), dflt),
+  allowed: (v, p, m) => v === 'none' || boardStock(m) && ((p.stagger ?? 'stack') === 'steps' || Number(v) + 25 <= (Number(p.height) - 30) / Math.max(1, Number(p.tiers))) && cleanWith(def(), m, p, 'lip', v),
+});
+
+/** The tiers stepping back (the owner, 12 December 2026) or stacked over each other (as before). */
+const staggerWord = (def: () => TemplateDef): ParamDef => ({
+  key: 'stagger', label: 'sen.stagger', type: 'choice', default: 'steps',
+  options: [{ value: 'steps', label: 'sen.stagger.steps' }, { value: 'stack', label: 'sen.stagger.stack' }],
+  allowed: (v, p, m) => cleanWith(def(), m, p, 'stagger', v),
+  why: () => 'sen.why.engine',
+});
+
+/**
+ * The owner (12 December 2026): each tier a step back from the one below it, so all stand open to the front, a
+ * stadium. How far back each steps (mm), or 0 for tiers stacked over each other (as before).
+ */
+export function tierStep(p: Params, t: number, base = false): number {
+  const n = Math.round(Number(p.tiers));
+  if ((p.stagger ?? 'stack') !== 'steps' || n < 2) return 0;
+  const D = Number(p.depth), H = Number(p.height), web = Math.max(3 * t, 6), back = p.back === 'back' ? t : 0;
+  const tan = Math.tan(rad(Number(p.tilt))), lip = p.lip && p.lip !== 'none' ? Number(p.lip) : 0;
+  const run = D - 2 * web - back;
+  const lowest = lowestTier(t, base);
+  // the top tier keeps two fifths of the run; less of a step where the tiers would come too close: each tier's back
+  // climbs a step's slope under the next one's front, which must clear the next lip's skirt below it, and a
+  // tier's dividers
+  const spaces = Math.max(1, Math.round(Number(p.spaces ?? 1)));
+  // (square to the tiers, as the skirt and the dividers stand)
+  const need = Math.max(Math.max(3, t) + 1, spaces > 1 ? Math.max(lip, 20) : 0) + 2;
+  const cos = Math.cos(rad(Number(p.tilt)));
+  const most = (run * 0.6) / (n - 1);
+  for (let i = 0; i <= 40; i++) {
+    const step = most * (1 - i / 40);
+    const highest = H - web - (run - (n - 1) * step) * tan - t;
+    const gap = ((highest - lowest) / (n - 1) - step * tan) * cos - t;
+    if (gap >= need) return step;
+  }
+  return 0;
+}
+
+/** The lowest tier's front: on a base, a web above the base's top. */
+const lowestTier = (t: number, base: boolean) => (base ? Math.max(3 * t, 6) + 2 * t + Math.max(3, t) + 1 : 15);
+
 function generateSlantedShelf(d: Design, p: Params, role: Role) {
+  stepTiers(d, p, role, false);
+}
+
+/** The slanted shelf's tiers (and a riser's, on a base: `base`). */
+function stepTiers(d: Design, p: Params, role: Role, base: boolean) {
   const W = Number(p.width), D = Number(p.depth), H = Number(p.height), t = d.material.thickness;
   const n = Math.round(Number(p.tiers)), tilt = rad(Number(p.tilt));
   // milestone 172 (DisplayShelf's words, plywood): a lip at each tier's front, spaces across each tier, a back, sides
@@ -99,15 +153,25 @@ function generateSlantedShelf(d: Design, p: Params, role: Role) {
   // the tiers: tilted back, each its front a web in from the sides' front edge, the lowest a little above the floor,
   // the highest a web below their tops; each run as far back as the sides reach, less a web (and the back's board)
   const web = Math.max(3 * t, 6);
-  const run = D - 2 * web - (back ? t : 0);
-  const len = run / Math.cos(tilt), drop = run * Math.tan(tilt);
-  const lowest = 15, highest = H - web - drop - t;
+  const run0 = D - 2 * web - (back ? t : 0);
+  // stepped: tier k's front k steps back, and its run that much shorter
+  const step = tierStep(p, t, base);
+  const runOf = (k: number) => run0 - k * step;
+  const lenOf = (k: number) => runOf(k) / Math.cos(tilt), dropOf = (k: number) => runOf(k) * Math.tan(tilt);
+  // on a base, the lowest tier a web above the base's top
+  const lowest = lowestTier(t, base), highest = H - web - dropOf(n - 1) - t;
   const fronts: number[] = [];
   for (let k = 0; k < n; k++) fronts.push(n === 1 ? lowest : lowest + ((highest - lowest) * k) / (n - 1));
   // the sides, front to back, their inner faces W apart; sloped, their front cut back from just above the top tier's
-  // lip along the tiers' slant
+  // lip along the tiers' slant (stepped: along the tiers' fronts, a web above each lip)
   let side: P2[] = [{ x: 0, y: 0 }, { x: D, y: 0 }, { x: D, y: H }, { x: 0, y: H }];
-  if (sloped) {
+  if (sloped && step > 0) {
+    const need = (k: number) => fronts[k] + t + Math.max(lip, 10) + web;
+    const slope = (need(n - 1) - need(0)) / ((n - 1) * step);
+    const y0 = Math.max(base ? 3 * t + 10 : 10, need(0) - web * slope);
+    const xs = Math.min(D - web, (H - y0) / slope);
+    if (y0 < H - 5 && xs > 5) side = [{ x: 0, y: 0 }, { x: D, y: 0 }, { x: D, y: H }, { x: xs, y: H }, { x: 0, y: y0 }];
+  } else if (sloped) {
     const yf = fronts[n - 1] + t + Math.max(lip, 10) + web;
     const xs = Math.min(D - web, (H - yf) / Math.tan(Math.max(tilt, rad(10))));
     if (yf < H - 5 && xs > 5) side = [{ x: 0, y: 0 }, { x: D, y: 0 }, { x: D, y: H }, { x: xs, y: H }, { x: 0, y: yf }];
@@ -120,7 +184,8 @@ function generateSlantedShelf(d: Design, p: Params, role: Role) {
   const nUp: V3 = [0, Math.cos(tilt), Math.sin(tilt)];
   const sw = (W - (spaces - 1) * t) / spaces;
   for (let k = 0; k < n; k++) {
-    const o: V3 = [-W / 2, fronts[k], D / 2 - web];
+    const len = lenOf(k);
+    const o: V3 = [-W / 2, fronts[k], D / 2 - web - k * step];
     ids.push(addFreePanel(d, { frame: { o, u: [1, 0, 0], v }, side: 1, outer: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: len }, { x: 0, y: len }] }));
     names.push(`tier-${k + 1}`);
     if (lip) {
@@ -133,10 +198,13 @@ function generateSlantedShelf(d: Design, p: Params, role: Role) {
     }
     // dividers standing square on the tier, front to back, as tall as the lip (or 20 mm)
     const dh = Math.max(lip, 20);
+    // stepped: only along the part the next tier leaves open, short of its lip (or its front)
+    const open = k < n - 1 && step > 0 ? (fronts[k + 1] - fronts[k]) * Math.sin(tilt) + step * Math.cos(tilt) - (lip ? t + 1 : 1) : len;
+    const dl = Math.min(len, open);
     for (let i = 1; i < spaces; i++) {
       const x = -W / 2 + i * sw + (i - 1) * t;
       const base: V3 = [x, o[1] + nUp[1] * t, o[2] + nUp[2] * t];
-      ids.push(addFreePanel(d, { frame: { o: base, u: v, v: nUp }, side: 1, outer: [{ x: 0, y: 0 }, { x: len, y: 0 }, { x: len, y: dh }, { x: 0, y: dh }] }));
+      ids.push(addFreePanel(d, { frame: { o: base, u: v, v: nUp }, side: 1, outer: [{ x: 0, y: 0 }, { x: dl, y: 0 }, { x: dl, y: dh }, { x: 0, y: dh }] }));
       names.push(`divider-${k + 1}-${i}`);
     }
   }
@@ -144,6 +212,13 @@ function generateSlantedShelf(d: Design, p: Params, role: Role) {
     // between the sides, the tiers' back ends against its front face, a web in from the sides' back edges
     ids.push(addFreePanel(d, { frame: { o: [-W / 2, 0, -D / 2 + web], u: [1, 0, 0], v: [0, 1, 0] }, side: -1, outer: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }] }));
     names.push('back');
+  }
+  if (base) {
+    // level between the sides, a skirt above the floor so its slots in the sides have board round them, from a web
+    // in from their front to the back's front face (or a web in from their back)
+    const sk = Math.max(3, t) + 1, z0 = D / 2 - web, z1 = -D / 2 + web + (back ? t : 0);
+    ids.push(addFreePanel(d, { frame: { o: [-W / 2, sk, z0], u: [1, 0, 0], v: [0, 0, -1] }, side: 1, outer: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: z0 - z1 }, { x: 0, y: z0 - z1 }] }));
+    names.push('base');
   }
   joinAll(d, ids, role, names);
 }
@@ -155,20 +230,48 @@ export const slantedShelf: TemplateDef = {
   description: 'sen.slantedShelf.desc',
   word: 'sen.slantedShelf',
   params: [
-    num('width', 'sen.width', 60, 300, 160),
-    num('depth', 'sen.depth', 60, 250, 120),
+    num('width', 'sen.width', 60, 300, 200),
+    num('depth', 'sen.depth', 60, 250, 160),
     // milestone 171: tall enough that its tiers read as a shelf, not a box
     num('height', 'sen.height', 120, 300, 200),
-    int('tiers', 'sen.tiers', 2, 5, 3),
+    int('tiers', 'sen.tiers', 2, 5, 4),
     { key: 'tilt', label: 'sen.tilt', type: 'choice', options: ([10, 15, 20, 25, 30, 35] as const).map((x) => ({ value: x, label: `sen.tilt${x}` as MsgKey })), default: 15 },
     // milestone 172 (BOXES_PLYWOOD_PLAN.md §2.3, boxes.py's DisplayShelf), plywood only
-    plyWord('lip', 'sen.lip', ['none', ...LIPS], (v, p) => (v === 'none' ? null : Number(v) + 25 > (Number(p.height) - 30) / Math.max(1, Number(p.tiers)) ? 'sen.why.lipRoom' : null)),
+    lipWord(() => slantedShelf, 20),
     plyWord('spaces', 'sen.tierSpaces', [1, 2, 3, 4], (v, p) => ((Number(p.width) - (Number(v) - 1) * 8) / Number(v) < 30 ? 'sen.why.spaceSmall' : null)),
-    plyWord('back', 'sen.back', ['none', 'back'], () => null),
-    plyWord('slope', 'sen.slopeSides', ['none', 'sloped'], () => null),
+    plyWord('back', 'sen.back', ['none', 'back'], () => null, 'back'),
+    plyWord('slope', 'sen.slopeSides', ['none', 'sloped'], () => null, 'sloped'),
+    staggerWord(() => slantedShelf),
   ],
   generate: generateSlantedShelf,
   sentence: { main: 'sen.s.slantedShelf' },
 };
 slantedShelf.limits = sheetLimits(slantedShelf, { width: 60, depth: 60, height: 120 });
 slantedShelf.accepts = (m, p) => (cleanAll(slantedShelf, m, p) ? null : 'sen.why.engineSize');
+
+// --- the tiered riser (the owner, 12 December 2026: the Showcase card's picture) ---
+
+/** A stepped display riser: a base, sloped sides, a back and tiers stepping back with a lip at each front. */
+export const tierRiser: TemplateDef = {
+  ...boards,
+  id: 'tierRiser',
+  name: 'sen.tierRiser',
+  description: 'sen.tierRiser.desc',
+  word: 'sen.tierRiser',
+  params: [
+    num('width', 'sen.width', 80, 300, 180),
+    num('depth', 'sen.depth', 80, 250, 140),
+    num('height', 'sen.height', 60, 250, 120),
+    int('tiers', 'sen.tiers', 2, 6, 4),
+    { key: 'tilt', label: 'sen.tilt', type: 'choice', options: ([15, 20, 25, 30, 35] as const).map((x) => ({ value: x, label: `sen.tilt${x}` as MsgKey })), default: 15, allowed: (v, p, m) => cleanWith(tierRiser, m, p, 'tilt', v), why: () => 'sen.why.engineSize' },
+    lipWord(() => tierRiser, 10),
+    plyWord('spaces', 'sen.tierSpaces', [1, 2, 3, 4], (v, p) => ((Number(p.width) - (Number(v) - 1) * 8) / Number(v) < 30 ? 'sen.why.spaceSmall' : null)),
+    plyWord('back', 'sen.back', ['none', 'back'], () => null, 'back'),
+    plyWord('slope', 'sen.slopeSides', ['none', 'sloped'], () => null, 'sloped'),
+    { ...staggerWord(() => tierRiser), allowed: (v, p, m) => v === 'steps' && cleanWith(tierRiser, m, p, 'stagger', v) },
+  ],
+  generate: (d, p, role) => stepTiers(d, p, role, true),
+  sentence: { main: 'sen.s.tierRiser' },
+};
+tierRiser.limits = sheetLimits(tierRiser, { width: 80, depth: 80, height: 60 });
+tierRiser.accepts = (m, p) => (cleanAll(tierRiser, m, p) ? null : 'sen.why.engineSize');

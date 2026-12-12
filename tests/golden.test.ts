@@ -58,9 +58,10 @@ for (const m of [PLY, CORR16, CORR4, CARD]) {
   CASES.push({ name: `organiser-${m.id}`, make: () => templateDesign('organiser', m) });
   CASES.push({ name: `organiser-${m.id}-lid`, make: () => templateDesign('organiser', m, { lid: 'liftoff' }) });
   CASES.push({ name: `organiser-${m.id}-plain`, make: () => templateDesign('organiser', m, { dividersX: 0, dividersY: 0 }) });
-  CASES.push({ name: `stand-${m.id}`, make: () => templateDesign('stand', m) });
+  // (the rack of slots: on plywood and 4 mm board the stand's default is an easel since 12 December 2026)
+  CASES.push({ name: `stand-${m.id}`, make: () => templateDesign('stand', m, { form: 'rack' }) });
 }
-CASES.push({ name: 'stand-ply-3-30', make: () => templateDesign('stand', PLY, { angle: 30, slots: 2 }) });
+CASES.push({ name: 'stand-ply-3-30', make: () => templateDesign('stand', PLY, { angle: 30, slots: 2, form: 'rack' }) });
 CASES.push({ name: 'hand-ply-box', make: plyBox });
 CASES.push({ name: 'hand-ply-box-compensated', make: plyBox, kerf: 'compensated' });
 CASES.push({ name: 'hand-card-tray', make: cardTray });

@@ -8,6 +8,7 @@
 //   a bottle rack   a front and a back with a row of round holes, for necks and bodies, held apart by two rails
 //                   (bottlestack, winerack).
 import type { Design, MaterialProfile, P2, V3 } from '../../model/types';
+import polygonClipping from 'polygon-clipping';
 import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
 import { SPACES_MAX } from '../types';
@@ -16,7 +17,7 @@ import { MIN_COMPARTMENT } from '../../model/dividers';
 import { minWeb } from '../../model/materials';
 import { boardStock } from './boards';
 import { addStack, stackLeast } from '../../model/stack';
-import { cleanAll } from './box';
+import { cleanAll, cleanWith } from './box';
 import { sheetLimits } from './shaped';
 
 type Role = (name: string, id: string) => void;
@@ -62,7 +63,58 @@ function wedge(depth: number, angle: number, lip: number) {
   return { run, low, rise, lip };
 }
 
+/**
+ * The owner (12 December 2026, the card's picture): two X-shaped side plates standing apart, the laptop on their
+ * sloped top ends; a rail across those ends at the front (rising past the slope as a lip the laptop rests against)
+ * and one at the back. The rails stand square to the slope, so they drop onto the plates in half-slots at an angle
+ * (`crossAny`). Plate outline: (s back from the front foot, y up), with the slope's line and the rails' places.
+ */
+export function laptopX(depth: number, angle: number, t: number) {
+  const a = (angle * Math.PI) / 180;
+  const span = 0.75 * depth * Math.cos(a);
+  const aw = Math.max(28, 6 * t + 10, depth / 6), m = aw;
+  const sF = m, sB = m + span, Lf = sB + m;
+  const yF = Math.max(50, 0.4 * depth), yB = yF + span * Math.tan(a);
+  const surface = (s: number) => yF + (s - sF) * Math.tan(a);
+  // an arm: a band `aw` wide along the line from p to q, run past both ends
+  const arm = (p: P2, q: P2): [number, number][] => {
+    const L = Math.hypot(q.x - p.x, q.y - p.y), ux = (q.x - p.x) / L, uy = (q.y - p.y) / L, nx = -uy * (aw / 2), ny = ux * (aw / 2);
+    const P0 = { x: p.x - ux * aw, y: p.y - uy * aw }, Q0 = { x: q.x + ux * aw, y: q.y + uy * aw };
+    return [[P0.x + nx, P0.y + ny], [Q0.x + nx, Q0.y + ny], [Q0.x - nx, Q0.y - ny], [P0.x - nx, P0.y - ny]];
+  };
+  const A = arm({ x: aw * 0.6, y: 0 }, { x: sB, y: yB }), B = arm({ x: Lf - aw * 0.6, y: 0 }, { x: sF, y: yF });
+  // inside the footprint, above the floor, under the slope's line
+  const clip: [number, number][] = [[0, 0], [Lf, 0], [Lf, surface(Lf)], [0, surface(0)]];
+  const res = polygonClipping.intersection(polygonClipping.union([A], [B]), [clip]);
+  const ring = res[0]?.[0] ?? [];
+  const outline: P2[] = ring.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }));
+  return { outline, sF, sB, Lf, yF, yB, a, aw, surface, ok: res.length === 1 && res[0].length === 1 };
+}
+
+function generateLaptopX(d: Design, p: Params, role: Role) {
+  const t = d.material.thickness;
+  const W = Number(p.width ?? 220), lip = Number(p.lip);
+  const X = laptopX(Number(p.depth), Number(p.angle), t);
+  if (!X.ok) return;
+  // the plates: front (s = 0) at z = Lf / 2, running back; their inner faces W apart
+  const ids: (string | null)[] = [];
+  for (const sx of [-1, 1]) ids.push(addFreePanel(d, { frame: { o: [sx < 0 ? -W / 2 - t : W / 2, 0, X.Lf / 2], u: [0, 0, -1], v: [0, 1, 0] }, side: 1, outer: X.outline }));
+  // the rails: square to the slope, past the plates by a web each side; their foot inside the arm, the front one up
+  // past the slope by the lip, the back one a little short of it
+  const over = Math.max(12, 3 * t), Wr = W + 2 * t + 2 * over;
+  const up: V3 = [0, Math.cos(X.a), Math.sin(X.a)];
+  const rail = (s: number, below: number, above: number) => {
+    const z = X.Lf / 2 - s, y = X.surface(s);
+    const o: V3 = [-Wr / 2, y - below * up[1], z - below * up[2]];
+    return addFreePanel(d, { frame: { o, u: [1, 0, 0], v: up }, side: 1, outer: rect(Wr, below + above) });
+  };
+  const below = Math.min(X.aw * 0.6, 20);
+  ids.push(rail(X.sF, below, lip), rail(X.sB, below, 0));
+  joinAll(d, ids, role, ['side-1', 'side-2', 'rail-front', 'rail-back']);
+}
+
 function generateLaptopStand(d: Design, p: Params, role: Role) {
+  if ((p.form ?? 'wedges') === 'x') return generateLaptopX(d, p, role);
   const { run, low, rise, lip } = wedge(Number(p.depth), Number(p.angle), Number(p.lip));
   const nub = Math.max(10, 3 * d.material.thickness);
   // along the wedge: the front's lip, then the sloped top up to the back
@@ -87,6 +139,15 @@ export const laptopStand: TemplateDef = {
     num('depth', 'sen.laptopDepth', 150, 350, 240),
     { key: 'angle', label: 'tpl.angle', type: 'choice', options: ([10, 15, 20, 25] as const).map((a) => ({ value: a, label: `sen.tilt${a}` as MsgKey })), default: 15 },
     num('lip', 'sen.lipHeight', 6, 30, 12),
+    // the owner (12 December 2026): X-shaped side plates joined by two rails, the card's picture; the crossed wedges
+    // of before a word away
+    {
+      key: 'form', label: 'sen.laptopForm', type: 'choice', default: 'x',
+      options: [{ value: 'x', label: 'sen.laptopForm.x' }, { value: 'wedges', label: 'sen.laptopForm.wedges' }],
+      allowed: (v, p, m) => v === 'wedges' || cleanWith(laptopStand, m, p, 'form', v),
+      why: () => 'sen.why.engineSize',
+    },
+    { key: 'width', label: 'sen.laptopWidth', type: 'number', unit: 'mm', min: 120, max: 300, default: 220, when: (p) => (p.form ?? 'wedges') === 'x' },
   ],
   generate: generateLaptopStand,
   sentence: { main: 'sen.s.laptopStand' },
