@@ -523,8 +523,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       useStore.getState().set({ pasting: false });
       return;
     }
-    if (folded) {
-      // while a net is unfolded the parts can be looked at and selected, not edited
+    // while a net is unfolded, and on a preview stage (beside the Nets view, the phone's sentence), the parts can be
+    // looked at and selected, not moved: a drag there turns the view (the owner, 12 December 2026)
+    if (folded || inPreviewStage) {
       if (e.button !== 0) return;
       e.stopPropagation();
       useStore.getState().select({ kind: 'panel', id: p.id });
@@ -625,7 +626,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       pickHole(design, p.id, id);
       return;
     }
-    if (tool !== 'select' || folded || useStore.getState().pasting) return onPanelDown(p)(e);
+    if (tool !== 'select' || folded || inPreviewStage || useStore.getState().pasting) return onPanelDown(p)(e);
     const dt = p.details.find((x) => x.id === id);
     if (!dt) return;
     const st = useStore.getState();
@@ -1032,7 +1033,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       )}
       {sel?.kind === 'detail' && sel.ids.length === 1 && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && <ThroughEdit d={design} id={sel.id} tolAt={tolAt} />}
       {!folded && <ContentsView d={design} xf={display.xf} hidden={hiddenIds} onDown={(c, e) => {
-        if (tool !== 'select' || e.button !== 0) return;
+        if (tool !== 'select' || e.button !== 0 || inPreviewStage) return;
         e.stopPropagation();
         const base = design.panels[c.baseId];
         const hf = hostFace(design, c.baseId, 1);
