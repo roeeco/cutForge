@@ -3879,7 +3879,16 @@ the settings card after Start next; short names later).
 - **Details**: the pin's size (3–5 mm), *Move pin*, *Remove movement* (its own holes go, the student's stay), *Keep the
   holes*. The printed plan lists the split pins to buy.
 - **Files**: schema 12 (`Design.motions`); older files open unchanged; a malformed motion is dropped on reading.
-- Not yet: the two-feature picker and mates (A0–A1), other mechanisms (M2–M6), fastener coupons cut on real stock.
+- Not yet: other mechanisms (M2–M6), fastener coupons cut on real stock.
+
+## Connect two boards by their features (docs/MECH_AND_OPTIMISE_PLAN.md A0–A1, the owner, 12 December 2026)
+- **Connect to…** on a board (or **Connect these** for two selected boards): click a hole, the centre or a point on
+  each, or pick from the lists. The second board is shown lying on the first before anything changes; Swap, Flip,
+  Turn and Gap adjust it. Then **Align only**, **Fixed joint** or **Moving part**, each saying why when it cannot.
+  Apply is one undo step; Escape cancels.
+- A connected board follows its anchor through moves, resizes, material changes, reload and Undo; its card offers
+  Flip, Swap fixed part, Turn, Gap and Unlink (it stays where it is).
+- Not yet: edges as features, a feature on a grown board, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

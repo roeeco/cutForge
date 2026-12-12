@@ -23,6 +23,8 @@ export type PivotCandidate = {
   plan: FastenerPlan;
   /** The student's own coincident holes that already fit the pin, used as they are. */
   reuse: { fixed?: string; moving?: string };
+  /** The faces the two boards meet on (absent: a board lying on its host's face, on its own plane). */
+  faces?: { fixed: 1 | -1; moving: 1 | -1 };
 };
 export type NoPivot = {
   ok: false;
@@ -94,7 +96,7 @@ function pivotAt(d: Design, moving: string, fixed: string, movingAt: P2, plan: F
 }
 
 /** A circular cut of the board centred on this point (within 0.05 mm), not an array. */
-function coincidentHole(d: Design, panelId: string, c: P2) {
+export function coincidentHole(d: Design, panelId: string, c: P2) {
   return d.panels[panelId]?.details.find((x) => x.shape === 'circle' && x.op === 'cut' && !x.array && Math.hypot(x.cx - c.x, x.cy - c.y) < 0.05);
 }
 
@@ -137,8 +139,8 @@ export function addPivot(d: Design, cand: PivotCandidate): string {
     moving: cand.moving,
     axis: {
       via: 'features',
-      fixedRef: { panel: cand.fixed, face: d.panels[cand.moving].place!.face, kind: 'point', at: { ...cand.fixedAt } },
-      movingRef: { panel: cand.moving, face: -1, kind: 'point', at: { ...cand.movingAt } },
+      fixedRef: { panel: cand.fixed, face: cand.faces?.fixed ?? d.panels[cand.moving].place?.face ?? 1, kind: 'point', at: { ...cand.fixedAt } },
+      movingRef: { panel: cand.moving, face: cand.faces?.moving ?? -1, kind: 'point', at: { ...cand.movingAt } },
     },
     bores,
     pin: cand.plan.fastener,
@@ -172,6 +174,9 @@ export function movePivot(d: Design, id: string, at: P2): boolean {
   if (!m || !d.panels[m.fixed] || !pointInPolygon(at, sketchRing(d.panels[m.fixed]).map((e) => e.a))) return false;
   if (m.bores.some((b) => b.panel === m.fixed && b.ownership === 'reused')) return false;
   m.axis.fixedRef.at = { x: round(at.x), y: round(at.y) };
+  // a pin on a mated board: the mate's fixed feature moves with it (one owner for the rest pose)
+  const mate = d.panels[m.moving]?.mate;
+  if (mate && mate.fixed.panel === m.fixed) mate.fixed = { panel: m.fixed, face: mate.fixed.face, kind: 'point', at: { ...m.axis.fixedRef.at } };
   solve(d);
   return true;
 }

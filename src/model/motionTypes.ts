@@ -40,3 +40,19 @@ export type Pivot = MotionBase & {
 };
 
 export type Motion = Pivot;
+
+/**
+ * A persistent alignment (mech_and_optimise plan A1), kept on the moving **root** board (`Panel.mate`): its own feature
+ * (`moving`) sits on another board's feature (`fixed`), the two faces against each other, turned `turnDeg` about the
+ * fixed face's outward normal, `gapMm` off it. `flip` lays the moving board on its other face (a rotation: nothing is
+ * mirrored). `mode` is the intent only: *Align only* makes no cut and no joint; *Fixed joint* glues the faces; *Moving
+ * part* is a motion record using this rest pose. The mate is the one owner of the root's rest pose.
+ */
+export type MateSpec = {
+  fixed: FeatureRef;
+  moving: FeatureRef;
+  flip: boolean;
+  turnDeg: number;
+  gapMm: number;
+  mode: 'align' | 'fixed' | 'moving';
+};

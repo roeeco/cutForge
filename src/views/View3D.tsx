@@ -38,6 +38,8 @@ import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingH
 import { applyLidPoses } from './lidPose';
 import { applyMotionTrial } from './motionPose';
 import { useMotionTrial } from '../store/motionTrial';
+import { useMatePick } from '../store/matePick';
+import { MatePickMarkers, applyMatePreview, pickOnBoard } from './matePick3d';
 import { clippedLine } from '../model/lines';
 import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
@@ -292,6 +294,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const shownT = bow ? bow.fold : rawT;
   const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
   const motionTrial = useMotionTrial((s) => s.trial);
+  const matePick = useMatePick((s) => s.pick);
   const display = useMemo(() => {
     const r = foldDisplay(design, shownT);
     const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
@@ -301,9 +304,13 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) })) away.add(id);
     if (assemble !== null) for (const [id, m] of assembleLift(design, assemble)) r.xf.set(id, m.multiply(r.xf.get(id) ?? new THREE.Matrix4()));
     // Test motion (mech_and_optimise plan M1): the moving boards turned to the trial's angle, shown so, not changed
-    else for (const id of applyMotionTrial(design, r, motionTrial)) away.add(id);
+    else {
+      for (const id of applyMotionTrial(design, r, motionTrial)) away.add(id);
+      // the two-feature pick (A0): the moving board shown in place before Apply
+      for (const id of applyMatePreview(design, r, matePick)) away.add(id);
+    }
     return { ...r, away };
-  }, [design, phases, shownT, assemble, lidShut, selKey, motionTrial]);
+  }, [design, phases, shownT, assemble, lidShut, selKey, motionTrial, matePick]);
   const folded = foldT < 0.999 || assemble !== null;
   /** Snap tolerance in mm at a world point: a fixed number of screen pixels at any zoom. */
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(three.camera, three.gl.domElement.clientHeight || 600, new THREE.Vector3(...p));
@@ -506,6 +513,12 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   };
 
   const onPanelDown = (p: Panel) => (e: ThreeEvent<PointerEvent>) => {
+    // picking a feature to connect (mech_and_optimise plan A0): a click on a board picks there, nothing else happens
+    if (useMatePick.getState().pick && !folded && e.button === 0) {
+      e.stopPropagation();
+      pickOnBoard(design, p, e.point, display.xf.get(p.id));
+      return;
+    }
     // a paste following the pointer: a click puts it down (it then waits for ✓)
     if (useStore.getState().pasting && e.button === 0) {
       e.stopPropagation();
@@ -977,6 +990,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {tool === 'divider' && !folded && !panelGhost && divHover?.at && !divideBox && design.panels[divHover.host] && <SplitHover d={design} host={divHover.host} at={divHover.at} />}
       {tool === 'divider' && !folded && !panelGhost && (divideBox?.host ?? divHover?.host) && design.panels[(divideBox?.host ?? divHover?.host)!] && <DivideBox d={design} host={(divideBox?.host ?? divHover?.host)!} />}
       {!folded && <PendingBar d={design} m={(id) => display.xf.get(id) ?? IDM} />}
+      {!folded && matePick && matePick.design === design.id && <MatePickMarkers d={design} xf={display.xf} pick={matePick} />}
       {(tool === 'panel' || tool === 'sketch') && !folded && !panelGhost && faceHover && design.panels[faceHover.panelId] && <FaceHover d={design} panelId={faceHover.panelId} face={faceHover.face} />}
       {tool === 'panel' && !folded && !panelGhost && floorHover && <FloorHover at={floorHover} />}
       {extrude && design.panels[extrude.baseId] && !folded && <TrayGhost d={design} baseId={extrude.baseId} height={extrude.height} m={display.xf.get(extrude.baseId) ?? IDM} />}

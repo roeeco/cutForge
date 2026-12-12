@@ -63,6 +63,18 @@ export function resolveFeature(d: Design, ref: FeatureRef): ResolvedFeature | nu
   return { origin: toWorld(p.frame, local.x, local.y, depth), x, y, n, local, depth, ...(diameter !== undefined ? { diameter } : {}) };
 }
 
+/** A feature's point in its board's own coordinates (no frame needed), or null when it does not resolve. */
+export function featureLocal(d: Design, ref: FeatureRef): P2 | null {
+  const p = d.panels[ref.panel];
+  if (!p) return null;
+  if (ref.kind === 'point') return { ...ref.at };
+  if (ref.kind === 'face') return boardCentre(d, ref.panel);
+  const dt = p.details.find((x) => x.id === ref.detail);
+  if (!dt || dt.shape !== 'circle' || dt.op !== 'cut') return null;
+  const inst = detailInstances(dt)[ref.instance];
+  return inst ? { x: inst.cx, y: inst.cy } : null;
+}
+
 /**
  * A board's centre for a pin: a round board's own centre (circle, oval, stadium), else the middle of its outline's
  * box when that lies on the board, else the centroid of its outline.

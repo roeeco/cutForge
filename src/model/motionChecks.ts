@@ -11,6 +11,7 @@ import { ownOutline } from './outline';
 import { constructionSet } from './place';
 import { coaxial, resolveFeature } from './featureRefs';
 import { pivotAxis } from './motionPose';
+import { measuredLay, movingRefOf } from './mateFrame';
 import { boreFits, motionGroup } from './motionOps';
 import { boreDiameter, motionsOf, pivotPointOn } from './motion';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
@@ -164,6 +165,16 @@ export function sweepOf(d: Design, m: Motion): Sweep {
 export function motionIssues(d: Design): Issue[] {
   const out: Issue[] = [];
   const name = (id: string) => d.panels[id]?.name ?? '?';
+  // mates (A1): both features found, and lying as the mate says (a cycle or a lost hole leaves the board where it was)
+  for (const id of d.order) {
+    const p = d.panels[id];
+    if (!p?.mate) continue;
+    const f = resolveFeature(d, p.mate.fixed), mv = resolveFeature(d, movingRefOf(p.mate));
+    const lay = f && mv && measuredLay(f, mv, 0.05);
+    const turnOff = lay ? Math.abs(((lay.turnDeg - p.mate.turnDeg + 540) % 360) - 180) : Infinity;
+    if (!lay || turnOff > 0.01 || Math.abs(lay.gapMm - p.mate.gapMm) > 0.05)
+      out.push({ key: 'val.mateBroken', vars: { a: name(id), b: name(p.mate.fixed.panel) }, target: { kind: 'panel', id } });
+  }
   for (const m of motionsOf(d)) {
     const fx = d.panels[m.fixed], mv = d.panels[m.moving];
     const target = { kind: 'panel' as const, id: m.moving };

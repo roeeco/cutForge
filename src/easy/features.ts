@@ -173,6 +173,10 @@ export const FEATURES = {
   'edge.menu': 'show',
   /** *Make it move* (mech_and_optimise plan M1): a board lying flat on another turns on a pin, with the stock's default fastener; its card in every mode but Guided. */
   'mech.motion': 'show',
+  /** *Connect to…* (mech_and_optimise plan A0–A1): pick a feature on two boards and align, glue or pin them; Flip and Swap. */
+  'assembly.mate': 'show',
+  /** A connection's turn, gap and Unlink (Workshop); Quick build connects, flips and swaps only. */
+  'assembly.mateMore': 'auto',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -263,6 +267,8 @@ export const GUIDED = {
   'net.tile': 'show',
   'edge.menu': 'hide',
   'mech.motion': 'hide',
+  'assembly.mate': 'hide',
+  'assembly.mateMore': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**
@@ -308,6 +314,9 @@ export const SECTIONS: Record<string, Feature | null> = {
   'placed-section': 'construction',
   // mech_and_optimise plan M1: a board turning on a pin (Make it move, Test motion)
   'motion-section': 'mech.motion',
+  // mech_and_optimise plan A0–A1: connect two boards by a feature on each
+  'mate-section': 'assembly.mate',
+  'mate-pick': 'assembly.mate',
   'board-material-section': 'boardMaterial',
   'joints-section': 'joints',
   'open-seams': 'joints',

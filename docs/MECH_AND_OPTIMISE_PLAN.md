@@ -37,9 +37,9 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 |---|---|---|---|
 | [ ] | [L0–L1](#l0) · Protect edits | Current code | A second tray survives. A repaired candidate previews exactly what Apply commits. |
 | [ ] | [L2](#l2) · Compare existing boxes | L1 | Original plus two relevant alternatives on one screen, with actual plans and measurable trade-offs. |
-| [~] | [A0](#a0) · Pick features | Current code | Two bores, two edges or a mixed pair reach the same preview by mouse, touch and keyboard. *Partial: `FeatureRef` and `resolveFeature` (hole, point, face centre) only; no picker yet.* |
+| [~] | [A0](#a0) · Pick features | Current code | Two bores, two edges or a mixed pair reach the same preview by mouse, touch and keyboard. *Done for holes, face centres and points (mouse, Shift-click two boards, keyboard lists); edges not yet. See the second handoff.* |
 | [~] | [M0](#m0) · Data and checks | A0 | References survive resize, save, removal and Undo. *Partial: pivot record, schema 12, file checks, solve reconciliation, removal; no rigid-graph conflicts beyond the pivot's own check.* |
-| [ ] | [A1](#a1) · Mate and connect | A0, M0, L1 | Align without cuts, choose a fixed joint, swap the anchor or unlink in place. |
+| [~] | [A1](#a1) · Mate and connect | A0, M0, L1 | Align without cuts, choose a fixed joint, swap the anchor or unlink in place. *Done for a board that is its net's root (Align only, Fixed joint as a laminate, Moving part as the M1 pin); L1 not built, so Apply is one ordinary edit.* |
 | [~] | [F0](#f0) · Fastener coupons | Stock profiles | A split pin or same-sheet keeper fits the actual assembly. Verify each stock separately. *Partial: split-pin choice by stock and the same-sheet rules evaluated; no coupons cut.* |
 | [~] | [M1](#m1) · Spin and test | A1, F0 for selected stock | A wheel has aligned bores, a retained pin and a view-only motion control. *Done for the short path (a board already lying flat on its host); see the handoff at the end.* |
 | [ ] | [L3](#l3) · Recognize more boxes | L2 | Floor, grown and placed boards preserve orientation, windows, dividers, cap depth and display slopes. |
@@ -539,7 +539,7 @@ Update the milestone table and add a short entry per finished unit with changed 
 
 The owner asked to start with the mechanical connections, so L0–L2 were not started. This change delivers the M1
 pinned wheel through the short path that A0 describes (a board already lying flat on another → **Make it move**),
-with the parts of M0, F0 and A0 it needs. A1 (mates) and the two-feature picker are not built.
+with the parts of M0, F0 and A0 it needs. A1 (mates) and the two-feature picker came in the second change (below).
 
 **Changed files.** Model: `src/model/motionTypes.ts` (records), `motion.ts` (leaf: reconcile inside `solveOnce`,
 removal), `motionOps.ts` (candidate, add, remove, detach, Move pin, pin size, hardware list), `featureRefs.ts`
@@ -568,3 +568,31 @@ parts at a blocked angle (the card names them); no pointer drag of the wheel on 
 Export is not blocked by `val.motion*` beyond the existing issue list (shared preflight for batches not done). An
 owned bore selected on its own is edited as an ordinary shape (re-made on the next solve). Joint slots from seams are
 not checked against a bore's web. Next unblocked: A0 picker on `featureRefs`, then A1 mates; F0 coupon sheets.
+
+
+## Handoff · second change (A0 picker and A1 mates)
+
+**What it does.** *Connect to…* on a board's card (or *Connect these* with two boards selected) opens a pick: the
+first feature stays fixed, the second board is previewed lying face to face on it (display only: the design and its
+history do not change until Apply). Features are a board's centre, each round cut hole, or a clicked point; a hole on
+the centre shows one marker. Swap, Flip, Turn and (Workshop) Gap change the preview. The outcome is chosen
+afterwards: **Align only** (no cuts or joints; seams between the two are not auto-made), **Fixed joint** (the
+existing laminate), **Moving part** (the M1 pin, reusing holes that take it). Each disabled outcome says why. Apply
+is one undo step and selects the moved board; Escape or Cancel restore the selection. A connected board's card shows
+the connection with Flip, Swap fixed part, Turn, Gap (Align only) and Unlink (no jump; a pin goes with it).
+
+**Model.** `Panel.mate` (`MateSpec`: fixed and moving `FeatureRef`, flip, turn, gap, mode) in schema 12 (optional,
+so no new migration). `solveOnce` derives a mated root after its fixed board, canonically from the anchor
+(`mateFrame`, idempotent across reloads). `place` is deleted when a mate is applied; a drag of a mated board is undone
+on solve. Deleting the fixed board bakes the frame and drops the mate. `val.mateBroken` when a feature no longer
+resolves or the lay does not match. Files: `src/model/mate.ts`, `mateFrame.ts`, hooks in `ops.ts`, `place.ts`,
+`check.ts`, `motion.ts`, `motionOps.ts`, `motionChecks.ts`; UI `src/ui/MateUI.tsx`, `src/store/matePick.ts`,
+`src/views/matePick3d.tsx`, `View3D.tsx`, `Inspector.tsx`, `MultiPanel.tsx`; features `assembly.mate` (Workshop and
+Quick build) and `assembly.mateMore` (Gap; Workshop), both hidden in Guided.
+
+**Limits.** The moving feature must be on its net's root (refused with a reason otherwise); edges cannot be picked;
+no touch-specific flow beyond tap = click; the mate is one ordinary edit until L1 exists.
+
+**Tests run.** `tests/mate.test.ts` (13), `tests/e2e/assembly-pick.spec.ts` (2: mouse pick, preview without change,
+Escape, Moving part as one step and Undo; Shift-click two boards, keyboard list, Flip, Align only adds no cuts or
+joints, Swap), the M1 tests, `npm test`, `npm run typecheck`, `npm run build`.

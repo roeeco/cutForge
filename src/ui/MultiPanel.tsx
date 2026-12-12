@@ -7,6 +7,8 @@ import type { AlignMode, DistributeMode } from '../model/edit';
 import { Icon } from './icons';
 import { BoardMaterial } from './BoardMaterial';
 import { panelLabel } from '../model/names';
+import { MateTwo } from './MateUI';
+import { Gate } from '../easy/Gate';
 import type { MsgKey } from '../i18n';
 
 const ALIGN: AlignMode[] = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'];
@@ -28,6 +30,10 @@ export function MultiPanel({ ids }: { ids: string[] }) {
         <h3>{t('multiPanel.title', { n: live.length })}</h3>
       </div>
       <p className="note" dir="auto">{live.map((id) => panelLabel(d, id, t)).join(', ')}</p>
+      {/* mech_and_optimise plan A0: two boards picked, connect them (the first stays where it is) */}
+      <Gate f="assembly.mate">
+        <MateTwo ids={live} />
+      </Gate>
       <div className="subsection" data-testid="multi-panel-align">
         <h4>{t('multi.align')}</h4>
         {why && <p className="warn-text" data-testid="panel-align-unavailable">{t(why)}</p>}

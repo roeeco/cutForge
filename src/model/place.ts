@@ -19,6 +19,7 @@ import { pieceRoot, placementPiece } from './keys';
 import { v3add, v3clean, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { isTurned, turnedFrame } from './turn';
 import { dropMotionsFor } from './motion';
+import { matedApart } from './mateFrame';
 
 /** The floor as a host: local x along world X, y along world −Z (as floor panels), material up. */
 export const FLOOR_FRAME: Frame = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, -1], side: 1 };
@@ -131,6 +132,8 @@ export function isConstruction(d: Design, id: string): boolean {
 /** A flat placed panel and its host: not joined, not reported as touching. */
 export function flatOnHost(d: Design, a: string, b: string): boolean {
   const pa = d.panels[a], pb = d.panels[b];
+  // a board aligned on another with *Align only* or as a moving part (mech_and_optimise plan A1) is a separate part too
+  if (matedApart(d, a, b)) return true;
   return (pa?.place?.pose === 'flat' && pa.place.host === b) || (pb?.place?.pose === 'flat' && pb.place.host === a);
 }
 
@@ -184,6 +187,8 @@ export function placeFromFrame(d: Design, p: Panel, f: Frame) {
 export function removePanelRecord(d: Design, panelId: string) {
   // a motion it takes part in goes with it, with the bores that motion made (mech_and_optimise plan M0)
   dropMotionsFor(d, panelId);
+  // a board aligned on it stays where it is, free (its mate baked into its frame: no jump)
+  for (const id of d.order) if (d.panels[id]?.mate?.fixed.panel === panelId) delete d.panels[id].mate;
   for (const id of hostedOn(d, panelId)) {
     dropToFloor(d, d.panels[id]);
     for (const c of Object.values(d.connections)) if (!c.grown && ((c.a.panelId === id && c.b.panelId === panelId) || (c.b.panelId === id && c.a.panelId === panelId))) delete d.connections[c.id];

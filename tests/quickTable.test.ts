@@ -98,6 +98,8 @@ describe('the feature table (rule 3)', () => {
       'addbar',
       'align',
       'arrays',
+      // mech_and_optimise plan A0–A1: Connect to… (connect, flip, swap)
+      'assembly.mate',
       'copies',
       // U10: the Cut step's card
       'cut.card',
@@ -139,7 +141,7 @@ describe('the feature table (rule 3)', () => {
       'viewSettings',
     ]);
     expect(by('readonly')).toEqual(['drawer', 'settings.material']);
-    expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'grow.advanced', 'hinge', 'joints', 'lid.advanced', 'settings.snapping', 'split', 'tray.corners', 'tray.joints']);
+    expect(by('auto')).toEqual(['assembly.mateMore', 'bend', 'crease', 'export.annotations', 'export.kerf', 'grow.advanced', 'hinge', 'joints', 'lid.advanced', 'settings.snapping', 'split', 'tray.corners', 'tray.joints']);
     expect(by('hide')).toEqual([
       'boardMaterial',
       'construction',

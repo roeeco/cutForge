@@ -4,6 +4,7 @@
 // the issues in motionChecks.ts.
 import type { Design, Detail, P2 } from './types';
 import type { Fastener, Motion, Pivot } from './motionTypes';
+import { featureLocal } from './featureRefs';
 
 export const motionsOf = (d: Pick<Design, 'motions'>): Motion[] => Object.values(d.motions ?? {});
 /** The motions a board takes part in (as the fixed board, the moving root, or the owner of one of its bores). */
@@ -36,6 +37,13 @@ export function reconcileMotions(d: Design) {
     if (m.kind !== 'pivot') continue;
     const mv = d.panels[m.moving];
     if (!d.panels[m.fixed] || !mv) continue;
+    // a pin on a mated board (A1): its points are the mate's features, wherever they are now (a centre follows a resize)
+    const mate = mv.mate;
+    if (mate && mate.fixed.panel === m.fixed && mate.moving.panel === m.moving) {
+      const fa = featureLocal(d, mate.fixed), mb = featureLocal(d, mate.moving);
+      if (fa && (fa.x !== m.axis.fixedRef.at.x || fa.y !== m.axis.fixedRef.at.y)) m.axis.fixedRef.at = fa;
+      if (mb && (mb.x !== m.axis.movingRef.at.x || mb.y !== m.axis.movingRef.at.y)) m.axis.movingRef.at = mb;
+    }
     const a = m.axis.fixedRef.at, b = m.axis.movingRef.at;
     const pl = mv.place;
     if (pl && pl.host === m.fixed && pl.pose === 'flat' && !pl.roll && !pl.tilt) {

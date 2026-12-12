@@ -22,6 +22,7 @@ import { v3cross, v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { reconcileMotions } from './motion';
+import { mateFrame } from './mateFrame';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
@@ -295,21 +296,24 @@ function solveOnce(d: Design) {
   // moving boards (mech_and_optimise plan M1): a pivot's board sits on its axis, its bores where the axis is
   reconcileMotions(d);
   // placed panels (milestone 28) follow their host: hosts first, in the same pass as grown panels (a host may be grown)
-  const placed = d.order.filter((id) => d.panels[id]?.place && !parentConnection(d, id));
+  // a mated root (mech_and_optimise plan A1) follows the board its mate is on, in place of any placement
+  const mated = (id: string) => !!d.panels[id]?.mate && !parentConnection(d, id);
+  const placed = d.order.filter((id) => (d.panels[id]?.place || mated(id)) && !parentConnection(d, id));
   const derive = (id: string) => {
     const p = d.panels[id];
-    const f = p?.place && placeFrame(d, p.place, p);
+    const f = p?.mate ? mateFrame(d, p) : p?.place && placeFrame(d, p.place, p);
     if (f) p.frame = f;
   };
-  const done = new Set<string>(d.order.filter((id) => !parentConnection(d, id) && !(d.panels[id]?.place && d.panels[id].place!.host !== null)));
-  for (const id of placed) if (d.panels[id].place!.host === null) derive(id);
-  const waiting = placed.filter((id) => d.panels[id].place!.host !== null);
+  const waitsOn = (id: string): string | null => (mated(id) ? d.panels[id].mate!.fixed.panel : d.panels[id].place!.host);
+  const done = new Set<string>(d.order.filter((id) => !parentConnection(d, id) && !mated(id) && !(d.panels[id]?.place && d.panels[id].place!.host !== null)));
+  for (const id of placed) if (waitsOn(id) === null) derive(id);
+  const waiting = placed.filter((id) => waitsOn(id) !== null);
   const pending = Object.values(d.connections).filter((c) => c.grown);
   let progress = true;
   while ((pending.length || waiting.length) && progress) {
     progress = false;
     for (let i = 0; i < waiting.length; i++) {
-      const id = waiting[i], host = d.panels[id].place!.host!;
+      const id = waiting[i], host = waitsOn(id)!;
       if (d.panels[host] && !done.has(host)) continue;
       waiting.splice(i--, 1);
       progress = true;

@@ -1288,3 +1288,12 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   stock, thick stock also gets the split pin, and the card says why.
 - **A trial never edits the design**: Test motion lives outside it and returns to rest on any edit, Undo, tool, view,
   fold, assembly or export change.
+
+## A board connected by two features (docs/MECH_AND_OPTIMISE_PLAN.md A0–A1, the owner, 12 December 2026)
+- **Pick first, decide after**: the preview of two features face to face never edits the design; Align only, Fixed
+  joint and Moving part are chosen afterwards and each refusal is said.
+- **The anchor owns the pose**: a mated board's frame is computed from its fixed board's feature on every solve, not
+  stored and nudged, so reloads and Undo give the same frame. A drag of a mated board is undone; Unlink keeps it
+  where it is.
+- **Align only makes nothing**: no cut, no joint, and the seam finder skips the pair.
+- **Net roots only, for now**: a feature on a grown board is refused rather than re-rooting its net.

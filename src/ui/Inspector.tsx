@@ -38,6 +38,7 @@ import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { MotionSection } from './MotionUI';
+import { MateSection } from './MateUI';
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
@@ -391,6 +392,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </div>
           )}
           {/* mech_and_optimise plan M1: a board lying flat on another can turn on a pin */}
+          <Gate f="assembly.mate">
+            <MateSection panelId={id} />
+          </Gate>
           <Gate f="mech.motion">
             <MotionSection panelId={id} />
           </Gate>

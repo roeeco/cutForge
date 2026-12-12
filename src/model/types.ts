@@ -2,7 +2,7 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
-import type { Motion } from './motionTypes';
+import type { MateSpec, Motion } from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -200,6 +200,11 @@ export type Panel = {
   material?: string;
   /** Placed on the floor or a face of another panel (milestone 28): its frame follows the host. Absent: a floor panel or a grown panel, as before. */
   place?: PanelPlace;
+  /**
+   * A root board aligned on a feature of another board (mech_and_optimise plan A1, schema 12): its frame follows that
+   * board on every solve, in place of `place`. Absent: none.
+   */
+  mate?: MateSpec;
   /** A guide (milestone 28), on the root of a net: drawn and snapped to, never cut or joined. Grown panels inherit it. */
   construction?: true;
   /**

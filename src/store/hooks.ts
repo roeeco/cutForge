@@ -16,6 +16,7 @@ import { isDivider } from '../model/dividers';
 import { boxBaseOf, dividerClipOf, duplicateDivider, nudgeDivider, pasteDivider } from '../easy/dividerTools';
 import type { Design } from '../model/types';
 import { isBad, rememberGood } from './goodDesign';
+import { useMatePick } from './matePick';
 
 /** A design as saved, as text: two designs with the same text are the same save. */
 export const savedText = (d: unknown) => JSON.stringify(d);
@@ -238,6 +239,8 @@ export function handleKey(e: KeyboardEvent) {
         e.preventDefault();
       } else if (e.key === 'Escape') {
         if (s.txnBase) return; // views cancel their own gestures
+        // a two-feature pick open (mech_and_optimise A0): its card cancels it and restores the selection
+        if (useMatePick.getState().pick) return;
         // a board being drawn: the stage drops it (the tool stays)
         if (s.panelGhost?.drawing) return;
         // *Add from an edge* (the Workshop brief, milestone 2): back to the board, still selected

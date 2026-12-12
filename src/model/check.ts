@@ -446,6 +446,8 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   for (const k of Object.keys(d.panels)) if (badId(k)) fail(`panels.${k}`, 'bad id');
   // a board's material must be one the design knows (or a built-in id, resolved by matOf)
   for (const k of Object.keys(d.panels)) panel(d.panels[k], k, d);
+  // a board's mate (schema 12, mech_and_optimise plan A1): a malformed one is dropped, the board stays where it is
+  for (const k of Object.keys(d.panels)) if (d.panels[k].mate !== undefined && !mate(d.panels[k].mate, k, d)) delete d.panels[k].mate;
   d.order = arr(d.order, 'order').filter((id, i, all) => typeof id === 'string' && own(d.panels, id) && all.indexOf(id) === i);
   for (const k of Object.keys(d.panels)) if (!d.order.includes(k)) d.order.push(k);
   if (!isObj(d.connections)) fail('connections', 'not a list of joints');
@@ -531,6 +533,22 @@ export function checkDesign(raw: unknown): asserts raw is Design {
 }
 
 const finiteP2 = (p: unknown): boolean => isObj(p) && [p.x, p.y].every((v) => Number.isFinite(v) && Math.abs(v) <= COORD_LIMIT);
+
+/** A feature reference: its board, face and kind with that kind's fields. */
+function featureRef(r: unknown, d: Record<string, any>): boolean {
+  if (!isObj(r) || typeof r.panel !== 'string' || !own(d.panels, r.panel) || (r.face !== 1 && r.face !== -1)) return false;
+  if (r.kind === 'point') return finiteP2(r.at);
+  if (r.kind === 'face') return r.anchor === 'centre';
+  if (r.kind === 'hole') return typeof r.detail === 'string' && !badId(r.detail) && Number.isInteger(r.instance) && r.instance >= 0 && r.instance < 10_000;
+  return false;
+}
+
+/** A mate on board `key`: its two references (the moving one on this board), options and mode. */
+function mate(m: unknown, key: string, d: Record<string, any>): boolean {
+  if (!isObj(m) || !featureRef(m.fixed, d) || !featureRef(m.moving, d) || m.moving.panel !== key || m.fixed.panel === key) return false;
+  if (typeof m.flip !== 'boolean' || !['align', 'fixed', 'moving'].includes(m.mode)) return false;
+  return Number.isFinite(m.turnDeg) && Math.abs(m.turnDeg) <= 360 && Number.isFinite(m.gapMm) && m.gapMm >= 0 && m.gapMm <= 1000;
+}
 
 /** A motion record (mech_and_optimise plan M0): its kind, boards, axis references, bores and fastener. */
 function motion(m: unknown, key: string, d: Record<string, any>): boolean {
