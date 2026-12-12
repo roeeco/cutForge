@@ -1277,3 +1277,14 @@ The owner: "let finger joint contact as much as possible (without collisions of 
 - **One rule, no setting**: the owner asked for the old behaviour to be discarded. Rigid outside corners keep their own fill (their walls reach past the corner).
 - **Designs already made change on open**: joints are laid out each time. Of the goldens only the migrated plywood hexagon changed (its walls' fingers 1.7 mm longer at 120°), looked at.
 
+
+## Moving boards are records of their own (docs/MECH_AND_OPTIMISE_PLAN.md M0–M1, the owner, 12 December 2026)
+- **A motion is not a joint**: `Design.motions` says what turns against what, about what and held by what; `Connection`
+  stays the seams. No fake connection kind animates boards. Schema 12, identity migration from 11.
+- **The fixed board's point is authoritative**: a pivot's moving board is put back on the axis on every solve, and
+  *Move pin* moves both holes once. Nothing is snapped elsewhere silently; a pin left off the material after a resize
+  is an issue.
+- **Only sheet-cut parts or a classroom split pin** for new mechanisms. Until a same-sheet pin passes its coupon on a
+  stock, thick stock also gets the split pin, and the card says why.
+- **A trial never edits the design**: Test motion lives outside it and returns to rest on any edit, Undo, tool, view,
+  fold, assembly or export change.

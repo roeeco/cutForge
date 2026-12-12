@@ -37,6 +37,7 @@ import { EdgeBar } from './EdgeBar';
 import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
+import { MotionSection } from './MotionUI';
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
@@ -389,6 +390,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               </div>}
             </div>
           )}
+          {/* mech_and_optimise plan M1: a board lying flat on another can turn on a pin */}
+          <Gate f="mech.motion">
+            <MotionSection panelId={id} />
+          </Gate>
           {/* the editor review (21 November): what a part rarely needs, folded under one header (remembered per browser) */}
           {!guideBase && <Section
             id="partMore"

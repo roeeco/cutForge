@@ -1,0 +1,42 @@
+// Moving boards (mech_and_optimise plan, M0): what may move against what after the boards are put together. A motion is
+// kept apart from `Connection`, which stays the physical seams and the grown tree: a motion record says which rigid
+// group turns or slides against which, about what, held by what. Local points only (the boards' own coordinates);
+// nothing derived (world points, matrices, preview poses) is stored. Units: mm; angles in degrees.
+import type { P2 } from './types';
+
+/** Which face of a board: 1 its material side (depth t), −1 its plane (depth 0), as `faceOut` reads it. */
+export type FaceSide = 1 | -1;
+
+/**
+ * A feature of a board picked for a mechanism, in the board's own coordinates. Resolved on demand
+ * (`resolveFeature`, src/model/featureRefs.ts); never a screen point, never a world point.
+ */
+export type FeatureRef = { panel: string; face: FaceSide } & (
+  | { kind: 'hole'; detail: string; instance: number }
+  | { kind: 'point'; at: P2 }
+  | { kind: 'face'; anchor: 'centre' }
+);
+
+/** A hole a motion uses: made by it (and moved, sized and removed with it) or the student's own, used as it is. */
+export type Bore = { panel: string; detail: string; ownership: 'generated' | 'reused' };
+
+/**
+ * What holds a pivot. V1 offers the classroom split pin (paper fastener) only; a same-sheet pin and keeper is a later
+ * option, offered once its coupons pass on the stock (F0). Diameters and plays are diametral, mm.
+ */
+export type Fastener = { kind: 'splitPin'; diameter: number; fixedPlay: number; movingPlay: number; /** Usable shank length under the head (mm). */ length: number };
+
+type MotionBase = { id: string; /** The board that stays put. */ fixed: string; /** The root of the group that moves. */ moving: string };
+
+/**
+ * A board turning on a pin through another (M1). The axis is the fixed board's point (authoritative) and the moving
+ * board's point that sits on it; both bores follow the axis, never drive it.
+ */
+export type Pivot = MotionBase & {
+  kind: 'pivot';
+  axis: { via: 'features'; fixedRef: FeatureRef & { kind: 'point' }; movingRef: FeatureRef & { kind: 'point' } };
+  bores: Bore[];
+  pin: Fastener;
+};
+
+export type Motion = Pivot;

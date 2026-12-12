@@ -33,6 +33,7 @@ import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
 import { foldIssues } from './foldChecks';
+import { motionIssues } from './motionChecks';
 
 export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'none'; id: string };
 /** `pair`: the two panels a joint message is about (both are selected when it is clicked). */
@@ -152,6 +153,8 @@ export function validate(d: Design): Issue[] {
   issues.push(...bendIssues(d, guides));
   issues.push(...foldCheckIssues(d));
   issues.push(...lidLooseIssues(d));
+  // moving boards (mech_and_optimise plan): a pivot off its axis, a bore with no room, a blocked turn
+  issues.push(...motionIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });

@@ -2,6 +2,7 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
+import type { Motion } from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -689,6 +690,11 @@ export type Design = {
    * its parts is. Absent: every face closed. Make writes `make.open` from it, so an older version still reads it.
    */
   faces?: Record<string, FaceChoice>;
+  /**
+   * Schema 12 (mech_and_optimise plan, M0): what moves against what once the boards are put together (a board turning
+   * on a pin…), by id. Kept apart from `connections` (the seams). Absent: nothing moves.
+   */
+  motions?: Record<string, Motion>;
 };
 
 /**
@@ -1002,7 +1008,7 @@ export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', '
 /** How a tray wall was changed so its net lies flat: its glue flap trimmed, hinged off its neighbour, or cut as its own piece. */
 export type TrayFix = 'trim' | 'hinge' | 'own';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /**
  * The 2D sketch model (milestone 102, ported from `claude/guided-mode`'s

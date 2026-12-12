@@ -116,6 +116,9 @@ const MIGRATIONS: Record<number, (d: any) => any> = {
     if (d?.materials && typeof d.materials === 'object') for (const m of Object.values<any>(d.materials)) fix(m);
     return d;
   },
+  // v11 -> v12: moving boards (`Design.motions`, mech_and_optimise plan M0). v11 has none: nothing to convert, and an
+  // older version refuses a file that has them (it would edit their bores without knowing who owns them).
+  11: (d) => d,
 };
 
 function migrateDividers(d: any): any {

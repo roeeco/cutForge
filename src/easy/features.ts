@@ -171,6 +171,8 @@ export const FEATURES = {
   'net.tile': 'show',
   /** One question on a picked free edge (ONE_FRAME_PLAN.md U8): Wall, Lid and Flap as pictures on the stage (Workshop adds More…). */
   'edge.menu': 'show',
+  /** *Make it move* (mech_and_optimise plan M1): a board lying flat on another turns on a pin, with the stock's default fastener; its card in every mode but Guided. */
+  'mech.motion': 'show',
 } as const satisfies Record<string, FeatureState>;
 
 export type Feature = keyof typeof FEATURES;
@@ -260,6 +262,7 @@ export const GUIDED = {
   'parts.nav': 'hide',
   'net.tile': 'show',
   'edge.menu': 'hide',
+  'mech.motion': 'hide',
 } as const satisfies Record<Feature, FeatureState>;
 
 /**
@@ -303,6 +306,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'round-section': null,
   'divider-section': null,
   'placed-section': 'construction',
+  // mech_and_optimise plan M1: a board turning on a pin (Make it move, Test motion)
+  'motion-section': 'mech.motion',
   'board-material-section': 'boardMaterial',
   'joints-section': 'joints',
   'open-seams': 'joints',

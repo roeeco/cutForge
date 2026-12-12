@@ -35,6 +35,13 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
       const mine = steps.filter((s) => here.has(s.a) || here.has(s.b));
       return mine.length ? t('spec.seams', { list: mine.map((s) => `${s.n} ${t(`make.step.${s.kind === 'lock' ? 'lock' : s.kind === 'tabslot' ? 'tabs' : s.kind === 'finger' ? 'fingers' : 'glue'}`)}`).join(' · ') }) : null;
     },
+    // moving boards (mech_and_optimise plan): the split pins a piece's pivots need, per copy cut
+    hardware: (pieceKey) => {
+      const here = new Set(pieceCopies(d).find((c) => c.pieceKey === pieceKey)?.panels.map((n) => n.panelId) ?? []);
+      const pins = Object.values(d.motions ?? {}).filter((m) => here.has(m.moving));
+      if (!pins.length) return null;
+      return t('spec.hardware', { list: pins.map((m) => t('spec.splitPin', { d: fmtNum(m.pin.diameter), a: panelLabel(d, m.moving, t), b: panelLabel(d, m.fixed, t) })).join(' · ') });
+    },
   };
 }
 

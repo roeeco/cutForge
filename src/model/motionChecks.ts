@@ -1,0 +1,191 @@
+// Checks shared by every mechanism (mech_and_optimise plan, *Clearance* and *Validation*): a pure sweep of a motion
+// through its range against the other boards, and the issues a design's motions raise. Three outcomes are kept
+// apart: clear within the tested resolution, blocked (with the pair and the first blocked interval), unverified.
+import polygonClipping, { type Polygon } from 'polygon-clipping';
+import type { Design, V3 } from './types';
+import type { Motion } from './motionTypes';
+import type { Issue } from './validate';
+import { frameNormal, matDir, toWorld } from './frame';
+import { tOf } from './materials';
+import { ownOutline } from './outline';
+import { constructionSet } from './place';
+import { coaxial, resolveFeature } from './featureRefs';
+import { pivotAxis } from './motionPose';
+import { boreFits, motionGroup } from './motionOps';
+import { boreDiameter, motionsOf, pivotPointOn } from './motion';
+import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
+
+export type Sweep =
+  | { status: 'clear'; /** Largest step any point of the moving boards made between tested poses (mm). */ resolution: number }
+  | { status: 'blocked'; mover: string; obstacle: string; /** The first blocked interval, degrees from rest (positive turn). */ from: number; to: number }
+  | { status: 'unverified'; reason: 'noAxis' | 'budget' };
+
+export type SweepOpts = { /** Largest linear step between tested poses, mm (default 0.5). */ step?: number; /** Most pose × obstacle tests (default 40000). */ budget?: number; /** Swept range, degrees (default a full turn). */ range?: number };
+
+type Body = { id: string; poly: [number, number][]; z0: number; z1: number; box: [number, number, number, number] };
+
+/** The smallest overlap (mm²) that counts as a collision: touching is not. */
+const AREA_EPS = 1e-3;
+/** How deep two slabs must interpenetrate along the axis (mm) before they can collide: resting on a face is not. */
+const Z_EPS = 1e-6;
+
+/**
+ * Turn a pivot through its range and find the first pose where a moving board's material meets another board's.
+ * Boards parallel to the turn are tested with their outlines; boards across it by the hull of their slab (a
+ * conservative shape: it may block where a cut-out would have let the turn through). Holes are counted as material
+ * (conservative). Poses are spaced so no point moves more than `step` mm between two of them.
+ */
+export function sweepPivot(d: Design, m: Motion, opts: SweepOpts = {}): Sweep {
+  const ax = pivotAxis(d, m);
+  if (!ax) return { status: 'unverified', reason: 'noAxis' };
+  const n = v3norm(ax.n);
+  const e1 = v3norm(Math.abs(n[0]) < 0.9 ? v3cross(n, [1, 0, 0]) : v3cross(n, [0, 1, 0]));
+  const e2 = v3cross(n, e1);
+  const to2 = (w: V3): [number, number, number] => {
+    const q = v3sub(w, ax.p);
+    return [v3dot(q, e1), v3dot(q, e2), v3dot(q, n)];
+  };
+  const group = motionGroup(d, m);
+  const guides = constructionSet(d);
+  const body = (id: string): Body | null => {
+    const p = d.panels[id];
+    if (!p) return null;
+    const t = tOf(d, id), md = matDir(p.frame);
+    const rings = ownOutline(p).rings.map((r) => r.map((e) => e.a));
+    const parallel = Math.abs(v3dot(frameNormal(p.frame), n)) > 1 - 1e-6;
+    const pts: [number, number, number][] = [];
+    for (const r of rings) for (const q of r) for (const z of [0, t]) pts.push(to2(toWorld(p.frame, q.x, q.y, 0).map((v, i) => v + md[i] * z) as V3));
+    if (!pts.length) return null;
+    const zs = pts.map((q) => q[2]);
+    // a board in the plane of the turn: its outline; across it: the hull of its slab
+    const poly = parallel ? rings[0].map((q) => to2(toWorld(p.frame, q.x, q.y, 0))).map((q) => [q[0], q[1]] as [number, number]) : hull(pts.map((q) => [q[0], q[1]] as [number, number]));
+    if (poly.length < 3) return null;
+    const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+    return { id, poly, z0: Math.min(...zs), z1: Math.max(...zs), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  };
+  const movers = [...group].map(body).filter((b): b is Body => !!b);
+  if (!movers.length) return { status: 'clear', resolution: 0 };
+  const R = Math.max(...movers.flatMap((b) => b.poly.map((q) => Math.hypot(q[0], q[1]))));
+  const mz0 = Math.min(...movers.map((b) => b.z0)), mz1 = Math.max(...movers.map((b) => b.z1));
+  // the swept disk and the moving boards' thickness: boards outside both cannot be met
+  const obstacles = d.order
+    .filter((id) => !group.has(id) && !guides.has(id) && d.panels[id])
+    .map(body)
+    .filter((b): b is Body => !!b && Math.min(b.z1, mz1) - Math.max(b.z0, mz0) > Z_EPS && boxDist(b.box) < R + 1e-6);
+  const step = opts.step ?? 0.5, range = opts.range ?? 360;
+  const dTheta = Math.min(5, ((step / Math.max(R, 1e-6)) * 180) / Math.PI);
+  const N = Math.max(1, Math.ceil(range / dTheta));
+  if (!obstacles.length) return { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
+  if ((N + 1) * obstacles.length * movers.length > (opts.budget ?? 40000)) return { status: 'unverified', reason: 'budget' };
+  let first: { mover: string; obstacle: string; from: number } | null = null;
+  let last = 0;
+  for (let i = 0; i <= N; i++) {
+    const deg = (range * i) / N;
+    const hit = poseHit(movers, obstacles, deg);
+    if (hit && !first) first = { ...hit, from: deg };
+    if (first) {
+      if (!hit) break;
+      last = deg;
+    }
+  }
+  if (!first) return { status: 'clear', resolution: round((((range / N) * Math.PI) / 180) * R) };
+  return { status: 'blocked', mover: first.mover, obstacle: first.obstacle, from: round(first.from), to: round(last) };
+}
+
+/** The first moving board and obstacle that overlap at this angle, or null. */
+function poseHit(movers: Body[], obstacles: Body[], deg: number): { mover: string; obstacle: string } | null {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  for (const mv of movers) {
+    const poly = mv.poly.map(([x, y]) => [c * x - s * y, s * x + c * y] as [number, number]);
+    const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    for (const ob of obstacles) {
+      if (Math.min(ob.z1, mv.z1) - Math.max(ob.z0, mv.z0) <= Z_EPS) continue;
+      if (box[2] <= ob.box[0] || ob.box[2] <= box[0] || box[3] <= ob.box[1] || ob.box[3] <= box[1]) continue;
+      if (overlapArea([close(poly)], [close(ob.poly)]) > AREA_EPS) return { mover: mv.id, obstacle: ob.id };
+    }
+  }
+  return null;
+}
+
+function overlapArea(a: Polygon, b: Polygon): number {
+  try {
+    const r = polygonClipping.intersection(a, b);
+    let sum = 0;
+    for (const poly of r) poly.forEach((ring, i) => (sum += (i ? -1 : 1) * Math.abs(ringArea(ring))));
+    return sum;
+  } catch {
+    // a degenerate pair the clipper cannot take: counted as meeting (never a false *clear*)
+    return Infinity;
+  }
+}
+
+const close = (r: [number, number][]): [number, number][] => [...r, r[0]];
+function ringArea(r: [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+  return a / 2;
+}
+/** Distance from the axis (the origin) to a box. */
+const boxDist = (b: [number, number, number, number]) => Math.hypot(Math.max(b[0], 0, -b[2]), Math.max(b[1], 0, -b[3]));
+
+function hull(pts: [number, number][]): [number, number][] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], up: [number, number][] = [];
+  for (const q of p) {
+    while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-12) lo.pop();
+    lo.push(q);
+  }
+  for (const q of [...p].reverse()) {
+    while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-12) up.pop();
+    up.push(q);
+  }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
+const round = (v: number) => Math.round(v * 1000) / 1000;
+
+const sweeps = new WeakMap<Design, Map<string, Sweep>>();
+/** A motion's sweep, worked out once per design (designs are not changed in place outside an edit). */
+export function sweepOf(d: Design, m: Motion): Sweep {
+  let map = sweeps.get(d);
+  if (!map) sweeps.set(d, (map = new Map()));
+  let s = map.get(m.id);
+  if (!s) map.set(m.id, (s = sweepPivot(d, m)));
+  return s;
+}
+
+/**
+ * The issues a design's motions raise (kept editable and removable; never fixed by turning a moving joint into a
+ * fixed one): a board that no longer lies on its pivot, a bore with no room, a turn something blocks.
+ */
+export function motionIssues(d: Design): Issue[] {
+  const out: Issue[] = [];
+  const name = (id: string) => d.panels[id]?.name ?? '?';
+  for (const m of motionsOf(d)) {
+    const fx = d.panels[m.fixed], mv = d.panels[m.moving];
+    const target = { kind: 'panel' as const, id: m.moving };
+    if (!fx || !mv) continue;
+    // the pivot's two points on one line, along both boards' normals
+    const a = resolveFeature(d, m.axis.fixedRef), b = resolveFeature(d, m.axis.movingRef);
+    if (!a || !b || !coaxial(a, b, 0.05)) {
+      out.push({ key: 'val.motionOff', vars: { a: name(m.moving), b: name(m.fixed) }, target });
+      continue;
+    }
+    for (const bore of m.bores) {
+      const at = pivotPointOn(m, bore.panel);
+      if (!at) continue;
+      if (bore.ownership === 'reused' && !d.panels[bore.panel]?.details.some((x) => x.id === bore.detail)) {
+        out.push({ key: 'val.motionHoleGone', vars: { panel: name(bore.panel) }, target: { kind: 'panel', id: bore.panel } });
+        continue;
+      }
+      const why = boreFits(d, bore.panel, at, boreDiameter(m.pin, bore.panel === m.moving), [bore.detail]);
+      if (why) out.push({ key: 'val.motionBore', vars: { panel: name(bore.panel) }, target: { kind: 'panel', id: bore.panel } });
+    }
+    const s = sweepOf(d, m);
+    if (s.status === 'blocked') out.push({ key: 'val.motionBlocked', vars: { a: name(s.mover), b: name(s.obstacle), deg: Math.round(s.from) }, target, pair: [s.mover, s.obstacle] });
+  }
+  return out;
+}

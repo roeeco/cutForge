@@ -18,6 +18,7 @@ import { tOf } from './materials';
 import { pieceRoot, placementPiece } from './keys';
 import { v3add, v3clean, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { isTurned, turnedFrame } from './turn';
+import { dropMotionsFor } from './motion';
 
 /** The floor as a host: local x along world X, y along world −Z (as floor panels), material up. */
 export const FLOOR_FRAME: Frame = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 0, -1], side: 1 };
@@ -181,6 +182,8 @@ export function placeFromFrame(d: Design, p: Panel, f: Frame) {
  * `place.host` is left naming a panel that is gone.
  */
 export function removePanelRecord(d: Design, panelId: string) {
+  // a motion it takes part in goes with it, with the bores that motion made (mech_and_optimise plan M0)
+  dropMotionsFor(d, panelId);
   for (const id of hostedOn(d, panelId)) {
     dropToFloor(d, d.panels[id]);
     for (const c of Object.values(d.connections)) if (!c.grown && ((c.a.panelId === id && c.b.panelId === panelId) || (c.b.panelId === id && c.a.panelId === panelId))) delete d.connections[c.id];

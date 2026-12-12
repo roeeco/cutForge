@@ -36,6 +36,8 @@ import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
+import { applyMotionTrial } from './motionPose';
+import { useMotionTrial } from '../store/motionTrial';
 import { clippedLine } from '../model/lines';
 import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
@@ -289,6 +291,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const bow = pillow ? bowSplit(rawT) : null;
   const shownT = bow ? bow.fold : rawT;
   const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
+  const motionTrial = useMotionTrial((s) => s.trial);
   const display = useMemo(() => {
     const r = foldDisplay(design, shownT);
     const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
@@ -297,8 +300,10 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     // milestone 160: a wrap's lid (the mailer) opened too, so its inside can be worked in
     for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) })) away.add(id);
     if (assemble !== null) for (const [id, m] of assembleLift(design, assemble)) r.xf.set(id, m.multiply(r.xf.get(id) ?? new THREE.Matrix4()));
+    // Test motion (mech_and_optimise plan M1): the moving boards turned to the trial's angle, shown so, not changed
+    else for (const id of applyMotionTrial(design, r, motionTrial)) away.add(id);
     return { ...r, away };
-  }, [design, phases, shownT, assemble, lidShut, selKey]);
+  }, [design, phases, shownT, assemble, lidShut, selKey, motionTrial]);
   const folded = foldT < 0.999 || assemble !== null;
   /** Snap tolerance in mm at a world point: a fixed number of screen pixels at any zoom. */
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(three.camera, three.gl.domElement.clientHeight || 600, new THREE.Vector3(...p));

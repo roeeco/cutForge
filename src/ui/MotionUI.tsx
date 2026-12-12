@@ -1,0 +1,165 @@
+// *Make it move* (mech_and_optimise plan M1): a board lying flat on another turns on a pin. The card offers the pivot
+// with its fastener and holes before anything changes (Apply makes it in one edit, one Undo removes it), then shows
+// *Test motion* (view only), what to buy, how it goes together, and under Details the pin, Move pin, Remove and
+// Keep holes.
+import { useEffect, useMemo, useState } from 'react';
+import { useStore, useT } from '../store/store';
+import { useMotionTrial } from '../store/motionTrial';
+import { addPivot, detachMotion, movePivot, pivotCandidate, removeMotion, setPinDiameter, type NoPivot } from '../model/motionOps';
+import { boreDiameter, motionsFor } from '../model/motion';
+import { sweepOf } from '../model/motionChecks';
+import { SPLIT_PIN } from '../model/mechanismFit';
+import type { Motion } from '../model/motionTypes';
+import type { Design } from '../model/types';
+import { panelLabel } from '../model/names';
+import { NumField } from './NumField';
+import { Icon } from './icons';
+import { fmtNum } from '../i18n';
+
+/** Reasons that mean the board is simply not a moving part: no card at all. */
+const QUIET: NoPivot['reason'][] = ['notPlaced', 'notFlat', 'guide', 'linked', 'hasMotion'];
+/** Degrees a second while playing. */
+const PLAY_SPEED = 90;
+
+export function MotionSection({ panelId }: { panelId: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const [offer, setOffer] = useState(false);
+  const motions = motionsFor(d, panelId);
+  const cand = useMemo(() => (motions.length ? null : pivotCandidate(d, panelId)), [d, panelId, motions.length]);
+  // a new board, or a motion made or undone: back to the plain button
+  useEffect(() => setOffer(false), [panelId, motions.length]);
+  if (motions.length) return <>{motions.map((m) => <PivotCard key={m.id} d={d} m={m} />)}</>;
+  if (!cand || (!cand.ok && QUIET.includes(cand.reason))) return null;
+  const name = (id: string) => panelLabel(d, id, t);
+  return (
+    <div className="subsection motion" data-testid="motion-section">
+      {!offer ? (
+        <button onClick={() => setOffer(true)} data-testid="motion-make">
+          <Icon name="play" size={16} /> {t('motion.make')}
+        </button>
+      ) : cand.ok ? (
+        <div className="motion-offer" data-testid="motion-offer">
+          <strong>{t('motion.pivot')}</strong>
+          <p className="note">{t('motion.pivotNote', { moving: name(cand.moving), fixed: name(cand.fixed) })}</p>
+          <p dir="auto" data-testid="motion-pin">
+            {t('motion.splitPin', { d: fmtNum(cand.plan.fastener.diameter) })}
+          </p>
+          <p className="note" dir="auto" data-testid="motion-holes">
+            {t('motion.holes', { a: fmtNum(boreDiameter(cand.plan.fastener, false)), fixed: name(cand.fixed), b: fmtNum(boreDiameter(cand.plan.fastener, true)), moving: name(cand.moving) })}
+          </p>
+          {cand.plan.why !== 'thin' && <p className="note">{t('motion.sameSheetNote')}</p>}
+          {(cand.reuse.fixed || cand.reuse.moving) && <p className="note">{t('motion.reuseNote')}</p>}
+          <div className="row">
+            <button className="primary" onClick={() => apply((x) => void addPivot(x, pivotCandidate(x, panelId) as Exclude<ReturnType<typeof pivotCandidate>, NoPivot>))} data-testid="motion-apply">
+              {t('motion.apply')}
+            </button>
+            <button onClick={() => setOffer(false)} data-testid="motion-cancel">
+              {t('motion.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="motion-offer" data-testid="motion-refused">
+          <p className="note" role="status">
+            {t(`motion.no.${cand.reason}` as 'motion.no.joined', { other: cand.other ? name(cand.other) : '' })}
+          </p>
+          <button onClick={() => setOffer(false)}>{t('motion.cancel')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PivotCard({ d, m }: { d: Design; m: Motion }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const trial = useMotionTrial((s) => s.trial);
+  const playing = useMotionTrial((s) => s.playing);
+  const { setTrial, setPlaying } = useMotionTrial.getState();
+  const value = trial?.motion === m.id && trial.design === d.id ? trial.value : 0;
+  const name = (id: string) => panelLabel(d, id, t);
+  const sweep = useMemo(() => sweepOf(d, m), [d, m]);
+  const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: ((Math.round(v * 10) / 10) % 360 + 360) % 360 });
+  useEffect(() => {
+    if (!playing || trial?.motion !== m.id) return;
+    let raf = 0, last = performance.now();
+    const step = (now: number) => {
+      const cur = useMotionTrial.getState().trial;
+      if (!cur || !useMotionTrial.getState().playing) return;
+      setTrial({ ...cur, value: (cur.value + ((now - last) / 1000) * PLAY_SPEED) % 360 });
+      last = now;
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, trial?.motion, m.id, setTrial]);
+  const deg = t('unit.deg'), mm = t('unit.mm');
+  return (
+    <div className="subsection motion" data-testid="motion-section">
+      <strong>{t('motion.spins', { moving: name(m.moving), fixed: name(m.fixed) })}</strong>
+      <label className="motion-test">
+        <span>{t('motion.test')}</span>
+        <input
+          type="range"
+          min={0}
+          max={360}
+          step={1}
+          value={value}
+          onChange={(e) => set(Number(e.target.value))}
+          onKeyDown={(e) => e.key === 'Escape' && setTrial(null)}
+          aria-valuetext={`${fmtNum(Math.round(value))}${deg}`}
+          data-testid="motion-scrub"
+        />
+        <span dir="ltr" data-testid="motion-angle">
+          {fmtNum(Math.round(value))}
+          {deg}
+        </span>
+      </label>
+      <div className="row">
+        <button
+          onClick={() => {
+            if (!playing && trial?.motion !== m.id) set(0.001);
+            setPlaying(!playing);
+          }}
+          aria-pressed={playing}
+          data-testid="motion-play"
+        >
+          <Icon name={playing ? 'pause' : 'play'} size={16} /> {t(playing ? 'motion.pause' : 'motion.play')}
+        </button>
+        <button onClick={() => setTrial(null)} disabled={!value && !playing} data-testid="motion-reset">
+          {t('motion.reset')}
+        </button>
+      </div>
+      <p className="note" role="status" data-testid="motion-clearance" data-status={sweep.status}>
+        {sweep.status === 'clear'
+          ? t('motion.clear', { mm: fmtNum(Math.max(0.1, Math.round(sweep.resolution * 10) / 10)) })
+          : sweep.status === 'blocked'
+            ? t('motion.blocked', { a: name(sweep.mover), b: name(sweep.obstacle), deg: fmtNum(Math.round(sweep.from)) })
+            : t('motion.unverified')}
+      </p>
+      <p dir="auto" data-testid="motion-hardware">
+        {t('motion.hardware', { d: fmtNum(m.pin.diameter) })}
+      </p>
+      <p className="note">{t('motion.howTo', { moving: name(m.moving) })}</p>
+      <details data-testid="motion-details">
+        <summary>{t('motion.details')}</summary>
+        <NumField label={t('motion.pinD')} value={m.pin.diameter} unit={mm} min={SPLIT_PIN.min} max={SPLIT_PIN.max} decimals={1} onCommit={(v) => apply((x) => setPinDiameter(x, m.id, v))} testId="motion-pin-d" />
+        <p className="note" dir="auto">
+          {t('motion.holes', { a: fmtNum(boreDiameter(m.pin, false)), fixed: name(m.fixed), b: fmtNum(boreDiameter(m.pin, true)), moving: name(m.moving) })}
+        </p>
+        <NumField label={t('motion.pinX')} value={m.axis.fixedRef.at.x} unit={mm} decimals={1} onCommit={(v) => apply((x) => void movePivot(x, m.id, { x: v, y: m.axis.fixedRef.at.y }))} testId="motion-pin-x" />
+        <NumField label={t('motion.pinY')} value={m.axis.fixedRef.at.y} unit={mm} decimals={1} onCommit={(v) => apply((x) => void movePivot(x, m.id, { x: m.axis.fixedRef.at.x, y: v }))} testId="motion-pin-y" />
+        <div className="row">
+          <button onClick={() => apply((x) => removeMotion(x, m.id))} data-testid="motion-remove">
+            <Icon name="trash" size={16} /> {t('motion.remove')}
+          </button>
+          <button onClick={() => apply((x) => detachMotion(x, m.id))} title={t('motion.detachNote')} data-testid="motion-detach">
+            {t('motion.detach')}
+          </button>
+        </div>
+      </details>
+    </div>
+  );
+}

@@ -2062,3 +2062,16 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 @media (hover: hover) and (min-width: 901px) {
   .spec-side .spec-picture { height: clamp(260px, calc(100vh - 466px), 520px); min-height: 0; }
 }
+
+/* Moving boards (mech_and_optimise plan M1): Make it move and Test motion */
+.subsection.motion { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.subsection.motion > strong { display: block; }
+.subsection.motion p { margin: 0; }
+.subsection.motion .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.motion-offer { display: flex; flex-direction: column; gap: 6px; }
+.motion-test { display: grid; grid-template-columns: auto 1fr 3.5em; align-items: center; gap: 8px; }
+.motion-test input[type='range'] { width: 100%; }
+.motion-test [data-testid='motion-angle'] { text-align: end; font-variant-numeric: tabular-nums; }
+.subsection.motion details > summary { cursor: pointer; }
+.subsection.motion details[open] { display: flex; flex-direction: column; gap: 6px; }
+.subsection.motion button { display: inline-flex; align-items: center; gap: 6px; }

@@ -516,9 +516,43 @@ export function checkDesign(raw: unknown): asserts raw is Design {
         )
       : undefined;
   }
+  // moving boards (schema 12): a malformed record is dropped (its bores stay as ordinary holes); one that is well
+  // formed but no longer fits (a bore off the board, a blocked turn) is kept and reported by validate, to be edited
+  if (d.motions !== undefined) {
+    if (!isObj(d.motions)) delete d.motions;
+    else {
+      for (const k of Object.keys(d.motions)) if (badId(k) || !motion(d.motions[k], k, d)) delete d.motions[k];
+      if (!Object.keys(d.motions).length) delete d.motions;
+    }
+  }
   if (d.joints !== undefined && !isObj(d.joints)) delete d.joints;
   if (d.template !== undefined && !(isObj(d.template) && typeof d.template.id === 'string' && isObj(d.template.params))) delete d.template;
   if (d.mission !== undefined && !(isObj(d.mission) && typeof d.mission.id === 'string')) delete d.mission;
+}
+
+const finiteP2 = (p: unknown): boolean => isObj(p) && [p.x, p.y].every((v) => Number.isFinite(v) && Math.abs(v) <= COORD_LIMIT);
+
+/** A motion record (mech_and_optimise plan M0): its kind, boards, axis references, bores and fastener. */
+function motion(m: unknown, key: string, d: Record<string, any>): boolean {
+  if (!isObj(m) || m.id !== key || m.kind !== 'pivot') return false;
+  const board = (id: unknown) => typeof id === 'string' && own(d.panels, id);
+  if (!board(m.fixed) || !board(m.moving) || m.fixed === m.moving) return false;
+  const ref = (r: unknown, panel: string) => isObj(r) && r.panel === panel && (r.face === 1 || r.face === -1) && r.kind === 'point' && finiteP2(r.at);
+  if (!isObj(m.axis) || m.axis.via !== 'features' || !ref(m.axis.fixedRef, m.fixed) || !ref(m.axis.movingRef, m.moving)) return false;
+  const pin = m.pin;
+  const size = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!isObj(pin) || pin.kind !== 'splitPin' || !size(pin.diameter, 0.5, 50) || !size(pin.fixedPlay, 0, 5) || !size(pin.movingPlay, 0, 5) || !size(pin.length, 1, 500)) return false;
+  if (!Array.isArray(m.bores) || m.bores.length > 8) return false;
+  const seen = new Set<string>();
+  for (const b of m.bores) {
+    if (!isObj(b) || (b.panel !== m.fixed && b.panel !== m.moving) || typeof b.detail !== 'string' || badId(b.detail) || (b.ownership !== 'generated' && b.ownership !== 'reused')) return false;
+    // one owner for each bore
+    if (seen.has(b.detail)) return false;
+    seen.add(b.detail);
+  }
+  // a bore another motion also owns: two owners, so one of the records is dropped
+  for (const o of Object.values<any>(d.motions)) if (o !== m && isObj(o) && Array.isArray(o.bores) && o.bores.some((b: any) => isObj(b) && seen.has(b.detail))) return false;
+  return true;
 }
 
 /** After solving: every board's size and frame is finite (a value the check let through can still blow up). */

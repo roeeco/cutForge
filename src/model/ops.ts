@@ -21,6 +21,7 @@ import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
 import { v3cross, v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
+import { reconcileMotions } from './motion';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
 import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
@@ -291,6 +292,8 @@ function solveOnce(d: Design) {
   );
   // dividers find their ends on the boards around them (milestone 44)
   reconcileDividers(d);
+  // moving boards (mech_and_optimise plan M1): a pivot's board sits on its axis, its bores where the axis is
+  reconcileMotions(d);
   // placed panels (milestone 28) follow their host: hosts first, in the same pass as grown panels (a host may be grown)
   const placed = d.order.filter((id) => d.panels[id]?.place && !parentConnection(d, id));
   const derive = (id: string) => {

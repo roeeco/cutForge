@@ -110,6 +110,8 @@ describe('the feature table (rule 3)', () => {
       'joints.noGlue',
       'keys.clipboard',
       'lid',
+      // mech_and_optimise plan M1: Make it move on a board lying flat on another
+      'mech.motion',
       // U9: the flat pieces beside the model
       'net.tile',
       'outline',

@@ -3868,6 +3868,19 @@ the settings card after Start next; short names later).
 - **Found on the way:** a box's space count says it ends at 11, but at 160 mm wide the engine refuses 10 and 11
   (*the pieces would not cut cleanly*); the tests that typed 10 failed on main as well, and now type 9.
 
+## Moving boards: a wheel on a pin (docs/MECH_AND_OPTIMISE_PLAN.md M1, the owner, 12 December 2026)
+- **Make it move** on a board lying flat on another (or on the board under it): the card offers *Spin on a pin* with
+  a classroom split pin (3.5 mm; holes 3.7 mm in the fixed board, 4.0 mm in the moving one) before anything changes;
+  Apply is one undo step. Refused with a reason when joined, tilted, off the material or blocked by a hole on the
+  pin line.
+- **Test motion**: a scrubber (keys work), Play/Pause and Reset turn the boards on the stage only; the design, its
+  history and its cut file stay as they are. The card says whether it turns all the way round, or what it hits and at
+  what angle; the same check is a design issue.
+- **Details**: the pin's size (3–5 mm), *Move pin*, *Remove movement* (its own holes go, the student's stay), *Keep the
+  holes*. The printed plan lists the split pins to buy.
+- **Files**: schema 12 (`Design.motions`); older files open unchanged; a malformed motion is dropped on reading.
+- Not yet: the two-feature picker and mates (A0–A1), other mechanisms (M2–M6), fastener coupons cut on real stock.
+
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
