@@ -904,7 +904,7 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 /* The Panel tool's second click: flat or standing */
 .joint-menu-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: grid; gap: 2px; }
 /* Workshop's shape card: which shape, and what it does to the board (icons and words, not colour dots) */
-.shape-card { width: 250px; top: auto; bottom: 16px; }
+.shape-card { width: 250px; top: auto; bottom: 16px; inset-inline-start: 84px; } /* clear of the rail, as the polygon card */
 .shape-card h4 { margin: 8px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
 .shape-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .shape-pick button { display: grid; justify-items: center; gap: 2px; min-height: 0; padding: 6px 2px; font-size: 11px; border-radius: var(--r-md); }
@@ -2047,3 +2047,14 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 .spec-rows.compact .spec-card-opt .pic { height: 56px; }
 .spec-rows.compact .spec-dim .sen-slider { font-size: 12px; }
 .spec-rows.compact .spec-dim .sen-slider input[type='range'] { width: 90px; }
+
+/* The structure option under the pointer: its cut plan beneath the 3D picture (desktop hover only). */
+.spec-side { grid-column: 2; grid-row: 1; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.spec-side .spec-picture { position: relative; top: 0; grid-column: auto; grid-row: auto; }
+.spec-plan { margin: 0; height: 170px; padding: 10px 12px 8px; border-radius: 16px; background: #f7fbf9; border: 1px solid var(--line, #e7e2d8); display: flex; flex-direction: column; gap: 4px; animation: spec-plan-in 0.18s ease; }
+.spec-plan .cut-plan-of { flex: 1; min-height: 0; display: grid; place-items: center; }
+.spec-plan .cut-plan-of svg { width: 100%; height: 100%; }
+.spec-plan figcaption { font-size: 12px; color: var(--ink-muted); text-align: center; }
+@keyframes spec-plan-in { from { opacity: 0; } to { opacity: 1; } }
+@media (hover: none), (max-width: 900px) { .spec-plan { display: none; } }
+@media (max-width: 900px) { .spec-side { grid-column: 1; grid-row: 1; position: relative; top: 0; } }

@@ -14,7 +14,8 @@ import { useStore, useT } from '../store/store';
 import { templateById } from '../templates/registry';
 import type { ParamDef } from '../templates/types';
 import { entryChoice, sentenceEntries, variantOfValue } from '../templates/catalogue';
-import { presetAssetUrl } from '../views/presetArt';
+import { hasCutPlan, presetAssetUrl } from '../views/presetArt';
+import { CutPlanOf } from '../ui/PresetThumb';
 import { Icon } from '../ui/icons';
 import { Preview3D } from '../views/Preview3D';
 import { designPicture } from '../views/picture';
@@ -45,7 +46,16 @@ export type OnWord = (key: string, v: Value) => NumRange | null;
  * settings card after Start. `ids` prefixes the test ids (`sen`, the settings card's `tp`); without `onEntry` there is
  * no *What to make* row.
  */
-export function SpecRows(props: { w: Words; onWord: OnWord; onEntry?: (v: Value) => void; ids?: string; compact?: boolean; onAffects?: (affects: string[]) => void }) {
+export function SpecRows(props: {
+  w: Words;
+  onWord: OnWord;
+  onEntry?: (v: Value) => void;
+  ids?: string;
+  compact?: boolean;
+  onAffects?: (affects: string[]) => void;
+  /** The preset key of the structure option the pointer is over (its cut plan shows under the picture). */
+  onPlan?: (key: string | null) => void;
+}) {
   const t = useT();
   const { w, onWord } = props;
   const { def, m, params: p } = w;
@@ -137,9 +147,9 @@ export function SpecRows(props: { w: Words; onWord: OnWord; onEntry?: (v: Value)
             const x = entryChoice(v, m, p, cur);
             return x ? picture(templateById(x.id)!, m, x.params, 160, 112) : null;
           }}
-          matId={m.id}
-          cutPlanKey={(v) => variantOfValue(v)?.card.id ?? null}
+          onHover={props.onPlan && ((v) => props.onPlan!(v === null ? null : variantOfValue(v)?.card.id ?? null))}
           onPick={(v) => {
+            props.onPlan?.(null);
             props.onEntry?.(v);
             closeRow();
           }}
@@ -392,6 +402,7 @@ export function SpecSheet(props: Props) {
   const p = value.params;
   const w: Words = useMemo(() => ({ def, params: p, m }), [def, p, m]);
   const [affects, setAffects] = useState<string[]>([]);
+  const [planKey, setPlanKey] = useState<string | null>(null);
   const [notes, setNotes] = useState<Change[]>([]);
   const [prev, setPrev] = useState<SentenceValue | null>(null);
   const [refusedChoice, setRefusedChoice] = useState<MsgKey | null>(null);
@@ -471,10 +482,18 @@ export function SpecSheet(props: Props) {
 
   return (
     <div className="spec-card" data-testid="sentence" data-structure={def.id} lang={lang}>
-      <div className="sen-picture spec-picture" aria-label={t('sen.picture')} role="img" data-testid="sen-picture" data-lit={lit ? lit.size : undefined}>
-        <StageLit.Provider value={lit}>
-          <Preview3D design={built} fallback={built ? <FlatPicture d={built} w={pw} h={ph} /> : null} />
-        </StageLit.Provider>
+      <div className="spec-side">
+        <div className="sen-picture spec-picture" aria-label={t('sen.picture')} role="img" data-testid="sen-picture" data-lit={lit ? lit.size : undefined}>
+          <StageLit.Provider value={lit}>
+            <Preview3D design={built} fallback={built ? <FlatPicture d={built} w={pw} h={ph} /> : null} />
+          </StageLit.Provider>
+        </div>
+        {planKey && hasCutPlan(m.id, planKey) && (
+          <figure className="spec-plan" data-testid="spec-plan">
+            <CutPlanOf matId={m.id} planKey={planKey} />
+            <figcaption>{t('top.view2d')}</figcaption>
+          </figure>
+        )}
       </div>
       <fieldset className="spec-body">
         <legend className="sr-only">{t('sen.legend')}</legend>
@@ -482,7 +501,7 @@ export function SpecSheet(props: Props) {
         <h2 className="spec-title" data-testid="spec-title">
           {entryTitle(t, structureValue(w))}
         </h2>
-        <SpecRows w={w} onWord={onWord} onEntry={onEntry} onAffects={setAffects} />
+        <SpecRows w={w} onWord={onWord} onEntry={onEntry} onAffects={setAffects} onPlan={setPlanKey} />
         {refusedChoice && (
           <p className="sen-note spec-note warn" data-testid="sen-refused">
             <Icon name="alert" />
