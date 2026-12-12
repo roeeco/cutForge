@@ -16,6 +16,8 @@ import { TOUR_OFFERED, startTourConfirmed } from '../tour/TourNudge';
 import { SketchTopBar } from './SketchTopBar';
 import { StepTabs } from './StepTabs';
 import { LevelSwitch } from './LevelSwitch';
+import { EXPERIMENTAL } from '../experimental';
+import { crownFixture } from '../model/crownDrive';
 
 export function TopBar() {
   const mode = useStore((x) => x.viewPrefs.mode ?? 'workshop');
@@ -114,6 +116,23 @@ export function TopBar() {
             >
               <Icon name="copy" /> {t('lib.duplicate')}
             </button>
+            {EXPERIMENTAL && (
+              <button
+                role="menuitem"
+                onClick={item(() => {
+                  // tried on a copy first: a pair that does not mesh on this stock changes nothing
+                  const probe = crownFixture(structuredClone(d));
+                  if (!probe.ok) return void window.alert(t(`crown.no.${probe.reason}`));
+                  let made: ReturnType<typeof crownFixture> | null = null;
+                  s.apply((x) => void (made = crownFixture(x)));
+                  const m = made as ReturnType<typeof crownFixture> | null;
+                  if (m?.ok) s.select({ kind: 'panel', id: m.pinion });
+                })}
+                data-testid="menu-crown-fixture"
+              >
+                <Icon name="gear" /> {t('crown.fixture')}
+              </button>
+            )}
             {/* the first-use tour (milestone 43): the same confirm as New design guards the current work */}
             {TOUR_OFFERED && !(s.viewPrefs.modeLocked && mode === 'quick') && (
               <button role="menuitem" onClick={item(() => startTourConfirmed())} data-testid="menu-tour">

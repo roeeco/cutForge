@@ -3907,6 +3907,10 @@ the settings card after Start next; short names later).
 - **Rack and pinion**: a gear on its pin can **Add rack**: a toothed strip beside it on the same board, sliding on two
   pins in a slot, already meshing. Turning the gear moves the rack (a 20-tooth module-2 gear: 31.4 mm a quarter turn),
   and it stops a tooth before the rack would run off.
+- **Right-angle test pair (experimental)**: only with `?experimental` in the address. The project menu adds a flat
+  crown wheel on a base and a pinion standing square to it on an upright, both on pins and already meshing; turning
+  the pinion turns the wheel a third as far. The pair was checked on the real outlines in sections through the
+  pinion's thickness; it still has to be cut and turned by hand before students get it.
 - Not yet: a feature on a grown board, slots and gears as picked features, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)

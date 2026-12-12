@@ -2,7 +2,7 @@
 // through its range against the other boards, and the issues a design's motions raise. Three outcomes are kept
 // apart: clear within the tested resolution, blocked (with the pair and the first blocked interval), unverified.
 import polygonClipping, { type Polygon } from 'polygon-clipping';
-import type { Design, V3 } from './types';
+import type { Design, Frame, V3 } from './types';
 import type { Motion, Slide } from './motionTypes';
 import type { Issue } from './validate';
 import { frameNormal, matDir, toWorld } from './frame';
@@ -17,6 +17,7 @@ import { boreDiameter, coupledValues, motionsOf, onHost, pivotPointOn, slotOf } 
 import { meshGeometry } from './gears';
 import { rackCouplingOf, rackEngaged, rackGeometry } from './rack';
 import { hingeLimits } from './existingHinge';
+import { crownPairOf, crownState } from './crownDrive';
 import { v3cross, v3dot, v3norm, v3sub } from '../geom/v3';
 
 export type Sweep =
@@ -32,7 +33,13 @@ export type SweepOpts = {
   /** Boards not tested as obstacles (a crease's own board: the hinge's limits stand for it). */ ignore?: string[];
 };
 
-type Body = { id: string; poly: [number, number][]; z0: number; z1: number; box: [number, number, number, number] };
+type Piece = { poly: [number, number][]; box: [number, number, number, number] };
+/**
+ * A board in the projection: its outline (in the plane of the turn) or the hull of its slab (across it), its depth
+ * along the axis, and for a board across the plane `slice`: its parts within a depth band, each a hull of its own, so
+ * an opening cut at that depth (a notch a wheel's rim passes through) stays open.
+ */
+type Body = { id: string; poly: [number, number][]; z0: number; z1: number; box: [number, number, number, number]; slice?: (z0: number, z1: number) => Piece[] };
 
 /** The smallest overlap (mm²) that counts as a collision: touching is not. */
 const AREA_EPS = 1e-3;
@@ -140,7 +147,9 @@ function bodies(d: Design, group: Set<string>, P: { o: V3; e1: V3; e2: V3; n: V3
     const poly = parallel ? rings[0].map((q) => to2(toWorld(p.frame, q.x, q.y, 0))).map((q) => [q[0], q[1]] as [number, number]) : hull(pts.map((q) => [q[0], q[1]] as [number, number]));
     if (poly.length < 3) return null;
     const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
-    return { id, poly, z0: Math.min(...zs), z1: Math.max(...zs), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    const b: Body = { id, poly, z0: Math.min(...zs), z1: Math.max(...zs), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    if (!parallel) b.slice = slicer(p.frame, t, md, rings, to2);
+    return b;
   };
   const movers = [...group].map(body).filter((b): b is Body => !!b);
   const all = d.order
@@ -148,6 +157,51 @@ function bodies(d: Design, group: Set<string>, P: { o: V3; e1: V3; e2: V3; n: V3
     .map(body)
     .filter((b): b is Body => !!b);
   return { movers, all };
+}
+
+/** A board across the plane cut to a depth band: its outline clipped to the strip of the band, each part's slab hulled. */
+function slicer(f: Frame, t: number, md: V3, rings: { x: number; y: number }[][], to2: (w: V3) => [number, number, number]): (z0: number, z1: number) => Piece[] {
+  // depth along the axis is linear on the board: z(q) = c + a x + b y, and its far face adds t k
+  const c = to2(toWorld(f, 0, 0, 0))[2], a = to2(toWorld(f, 1, 0, 0))[2] - c, b = to2(toWorld(f, 0, 1, 0))[2] - c;
+  const k = to2(toWorld(f, 0, 0, 0).map((v, i) => v + md[i] * t) as V3)[2] - c;
+  const g = Math.hypot(a, b);
+  const memo = new Map<string, Piece[]>();
+  const shape: Polygon = rings.map((r) => [...r.map((q) => [q.x, q.y] as [number, number]), [r[0].x, r[0].y] as [number, number]]);
+  const all = rings.flat();
+  const reach = Math.max(...all.map((q) => Math.hypot(q.x, q.y))) * 2 + 10;
+  return (z0, z1) => {
+    const key = `${z0.toFixed(4)}:${z1.toFixed(4)}`;
+    const hit = memo.get(key);
+    if (hit) return hit;
+    let out: Piece[] = [];
+    if (g < 1e-9) out = [];
+    else {
+      // the slab meets the band where c + a x + b y lies in (z0 − max(0, k), z1 − min(0, k))
+      const lo = (z0 - Math.max(0, k) - c) / g, hi = (z1 - Math.min(0, k) - c) / g;
+      const gx = a / g, gy = b / g, px = -gy, py = gx;
+      const strip: Polygon = [[[gx * lo - px * reach, gy * lo - py * reach], [gx * hi - px * reach, gy * hi - py * reach], [gx * hi + px * reach, gy * hi + py * reach], [gx * lo + px * reach, gy * lo + py * reach], [gx * lo - px * reach, gy * lo - py * reach]]];
+      let parts: [number, number][][][] = [];
+      try {
+        parts = polygonClipping.intersection(shape, strip);
+      } catch {
+        parts = [shape];
+      }
+      for (const part of parts) {
+        const pts: [number, number][] = [];
+        for (const [x, y] of part[0]) for (const z of [0, t]) {
+          const w = toWorld(f, x, y, 0).map((v, i) => v + md[i] * z) as V3;
+          const q = to2(w);
+          pts.push([q[0], q[1]]);
+        }
+        const poly = hull(pts);
+        if (poly.length < 3) continue;
+        const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+        out.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+      }
+    }
+    memo.set(key, out);
+    return out;
+  };
 }
 
 /** The first moving board and obstacle that overlap with the moving boards moved by `X` (in the projection), or null. */
@@ -159,7 +213,11 @@ function poseHit(movers: Body[], obstacles: Body[], X: (q: [number, number]) => 
     for (const ob of obstacles) {
       if (Math.min(ob.z1, mv.z1) - Math.max(ob.z0, mv.z0) <= Z_EPS) continue;
       if (box[2] <= ob.box[0] || ob.box[2] <= box[0] || box[3] <= ob.box[1] || ob.box[3] <= box[1]) continue;
-      if (overlapArea([close(poly)], [close(ob.poly)]) > AREA_EPS) return { mover: mv.id, obstacle: ob.id };
+      const pieces = ob.slice ? ob.slice(mv.z0 + Z_EPS, mv.z1 - Z_EPS) : [ob];
+      for (const pc of pieces) {
+        if (box[2] <= pc.box[0] || pc.box[2] <= box[0] || box[3] <= pc.box[1] || pc.box[3] <= box[1]) continue;
+        if (overlapArea([close(poly)], [close(pc.poly)]) > AREA_EPS) return { mover: mv.id, obstacle: ob.id };
+      }
     }
   }
   return null;
@@ -301,6 +359,11 @@ export function motionIssues(d: Design): Issue[] {
       const pv = d.motions?.[c.a]?.moving, rk = d.motions?.[c.b]?.moving;
       const g = pv && rk ? rackGeometry(d, pv, rk) : null;
       if (pv && rk && (!g || Math.abs(g.distance - g.spacing) > 0.05 || g.phaseOff > 0.02)) out.push({ key: 'val.rackOff', vars: { a: name(pv), b: name(rk) }, target: { kind: 'panel', id: rk } });
+      continue;
+    }
+    if (c.kind === 'crown') {
+      const pr = crownPairOf(d, c), st = crownState(d, c);
+      if (!st.ok) out.push({ key: 'val.crownOff', vars: { a: name(pr?.pinion ?? d.motions?.[c.a]?.moving ?? ''), b: name(pr?.wheel ?? d.motions?.[c.b]?.moving ?? '') }, target: { kind: 'panel', id: pr?.pinion ?? d.motions?.[c.a]?.moving ?? '' } });
       continue;
     }
     if (c.kind !== 'mesh') continue;

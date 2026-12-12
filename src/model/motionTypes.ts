@@ -94,6 +94,14 @@ export type GearSpec = { module: number; teeth: number; angle: number; backlash:
 export type RackSpec = { module: number; teeth: number; angle: number; backlash: number; body: number; at: P2 };
 
 /**
+ * A crown wheel cut as a board (M6, experimental): `teeth` radial spaces of half-angle `half` (radians) from `rIn` to
+ * `rOut`, on a disc `rDisc` across, centred `at` in the board's own coordinates (a space on +x). `pinion` is the
+ * placement the pair was verified in (`crownMesh`): its pinion's teeth and stock, its mid-plane `reach` from the axis
+ * and its axis `height` above the wheel's top face.
+ */
+export type CrownSpec = { module: number; teeth: number; half: number; rIn: number; rOut: number; rDisc: number; at: P2; pinion: { teeth: number; thick: number; reach: number; height: number } };
+
+/**
  * Two motions that move together (M4–M6): `b` moves `ratio` of its units for each of `a`'s (degrees per degree for
  * two gears meshing, `−z_a / z_b`; mm per degree for a pinion driving a rack). Kept apart from the motions: removing
  * the coupling leaves both moving on their own; removing either motion removes it.

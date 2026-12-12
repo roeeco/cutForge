@@ -2,7 +2,7 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
-import type { Coupling, GearSpec, MateSpec, Motion, RackSpec } from './motionTypes';
+import type { Coupling, GearSpec, MateSpec, Motion, RackSpec, CrownSpec } from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -259,6 +259,8 @@ export type Panel = {
   gear?: GearSpec;
   /** M5: a board cut as a rack keeps its sizes and the left end of its pitch line. */
   rack?: RackSpec;
+  /** M6 (experimental): a crown wheel's sizes and the pinion placement it was verified with. */
+  crown?: CrownSpec;
   /**
    * Milestone 179 (BOXES_PLYWOOD_PLAN.md §3.3): a board of a cleat to hang the thing on a wall by (`hangByCleat`):
    * `item`, glued on the thing's back (its hook and stand-off); `wall`, the matching board screwed to the wall. The

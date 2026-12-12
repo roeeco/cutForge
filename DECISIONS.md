@@ -1327,3 +1327,8 @@ The owner: "let finger joint contact as much as possible (without collisions of 
   built first, since it needs nothing of the board beside it and reuses M3's two pins in a slot; cutting teeth into a
   board's edge waits. Its travel is the smaller of the slot's stops and the teeth kept engaged (a tooth in from either
   end), and the pinion's scrub is held to the same.
+- **The crown wheel stays experimental** (same day, M6): the plan keeps it out of student choices until a pair meshes
+  in the actual stock, and no stock can be cut here. So it is offered only as a test fixture behind `?experimental`,
+  with the involute pinion: the sampling (sections across the pinion's stock, both ways) found it meshes where the
+  straight-sided pinion blocks or runs loose. The wheel's spaces are closed slots inside a rim; the upright the pinion
+  turns on is notched where the rim passes under it, and the sweep now sees a notch at the moving board's depth.

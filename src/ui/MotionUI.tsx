@@ -105,7 +105,8 @@ function GearSection({ d, m }: { d: Design; m: Pivot }) {
   const t = useT();
   const apply = useStore((s) => s.apply);
   const name = (id: string) => panelLabel(d, id, t);
-  const links = couplingsOf(d, m.id).filter((c) => c.kind === 'mesh');
+  const links = couplingsOf(d, m.id).filter((c) => c.kind === 'mesh' || c.kind === 'crown');
+  const gear = !!d.panels[m.moving]?.gear;
   const racks = couplingsOf(d, m.id).filter((c) => c.kind === 'rack');
   const rack = useMemo(() => (racks.length ? null : rackOffer(d, m.moving)), [d, m.moving, racks.length]);
   const linkedTo = new Set(links.map((c) => d.motions?.[c.a === m.id ? c.b : c.a]?.moving));
@@ -133,20 +134,23 @@ function GearSection({ d, m }: { d: Design; m: Pivot }) {
           </button>
         </p>
       ))}
-      <div className="row">
-        <button disabled={!same.ok} title={same.ok ? undefined : t(`gear.no.${same.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 1))} data-testid="gear-add-same">
-          {t('gear.addSame')}
-        </button>
-        <button disabled={!half.ok} title={half.ok ? undefined : t(`gear.no.${half.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 0.5))} data-testid="gear-add-half">
-          {t('gear.addHalf')}
-        </button>
-        {rack && (
-          <button disabled={!rack.ok} title={rack.ok ? t('rack.offer', { mm: fmtNum(Math.round(rack.travel)) }) : t(`gear.no.${rack.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addRackFor(x, m.moving))} data-testid="gear-add-rack">
-            {t('rack.add')}
+      {gear && (
+        <div className="row">
+          <button disabled={!same.ok} title={same.ok ? undefined : t(`gear.no.${same.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 1))} data-testid="gear-add-same">
+            {t('gear.addSame')}
           </button>
-        )}
-      </div>
-      {others.map((id) => {
+          <button disabled={!half.ok} title={half.ok ? undefined : t(`gear.no.${half.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addMatchingGear(x, m.moving, 0.5))} data-testid="gear-add-half">
+            {t('gear.addHalf')}
+          </button>
+          {rack && (
+            <button disabled={!rack.ok} title={rack.ok ? t('rack.offer', { mm: fmtNum(Math.round(rack.travel)) }) : t(`gear.no.${rack.reason}` as 'gear.no.noRoom')} onClick={() => apply((x) => void addRackFor(x, m.moving))} data-testid="gear-add-rack">
+              {t('rack.add')}
+            </button>
+          )}
+        </div>
+      )}
+      {gear &&
+        others.map((id) => {
         const st = meshState(d, m.moving, id);
         return (
           <p key={id} dir="auto" data-testid={`gear-with-${id}`}>
@@ -404,7 +408,7 @@ function PivotCard({ d, m }: { d: Design; m: Pivot }) {
         {t('motion.hardware', { d: fmtNum(m.pin.diameter) })}
       </p>
       <p className="note">{t('motion.howTo', { moving: name(m.moving) })}</p>
-      {d.panels[m.moving]?.gear && <GearSection d={d} m={m} />}
+      {(d.panels[m.moving]?.gear || d.panels[m.moving]?.crown) && <GearSection d={d} m={m} />}
       <details data-testid="motion-details">
         <summary>{t('motion.details')}</summary>
         <NumField label={t('motion.pinD')} value={m.pin.diameter} unit={mm} min={SPLIT_PIN.min} max={SPLIT_PIN.max} decimals={1} onCommit={(v) => apply((x) => setPinDiameter(x, m.id, v))} testId="motion-pin-d" />

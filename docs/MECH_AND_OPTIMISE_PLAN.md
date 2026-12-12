@@ -47,13 +47,13 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [~] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. *Done for two guides (`sliderSlot`: two split pins in one slot, a drawn slot reused, two markers sharing one track; see the sixth handoff); one pin in a slot, captive rails, the crank-and-yoke and a standing upright not yet.* |
 | [~] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. *Done for spur gears on pins through one support: Add matching gear (same or half speed), Mesh with / Move to mesh, Unlink, phase and spacing checked on the real teeth (see the seventh handoff); Turn together on a keyed hub (needs F0) not yet.* |
 | [~] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. *Done for a separate rack beside a pinned gear (`Panel.rack`, a `rack` coupling, the rack sliding on two pins in a slot, travel cut to the engaged teeth; see the eighth handoff); teeth cut into a board's own edge not yet.* |
-| [ ] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. |
+| [~] | [M6](#m6) · Right-angle drive | M4, F0 | A flat crown wheel drives a perpendicular pinion on a verified fixture. *Steps 1–3 done, experimental (behind `?experimental`): `crownGear` as `Panel.crown`, a `crown` coupling, engagement sampled on the actual material in `tests/gearMesh.test.ts`, a test fixture to cut (see the ninth handoff). Step 4, cutting and hand-turning it on real stock, not done: it cannot be done from here.* |
 | [ ] | [X1](#x1) · Preserve motion when changing layout | L3, M1, then each supported family | A dial on a lid keeps working after a compatible change. Incompatible changes explain why. |
 | [ ] | [X2](#x1) · Broaden coverage and pilot | Relevant units above | More standard families, compound assemblies and physical evidence by material. |
 
 ### What is left (kept up to date with the table)
 
-Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, face centres, points and straight edges, mates (A1) with *Align only*, *Fixed joint* and *Moving part*, the edge hinge between two mated edges, creases and pinned lids as moving parts (M2), two pins in a slot (M3), spur gears in mesh (M4) and a rack driven by a gear (M5). Still to build, in plan order:
+Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, face centres, points and straight edges, mates (A1) with *Align only*, *Fixed joint* and *Moving part*, the edge hinge between two mated edges, creases and pinned lids as moving parts (M2), two pins in a slot (M3), spur gears in mesh (M4), a rack driven by a gear (M5) and, experimental, a crown wheel test pair (M6). Still to build, in plan order:
 
 - **L0–L1 · Protect edits:** reproduce and fix the lost second tray; preview a repaired candidate exactly as Apply commits it. *Not started.*
 - **L2 · Compare existing boxes:** the original plus two alternatives on one screen. *Not started.*
@@ -67,7 +67,7 @@ Done so far: the pinned wheel (M1 short path), feature picking (A0) for holes, f
 - **M3 · Slide:** one pin in a slot (`pinSlotLink`), captive rails (`sliderRails`), the crank-and-yoke linkage, a standing upright on a guided foot. *Two pins in a slot are done.*
 - **M4 · Couple gears:** *Turn together* on a shared axis (the rotating keyed hub, after F0); a gear from the Shapes menu put on a support in one step (today it is placed, then pinned).
 - **M5 · Drive a slider:** teeth cut into a selected straight edge of a board (with its preview of the lost edge, occupied seams and crossed cutouts); load checks on the rack. *A separate rack driven by a pinned gear is done.*
-- **M6 · Right-angle drive:** *not started.*
+- **M6 · Right-angle drive:** cut the test fixture (*Right-angle test pair*, with `?experimental`) on the intended stock, hand-turn it both ways through a full turn of the wheel, compare the movement with the tooth counts and record binding or disengagement (step 4); only then offer it to students. A section view of the engagement in the app. *The model, the sampled checks and the fixture are done.*
 - **X1 · Preserve motion when changing layout**, **X2 · Broaden coverage and pilot:** *not started.*
 
 [L1 preview and commit](#l1) · [M1 wheel fixture](#m1) · [Shared clearance and export checks](#checks) · [Verification checklist](#verification)
@@ -796,3 +796,45 @@ reversal, the travel stopping before the last tooth (an eight-tooth rack in a lo
 **Not done.** Teeth cut into a board's own edge (the plan's first option: preview of the lost edge, occupied seams,
 cutouts crossed by tooth roots); load checks; dragging the rack by a handle on the stage (the slide's scrub is
 limited to the engaged travel).
+
+## Handoff · ninth change (a crown wheel and a perpendicular pinion, M6, experimental)
+
+**What it does.** With `?experimental` in the address (or `cutforge.experimental` set to `1` in the browser's
+storage) the project menu offers **Right-angle test pair (experimental)**: in one edit, a base, a crown wheel pinned
+flat on it, an upright grown from its back edge with a notch at its foot where the wheel's rim passes, an involute
+pinion pinned on the upright's inner face, and a `crown` coupling. Test motion on either turns the other by `±z/N`.
+Without the flag nothing of it is offered. It is tried on a copy first; a pair that does not mesh adds nothing.
+
+**The pair** (`src/model/crown.ts`). The wheel is a disc with `N` radial spaces cut through it (`CrownWheel`: half-angle,
+`rIn`–`rOut`, rim `rDisc`) at the pitch radius `R = m N / 2`; the pinion stands square to it, its axis along the
+wheel's radius, its mid-plane at `R`. `crownMesh` never trusts the ratio: it cuts the wheel in the pinion's plane at
+both faces and the middle of the pinion's stock (each a strip of the wheel's thickness with the spaces as gaps; the
+spaces narrow inwards), overlays the pinion's real outline, and steps both ways from rest through two pinion pitches.
+At each step it measures the wheel's free play both ways (scan, then halving). It reports `blocked` (a clash, with the
+section), `loose` (play over 0.3 of a pitch), `skip` (free a whole pitch), `tight` (less than `CROWN_PLAY` = 0.3 mm,
+so it would bind), `web` and `rim` (material left), `band` (the pinion off the spaces), `support` (tips through the
+wheel onto its board), `shallow`, and `axes` (the pinion's axis off the radius). `crownPair` searches from the
+narrowest spaces and the deepest engagement outwards and remembers its answer. Clipping is Sutherland–Hodgman against
+each rectangle of material, which is exact for the area and fast.
+
+**What the sampling found, module 2 on 3 mm stock.** Involute pinion (20°, 0.2 backlash): 10/30, 12/24 and 8/32 all
+mesh with spaces half a pitch wide, tips 1.8–2.1 mm into the wheel, least backlash 0.30–0.33 mm and webs 2.75–2.85 mm.
+Straight-sided pinion (square slots, square teeth): 10/30 and 12/24 never mesh (the inner section blocks); 8/32 does,
+with about 0.9 mm of play. So the fixture uses the involute pinion; the straight one is a variant the tests keep.
+
+**In the design** (`src/model/crownDrive.ts`). `Panel.crown` keeps the wheel's sizes and the placement it was
+verified with. `crownGeometry` measures the pinion against the wheel in the world (reach, height above the top face,
+axis angle, both phases); `crownState` (`val.crownOff`) says when they no longer match. `crownRatio` takes its sign
+from each pin's axis against the section's convention, so the pitch point moves the same way under either turn (a test
+flips the sign and sees it fail). The sweep now cuts a board standing across the plane to the moving board's depth,
+each remaining piece hulled on its own, so the notch counts as an opening (all earlier sweep tests unchanged).
+
+**Tests.** `tests/gearMesh.test.ts`: the pair finer and round the whole wheel; too low, too high, off the band, off the
+radius, half a pitch out, spaces too wide; the straight variant; the fixture's 90° axes, reach and height, ±1/3, both
+directions through the coupling, the contact's signed motion, a clean design; the same after turning it 37° on the floor;
+a wheel turned on its own reported. `tests/e2e/crown-fixture.spec.ts`: hidden without the flag, one edit with it, the
+stage only, clear.
+
+**Not done.** Step 4 of the plan: cut the fixture on the intended stock, hand-turn it, compare with the tooth counts,
+record binding. This cannot be done here, and until it is the option stays experimental. A section view of the
+engagement in the app. Pairs other than the fixture's (any wheel the student draws).
