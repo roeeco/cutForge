@@ -21,6 +21,8 @@ export function ChoiceCards(props: {
   picture?: (v: Value) => string | null;
   matId?: string;
   cutPlanKey?: (v: Value) => string | null;
+  /** The option the pointer is over (null when it leaves the list). */
+  onHover?: (v: Value | null) => void;
   /** An icon per option (the add-ons' tiles). */
   icon?: (v: Value) => ReactNode;
   group?: (v: Value) => string | null;
@@ -37,6 +39,10 @@ export function ChoiceCards(props: {
   const [opts, setOpts] = useState<Value[] | null>(null);
   const [pics, setPics] = useState<Record<string, string | null>>({});
   const [active, setActive] = useState(0);
+  const hover = useRef(props.onHover);
+  hover.current = props.onHover;
+  // a list that closes under the pointer leaves no option hovered
+  useEffect(() => () => hover.current?.(null), []);
   const list = useRef<HTMLDivElement>(null);
   const typed = useRef({ s: '', at: 0 });
   // the arrows moved: options found later do not take the active one back to the current
@@ -137,6 +143,8 @@ export function ChoiceCards(props: {
             className={`spec-card-opt${i === active ? ' active' : ''}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (setActive(i), pick(v))}
+            onMouseEnter={props.onHover && (() => props.onHover!(v))}
+            onMouseLeave={props.onHover && (() => props.onHover!(null))}
             data-testid={`${props.testId}-opt-${v}`}
           >
             {props.icon && <span className="tile-ic">{props.icon(v)}</span>}
