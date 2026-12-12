@@ -247,6 +247,7 @@ function MenuSheet() {
         {item('redo', t('top.redo'), () => useStore.getState().redo(), 'ph-redo', !canRedo)}
         {item('material', t('start.material'), () => usePhone.getState().set({ sheet: { kind: 'material' } }), 'ph-menu-material')}
         {item('plus', t('ph.menu.new'), () => usePhone.getState().set({ sheet: null, screen: 'start' }), 'ph-menu-new')}
+        {!useStore.getState().viewPrefs.modeLocked && item('fold', t('popup.title'), () => { location.hash = '#/popup'; }, 'ph-menu-popup')}
         {item('home', t('ph.menu.full'), leavePhone, 'ph-menu-full')}
       </div>
     </Sheet>

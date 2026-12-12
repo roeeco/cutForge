@@ -100,6 +100,9 @@ export function TopBar() {
             >
               <Icon name="file" /> {t('top.new')}
             </button>
+            {!s.viewPrefs.modeLocked && <button role="menuitem" onClick={item(() => { location.hash = '#/popup'; })} data-testid="menu-popup">
+              <Icon name="fold" /> {t('popup.title')}
+            </button>}
             <button role="menuitem" onClick={item(() => useStore.setState({ needsMaterial: true }))} data-testid="menu-designs">
               <Icon name="open" /> {t('lib.menu')}
             </button>

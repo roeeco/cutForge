@@ -164,6 +164,9 @@ export function GuidedStart() {
       </div>
 
       <div className="g-start-foot">
+        {!prefs.modeLocked && <button className="ghost" onClick={() => { location.hash = '#/popup'; }} data-testid="g-start-popup">
+          <Icon name="fold" /> {t('g.start.popup')}
+        </button>}
         <button className="ghost" onClick={() => fileRef.current?.click()} data-testid="g-start-open">
           <Icon name="open" /> {t('g.start.open')}
         </button>

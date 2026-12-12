@@ -15,7 +15,7 @@ import { wingBands } from '../model/wings';
 export type KerfMode = 'nominal' | 'compensated';
 
 /** `index` counts the sheets of its material; `mat` names that material when it is not the working one. */
-export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[] };
+export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[]; registrationInset?: number };
 /**
  * A printed picture on a sheet (sheet millimetres, y up): its corners (the picture's bottom-left, bottom-right,
  * top-right, top-left) and the closed cut outlines of its piece, which it is cut to (even-odd). `face`: printed on the

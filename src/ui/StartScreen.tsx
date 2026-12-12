@@ -79,6 +79,7 @@ export function StartScreen() {
   const mission = missions.find((m) => m.id === missionId);
   // milestone 120: a sculpture design (Workshop only)
   const shapesOk = shown(useFeature('start.shapes'));
+  const popupOk = useStore((s) => !s.viewPrefs.modeLocked);
   // STANDARD_LIBRARY_PLAN.md L3: the library of standard packages (Workshop only)
   const standardsOk = shown(useFeature('start.standards'));
   const [library, setLibrary] = useState(false);
@@ -248,6 +249,7 @@ export function StartScreen() {
         </section>
         <div className="cs-ways">
           {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''))}
+          {popupOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; })}
           {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'))}
           {standardsOk && way('start-standards', <StdWayArt m={mat} />, t('std.way'), t('std.wayLine'), () => setLibrary(true))}
           {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => setMissionId(missions[0].id))}

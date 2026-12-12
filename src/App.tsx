@@ -37,6 +37,7 @@ const TeacherApp = lazy(() => import('./teacher/TeacherApp').then((m) => ({ defa
 const GuidedApp = preloadable(() => import('./guided/GuidedApp').then((m) => m.GuidedApp));
 // the phone mode (PHONE_SENTENCE_PLAN.md): its own chunk, at #/phone and on a phone
 const PhoneApp = preloadable(() => import('./phone/PhoneApp').then((m) => m.PhoneApp));
+const PopupApp = preloadable(() => import('./popup/PopupApp').then((m) => m.PopupApp));
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
@@ -76,6 +77,8 @@ export function App() {
   // (wantsPhone also reads the visit's choice of the full app: the tick above renders again when it is made)
   const phone = wantsPhone(route);
   const teacher = route.startsWith('#/teacher');
+  const classLocked = useStore((s) => !!s.viewPrefs.modeLocked);
+  const popup = route === '#/popup' && !classLocked;
   const otherTab = useStore((s) => s.otherTab);
   const guided = useMode() === 'guided';
   // milestone 113: the cut plan as nets (never in a level that hides them: a stored choice falls back to the sheets)
@@ -94,17 +97,17 @@ export function App() {
       () => useStore.getState().setSculpt({ failed: true }),
     );
   }, [sculpture]);
-  useKeyboard();
+  useKeyboard(!popup);
   // the parts loaded when first used are fetched once the editor is up, so they are there offline too
   useEffect(() => {
     // (a phone fetches none of the editor's parts: the phone mode loads what it uses when it uses it)
-    if (!loaded || phone) return;
+    if (!loaded || phone || popup) return;
     const h = setTimeout(() => {
       // (fetched through the parts themselves, so the first switch to each renders at once, not a blank screen)
       for (const part of [Plan2D, NetView, ExportDialog, GuidedApp]) part.preload().catch(() => {});
     }, 0);
     return () => clearTimeout(h);
-  }, [loaded, phone]);
+  }, [loaded, phone, popup]);
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -146,6 +149,7 @@ export function App() {
       </Suspense>
     );
   if (!loaded) return <div className="loading" aria-busy="true" />;
+  if (popup) return <Suspense fallback={<Loading />}><PopupApp /></Suspense>;
   if (phone)
     return (
       <div className="app phone-app">

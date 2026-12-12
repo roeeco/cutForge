@@ -281,9 +281,10 @@ export function handleKey(e: KeyboardEvent) {
   }
 }
 
-export function useKeyboard() {
+export function useKeyboard(enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [enabled]);
 }
