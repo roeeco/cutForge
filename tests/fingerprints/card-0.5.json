@@ -2093,6 +2093,17 @@
   "record": "6001503329127f96",
   "pieces": "4d238c3778811c72"
  },
+ "stand/form=rack": {
+  "boards": 7,
+  "joints": {
+   "fold": 3,
+   "glue": 11
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6001503329127f96",
+  "pieces": "b30043fab198a94a"
+ },
  "style:accordionPad": {
   "boards": 5,
   "joints": {

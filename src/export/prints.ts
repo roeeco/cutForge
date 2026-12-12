@@ -20,6 +20,7 @@ const MARK_CLEAR = MARK_ARM + 3, MARK_INSET = MARK_ARM + 1, STEP = 2;
  * one, it stands in its corner regardless.
  */
 export function registrationMarks(sheet: PreparedSheet): P2[] {
+  const inset = sheet.registrationInset ?? MARK_INSET;
   if (!sheet.prints?.length) return [];
   const polys = sheet.contours.filter((c) => c.role === 'outer' && c.contour.closed).map((c) => flattenContour(c.contour, 0.5));
   const boxes = polys.map((q) => ({ x0: Math.min(...q.map((p) => p.x)) - MARK_CLEAR, y0: Math.min(...q.map((p) => p.y)) - MARK_CLEAR, x1: Math.max(...q.map((p) => p.x)) + MARK_CLEAR, y1: Math.max(...q.map((p) => p.y)) + MARK_CLEAR }));
@@ -31,15 +32,15 @@ export function registrationMarks(sheet: PreparedSheet): P2[] {
       return q.every((a, k) => distToSeg(m, a, q[(k + 1) % q.length]) >= MARK_CLEAR);
     });
   const xs: number[] = [], ys: number[] = [];
-  for (let x = MARK_INSET; x <= sheet.w - MARK_INSET + 1e-9; x += STEP) xs.push(x);
-  for (let y = MARK_INSET; y <= sheet.h - MARK_INSET + 1e-9; y += STEP) ys.push(y);
+  for (let x = inset; x <= sheet.w - inset + 1e-9; x += STEP) xs.push(x);
+  for (let y = inset; y <= sheet.h - inset + 1e-9; y += STEP) ys.push(y);
   if (!xs.length || !ys.length) return [];
   const near = (corner: P2): P2 => {
     // the places in order of their distance from the corner, nearest first
     const cands: P2[] = [];
     for (const x of xs) for (const y of ys) cands.push({ x, y });
     cands.sort((a, b) => Math.hypot(a.x - corner.x, a.y - corner.y) - Math.hypot(b.x - corner.x, b.y - corner.y));
-    return cands.find(free) ?? { x: Math.min(Math.max(corner.x, MARK_INSET), sheet.w - MARK_INSET), y: Math.min(Math.max(corner.y, MARK_INSET), sheet.h - MARK_INSET) };
+    return cands.find(free) ?? { x: Math.min(Math.max(corner.x, inset), sheet.w - inset), y: Math.min(Math.max(corner.y, inset), sheet.h - inset) };
   };
   return [near({ x: 0, y: sheet.h }), near({ x: sheet.w, y: sheet.h }), near({ x: 0, y: 0 })];
 }

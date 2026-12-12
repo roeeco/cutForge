@@ -319,7 +319,7 @@ export const MISSIONS: Mission[] = [
     title: 'mission.stand',
     description: 'mission.stand.desc',
     materials: ['plywood', 'corrugated', 'card'],
-    template: { id: 'stand', params: { cardWidth: 90, cardThickness: 2, angle: 60, slots: 3, baseDepth: 120 } },
+    template: { id: 'stand', params: { cardWidth: 90, cardThickness: 2, angle: 60, slots: 3, baseDepth: 120, form: 'rack' } },
     contents: [],
     goals: [deckFits, oneSheet, readyToCut, angleChosen],
   },

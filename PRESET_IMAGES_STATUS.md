@@ -7,6 +7,7 @@ Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `c
 - **Fallback**: Any `⬜` entry (or newly added preset not yet listed here) automatically falls back to `designPicture()`.
 
 ## Summary
+- **12 December 2026:** the previews of `binRack`, `slantedShelf`, `scoopOrganiser`, `laptopStand`, `stand` (ply-3, corr-4) and `showcase` (now the tier riser; the coin display is `showcaseCoin.webp`) are renders of the app's own 3D view, with their cut plans rebuilt from the app's export; the variants `standRack`, `slantedStack` and `laptopWedges` have their own renders.
 - **Main presets (WebP):** 134 / 134
 - **Guided gallery (WebP):** 22 / 22
 - **Missions (WebP):** 28 / 28
@@ -73,7 +74,7 @@ Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `c
 | boxes | `diceBox` | Dice box | — | — | — | ✅ `WebP` |
 | boxes | `chest` | Chest | — | — | — | ✅ `WebP` |
 | boxes | `hopper` | Hopper | — | — | — | ✅ `WebP` |
-| boxes | `showcase` | Showcase | — | — | — | ✅ `WebP` |
+| boxes | `showcase` | Showcase | — | — | ✅ `WebP` | ✅ `WebP` |
 | boxes | `louvreBox` | Louvred box | — | — | — | ✅ `WebP` |
 | more | `birdHouse` | Bird house | — | — | — | ✅ `WebP` |
 | more | `binRack` | Bin rack | — | — | — | ✅ `WebP` |

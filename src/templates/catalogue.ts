@@ -137,7 +137,8 @@ export const CATALOGUE: Card[] = [
       // PLYWOOD_PRESETS_PLAN.md §3.1 (P2, beta, plywood): the pin-hinge box's kinds, told apart by their words and sizes
       { id: 'keepsake', structure: 'box', style: 'keepsake', match: { body: 'cross', lid: 'hinged', pins: true } },
       { id: 'giftBox', structure: 'box', style: 'giftBox', match: { body: 'cross', lid: 'hinged', pins: true } },
-      { id: 'bottleBox', structure: 'box', style: 'bottleBox', match: { body: 'cross', lid: 'hinged', pins: true, window: true } },
+      // (12 December 2026: its window a pattern of small holes, no window to the record; told by its words, as the two above)
+      { id: 'bottleBox', structure: 'box', style: 'bottleBox', match: { body: 'cross', lid: 'hinged', pins: true } },
       { id: 'hingedTray', structure: 'box', style: 'hingedTray', match: { body: 'cross', lid: 'hinged' } },
       { id: 'hexBox', structure: 'box', style: 'hexBox', match: { body: 'cross', lid: 'hinged', footprint: 'poly', sides: 6 } },
       // the owner, 6 December 2026 (beta, plywood; boxes.py's IntegratedHingeBox): a lid box on knuckles and discs
@@ -262,6 +263,8 @@ export const CATALOGUE: Card[] = [
   {
     id: 'stand', title: 'card.stand', word: 'card.stand.word', group: 'more', status: 'stable', view: { dir: 'side34' }, challenges: ['card-stand'],
     variants: [
+      // the owner (12 December 2026): on plywood and 4 mm board, an easel (the card's picture)
+      { id: 'easelStand', structure: 'stand', words: { form: 'easel' }, match: { body: 'slot', crossing: true, grid: true, slant: true } },
       { id: 'stand', structure: 'stand', match: { body: 'stand', lean: true } },
       // milestone 155: one support and a slot as thick as a phone
       { id: 'phoneStand', structure: 'stand', style: 'phoneStand', match: { body: 'stand', lean: true, supports: 1 } },
@@ -272,7 +275,11 @@ export const CATALOGUE: Card[] = [
   // milestone 157 (beta): a tall box with slanted baffles between its side walls and a way out at the bottom
   { id: 'diceTower', title: 'card.diceTower', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'diceTower', structure: 'diceTower', match: { body: 'cross', lid: 'none', baffles: true } }] },
   // milestone 165 (beta): slotted boards, no box and no base, on plywood and 4 mm board only
-  { id: 'laptopStand', title: 'card.laptopStand', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'laptopStand', structure: 'laptopStand', match: { body: 'slot', crossing: true } }] },
+  { id: 'laptopStand', title: 'card.laptopStand', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [
+    { id: 'laptopStand', structure: 'laptopStand', match: { body: 'slot', crossing: true, grid: true, slant: true, tiers: true, cradles: true } },
+    // the crossed wedges of before (and the only build on card and thin board)
+    { id: 'laptopWedges', structure: 'laptopStand', words: { form: 'wedges' }, match: { body: 'slot', crossing: true } },
+  ] },
   { id: 'gridInsert', title: 'card.gridInsert', group: 'more', status: 'beta', view: { dir: 'high' }, challenges: [], variants: [{ id: 'gridInsert', structure: 'gridInsert', match: { body: 'slot', crossing: true, grid: true } }] },
   {
     id: 'shelf', title: 'card.shelf', word: 'card.shelf.word', group: 'more', status: 'beta', view: { dir: 'high', prop: 'goods' }, challenges: ['sbc-rack'],
@@ -294,11 +301,15 @@ export const CATALOGUE: Card[] = [
     ],
   },
   // milestone 172 (beta, plywood; BOXES_PLYWOOD_PLAN.md §2): racks that hang on a wall by keyholes in their backs
-  { id: 'binRack', title: 'card.binRack', group: 'more', status: 'beta', view: { dir: 'high', prop: 'goods' }, challenges: [], variants: [{ id: 'binRack', structure: 'binRack', match: { body: 'slot', shelves: true, slant: true, tiers: true, hang: true } }] },
+  { id: 'binRack', title: 'card.binRack', group: 'more', status: 'beta', view: { dir: 'high', prop: 'goods' }, challenges: [], variants: [{ id: 'binRack', structure: 'binRack', match: { body: 'slot', shelves: true, slant: true, tiers: true, hang: true, steps: true, stadium: true } }] },
   { id: 'wallRack', title: 'card.wallRack', group: 'more', status: 'beta', view: { prop: 'goods' }, challenges: [], variants: [{ id: 'wallRack', structure: 'wallRack', match: { body: 'slot', shelves: true, hang: true } }] },
   // milestone 166 (beta): boards at a slant held in angled slots, on plywood and 4 mm board only
   { id: 'deskSign', title: 'card.deskSign', group: 'more', status: 'beta', view: { dir: 'rear34' }, challenges: [], variants: [{ id: 'deskSign', structure: 'deskSign', match: { body: 'slot', slant: true } }] },
-  { id: 'slantedShelf', title: 'card.slantedShelf', group: 'more', status: 'beta', view: { dir: 'side34', prop: 'goods' }, challenges: [], variants: [{ id: 'slantedShelf', structure: 'slantedShelf', match: { body: 'slot', slant: true, tiers: true } }] },
+  { id: 'slantedShelf', title: 'card.slantedShelf', group: 'more', status: 'beta', view: { dir: 'side34', prop: 'goods' }, challenges: [], variants: [
+    { id: 'slantedShelf', structure: 'slantedShelf', match: { body: 'slot', slant: true, tiers: true, stadium: true } },
+    // the tiers over each other of before (and where the steps find no room)
+    { id: 'slantedStack', structure: 'slantedShelf', words: { stagger: 'stack' }, match: { body: 'slot', slant: true, tiers: true } },
+  ] },
   // milestone 166 (beta): half of a box of boards, its front and one side open
   {
     // milestone 171 (BOXES_PLYWOOD_PLAN.md §2.2, boxes.py's HalfBox): the bookend card becomes the half box; its sides are triangles
@@ -370,7 +381,7 @@ export const CATALOGUE: Card[] = [
   { id: 'roundTrapBox', title: 'card.roundTrapBox', group: 'boxes', status: 'beta', challenges: [], variants: [{ id: 'roundTrapBox', structure: 'roundTrapBox', match: { body: 'cross', footprint: 'free', rounded: true, lid: 'none' } }] },
   { id: 'heartBox', title: 'card.heartBox', group: 'boxes', status: 'beta', challenges: [], variants: [{ id: 'heartBox', structure: 'heartBox', match: { body: 'cross', footprint: 'concave', rounded: true } }] },
   // milestone 178 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.2): an organiser with a ramp in each space (boxes.py's SmallPartsTray2)
-  { id: 'scoopOrganiser', title: 'card.scoopOrganiser', group: 'boxes', status: 'beta', view: { dir: 'rear34' }, challenges: [], variants: [{ id: 'scoopOrganiser', structure: 'scoopOrganiser', match: { body: 'cross', lid: 'none', ramp: true, partitions: true } }] },
+  { id: 'scoopOrganiser', title: 'card.scoopOrganiser', group: 'boxes', status: 'beta', challenges: [], variants: [{ id: 'scoopOrganiser', structure: 'scoopOrganiser', match: { body: 'cross', lid: 'none', slope: true, ramp: true, partitions: true } }] },
   // milestone 178 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.2): boxes of boards with a shape of their own
   {
     // boxes.py's Console and Ramp: a top sloping from a low front to the back; with no front, a wedge
@@ -402,9 +413,9 @@ export const CATALOGUE: Card[] = [
   // PLYWOOD_ENGINE_PLAN.md 6e (beta, plywood): the integrated hinge parted along a sloped line, a plate with a hole inside
   { id: 'flipTop', title: 'card.flipTop', group: 'boxes', status: 'beta', challenges: [], view: { dir: 'side34' }, variants: [{ id: 'flipTop', structure: 'flipTop', match: { body: 'cross', lid: 'hinged', chest: true, plate: true } }] },
   { id: 'chest', title: 'card.chest', group: 'boxes', status: 'beta', challenges: [], variants: [
-    { id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } },
-    // PLYWOOD_ENGINE_PLAN.md 6d: the arched chest (second: the crown chest stays first until the owner's test cut, R2)
+    // PLYWOOD_ENGINE_PLAN.md 6d: the arched chest, first (the owner, 12 December 2026, R2); the crown chest a kind
     { id: 'archChest', structure: 'chest', style: 'archChest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true, arch: true } },
+    { id: 'chest', structure: 'chest', match: { body: 'cross', lid: 'hinged', pins: true, crown: true } },
   ] },
   // milestone 183 (beta, plywood; BOXES_PLYWOOD_PLAN.md E10): cards built on parts (gears, a game's board)
   { id: 'gearbox', title: 'card.gearbox', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'gearbox', structure: 'gearbox', match: { body: 'cross', lid: 'none', gears: true } }] },
@@ -441,7 +452,11 @@ export const CATALOGUE: Card[] = [
     ],
   },
   // milestone 178, part 2 (beta, plywood; BOXES_PLYWOOD_PLAN.md §3.2): boxes.py's CoinDisplay, StevensonScreenBox, CanStorage, Folder, Clock
-  { id: 'showcase', title: 'card.showcase', group: 'boxes', status: 'beta', challenges: [], variants: [{ id: 'showcase', structure: 'showcase', match: { body: 'cross', lid: 'none', slope: true, partitions: true, coin: true } }] },
+  { id: 'showcase', title: 'card.showcase', group: 'boxes', status: 'beta', challenges: [], variants: [
+    // the owner (12 December 2026): the stepped riser of the card's picture first; the coin display a kind of it
+    { id: 'tierRiser', structure: 'tierRiser', match: { body: 'slot', shelves: true, slant: true, tiers: true, stadium: true } },
+    { id: 'showcase', structure: 'showcase', match: { body: 'cross', lid: 'none', slope: true, partitions: true, coin: true } },
+  ] },
   { id: 'louvreBox', title: 'card.louvreBox', group: 'boxes', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'louvreBox', structure: 'louvreBox', match: { body: 'cross', lid: 'none', open: 2, baffles: true, plate: true } }] },
   { id: 'canDispenser', title: 'card.canDispenser', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'canDispenser', structure: 'canDispenser', match: { body: 'slot', shelves: true, slant: true, tiers: true } }] },
   { id: 'bookCover', title: 'card.bookCover', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'bookCover', structure: 'bookCover', match: { body: 'folded', strip: true, spine: true } }] },

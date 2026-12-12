@@ -83,7 +83,7 @@ describe('angled tabs on 4 mm board (milestone 163)', () => {
   it('the stand’s supports lean in angled slots on 4 mm board and plywood, and are glued on thinner board', () => {
     const st = templateById('stand')!;
     for (const m of [...STOCK, ...THIN]) {
-      const d = generate(st, m, { ...defaults(st), angle: 45 });
+      const d = generate(st, m, { ...defaults(st), angle: 45, form: 'rack' });
       const supports = Object.values(d.connections).filter((c) => c.grown && c.a.panelId === 't:base' && c.b.panelId.startsWith('t:support'));
       expect(supports.length, m.id).toBe(3);
       const rigid = m.kind === 'plywood' || m.thickness >= 3;

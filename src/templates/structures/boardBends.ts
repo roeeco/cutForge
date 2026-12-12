@@ -209,7 +209,8 @@ export const roundTrapBox: TemplateDef = {
       options: (['all', 'back', 'front'] as const).map((v) => ({ value: v, label: `sen.roundedCorners.${v}` as MsgKey })),
     },
     num('radius', 'sen.cornerRadius', 10, 80, 35),
-    bendTabsWord(() => roundTrapBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood'),
+    // (the owner, 12 December 2026, R2: the tabs at the base by default; a design saved before has none)
+    bendTabsWord(() => roundTrapBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood', 'base'),
   ],
   generate: generateRoundTrapBox,
   sentence: { main: 'sen.s.roundTrapBox' },
@@ -291,7 +292,8 @@ export const heartBox: TemplateDef = {
       allowed: (v, p, m) => v === 'none' || cleanWith(heartBox, m, p, 'lid', v),
       why: () => 'sen.why.engine',
     },
-    bendTabsWord(() => heartBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood'),
+    // (the owner, 12 December 2026, R2: the tabs at the base by default; a design saved before has none)
+    bendTabsWord(() => heartBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood', 'base'),
   ],
   generate: generateHeartBox,
   sentence: { main: 'sen.s.heartBox' },

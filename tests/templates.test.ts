@@ -21,8 +21,9 @@ describe('template registry', () => {
         // (milestone C5's flat pieces are one board with flaps, or two or four boards; milestone 156's insert two to nine;
         // milestones 165–166: a laptop stand is two wedges, a grid insert three boards, a desk sign three, a bookend three;
         // milestone 178: a flyer stand two, a pegboard one; milestone 179: a roll holder three; a book cover and a clock three;
-        // PACXIO_PORT_PLAN.md §3.7: a flat card one; STANDARD_LIBRARY_PLAN.md L13: a pillow pack two)
-        expect(d.order.length, `${t.id} ${m.id}`).toBeGreaterThan(['envelope', 'cardHolder', 'folder', 'insert', 'laptopStand', 'gridInsert', 'deskSign', 'bookend', 'flyerStand', 'pegboard', 'rollHolder', 'bookCover', 'clockFace', 'flatCard', 'pillow'].includes(t.id) ? 0 : 3);
+        // PACXIO_PORT_PLAN.md §3.7: a flat card one; STANDARD_LIBRARY_PLAN.md L13: a pillow pack two; the owner, 12 December
+        // 2026: a stand on plywood and 4 mm board an easel of three)
+        expect(d.order.length, `${t.id} ${m.id}`).toBeGreaterThan(['envelope', 'cardHolder', 'folder', 'insert', 'laptopStand', 'stand', 'gridInsert', 'deskSign', 'bookend', 'flyerStand', 'pegboard', 'rollHolder', 'bookCover', 'clockFace', 'flatCard', 'pillow'].includes(t.id) ? 0 : 3);
         expect(d.order.every((id) => id.startsWith('t:')), `${t.id} ${m.id}`).toBe(true);
         expect(Object.values(d.connections).some((c) => c.broken), `${t.id} ${m.id}`).toBe(false);
         expect(validate(d).map((i) => i.key), `${t.id} ${m.id}`).toEqual([]);
@@ -119,7 +120,7 @@ describe('organiser', () => {
 describe('card / tile stand', () => {
   it('plywood: supports lean at the angle, held by angled slots in the side walls', () => {
     for (const angle of [15, 30, 45, 60]) {
-      const d = generate(stand, PLY, { ...defaults(stand), angle, baseDepth: 300 });
+      const d = generate(stand, PLY, { ...defaults(stand), angle, baseDepth: 300, form: 'rack' });
       for (let k = 1; k <= 3; k++) expect(leanSupported(d, `t:support${k}`), `angle ${angle}`).toBe(true);
       expect(validate(d).map((i) => i.key), `angle ${angle}`).toEqual([]);
     }
@@ -133,7 +134,7 @@ describe('card / tile stand', () => {
     }
   });
   it('flags supports that do not fit on the base', () => {
-    const d = generate(stand, PLY, { ...defaults(stand), slots: 8, baseDepth: 60, angle: 30 });
+    const d = generate(stand, PLY, { ...defaults(stand), slots: 8, baseDepth: 60, angle: 30, form: 'rack' });
     expect(validate(d).map((i) => i.key)).toContain('val.standDepth');
   });
 });

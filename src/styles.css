@@ -1675,6 +1675,9 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 /* the pictures' own background, so a picture shown whole meets the card without a seam */
 .way-card .art { flex: 1 0 112px; min-height: 0; background: #eceef1; display: grid; place-items: center; padding: 0; overflow: hidden; }
 .way-card .art img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.way-card .art img.popup-entry-art { position: absolute; inset: 0; object-fit: cover; }
+.way-card:has(.popup-entry-art) .art { position: relative; padding: 0; background: #d6b697; }
+@media (min-width: 1101px) { .way-card:has(.popup-entry-art) .art { min-height: 138px; } }
 .way-card .cap { display: flex; flex-direction: column; gap: 4px; padding: 14px 64px 16px 18px; }
 [dir='rtl'] .way-card .cap { padding: 14px 18px 16px 64px; }
 .way-card .cap strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
@@ -1683,13 +1686,13 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 [dir='rtl'] .way-go svg { transform: scaleX(-1); }
 @media (max-width: 1100px) {
   .cs-top { grid-template-columns: 1fr; }
-  .cs-ways { flex-direction: row; }
+  .cs-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
   .way-card { flex-direction: row; align-items: center; }
   .way-card .art { flex: none; width: 120px; min-height: 0; align-self: stretch; padding: 6px; }
   .way-card .cap { flex: 1; }
   .way-go { top: 50%; bottom: auto; transform: translateY(-50%); }
 }
-@media (max-width: 700px) { .cs-ways { flex-direction: column; } }
+@media (max-width: 700px) { .cs-ways { display: flex; flex-direction: column; } }
 @media (max-width: 600px) { .cs-mats .mat-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; width: calc(100% + 32px); } .cs-mats-label { display: none; } }
 .cs-library { scroll-margin-top: 16px; }
 .cs-library .library { margin: 0; }
@@ -2056,10 +2059,14 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 /* The structure option under the pointer: its cut plan beneath the 3D picture (desktop hover only). */
 .spec-side { grid-column: 2; grid-row: 1; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
 .spec-side .spec-picture { position: relative; top: 0; grid-column: auto; grid-row: auto; }
-.spec-plan { margin: 0; height: 170px; padding: 10px 12px 8px; border-radius: 16px; background: #f7fbf9; border: 1px solid var(--line, #e7e2d8); display: flex; flex-direction: column; gap: 4px; animation: spec-plan-in 0.18s ease; }
+.spec-plan { margin: 0; height: 160px; padding: 10px 12px 8px; border-radius: 16px; background: #f7fbf9; border: 1px solid var(--line, #e7e2d8); display: flex; flex-direction: column; gap: 4px; animation: spec-plan-in 0.18s ease; }
 .spec-plan .cut-plan-of { flex: 1; min-height: 0; display: grid; place-items: center; }
 .spec-plan .cut-plan-of svg { width: 100%; height: 100%; }
 .spec-plan figcaption { font-size: 12px; color: var(--ink-muted); text-align: center; }
 @keyframes spec-plan-in { from { opacity: 0; } to { opacity: 1; } }
 @media (hover: none), (max-width: 900px) { .spec-plan { display: none; } }
 @media (max-width: 900px) { .spec-side { grid-column: 1; grid-row: 1; position: relative; top: 0; } }
+/* Where the cut plan can show (a mouse, a wide screen), the picture leaves room for it below, on screen from the page's top. */
+@media (hover: hover) and (min-width: 901px) {
+  .spec-side .spec-picture { height: clamp(260px, calc(100vh - 466px), 520px); min-height: 0; }
+}

@@ -9,6 +9,7 @@ import { validate } from '../src/model/validate';
 import { NOTE_KEYS } from '../src/easy/notes';
 import { recognise } from '../src/templates/catalogue';
 import { styleById } from '../src/templates/styles';
+import { boardStock } from '../src/templates/structures/boards';
 import { makes, type ParamDef, type Params } from '../src/templates/types';
 import type { Design } from '../src/model/types';
 
@@ -23,7 +24,8 @@ const onlyResting = (d: Design) =>
 
 const CASES: [string, string, Params, string][] = [
   ['rack', 'shelf', { ...styleById('rack')!.words, ...styleById('rack')!.sizes }, 'rack'],
-  ['slanted, every word', 'slantedShelf', { lip: 20, spaces: 3, back: 'back', slope: 'sloped', tilt: 30 }, 'slantedShelf'],
+  // (three tiers, as the defaults of before: four at 200 mm have no room to step on 8 mm)
+  ['slanted, every word', 'slantedShelf', { tiers: 3, lip: 20, spaces: 3, back: 'back', slope: 'sloped', tilt: 30 }, 'slantedShelf'],
   ['bin rack', 'binRack', {}, 'binRack'],
   ['bin rack, 1 across, 4 rows, half', 'binRack', { columns: 1, rows: 4, front: 0.5 }, 'binRack'],
   ['wall rack', 'wallRack', {}, 'wallRack'],
@@ -68,7 +70,9 @@ describe('the owner’s shelf picks (milestone 172)', () => {
   it('the new cards are plywood only; the new words are refused on other boards with a reason', () => {
     for (const m of MATERIALS.filter((x) => x.kind !== 'plywood')) {
       for (const id of ['binRack', 'wallRack']) expect(makes(templateById(id)!, m), `${id} ${m.id}`).toBe(false);
+      // (12 December 2026: the slanted shelf's words reach 4 mm board too; refused on card and thin board)
       const sh = templateById('slantedShelf')!;
+      if (!boardStock(m))
       for (const key of ['lip', 'spaces', 'back', 'slope']) {
         const def = sh.params.find((x) => x.key === key) as ParamDef;
         const on = def.type === 'choice' ? def.options[1].value : 1;

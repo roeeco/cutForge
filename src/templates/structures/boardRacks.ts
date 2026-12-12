@@ -10,7 +10,7 @@ import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
 import { addFreePanel, connectSeams, solve } from '../../model/ops';
 import { cleatSizes, hangThing, hangWord, plywoodOnly, type CleatAt } from './boards';
-import { cleanAll } from './box';
+import { cleanAll, cleanWith } from './box';
 import { sheetLimits } from './shaped';
 
 type Role = (name: string, id: string) => void;
@@ -71,34 +71,58 @@ function generateBinRack(d: Design, p: Params, role: Role) {
   // milestone 179: hung on a cleat, the back reaches above the frame by the cleat's band (its rear face below is
   // crossed by the slots of every board joined to it)
   const cleat = p.hang === 'cleat', top = cleat ? cleatSizes(t).band + Math.max(6, 2 * t) + 2 : 0;
-  ids.push(across(d, -W / 2, 0, bz, rect(W, H + top)), along(d, -W / 2 - t, 0, D / 2, rect(D, H)), along(d, W / 2, 0, D / 2, rect(D, H)));
-  names.push('back', 'side-1', 'side-2');
-  ids.push(level(d, -W / 2, w, D / 2, W, fd), level(d, -W / 2, H - w - t, D / 2, W, fd));
-  names.push('bottom', 'top');
-  // across the foot of each row a board leaning out at 45°: its outer face reaches the front at the slope's top, its
-  // outer foot a clearance above the floor (held by the sides and the uprights, not by the floor)
+  // across the foot of each row a board leaning out at 45°: its outer face reaches the row's front at the slope's top,
+  // its outer foot a clearance above the floor (held by the sides and the uprights, not by the floor)
   const fl = Math.max(4, f * rh - t * s2);
+  const xa = 2 * t * s2 + fl + g;
+  const web = Math.max(2 * t, 6);
+  // the owner (12 December 2026): the rows step back as they rise, so every bin is open from above and the sides
+  // slope along the rows' fronts; no top. `upright` is the frame of before, rows over each other under a top
+  const stepped = (p.layout ?? 'upright') === 'stepped' && rows > 1;
+  const step = stepped ? stepOf(fd, rows, xa) : 0;
+  const y0 = (k: number) => w + t + k * (rh + t);
+  // stepped: each row's slope top (and a web) on a line rising along the fronts, the sides cut back along it
+  const need0 = y0(0) + g + fl + 2 * t + web, rise = (rh + t) / Math.max(step, 1e-9);
+  let side = rect(D, H);
+  if (stepped) {
+    const xTop = Math.min(D - web, (H - need0) / rise);
+    side = [{ x: 0, y: 0 }, { x: D, y: 0 }, { x: D, y: H }, { x: xTop, y: H }, { x: 0, y: need0 }];
+  }
+  ids.push(across(d, -W / 2, 0, bz, rect(W, H + top)), along(d, -W / 2 - t, 0, D / 2, side), along(d, W / 2, 0, D / 2, side));
+  names.push('back', 'side-1', 'side-2');
+  ids.push(level(d, -W / 2, w, D / 2, W, fd));
+  names.push('bottom');
+  if (!stepped) {
+    ids.push(level(d, -W / 2, H - w - t, D / 2, W, fd));
+    names.push('top');
+  }
   for (let k = 0; k < rows; k++) {
-    const y0 = w + t + k * (rh + t);
+    // the row's front, stepped back k steps
+    const zf = D / 2 - k * step, dk = zf - bz;
     if (k > 0) {
-      ids.push(level(d, -W / 2, y0 - t, D / 2, W, fd));
+      ids.push(level(d, -W / 2, y0(k) - t, zf, W, dk));
       names.push(`floor-${k}`);
     }
-    const zb = D / 2 - t * s2 - fl;
-    ids.push(addFreePanel(d, { frame: { o: [-W / 2, y0 + g + t * s2, zb], u: [1, 0, 0], v: [0, s2, s2] }, side: 1, outer: rect(W, fl * Math.SQRT2) }));
+    const zb = zf - t * s2 - fl;
+    ids.push(addFreePanel(d, { frame: { o: [-W / 2, y0(k) + g + t * s2, zb], u: [1, 0, 0], v: [0, s2, s2] }, side: 1, outer: rect(W, fl * Math.SQRT2) }));
     names.push(`slope-${k + 1}`);
-    // the uprights between the bins of this row, their fronts cut back along the slope's inner face and on up to the front
-    const xa = 2 * t * s2 + fl + g;
+    // the uprights between the bins of this row, their fronts cut back along the slope's inner face and on up to the
+    // front; stepped, on up to the floor above where it starts
+    const up: P2[] = stepped
+      ? [{ x: xa, y: 0 }, { x: dk, y: 0 }, { x: dk, y: rh }, { x: Math.min(step, dk - 1), y: rh }, { x: 0, y: Math.min(rh - 1, xa) }]
+      : [{ x: xa, y: 0 }, { x: fd, y: 0 }, { x: fd, y: rh }, { x: 0, y: rh }, { x: 0, y: Math.min(rh - 1, xa) }];
     for (let i = 1; i < cols; i++) {
       const x = -W / 2 + i * cw + (i - 1) * t;
-      ids.push(along(d, x, y0, D / 2, [{ x: xa, y: 0 }, { x: fd, y: 0 }, { x: fd, y: rh }, { x: 0, y: rh }, { x: 0, y: Math.min(rh - 1, xa) }]));
+      ids.push(along(d, x, y0(k), zf, up));
       names.push(`upright-${k + 1}-${i}`);
     }
   }
-  // the keyholes in the top bin's back, clear of the top board's slots
-  const web = Math.max(2 * t, 6);
-  finish(d, p, ids, role, names, ids[0], w + t + 6, { below: Math.max(6, 2 * t), stud: { y: w + t + web, h: Math.min(cleatSizes(t).band, rh - 2 * web), x0: web, x1: cw - web } });
+  // the keyholes in the top bin's back, clear of the top board's slots (stepped: no top, a web below the back's top)
+  finish(d, p, ids, role, names, ids[0], stepped ? web + 6 : w + t + 6, { below: Math.max(6, 2 * t), stud: { y: w + t + web, h: Math.min(cleatSizes(t).band, rh - 2 * web), x0: web, x1: cw - web } });
 }
+
+/** A stepped bin rack's step back per row: the top row keeps two fifths of the depth, and room past its slope board. */
+export const stepOf = (fd: number, rows: number, xa: number) => Math.max(0, (fd - Math.max(0.4 * fd, xa + 25)) / (rows - 1));
 
 export const binRack: TemplateDef = {
   ...plywood,
@@ -107,16 +131,22 @@ export const binRack: TemplateDef = {
   description: 'sen.binRack.desc',
   word: 'sen.binRack',
   params: [
-    num('width', 'sen.width', 80, 300, 160),
-    num('depth', 'sen.depth', 50, 200, 100),
-    num('height', 'sen.height', 100, 300, 180),
-    int('columns', 'sen.columns', 1, 6, 3),
-    int('rows', 'sen.rows', 2, 5, 3),
+    num('width', 'sen.width', 80, 300, 200),
+    num('depth', 'sen.depth', 50, 200, 120),
+    num('height', 'sen.height', 100, 300, 220),
+    int('columns', 'sen.columns', 1, 6, 4),
+    int('rows', 'sen.rows', 2, 5, 4),
     {
       key: 'front', label: 'sen.binFront', type: 'choice', default: 0.4,
       options: [0.3, 0.4, 0.5].map((v) => ({ value: v, label: `sen.binFront.${v * 10}` as MsgKey })),
     },
     hangWord(() => binRack),
+    {
+      key: 'layout', label: 'sen.binLayout', type: 'choice', default: 'stepped',
+      options: [{ value: 'stepped', label: 'sen.binLayout.stepped' }, { value: 'upright', label: 'sen.binLayout.upright' }],
+      allowed: (v, p, m) => v === 'upright' || (Number(p.rows) > 1 && cleanWith(binRack, m, p, 'layout', v)),
+      why: () => 'sen.why.engine',
+    },
   ],
   generate: generateBinRack,
   sentence: { main: 'sen.s.binRack' },

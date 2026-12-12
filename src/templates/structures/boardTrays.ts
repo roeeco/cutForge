@@ -8,13 +8,13 @@
 import type { Design, P2 } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
-import { addFreePanel, connectSeams, solve } from '../../model/ops';
+import { addFreePanel, addWallInsert, connectSeams, setCustomHeight, setPanelSize, setWallCorner, solve } from '../../model/ops';
 import { MIN_COMPARTMENT } from '../../model/dividers';
 import { minWeb } from '../../model/materials';
 import { setBoxSize } from '../../model/boxSize';
 import { boardBoxRect, plywoodOnly } from './boards';
 import { cleanAll, cleanWith, mainTray } from './box';
-import { nameAll, sheetLimits, wallsOf } from './shaped';
+import { nameAll, reseam, sheetLimits, wallsOf } from './shaped';
 import { insideOf } from './boardBoxes';
 
 type Role = (name: string, id: string) => void;
@@ -117,22 +117,67 @@ function generateScoopOrganiser(d: Design, p: Params, role: Role) {
   if (!ins) return;
   const t = d.material.thickness;
   const n = Math.round(Number(p.spaces));
-  const front = wallsOf(d).e0;
+  const w = wallsOf(d);
   const H = d.trays[tr].height;
-  const top = front ? d.panels[front].frame.o[1] + d.panels[front].h : H;
-  const W = ins.xR - ins.xL, run = ins.zF - ins.zB, sw = (W - (n - 1) * t) / n;
-  // the partitions between the spaces, front to back, on the base and between the front and back walls, a web
-  // below the walls' tops so their slots there have board round them
   const web = Math.max(minWeb(d.material), t);
+  const W = ins.xR - ins.xL, run = ins.zF - ins.zB, sw = (W - (n - 1) * t) / n;
+  // the owner (12 December 2026): two rows, the back one behind a divider with a finger dip in each space; the front
+  // open, its wall low and the sides falling to it in the front row. A design saved before has one row, its front closed
+  const rows = Math.round(Number(p.rows ?? 1)) === 2 ? 2 : 1;
+  const open = (p.front ?? 'closed') === 'open';
+  // the row line: the divider's front face, the back row a little deeper than the front
+  const zr = rows === 2 ? ins.zB + run * 0.55 : ins.zB;
+  const wallTop = (id?: string) => (id ? d.panels[id].frame.o[1] + d.panels[id].h : H);
+
+  if (open && w.e0) {
+    const P = d.panels[w.e0];
+    // the front wall a lip, its top less than half the walls' height above the base (a web over its joints' slots)
+    const lip = Math.max(Math.ceil(t + web + 8), Math.round(0.4 * P.h));
+    const drop = P.h - lip;
+    setCustomHeight(d, w.e0, true);
+    setPanelSize(d, w.e0, undefined, lip);
+    // the sides fall from full height at the row line (or a third of the way back, in one row) to the front's top
+    const back = rows === 2 ? zr - t - web : ins.zF - run / 3;
+    for (const e of ['e1', 'e3'] as const) {
+      const S = w[e] && d.panels[w[e]];
+      if (!S) continue;
+      // e1 runs from the front, e3 to it; the share of its length from the front to where the fall starts
+      const f = Math.max(0, Math.min(1, (ins.zF + t - back) / S.w));
+      setWallCorner(d, S.id, e === 'e1' ? 'tl' : 'tr', { dx: 0, dy: -drop });
+      // a point on its top where the fall starts, pushed up back to full height (the top runs tr to tl)
+      const at = e === 'e1' ? 1 - f : f;
+      addWallInsert(d, S.id, 'e2', at, drop * f);
+    }
+    reseam(d, d.trays[tr].cornerKind);
+  }
+  const top = wallTop(w.e0);
+  // a partition's outline (back from the front, up from the base): open, it falls as the sides do
+  const hFull = H - ins.floor - web, hFront = top - ins.floor - web;
+  const fall = rows === 2 ? ins.zF - zr + t + web : run / 3;
+  const part: P2[] = open ? [{ x: 0, y: 0 }, { x: run, y: 0 }, { x: run, y: hFull }, { x: fall, y: hFull }, { x: 0, y: hFront }] : rect(run, hFull);
   const ids: (string | null)[] = [], names: string[] = [];
   for (let i = 1; i < n; i++) {
     const x = ins.xL + i * sw + (i - 1) * t;
-    ids.push(addFreePanel(d, { frame: { o: [x, ins.floor, ins.zF], u: [0, 0, -1], v: [0, 1, 0] }, side: 1, outer: rect(run, H - ins.floor - web) }));
+    ids.push(addFreePanel(d, { frame: { o: [x, ins.floor, ins.zF], u: [0, 0, -1], v: [0, 1, 0] }, side: 1, outer: part }));
     names.push(`partition-${i}`);
   }
-  // a ramp in each space, from the front wall's top to the base, between the partitions (or the side walls)
-  const rise = top - ins.floor;
-  const a = Math.max((SCOOP_SLANT * Math.PI) / 180, Math.atan(rise / (run * 0.6)));
+  if (rows === 2) {
+    // the row divider across, its back face at the row line, as tall as the partitions there; a finger dip from its
+    // top in the middle of each space
+    const h = hFull, dip = Math.min(18, 0.45 * h), dw = Math.min(30, 0.6 * sw);
+    const out: P2[] = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: h }];
+    for (let i = n - 1; i >= 0; i--) {
+      const c = i * (sw + t) + sw / 2;
+      out.push({ x: c + dw / 2, y: h }, { x: c + dw / 2 - dip * 0.25, y: h - dip }, { x: c - dw / 2 + dip * 0.25, y: h - dip }, { x: c - dw / 2, y: h });
+    }
+    out.push({ x: 0, y: h });
+    ids.push(addFreePanel(d, { frame: { o: [ins.xL, ins.floor, zr], u: [1, 0, 0], v: [0, 1, 0] }, side: 1, outer: out }));
+    names.push('row');
+  }
+  // a ramp in each space of the front row, from the front wall's top to the base, between the partitions (or the
+  // side walls)
+  const rise = top - ins.floor, runF = rows === 2 ? ins.zF - zr - t : run;
+  const a = Math.max((SCOOP_SLANT * Math.PI) / 180, Math.atan(rise / (runF * 0.6)));
   // its top face meets the front wall's inside at the wall's top (boxes.py audit, 6 December 2026: its underside
   // started there, so its top stood t·cos a proud of the wall), its underside still down to the base
   const drop = t / Math.cos(a);
@@ -157,11 +202,24 @@ export const scoopOrganiser: TemplateDef = {
   description: 'sen.scoopOrganiser.desc',
   word: 'sen.scoopOrganiser',
   params: [
-    num('width', 'sen.width', 80, 300, 180),
-    num('depth', 'sen.depth', 60, 200, 100),
+    num('width', 'sen.width', 80, 300, 200),
+    num('depth', 'sen.depth', 60, 200, 150),
     num('height', 'sen.height', 25, 100, 40),
     sizeAsWord(() => scoopOrganiser),
     int('spaces', 'sen.nx', 2, 8, 3),
+    // the owner (12 December 2026): the card's picture, two rows and an open front
+    {
+      key: 'rows', label: 'sen.rows', type: 'choice', default: 2,
+      options: [{ value: 1, label: 'sen.scoopRows.1' }, { value: 2, label: 'sen.scoopRows.2' }],
+      allowed: (v, p, m) => Number(v) === 1 || cleanWith(scoopOrganiser, m, p, 'rows', v),
+      why: () => 'sen.why.engineSize',
+    },
+    {
+      key: 'front', label: 'sen.scoopFront', type: 'choice', default: 'open',
+      options: [{ value: 'open', label: 'sen.scoopFront.open' }, { value: 'closed', label: 'sen.scoopFront.closed' }],
+      allowed: (v, p, m) => v === 'closed' || cleanWith(scoopOrganiser, m, p, 'front', v),
+      why: () => 'sen.why.engineSize',
+    },
   ],
   generate: generateScoopOrganiser,
   sentence: { main: 'sen.s.scoopOrganiser' },
