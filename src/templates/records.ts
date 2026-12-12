@@ -591,11 +591,14 @@ function slotOf(d: Design, ids: string[]): PresetRecord | null {
     const nOf = (id: string) => frameNormal(d.panels[id].frame);
     const big = slants.reduce((a, id) => (sketchArea(d.panels[id]) > sketchArea(d.panels[a]) ? id : a));
     const n0 = nOf(big), par = (id: string) => Math.abs(nOf(id)[0] * n0[0] + nOf(id)[1] * n0[1] + nOf(id)[2] * n0[2]) > 0.995;
-    const bigs = slants.filter((id) => sketchArea(d.panels[id]) >= 0.25 * sketchArea(d.panels[big]));
-    // all tilted the same way (a dispenser's chutes turn to and fro)
-    const m = bigs.every(par) ? bigs.map(mid).sort((a, b) => a.lo - b.lo) : [];
+    // (a dispenser's chutes turn to and fro: of its large ones, too few lie the one way)
+    const bigs = slants.filter((id) => sketchArea(d.panels[id]) >= 0.25 * sketchArea(d.panels[big]) && par(id));
+    const m = bigs.map(mid).sort((a, b) => a.lo - b.lo);
+    // (and each in a plane of its own: a basket's slats up a wall lie in one)
+    const off = (id: string) => { const o = d.panels[id].frame.o; return o[0] * n0[0] + o[1] * n0[1] + o[2] * n0[2]; };
+    const planes = new Set(bigs.map((id) => Math.round(off(id)))).size;
     const steps = m.slice(1).map((q, i) => ({ dx: q.x - m[i].x, dz: q.z - m[i].z, dy: q.lo - m[i].lo }));
-    if (m.length >= 3 && steps.every((q) => q.dy > 5 && Math.hypot(q.dx, q.dz) > 5 && q.dx * steps[0].dx + q.dz * steps[0].dz > 0)) rec.stadium = true;
+    if (m.length >= 3 && planes === m.length && steps.every((q) => q.dy > 5 && Math.hypot(q.dx, q.dz) > 5 && q.dx * steps[0].dx + q.dz * steps[0].dz > 0)) rec.stadium = true;
   }
   if (slants.length) {
     const top = Math.max(...slants.map((id) => ys(id).hi));
