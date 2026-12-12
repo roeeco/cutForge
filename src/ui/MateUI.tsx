@@ -5,7 +5,9 @@
 import { useEffect, useMemo } from 'react';
 import { useStore, useT } from '../store/store';
 import { useMatePick } from '../store/matePick';
-import { applyMate, boardFeatures, canSwapMate, featureKey, mateOutcomes, mateSpec, setMateOptions, swapMate, unlinkMate, validateMate } from '../model/mate';
+import { applyMate, boardFeatures, canSwapMate, edgePair, featureKey, mateOutcomes, mateSpec, secondFace, setMateOptions, swapMate, unlinkMate, validateMate } from '../model/mate';
+import { edgeOf, straightEdges } from '../model/featureRefs';
+import { segLength } from '../model/edges';
 import { boreDiameter, motionsFor } from '../model/motion';
 import { constructionSet } from '../model/place';
 import { panelLabel } from '../model/names';
@@ -22,6 +24,11 @@ type T = ReturnType<typeof useT>;
 export function featureName(d: Design, r: FeatureRef, t: T): string {
   if (r.kind === 'face') return t('mate.f.centre');
   if (r.kind === 'point') return t('mate.f.point', { x: fmtNum(r.at.x), y: fmtNum(r.at.y) });
+  if (r.kind === 'edge') {
+    const e = edgeOf(d, r.panel, r.edge);
+    const n = straightEdges(d, r.panel).findIndex((x) => x.key === r.edge) + 1;
+    return t('mate.f.edge', { n, l: fmtNum(e ? Math.round(segLength(e) * 10) / 10 : 0) });
+  }
   const dt = d.panels[r.panel]?.details.find((x) => x.id === r.detail);
   const holes = boardFeatures(d, r.panel, 1).filter((f) => f.kind === 'hole');
   const n = holes.findIndex((f) => featureKey(f) === featureKey({ ...r, face: 1 })) + 1;
@@ -122,7 +129,7 @@ function MatePickCard() {
           value={second ? featureKey({ ...second, face: 1 }) : ''}
           onChange={(e) => {
             const f = others.flatMap((id) => boardFeatures(d, id, 1)).find((x) => featureKey(x) === e.target.value);
-            update({ second: f ? { ...f, face: -1 } : null });
+            update({ second: f ? { ...f, face: secondFace(first, f) } : null });
           }}
           data-testid="mate-second"
         >
@@ -151,7 +158,7 @@ function MatePickCard() {
             {t('mate.moves', { moving: name(second.panel), fixed: name(first.panel) })}
           </p>
           <div className="row">
-            <button onClick={() => update({ first: { ...second, face: 1 }, second: { ...first, face: -1 } })} data-testid="mate-swap">
+            <button onClick={() => update({ first: { ...second, face: 1 }, second: { ...first, face: secondFace({ ...second, face: 1 }, first) } })} data-testid="mate-swap">
               {t('mate.swap')}
             </button>
             <button onClick={() => update({ opts: { ...opts, flip: !opts.flip } })} aria-pressed={opts.flip} data-testid="mate-flip">
@@ -162,6 +169,7 @@ function MatePickCard() {
             <>
               <NumField label={t('mate.turn')} value={opts.turnDeg} unit={t('unit.deg')} min={-180} max={180} decimals={0} onCommit={(v) => update({ opts: { ...opts, turnDeg: v } })} testId="mate-turn" />
               <NumField label={t('mate.gap')} value={opts.gapMm} unit={t('unit.mm')} min={0} max={1000} decimals={1} onCommit={(v) => update({ opts: { ...opts, gapMm: v } })} testId="mate-gap" />
+              {first.kind === 'edge' && <NumField label={t('mate.along')} value={opts.alongMm ?? 0} unit={t('unit.mm')} decimals={1} onCommit={(v) => update({ opts: { ...opts, alongMm: v } })} testId="mate-along" />}
             </>
           )}
           <Segmented
@@ -174,7 +182,7 @@ function MatePickCard() {
             {pick.mode === 'align'
               ? t('mate.note.align')
               : pick.mode === 'fixed'
-                ? t('mate.note.fixed', { a: name(second.panel), b: name(first.panel) })
+                ? t(edgePair({ fixed: first, moving: second }) ? 'mate.note.seam' : 'mate.note.fixed', { a: name(second.panel), b: name(first.panel) })
                 : pin && (pin.reuse.fixed && pin.reuse.moving
                     ? t('mate.note.movingOwn', { d: fmtNum(pin.plan.fastener.diameter) })
                     : t('mate.note.moving', { d: fmtNum(pin.plan.fastener.diameter), a: fmtNum(boreDiameter(pin.plan.fastener, false)), fixed: name(first.panel), b: fmtNum(boreDiameter(pin.plan.fastener, true)), moving: name(second.panel) }))}
@@ -242,6 +250,7 @@ function MatedCard({ d, id }: { d: Design; id: string }) {
         <>
           <NumField label={t('mate.turn')} value={m.turnDeg} unit={t('unit.deg')} min={-180} max={180} decimals={0} onCommit={(v) => apply((x) => setMateOptions(x, id, { turnDeg: v }))} testId="mated-turn" />
           {m.mode === 'align' && <NumField label={t('mate.gap')} value={m.gapMm} unit={t('unit.mm')} min={0} max={1000} decimals={1} onCommit={(v) => apply((x) => setMateOptions(x, id, { gapMm: v }))} testId="mated-gap" />}
+          {m.mode === 'align' && m.fixed.kind === 'edge' && <NumField label={t('mate.along')} value={m.alongMm ?? 0} unit={t('unit.mm')} decimals={1} onCommit={(v) => apply((x) => setMateOptions(x, id, { alongMm: v }))} testId="mated-along" />}
           <button onClick={() => apply((x) => unlinkMate(x, id))} title={t('mate.unlinkNote')} data-testid="mated-unlink">
             {t('mate.unlink')}
           </button>

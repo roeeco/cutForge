@@ -110,3 +110,48 @@ test('Shift-click two boards: Connect these; the keyboard list; two boards still
   expect(s2.design.panels[base].mate?.fixed.panel).toBe(wheel);
   expect(s2.design.panels[wheel].mate).toBeUndefined();
 });
+
+test('edges: click a board\'s edge and another\'s, fold it up, glue it with the joint the corner takes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('start-go').click();
+  const { base, wall } = await S<{ base: string; wall: string }>(page, () => {
+    const cf = (window as any).__cutforge;
+    let out: any;
+    cf.store.getState().apply((d: any) => {
+      out = { base: cf.ops.addRootPanel(d, -80, 40, 120, 80), wall: cf.ops.addRootPanel(d, 60, 40, 60, 50) };
+    });
+    cf.store.getState().select({ kind: 'panel', id: out.base });
+    cf.setCamera([0, 420, 1], [0, 0, 0]);
+    return out;
+  });
+  await settle(page);
+  const s0 = await state(page);
+  await page.getByTestId('mate-start').click();
+  // the base's right edge (e1), then the wall's left edge (e3): each within 3 mm of the click
+  const a = await at(page, base, 119, 40);
+  await page.mouse.click(a.x, a.y);
+  expect(await page.getByTestId('mate-first').inputValue()).toBe(`${base}:e:e1:0.5`);
+  const b = await at(page, wall, 1, 25);
+  await page.mouse.click(b.x, b.y);
+  expect(await page.getByTestId('mate-second').inputValue()).toBe(`${wall}:e:e3:0.5`);
+  await expect(page.getByTestId('mate-who')).toBeVisible();
+  // side by side there is no joint to make; a pin needs a hinge (later)
+  await expect(page.getByTestId('mate-mode-fixed')).toBeDisabled();
+  await expect(page.getByTestId('mate-why-moving')).toBeVisible();
+  // folded down through the base's edge (the corner overlaps): the corner joint is offered
+  await page.getByTestId('mate-turn').fill('-90');
+  await page.getByTestId('mate-turn').press('Enter');
+  await expect(page.getByTestId('mate-mode-fixed')).toBeEnabled();
+  await page.getByTestId('mate-mode-fixed').click();
+  await page.getByTestId('mate-apply').click();
+  const s1 = await state(page);
+  expect(s1.past).toBe(s0.past + 1);
+  expect(s1.design.panels[wall].mate).toMatchObject({ mode: 'fixed', turnDeg: -90, fixed: { kind: 'edge', edge: 'e1' }, moving: { kind: 'edge', edge: 'e3' } });
+  const joined = Object.values(s1.design.connections as Record<string, any>).filter((c) => [c.a.panelId, c.b.panelId].sort().join() === [base, wall].sort().join());
+  expect(joined).toHaveLength(1);
+  await expect(page.getByTestId('mate-summary')).toBeVisible();
+  expect(errors).toEqual([]);
+});

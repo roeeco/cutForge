@@ -295,6 +295,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
   const motionTrial = useMotionTrial((s) => s.trial);
   const matePick = useMatePick((s) => s.pick);
+  // a two-feature pick under way: the board's own handles and gizmo stand aside (a click there picks an edge)
+  const picking = !!matePick && matePick.design === design.id;
   const display = useMemo(() => {
     const r = foldDisplay(design, shownT);
     const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
@@ -974,7 +976,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           away={ghostFar(design, selEdge.panelId, selEdge.edge, grow, display.xf.get(selEdge.panelId) ?? IDM)}
         />
       )}
-      {selPanel && design.panels[selPanel] && tool === 'select' && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
+      {selPanel && design.panels[selPanel] && tool === 'select' && !picking && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
       )}
       {activeThrough && (
@@ -1001,14 +1003,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {outlineMode && tool === 'select' && !folded && outlineHover && outlineHover !== editOutline && design.panels[outlineHover] && !outlineWhy(design, outlineHover) && !locked(outlineHover) && (
         <OutlineHandles key={outlineHover} p={design.panels[outlineHover]} m={display.xf.get(outlineHover) ?? IDM} t={design.material.thickness} faint />
       )}
-      {selPanel && tool === 'select' && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
       {/* milestone 163: the grown fold's handles on each of the board's edge endings */}
-      {selPanel && tool === 'select' && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
-      {selPanel && tool === 'select' && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && (
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && (
         <DividerSlide key="divider-slide" d={design} id={selPanel} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
       )}
-      {multi && tool === 'select' && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
-      {selPanel && tool === 'select' && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
+      {multi && tool === 'select' && !picking && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
             <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />

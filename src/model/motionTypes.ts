@@ -15,6 +15,8 @@ export type FeatureRef = { panel: string; face: FaceSide } & (
   | { kind: 'hole'; detail: string; instance: number }
   | { kind: 'point'; at: P2 }
   | { kind: 'face'; anchor: 'centre' }
+  /** A straight edge of the board's outline (its sketch edge key) at `fraction` (0–1) of its length from its start. */
+  | { kind: 'edge'; edge: string; fraction: number }
 );
 
 /** A hole a motion uses: made by it (and moved, sized and removed with it) or the student's own, used as it is. */
@@ -54,5 +56,7 @@ export type MateSpec = {
   flip: boolean;
   turnDeg: number;
   gapMm: number;
+  /** Slide along the fixed edge (mm; only when the fixed feature is an edge). Absent: 0. */
+  alongMm?: number;
   mode: 'align' | 'fixed' | 'moving';
 };

@@ -4,11 +4,13 @@
 import type { Design, P2 } from './types';
 import type { FeatureRef, MateSpec } from './motionTypes';
 import { current, isDraft } from 'immer';
-import { laminateBoards, parentConnection, solve } from './ops';
+import { connectSeam, laminateBoards, parentConnection, solve } from './ops';
 import { laminateFit } from './laminate';
 import { netRoot } from './place';
 import { moverSet } from './planeSnap';
-import { boardCentre, resolveFeature } from './featureRefs';
+import { boardCentre, edgeOf, resolveFeature, straightEdges } from './featureRefs';
+import { segLength } from './edges';
+import { seamsBetween, type OpenSeam } from './seams';
 import { detailInstances } from './geometry';
 import { mateDelta, measuredLay, movingRefOf } from './mateFrame';
 import { motionsFor, boreDiameter } from './motion';
@@ -16,8 +18,8 @@ import { addPivot, boreFits, coincidentHole, type PivotCandidate } from './motio
 import { pivotFastener } from './mechanismFit';
 import { matOf } from './materials';
 
-export type MateOptions = Pick<MateSpec, 'flip' | 'turnDeg' | 'gapMm'>;
-export const MATE_DEFAULTS: MateOptions = { flip: false, turnDeg: 0, gapMm: 0 };
+export type MateOptions = Pick<MateSpec, 'flip' | 'turnDeg' | 'gapMm'> & { alongMm?: number };
+export const MATE_DEFAULTS: MateOptions = { flip: false, turnDeg: 0, gapMm: 0, alongMm: 0 };
 
 export type MateRefusal =
   | 'sameBoard'
@@ -29,7 +31,10 @@ export type MateRefusal =
   | 'divider'
   | 'linked';
 
-/** A board's features a mate can use, in a stable order: its face's centre, then each circular hole (each copy of an array). */
+/**
+ * A board's features a mate can use, in a stable order: its face's centre, each circular hole (each copy of an array),
+ * then the middle of each straight edge of its outline.
+ */
 export function boardFeatures(d: Design, panelId: string, face: 1 | -1): FeatureRef[] {
   const p = d.panels[panelId];
   if (!p) return [];
@@ -38,12 +43,17 @@ export function boardFeatures(d: Design, panelId: string, face: 1 | -1): Feature
     if (dt.shape !== 'circle' || dt.op !== 'cut') continue;
     detailInstances(dt).forEach((_, i) => out.push({ panel: panelId, face, kind: 'hole', detail: dt.id, instance: i }));
   }
+  for (const e of straightEdges(d, panelId)) out.push({ panel: panelId, face, kind: 'edge', edge: e.key, fraction: 0.5 });
   return out;
 }
 
+/** How near (mm) a click must be to a straight edge to pick it. */
+const EDGE_REACH = 3;
+
 /**
  * The feature a click picks on a board (its own coordinates): a hole when the click is on it or within 3 mm of its
- * rim, else the board's centre within 4 mm, else the point clicked.
+ * rim, else the board's centre within 4 mm, else a straight edge within 3 mm (its middle: Along slides it), else the
+ * point clicked.
  */
 export function featureAt(d: Design, panelId: string, face: 1 | -1, at: P2): FeatureRef {
   const p = d.panels[panelId];
@@ -54,6 +64,15 @@ export function featureAt(d: Design, panelId: string, face: 1 | -1, at: P2): Fea
   }
   const c = boardCentre(d, panelId);
   if (Math.hypot(c.x - at.x, c.y - at.y) <= 4) return { panel: panelId, face, kind: 'face', anchor: 'centre' };
+  let best: { key: string; dist: number } | null = null;
+  for (const e of straightEdges(d, panelId)) {
+    const L = segLength(e), dx = (e.b.x - e.a.x) / L, dy = (e.b.y - e.a.y) / L;
+    const s = (at.x - e.a.x) * dx + (at.y - e.a.y) * dy;
+    if (s < -EDGE_REACH || s > L + EDGE_REACH) continue;
+    const dist = Math.abs((at.x - e.a.x) * dy - (at.y - e.a.y) * dx);
+    if (dist <= EDGE_REACH && (!best || dist < best.dist)) best = { key: e.key, dist };
+  }
+  if (best) return { panel: panelId, face, kind: 'edge', edge: best.key, fraction: 0.5 };
   return { panel: panelId, face, kind: 'point', at: { x: round(at.x), y: round(at.y) } };
 }
 
@@ -94,7 +113,25 @@ export function validateMate(d: Design, fixed: FeatureRef, moving: FeatureRef): 
 }
 
 /** The mate's spec from a pick: the first feature stays (fixed), the second's root moves. */
-export const mateSpec = (fixed: FeatureRef, moving: FeatureRef, o: MateOptions = MATE_DEFAULTS, mode: MateSpec['mode'] = 'align'): MateSpec => ({ fixed, moving, flip: o.flip, turnDeg: o.turnDeg, gapMm: o.gapMm, mode });
+export const mateSpec = (fixed: FeatureRef, moving: FeatureRef, o: MateOptions = MATE_DEFAULTS, mode: MateSpec['mode'] = 'align'): MateSpec => ({
+  fixed,
+  moving,
+  flip: o.flip,
+  turnDeg: o.turnDeg,
+  gapMm: o.gapMm,
+  // a slide along means something only on a fixed edge
+  ...(fixed.kind === 'edge' && o.alongMm ? { alongMm: o.alongMm } : {}),
+  mode,
+});
+
+/**
+ * The face a second pick is read on: two edges meet side by side with their picked faces flush (the same face);
+ * anything else lies face to face (the other's back, −1).
+ */
+export const secondFace = (first: FeatureRef, second: FeatureRef): 1 | -1 => (first.kind === 'edge' && second.kind === 'edge' ? first.face : -1);
+
+/** The pick's two features meet edge to something (a seam, not a face glued or a pin). */
+export const edgePair = (s: Pick<MateSpec, 'fixed' | 'moving'>) => s.fixed.kind === 'edge' || s.moving.kind === 'edge';
 
 /** The rigid move a pick would make (for the preview), or null. Never changes the design. */
 export function previewMove(d: Design, spec: MateSpec) {
@@ -103,19 +140,38 @@ export function previewMove(d: Design, spec: MateSpec) {
 }
 
 /** What each outcome would do with this pick, or why it cannot. */
-export function mateOutcomes(d: Design, spec: MateSpec): { align: true; fixed: true | 'noContact' | 'gap'; moving: PivotCandidate | string } {
+export function mateOutcomes(d: Design, spec: MateSpec): { align: true; fixed: true | 'noContact' | 'gap' | 'noSeam'; moving: PivotCandidate | string } {
   const trial = copyOf(d);
   placeMate(trial, { ...spec, mode: 'align' });
   const A = trial.panels[spec.moving.panel], B = trial.panels[spec.fixed.panel];
+  if (edgePair(spec)) {
+    // an edge meets a board as a seam (a corner, a wall on a face): a hinge on that line is a later family (M2)
+    const fixed = spec.gapMm > 1e-9 ? 'gap' : seamFor(trial, spec) ? true : 'noSeam';
+    return { align: true, fixed, moving: 'edgeHinge' };
+  }
   const fixed = spec.gapMm > 1e-9 ? 'gap' : laminateFit(trial, A, B) ? true : 'noContact';
   const moving = spec.gapMm > 1e-9 ? 'gap' : pivotFor(trial, spec);
   return { align: true, fixed: fixed as true | 'noContact' | 'gap', moving };
+}
+
+/**
+ * The seam where a mated edge meets its fixed board (after the mate is placed), or null: one the joint finder sees
+ * between the two boards, on a picked edge.
+ */
+function seamFor(d: Design, spec: MateSpec): OpenSeam | null {
+  const A = d.panels[spec.moving.panel], B = d.panels[spec.fixed.panel];
+  if (!A || !B) return null;
+  const on = (side: { panelId: string; edge: string }, ref: FeatureRef) =>
+    ref.kind === 'edge' && side.panelId === ref.panel && (side.edge === ref.edge || side.edge.startsWith(ref.edge + '#'));
+  const picked = (s: OpenSeam) => on(s.a, spec.moving) || on(s.b, spec.moving) || on(s.a, spec.fixed) || on(s.b, spec.fixed);
+  return seamsBetween(d, A, B).find((s) => s.type !== 'laminate' && picked(s)) ?? null;
 }
 
 /** The pivot a mate's two features make (both must be a point, a centre or a hole): the bores to make or reuse. */
 function pivotFor(d: Design, spec: MateSpec): PivotCandidate | string {
   const f = resolveFeature(d, spec.fixed), m = resolveFeature(d, movingRefOf(spec));
   if (!f || !m) return 'unresolved';
+  if (edgePair(spec)) return 'notPin';
   const plan = pivotFastener(matOf(d, spec.fixed.panel), matOf(d, spec.moving.panel));
   if (plan.problem) return 'pinShort';
   const reuse: PivotCandidate['reuse'] = {};
@@ -148,7 +204,11 @@ export function applyMate(d: Design, spec: MateSpec): boolean {
   if (spec.mode === 'fixed' && out.fixed !== true) return false;
   if (spec.mode === 'moving' && typeof out.moving !== 'object') return false;
   placeMate(d, spec);
-  if (spec.mode === 'fixed') laminateBoards(d, spec.moving.panel, spec.fixed.panel), solve(d);
+  if (spec.mode === 'fixed' && edgePair(spec)) {
+    const s = seamFor(d, spec);
+    if (!s || !connectSeam(d, s, undefined, false)) return false;
+    solve(d);
+  } else if (spec.mode === 'fixed') laminateBoards(d, spec.moving.panel, spec.fixed.panel), solve(d);
   if (spec.mode === 'moving') {
     const c = pivotFor(d, spec);
     if (typeof c !== 'object') return false;
@@ -164,6 +224,12 @@ export function setMateOptions(d: Design, rootId: string, o: Partial<MateOptions
   if (o.turnDeg !== undefined && Number.isFinite(o.turnDeg)) m.turnDeg = ((((o.turnDeg + 180) % 360) + 360) % 360) - 180;
   if (o.gapMm !== undefined && Number.isFinite(o.gapMm)) m.gapMm = Math.max(0, Math.min(1000, o.gapMm));
   if (o.flip !== undefined) m.flip = o.flip;
+  if (o.alongMm !== undefined && Number.isFinite(o.alongMm) && m.fixed.kind === 'edge') {
+    const e = edgeOf(d, m.fixed.panel, m.fixed.edge), L = e ? segLength(e) : 0;
+    const a = Math.max(-L, Math.min(L, o.alongMm));
+    if (Math.abs(a) > 1e-9) m.alongMm = a;
+    else delete m.alongMm;
+  }
   // a glued pair needs its faces together; a pin needs them together too
   if (m.gapMm > 0 && m.mode !== 'align') m.gapMm = 0;
   solve(d);
@@ -212,13 +278,14 @@ export function swapMate(d: Design, rootId: string): boolean {
   const f = resolveFeature(d, fixed), mv = resolveFeature(d, moving);
   const lay = f && mv && measuredLay(f, mv);
   if (!lay) return false;
-  d.panels[moving.panel].mate = { fixed, moving, flip: false, turnDeg: lay.turnDeg, gapMm: Math.max(0, lay.gapMm), mode: m.mode };
+  d.panels[moving.panel].mate = { fixed, moving, flip: false, turnDeg: lay.turnDeg, gapMm: Math.max(0, lay.gapMm), ...(lay.alongMm ? { alongMm: lay.alongMm } : {}), mode: m.mode };
   solve(d);
   return true;
 }
 
 /** A feature's name for lists: the board's centre, or a hole by its size. */
 export function featureKey(r: FeatureRef): string {
+  if (r.kind === 'edge') return `${r.panel}:e:${r.edge}:${r.fraction}`;
   return r.kind === 'hole' ? `${r.panel}:h:${r.detail}:${r.instance}` : r.kind === 'point' ? `${r.panel}:p:${r.at.x},${r.at.y}` : `${r.panel}:c`;
 }
 

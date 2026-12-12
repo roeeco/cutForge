@@ -172,7 +172,7 @@ export function motionIssues(d: Design): Issue[] {
     const f = resolveFeature(d, p.mate.fixed), mv = resolveFeature(d, movingRefOf(p.mate));
     const lay = f && mv && measuredLay(f, mv, 0.05);
     const turnOff = lay ? Math.abs(((lay.turnDeg - p.mate.turnDeg + 540) % 360) - 180) : Infinity;
-    if (!lay || turnOff > 0.01 || Math.abs(lay.gapMm - p.mate.gapMm) > 0.05)
+    if (!lay || turnOff > 0.01 || Math.abs(lay.gapMm - p.mate.gapMm) > 0.05 || Math.abs(lay.alongMm - (p.mate.fixed.kind === 'edge' ? (p.mate.alongMm ?? 0) : 0)) > 0.05)
       out.push({ key: 'val.mateBroken', vars: { a: name(id), b: name(p.mate.fixed.panel) }, target: { kind: 'panel', id } });
   }
   for (const m of motionsOf(d)) {

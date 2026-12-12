@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { Design, Panel, V3 } from '../model/types';
 import type { FeatureRef } from '../model/motionTypes';
-import { boardFeatures, featureAt, featureKey, mateSpec, previewMove } from '../model/mate';
+import { boardFeatures, featureAt, featureKey, mateSpec, previewMove, secondFace } from '../model/mate';
 import { resolveFeature } from '../model/featureRefs';
 import { rigidMatrix } from '../model/mateFrame';
 import { moverSet } from '../model/planeSnap';
@@ -40,14 +40,17 @@ export function pickOnBoard(d: Design, p: Panel, point: THREE.Vector3, xf: THREE
   const w = point.clone().applyMatrix4((xf ?? new THREE.Matrix4()).clone().invert());
   const at = toLocal(p.frame, [w.x, w.y, w.z]);
   if (p.id === pick.first.panel) st.update({ first: featureAt(d, p.id, pick.first.face, at) });
-  else st.update({ second: featureAt(d, p.id, -1, at) });
+  else {
+    const f = featureAt(d, p.id, -1, at);
+    st.update({ second: { ...f, face: secondFace(pick.first, f) } });
+  }
 }
 
-/** Markers on every real board's centre and holes (on its material side), coloured when picked. */
+/** Markers on every real board's centre, holes and straight edges (on its material side), coloured when picked. */
 export function MatePickMarkers({ d, xf, pick }: { d: Design; xf: Map<string, THREE.Matrix4>; pick: MatePick }) {
   const guides = constructionSet(d);
   const keyA = featureKey(pick.first), keyB = pick.second ? featureKey(pick.second) : '';
-  const out: { key: string; at: V3; ref: FeatureRef; panel: string; state: 'first' | 'second' | 'free' }[] = [];
+  const out: { key: string; at: V3; ref: FeatureRef; panel: string; state: 'first' | 'second' | 'free'; dir?: V3; len?: number }[] = [];
   for (const id of d.order) {
     if (!d.panels[id] || guides.has(id)) continue;
     const feats = boardFeatures(d, id, 1).map((ref) => ({ ref, f: resolveFeature(d, ref) }));
@@ -56,7 +59,7 @@ export function MatePickMarkers({ d, xf, pick }: { d: Design; xf: Map<string, TH
       // a hole on the board's centre (a wheel's axle): one marker, the hole's (a click there picks the hole)
       if (ref.kind === 'face' && feats.some((h) => h.ref.kind === 'hole' && h.f && Math.hypot(...([0, 1, 2].map((i) => h.f!.origin[i] - f.origin[i]) as [number, number, number])) <= 4)) continue;
       const k = featureKey(ref);
-      out.push({ key: k, at: f.origin, ref, panel: id, state: k === keyA ? 'first' : k === keyB ? 'second' : 'free' });
+      out.push({ key: k, at: f.origin, ref, panel: id, state: k === keyA ? 'first' : k === keyB ? 'second' : 'free', ...(ref.kind === 'edge' ? { dir: f.x, len: f.length } : {}) });
     }
   }
   const click = (ref: FeatureRef) => (e: ThreeEvent<PointerEvent>) => {
@@ -64,13 +67,26 @@ export function MatePickMarkers({ d, xf, pick }: { d: Design; xf: Map<string, TH
     e.stopPropagation();
     const st = useMatePick.getState();
     if (ref.panel === pick.first.panel) st.update({ first: { ...ref, face: pick.first.face } });
-    else st.update({ second: { ...ref, face: -1 } });
+    else st.update({ second: { ...ref, face: secondFace(pick.first, ref) } });
   };
   return (
     <group>
       {out.map((m) => {
-        const p = new THREE.Vector3(...m.at).applyMatrix4(xf.get(m.panel) ?? new THREE.Matrix4());
+        const M = xf.get(m.panel) ?? new THREE.Matrix4();
+        const p = new THREE.Vector3(...m.at).applyMatrix4(M);
         const colour = m.state === 'first' ? '#e08a00' : m.state === 'second' ? '#0f8b7d' : '#6b7280';
+        if (m.dir && m.len) {
+          // an edge: a bar along it (thicker when picked), clicked like a marker
+          const dir = new THREE.Vector3(...m.dir).transformDirection(M);
+          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          const r = m.state === 'free' ? 0.5 : 1.1;
+          return (
+            <mesh key={m.key} position={p} quaternion={q} onPointerDown={click(m.ref)} renderOrder={10} data-testid={`mate-marker-${m.key}`}>
+              <cylinderGeometry args={[r, r, m.len, 8]} />
+              <meshBasicMaterial color={colour} depthTest={false} transparent opacity={m.state === 'free' ? 0.55 : 0.9} />
+            </mesh>
+          );
+        }
         return (
           <mesh key={m.key} position={p} onPointerDown={click(m.ref)} renderOrder={10} data-testid={`mate-marker-${m.key}`}>
             <sphereGeometry args={[m.state === 'free' ? 1.6 : 2.4, 16, 12]} />

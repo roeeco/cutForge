@@ -6,11 +6,12 @@ import type { FeatureRef } from './motionTypes';
 import { matDir, toWorld } from './frame';
 import { tOf } from './materials';
 import { detailInstances } from './geometry';
-import { sketchRing } from './edges';
+import { isCurveKey, segLength, sketchRing, type EdgeSeg } from './edges';
 import { pointInPolygon } from '../geom/vec';
-import { v3cross, v3mul } from '../geom/v3';
+import { v3add, v3cross, v3mul } from '../geom/v3';
 
 export type ResolvedFeature = {
+  kind: FeatureRef['kind'];
   /** World point on the board's face. */
   origin: V3;
   /** In-plane unit axes and the outward normal (out of the picked face), right-handed: x × y = n. */
@@ -23,7 +24,44 @@ export type ResolvedFeature = {
   diameter?: number;
   /** Depth of the face (0: the board's plane, t: its material side). */
   depth: number;
+  /** An edge's length (mm). */
+  length?: number;
 };
+
+/**
+ * A straight sketch edge by key, or undefined when it is gone or curved (a curve has no single line). Edges are read
+ * from the sketch (the board's own outline before shapes), so a hole cut near an edge does not rename it.
+ */
+export function edgeOf(d: Design, panelId: string, key: string): EdgeSeg | undefined {
+  const p = d.panels[panelId];
+  if (!p || isCurveKey(key)) return undefined;
+  const e = sketchRing(p).find((x) => x.key === key);
+  return e && segLength(e) > 1e-6 ? e : undefined;
+}
+
+/** The straight edges a board offers as features (its sketch's, curves left out). */
+export function straightEdges(d: Design, panelId: string): EdgeSeg[] {
+  const p = d.panels[panelId];
+  if (!p) return [];
+  const seen = new Set<string>();
+  return sketchRing(p).filter((e) => !isCurveKey(e.key) && segLength(e) > 1e-6 && !seen.has(e.key) && (seen.add(e.key), true));
+}
+
+const edgeLocal = (e: EdgeSeg, f: number): P2 => ({ x: e.a.x + (e.b.x - e.a.x) * f, y: e.a.y + (e.b.y - e.a.y) * f });
+
+/**
+ * An edge feature's axes as coefficients of the board's (u, v, W) (W its material direction), worked out from the
+ * outline alone: n out of the board across the edge, y out of the picked face, x = y × n (right-handed). These do not
+ * depend on where the board is, so a frame solved from them is the same on every solve.
+ */
+export function edgeAxes(e: EdgeSeg, face: 1 | -1, side: 1 | -1): { x: V3; y: V3; n: V3 } {
+  const L = segLength(e), dx = (e.b.x - e.a.x) / L, dy = (e.b.y - e.a.y) / L;
+  // the material is on the left of a CCW edge: out is to the right
+  const ox = dy, oy = -dx;
+  // with W = side · (u × v): W × u = side · v and W × v = −side · u, so x = face · side · (−oy u + ox v)
+  const fs = face * side;
+  return { n: [ox, oy, 0], y: [0, 0, face], x: [-fs * oy, fs * ox, 0] };
+}
 
 /** The board's face at depth 0 (its plane, −1) or t (its material side, 1), and the direction out of it. */
 function faceOf(d: Design, panelId: string, face: 1 | -1) {
@@ -41,6 +79,15 @@ export function resolveFeature(d: Design, ref: FeatureRef): ResolvedFeature | nu
   if (!p) return null;
   const { depth, out } = faceOf(d, ref.panel, ref.face);
   let local: P2, diameter: number | undefined;
+  if (ref.kind === 'edge') {
+    const e = edgeOf(d, ref.panel, ref.edge);
+    if (!e || !Number.isFinite(ref.fraction) || ref.fraction < 0 || ref.fraction > 1) return null;
+    const a = edgeAxes(e, ref.face, p.frame.side as 1 | -1);
+    local = edgeLocal(e, ref.fraction);
+    const W = matDir(p.frame);
+    const w = (c: V3): V3 => v3add(v3add(v3mul(p.frame.u, c[0]), v3mul(p.frame.v, c[1])), v3mul(W, c[2]));
+    return { kind: 'edge', origin: toWorld(p.frame, local.x, local.y, depth), x: w(a.x), y: w(a.y), n: w(a.n), local, depth, length: segLength(e) };
+  }
   if (ref.kind === 'hole') {
     const dt = p.details.find((x) => x.id === ref.detail);
     // an engraved circle and a square hole are different features: only a circular cut is a hole
@@ -60,7 +107,7 @@ export function resolveFeature(d: Design, ref: FeatureRef): ResolvedFeature | nu
   const n = out;
   const x = p.frame.u;
   const y = v3cross(n, x);
-  return { origin: toWorld(p.frame, local.x, local.y, depth), x, y, n, local, depth, ...(diameter !== undefined ? { diameter } : {}) };
+  return { kind: ref.kind, origin: toWorld(p.frame, local.x, local.y, depth), x, y, n, local, depth, ...(diameter !== undefined ? { diameter } : {}) };
 }
 
 /** A feature's point in its board's own coordinates (no frame needed), or null when it does not resolve. */
@@ -69,6 +116,10 @@ export function featureLocal(d: Design, ref: FeatureRef): P2 | null {
   if (!p) return null;
   if (ref.kind === 'point') return { ...ref.at };
   if (ref.kind === 'face') return boardCentre(d, ref.panel);
+  if (ref.kind === 'edge') {
+    const e = edgeOf(d, ref.panel, ref.edge);
+    return e ? edgeLocal(e, ref.fraction) : null;
+  }
   const dt = p.details.find((x) => x.id === ref.detail);
   if (!dt || dt.shape !== 'circle' || dt.op !== 'cut') return null;
   const inst = detailInstances(dt)[ref.instance];

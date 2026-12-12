@@ -539,6 +539,7 @@ function featureRef(r: unknown, d: Record<string, any>): boolean {
   if (!isObj(r) || typeof r.panel !== 'string' || !own(d.panels, r.panel) || (r.face !== 1 && r.face !== -1)) return false;
   if (r.kind === 'point') return finiteP2(r.at);
   if (r.kind === 'face') return r.anchor === 'centre';
+  if (r.kind === 'edge') return typeof r.edge === 'string' && r.edge.length > 0 && r.edge.length < 200 && Number.isFinite(r.fraction) && r.fraction >= 0 && r.fraction <= 1;
   if (r.kind === 'hole') return typeof r.detail === 'string' && !badId(r.detail) && Number.isInteger(r.instance) && r.instance >= 0 && r.instance < 10_000;
   return false;
 }
@@ -547,6 +548,7 @@ function featureRef(r: unknown, d: Record<string, any>): boolean {
 function mate(m: unknown, key: string, d: Record<string, any>): boolean {
   if (!isObj(m) || !featureRef(m.fixed, d) || !featureRef(m.moving, d) || m.moving.panel !== key || m.fixed.panel === key) return false;
   if (typeof m.flip !== 'boolean' || !['align', 'fixed', 'moving'].includes(m.mode)) return false;
+  if (m.alongMm !== undefined && !(Number.isFinite(m.alongMm) && Math.abs(m.alongMm) <= COORD_LIMIT)) return false;
   return Number.isFinite(m.turnDeg) && Math.abs(m.turnDeg) <= 360 && Number.isFinite(m.gapMm) && m.gapMm >= 0 && m.gapMm <= 1000;
 }
 
