@@ -43,7 +43,7 @@ Each row is a reviewable unit. The milestone links jump to the corresponding wor
 | [~] | [F0](#f0) · Fastener coupons | Stock profiles | A split pin or same-sheet keeper fits the actual assembly. Verify each stock separately. *Partial: split-pin choice by stock and the same-sheet rules evaluated; no coupons cut.* |
 | [~] | [M1](#m1) · Spin and test | A1, F0 for selected stock | A wheel has aligned bores, a retained pin and a view-only motion control. *Done for the short path (a board already lying flat on its host); see the handoff at the end.* |
 | [ ] | [L3](#l3) · Recognize more boxes | L2 | Floor, grown and placed boards preserve orientation, windows, dividers, cap depth and display slopes. |
-| [ ] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. |
+| [~] | [M2](#m2) · Swing | M1 | A free flap or supported hinged lid opens without rotating its frame twice. *Done for the straight-edge hinge between two mated edges (knuckles on split pins, see the fourth handoff); existing creases and pinned lids are not exposed yet.* |
 | [ ] | [M3](#m3) · Slide | M1 | A carriage moves between physical stops and cannot lift or rotate out of its guide. |
 | [ ] | [M4](#m4) · Couple gears | M1 | Two supported gears turn together at the correct ratio. |
 | [ ] | [M5](#m5) · Drive a slider | M3, M4 | A pinion moves a rack without running off its teeth. |
@@ -607,7 +607,7 @@ faces flush (the second edge is read on the first's face); Turn swings the movin
 picked face) and *Along the edge* (Workshop) slides it. An edge with any other feature lies as before (n against n, Turn
 about the fixed normal): a wall stood on a face, a board laid on an edge. **Fixed joint** on an edge pair makes the
 joint the seam finder offers where they meet on a picked edge (`connectSeam`, the default kind), else says no joint
-fits; **Moving part** says a hinge on an edge is not offered yet (M2). `MateSpec.alongMm` is optional (schema 12
+fits; **Moving part** became the edge hinge in the fourth change. `MateSpec.alongMm` is optional (schema 12
 unchanged); the mate check and `val.mateBroken` include it.
 
 **Also changed.** While a pick is open the selected board's handles and gizmo are hidden (a click near an edge picks
@@ -623,3 +623,41 @@ new one clicks two edges, folds −90°, applies a Fixed joint), the M1 spec.
 
 **Not done.** Slots and gears; choosing a point along an edge by the click (the middle is picked, Along moves it); an
 edge-to-edge hinge; side-by-side flat edges have no joint to offer.
+
+## Handoff · fourth change (the edge hinge, M2 *Third*)
+
+**What it does.** Two boards mated edge to edge (A1) can be a **Moving part**: they swing on one or two hinges along
+the shared line (two a fifth in from each end; one in the middle of a short edge). Each hinge is three knuckles, the
+fixed board's at both ends and the moving board's between, a play (0.5 mm) apart, on one classroom split pin; the
+pin's length is the shortest of 12/16/20/25/32 mm that passes the stack and folds its legs (card 12, 3 mm ply 16).
+The knuckles are boards of their own, cut from their board's material, standing square to the line on each board's
+picked face, joined to it by the joint the seam finder offers there (card: glue or tab and slot; ply: tab and slot).
+Moving knuckles turn with the moving board; the fixed knuckles are obstacles.
+
+**Geometry** (`src/model/edgeHinge.ts`). The hinge line A lies h = R + 0.5 off both picked faces (R: the moving bore's
+radius plus max(2.5, 0.8t)), on the bisector of the two faces, so the boards never enter the circle of radius h
+round A. A knuckle's foot runs along its face from a leaf behind the pin to 0.5 mm short of the edge, then only the
+round under the pin. From side by side the lid opens about 189° towards the picked faces (to lying on the base, 2h
+above it, and a little past), and not at all the other way; folded into an L the knuckles sit inside the corner.
+Refused with a reason: not two edges, a gap, folded back past ~134° (no room between the faces), edges too short, a
+board too narrow behind its edge for a leaf, a stack too long for the longest pin.
+
+**Model.** `Swing` motion (`kind: 'swing'`, `axis: { via: 'mate' }`, `knuckles` owned with their side, hinge and
+place, `pin`, `bores: []`); the rest pose stays the mate's. `reconcileSwings` lays the knuckles out on every solve
+(after the pin-hinged lids); `pivotAxis` and the sweep take a swing's line; `sweepPivot` sweeps either way
+(`back`) and `swingRange` gives the clear angles each way. Removing the motion, Unlink, deleting a knuckle or either
+board removes the hinge and all its knuckles (`dropMotionRecord`, through `removePanelRecord`); Remove keeps the board
+lined up (mate mode back to *Align only*). File check: a swing's knuckles are boards of its own, owned once. The
+contact check treats a motion's two boards as held. Print plan: *n × split pin d × l mm (hinge of …)*.
+
+**UI.** The Moving part note names the hinges, knuckles and pin; the swing card has Test motion between the clear
+angles (view only), what blocks past them, the pins to buy, how to put it together, and Remove movement. While a
+pick is open, a click on a board's edge hit zone picks that edge (it used to select the edge and close the pick).
+
+**Tests run.** `tests/edgeHinge.test.ts` (7), `tests/mate.test.ts`, `tests/pivot.test.ts`, the e2e
+`tests/e2e/assembly-pick.spec.ts` (4: the new one picks two edges by clicking their edges, applies Moving part in one
+step, swings the lid on the stage only and undoes it) and `motion-pivot.spec.ts`; `npm test`, typecheck, build.
+
+**Not done.** No physical coupon of the knuckle or its joint on any stock; no stop (it opens until it lies on the
+base); a hinge on an existing crease or a pinned lid (M2 *First*/*Second*); a same-sheet axle instead of the split pin;
+a cabinet hinge between an edge and a face.

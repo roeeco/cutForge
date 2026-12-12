@@ -14,6 +14,7 @@ import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, w
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
+import { reconcileSwings } from './edgeHinge';
 import { CHEST_OPEN, applyChestHinges, chestFrame, chestHaspPlan, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
@@ -360,6 +361,8 @@ function solveOnce(d: Design) {
   reconcileFlatLids(d, (t) => trayRing(d, t).map((r) => r.wall));
   // milestone 176: pin-hinged lids on their boxes, their knuckles on the hinge line
   reconcilePinLids(d);
+  // edge hinges (mech_and_optimise plan M2): each knuckle on its hinge line, once both boards stand
+  reconcileSwings(d, (id, f, pts) => setBoard(d.panels[id], f, pts));
   // an integrated hinge's discs in their knuckles (6 December 2026)
   reconcileChestDiscs(d);
   reconcileClosures(d);

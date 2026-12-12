@@ -6,7 +6,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import type { Design, Panel, V3 } from '../model/types';
 import type { FeatureRef } from '../model/motionTypes';
 import { boardFeatures, featureAt, featureKey, mateSpec, previewMove, secondFace } from '../model/mate';
-import { resolveFeature } from '../model/featureRefs';
+import { edgeOf, resolveFeature } from '../model/featureRefs';
 import { rigidMatrix } from '../model/mateFrame';
 import { moverSet } from '../model/planeSnap';
 import { constructionSet } from '../model/place';
@@ -44,6 +44,21 @@ export function pickOnBoard(d: Design, p: Panel, point: THREE.Vector3, xf: THREE
     const f = featureAt(d, p.id, -1, at);
     st.update({ second: { ...f, face: secondFace(pick.first, f) } });
   }
+}
+
+/**
+ * Pick a board's edge clicked on the stage (its own edge hit zone): the straight sketch edge it is part of (a piece a
+ * cut split off counts as its edge), at its middle. A curved edge picks nothing.
+ */
+export function pickEdge(d: Design, panelId: string, key: string) {
+  const st = useMatePick.getState();
+  const pick = st.pick;
+  if (!pick) return;
+  const base = key.replace(/#\d+$/, '');
+  if (!edgeOf(d, panelId, base)) return;
+  const ref: FeatureRef = { panel: panelId, face: 1, kind: 'edge', edge: base, fraction: 0.5 };
+  if (panelId === pick.first.panel) st.update({ first: { ...ref, face: pick.first.face } });
+  else st.update({ second: { ...ref, face: secondFace(pick.first, ref) } });
 }
 
 /** Markers on every real board's centre, holes and straight edges (on its material side), coloured when picked. */

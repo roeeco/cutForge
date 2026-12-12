@@ -5,9 +5,14 @@ import type { Design, V3 } from './types';
 import type { Motion } from './motionTypes';
 import { resolveFeature } from './featureRefs';
 import { motionGroup } from './motionOps';
+import { swingAxis } from './edgeHinge';
 
-/** A pivot's axis in the world: a point on the fixed board's face and the direction out of it. Null when it does not resolve. */
+/**
+ * A motion's axis in the world (a point on it and its direction), or null when it does not resolve. A pivot: a point
+ * on the fixed board's face and the direction out of it. A swing: its hinge line (src/model/edgeHinge.ts).
+ */
 export function pivotAxis(d: Design, m: Motion): { p: V3; n: V3 } | null {
+  if (m.kind === 'swing') return swingAxis(d, m);
   const f = resolveFeature(d, m.axis.fixedRef);
   return f ? { p: f.origin, n: f.n } : null;
 }

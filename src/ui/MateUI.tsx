@@ -183,7 +183,9 @@ function MatePickCard() {
               ? t('mate.note.align')
               : pick.mode === 'fixed'
                 ? t(edgePair({ fixed: first, moving: second }) ? 'mate.note.seam' : 'mate.note.fixed', { a: name(second.panel), b: name(first.panel) })
-                : pin && (pin.reuse.fixed && pin.reuse.moving
+                : pin && 'kind' in pin
+                  ? t(pin.hinge.groups === 1 ? 'mate.note.hinge.one' : 'mate.note.hinge', { n: pin.hinge.groups, d: fmtNum(pin.plan.fastener.diameter), l: fmtNum(pin.plan.fastener.length), fixed: name(first.panel), moving: name(second.panel) })
+                  : pin && (pin.reuse.fixed && pin.reuse.moving
                     ? t('mate.note.movingOwn', { d: fmtNum(pin.plan.fastener.diameter) })
                     : t('mate.note.moving', { d: fmtNum(pin.plan.fastener.diameter), a: fmtNum(boreDiameter(pin.plan.fastener, false)), fixed: name(first.panel), b: fmtNum(boreDiameter(pin.plan.fastener, true)), moving: name(second.panel) }))}
           </p>
@@ -223,7 +225,7 @@ function MatedCard({ d, id }: { d: Design; id: string }) {
   const more = shown(useFeature('assembly.mateMore'));
   const m = d.panels[id].mate!;
   const name = (x: string) => panelLabel(d, x, t);
-  const pinned = motionsFor(d, id).some((x) => x.moving === id);
+  const held = motionsFor(d, id).find((x) => x.moving === id);
   return (
     <div className="subsection mate" data-testid="mate-section">
       <strong data-testid="mate-summary">{t(`mate.on.${m.mode}`, { fixed: name(m.fixed.panel) })}</strong>
@@ -254,7 +256,7 @@ function MatedCard({ d, id }: { d: Design; id: string }) {
           <button onClick={() => apply((x) => unlinkMate(x, id))} title={t('mate.unlinkNote')} data-testid="mated-unlink">
             {t('mate.unlink')}
           </button>
-          {pinned && <p className="note">{t('mate.unlinkPin')}</p>}
+          {held && <p className="note">{t(held.kind === 'swing' ? 'mate.unlinkHinge' : 'mate.unlinkPin')}</p>}
         </>
       )}
     </div>

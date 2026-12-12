@@ -138,9 +138,9 @@ test('edges: click a board\'s edge and another\'s, fold it up, glue it with the 
   await page.mouse.click(b.x, b.y);
   expect(await page.getByTestId('mate-second').inputValue()).toBe(`${wall}:e:e3:0.5`);
   await expect(page.getByTestId('mate-who')).toBeVisible();
-  // side by side there is no joint to make; a pin needs a hinge (later)
+  // side by side there is no joint to make; a hinge along the edges is offered
   await expect(page.getByTestId('mate-mode-fixed')).toBeDisabled();
-  await expect(page.getByTestId('mate-why-moving')).toBeVisible();
+  await expect(page.getByTestId('mate-mode-moving')).toBeEnabled();
   // folded down through the base's edge (the corner overlaps): the corner joint is offered
   await page.getByTestId('mate-turn').fill('-90');
   await page.getByTestId('mate-turn').press('Enter');
@@ -153,5 +153,57 @@ test('edges: click a board\'s edge and another\'s, fold it up, glue it with the 
   const joined = Object.values(s1.design.connections as Record<string, any>).filter((c) => [c.a.panelId, c.b.panelId].sort().join() === [base, wall].sort().join());
   expect(joined).toHaveLength(1);
   await expect(page.getByTestId('mate-summary')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('edge hinge: two edges, Moving part, Apply makes the knuckles in one step; Test motion swings the lid on the stage only', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('start-go').click();
+  const { base, lid } = await S<{ base: string; lid: string }>(page, () => {
+    const cf = (window as any).__cutforge;
+    let out: any;
+    cf.store.getState().apply((d: any) => {
+      out = { base: cf.ops.addRootPanel(d, -80, 40, 120, 80), lid: cf.ops.addRootPanel(d, 60, 40, 120, 60) };
+    });
+    cf.store.getState().select({ kind: 'panel', id: out.base });
+    cf.setCamera([0, 420, 1], [0, 0, 0]);
+    return out;
+  });
+  await settle(page);
+  const s0 = await state(page);
+  await page.getByTestId('mate-start').click();
+  // the base's back edge (e2, local y = 80), then the lid's front edge (e0, y = 0)
+  const a = await at(page, base, 30, 79);
+  await page.mouse.click(a.x, a.y);
+  const b = await at(page, lid, 30, 1);
+  await page.mouse.click(b.x, b.y);
+  expect(await page.getByTestId('mate-second').inputValue()).toBe(`${lid}:e:e0:0.5`);
+  await expect(page.getByTestId('mate-mode-moving')).toBeEnabled();
+  await page.getByTestId('mate-mode-moving').click();
+  await expect(page.getByTestId('mate-outcome-note')).toContainText('split pin');
+  expect((await state(page)).past).toBe(s0.past);
+  await page.getByTestId('mate-apply').click();
+  const s1 = await state(page);
+  expect(s1.past).toBe(s0.past + 1);
+  const m = Object.values(s1.design.motions as Record<string, any>)[0];
+  expect(m.kind).toBe('swing');
+  expect(m.knuckles).toHaveLength(6);
+  await expect(page.getByTestId('motion-hardware')).toContainText('2 split pins');
+  // Test motion: the stage only
+  const design1 = JSON.stringify(s1.design);
+  await page.getByTestId('motion-scrub').focus();
+  const key = (await page.getByTestId('motion-scrub').getAttribute('max')) !== '0' ? 'ArrowRight' : 'ArrowLeft';
+  for (let i = 0; i < 60; i++) await page.keyboard.press(key);
+  await expect(page.getByTestId('motion-angle')).not.toHaveText('0°');
+  expect(JSON.stringify((await state(page)).design)).toBe(design1);
+  await page.getByTestId('motion-reset').click();
+  // one Undo takes the hinge and its knuckles away
+  await S(page, () => (window as any).__cutforge.store.getState().undo());
+  const s2 = await state(page);
+  expect(s2.design.motions).toBeUndefined();
+  expect(s2.design.order).toEqual(s0.design.order);
   expect(errors).toEqual([]);
 });

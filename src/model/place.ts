@@ -18,7 +18,7 @@ import { tOf } from './materials';
 import { pieceRoot, placementPiece } from './keys';
 import { v3add, v3clean, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { isTurned, turnedFrame } from './turn';
-import { dropMotionsFor } from './motion';
+import { dropMotionsFor, setBoardRemover } from './motion';
 import { matedApart } from './mateFrame';
 
 /** The floor as a host: local x along world X, y along world −Z (as floor panels), material up. */
@@ -199,6 +199,8 @@ export function removePanelRecord(d: Design, panelId: string) {
   d.order = d.order.filter((id) => id !== panelId);
   for (const k of Object.keys(d.placements)) if (pieceRoot(placementPiece(k)) === panelId) delete d.placements[k];
 }
+
+setBoardRemover(removePanelRecord);
 
 /** Panels placed on a host that is not there (an older file): they drop to the floor where they are. */
 export function dropOrphansToFloor(d: Design) {

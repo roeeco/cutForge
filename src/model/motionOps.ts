@@ -152,6 +152,10 @@ export function addPivot(d: Design, cand: PivotCandidate): string {
 
 /** Remove a motion: its own bores go, the student's holes it used stay. */
 export function removeMotion(d: Design, id: string) {
+  const m = d.motions?.[id];
+  // a moving part made by a mate stays lined up (Align only): its rest pose is the mate's
+  const mate = m && d.panels[m.moving]?.mate;
+  if (mate && mate.fixed.panel === m.fixed && mate.mode === 'moving') mate.mode = 'align';
   dropMotionRecord(d, id);
   solve(d);
 }
@@ -171,7 +175,7 @@ export function detachMotion(d: Design, id: string) {
  */
 export function movePivot(d: Design, id: string, at: P2): boolean {
   const m = d.motions?.[id];
-  if (!m || !d.panels[m.fixed] || !pointInPolygon(at, sketchRing(d.panels[m.fixed]).map((e) => e.a))) return false;
+  if (!m || m.kind !== 'pivot' || !d.panels[m.fixed] || !pointInPolygon(at, sketchRing(d.panels[m.fixed]).map((e) => e.a))) return false;
   if (m.bores.some((b) => b.panel === m.fixed && b.ownership === 'reused')) return false;
   m.axis.fixedRef.at = { x: round(at.x), y: round(at.y) };
   // a pin on a mated board: the mate's fixed feature moves with it (one owner for the rest pose)
@@ -189,9 +193,11 @@ export function setPinDiameter(d: Design, id: string, dia: number) {
   solve(d);
 }
 
-/** The boards that turn with a motion: its moving root's net and everything placed on them. */
+/** The boards that turn with a motion: its moving root's net and everything placed on them (a swing's moving knuckles too). */
 export function motionGroup(d: Design, m: Motion): Set<string> {
-  return moverSet(d, [m.moving]);
+  const out = moverSet(d, [m.moving]);
+  if (m.kind === 'swing') for (const k of m.knuckles) if (k.on === 'moving' && d.panels[k.panel]) out.add(k.panel);
+  return out;
 }
 
 /** Purchased hardware a design needs, per kind and size, counted over the copies cut (the moving board's quantity). */
@@ -199,7 +205,8 @@ export function hardwareList(d: Design): { kind: 'splitPin'; diameter: number; l
   const out = new Map<string, { kind: 'splitPin'; diameter: number; length: number; count: number }>();
   for (const m of Object.values(d.motions ?? {})) {
     if (!d.panels[m.fixed] || !d.panels[m.moving]) continue;
-    const q = Math.max(1, d.pieces[m.moving]?.quantity ?? 1);
+    // one pin to a hinge
+    const q = Math.max(1, d.pieces[m.moving]?.quantity ?? 1) * (m.kind === 'swing' ? new Set(m.knuckles.map((k) => k.group)).size : 1);
     const k = `${m.pin.kind}:${m.pin.diameter}:${m.pin.length}`;
     const row = out.get(k) ?? { kind: m.pin.kind, diameter: m.pin.diameter, length: m.pin.length, count: 0 };
     row.count += q;

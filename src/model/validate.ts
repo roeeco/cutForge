@@ -598,7 +598,9 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
   const name = (id: string) => d.panels[id]?.name ?? '?';
   // a lid's closure joins it to every wall it covers (milestone 67)
   const covered = closureCovers(d);
-  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered]);
+  // a moving part (mech_and_optimise plan M1–M2) is held by its pin or hinge: its two boards touch on purpose
+  const moving = Object.values(d.motions ?? {}).map((m) => pairKey(m.fixed, m.moving));
+  const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered, ...moving]);
   const named = new Set(already.filter((i) => i.pair).map((i) => pairKey(i.pair![0], i.pair![1])));
   const unjoined = new Set(d.noAutoSeams ?? []);
   const out: Issue[] = [];

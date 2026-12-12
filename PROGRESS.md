@@ -3891,7 +3891,10 @@ the settings card after Start next; short names later).
 - **Edges** (later the same day): click near a board's straight edge, or pick *Edge n* from the list. Two edges meet
   along one line; Turn folds the board about it and *Along the edge* slides it. **Fixed joint** makes the joint the
   corner takes; a hinge on an edge is not offered yet.
-- Not yet: a feature on a grown board, slots and gears, L1's single-transaction refactor.
+- **Edge hinge**: two boards connected edge to edge can be a **Moving part**: they swing on one or two hinges of three
+  knuckles each (boards cut from the same sheets, joined to their boards), each on a split pin of the right length.
+  Test motion swings it between the angles it clears; the printed plan lists the pins.
+- Not yet: a feature on a grown board, slots and gears, a hinge on an existing fold or lid, L1's single-transaction refactor.
 
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.

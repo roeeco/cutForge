@@ -41,7 +41,26 @@ export type Pivot = MotionBase & {
   pin: Fastener;
 };
 
-export type Motion = Pivot;
+/** A knuckle of an edge hinge: a small board standing square to the hinge line, on the fixed board or the moving one. */
+export type Knuckle = { panel: string; on: 'fixed' | 'moving'; /** Which hinge along the line (0, 1). */ group: number; /** Its place in the hinge, along the line. */ k: number };
+
+/**
+ * A board swinging on an edge (M2): the moving root's mate lays two edges along one line (its rest pose); the hinge
+ * line runs parallel to it, a knuckle's radius off both picked faces. Each hinge is three knuckles (the fixed
+ * board's at both ends, the moving board's between) on one classroom split pin. The knuckles are boards of their own,
+ * owned by the swing: made, laid out (on every solve) and removed with it. `bores` stays empty: each knuckle's pin
+ * hole is its own.
+ */
+export type Swing = MotionBase & {
+  kind: 'swing';
+  axis: { via: 'mate' };
+  knuckles: Knuckle[];
+  bores: Bore[];
+  /** One per hinge. */
+  pin: Fastener;
+};
+
+export type Motion = Pivot | Swing;
 
 /**
  * A persistent alignment (mech_and_optimise plan A1), kept on the moving **root** board (`Panel.mate`): its own feature

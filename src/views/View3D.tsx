@@ -39,7 +39,7 @@ import { applyLidPoses } from './lidPose';
 import { applyMotionTrial } from './motionPose';
 import { useMotionTrial } from '../store/motionTrial';
 import { useMatePick } from '../store/matePick';
-import { MatePickMarkers, applyMatePreview, pickOnBoard } from './matePick3d';
+import { MatePickMarkers, applyMatePreview, pickEdge, pickOnBoard } from './matePick3d';
 import { clippedLine } from '../model/lines';
 import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
@@ -1503,6 +1503,8 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active, pick }: { p: Panel; seg: 
           onPointerDown={(ev) => {
             if (ev.button !== 0) return;
             ev.stopPropagation();
+            // picking a feature to connect (A0): an edge clicked is that edge, not a selection
+            if (useMatePick.getState().pick) return void pickEdge(useStore.getState().design, p.id, edge);
             const ne = ev.nativeEvent;
             const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
             // Cmd-drag (Mac) / Ctrl-drag: pick the part of the edge to grow on (milestone 35)

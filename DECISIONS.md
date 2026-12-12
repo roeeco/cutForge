@@ -1300,3 +1300,8 @@ The owner: "let finger joint contact as much as possible (without collisions of 
 - **Edges meet along a line** (same day): two picked edges run against each other with the picked faces flush, and
   Turn is the fold about that line; any other pair with an edge lies face to face as before. An edge is a sketch edge
   (its key), so cutting a hole beside it does not change what was picked; a curved edge is not a feature.
+- **An edge hinge is knuckles on a split pin** (same day): a laser cuts holes square to the board, so a pin along an
+  edge can only pass through boards standing square to it; the knuckles are boards of their own (as the pin-hinged
+  lid's), the split pin is the one bought part a new mechanism may use, and its length is chosen from the stack. The
+  hinge line sits a knuckle's radius plus a clearance off both faces, so the boards clear each other and every
+  knuckle by construction; the sweep confirms it and gives the opening range. No stop is made yet.

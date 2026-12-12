@@ -40,7 +40,12 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
       const here = new Set(pieceCopies(d).find((c) => c.pieceKey === pieceKey)?.panels.map((n) => n.panelId) ?? []);
       const pins = Object.values(d.motions ?? {}).filter((m) => here.has(m.moving));
       if (!pins.length) return null;
-      return t('spec.hardware', { list: pins.map((m) => t('spec.splitPin', { d: fmtNum(m.pin.diameter), a: panelLabel(d, m.moving, t), b: panelLabel(d, m.fixed, t) })).join(' · ') });
+      const row = (m: (typeof pins)[number]) => {
+        const v = { d: fmtNum(m.pin.diameter), a: panelLabel(d, m.moving, t), b: panelLabel(d, m.fixed, t) };
+        // an edge hinge: one pin to each hinge, long enough for its knuckles
+        return m.kind === 'swing' ? t('spec.hingePins', { ...v, n: new Set(m.knuckles.map((k) => k.group)).size, l: fmtNum(m.pin.length) }) : t('spec.splitPin', v);
+      };
+      return t('spec.hardware', { list: pins.map(row).join(' · ') });
     },
   };
 }

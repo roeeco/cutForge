@@ -2,9 +2,12 @@
 // *Fixed joint* or *Moving part*. One owner for each rest pose: the moving root's `Panel.mate`. This module holds the
 // student's operations; the pose itself is in mateFrame.ts (called by solve).
 import type { Design, P2 } from './types';
-import type { FeatureRef, MateSpec } from './motionTypes';
+import type { FeatureRef, Knuckle, MateSpec, Swing } from './motionTypes';
 import { current, isDraft } from 'immer';
-import { connectSeam, laminateBoards, parentConnection, solve } from './ops';
+import { addFreePanel, connectSeam, laminateBoards, newId, parentConnection, solve } from './ops';
+import { hingeFastener, hingePlan, type HingePlan } from './edgeHinge';
+import { matOf, tOf } from './materials';
+import type { FastenerPlan } from './mechanismFit';
 import { laminateFit } from './laminate';
 import { netRoot } from './place';
 import { moverSet } from './planeSnap';
@@ -13,10 +16,9 @@ import { segLength } from './edges';
 import { seamsBetween, type OpenSeam } from './seams';
 import { detailInstances } from './geometry';
 import { mateDelta, measuredLay, movingRefOf } from './mateFrame';
-import { motionsFor, boreDiameter } from './motion';
+import { motionsFor, boreDiameter, dropMotionRecord } from './motion';
 import { addPivot, boreFits, coincidentHole, type PivotCandidate } from './motionOps';
 import { pivotFastener } from './mechanismFit';
-import { matOf } from './materials';
 
 export type MateOptions = Pick<MateSpec, 'flip' | 'turnDeg' | 'gapMm'> & { alongMm?: number };
 export const MATE_DEFAULTS: MateOptions = { flip: false, turnDeg: 0, gapMm: 0, alongMm: 0 };
@@ -140,18 +142,60 @@ export function previewMove(d: Design, spec: MateSpec) {
 }
 
 /** What each outcome would do with this pick, or why it cannot. */
-export function mateOutcomes(d: Design, spec: MateSpec): { align: true; fixed: true | 'noContact' | 'gap' | 'noSeam'; moving: PivotCandidate | string } {
+export function mateOutcomes(d: Design, spec: MateSpec): { align: true; fixed: true | 'noContact' | 'gap' | 'noSeam'; moving: PivotCandidate | HingeCandidate | string } {
   const trial = copyOf(d);
   placeMate(trial, { ...spec, mode: 'align' });
   const A = trial.panels[spec.moving.panel], B = trial.panels[spec.fixed.panel];
   if (edgePair(spec)) {
-    // an edge meets a board as a seam (a corner, a wall on a face): a hinge on that line is a later family (M2)
+    // an edge meets a board as a seam (a corner, a wall on a face); two edges swing on a hinge along their line (M2)
     const fixed = spec.gapMm > 1e-9 ? 'gap' : seamFor(trial, spec) ? true : 'noSeam';
-    return { align: true, fixed, moving: 'edgeHinge' };
+    return { align: true, fixed, moving: spec.gapMm > 1e-9 ? 'gap' : hingeFor(trial, spec) };
   }
   const fixed = spec.gapMm > 1e-9 ? 'gap' : laminateFit(trial, A, B) ? true : 'noContact';
   const moving = spec.gapMm > 1e-9 ? 'gap' : pivotFor(trial, spec);
   return { align: true, fixed: fixed as true | 'noContact' | 'gap', moving };
+}
+
+/** An edge hinge a mate's two edges make: its split pin and where its knuckles go. */
+export type HingeCandidate = { ok: true; kind: 'hinge'; plan: FastenerPlan; hinge: HingePlan };
+
+/** The hinge two mated edges would swing on (the mate already placed), or why not. */
+function hingeFor(d: Design, spec: MateSpec): HingeCandidate | string {
+  if (spec.fixed.kind !== 'edge' || spec.moving.kind !== 'edge') return 'edgeHinge';
+  const plan = hingeFastener(tOf(d, spec.fixed.panel), tOf(d, spec.moving.panel));
+  if (plan.problem) return 'pinShort';
+  const hinge = hingePlan(d, spec, plan.fastener);
+  if (typeof hinge !== 'object') return `hinge.${hinge}`;
+  return { ok: true, kind: 'hinge', plan, hinge };
+}
+
+/**
+ * Make an edge hinge (one edit, the mate already placed): its knuckles as boards of their own on each board's picked
+ * face, each joined to its board where the seam finder offers a joint there, a pin hole in each, and the swing record
+ * owning them. The knuckles are laid out again on every solve.
+ */
+function addSwing(d: Design, spec: MateSpec, c: HingeCandidate): string {
+  const id = newId('m');
+  const knuckles: Knuckle[] = [];
+  for (const kp of c.hinge.knuckles) {
+    const kid = addFreePanel(d, { frame: { o: kp.frame.o, u: kp.frame.u, v: kp.frame.v }, side: 1, outer: kp.pts });
+    if (!kid) continue;
+    const K = d.panels[kid], B = d.panels[kp.board];
+    if (B.material) K.material = B.material;
+    K.details = [];
+    knuckles.push({ panel: kid, on: kp.on, group: kp.group, k: kp.k });
+  }
+  const swing: Swing = { id, kind: 'swing', fixed: spec.fixed.panel, moving: spec.moving.panel, axis: { via: 'mate' }, knuckles, bores: [], pin: c.plan.fastener };
+  (d.motions ??= {})[id] = swing;
+  solve(d);
+  // each knuckle held on its own board by the joint that seam takes (never to the other board: they stand clear)
+  for (const k of knuckles) {
+    const K = d.panels[k.panel], B = d.panels[k.on === 'fixed' ? swing.fixed : swing.moving];
+    const s = K && B && seamsBetween(d, K, B).find((x) => x.type !== 'laminate' && x.type !== 'cross');
+    if (s) connectSeam(d, s, undefined, false);
+  }
+  solve(d);
+  return id;
 }
 
 /**
@@ -203,6 +247,13 @@ export function applyMate(d: Design, spec: MateSpec): boolean {
   const out = mateOutcomes(d, spec);
   if (spec.mode === 'fixed' && out.fixed !== true) return false;
   if (spec.mode === 'moving' && typeof out.moving !== 'object') return false;
+  if (spec.mode === 'moving' && edgePair(spec)) {
+    placeMate(d, spec);
+    const c = hingeFor(d, spec);
+    if (typeof c !== 'object') return false;
+    addSwing(d, spec, c);
+    return true;
+  }
   placeMate(d, spec);
   if (spec.mode === 'fixed' && edgePair(spec)) {
     const s = seamFor(d, spec);
@@ -242,14 +293,7 @@ export function setMateOptions(d: Design, rootId: string, o: Partial<MateOptions
 export function unlinkMate(d: Design, rootId: string) {
   const p = d.panels[rootId];
   if (!p?.mate) return;
-  for (const m of motionsFor(d, rootId)) if (m.moving === rootId && d.motions) {
-    for (const b of m.bores) if (b.ownership === 'generated') {
-      const q = d.panels[b.panel];
-      if (q) q.details = q.details.filter((x) => x.id !== b.detail);
-    }
-    delete d.motions[m.id];
-  }
-  if (d.motions && !Object.keys(d.motions).length) delete d.motions;
+  for (const m of motionsFor(d, rootId)) if (m.moving === rootId) dropMotionRecord(d, m.id);
   delete p.mate;
   solve(d);
 }

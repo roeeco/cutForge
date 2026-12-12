@@ -554,14 +554,26 @@ function mate(m: unknown, key: string, d: Record<string, any>): boolean {
 
 /** A motion record (mech_and_optimise plan M0): its kind, boards, axis references, bores and fastener. */
 function motion(m: unknown, key: string, d: Record<string, any>): boolean {
-  if (!isObj(m) || m.id !== key || m.kind !== 'pivot') return false;
+  if (!isObj(m) || m.id !== key || (m.kind !== 'pivot' && m.kind !== 'swing')) return false;
   const board = (id: unknown) => typeof id === 'string' && own(d.panels, id);
   if (!board(m.fixed) || !board(m.moving) || m.fixed === m.moving) return false;
+  const size = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const pinOk = (pin: any) => isObj(pin) && pin.kind === 'splitPin' && size(pin.diameter, 0.5, 50) && size(pin.fixedPlay, 0, 5) && size(pin.movingPlay, 0, 5) && size(pin.length, 1, 500);
+  if (m.kind === 'swing') {
+    // an edge hinge: its line from the moving board's mate, its knuckles boards of their own, owned once
+    if (!isObj(m.axis) || m.axis.via !== 'mate' || !pinOk(m.pin) || !Array.isArray(m.bores) || m.bores.length) return false;
+    if (!Array.isArray(m.knuckles) || !m.knuckles.length || m.knuckles.length > 12) return false;
+    const ks = new Set<string>();
+    for (const k of m.knuckles) {
+      if (!isObj(k) || !board(k.panel) || k.panel === m.fixed || k.panel === m.moving || (k.on !== 'fixed' && k.on !== 'moving') || !Number.isInteger(k.group) || !Number.isInteger(k.k) || k.group < 0 || k.k < 0 || ks.has(k.panel)) return false;
+      ks.add(k.panel);
+    }
+    for (const o of Object.values<any>(d.motions)) if (o !== m && isObj(o) && Array.isArray(o.knuckles) && o.knuckles.some((k: any) => isObj(k) && ks.has(k.panel))) return false;
+    return true;
+  }
   const ref = (r: unknown, panel: string) => isObj(r) && r.panel === panel && (r.face === 1 || r.face === -1) && r.kind === 'point' && finiteP2(r.at);
   if (!isObj(m.axis) || m.axis.via !== 'features' || !ref(m.axis.fixedRef, m.fixed) || !ref(m.axis.movingRef, m.moving)) return false;
-  const pin = m.pin;
-  const size = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
-  if (!isObj(pin) || pin.kind !== 'splitPin' || !size(pin.diameter, 0.5, 50) || !size(pin.fixedPlay, 0, 5) || !size(pin.movingPlay, 0, 5) || !size(pin.length, 1, 500)) return false;
+  if (!pinOk(m.pin)) return false;
   if (!Array.isArray(m.bores) || m.bores.length > 8) return false;
   const seen = new Set<string>();
   for (const b of m.bores) {

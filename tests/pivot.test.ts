@@ -14,6 +14,7 @@ import { sheetsToSvg } from '../src/export/svg';
 import { parseProject, serializeProject } from '../src/model/serialize';
 import { validate } from '../src/model/validate';
 import type { Design } from '../src/model/types';
+import type { Pivot } from '../src/model/motionTypes';
 
 const CARD = MATERIALS[0];
 
@@ -50,7 +51,7 @@ describe('a pinned wheel', () => {
     expect(circles(d, base).map((x) => [x.cx, x.cy, x.w])).toEqual([[60, 40, 3.7]]);
     expect(circles(d, disc).map((x) => [x.cx, x.cy, x.w])).toEqual([[24, 24, 4]]);
     // the two bores lie on one line along both boards' normals
-    const m = d.motions![id];
+    const m = d.motions![id] as Pivot;
     expect(coaxial(resolveFeature(d, m.axis.fixedRef)!, resolveFeature(d, m.axis.movingRef)!)).toBe(true);
     // never through every layer
     expect([...circles(d, base), ...circles(d, disc)].some((x) => x.through)).toBe(false);
@@ -151,7 +152,7 @@ describe('a pinned wheel', () => {
     const id = make(d, disc);
     setPanelSize(d, base, 50, 30);
     solve(d);
-    expect(d.motions![id].axis.fixedRef.at).toEqual({ x: 60, y: 40 });
+    expect((d.motions![id] as Pivot).axis.fixedRef.at).toEqual({ x: 60, y: 40 });
     expect(motionIssues(d).map((i) => i.key)).toContain('val.motionBore');
   });
 

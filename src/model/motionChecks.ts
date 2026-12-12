@@ -21,7 +21,12 @@ export type Sweep =
   | { status: 'blocked'; mover: string; obstacle: string; /** The first blocked interval, degrees from rest (positive turn). */ from: number; to: number }
   | { status: 'unverified'; reason: 'noAxis' | 'budget' };
 
-export type SweepOpts = { /** Largest linear step between tested poses, mm (default 0.5). */ step?: number; /** Most pose × obstacle tests (default 40000). */ budget?: number; /** Swept range, degrees (default a full turn). */ range?: number };
+export type SweepOpts = {
+  /** Largest linear step between tested poses, mm (default 0.5). */ step?: number;
+  /** Most pose × obstacle tests (default 40000). */ budget?: number;
+  /** Swept range, degrees (default a full turn). */ range?: number;
+  /** Turn the other way (negative angles; `from` and `to` are then negative too). */ back?: boolean;
+};
 
 type Body = { id: string; poly: [number, number][]; z0: number; z1: number; box: [number, number, number, number] };
 
@@ -80,8 +85,9 @@ export function sweepPivot(d: Design, m: Motion, opts: SweepOpts = {}): Sweep {
   if ((N + 1) * obstacles.length * movers.length > (opts.budget ?? 40000)) return { status: 'unverified', reason: 'budget' };
   let first: { mover: string; obstacle: string; from: number } | null = null;
   let last = 0;
+  const sign = opts.back ? -1 : 1;
   for (let i = 0; i <= N; i++) {
-    const deg = (range * i) / N;
+    const deg = (sign * range * i) / N;
     const hit = poseHit(movers, obstacles, deg);
     if (hit && !first) first = { ...hit, from: deg };
     if (first) {
@@ -159,6 +165,25 @@ export function sweepOf(d: Design, m: Motion): Sweep {
 }
 
 /**
+ * How far a swing opens each way from rest before something blocks it (degrees, up to a full turn), and the pair that
+ * first blocks it (null when nothing does).
+ */
+export type SwingRange = { fwd: number; back: number; hit: { mover: string; obstacle: string } | null; unverified: boolean };
+const ranges = new WeakMap<Design, Map<string, SwingRange>>();
+export function swingRange(d: Design, m: Motion): SwingRange {
+  let map = ranges.get(d);
+  if (!map) ranges.set(d, (map = new Map()));
+  let r = map.get(m.id);
+  if (r) return r;
+  const a = sweepPivot(d, m), b = sweepPivot(d, m, { back: true });
+  const lim = (s: Sweep) => (s.status === 'blocked' ? Math.max(0, Math.abs(s.from) - 1) : s.status === 'clear' ? 360 : 0);
+  const hit = a.status === 'blocked' ? { mover: a.mover, obstacle: a.obstacle } : b.status === 'blocked' ? { mover: b.mover, obstacle: b.obstacle } : null;
+  r = { fwd: lim(a), back: lim(b), hit, unverified: a.status === 'unverified' || b.status === 'unverified' };
+  map.set(m.id, r);
+  return r;
+}
+
+/**
  * The issues a design's motions raise (kept editable and removable; never fixed by turning a moving joint into a
  * fixed one): a board that no longer lies on its pivot, a bore with no room, a turn something blocks.
  */
@@ -179,6 +204,16 @@ export function motionIssues(d: Design): Issue[] {
     const fx = d.panels[m.fixed], mv = d.panels[m.moving];
     const target = { kind: 'panel' as const, id: m.moving };
     if (!fx || !mv) continue;
+    if (m.kind === 'swing') {
+      // a hinge: its line found from the mate, and some opening one way or the other
+      if (!pivotAxis(d, m)) {
+        out.push({ key: 'val.motionOff', vars: { a: name(m.moving), b: name(m.fixed) }, target });
+        continue;
+      }
+      const r = swingRange(d, m);
+      if (r.fwd < 1 && r.back < 1 && r.hit) out.push({ key: 'val.motionBlocked', vars: { a: name(r.hit.mover), b: name(r.hit.obstacle), deg: 0 }, target, pair: [r.hit.mover, r.hit.obstacle] });
+      continue;
+    }
     // the pivot's two points on one line, along both boards' normals
     const a = resolveFeature(d, m.axis.fixedRef), b = resolveFeature(d, m.axis.movingRef);
     if (!a || !b || !coaxial(a, b, 0.05)) {

@@ -9,7 +9,16 @@ import { featureLocal } from './featureRefs';
 export const motionsOf = (d: Pick<Design, 'motions'>): Motion[] => Object.values(d.motions ?? {});
 /** The motions a board takes part in (as the fixed board, the moving root, or the owner of one of its bores). */
 export const motionsFor = (d: Pick<Design, 'motions'>, panelId: string): Motion[] =>
-  motionsOf(d).filter((m) => m.fixed === panelId || m.moving === panelId || m.bores.some((b) => b.panel === panelId));
+  motionsOf(d).filter((m) => m.fixed === panelId || m.moving === panelId || m.bores.some((b) => b.panel === panelId) || (m.kind === 'swing' && m.knuckles.some((k) => k.panel === panelId)));
+
+// removing a whole board (src/model/place.ts sets it: that module needs this one)
+let removeBoard: (d: Design, panelId: string) => void = (d, id) => {
+  delete d.panels[id];
+  d.order = d.order.filter((x) => x !== id);
+};
+export function setBoardRemover(f: typeof removeBoard) {
+  removeBoard = f;
+}
 
 /** The bore diameter a fastener needs on the fixed board, or on the moving one (mm, diametral play included). */
 export function boreDiameter(f: Fastener, moving: boolean): number {
@@ -86,12 +95,13 @@ export const boreDetail = (id: string, at: P2, dia: number): Detail => ({ id, sh
 export function dropMotionsFor(d: Design, panelId: string) {
   if (!d.motions) return;
   for (const m of motionsOf(d)) {
-    if (m.fixed !== panelId && m.moving !== panelId) continue;
+    // a knuckle going takes its hinge with it (a hinge short of a knuckle is no hinge)
+    if (m.fixed !== panelId && m.moving !== panelId && !(m.kind === 'swing' && m.knuckles.some((k) => k.panel === panelId))) continue;
     dropMotionRecord(d, m.id);
   }
 }
 
-/** Remove a motion and the bores it made (the student's own holes it used stay). */
+/** Remove a motion, the bores it made and the boards it owns (a hinge's knuckles); the student's own holes it used stay. */
 export function dropMotionRecord(d: Design, id: string) {
   const m = d.motions?.[id];
   if (!m) return;
@@ -102,6 +112,8 @@ export function dropMotionRecord(d: Design, id: string) {
   }
   delete d.motions![id];
   if (!Object.keys(d.motions!).length) delete d.motions;
+  // the record first: removing a knuckle drops the motions it belongs to
+  if (m.kind === 'swing') for (const k of m.knuckles) if (d.panels[k.panel]) removeBoard(d, k.panel);
 }
 
 const clean = (v: number) => Math.round(v * 1e9) / 1e9;

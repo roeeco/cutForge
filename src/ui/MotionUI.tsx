@@ -7,9 +7,9 @@ import { useStore, useT } from '../store/store';
 import { useMotionTrial } from '../store/motionTrial';
 import { addPivot, detachMotion, movePivot, pivotCandidate, removeMotion, setPinDiameter, type NoPivot } from '../model/motionOps';
 import { boreDiameter, motionsFor } from '../model/motion';
-import { sweepOf } from '../model/motionChecks';
+import { sweepOf, swingRange } from '../model/motionChecks';
 import { SPLIT_PIN } from '../model/mechanismFit';
-import type { Motion } from '../model/motionTypes';
+import type { Pivot, Swing } from '../model/motionTypes';
 import type { Design } from '../model/types';
 import { panelLabel } from '../model/names';
 import { NumField } from './NumField';
@@ -30,7 +30,7 @@ export function MotionSection({ panelId }: { panelId: string }) {
   const cand = useMemo(() => (motions.length ? null : pivotCandidate(d, panelId)), [d, panelId, motions.length]);
   // a new board, or a motion made or undone: back to the plain button
   useEffect(() => setOffer(false), [panelId, motions.length]);
-  if (motions.length) return <>{motions.map((m) => <PivotCard key={m.id} d={d} m={m} />)}</>;
+  if (motions.length) return <>{motions.map((m) => (m.kind === 'swing' ? <SwingCard key={m.id} d={d} m={m} /> : <PivotCard key={m.id} d={d} m={m} />))}</>;
   if (!cand || (!cand.ok && QUIET.includes(cand.reason))) return null;
   const name = (id: string) => panelLabel(d, id, t);
   return (
@@ -72,7 +72,7 @@ export function MotionSection({ panelId }: { panelId: string }) {
   );
 }
 
-function PivotCard({ d, m }: { d: Design; m: Motion }) {
+function PivotCard({ d, m }: { d: Design; m: Pivot }) {
   const t = useT();
   const apply = useStore((s) => s.apply);
   const trial = useMotionTrial((s) => s.trial);
@@ -160,6 +160,72 @@ function PivotCard({ d, m }: { d: Design; m: Motion }) {
           </button>
         </div>
       </details>
+    </div>
+  );
+}
+
+/**
+ * A board swinging on an edge hinge (M2): Test motion between the angles the sweep found clear each way (view only),
+ * what blocks it past them, the pins to buy, how it goes together, and Remove (the knuckles go; the boards stay lined
+ * up, as *Align only*).
+ */
+function SwingCard({ d, m }: { d: Design; m: Swing }) {
+  const t = useT();
+  const apply = useStore((s) => s.apply);
+  const trial = useMotionTrial((s) => s.trial);
+  const { setTrial } = useMotionTrial.getState();
+  const name = (id: string) => panelLabel(d, id, t);
+  const r = useMemo(() => swingRange(d, m), [d, m]);
+  const free = r.fwd >= 360 && r.back >= 360;
+  const lo = -Math.min(r.back, 180), hi = free ? 180 : Math.min(r.fwd, 360 - Math.min(r.back, 180));
+  const value = trial?.motion === m.id && trial.design === d.id ? trial.value : 0;
+  const set = (v: number) => setTrial({ design: d.id, motion: m.id, value: Math.max(lo, Math.min(hi, Math.round(v * 10) / 10)) });
+  const pins = new Set(m.knuckles.map((k) => k.group)).size;
+  const deg = t('unit.deg');
+  return (
+    <div className="subsection motion" data-testid="motion-section">
+      <strong>{t('motion.swings', { moving: name(m.moving), fixed: name(m.fixed) })}</strong>
+      <label className="motion-test">
+        <span>{t('motion.test')}</span>
+        <input
+          type="range"
+          min={lo}
+          max={hi}
+          step={1}
+          value={value}
+          onChange={(e) => set(Number(e.target.value))}
+          onKeyDown={(e) => e.key === 'Escape' && setTrial(null)}
+          aria-valuetext={`${fmtNum(Math.round(value))}${deg}`}
+          data-testid="motion-scrub"
+        />
+        <span dir="ltr" data-testid="motion-angle">
+          {fmtNum(Math.round(value))}
+          {deg}
+        </span>
+      </label>
+      <div className="row">
+        <button onClick={() => setTrial(null)} disabled={!value} data-testid="motion-reset">
+          {t('motion.reset')}
+        </button>
+      </div>
+      <p className="note" role="status" data-testid="motion-clearance" data-status={free ? 'clear' : r.fwd < 1 && r.back < 1 ? 'blocked' : r.unverified ? 'unverified' : 'range'}>
+        {free
+          ? t('motion.swingFree')
+          : r.fwd < 1 && r.back < 1 && r.hit
+            ? t('motion.swingStuck', { a: name(r.hit.mover), b: name(r.hit.obstacle) })
+            : r.unverified
+              ? t('motion.unverified')
+              : t('motion.swingRange', { fwd: fmtNum(Math.round(Math.min(r.fwd, 360))), back: fmtNum(Math.round(Math.min(r.back, 360))), a: name(r.hit?.mover ?? m.moving), b: name(r.hit?.obstacle ?? m.fixed) })}
+      </p>
+      <p dir="auto" data-testid="motion-hardware">
+        {t(pins === 1 ? 'motion.swingHardware.one' : 'motion.swingHardware', { n: pins, d: fmtNum(m.pin.diameter), l: fmtNum(m.pin.length) })}
+      </p>
+      <p className="note">{t('motion.swingHowTo')}</p>
+      <div className="row">
+        <button onClick={() => apply((x) => removeMotion(x, m.id))} data-testid="motion-remove">
+          <Icon name="trash" size={16} /> {t('motion.remove')}
+        </button>
+      </div>
     </div>
   );
 }
