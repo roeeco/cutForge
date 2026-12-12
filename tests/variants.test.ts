@@ -46,7 +46,8 @@ describe('the variant switch (milestone 151)', () => {
     const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
     const own = (id: string) => {
       const r = chooseStyle(styleById(id)!, PLY, {}, templateById)!;
-      return siblingsOf(generate(templateById(r.id)!, PLY, r.params)).map((s) => s.v.id);
+      // (its own structure's: on plywood a merged card offers its other structures too, PLYWOOD_PRESETS_PLAN.md P1)
+      return siblingsOf(generate(templateById(r.id)!, PLY, r.params)).filter((s) => s.id === r.id).map((s) => s.v.id);
     };
     expect(own('stackNotes')).toEqual(['frontOpen', 'stackNotes']);
     expect(own('scoopBoth')).toEqual(['scoopTray', 'scoopBoth']);

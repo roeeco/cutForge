@@ -445,6 +445,8 @@ export type FlexLayout = {
   split: number;
   gap: number;
   tab: { len: number; from: number };
+  /** 5c: the doors on the top (absent) or underneath, the box turned over on its plates. */
+  under?: true;
 };
 
 /** The latch's tab: how long along the door (mm), for board `t`. */
@@ -452,7 +454,7 @@ const latchLen = (t: number) => Math.max(10, 4 * t);
 /** How far a latch tab stands proud of its door (mm). */
 export const TAB_PROUD = 0.5;
 
-export function flexLayout(doors: Doors, W: number, H: number, D: number, R: number, t: number, clearance: number): FlexLayout | { why: MsgKey } {
+export function flexLayout(doors: Doors, W: number, H: number, D: number, R: number, t: number, clearance: number, under = false): FlexLayout | { why: MsgKey } {
   const fit = Math.max(clearance, 0.2);
   const inset = Math.max(3, t) + 1;
   const drop = 1;
@@ -461,13 +463,17 @@ export function flexLayout(doors: Doors, W: number, H: number, D: number, R: num
   // one door: split near the right-hand corner, leaving a fixed piece of top to hold the plates there
   const fixed = Math.max(20, 4 * t);
   const split = doors === 'two' ? W / 2 : W - R - fixed;
-  if (R - t < 2 || W < 2 * R + 2 * (len + from + 3) || H < 2 * R + 10) return { why: 'sen.why.flexRoom' };
+  // 5a: half-round ends, H = 2R (the side legs no longer than their two bands)
+  const half = Math.abs(H - 2 * R) < 1e-6;
+  if (R - t < 2 || W < 2 * R + 2 * (len + from + 3) || (H < 2 * R + 10 && !half)) return { why: 'sen.why.flexRoom' };
   // each door's straight part takes its latch; the plates' straight sides their tabs
   if (split - gap / 2 - R < len + from + 3) return { why: 'sen.why.flexRoom' };
   // k 0: the slit corners develop at their inner radius, as boxes.py's flex boxes and every plywood band (flatK)
-  const path: FlexPath = { pts: [{ x: split - gap / 2, y: H }, { x: 0, y: H }, { x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: split + gap / 2, y: H }], Ro: R, t, k: 0, turn: 1 };
+  // (5c: underneath, the same path turned over: the doors on the bottom, the root on the top, every turn the other way)
+  const top: P2[] = [{ x: split - gap / 2, y: H }, { x: 0, y: H }, { x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: split + gap / 2, y: H }];
+  const path: FlexPath = { pts: under ? top.map((q) => ({ x: q.x, y: H - q.y })) : top, Ro: R, t, k: 0, turn: under ? -1 : 1 };
   if (D < 2 * inset + 2 * t + 10) return { why: 'sen.why.flexRoom' };
-  return { doors, W, H, D, R, t, path, inset, drop, fit, split, gap, tab: { len, from } };
+  return { doors, W, H, D, R, t, path, inset, drop, fit, split, gap, tab: { len, from }, ...(under ? { under: true as const } : {}) };
 }
 
 /** An arc's points about (cx, cy), radius r, from angle a0 to a1 (degrees), every 7.5° or less. */
@@ -508,17 +514,26 @@ export function plateOutline(L: FlexLayout): P2[] {
     pts.push(...latch(L.split - L.gap / 2, -1));
   }
   pts.push(...arcPts(R - drop, H - R, ri - drop, 90, 180));
-  return pts;
+  // 5a: half-round ends meet the arcs above and below them in one point: once
+  const once = pts.filter((q, i) => {
+    const r = pts[(i + 1) % pts.length];
+    return Math.hypot(q.x - r.x, q.y - r.y) > 1e-6;
+  });
+  // 5c: turned over, its doors underneath (the same way round)
+  return L.under ? once.map((q) => ({ x: q.x, y: H - q.y })).reverse() : once;
 }
 
 /** The plane of the plates: s along x from the box's left end, y up; the wall's width across z. */
 const plateFrame = (W: number): FlexPlane => ({ O: [-W / 2, 0, 0] as V3, S: [1, 0, 0] as V3, Y: [0, 1, 0] as V3 });
 
+/** 5a: a flex-door box's corner radius: its own, or half its height for half-round ends. */
+export const flexRadius = (p: Params) => (p.flexEnds === 'half' ? Number(p.height) / 2 : Number(p.radius));
+
 function generateFlexDoor(d: Design, p: Params, role: Role) {
   const doors = (p.doors === 'one' ? 'one' : 'two') as Doors;
-  const W = Number(p.width), H = Number(p.height), D = Number(p.depth), R = Number(p.radius);
+  const W = Number(p.width), H = Number(p.height), D = Number(p.depth), R = flexRadius(p);
   const t = d.material.thickness;
-  const L = flexLayout(doors, W, H, D, R, t, d.material.clearance);
+  const L = flexLayout(doors, W, H, D, R, t, d.material.clearance, p.opening === 'bottom');
   if ('why' in L) return;
   const pl = plateFrame(W);
   // the wall: one strip round the plates from one side of the split to the other, held at its bottom
@@ -579,7 +594,21 @@ export const flexDoor: TemplateDef = {
     num('width', 'sen.flexLength', 100, 300, 140),
     num('height', 'sen.height', 60, 300, 70),
     num('depth', 'sen.depth', 40, 300, 60),
-    num('radius', 'sen.rollRadius', 15, 100, 25),
+    { ...num('radius', 'sen.rollRadius', 15, 100, 25), when: (p) => p.flexEnds !== 'half' },
+    // PLYWOOD_ENGINE_PLAN.md 5a: half-round ends, the radius half the height (two bands meeting in one round end)
+    {
+      key: 'flexEnds', label: 'sen.flexEnds', type: 'choice', default: 'square', addon: { off: 'square' },
+      options: (['square', 'half'] as const).map((v) => ({ value: v, label: `sen.flexEnds.${v}` as MsgKey })),
+      allowed: (v, p, m) => v === 'square' || (Number(p.height) / 2 >= flexMinRadius(m, Number(p.depth)) - 1e-6 && cleanWith(flexDoor, m, p, 'flexEnds', v)),
+      why: () => 'sen.why.flexEndsHalf',
+    },
+    // PLYWOOD_ENGINE_PLAN.md 5c: the doors underneath, the box turned over
+    {
+      key: 'opening', label: 'sen.opening', type: 'choice', default: 'top', addon: { off: 'top' },
+      options: (['top', 'bottom'] as const).map((v) => ({ value: v, label: `sen.opening.${v}` as MsgKey })),
+      allowed: (v, p, m) => v === 'top' || cleanWith(flexDoor, m, p, 'opening', v),
+      why: () => 'sen.why.flexRoom',
+    },
     {
       key: 'doors', label: 'sen.doors', type: 'choice', default: 'two',
       options: (['two', 'one'] as const).map((v) => ({ value: v, label: `sen.doors.${v}` as MsgKey })),
@@ -602,10 +631,10 @@ flexDoor.limits = (m, p) => {
   return out;
 };
 flexDoor.accepts = (m, p) => {
-  const D = Number(p.depth), R = Number(p.radius);
+  const D = Number(p.depth), R = flexRadius(p);
   if (flexMinRadius(m, D) > 140) return 'sen.why.flexThick';
   if (R < flexMinRadius(m, D) - 1e-6) return 'sen.why.rollRadius';
-  const L = flexLayout(p.doors === 'one' ? 'one' : 'two', Number(p.width), Number(p.height), D, R, m.thickness, m.clearance);
+  const L = flexLayout(p.doors === 'one' ? 'one' : 'two', Number(p.width), Number(p.height), D, R, m.thickness, m.clearance, p.opening === 'bottom');
   if ('why' in L) return L.why;
   return cleanAll(flexDoor, m, p) ? null : 'sen.why.engineSize';
 };

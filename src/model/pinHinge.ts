@@ -95,7 +95,7 @@ export type PinLayout = {
  * local y up, from the world's floor), before their outlines are moved to start at (0, 0). Null when the box is not
  * a walled rectangle.
  */
-export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'knuckles' | 'play' | 'open'>): PinLayout | null {
+export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'knuckles' | 'play' | 'open' | 'edge' | 'span'>): PinLayout | null {
   const b = boxOf(d, trayId);
   if (!b) return null;
   const { base, back, r } = b;
@@ -107,13 +107,17 @@ export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'kn
   const s = pinSizes(t, h.pin);
   const W = r.x1 - r.x0, D = r.y1 - r.y0;
   const lift = (p: V3, y: number): V3 => [p[0], y, p[2]];
-  // the lid: the base's rectangle, lying on the walls' tops, its material up
-  const lo = lift(toWorld(f, r.x0, r.y0), H);
+  // G1: a lid hinged on the front wall, and a lid reaching only part of the way (two lids meeting over a divider)
+  const front = h.edge === 'front';
+  const S = h.span !== undefined && h.span > 0 && h.span < D ? h.span : D;
+  const hingeY = front ? r.y0 : r.y1;
+  // the lid: the base's rectangle (or the part of it from the hinge's wall), lying on the walls' tops, its material up
+  const lo = lift(toWorld(f, r.x0, front ? r.y0 : r.y1 - S), H);
   const n = [f.u[1] * f.v[2] - f.u[2] * f.v[1], f.u[2] * f.v[0] - f.u[0] * f.v[2], f.u[0] * f.v[1] - f.u[1] * f.v[0]];
-  const lid = { frame: { o: lo, u: [...f.u] as V3, v: [...f.v] as V3, side: (n[1] >= 0 ? 1 : -1) as 1 | -1 }, pts: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: D }, { x: 0, y: D }] };
+  const lid = { frame: { o: lo, u: [...f.u] as V3, v: [...f.v] as V3, side: (n[1] >= 0 ? 1 : -1) as 1 | -1 }, pts: [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: S }, { x: 0, y: S }] };
   // the hinge line: behind the back wall's outer face (the base's far edge) by e, level with the lid's middle
-  const backDir = f.v as V3;
-  const axisAt = lift(toWorld(f, r.x0, r.y1), Va);
+  const backDir = (front ? f.v.map((x) => -x) : [...f.v]) as V3;
+  const axisAt = lift(toWorld(f, r.x0, hingeY), Va);
   const axis = { o: [axisAt[0] + backDir[0] * s.e, axisAt[1], axisAt[2] + backDir[2] * s.e] as V3, dir: [...f.u] as V3 };
   // two hinges, a fifth of the width in from each side, each never nearer a side than the side wall's thickness and
   // a web of board (one hinge lets the lid twist: a box too narrow for two takes none)
@@ -143,7 +147,7 @@ export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'kn
       const x = c - gw / 2 + j * (t + h.play);
       const on = j % 2 ? 'lid' : 'wall';
       // its plane: at x along the base, local x towards the back, local y up, its material towards +u
-      const o = lift(toWorld(f, r.x0 + x, r.y1), 0);
+      const o = lift(toWorld(f, r.x0 + x, hingeY), 0);
       const u = backDir, v: V3 = [0, 1, 0];
       const nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       const side = (nn[0] * f.u[0] + nn[1] * f.u[1] + nn[2] * f.u[2] >= 0 ? 1 : -1) as 1 | -1;
@@ -235,9 +239,9 @@ export function turnedFrame(f: Frame, turn: (p: V3) => V3): Frame {
   return { o, u: [pu[0] - o[0], pu[1] - o[1], pu[2] - o[2]], v: [pv[0] - o[0], pv[1] - o[1], pv[2] - o[2]], side: f.side };
 }
 
-/** The lid's front-middle point (world), the one that rises as it opens. */
+/** The lid's front-middle point (world), the one that rises as it opens: its edge away from its hinge (G1: a lid hinged at the front rises at its back). */
 export function lidFront(L: Panel): V3 {
-  return toWorld(L.frame, L.w / 2, 0, 0);
+  return toWorld(L.frame, L.w / 2, L.pinLid?.edge === 'front' ? L.h : 0, 0);
 }
 
 /** A knuckle's pin hole centre in the world. */

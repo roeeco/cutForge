@@ -309,13 +309,132 @@ export function crossFit(A: Panel, B: Panel, t: number, tB = t): CrossFit | null
   const xA = v3dot(v3sub(midB, midA), mB) / ka; // where B's mid-plane crosses A
   const xB = v3dot(v3sub(midA, midB), mA) / kb;
   const hA = widthA / 2 + 0.5, hB = widthB / 2 + 0.5;
-  if (xA < hA || xA > A.w - hA || xB < hB || xB > B.w - hB) return null;
+  // G2: walls running past a slotted corner cross in what they reach past it (`Tray.slotCorners`)
+  const sl = A.ext?.slot && B.ext?.slot;
+  const [a0, a1] = sl ? [-A.ext!.s, A.w + A.ext!.e] : [0, A.w], [b0, b1] = sl ? [-B.ext!.s, B.w + B.ext!.e] : [0, B.w];
+  if (xA < a0 + hA || xA > a1 - hA || xB < b0 + hB || xB > b1 - hB) return null;
   // vertical overlap along the shared v axis
   const yA0 = v3dot(A.frame.o, A.frame.v), yB0 = v3dot(B.frame.o, A.frame.v);
   const lo = Math.max(yA0, yB0), hi = Math.min(yA0 + A.h, yB0 + B.h);
   if (hi - lo < 2) return null;
   const mid = (lo + hi) / 2;
   return { xA, xB, widthA, widthB, depthA: yA0 + A.h - mid, depthB: mid - yB0 };
+}
+
+/**
+ * PLYWOOD_ENGINE_PLAN.md 7a: two boards whose slots would not run the same way (an upright fin through a level ring),
+ * crossing in half-slots along the line where their mid-planes cross. The second branch beside `crossFit`: taken only
+ * where that one is not (the boards' v axes not parallel), so every crossing made before is made as before.
+ *
+ * Along the line, each board spans runs inside its outline and outside its round holes; the two must overlap in one
+ * run, which reaches one board's edge at one end and the other's at the other end: each is slotted from that edge to
+ * the overlap's middle, so they slide together along the line. Each slot is the other board's thickness over the
+ * sine of the angle between them, and its own times the cotangent, wide (as `crossFit`'s). Null where they do not
+ * cross so (see `crossWhy` for why).
+ */
+export type CrossAny = { slotA: P2[]; slotB: P2[]; sin: number };
+
+/** How a pair of boards crossing at an angle cannot be half-slotted (7b), or null where `crossAny` makes them. */
+export type CrossWhy = 'parallel' | 'apart' | 'twice' | 'locked';
+
+export function crossAny(A: Panel, B: Panel, tA: number, tB: number, cl = 0): CrossAny | null {
+  const r = crossPlan(A, B, tA, tB, cl);
+  return 'why' in r ? null : r;
+}
+
+export function crossWhy(A: Panel, B: Panel, tA: number, tB: number): CrossWhy | null {
+  const r = crossPlan(A, B, tA, tB, 0);
+  return 'why' in r ? r.why : null;
+}
+
+/** A board's runs along a line in its own plane (point p, unit direction q): inside its outline, outside its round holes. */
+function runsAlong(X: Panel, p: P2, q: P2): [number, number][] {
+  const BIG = 4 * (X.w + X.h) + 1000;
+  const q0 = { x: p.x - q.x * BIG, y: p.y - q.y * BIG }, q1 = { x: p.x + q.x * BIG, y: p.y + q.y * BIG };
+  let runs = clipToOutline(X, q0, q1).map(([a, b]): [number, number] => [-BIG + 2 * BIG * a, -BIG + 2 * BIG * b]);
+  const minus = (h0: number, h1: number) =>
+    (runs = runs.flatMap(([a, b]): [number, number][] => (h1 <= a || h0 >= b ? [[a, b]] : [...(h0 > a ? [[a, h0] as [number, number]] : []), ...(h1 < b ? [[h1, b] as [number, number]] : [])])));
+  for (const h of X.details) {
+    if (h.op !== 'cut' || h.through || (h.rot ?? 0) !== 0 || h.array) continue;
+    // the line's run through each hole, taken out of every run: a circle exactly, a polygon or a rectangle by its outline
+    if (h.shape === 'circle') {
+      const cx = h.cx - p.x, cy = h.cy - p.y, R = h.w / 2;
+      const along = cx * q.x + cy * q.y, off = Math.abs(cx * q.y - cy * q.x);
+      if (off < R) minus(along - Math.sqrt(R * R - off * off), along + Math.sqrt(R * R - off * off));
+      continue;
+    }
+    const polys = h.path?.polys.length
+      ? h.path.polys.map((poly) => poly.map((r) => ({ x: h.cx + r.x * h.w, y: h.cy + r.y * h.h })))
+      : h.shape === 'rect' || h.shape === 'roundrect'
+        ? [[{ x: h.cx - h.w / 2, y: h.cy - h.h / 2 }, { x: h.cx + h.w / 2, y: h.cy - h.h / 2 }, { x: h.cx + h.w / 2, y: h.cy + h.h / 2 }, { x: h.cx - h.w / 2, y: h.cy + h.h / 2 }]]
+        : [];
+    for (const poly of polys) for (const [a, b] of lineInPolygon(poly, p, q)) minus(a, b);
+  }
+  return runs.filter(([a, b]) => b - a > 1e-6);
+}
+
+/** The runs (along the line p + s·q) inside a closed polygon: split at its edges, kept where the midpoint is inside. */
+function lineInPolygon(poly: P2[], p: P2, q: P2): [number, number][] {
+  const ss: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const ex = b.x - a.x, ey = b.y - a.y, den = q.x * ey - q.y * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const s = ((a.x - p.x) * ey - (a.y - p.y) * ex) / den, u = ((a.x - p.x) * q.y - (a.y - p.y) * q.x) / den;
+    if (u >= -1e-9 && u <= 1 + 1e-9) ss.push(s);
+  }
+  ss.sort((x, y) => x - y);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < ss.length; i++) {
+    const m = (ss[i] + ss[i + 1]) / 2;
+    if (ss[i + 1] - ss[i] > 1e-9 && pointInPolygon({ x: p.x + q.x * m, y: p.y + q.y * m }, poly)) out.push([ss[i], ss[i + 1]]);
+  }
+  return out;
+}
+
+function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): CrossAny | { why: CrossWhy } {
+  if (v3dot(A.frame.v, B.frame.v) >= 0.999) return { why: 'parallel' };
+  const nA = matDir(A.frame), nB = matDir(B.frame);
+  const u = v3cross(nA, nB), sin = v3len(u);
+  if (sin < SIN_MIN) return { why: 'parallel' };
+  const dir = v3mul(u, 1 / sin);
+  // a point on both mid-planes
+  const pA = v3add(A.frame.o, v3mul(nA, tA / 2)), pB = v3add(B.frame.o, v3mul(nB, tB / 2));
+  const dA = v3dot(nA, pA), dB = v3dot(nB, pB);
+  const P = v3mul(v3add(v3mul(v3cross(nB, u), dA), v3mul(v3cross(u, nA), dB)), 1 / (sin * sin));
+  const local = (X: Panel) => {
+    const r = v3sub(P, X.frame.o);
+    return { p: { x: v3dot(r, X.frame.u), y: v3dot(r, X.frame.v) }, q: { x: v3dot(dir, X.frame.u), y: v3dot(dir, X.frame.v) } };
+  };
+  const la = local(A), lb = local(B);
+  const ra = runsAlong(A, la.p, la.q), rb = runsAlong(B, lb.p, lb.q);
+  const both: { a: [number, number]; b: [number, number]; lo: number; hi: number }[] = [];
+  for (const a of ra) for (const b of rb) {
+    const lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1]);
+    if (hi - lo >= 2) both.push({ a, b, lo, hi });
+  }
+  if (!both.length) return { why: 'apart' };
+  if (both.length > 1) return { why: 'twice' };
+  const { a, b, lo, hi } = both[0];
+  const TOLE = 0.5, ext = 1;
+  // A slotted from the end where it stops, B from the other: they slide together along the line
+  const aHi = Math.abs(a[1] - hi) < TOLE && Math.abs(b[0] - lo) < TOLE;
+  const aLo = Math.abs(a[0] - lo) < TOLE && Math.abs(b[1] - hi) < TOLE;
+  if (!aHi && !aLo) return { why: 'locked' };
+  const mid = (lo + hi) / 2;
+  const cot = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin;
+  const wA = tB / sin + tA * cot + cl, wB = tA / sin + tB * cot + cl;
+  const slot = (l: { p: P2; q: P2 }, s0: number, s1: number, w: number): P2[] => {
+    const n = { x: -l.q.y, y: l.q.x };
+    const at = (s: number, k: number) => ({ x: l.p.x + l.q.x * s + (n.x * w * k) / 2, y: l.p.y + l.q.y * s + (n.y * w * k) / 2 });
+    const poly = [at(s0, -1), at(s1, -1), at(s1, 1), at(s0, 1)];
+    // counter-clockwise
+    const area = poly.reduce((acc, p0, i) => { const p1 = poly[(i + 1) % 4]; return acc + p0.x * p1.y - p1.x * p0.y; }, 0);
+    return area < 0 ? poly.reverse() : poly;
+  };
+  return aHi
+    ? { slotA: slot(la, mid, a[1] + ext, wA), slotB: slot(lb, b[0] - ext, mid, wB), sin }
+    : { slotA: slot(la, a[0] - ext, mid, wA), slotB: slot(lb, mid, b[1] + ext, wB), sin };
 }
 
 /** Normalise notches on one edge: cuts win over protrusions where they overlap. */
@@ -815,7 +934,8 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     // a wall reaching past its parent edge (an inside corner of a tray) sits on the parent's face there
     // (a reach past a rigid outside corner too: part of it lies over the base's corner, so it stands on the base; the
     // nub past the outline is left that far off the floor)
-    if (c.grown && B.ext) {
+    // (G2: a wall running past a slotted corner runs on past the base, down to the floor)
+    if (c.grown && B.ext && !B.ext.slot) {
       const L = segLength(findEdge(B, c.b.edge)!);
       if (B.ext.s > 0) nb.push({ s0: 0, s1: B.ext.s, depth: tA });
       if (B.ext.e > 0) nb.push({ s0: L - B.ext.e, s1: L, depth: tA });
@@ -830,11 +950,19 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
 
   if (c.kind === 'halflap') {
     const fit = crossFit(A, B, tA, tB);
-    if (!fit) return null;
+    if (!fit) {
+      // 7a: boards crossing whose slots do not run the same way, slotted along the line their mid-planes cross on
+      const any = crossAny(A, B, tA, tB, cl);
+      if (!any) return null;
+      g.cuts = [{ panelId: A.id, poly: any.slotA }, { panelId: B.id, poly: any.slotB }];
+      return g;
+    }
     const wA = fit.widthA + cl, wB = fit.widthB + cl;
     // A (the earlier panel) is slotted from its top edge, B from its bottom edge.
-    g.edges.push({ panelId: A.id, edge: 'e2', notches: [{ s0: A.w - fit.xA - wA / 2, s1: A.w - fit.xA + wA / 2, depth: fit.depthA }] });
-    g.edges.push({ panelId: B.id, edge: 'e0', notches: [{ s0: fit.xB - wB / 2, s1: fit.xB + wB / 2, depth: fit.depthB }] });
+    // (G2: a wall running past a slotted corner has its top and bottom edges that much longer)
+    const eA = A.ext?.slot ? A.ext.e : 0, sB = B.ext?.slot ? B.ext.s : 0;
+    g.edges.push({ panelId: A.id, edge: 'e2', notches: [{ s0: A.w + eA - fit.xA - wA / 2, s1: A.w + eA - fit.xA + wA / 2, depth: fit.depthA }] });
+    g.edges.push({ panelId: B.id, edge: 'e0', notches: [{ s0: sB + fit.xB - wB / 2, s1: sB + fit.xB + wB / 2, depth: fit.depthB }] });
     return g;
   }
 
@@ -1518,6 +1646,11 @@ function seamsBetweenNow(d: Design, A0: Panel, B0: Panel): OpenSeam[] {
   cand.push(...(preferA ? [...fa, ...fb] : [...fb, ...fa]));
   // milestone 176: a pin hinge's knuckles never cross a board in half-slots (their outlines are not their bounds)
   if (!A.knuckle && !B.knuckle && crossFit(A, B, tA, tB)) cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
+  // 7a: two plywood boards crossing at an angle their slots would not share, with nothing else to join them (before:
+  // reported as running into each other); every pair joined before is joined as before
+  // (not on boards made from a shape's faces: those meet at their faces' edges, joined by the make's own seams)
+  else if (!cand.length && !A.knuckle && !B.knuckle && !A.src && !B.src && matOf(d, A.id).kind === 'plywood' && matOf(d, B.id).kind === 'plywood' && crossAny(A, B, tA, tB))
+    cand.push({ type: 'cross', a: { panelId: A.id, edge: FACE }, b: { panelId: B.id, edge: FACE }, overlapping: true });
   // nothing else joins them: an edge running past the face of a board that stood in from its edge (`standIn`), as a
   // wall kept on its base's edge beside walls changed to tabs and slots
   if (!cand.length) {

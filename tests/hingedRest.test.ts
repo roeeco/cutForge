@@ -19,7 +19,7 @@ function hinged(m = PLY, w = 120, dp = 85, h = 50) {
   const b = addRootPanel(d, 0, 0, w, dp);
   const id = addTray(d, b, h)!;
   solve(d);
-  setBoxLid(d, id, "hinged");
+  setBoxLid(d, id, "hinged", undefined, "living"); // (a flat lid on plywood is on pins unless asked, 11 December 2026)
   solve(d);
   return { d, id, lid: `${id}/top` };
 }

@@ -281,7 +281,49 @@ export function chestCuts(d: Design, lid: Tray): ChestCut | null {
       poly: onBack(L.back, rect(l0, 0, l1, z.pinh)),
     });
   }
+  // 6b: the sloped split, the box's side and front walls cut down to the line and the lid's grown down to it
+  const sp = splitLine(d, lid, F, z);
+  if (sp) {
+    const { run, aF, drop, tongue } = sp;
+    const below = (a: number) => (-drop * (a - run)) / (aF - run);
+    for (const k of ["left", "right"] as const) {
+      const S = F.box[k], LS = L[k];
+      out.cuts.push({ panelId: S.id, poly: onSide(S, [{ x: run, y: 0 }, { x: aF + 1, y: below(aF + 1) }, { x: aF + 1, y: 1 }, { x: run, y: 1 }]) });
+      out.adds.push({ panelId: LS.id, poly: onSide(LS, [{ x: run, y: 0.01 }, { x: run, y: 0 }, { x: aF, y: -drop }, { x: aF, y: 0.01 }]) });
+    }
+    const onFront = (P: Panel, pts: P2[]) => {
+      const [a0, a1] = F.band(P, "fwd");
+      return pts.map((q) => toLocal(P.frame, F.at(q.x, (a0 + a1) / 2, q.y)));
+    };
+    // the fronts run the box's width along the line, from the left side's outer face to the right side's
+    const g0 = 0, g1 = F.band(F.box.right, "dir")[1];
+    // (the lid's front grows down only between its sides, which own the corners down there)
+    const [f0, f1] = [F.band(L.left, "dir")[1], F.band(L.right, "dir")[0]];
+    out.cuts.push({ panelId: F.box.front.id, poly: onFront(F.box.front, rect(g0 - 1, -drop, g1 + 1, 1)) });
+    out.adds.push({ panelId: L.front.id, poly: onFront(L.front, rect(f0, -drop, f1, 0.01)) });
+    // the tongue: in the front's middle, into a notch in the box's front with the fit round it
+    const mid = (g0 + g1) / 2;
+    out.adds.push({ panelId: L.front.id, poly: onFront(L.front, rect(mid - tongue.w / 2, -drop - tongue.h, mid + tongue.w / 2, -drop + 0.01)) });
+    out.cuts.push({ panelId: F.box.front.id, poly: onFront(F.box.front, rect(mid - tongue.w / 2 - z.fit, -drop - tongue.h - z.fit, mid + tongue.w / 2 + z.fit, -drop + 0.01)) });
+  }
   return out;
+}
+
+/**
+ * 6b: where a sloped split runs (across the line: a forward, b up from the walls' top): level to `run` behind the
+ * knuckles' clearance and a joint's room, down by `drop` at the front's outer face (`aF`); the lid's tongue. Null
+ * when the lid asks for none, or the box is too low or too shallow for it (the walls then part level, as before).
+ */
+export function splitLine(d: Design, lid: Tray, F = lid.lidOf ? chestFrame(d, lid.lidOf) : null, z = F ? chestSizes(F.t, matOf(d, d.trays[lid.lidOf!].baseId).clearance, minWeb(matOf(d, d.trays[lid.lidOf!].baseId))) : null): { run: number; aF: number; drop: number; tongue: { w: number; h: number } } | null {
+  const drop = lid.chest?.split ?? 0;
+  if (!F || !z || drop <= 0) return null;
+  const t = F.t;
+  const run = z.R + z.play + 3 * t;
+  const aF = F.band(F.box.front, "fwd")[1];
+  const box = lid.lidOf ? d.trays[lid.lidOf] : undefined;
+  // the box's front keeps a joint's room under the line, the slope its run
+  if (!box || aF - run < 2 * drop || box.height - drop < 4 * t + 10) return null;
+  return { run, aF, drop, tongue: { w: Math.max(12, 4 * t), h: Math.max(3, t) } };
 }
 
 /**
@@ -341,4 +383,84 @@ export function chestCovers(d: Design): [string, string][] {
     }
   }
   return out;
+}
+
+/**
+ * 6c: padlock hasps on an integrated-hinge lid (milestone 82's hasps, there on flat lids only). The lid's walls stand
+ * on the box's, flush, so no tongue can grow up from the box's front through the lid as on a flat lid. Instead each
+ * hasp is a board standing on the box's base behind the front wall, tabbed into the base, reaching up through a slot
+ * in the lid's top, with the padlock's hole above it (its lowest point 1 mm above the top, as on a flat lid).
+ *
+ * Opening, the lid turns about the hinge line behind it: the slot and the lid's front wall move back a little as they
+ * rise past the board's top. The board stands that far behind the front wall (and a web more), and the slot is that
+ * much longer forward, worked out by turning the lid in steps. Null when `n` hasps do not fit across the box, the box
+ * is too shallow, or a divider stands where they would.
+ */
+export type ChestHaspPlan = {
+  /** Each board's span along the line (s from, s to); its board across the line (a from, a to). */
+  spans: [number, number][];
+  a0: number;
+  /** Up from the walls' top: the base's top face (the board's foot), the board's top, the hole's centre. */
+  foot: number;
+  top: number;
+  holeB: number;
+  hole: number;
+  /** The slot in the lid's top across the line (a from, a to), and its play along it. */
+  slot: [number, number];
+  fit: number;
+  F: ChestFrame;
+};
+
+export function chestHaspPlan(d: Design, lid: Tray, n: number, hole: number): ChestHaspPlan | null {
+  const box = lid.lidOf ? d.trays[lid.lidOf] : undefined;
+  const F = box && chestFrame(d, box.id);
+  const Lt = d.panels[lid.baseId];
+  if (!box || !F || !Lt || n < 1 || n > 3) return null;
+  const B = d.panels[box.baseId];
+  const t = F.t, mat = matOf(d, B.id);
+  const z = chestSizes(t, mat.clearance, minWeb(mat));
+  const web = Math.max(4, t + 1);
+  const fit = z.fit + 0.2;
+  // a board's height across the walls' top (b): its two faces
+  const faces = (P: Panel): [number, number] => {
+    const a = v3dot(v3sub(P.frame.o, F.o), F.up), b = a + tOf(d, P.id) * v3dot(matDir(P.frame), F.up);
+    return [Math.min(a, b), Math.max(a, b)];
+  };
+  const foot = faces(B)[1];
+  const [bL, bT] = faces(Lt);
+  const top = bT + 1 + hole + web;
+  const holeB = bT + 1 + hole / 2;
+  const aIn = F.band(F.box.front, "fwd")[0];
+  // how far back a point of the lid (a, b) moves while the lowest point of its edge (a, low) rises to the board's top
+  const drift = (a: number, b: number, low: number) => {
+    let most = 0;
+    for (let k = 1; k <= 360; k++) {
+      const th = (k * Math.PI) / 720;
+      if (a * Math.sin(th) + low * Math.cos(th) >= top) break;
+      most = Math.max(most, a - (a * Math.cos(th) - b * Math.sin(th)));
+    }
+    return most;
+  };
+  // the gap between the board and the front wall's inside: the wall's inside clears it, the slot's front a web inside it
+  let gap = fit + web;
+  for (let i = 0; i < 4; i++) {
+    const a1 = aIn - gap + fit;
+    gap = Math.max(drift(aIn, bL, Math.min(0, bL)) + fit, fit + drift(a1, bT, bL) + 0.5 + web);
+  }
+  const a1 = aIn - gap, a0 = a1 - t;
+  const slotFront = a1 + fit + drift(a1 + fit, bT, bL) + 0.5;
+  // the board behind the knuckles' clearance and a joint's room
+  if (a0 < z.R + z.play + 3 * t) return null;
+  // the boards across the box's inside, evenly, each a hole and a web each side wide, a web clear of the walls
+  const s0 = F.band(F.box.left, "dir")[1], s1 = F.band(F.box.right, "dir")[0];
+  const w = hole + 2 * web, len = s1 - s0;
+  const spans: [number, number][] = Array.from({ length: n }, (_, i) => {
+    const m = s0 + ((i + 1) * len) / (n + 1);
+    return [m - w / 2, m + w / 2];
+  });
+  const gapOf = len / (n + 1) - w;
+  if (gapOf < 2 * web + 2 * fit || spans[0][0] - s0 < 2 * web) return null;
+  // nothing standing where they would (a divider)
+  if (d.order.some((id) => d.panels[id]?.divider)) return null;
+  return { spans, a0, foot, top, holeB, hole, slot: [a0 - fit, slotFront], fit, F };
 }

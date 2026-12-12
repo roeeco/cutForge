@@ -9,7 +9,7 @@
 import type { MsgKey } from '../../i18n';
 import type { Limit, ParamDef, Params, TemplateDef } from '../types';
 import type { MaterialProfile } from '../../model/types';
-import { addDetail, addFreePanel, connectSeams, deletePanel, solve } from '../../model/ops';
+import { addDetail, addFreePanel, addWallInsert, connectSeams, deletePanel, solve } from '../../model/ops';
 import { addStack, stackLeast } from '../../model/stack';
 import { trayRing } from '../../model/cartons';
 import { plywoodOnly } from './boards';
@@ -21,9 +21,56 @@ type Role = (name: string, id: string) => void;
 type D = Parameters<TemplateDef['generate']>[0];
 const num = (key: string, label: MsgKey, min: number, max: number, dflt: number): ParamDef => ({ key, label, type: 'number', unit: 'mm', min, max, default: dflt });
 
-/** Every wall of a box's tray given stacking edges. */
-function stackWalls(d: D, tr: string) {
-  addStack(d, trayRing(d, d.trays[tr]).map((r) => r.wall));
+/** Every wall of a box's tray given stacking edges: sloped feet (as before) or rounded steps (G5). */
+function stackWalls(d: D, tr: string, p: Params) {
+  addStack(d, trayRing(d, d.trays[tr]).map((r) => r.wall), undefined, p.feet === 'steps' ? 'steps' : undefined);
+}
+
+/** G5 (after Stackable Boxes): the feet sloped (as before) or rounded steps. */
+const feetWord: ParamDef = {
+  key: 'feet', label: 'sen.stackFeet', type: 'choice', default: 'slope', addon: { off: 'slope' },
+  options: (['slope', 'steps'] as const).map((v) => ({ value: v, label: `sen.stackFeet.${v}` as MsgKey })),
+};
+
+/** A stacking bin's front (G5): the leaning board (as before), or a wall with a hand slot, scooped down, or slatted. */
+export type BinFront = 'slope' | 'slot' | 'scoop' | 'slats';
+
+/** The front wall's hand slot, scoop and slats (mm): a slot under the top, a scoop's depth, the slats' openings and bars. */
+const FRONT = { slot: { h: 22, top: 12, w: 90 }, scoop: { depth: 0.35, keep: 25, shoulder: 0.1 }, slats: { open: 10, bar: 12, side: 15 } };
+
+/**
+ * A stacking bin's front wall made into its front (G5): a hand slot under its top; its top scooped down in the middle
+ * (a scooped front has no tongue: the back's holds the box above side to side); or open in long slots between slats.
+ */
+function shapeFront(d: D, wall: string, how: BinFront) {
+  const P = d.panels[wall];
+  if (!P || P.sketch.kind !== 'wall') return;
+  if (how === 'slot') {
+    const w = Math.min(FRONT.slot.w, P.w * 0.5);
+    const id = addDetail(d, wall, 'roundrect', 'cut', P.w / 2, P.h - FRONT.slot.top - FRONT.slot.h / 2, w, FRONT.slot.h);
+    const dt = id ? P.details.find((x) => x.id === id) : undefined;
+    if (dt) dt.r = FRONT.slot.h / 2;
+  } else if (how === 'scoop') {
+    const depth = Math.min(FRONT.scoop.depth * P.h, P.h - FRONT.scoop.keep);
+    if (P.stack) P.stack = { ...P.stack, tongue: false };
+    const half = 0.22, sh = FRONT.scoop.shoulder;
+    for (const [tt, off] of [[0.5 - half - sh, 0], [0.5 - half, -depth], [0.5 + half, -depth], [0.5 + half + sh, 0]] as const) {
+      const id = addWallInsert(d, wall, 'e2', tt, off);
+      const sk = d.panels[wall].sketch;
+      const ins = sk.kind === 'wall' ? sk.inserts?.find((x) => x.id === id) : undefined;
+      if (ins && off < 0) ins.curve = 'auto';
+    }
+  } else if (how === 'slats') {
+    // openings from the top down, over the upper part of the wall; the lowest slat is the wall's own foot
+    const { open, bar, side } = FRONT.slats;
+    const n = Math.max(1, Math.min(4, Math.floor((P.h * 0.6) / (open + bar))));
+    for (let i = 0; i < n; i++) {
+      const id = addDetail(d, wall, 'roundrect', 'cut', P.w / 2, P.h - bar - open / 2 - i * (open + bar), P.w - 2 * side - 2 * d.material.thickness, open);
+      const dt = id ? P.details.find((x) => x.id === id) : undefined;
+      if (dt) dt.r = open / 2;
+    }
+  }
+  solve(d);
 }
 
 /** A structure's limits: as large as one sheet takes, and never so small that the feet do not fit on a wall. */
@@ -57,12 +104,19 @@ const plywood: Pick<TemplateDef, 'materials' | 'canMake' | 'fallback' | 'status'
 
 function generateStackBin(d: D, p: Params, role: Role) {
   // the front left open (the base's first edge), as the open-front box's
+  const how = (p.binWall ?? 'slope') as BinFront;
   const tr = sizedBox(d, p, () => {
     const front = wallsOf(d).e0;
-    if (front) deletePanel(d, front);
+    if (front && how === 'slope') deletePanel(d, front);
   });
   if (!tr) return;
-  stackWalls(d, tr);
+  stackWalls(d, tr, p);
+  if (how !== 'slope') {
+    const front = wallsOf(d).e0;
+    if (front) shapeFront(d, front, how);
+    nameAll(d, role);
+    return;
+  }
   const ins = insideOf(d);
   const base = d.panels[d.trays[tr].baseId];
   if (!ins || !base) return;
@@ -100,7 +154,16 @@ export const stackBin: TemplateDef = {
     {
       key: 'front', label: 'sen.binFront', type: 'choice', default: 0.4,
       options: [0.3, 0.4, 0.5].map((v) => ({ value: v, label: `sen.binFront.${v * 10}` as MsgKey })),
+      when: (p) => (p.binWall ?? 'slope') === 'slope',
     },
+    // G5 (after Stackable Boxes): a front wall instead of the leaning board
+    {
+      key: 'binWall', label: 'sen.binWall', type: 'choice', default: 'slope', addon: { off: 'slope' },
+      options: (['slope', 'slot', 'scoop', 'slats'] as const).map((v) => ({ value: v, label: `sen.binWall.${v}` as MsgKey })),
+      allowed: (v, p, m) => v === 'slope' || cleanAll(stackBin, m, { ...p, binWall: v }),
+      why: () => 'sen.why.engine',
+    },
+    feetWord,
   ],
   generate: generateStackBin,
   sentence: { main: 'sen.s.stackBin' },
@@ -119,7 +182,7 @@ const holesIn = (L: number, hole: number, bar: number) => Math.max(0, Math.floor
 function generateSieveStack(d: D, p: Params, role: Role) {
   const tr = sizedBox(d, p);
   if (!tr) return;
-  stackWalls(d, tr);
+  stackWalls(d, tr, p);
   const ins = insideOf(d);
   const base = d.panels[d.trays[tr].baseId];
   if (!ins || !base) return;
@@ -152,6 +215,7 @@ export const sieveStack: TemplateDef = {
     num('height', 'sen.height', 30, 200, 60),
     sizeAsWord(() => sieveStack),
     { key: 'hole', label: 'sen.sieveHole', type: 'choice', default: 15, options: [10, 15, 20, 30].map((v) => ({ value: v, label: `sen.sieveHole.${v}` as MsgKey })) },
+    feetWord,
   ],
   generate: generateSieveStack,
   sentence: { main: 'sen.s.sieveStack' },

@@ -22,6 +22,7 @@ import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'liftoff') return lid.style === 'flat' ? 'lid.help.flat' : lid.style === 'dropin' ? 'lid.help.dropin' : 'lid.help.cap';
   if (lid.kind === 'hinged' && lid.chest) return 'lid.help.chest';
+  if (lid.kind === 'hinged' && lid.pins) return 'lid.help.pins';
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
   if (lid.kind === 'fixed') return 'lid.help.fixed';
@@ -97,7 +98,7 @@ export function LidSection({ panelId }: { panelId: string }) {
     if (ok && best.make === 'follow' && lidId) useStore.getState().select({ kind: 'panel', id: lidId });
   };
   const locks = locksWhy(d, tray.id);
-  // a plywood hinged lid's hinge (living or integrated), and why the other cannot be had
+  // a plywood hinged lid's hinge (pins, living or integrated), and why the others cannot be had
   const hinge = plywood && !carton ? hingeStyleOf(lid) : null;
   const hingeWhys = hinge ? (Object.fromEntries(HINGE_STYLES.map((h) => [h, hingeStyleWhy(d, tray.id, h)])) as Partial<Record<HingeStyle, MsgKey | null>>) : {};
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
@@ -146,7 +147,7 @@ export function LidSection({ panelId }: { panelId: string }) {
       )}
       {hinge && (
         // the owner, 6 December 2026: a plywood hinged lid turns on a living hinge or on the integrated hinge (boxes.py's
-        // IntegratedHingeBox); one that cannot be had on this box is greyed with why
+        // IntegratedHingeBox); 11 December 2026: or on pins, the default; one that cannot be had is greyed with why
         <div className="field" data-testid="lid-hinge">
           <Segmented
             label={t('lid.hinge')}

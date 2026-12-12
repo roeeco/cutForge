@@ -57,6 +57,16 @@ export type Band = {
   wing?: boolean;
   /** A corner's band: where it starts along the strip from the wall's end (milestone 65: a corner may have several). */
   pos?: number;
+  /**
+   * PLYWOOD_ENGINE_PLAN.md T: the base's tabs through this band (band coordinates: `s` the middle along it, `w` the
+   * notch's width, `top` the notch's top above the band's bottom edge); `short`: the band is too short to leave its
+   * hinge room either side of them, so it has none.
+   */
+  tabs?: { s: number; w: number; top: number }[];
+  tabsShort?: boolean;
+  /** 5b: the window cut in this band (band coordinates: its middle at `s` along, `y` up), or that it found no room. */
+  window?: { s: number; y: number; w: number; h: number; shape: 'circle' | 'rect' };
+  windowShort?: boolean;
 };
 
 /** A fold's inner radius: its own, else the material's pattern radius on plywood (a living hinge), else a crease (0). */
@@ -123,6 +133,23 @@ export function bandOf(d: Design, c: Connection): Band | null {
   const pattern = bandPattern({ m, r, len, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
   const fits = trimP > 1e-6 && trimP < depthFrom(P, c.a.edge) - 1 && trimC >= -1e-6 && trimC < Ch.h - 1;
   return { id: c.id, parent: P.id, child: Ch.id, edge: c.a.edge, r, t, k, Ro, phi, lb, trimP, trimC, span, A, U, dIn, up, T1, T2, C: Cc, pattern, fits };
+}
+
+/**
+ * PLYWOOD_ENGINE_PLAN.md 5a: a board between two bands that leave none of it straight (two corners that meet in one
+ * half-round end): it is only where the bands join, not a piece of its own to check for its width.
+ */
+export function bandLink(d: Design, id: string): boolean {
+  let into: Band | null = null, out: Band | null = null;
+  for (const c of Object.values(d.connections)) {
+    if (c.wing || (c.a.panelId !== id && c.b.panelId !== id)) continue;
+    const b = bandOf(d, c);
+    if (!b) continue;
+    if (b.child === id) into = b;
+    else if (b.parent === id) out = b;
+  }
+  const P = d.panels[id];
+  return !!(P && into && out && P.h - into.trimC - out.trimP < 0.5);
 }
 
 /** Every band in a design. */

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS } from '../src/model/materials';
 import { addArchedLid, addDetail, addLid, addRootPanel, addText, addTray, autoConnect, createDesign, growPanel, setTrayEnds } from '../src/model/ops';
-import { boxLid, boxOfPanel, lidParts, lidWhy, setBoxLid, wallClosesBox, wallLidChoice, type LidChoice } from '../src/easy/lid';
+import { boxLid, boxOfPanel, hingeStyleWhy, lidParts, lidWhy, setBoxLid, wallClosesBox, wallLidChoice, type LidChoice } from '../src/easy/lid';
 import { boxRecipe, boxTray, quickWallHeight, quickWallRecipe } from '../src/easy/recipes';
 import { boxKindFor } from '../src/easy/actions';
 import { effectiveGrow } from '../src/views/ghost';
@@ -142,7 +142,10 @@ describe('setBoxLid', () => {
     expect(lidWhy(c.d, c.tray, 'hinged')).toBeNull();
     expect(lidWhy(c.d, c.tray, 'none')).toBeNull();
     const small = box(PLY, 60, 40, 30);
-    expect(lidWhy(small.d, small.tray, 'hinged')).toBe('lid.why.hingeSmall');
+    // (a hinged lid on plywood is on pins by default, 11 December 2026: the living hinge is the one too tight here)
+    expect(lidWhy(small.d, small.tray, 'hinged')).toBeNull();
+    expect(hingeStyleWhy(small.d, small.tray, 'living')).toBe('lid.why.hingeSmall');
+    expect(hingeStyleWhy(small.d, small.tray, 'pins')).toBeNull();
     expect(lidWhy(small.d, small.tray, 'arched')).toBe('lid.why.arch');
     expect(lidWhy(small.d, small.tray, 'liftoff')).toBeNull();
     const big = box(PLY);
@@ -234,7 +237,9 @@ describe('a lid keeps the box under it as it was', () => {
       setBoxSize(d, tray, { w: 120, d: 80, h: 50 }, 'inside');
       const before = boxSize(d, tray, 'outside')!;
       expect(d.sizeAs).toBeUndefined();
-      expect(setBoxLid(d, tray, 'hinged').ok).toBe(true);
+      // (a living hinge: a lid grown off the back wall counts in the outside; a lid on pins, plywood's default, is a
+      // loose board resting on the walls)
+      expect(setBoxLid(d, tray, 'hinged', undefined, d.material.kind === 'plywood' ? 'living' : undefined).ok).toBe(true);
       expect(boxSize(d, tray, 'inside')).toEqual({ w: 120, d: 80, h: 50 });
       expect(boxSize(d, tray, 'outside')!.h).toBeCloseTo(before.h + d.material.thickness, 6);
       expect(setBoxLid(d, tray, 'none').ok).toBe(true);

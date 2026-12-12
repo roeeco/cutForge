@@ -46,7 +46,7 @@ for (const lang of ['en', 'he']) {
     await shot(page, lang, '73-box-with-lid');
     await page.getByTestId('lid-hinged').click();
     await page.waitForTimeout(300);
-    await shot(page, lang, '73-lid-hinged-living');
+    await shot(page, lang, '73-lid-hinged-pins');
     // Workshop: the same section, with Arched
     await S(page, () => (window as any).__cutforge.store.getState().setPrefs({ mode: 'workshop' }));
     await page.waitForTimeout(300);

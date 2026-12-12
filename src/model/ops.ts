@@ -9,16 +9,16 @@ import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStri
 import { pieceRoot, placementPiece } from './keys';
 // shapes feed the edge layer: make sure the own-outline hook is installed
 import './outline';
-import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
+import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, PinLid, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
-import { CHEST_OPEN, applyChestHinges, chestFrame, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
+import { CHEST_OPEN, applyChestHinges, chestFrame, chestHaspPlan, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
-import { v3dot } from '../geom/v3';
+import { v3cross, v3dot } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
@@ -673,12 +673,16 @@ export function addLayeredLid(d: Design, trayId: string, kind: 'plug' | 'brim'):
  * slots; the lid rests on the walls and is joined to none of them. Returns the lid's id, or null when the box is not
  * a walled rectangle with room for the hinges, or already has a lid.
  */
-export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles?: number; play?: number; open?: number } = {}): string | null {
+export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles?: number; play?: number; open?: number; edge?: 'front'; span?: number } = {}): string | null {
   const box = d.trays?.[trayId];
-  if (!box || box.lidOf || lidOn(d, trayId) || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  // G1: a second lid only on the other wall (two lids meeting over a divider)
+  const same = (P: Panel | undefined) => P?.pinLid?.tray === trayId && (P.pinLid.edge ?? 'back') === (o.edge ?? 'back');
+  if (!box || box.lidOf || lidOn(d, trayId) || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || same(d.panels[id]))) return null;
   const B = d.panels[box.baseId];
   if (!B) return null;
-  const h = { tray: trayId, pin: o.pin ?? pinFor(tOf(d, B.id)), knuckles: o.knuckles ?? KNUCKLES, play: o.play ?? KNUCKLE_PLAY, open: o.open ?? PIN_OPEN };
+  const h: PinLid = { tray: trayId, pin: o.pin ?? pinFor(tOf(d, B.id)), knuckles: o.knuckles ?? KNUCKLES, play: o.play ?? KNUCKLE_PLAY, open: o.open ?? PIN_OPEN };
+  if (o.edge) h.edge = o.edge;
+  if (o.span !== undefined) h.span = o.span;
   const lay = pinLayout(d, trayId, h);
   if (!lay) return null;
   const board = (pts: P2[], fr: Panel['frame']) => {
@@ -741,6 +745,37 @@ export function addChestLid(d: Design, trayId: string, h?: number): string | nul
 }
 
 /**
+ * 6c: padlock hasps on an integrated-hinge lid (`chestHaspPlan`): `n` boards standing on the box's base behind its
+ * front wall, tabbed into the base, each through a slot in the lid's top with a padlock's hole above it. Returns their
+ * ids (left to right), or null when they do not fit.
+ */
+export function addChestHasps(d: Design, lidTray: string, n: number, hole = 8): string[] | null {
+  const lid = d.trays?.[lidTray];
+  const P = lid?.chest ? chestHaspPlan(d, lid, n, hole) : null;
+  if (!lid || !P) return null;
+  const { F } = P;
+  const Lt = d.panels[lid.baseId];
+  // the board's material from a0 forward: along u × v (u the line, v up) or against it
+  const side = v3dot(v3cross(F.dir, F.up), F.fwd) >= 0 ? 1 : -1;
+  const ids: string[] = [];
+  for (const [s0, s1] of P.spans) {
+    // the slot in the lid's top: the board's span and the play along the line, the slot's run across it
+    const c0 = toLocalOf(Lt.frame, F.at(s0 - P.fit, P.slot[0], 0)), c1 = toLocalOf(Lt.frame, F.at(s1 + P.fit, P.slot[1], 0));
+    addDetail(d, Lt.id, 'rect', 'cut', (c0.x + c1.x) / 2, (c0.y + c1.y) / 2, Math.abs(c1.x - c0.x), Math.abs(c1.y - c0.y));
+    const w = s1 - s0, h = P.top - P.foot, cy = P.holeB - P.foot;
+    const ring = Array.from({ length: 36 }, (_, k) => ({ x: w / 2 + (P.hole / 2) * Math.cos((k * Math.PI) / 18), y: cy + (P.hole / 2) * Math.sin((k * Math.PI) / 18) }));
+    const id = addFreePanel(d, { frame: { o: F.at(s0, P.a0, P.foot), u: F.dir, v: F.up }, side, outer: [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], holes: [ring] });
+    if (!id) return null;
+    if (d.panels[lid.baseId].material) d.panels[id].material = d.panels[lid.baseId].material;
+    ids.push(id);
+  }
+  solve(d);
+  for (const id of ids) connectSeams(d, id);
+  solve(d);
+  return ids;
+}
+
+/**
  * A handle on a lid's top (milestone 173, UniversalBox's lid handle; plywood): a board standing across the lid's
  * middle, held in slots, its top corners rounded and a hand hole through it. Returns its id, or null.
  */
@@ -768,14 +803,15 @@ export function addLidHandle(d: Design, lidId: string): string | null {
  * `over` more all round, glued face to face under it (`laminate`), so the walls keep their own joints with the base.
  * The box is lifted by the plate's thickness so it stands on it. Returns the plate's id, or null.
  */
-export function addBasePlate(d: Design, trayId: string, over: number): string | null {
+export function addBasePlate(d: Design, trayId: string, over: number, corner: PlateCorner = 'square'): string | null {
   const box = d.trays?.[trayId];
   const B = box && d.panels[box.baseId];
-  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve)) return null;
+  // (4b: a base with rounded corners too: its plate's corners round about the same centres)
+  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve && q.curve !== 'round')) return null;
   const t = tOf(d, B.id);
-  const grown = grownPtsOf(B.sketch.pts, over);
+  const grown = plateCorners(grownPtsOf(B.sketch.pts, over), over, corner);
   const x0 = Math.min(...grown.map((q) => q.x)), y0 = Math.min(...grown.map((q) => q.y));
-  const id = placeBoardOn(d, B.id, { face: -1, x: x0, y: y0, rot: 0, pose: 'flat' }, grown.map((q) => ({ x: q.x - x0, y: q.y - y0 })));
+  const id = placeBoardOn(d, B.id, { face: -1, x: x0, y: y0, rot: 0, pose: 'flat' }, grown.map((q) => ({ ...q, x: q.x - x0, y: q.y - y0 })));
   laminateBoards(d, B.id, id);
   // the box stands on its plate: lifted by its thickness
   const up = matDirOf(B.frame);
@@ -785,6 +821,64 @@ export function addBasePlate(d: Design, trayId: string, over: number): string | 
   for (const s of findOpenSeams(d, id)) if (s.type === 'face') connectSeam(d, s, 'butt');
   solve(d);
   return id;
+}
+
+/** A rim ring's web (mm, 4c): what it leaves outside the walls and inside them, past their thickness. */
+export const ringWeb = (m: MaterialProfile) => Math.max(minWeb(m), m.thickness) + 2;
+
+/**
+ * A rim ring on a box's walls (PLYWOOD_ENGINE_PLAN.md 4c; plywood): a board lying on the walls' tops, its outline the
+ * base's grown by a web, its hole the base's shrunk by the walls' thickness and a web. The walls' tops are held in it
+ * by tabs; a bend's tabs (`Tray.bendTabs`) reach up into slots in it too (wings.ts). Returns its id, or null where the
+ * box has a lid, or its base is not an outline of straight and rounded corners.
+ */
+export function addTopRing(d: Design, trayId: string): string | null {
+  const box = d.trays?.[trayId];
+  const B = box && d.panels[box.baseId];
+  if (!box || !B || B.sketch.kind !== 'poly' || B.sketch.round || B.sketch.pts.some((q) => q.curve && q.curve !== 'round') || lidOn(d, trayId)) return null;
+  const m = matOf(d, B.id), t = m.thickness, web = ringWeb(m);
+  const walls = trayRing(d, box).map((r) => d.panels[r.wall]).filter((P): P is Panel => !!P);
+  if (!walls.length) return null;
+  const top = Math.max(...walls.map((P) => Math.max(toWorldOfFrame(P.frame, 0, P.h)[1], toWorldOfFrame(P.frame, P.w, P.h)[1])));
+  const flat = (pts: SketchPt[]) => sketchRing({ w: 1, h: 1, sketch: { kind: 'poly', pts, edgeIds: pts.map((_, i) => `e${i}`) } }).map((e) => ({ x: e.a.x, y: e.a.y }));
+  const inner = grownPtsOf(B.sketch.pts, -(t + web)).map((q) => (q.curve === 'round' && (q.r ?? 0) <= 0.5 ? { x: q.x, y: q.y } : q));
+  const o = toWorldOfFrame(B.frame, 0, 0);
+  const id = addFreePanel(d, { frame: { o: [o[0], top, o[2]], u: B.frame.u, v: B.frame.v }, side: 1, outer: flat(grownPtsOf(B.sketch.pts, web)), holes: [flat(inner)] });
+  if (!id) return null;
+  if (B.material) d.panels[id].material = B.material;
+  d.panels[id].topRing = { tray: trayId };
+  solve(d);
+  connectSeams(d, id);
+  solve(d);
+  return id;
+}
+
+/** The corners of a base plate (PLYWOOD_ENGINE_PLAN.md G3): square (as before), rounded about the box's corner, or cut off. */
+export type PlateCorner = 'square' | 'round' | 'chamfer';
+
+/**
+ * A grown outline's corners made round (radius `over`, about the box's own corner) or cut off `over` along each edge.
+ * The cut line passes the corner at 0.7·over at a right angle, so it never reaches the box standing `over` inside.
+ */
+export function plateCorners(pts: SketchPt[], over: number, corner: PlateCorner): SketchPt[] {
+  if (corner === 'square') return pts;
+  // (4b: a corner already rounded, grown from the box's, stays so)
+  if (corner === 'round') return pts.map((q) => (q.curve ? q : { ...q, curve: 'round' as const, r: over }));
+  const n = pts.length, out: SketchPt[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n];
+    if (p.curve) {
+      out.push(p);
+      continue;
+    }
+    const toward = (q: P2) => {
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      const c = Math.min(over, L / 3);
+      return { x: p.x + ((q.x - p.x) * c) / L, y: p.y + ((q.y - p.y) * c) / L };
+    };
+    out.push(toward(a), toward(b));
+  }
+  return out;
 }
 
 /** Padlock hasps on a Flat lid (milestone 82): how many along the front (null: none), and the hole (mm). */
@@ -2790,7 +2884,7 @@ export function addRoundPanel(d: Design, x: number, z: number, w: number, h: num
   if (w < MIN_PANEL || h < MIN_PANEL) return null;
   const id = addRootPanel(d, x, z, w, h);
   const p = d.panels[id];
-  const shape: RoundShape = { ...(round.shape === 'oval' ? { shape: 'oval', rEnd: round.rEnd ?? defaultEnd(w, h) } : { shape: round.shape }), ...(round.seam && round.shape !== 'stadium' ? { seam: round.seam } : {}) };
+  const shape: RoundShape = { ...(round.shape === 'oval' ? { shape: 'oval', rEnd: round.rEnd ?? defaultEnd(w, h) } : { shape: round.shape }), ...(round.seam && round.shape !== 'stadium' ? { seam: round.seam, ...(round.seamB ? { seamB: round.seamB } : {}) } : {}) };
   const r = roundPts(w, h, shape);
   p.sketch = { kind: 'poly', pts: r.pts, edgeIds: r.edgeIds, round: shape };
   normalizeSketch(p);
@@ -2808,7 +2902,7 @@ export function setRoundShape(d: Design, panelId: string, patch: Partial<RoundSh
   // a circle is as wide as it is deep: the size typed (or the larger, from another shape)
   if (shape === 'circle') w = h = patch.w ?? patch.h ?? Math.max(w, h);
   const rEnd = shape === 'oval' ? (patch.rEnd ?? (cur.shape === 'oval' ? cur.rEnd : undefined) ?? defaultEnd(w, h)) : undefined;
-  p.sketch.round = { shape, ...(rEnd !== undefined ? { rEnd: Math.max(MIN_END, Math.round(rEnd * 100) / 100) } : {}), ...(cur.seam && shape !== 'stadium' ? { seam: cur.seam } : {}) };
+  p.sketch.round = { shape, ...(rEnd !== undefined ? { rEnd: Math.max(MIN_END, Math.round(rEnd * 100) / 100) } : {}), ...(cur.seam && shape !== 'stadium' ? { seam: cur.seam, ...(cur.seamB ? { seamB: cur.seamB } : {}) } : {}) };
   remakeRound(p, w, h);
   solve(d);
   return true;

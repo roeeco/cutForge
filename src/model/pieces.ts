@@ -20,8 +20,8 @@ import { cleanPolygon, detailContours, panelExtras, panelNotches, panelOutlines 
 import { matIdOf, matOf, tOf } from './materials';
 import { constructionSet } from './place';
 import { bandOf, type Band } from './bands';
-import { wingLength, wingStrip } from './wings';
-import { applyKeySplit, planKeySplit, type KeyPlan } from './keySplit';
+import { flatSeam, wingLength, wingStrip } from './wings';
+import { applyKeySplit, keyCutNear, planKeySplit, type KeyPlan } from './keySplit';
 import { profileOf } from './materials';
 
 export type NetPanel = { panelId: string; xf: Xform2 };
@@ -166,6 +166,11 @@ export function netGroups(d: Design): NetPanel[][] {
   };
   // a fold child is reached from its parent
   for (const id of d.order) if (d.panels[id] && !inNet.has(id) && !guides.has(id) && !folds.some((f) => f.child === id)) grow(id);
+  // a strip bent all round and keyed in the middle of a wall (4d(ii)): laid out from that wall, its closing band last
+  for (const t of Object.values(d.trays ?? {})) {
+    const id = flatSeam(d, t)?.wall;
+    if (id && d.panels[id] && !inNet.has(id) && !guides.has(id)) grow(id);
+  }
   // a fold child its parent could not unfold (or one in a fold cycle) is cut on its own, never lost
   for (const id of d.order) if (d.panels[id] && !inNet.has(id) && !guides.has(id)) grow(id);
   return groups;
@@ -438,6 +443,12 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const k of throughRegions(d, panelId)) cutPolys.push([toRing(k.map((q) => applyX(xf, q)))]);
     }
     if (cutPolys.length) merged = safeDifference(merged, cutPolys);
+    // 4d(ii): a strip bent all round, keyed in the middle of the wall it starts from: that wall's first half goes on
+    // after the closing band, so the strip starts and ends in the middle of a straight wall
+    {
+      const moved = flatSeamMove(d, group, merged, contours);
+      if (moved) merged = moved;
+    }
     // milestone 184 (E9): a board the student asked to split with keys, cut across into pieces that fit its sheet
     if (group.length === 1 && d.panels[group[0].panelId]?.keyed) {
       const parts = keyedParts(d, group[0].panelId, merged, contours);
@@ -573,6 +584,41 @@ export function netOverlaps(d: Design, min = 0.5, only?: (g: NetPanel[]) => bool
       }
   }
   return out;
+}
+
+/**
+ * 4d(ii): a closed strip laid out from the wall it is keyed in: its outline cut across that wall's middle by a keyed
+ * cut, the first half moved on past the closing band (and its holes and lines with it). Null when the group is no such
+ * strip, or no clear place for the cut is found (the strip is then cut whole, as one piece bent all round).
+ */
+function flatSeamMove(d: Design, group: NetPanel[], merged: MultiPolygon, contours: TaggedContour[]): MultiPolygon | null {
+  const root = group[0].panelId;
+  const t = Object.values(d.trays ?? {}).find((x) => flatSeam(d, x)?.wall === root);
+  const seam = t && flatSeam(d, t);
+  const W = d.panels[root];
+  if (!seam || !W) return null;
+  const prev = group.find((g) => g.panelId === seam.close.a.panelId);
+  const fold = netFolds(d).find((f) => f.id === seam.close.id);
+  const x = prev && fold?.xf(d);
+  if (!x) return null;
+  const at = composeX(prev.xf, x);
+  if (Math.abs(at.rot) > 1e-9) return null;
+  const S = Math.round(at.tx * 1e7) / 1e7, ty = Math.round(at.ty * 1e7) / 1e7;
+  const m = matOf(d, root);
+  const plan = keyCutNear(merged, contours, m, W.w / 2, W.w * 0.25, W.w * 0.75);
+  if (!plan) return null;
+  const [first, ...rest] = applyKeySplit(merged, plan);
+  if (!first || !rest.length) return null;
+  const q = (v: number) => Math.round(v * 1e7) / 1e7;
+  const shifted: MultiPolygon = first.map((poly) => poly.map((ring) => ring.map(([px, py]) => [q(px + S), q(py + ty)] as [number, number])));
+  const s = plan.cuts[0].at;
+  for (let i = 0; i < contours.length; i++) {
+    const c = contours[i];
+    if (c.ref?.panelId !== root) continue;
+    const pts = flattenContour(c.contour, 1);
+    if (pts.length && pts.every((p) => p.x < s)) contours[i] = { ...c, contour: xformContour({ tx: S, ty, rot: 0 }, c.contour) };
+  }
+  return safeUnion([...rest.flat(), ...shifted]);
 }
 
 /** Milestone 184: where a keyed board is cut (null when it fits its sheet, or no clear place is found). */
