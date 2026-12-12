@@ -151,7 +151,8 @@ describe('parts (milestone 183): on a board, as a board, saved and exported', ()
         expect(problems(d), `${def.kind} ${m.id}`).toEqual([]);
         expect(exportsClean(d), `${def.kind} ${m.id}`).toEqual([]);
         const p = d.panels[id];
-        if (def.piece) expect(p.details.filter((x) => x.op === 'cut'), def.kind).toHaveLength(1);
+        // a rack has no bore: it slides on two pins in a slot cut in the board under it (M5)
+        if (def.piece) expect(p.details.filter((x) => x.op === 'cut'), def.kind).toHaveLength(def.kind === 'rack' ? 0 : 1);
         else expect(p.details.find((x) => x.part)?.part?.kind, def.kind).toBe(def.kind);
         expect(roundTrip(d).panels[id]).toEqual(d.panels[id]);
       }
