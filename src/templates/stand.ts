@@ -86,17 +86,16 @@ export const stand: TemplateDef = {
     { key: 'slots', label: 'tpl.slots', type: 'int', min: 1, max: 8, default: 3, when: (p, m) => !isEasel(p, m) },
     { key: 'baseDepth', label: 'tpl.baseDepth', type: 'number', unit: 'mm', min: 30, max: 380, default: 120, when: (p, m) => !isEasel(p, m) },
     // the owner (12 December 2026): on plywood and 4 mm board an easel (the card's picture); the rack of slots on a
-    // base of before a word away, and the only build on card and thin board
+    // base of before a word away, and the only build on card and thin board (where the easel is refused, said why)
     {
       key: 'form', label: 'sen.standForm', type: 'choice', default: 'easel',
       options: [{ value: 'easel', label: 'sen.standForm.easel' }, { value: 'rack', label: 'sen.standForm.rack' }],
-      when: (_p, m) => holdsLean(m),
       // (back to the rack only where its slots still fit the base, as the base's own limit holds them)
       allowed: (v, p, m) =>
         v === 'rack'
           ? standLayout(m.thickness, Number(p.cardThickness), Number(p.angle), Math.max(1, Math.round(Number(p.slots)))).reach <= Number(p.baseDepth) - m.thickness
-          : Number(p.angle) >= 30,
-      why: (v) => (v === 'rack' ? 'sen.why.standDepth' : 'sen.why.easelAngle'),
+          : holdsLean(m) && Number(p.angle) >= 30,
+      why: (v, _p, m) => (v === 'rack' ? 'sen.why.standDepth' : !holdsLean(m) ? 'sen.why.easelBoard' : 'sen.why.easelAngle'),
     },
   ],
   generate(d, p, role) {

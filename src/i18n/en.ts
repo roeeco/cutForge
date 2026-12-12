@@ -3616,6 +3616,7 @@ export const en = {
   'sen.standForm': "Form",
   'sen.standForm.easel': "an easel, the card on two legs",
   'sen.standForm.rack': "slots on a base between two sides",
+  'sen.why.easelBoard': "an easel needs plywood or 4 mm board",
   'sen.why.easelAngle': "an easel leans 30° or more; flatter, its legs cannot slide onto it",
   'sen.pin': "Pin",
   'sen.pin.auto': "pins as thick as the board takes",

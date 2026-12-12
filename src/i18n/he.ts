@@ -3618,6 +3618,7 @@ export const he: Record<MsgKey, string> = {
   'sen.standForm': "צורה",
   'sen.standForm.easel': "כן, הכרטיס על שתי רגליים",
   'sen.standForm.rack': "חריצים על בסיס בין שתי דפנות",
+  'sen.why.easelBoard': "כן צריך דיקט או קרטון 4 מ״מ",
   'sen.why.easelAngle': "כן נוטה 30° או יותר; שטוח יותר, הרגליים לא נכנסות אליו",
   'sen.pin': "פין",
   'sen.pin.auto': "פינים בעובי שהלוח מתאים לו",
