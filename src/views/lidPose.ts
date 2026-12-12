@@ -91,14 +91,17 @@ export function applyLidPoses(d: Design, r: { xf: Map<string, THREE.Matrix4>; be
     }
     if (lid.kind === 'hinged' && lid.pins) {
       // milestone 176: a lid on pin hinges turns about its hinge line, its knuckles with it, up to the stop it rests on
-      const ax = pinAxis(d, lid.lid);
-      const L = d.panels[lid.lid];
-      if (!ax || !L) continue;
-      const deg = Math.min(ax.open, 90 + (v.openPast ?? LID_OPEN_PAST)) * (1 - k);
-      const a = openTurn(ax, lidFront(L), deg);
-      const o = new THREE.Vector3(...ax.o);
-      const X = new THREE.Matrix4().makeTranslation(o.x, o.y, o.z).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax.dir).normalize(), a)).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z));
-      move(riders(d, pinLidBoards(d, lid.lid)), X);
+      // (G1: two lids, each about its own line)
+      for (const id of lid.second ? [lid.lid, lid.second] : [lid.lid]) {
+        const ax = pinAxis(d, id);
+        const L = d.panels[id];
+        if (!ax || !L) continue;
+        const deg = Math.min(ax.open, 90 + (v.openPast ?? LID_OPEN_PAST)) * (1 - k);
+        const a = openTurn(ax, lidFront(L), deg);
+        const o = new THREE.Vector3(...ax.o);
+        const X = new THREE.Matrix4().makeTranslation(o.x, o.y, o.z).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax.dir).normalize(), a)).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z));
+        move(riders(d, pinLidBoards(d, id)), X);
+      }
       continue;
     }
     const c = parentConnection(d, lid.lid);

@@ -19,7 +19,7 @@ import { bendOf } from '../../model/materials';
 import { trayRing } from '../../model/cartons';
 import { solve } from '../../model/ops';
 import { boardBox, boardBoxRect } from './boards';
-import { cleanAll, cleanWith, nameRoles } from './box';
+import { bendTabsWord, cleanAll, cleanWith, nameRoles, setBendTabs } from './box';
 import { sheetLimits } from './shaped';
 import { growOutline } from './boardOutlines';
 
@@ -141,7 +141,9 @@ export function polyOutline(n: number, S: number): P2[] {
 
 function generateRoundPolyBox(d: Design, p: Params, role: Role) {
   const pts = polyOutline(Number(p.sides), Number(p.size));
-  if (!roundedOutlineBox(d, pts, pts.map(() => true), Number(p.radius), Number(p.height), asOf(p))) return;
+  const tr = roundedOutlineBox(d, pts, pts.map(() => true), Number(p.radius), Number(p.height), asOf(p));
+  if (!tr) return;
+  setBendTabs(d, tr, p);
   nameRoles(d, role);
 }
 
@@ -163,6 +165,7 @@ export const roundPolyBox: TemplateDef = {
     num('height', 'sen.height', 30, 250, 60),
     sizeAsWord(() => roundPolyBox),
     num('radius', 'sen.cornerRadius', 10, 80, 25),
+    bendTabsWord(() => roundPolyBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood'),
   ],
   generate: (d, p, role) => generateRoundPolyBox(d, { ...p, sides: p.corners }, role),
   sentence: { main: 'sen.s.roundPolyBox' },
@@ -183,7 +186,9 @@ export function trapOutline(F: number, B: number, D: number): P2[] {
 
 function generateRoundTrapBox(d: Design, p: Params, role: Role) {
   const pts = trapOutline(Number(p.width), Number(p.back), Number(p.depth));
-  if (!roundedOutlineBox(d, pts, TRAP_CORNERS[String(p.rounded)] ?? TRAP_CORNERS.all, Number(p.radius), Number(p.height), asOf(p))) return;
+  const tr = roundedOutlineBox(d, pts, TRAP_CORNERS[String(p.rounded)] ?? TRAP_CORNERS.all, Number(p.radius), Number(p.height), asOf(p));
+  if (!tr) return;
+  setBendTabs(d, tr, p);
   nameRoles(d, role);
 }
 
@@ -204,6 +209,7 @@ export const roundTrapBox: TemplateDef = {
       options: (['all', 'back', 'front'] as const).map((v) => ({ value: v, label: `sen.roundedCorners.${v}` as MsgKey })),
     },
     num('radius', 'sen.cornerRadius', 10, 80, 35),
+    bendTabsWord(() => roundTrapBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood'),
   ],
   generate: generateRoundTrapBox,
   sentence: { main: 'sen.s.roundTrapBox' },
@@ -265,6 +271,7 @@ function generateHeartBox(d: Design, p: Params, role: Role) {
   // its lid drops in onto a ledge inside the walls (the engine's drop-in lid: a cap's own inside corner is not fingered)
   const tr = roundedOutlineBox(d, h.pts, h.rounded, h.r, Number(p.height), asOf(p), (t) => void (p.lid === 'liftoff' && setBoxLid(d, t, 'liftoff', 'dropin')));
   if (!tr) return;
+  setBendTabs(d, tr, p);
   nameRoles(d, role);
 }
 
@@ -284,6 +291,7 @@ export const heartBox: TemplateDef = {
       allowed: (v, p, m) => v === 'none' || cleanWith(heartBox, m, p, 'lid', v),
       why: () => 'sen.why.engine',
     },
+    bendTabsWord(() => heartBox, (_p: Params, m: MaterialProfile) => m.kind === 'plywood'),
   ],
   generate: generateHeartBox,
   sentence: { main: 'sen.s.heartBox' },

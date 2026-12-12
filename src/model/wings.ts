@@ -18,7 +18,7 @@ import { findEdge, segLength, sketchFillets } from './edges';
 import { matDir, toLocal, toWorld } from './frame';
 import { flatK, matOf, minWeb, tOf } from './materials';
 import { v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
-import { bandPattern } from './bendPatterns';
+import { bandPattern, type BandPattern, type Seg } from './bendPatterns';
 import type { Band } from './bands';
 import { autoFlap } from './seams';
 import { memo } from './derived';
@@ -202,11 +202,114 @@ function wingBandsOf(d: Design, c: Connection): Band[] {
     const up = v3norm(v3sub(W({ x: P.x + nrm.x, y: P.y + nrm.y }), Aw));
     const T1 = { x: 0, y: 0 }, Cc = { x: 0, y: Ro };
     const T2 = { x: -Ro * Math.sin(phi), y: Ro * (1 - Math.cos(phi)) };
-    const pattern = bandPattern({ m, r: Math.max(0, r), len: H, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
-    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos });
+    let pattern = bandPattern({ m, r: Math.max(0, r), len: H, width: lb, turn: phi }, c.bend?.pattern, c.bend?.density);
+    // T: the base's tabs through the band, the slits kept clear of them
+    const tabs = baseTabs(d, c, m, lb, phi, lift, tOf(d, base.id), matOf(d, base.id).clearance);
+    // (4c: and the same tabs up into a rim ring on the walls' tops, the slits kept clear of them at the top too)
+    const ring = c.trayId ? ringOn(d, c.trayId) : null;
+    if (tabs?.tabs.length)
+      pattern = keepOut(pattern, tabs.tabs.flatMap((q) => [
+        { x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: -Infinity, y1: q.top + 2 * t },
+        ...(ring ? [{ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: H - 2 * t, y1: Infinity }] : []),
+      ]));
+    // 5b: a window where the box faces front, if that is in this band, the slits kept a web clear of it
+    const win = bendWindowAt(d, c, { x: -nrm.x, y: -nrm.y }, phi, lb, H, t);
+    if (win?.window) {
+      const q = win.window;
+      pattern = keepOut(pattern, [{ x0: q.s - q.w / 2 - 2 * t, x1: q.s + q.w / 2 + 2 * t, y0: q.y - q.h / 2 - 2 * t, y1: q.y + q.h / 2 + 2 * t }]);
+      pattern = { ...pattern, lines: { ...pattern.lines, paths: [...pattern.lines.paths, { pts: windowOutline(q), closed: true }] } };
+    }
+    out.push({ id: `${c.id}#${idx++}`, parent: A.id, child: B.id, edge: 'e1', r: Math.max(0, r), t, k: kk, Ro, phi, lb, trimP: 0, trimC: 0, span: [0, H], A: Aw, U, dIn, up, T1, T2, C: Cc, pattern, fits: r > 1e-6 && H > 1, wing: true, pos, ...(tabs?.tabs.length ? { tabs: tabs.tabs } : {}), ...(tabs?.short ? { tabsShort: true } : {}), ...(win?.window ? { window: win.window } : {}), ...(win?.short ? { windowShort: true } : {}) });
     pos += lb;
   }
   return out;
+}
+
+/**
+ * 5b: the tray's bend window in a band, if the outline faces front (-y in the base) somewhere along it: the outline's
+ * outward normal turns from `n0` by `phi` along the band. `short`: it faces front here but the window, its web and the
+ * band's edges leave no room.
+ */
+function bendWindowAt(d: Design, c: Connection, n0: P2, phi: number, lb: number, H: number, t: number): { window?: NonNullable<Band['window']>; short?: boolean } | null {
+  const tray = c.trayId ? d.trays[c.trayId] : undefined;
+  const w = tray?.bendWindow;
+  if (!w || matOf(d, c.a.panelId).kind !== 'plywood') return null;
+  const a0 = Math.atan2(n0.y, n0.x);
+  let da = -Math.PI / 2 - a0;
+  while (da < -1e-9) da += 2 * Math.PI;
+  if (da > phi + 1e-9) return null;
+  const s = (lb * da) / phi;
+  const ok = s - w.w / 2 - 2 * t >= 0 && s + w.w / 2 + 2 * t <= lb && w.y - w.h / 2 >= 3 * t && w.y + w.h / 2 <= H - 3 * t;
+  return ok ? { window: { s, y: w.y, w: w.w, h: w.h, shape: w.shape } } : { short: true };
+}
+
+/** 5b: a bend window's outline in band coordinates (a circle as a polygon of 48 sides). */
+function windowOutline(q: NonNullable<Band['window']>): P2[] {
+  if (q.shape === 'rect')
+    return [{ x: q.s - q.w / 2, y: q.y - q.h / 2 }, { x: q.s + q.w / 2, y: q.y - q.h / 2 }, { x: q.s + q.w / 2, y: q.y + q.h / 2 }, { x: q.s - q.w / 2, y: q.y + q.h / 2 }];
+  return Array.from({ length: 48 }, (_, i) => ({ x: q.s + (q.w / 2) * Math.cos((i * Math.PI) / 24), y: q.y + (q.h / 2) * Math.sin((i * Math.PI) / 24) }));
+}
+
+/** A bend tab's width along the band (mm, T): as a curved slot's tab. */
+export const bendTabWidth = (t: number) => Math.max(8, 3 * t);
+
+/**
+ * T: where the base's tabs go through a corner's band, or null where it has none (the tray asks for none, or its
+ * walls stand on the base, where `curveKindOf` holds the bands). One at the middle; two at the thirds past 120°;
+ * three past 240°. A band too short to leave its hinge room (the slits' keep-out and a web) either side of every tab
+ * takes none, and says so (`short`).
+ */
+function baseTabs(d: Design, c: Connection, m: MaterialProfile, lb: number, phi: number, lift: number, tB: number, clB: number): { tabs: { s: number; w: number; top: number }[]; short: boolean } | null {
+  const tray = c.trayId ? d.trays[c.trayId] : undefined;
+  if (!tray?.bendTabs || m.kind !== 'plywood' || lift >= tB - 1e-6) return null;
+  // 4b: seated, the band's own tabs down into the plate under the base (none without one); the notch's top is the band's bottom
+  const seated = tray.bendTabs === 'seated';
+  if (seated && !plateUnder(d, tray.baseId)) return null;
+  const t = m.thickness;
+  const n = phi > (4 * Math.PI) / 3 + 1e-6 ? 3 : phi > (2 * Math.PI) / 3 + 1e-6 ? 2 : 1;
+  const w = bendTabWidth(t) + clB;
+  const room = lb / (n + 1) - (w / 2 + 2 * t);
+  if (room < Math.max(4, 2 * t)) return { tabs: [], short: true };
+  return { tabs: Array.from({ length: n }, (_, k) => ({ s: (lb * (k + 1)) / (n + 1), w, top: seated ? 0 : tB - lift + clB / 2 })), short: false };
+}
+
+/** 4c: the rim ring on a tray's walls (`addTopRing`), or null. */
+export function ringOn(d: Design, trayId: string): Panel | null {
+  for (const id of d.order) if (d.panels[id]?.topRing?.tray === trayId) return d.panels[id];
+  return null;
+}
+
+/** 4b: the base plate laminated under a base (`addBasePlate`), or null. */
+export function plateUnder(d: Design, baseId: string): Panel | null {
+  for (const c of Object.values(d.connections)) {
+    if (c.kind !== 'laminate') continue;
+    const o = c.a.panelId === baseId ? c.b.panelId : c.b.panelId === baseId ? c.a.panelId : null;
+    const P = o ? d.panels[o] : undefined;
+    if (P?.place?.host === baseId && P.place.face === -1) return P;
+  }
+  return null;
+}
+
+/** A band's pattern with its lines kept out of some areas (band coordinates): straight lines cut short, paths through them dropped. */
+function keepOut(p: BandPattern, areas: { x0: number; x1: number; y0: number; y1: number }[]): BandPattern {
+  const inX = (x: number) => areas.filter((a) => x >= a.x0 && x <= a.x1);
+  const clip = (l: Seg): Seg[] => {
+    let parts: Seg[] = [l];
+    for (const a of inX(l.a.x)) {
+      parts = parts.flatMap((q) => {
+        const lo = Math.min(q.a.y, q.b.y), hi = Math.max(q.a.y, q.b.y);
+        const out: Seg[] = [];
+        if (lo < a.y0) out.push({ a: { x: q.a.x, y: lo }, b: { x: q.a.x, y: Math.min(hi, a.y0) } });
+        if (hi > a.y1) out.push({ a: { x: q.a.x, y: Math.max(lo, a.y1) }, b: { x: q.a.x, y: hi } });
+        return out;
+      });
+    }
+    // what is left of a slit too short to be one is left uncut
+    return parts.filter((q) => Math.abs(q.b.y - q.a.y) >= 2);
+  };
+  const hit = (q: { x: number; y: number }) => areas.some((a) => q.x >= a.x0 && q.x <= a.x1 && q.y >= a.y0 && q.y <= a.y1);
+  const L = p.lines;
+  return { ...p, lines: { scores: L.scores.flatMap(clip), cuts: L.cuts.flatMap(clip), paths: L.paths.filter((q) => !q.pts.some(hit)) } };
 }
 
 /** Is this wing's next wall folded off the base (so it cannot also continue the band in the net)? */
@@ -395,7 +498,57 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
     for (let j = 0; j < arcs.length; j++) {
       const b = bs[j], arc = arcs[j];
       const ext = 0.002 * b.lb;
-      g.cuts = [...(g.cuts ?? []), { panelId: base.id, poly: sector(j, -ext, b.lb + ext, -0.5, arc.r - b.r + clB / 2) }];
+      // T: the base is left whole where its tabs reach out through the band
+      const keep = tray.bendTabs === 'seated' ? [] : (b.tabs ?? []).map((q) => [q.s - (q.w - clB) / 2, q.s + (q.w - clB) / 2] as const);
+      const runs: [number, number][] = [];
+      let from = -ext;
+      for (const [k0, k1] of keep) {
+        runs.push([from, k0]);
+        from = k1;
+      }
+      runs.push([from, b.lb + ext]);
+      for (const [r0, r1] of runs) if (r1 - r0 > 1e-6) g.cuts = [...(g.cuts ?? []), { panelId: base.id, poly: sector(j, r0, r1, -0.5, arc.r - b.r + clB / 2) }];
+      const X = x0 + (b.pos ?? 0);
+      // 4c: the bend's tabs up into its slots in a rim ring on the walls' tops
+      const ring = ringOn(d, tray.id);
+      if (ring)
+        for (const q of b.tabs ?? []) {
+          const tR = tOf(d, ring.id), clR = matOf(d, ring.id).clearance;
+          const s0 = q.s - (q.w - clB) / 2, s1 = q.s + (q.w - clB) / 2;
+          const toRing = (p: P2) => {
+            const l = toLocal(ring.frame, toWorld(base.frame, p.x, p.y, 0));
+            return { x: l.x, y: l.y };
+          };
+          g.adds.push({ panelId: A.id, poly: [{ x: X + s0, y: H - 0.01 }, { x: X + s1, y: H - 0.01 }, { x: X + s1, y: H + tR }, { x: X + s0, y: H + tR }] });
+          g.holes.push({ panelId: ring.id, poly: sector(j, s0 - clR / 2, s1 + clR / 2, off - clR / 2 + CURVE_WEB, off + mA.thickness + clR / 2 + CURVE_WEB).map(toRing) });
+        }
+      const plate = tray.bendTabs === 'seated' ? plateUnder(d, base.id) : null;
+      if (plate) {
+        // 4b, seated: the base cut back all along; the band's tabs go down through the plate, in slots following the curve
+        const tP = tOf(d, plate.id), clP = matOf(d, plate.id).clearance;
+        const toPlate = (q: P2) => {
+          const l = toLocal(plate.frame, toWorld(base.frame, q.x, q.y, 0));
+          return { x: l.x, y: l.y };
+        };
+        for (const q of b.tabs ?? []) {
+          const s0 = q.s - (q.w - clB) / 2, s1 = q.s + (q.w - clB) / 2;
+          g.adds.push({ panelId: A.id, poly: [{ x: X + s0, y: 0.01 }, { x: X + s1, y: 0.01 }, { x: X + s1, y: -tP }, { x: X + s0, y: -tP }] });
+          g.holes.push({ panelId: plate.id, poly: sector(j, s0 - clP / 2, s1 + clP / 2, off - clP / 2 + CURVE_WEB, off + mA.thickness + clP / 2 + CURVE_WEB).map(toPlate) });
+        }
+        continue;
+      }
+      for (const q of b.tabs ?? []) {
+        // the tab's head outside the band, a play off its outer face, and its neck through the band's notch
+        const n0 = q.s - (q.w - clB) / 2, n1 = q.s + (q.w - clB) / 2, hd = Math.max(2, mA.thickness);
+        const out0 = off - clB / 2, out1 = out0 - hd;
+        const arcPts = (s0: number, s1: number, inward: number) => {
+          const k = Math.max(2, Math.ceil(((s1 - s0) / Math.max(1e-9, b.lb)) * arc.turn / 0.05));
+          return Array.from({ length: k + 1 }, (_, i) => onArc(j, s0 + ((s1 - s0) * i) / k, inward));
+        };
+        g.adds.push({ panelId: base.id, poly: [...arcPts(n0 - hd, n1 + hd, out1), onArc(j, n1 + hd, out0), onArc(j, n1, out0), ...arcPts(n1, n0, off + 0.5), onArc(j, n0, out0), onArc(j, n0 - hd, out0)] });
+        // its notch up from the band's bottom edge
+        g.cuts = [...(g.cuts ?? []), { panelId: A.id, poly: [{ x: X + q.s - q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: q.top }, { x: X + q.s - q.w / 2, y: q.top }] }];
+      }
     }
   // tabs need a web between their slots and the base's edge: under a wall standing at the edge (a fold) the bands are glued with teeth instead
   const want = curveKindOf(d, tray);
@@ -495,6 +648,20 @@ export function closingCorner(d: Design, t: Tray, corners = trayCorners(d, t)): 
   return corners.find((k) => k.a === t.closeAt) ?? corners.reduce<TrayCorner | undefined>((x, y) => (!x || -y.c.x + y.c.y > -x.c.x + x.c.y ? y : x), undefined);
 }
 
+/**
+ * 4d(ii): a tray whose closed strip is keyed in the middle of a straight wall: that wall, and the closing corner
+ * (bent round in one piece, its band the strip's last). Null when the tray does not ask for it, or the strip is keyed
+ * at the corner after all (it outgrew the sheet there).
+ */
+export function flatSeam(d: Design, t: Tray): { wall: string; close: Connection } | null {
+  if (t.seamRun !== 'flat') return null;
+  const corners = trayCorners(d, t);
+  const close = closingCorner(d, t, corners);
+  const c = close && d.connections[wingId(close.a, close.b)];
+  if (!c || c.kind !== 'fold' || !corners.every((k) => d.connections[wingId(k.a, k.b)]?.kind === 'fold')) return null;
+  return { wall: close!.b, close: c };
+}
+
 /** Plywood: a tray's walls joined round its corners in one piece are one strip; it is keyed shut once when it closes, and wherever it outgrows the sheet. */
 function planStrip(d: Design, t: Tray) {
   const corners = trayCorners(d, t);
@@ -506,23 +673,34 @@ function planStrip(d: Design, t: Tray) {
   const walls = new Set(corners.flatMap((k) => [k.a, k.b]));
   const closed = corners.length === walls.size && corners.every((k) => wing(k)?.kind === 'fold');
   const close = closed ? closingCorner(d, t, corners) : undefined;
-  if (close) wing(close).kind = 'key';
+  // 4d(ii): keyed in the middle of the wall after the closing corner, the corner bent in one piece
+  const flat = !!close && t.seamRun === 'flat';
+  if (close && !flat) wing(close).kind = 'key';
   // the walls in strip order, from just after the closing corner (or a wall nothing joins before)
   const next = new Map(corners.map((k) => [k.a, k]));
   const before = new Set(corners.filter((k) => wing(k)?.kind === 'fold').map((k) => k.b));
   let id = close ? close.b : [...walls].find((w) => !before.has(w));
   const seen = new Set<string>();
   const max = stripMax(d, m);
-  let acc = 0;
+  let acc = flat ? -(d.panels[close!.b]?.w ?? 0) / 2 : 0;
   while (id && !seen.has(id)) {
     seen.add(id);
     acc += d.panels[id]?.w ?? 0;
     const k = next.get(id);
     if (!k) break;
     const c = wing(k);
+    if (flat && k === close) {
+      // the strip's last run: the closing band and the first half of the wall it started from
+      if (acc + wingLength(d, c) + (d.panels[k.b]?.w ?? 0) / 2 > max + 1e-6) c.kind = 'key';
+      break;
+    }
     if (c.kind === 'fold') {
       const lb = wingLength(d, c);
-      const add = lb + (d.panels[k.b]?.w ?? 0);
+      // the closing corner's band goes with the wall before it: counted with the last wall (4d(i)); a strip that fitted
+      // with it fits as before, so only a strip too long for the sheet changes
+      const then = next.get(k.b);
+      const tail = then && then === close ? wingLength(d, wing(then)) + (flat ? (d.panels[close.b]?.w ?? 0) / 2 : 0) : 0;
+      const add = lb + (d.panels[k.b]?.w ?? 0) + tail;
       if (acc + add > max + 1e-6) {
         c.kind = 'key';
         acc = 0;

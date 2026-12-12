@@ -1,0 +1,2908 @@
+{
+ "box": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "c7d168773428ccf1"
+ },
+ "box/backWall=double": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "2a132d1a891f7fa1"
+ },
+ "box/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "c7d168773428ccf1"
+ },
+ "box/cornerJoin=open": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "404c08afb22ce231",
+  "pieces": "f479231acc8c41f3"
+ },
+ "box/cornerLock=lock": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "lock": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e8ace92146d4439a",
+  "pieces": "3f0542629813be68"
+ },
+ "box/display=low": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4e2b9415ece4b253",
+  "pieces": "a9932af4b32bd02a"
+ },
+ "box/double=all": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "7c8ab1e7ea7c7046"
+ },
+ "box/double=ends": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "e14b58aa569e1cb8"
+ },
+ "box/double=sides": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "84d81f39fe752d9c"
+ },
+ "box/finger=notch": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "71d23a87517d7bf1"
+ },
+ "box/finger=scoop": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "4c818a154745965c"
+ },
+ "box/flapsOn=end": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "c6801aedd91826cf"
+ },
+ "box/flapsOn=long": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "62b2ad6b6fd6841b"
+ },
+ "box/handles=grips": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "59b4ba072ef7b567"
+ },
+ "box/handles=slots": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "ae8deb3705b812e9"
+ },
+ "box/lid=arched": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f1f1cecd997a7631",
+  "pieces": "5e3500bf9963d39d"
+ },
+ "box/lid=brim": {
+  "boards": 10,
+  "joints": {
+   "fold": 4,
+   "glue": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "833b99243a09f021",
+  "pieces": "654617caa1e65e87"
+ },
+ "box/lid=chest": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "c7d168773428ccf1"
+ },
+ "box/lid=closed": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "ac6e53d1088ba325",
+  "pieces": "2885c9e85803e4be"
+ },
+ "box/lid=hinged": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "ac6e53d1088ba325",
+  "pieces": "82ed5ff4dfc43b69"
+ },
+ "box/lid=liftoff": {
+  "boards": 10,
+  "joints": {
+   "fold": 8,
+   "glue": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "704ce73b6d55678b",
+  "pieces": "d099a5fc1c7b78b1"
+ },
+ "box/lid=pins": {
+  "boards": 12,
+  "joints": {
+   "fold": 4,
+   "glue": 8,
+   "tabslot": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "bf657421ebf52c22",
+  "pieces": "b06566e4484a525c"
+ },
+ "box/lid=plug": {
+  "boards": 7,
+  "joints": {
+   "fold": 4,
+   "glue": 4,
+   "laminate": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "754cb1d2105f39a9",
+  "pieces": "5ec512f98479e24d"
+ },
+ "box/lid=screwed": {
+  "boards": 14,
+  "joints": {
+   "fold": 4,
+   "glue": 12,
+   "laminate": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f4f0108545d7eaa3",
+  "pieces": "b56aea838b4f2e93"
+ },
+ "box/overhang=plate": {
+  "boards": 6,
+  "joints": {
+   "fold": 4,
+   "glue": 4,
+   "laminate": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "7486551b8cb2e73b"
+ },
+ "box/rack=10": {
+  "boards": 6,
+  "joints": {
+   "butt": 3,
+   "fold": 4,
+   "glue": 4,
+   "laminate": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "bbd1ee227c82dc21",
+  "pieces": "6a7c7ca0bfaff2a6"
+ },
+ "box/rack=19": {
+  "boards": 6,
+  "joints": {
+   "butt": 3,
+   "fold": 4,
+   "glue": 4,
+   "laminate": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "bbd1ee227c82dc21",
+  "pieces": "61e63b282ca3d75e"
+ },
+ "box/rack=euro": {
+  "boards": 7,
+  "joints": {
+   "fold": 4,
+   "glue": 6
+  },
+  "issues": [
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside",
+   "val.holeOutside"
+  ],
+  "sheets": 1,
+  "record": "18e1efd865b0d8a8",
+  "pieces": "fcdfddce81d4644a"
+ },
+ "box/shape=poly": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f8842b38ae50d47d",
+  "pieces": "5932cbb9ea0a9623"
+ },
+ "box/shape=round": {
+  "boards": 2,
+  "joints": {
+   "glue": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "526fdccc39f35f2d",
+  "pieces": "db656e280acc07dd"
+ },
+ "box/shape=rounded": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a7751ab8ca396aac",
+  "pieces": "0769c7736be8c7d7"
+ },
+ "box/sizeAs=crease": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "368ad96d9a6ad6bc"
+ },
+ "box/sizeAs=outside": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "9f7ba614d25d30f2"
+ },
+ "box/spacesBy=count": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d5242da5ee405b70",
+  "pieces": "3761efb920b54eb8"
+ },
+ "box/spacesBy=size": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d5242da5ee405b70",
+  "pieces": "3761efb920b54eb8"
+ },
+ "box/stack=feet": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [
+   "val.tooBig"
+  ],
+  "sheets": 1,
+  "record": "462ab6d321739363",
+  "pieces": "d6b2493d46098e92"
+ },
+ "box/stackTab=center": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "170a943086bc49cc"
+ },
+ "box/topFlaps=half": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "5b706b7a2ddc6433"
+ },
+ "box/topFlaps=narrow": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "a78dccde99216ac8"
+ },
+ "box/window=circle": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "8db57f1452b3877f",
+  "pieces": "b1ef53de344f41d7"
+ },
+ "box/window=pattern": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "c7d168773428ccf1"
+ },
+ "box/window=rect": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "8db57f1452b3877f",
+  "pieces": "e5ee3cdb100c2a15"
+ },
+ "cardHolder": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "12805ddca91a19aa",
+  "pieces": "0f78d444d481e8ce"
+ },
+ "carton": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "51e3371be7813a21"
+ },
+ "carton/bottom=crash": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4c4f79d0f3673d1d",
+  "pieces": "7bfceea0f7b4918d"
+ },
+ "carton/bottom=full": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9b59cb2df1910a93",
+  "pieces": "538b6e70d67ce274"
+ },
+ "carton/bottom=fullLong": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "716eaa5b0c075316",
+  "pieces": "b468cce8e1db5dab"
+ },
+ "carton/bottom=open": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1450b19ee9819400",
+  "pieces": "99d51872753c56ed"
+ },
+ "carton/bottom=overlap": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "40c0ddba6d745705",
+  "pieces": "b4aa08c5a5034c3b"
+ },
+ "carton/bottom=reduced": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d4adc0cd5aae8042",
+  "pieces": "d8de4cc72a6c19da"
+ },
+ "carton/bottom=rsc": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "582c777267c159c8",
+  "pieces": "29745147253bc693"
+ },
+ "carton/bottom=seal": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "8a275169f67e8a33",
+  "pieces": "bc2079073b7a2cc2"
+ },
+ "carton/bottom=sideTuck": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "93b1f4246ca6de71",
+  "pieces": "e2177da591cc34b2"
+ },
+ "carton/bottom=tuck": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a380e560516f774",
+  "pieces": "8f725ae5ba2026d8"
+ },
+ "carton/bottomFrom=back": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "01e51decbb85e7df",
+  "pieces": "21de97151779fad2"
+ },
+ "carton/dust=without": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "c74b0b5e688c1dd7"
+ },
+ "carton/hanger=euro": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "331eac39046ebada",
+  "pieces": "5cb6354273ac1161"
+ },
+ "carton/hanger=round": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "331eac39046ebada",
+  "pieces": "1a27cb2e269e5fc8"
+ },
+ "carton/sizeAs=crease": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "d37bed2c49245836"
+ },
+ "carton/sizeAs=outside": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "5f51039ba7d6771c"
+ },
+ "carton/tear=strip": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b44a955c2148de68",
+  "pieces": "1acf6217634dbfee"
+ },
+ "carton/thumb=notch": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "28afa1b3dfca6838"
+ },
+ "carton/top=full": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "08acf022f77d57d2",
+  "pieces": "3c59be05f47c523d"
+ },
+ "carton/top=fullLong": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b077063809b49312",
+  "pieces": "9d22c6bb85a756b9"
+ },
+ "carton/top=gable": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 5,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1bc7f4f52aa59040",
+  "pieces": "e54fc277bb8d51e4"
+ },
+ "carton/top=open": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "39a8664bd6b89c2d",
+  "pieces": "38e9ee8157c00c2d"
+ },
+ "carton/top=overlap": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "60bc92b17d48171c",
+  "pieces": "c2934da3a271eb7f"
+ },
+ "carton/top=reduced": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "2fb9fe4e58d79bc1",
+  "pieces": "ade446e12c87aacb"
+ },
+ "carton/top=rsc": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e017ab0a6fa067d0",
+  "pieces": "7d29dd101f751307"
+ },
+ "carton/top=seal": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "39be1157221df74d",
+  "pieces": "ccc43b9152e37836"
+ },
+ "carton/top=sideTuck": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b704d373ef31ec16",
+  "pieces": "a213d0e833e827d3"
+ },
+ "carton/topFrom=front": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9c43f2cbb5b450e6",
+  "pieces": "9cd12aab62d443c9"
+ },
+ "carton/window=circle": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e03bf330f935b942",
+  "pieces": "dccc6a794ff2cc5d"
+ },
+ "carton/window=rect": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e03bf330f935b942",
+  "pieces": "237a89d6471fefd8"
+ },
+ "diceTower": {
+  "boards": 8,
+  "joints": {
+   "fold": 3,
+   "glue": 13,
+   "tabslot": 2
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "b96ca09bee1422ad",
+  "pieces": "9c562848e6597924"
+ },
+ "drawer": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f20394d4e42f820e",
+  "pieces": "e9e88804f9e36c81"
+ },
+ "drawer/double=ends": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "b901cbe86a1bcd49",
+  "pieces": "cfda8538f92d1e10"
+ },
+ "drawer/finger=notch": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f20394d4e42f820e",
+  "pieces": "5bae114e65b11003"
+ },
+ "drawer/sizeAs=crease": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f20394d4e42f820e",
+  "pieces": "ae5857c022a01243"
+ },
+ "drawer/sizeAs=outside": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f20394d4e42f820e",
+  "pieces": "200a96dbb0d313c4"
+ },
+ "envelope": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "157e259b24e7d16f",
+  "pieces": "1e8cb0b48dfa0718"
+ },
+ "envelope/flaps=pocket": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "3db47d4e74be2a46",
+  "pieces": "fa60a0bb2aec29e5"
+ },
+ "flatCard": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "73e9a886bc230611"
+ },
+ "flatCard/fold=half": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b796e3cae1ba858f",
+  "pieces": "7f445048c2a6707c"
+ },
+ "flatCard/hangHole=euro": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "c2c5d5ff6cc31022"
+ },
+ "flatCard/hangHole=round": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "140af66eafd0da5a"
+ },
+ "flatCard/rounded=round": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "59f3e409dc816b25"
+ },
+ "foldedStrip": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d712a3d792c590a",
+  "pieces": "fb7b1ba4e1c6d224"
+ },
+ "foldedStrip/code=0110": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "5234d6aa42e25cc8"
+ },
+ "foldedStrip/code=0111": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ffd6f4368292475a",
+  "pieces": "98f3fd5b66e9a322"
+ },
+ "foldedStrip/code=0112": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "8d149356371d6f22"
+ },
+ "foldedStrip/code=0119": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1471ec3293608a94",
+  "pieces": "6c6b227030d8560c"
+ },
+ "foldedStrip/code=0121": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ffd6f4368292475a",
+  "pieces": "3c0ce1462d863c0f"
+ },
+ "foldedStrip/code=0122": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "f6ffd9c8973cad9c"
+ },
+ "foldedStrip/code=0123": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d712a3d792c590a",
+  "pieces": "054280da93cf0c6f"
+ },
+ "foldedStrip/code=0129": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1471ec3293608a94",
+  "pieces": "8c29d30f678e15ea"
+ },
+ "foldedStrip/code=0130": {
+  "boards": 6,
+  "joints": {
+   "fold": 3,
+   "glue": 2
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide"
+  ],
+  "sheets": 1,
+  "record": "f3c88a7465c1839f",
+  "pieces": "05ef3cf1248fd840"
+ },
+ "foldedStrip/code=0752": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "d8b257d7fb99f13b"
+ },
+ "foldedStrip/code=0880": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b796e3cae1ba858f",
+  "pieces": "3776147acbf1d64d"
+ },
+ "foldedStrip/code=0900": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "6206c16ab1061383"
+ },
+ "foldedStrip/code=0901": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "5234d6aa42e25cc8"
+ },
+ "foldedStrip/code=0902": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "9ce342179ab1f209"
+ },
+ "foldedStrip/code=0903": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "e0f4be41d5b8b524",
+  "pieces": "598a3cefb236d229"
+ },
+ "foldedStrip/code=0904": {
+  "boards": 4,
+  "joints": {
+   "fold": 2,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "7871f2fc623f474d",
+  "pieces": "cdd6ffaf5931e4ff"
+ },
+ "foldedStrip/code=0905": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d712a3d792c590a",
+  "pieces": "37ad7fd6dc661e97"
+ },
+ "foldedStrip/code=0906": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d712a3d792c590a",
+  "pieces": "30be9e0791ee6711"
+ },
+ "foldedStrip/code=0907": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "cfc4260103022072",
+  "pieces": "2fa51ede712036ff"
+ },
+ "foldedStrip/code=0908": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ae0030629eace85a",
+  "pieces": "dae782ef0a4e8617"
+ },
+ "foldedStrip/code=0909": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "cfc4260103022072",
+  "pieces": "a97324d536c6ad8c"
+ },
+ "foldedStrip/code=0910": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "cfc4260103022072",
+  "pieces": "08e685d368e6d1c2"
+ },
+ "foldedStrip/code=0914": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit"
+  ],
+  "sheets": 1,
+  "record": "cfc4260103022072",
+  "pieces": "10b10e3dd1747fb0"
+ },
+ "foldedStrip/code=0920": {
+  "boards": 7,
+  "joints": {
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "141f74c308586232",
+  "pieces": "6fc5c5822cec1ab7"
+ },
+ "foldedStrip/code=0921": {
+  "boards": 7,
+  "joints": {
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [
+   "val.notJoined.noFit"
+  ],
+  "sheets": 1,
+  "record": "141f74c308586232",
+  "pieces": "b75cade916c3ff98"
+ },
+ "foldedStrip/code=0936": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.noFit"
+  ],
+  "sheets": 1,
+  "record": "0cda90a970a72b88",
+  "pieces": "b9f8ec87a3b33c61"
+ },
+ "foldedStrip/code=0937": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.noFit"
+  ],
+  "sheets": 1,
+  "record": "0cda90a970a72b88",
+  "pieces": "b3e0b7066056e34f"
+ },
+ "foldedStrip/code=0938": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.noFit"
+  ],
+  "sheets": 1,
+  "record": "0cda90a970a72b88",
+  "pieces": "15bec3b5d2f9cbc8"
+ },
+ "foldedStrip/code=0939": {
+  "boards": 8,
+  "joints": {
+   "fold": 7
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "a10efe2142d63563",
+  "pieces": "c7bfafecc52a8ad2"
+ },
+ "foldedStrip/code=0940": {
+  "boards": 7,
+  "joints": {
+   "fold": 6
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "d97a6b28025a54ea",
+  "pieces": "6f90317fc2e05cd8"
+ },
+ "foldedStrip/code=0941": {
+  "boards": 9,
+  "joints": {
+   "fold": 7,
+   "glue": 1
+  },
+  "issues": [
+   "val.collide",
+   "val.collide",
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "80704991141025da",
+  "pieces": "e6626f882215cb1a"
+ },
+ "foldedStrip/code=0942": {
+  "boards": 7,
+  "joints": {
+   "fold": 6
+  },
+  "issues": [
+   "val.collide",
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "d13dfb812b39dfaa",
+  "pieces": "5447e0b338a24320"
+ },
+ "foldedStrip/code=0943": {
+  "boards": 7,
+  "joints": {
+   "fold": 6
+  },
+  "issues": [
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "778ecd1e7cb51708",
+  "pieces": "36b439492c02bb7f"
+ },
+ "foldedStrip/code=0944": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [
+   "val.notJoined.noFit",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "4b4dee3aff904de4",
+  "pieces": "2b8ff425cb0199fe"
+ },
+ "foldedStrip/code=0945": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [
+   "val.collide",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "5c04483094223eac",
+  "pieces": "1bcc4d4ffc3b7bfd"
+ },
+ "foldedStrip/code=0946": {
+  "boards": 7,
+  "joints": {
+   "fold": 6
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "d97a6b28025a54ea",
+  "pieces": "6f90317fc2e05cd8"
+ },
+ "foldedStrip/code=0947": {
+  "boards": 9,
+  "joints": {
+   "fold": 8
+  },
+  "issues": [
+   "val.collide",
+   "val.collide",
+   "val.collide",
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "fd6eb94aea83f751",
+  "pieces": "8b773133664dd9d8"
+ },
+ "foldedStrip/code=0948": {
+  "boards": 9,
+  "joints": {
+   "fold": 8
+  },
+  "issues": [
+   "val.collide",
+   "val.notJoined.noFit",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "bc369674dc1bb809",
+  "pieces": "3e467af2f2933df6"
+ },
+ "foldedStrip/code=0949": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ef7c6e956ec524ef",
+  "pieces": "3b8ed23534e8d609"
+ },
+ "foldedStrip/code=0950": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [
+   "val.collide"
+  ],
+  "sheets": 1,
+  "record": "1782cce329ac6684",
+  "pieces": "ee66a861ee74ea83"
+ },
+ "foldedStrip/code=0952": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "03d84734a8273398"
+ },
+ "foldedStrip/code=0953": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "f204337d2bdb1ee4"
+ },
+ "foldedStrip/code=0965": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide"
+  ],
+  "sheets": 1,
+  "record": "ae0030629eace85a",
+  "pieces": "4ca37a2960a3a0ad"
+ },
+ "foldedStrip/code=0966": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide"
+  ],
+  "sheets": 1,
+  "record": "ae0030629eace85a",
+  "pieces": "23a9fcebe812a57d"
+ },
+ "foldedStrip/code=0967": {
+  "boards": 9,
+  "joints": {
+   "fold": 8
+  },
+  "issues": [
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.faceToFace",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "7cc6fb80ae18adb2",
+  "pieces": "63c2b33fd82f8e92"
+ },
+ "foldedStrip/code=0971": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.notJoined.noFit",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "72a0a676a48408f8",
+  "pieces": "a5c4678c4de5ab16"
+ },
+ "foldedStrip/code=0972": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "daeb753998c58174",
+  "pieces": "c4a5678a6a48c3e8"
+ },
+ "foldedStrip/code=0973": {
+  "boards": 6,
+  "joints": {
+   "fold": 5
+  },
+  "issues": [
+   "val.collide",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "196d7203d9b1b5bb",
+  "pieces": "8b5dd4ff19c39f33"
+ },
+ "foldedStrip/code=0974": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [
+   "val.collide"
+  ],
+  "sheets": 1,
+  "record": "2500a4be2bef5b43",
+  "pieces": "d79d05b3387a0215"
+ },
+ "foldedStrip/code=0975": {
+  "boards": 6,
+  "joints": {
+   "fold": 5
+  },
+  "issues": [
+   "val.collide",
+   "val.collide",
+   "val.collide",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "c127377833bbd0c3",
+  "pieces": "76a64ebea9f3d49b"
+ },
+ "foldedStrip/code=0976": {
+  "boards": 6,
+  "joints": {
+   "fold": 5
+  },
+  "issues": [
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.noFit",
+   "val.notJoined.sideBySide",
+   "val.notJoined.sideBySide",
+   "val.overlap",
+   "val.overlap",
+   "val.overlap"
+  ],
+  "sheets": 1,
+  "record": "dfb14c586a5e9ad4",
+  "pieces": "421369f8709a3bd6"
+ },
+ "folder": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "5f37a99c9a50a5ed",
+  "pieces": "2369346a2315c441"
+ },
+ "folderBox": {
+  "boards": 6,
+  "joints": {
+   "closure": 3,
+   "fold": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "c9054784558660c5",
+  "pieces": "45b9ceda175edfaa"
+ },
+ "folderBox/hinge=front": {
+  "boards": 6,
+  "joints": {
+   "closure": 3,
+   "fold": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "c9054784558660c5",
+  "pieces": "752e511e58d2e2c0"
+ },
+ "gridInsert": {
+  "boards": 3,
+  "joints": {
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "649227be5e350f58",
+  "pieces": "dd7302d6e3f5badb"
+ },
+ "insert": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "52cc6601ecc6b1b2"
+ },
+ "insert/profile=accordion": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "dcbaead54c13d6f6",
+  "pieces": "d203bbee071a6958"
+ },
+ "insert/profile=l": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ffd6f4368292475a",
+  "pieces": "0f0f634c0c59a51c"
+ },
+ "insert/profile=platform": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1570b4a9f893dbba",
+  "pieces": "2d31aca27e6a0536"
+ },
+ "insert/profile=z": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e2d72c3a1958203a",
+  "pieces": "13ce1e21a9ea3522"
+ },
+ "magazineFile": {
+  "boards": 5,
+  "joints": {
+   "fold": 1,
+   "glue": 7
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "4e2b9415ece4b253",
+  "pieces": "dbfd94e01843ee5b"
+ },
+ "magazineFile/uneven=uneven": {
+  "boards": 5,
+  "joints": {
+   "fold": 2,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "74c2f34bba721cfa",
+  "pieces": "e5990f78eccec1e7"
+ },
+ "mailer": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1a39f26d5dc3f604",
+  "pieces": "0f22de58c1845a96"
+ },
+ "organiser": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "8560732c240619be",
+  "pieces": "c51a113e4c74c6a4"
+ },
+ "organiser/lid=liftoff": {
+  "boards": 13,
+  "joints": {
+   "fold": 8,
+   "glue": 17,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "87aae4bdbe85fd2a",
+  "pieces": "f68fc5b16ae2625f"
+ },
+ "organiser/sizeMode=outer": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "8560732c240619be",
+  "pieces": "4584f4826878d755"
+ },
+ "pillow": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f06a26cff3abfe2f",
+  "pieces": "0a5b6f17e08cbf2f"
+ },
+ "pillow/close=tongue": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "47877bf5a0b12e24",
+  "pieces": "84006c0fbd63509f"
+ },
+ "pillow/thumb=notch": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f06a26cff3abfe2f",
+  "pieces": "d8d276a9a3f96b9a"
+ },
+ "ringBox": {
+  "boards": 8,
+  "joints": {
+   "closure": 1,
+   "fold": 6,
+   "glue": 7
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d826479ee9d4f49",
+  "pieces": "8c52c9e18805a201"
+ },
+ "sleeve": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "aac418ff06d6e9fc"
+ },
+ "sleeve/pull=both": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "f691204689fd04a8"
+ },
+ "sleeve/pull=front": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "0678c4b304834bbb"
+ },
+ "sleeve/sizeAs=crease": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "582ab5ccdc262b94"
+ },
+ "sleeve/sizeAs=outside": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "cd167f09798cd659"
+ },
+ "sleeve/window=circle": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "5499efb16ad3815a",
+  "pieces": "723af9022e19f51c"
+ },
+ "sleeve/window=rect": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "5499efb16ad3815a",
+  "pieces": "780ebf7c299ff338"
+ },
+ "stand": {
+  "boards": 7,
+  "joints": {
+   "fold": 3,
+   "glue": 11
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6001503329127f96",
+  "pieces": "b30043fab198a94a"
+ },
+ "stand/angle=15": {
+  "boards": 7,
+  "joints": {
+   "fold": 3,
+   "glue": 11
+  },
+  "issues": [
+   "val.standDepth"
+  ],
+  "sheets": 1,
+  "record": "6001503329127f96",
+  "pieces": "600b4e52e0a54582"
+ },
+ "stand/angle=30": {
+  "boards": 7,
+  "joints": {
+   "fold": 3,
+   "glue": 11
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6001503329127f96",
+  "pieces": "5d9fe0ca27611927"
+ },
+ "stand/angle=45": {
+  "boards": 7,
+  "joints": {
+   "fold": 3,
+   "glue": 11
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6001503329127f96",
+  "pieces": "4d238c3778811c72"
+ },
+ "style:accordionPad": {
+  "boards": 5,
+  "joints": {
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "dcbaead54c13d6f6",
+  "pieces": "d203bbee071a6958"
+ },
+ "style:angleGuard": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ffd6f4368292475a",
+  "pieces": "0f0f634c0c59a51c"
+ },
+ "style:autoBottom": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4c4f79d0f3673d1d",
+  "pieces": "7bfceea0f7b4918d"
+ },
+ "style:bellyBand": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b4ce0aa7755797a2",
+  "pieces": "eb77b74c6290abe5"
+ },
+ "style:counterDisplay": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "3a71cd604eb4ec22",
+  "pieces": "9464604632ca988a"
+ },
+ "style:diamondEnvelope": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "157e259b24e7d16f",
+  "pieces": "1e8cb0b48dfa0718"
+ },
+ "style:drawerBox": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f20394d4e42f820e",
+  "pieces": "e9e88804f9e36c81"
+ },
+ "style:folderBox": {
+  "boards": 6,
+  "joints": {
+   "closure": 3,
+   "fold": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "c9054784558660c5",
+  "pieces": "45b9ceda175edfaa"
+ },
+ "style:folderBoxFront": {
+  "boards": 6,
+  "joints": {
+   "closure": 3,
+   "fold": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "c9054784558660c5",
+  "pieces": "752e511e58d2e2c0"
+ },
+ "style:gable": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 5,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1bc7f4f52aa59040",
+  "pieces": "e54fc277bb8d51e4"
+ },
+ "style:giftCardHolder": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "12805ddca91a19aa",
+  "pieces": "0f78d444d481e8ce"
+ },
+ "style:gridInsert": {
+  "boards": 3,
+  "joints": {
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "649227be5e350f58",
+  "pieces": "dd7302d6e3f5badb"
+ },
+ "style:headerCard": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b796e3cae1ba858f",
+  "pieces": "f8f5454859cbf119"
+ },
+ "style:hexBox": {
+  "boards": 8,
+  "joints": {
+   "closure": 1,
+   "fold": 7,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6cc585ecded5031b",
+  "pieces": "961eefd9e5ebd642"
+ },
+ "style:hexLid": {
+  "boards": 14,
+  "joints": {
+   "fold": 10,
+   "glue": 14
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "80917cc3894ffa3f",
+  "pieces": "78f66df0bd27f5d2"
+ },
+ "style:hingedTray": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "ac6e53d1088ba325",
+  "pieces": "82ed5ff4dfc43b69"
+ },
+ "style:insertPlatform": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "1570b4a9f893dbba",
+  "pieces": "2d31aca27e6a0536"
+ },
+ "style:lockMailer": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "ceb75a51786ee7f9",
+  "pieces": "69bb8e2e2ac338f6"
+ },
+ "style:lockTray": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "lock": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e8ace92146d4439a",
+  "pieces": "83c180655bfcbf33"
+ },
+ "style:openSleeve": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "141b0151cc8b26f8",
+  "pieces": "aac418ff06d6e9fc"
+ },
+ "style:openSnap": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "39a8664bd6b89c2d",
+  "pieces": "38e9ee8157c00c2d"
+ },
+ "style:openTray": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "e9156066684f108c"
+ },
+ "style:openTuck": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 1,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "77203effdfb15f31",
+  "pieces": "38faf576388ea5a8"
+ },
+ "style:penCup": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f8842b38ae50d47d",
+  "pieces": "0bf3328b766e6fbd"
+ },
+ "style:phoneStand": {
+  "boards": 5,
+  "joints": {
+   "fold": 3,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "2b694895a67d3172",
+  "pieces": "7cafdca0d4c17cfb"
+ },
+ "style:pillowPack": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f06a26cff3abfe2f",
+  "pieces": "0a5b6f17e08cbf2f"
+ },
+ "style:pillowTongue": {
+  "boards": 2,
+  "joints": {
+   "fold": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "47877bf5a0b12e24",
+  "pieces": "84006c0fbd63509f"
+ },
+ "style:pocketEnvelope": {
+  "boards": 1,
+  "joints": {},
+  "issues": [],
+  "sheets": 1,
+  "record": "3db47d4e74be2a46",
+  "pieces": "fa60a0bb2aec29e5"
+ },
+ "style:presFolder": {
+  "boards": 4,
+  "joints": {
+   "fold": 3
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "5f37a99c9a50a5ed",
+  "pieces": "2369346a2315c441"
+ },
+ "style:ringBox": {
+  "boards": 8,
+  "joints": {
+   "closure": 1,
+   "fold": 6,
+   "glue": 7
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4d826479ee9d4f49",
+  "pieces": "8c52c9e18805a201"
+ },
+ "style:rollEndMailer": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "4e28f9728aa69a99",
+  "pieces": "2361fc4d52cf8378"
+ },
+ "style:rolledDrawer": {
+  "boards": 10,
+  "joints": {
+   "butt": 4,
+   "fold": 7,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "b901cbe86a1bcd49",
+  "pieces": "cfda8538f92d1e10"
+ },
+ "style:rolledTray": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "84d81f39fe752d9c"
+ },
+ "style:rolledTwoPiece": {
+  "boards": 10,
+  "joints": {
+   "fold": 8,
+   "glue": 8
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "7ad5ff410449342f",
+  "pieces": "86c2d09f8cfb06f1"
+ },
+ "style:roundBox": {
+  "boards": 2,
+  "joints": {
+   "glue": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "526fdccc39f35f2d",
+  "pieces": "db656e280acc07dd"
+ },
+ "style:rte": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a380e560516f774",
+  "pieces": "8f725ae5ba2026d8"
+ },
+ "style:rteHanger": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "5246f648289c2c73",
+  "pieces": "231773682a0947c3"
+ },
+ "style:sealed": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 3,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4785201c373e9e56",
+  "pieces": "2617e6cf326df318"
+ },
+ "style:snapHanger": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "331eac39046ebada",
+  "pieces": "5cb6354273ac1161"
+ },
+ "style:ste": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "68d7aa76e2f491b6",
+  "pieces": "18a08866cfdf2504"
+ },
+ "style:steHanger": {
+  "boards": 7,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 5,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "726a218db3123df7",
+  "pieces": "90e4e4494d837815"
+ },
+ "style:tearMailer": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "b9477952cfcac310",
+  "pieces": "8d5fd30f995a83f3"
+ },
+ "style:trayLid": {
+  "boards": 10,
+  "joints": {
+   "fold": 8,
+   "glue": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "704ce73b6d55678b",
+  "pieces": "d099a5fc1c7b78b1"
+ },
+ "style:tuckMailer": {
+  "boards": 6,
+  "joints": {
+   "closure": 1,
+   "fold": 4,
+   "glue": 5
+  },
+  "issues": [],
+  "sheets": 2,
+  "record": "a90cb890810e61be",
+  "pieces": "9020093db835c51d"
+ },
+ "style:tuckSnap": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "9a2068866ae28608",
+  "pieces": "51e3371be7813a21"
+ },
+ "style:uLiner": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a3db156b3332de30",
+  "pieces": "52cc6601ecc6b1b2"
+ },
+ "style:windowCarton": {
+  "boards": 6,
+  "joints": {
+   "butt": 4,
+   "closure": 2,
+   "fold": 4,
+   "glue": 1
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e03bf330f935b942",
+  "pieces": "f7a8a7acfe311bc6"
+ },
+ "style:zProfile": {
+  "boards": 3,
+  "joints": {
+   "fold": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e2d72c3a1958203a",
+  "pieces": "13ce1e21a9ea3522"
+ },
+ "tray": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "e9156066684f108c"
+ },
+ "tray/backWall=double": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "1a1f5b5ce1182937"
+ },
+ "tray/boxFeet=corner": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "e9156066684f108c"
+ },
+ "tray/cornerJoin=open": {
+  "boards": 5,
+  "joints": {
+   "butt": 4,
+   "fold": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "404c08afb22ce231",
+  "pieces": "a5112f64b3ffc765"
+ },
+ "tray/cornerLock=lock": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "lock": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "e8ace92146d4439a",
+  "pieces": "83c180655bfcbf33"
+ },
+ "tray/display=low": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "4e2b9415ece4b253",
+  "pieces": "f2fa86db3a4e3042"
+ },
+ "tray/double=all": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "3dd861153d2b3bd5"
+ },
+ "tray/double=ends": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "17c4fda7dd1b6244"
+ },
+ "tray/double=sides": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "0a0e0ddc3bfb561c",
+  "pieces": "d869085a268bdbcb"
+ },
+ "tray/flapsOn=end": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "41ec74bcfaa672d5"
+ },
+ "tray/flapsOn=long": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "59e00c5d0b2e2bbc"
+ },
+ "tray/handles=grips": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "245f60c4162ab4e0"
+ },
+ "tray/handles=slots": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "fe59e26daa7026f4"
+ },
+ "tray/shape=poly": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 6
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "f8842b38ae50d47d",
+  "pieces": "58facccf4a544f73"
+ },
+ "tray/shape=round": {
+  "boards": 2,
+  "joints": {
+   "glue": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "526fdccc39f35f2d",
+  "pieces": "2f7ffd15b819e868"
+ },
+ "tray/shape=rounded": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "a7751ab8ca396aac",
+  "pieces": "cf61f15f4b19e97d"
+ },
+ "tray/sizeAs=crease": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "18a960ab47a04614"
+ },
+ "tray/sizeAs=outside": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "b493bed3779adb28"
+ },
+ "tray/spacesBy=count": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d5242da5ee405b70",
+  "pieces": "fadccd9296bfbcb1"
+ },
+ "tray/spacesBy=size": {
+  "boards": 8,
+  "joints": {
+   "fold": 4,
+   "glue": 13,
+   "halflap": 2
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "d5242da5ee405b70",
+  "pieces": "fadccd9296bfbcb1"
+ },
+ "tray/stack=feet": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [
+   "val.tooBig"
+  ],
+  "sheets": 1,
+  "record": "462ab6d321739363",
+  "pieces": "d78ed9351d31d136"
+ },
+ "tray/stackTab=center": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "5aa01886eefdef43"
+ },
+ "tray/topFlaps=half": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "b86e6bd7b0e5ad44"
+ },
+ "tray/topFlaps=narrow": {
+  "boards": 7,
+  "joints": {
+   "fold": 6,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "9347ba08056f9d9c"
+ }
+}

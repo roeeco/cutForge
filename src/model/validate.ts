@@ -27,7 +27,7 @@ import polygonClipping from 'polygon-clipping';
 import { outlineText } from '../text/outline';
 import type { FontId } from '../text/fonts';
 import { constructionSet } from './place';
-import { bandOf, foldRadius } from './bands';
+import { bandLink, bandOf, foldRadius } from './bands';
 import { cornerOf, wingBands } from './wings';
 import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
@@ -87,7 +87,10 @@ export function validate(d: Design): Issue[] {
       if (lineSplits(p, ln)) issues.push({ key: 'val.lineSplits', vars: { panel: p.name }, target: { kind: 'panel', id } });
       else if (lineOutside(p, ln)) issues.push({ key: 'val.lineOutside', vars: { panel: p.name }, target: { kind: 'panel', id } });
     }
+    // 5a: a board left no straight part between two bands (a half-round end) is no sliver
+    const link = bandLink(d, id);
     for (const r of own.rings) {
+      if (link) break;
       const pts = r.map((e) => e.a);
       const per = r.reduce((s2, e) => s2 + segLength(e), 0);
       if (per > 0 && (2 * Math.abs(polygonArea(pts))) / per < min / 2) issues.push({ key: 'val.sliver', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
@@ -96,7 +99,7 @@ export function validate(d: Design): Issue[] {
     // a sketch whose edges cross (BUGFIX_PLAN B10: edits refuse this; older files may have one)
     if (crossesItself(sketchRing(p).map((e) => e.a))) issues.push({ key: 'val.selfCross', vars: { panel: p.name }, target: { kind: 'panel', id } });
     // joints on opposite edges that leave less than the web between them (a narrow wall with corner joints both sides, BUGFIX_PLAN B13)
-    if (thinBetweenJoints(p, notches, min)) issues.push({ key: 'val.sliver', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
+    if (!link && thinBetweenJoints(p, notches, min)) issues.push({ key: 'val.sliver', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
     const band = jointBands(p, notches);
     for (const dt of p.details) {
       const k = shapeFit(fit, p, dt, isOutlineShape(p, dt.id)) ?? (cutNearJoint(band, dt, min) ? 'val.tooThin' : null);
@@ -278,7 +281,8 @@ export function panelFit(d: Design, p: Panel): PanelFit {
   const inset = [0, 1, 2, 3].map((e) => Math.max(0, ...(notches[`e${e}`] ?? []).map((n) => n.depth)));
   const lim = { x0: inset[3], y0: inset[0], x1: p.w - inset[1], y1: p.h - inset[2] };
   const own = ownOutline(p);
-  const plainRect = own.rings.length === 1 && isRectSketch(p) && own.rings[0].length === 4 && own.rings[0].every((e, i) => e.key === `e${i}`);
+  // (G2: a wall running past slotted corners is notched deep at its ends only: its shapes are checked against its outline)
+  const plainRect = !p.ext?.slot && own.rings.length === 1 && isRectSketch(p) && own.rings[0].length === 4 && own.rings[0].every((e, i) => e.key === `e${i}`);
   return { min, lim, own, plainRect, outlines: own.rings.flatMap((r) => panelOutlines(p, notches, r)) };
 }
 
@@ -608,6 +612,8 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
     // run into each other (the owner's report of 20 November: a 4-to-8 loft folded with four "run into each other"
     // problems, from the faces' thickness at its sharp top corners). Boards keep the check: they are thick.
     if (d.make?.as === 'fold' && meetAtCorner(d, c.a, c.b)) continue;
+    // 5a: a board with no straight part between two bands (a half-round end) only touches what the bands curve round
+    if (c.depth <= TOUCH_EPS && c.extent < SHORT_CONTACT && (bandLink(d, c.a) || bandLink(d, c.b))) continue;
     const key: MsgKey =
       c.depth > TOUCH_EPS
         ? 'val.collide'

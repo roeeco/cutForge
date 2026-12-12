@@ -131,6 +131,11 @@ export type RoundShape = {
    * start and close on a flat place. Added when a circle or oval is walled.
    */
   seam?: { at: number; w: number };
+  /**
+   * PLYWOOD_ENGINE_PLAN.md 4d(i): a second seam flat across from the first, so a wall too long for the sheet stands on
+   * two flats and is keyed at each, in two strips. Absent: one flat, as before.
+   */
+  seamB?: { at: number; w: number };
 };
 export type WallCorner = 'tl' | 'tr' | 'bl' | 'br';
 export type WallSketch = {
@@ -180,7 +185,7 @@ export type Panel = {
    * Derived (re-made by `solve`): how far a wall reaches past the start/end of
    * its parent edge, to close an inside corner of a tray.
    */
-  ext?: { s: number; e: number };
+  ext?: { s: number; e: number; /** G2: the reach is a slotted corner's (`Tray.slotCorners`), crossed in half-laps. */ slot?: true };
   /**
    * Derived (with `ext`): the ends of a wall at a rigid outside corner (`Tray.outsideCorners`), each with how far of its
    * `ext` reaches past the corner (0 at an acute corner, where the wall's end is only left untrimmed). Its joint there is
@@ -231,6 +236,8 @@ export type Panel = {
    * box on every solve. Absent: none.
    */
   pinLid?: PinLid;
+  /** PLYWOOD_ENGINE_PLAN.md 4c: a rim ring lying on the walls' tops of this tray (a bent-wall box's), held by their tabs and the bends' top tabs. */
+  topRing?: { tray: string };
   /**
    * A lid that follows the walls (the owner, 5 December 2026; src/model/followLid.ts): this board is the first of a
    * chain folded off a box wall's top edge, lying on the tops of the walls beside it. How it locks at the far wall,
@@ -263,9 +270,24 @@ export type Panel = {
 };
 
 /** A board's stacking edges (milestone 177): see `Panel.stack`. */
-export type PanelStack = { h: number; w: number; inset: number; play: number };
+export type PanelStack = {
+  h: number;
+  w: number;
+  inset: number;
+  play: number;
+  /** PLYWOOD_ENGINE_PLAN.md G5: the feet's inner flanks a quarter round (and the tongue's shoulders hollowed to take them); absent: sloped, as before. */
+  shape?: 'steps';
+  /** G5: no tongue on this board (a front scooped down in the middle); absent: a tongue, as before. */
+  tongue?: false;
+};
 /** A lid hinged on pins (milestone 176): see `Panel.pinLid`. `knuckles` per hinge (odd: the outer ones on the wall), `play` between knuckles along the pin (mm), `open` the angle it rests at (degrees). */
-export type PinLid = { tray: string; pin: number; knuckles: number; play: number; open: number };
+export type PinLid = {
+  tray: string; pin: number; knuckles: number; play: number; open: number;
+  /** PLYWOOD_ENGINE_PLAN.md G1: hinged on the front wall (e0) instead of the back (e2), one of two lids meeting over a divider. */
+  edge?: 'front';
+  /** How far the lid reaches from its hinge's wall (mm, its outside); the whole depth when absent. */
+  span?: number;
+};
 /** A pin hinge's knuckle (milestone 176): see `Panel.knuckle`. */
 export type PanelKnuckle = { lid: string; on: 'lid' | 'wall'; k: number };
 
@@ -853,6 +875,11 @@ export type Tray = {
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**
+   * PLYWOOD_ENGINE_PLAN.md 4d(ii): where a closed plywood strip is keyed shut: at its closing corner (absent, as
+   * before) or in the middle of the straight wall after it (`flat`), the corner then bent round in one piece.
+   */
+  seamRun?: 'flat';
+  /**
    * Milestone 68: an open base (`open`): the base only places the walls (never
    * cut or joined); the walls fold off each other in one strip, glued at one
    * corner (the back left): a tube. Absent: a base that is cut.
@@ -892,6 +919,18 @@ export type Tray = {
   ends?: { top?: EndSpec; bottom?: EndSpec };
   /** Milestone 65: what holds its curved walls to the base (glue teeth, tabs in curved slots, nothing); absent: by the base and material (`curveKindOf`). */
   curveKind?: 'teeth' | 'tabslot' | 'none';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md T: tabs midway along its bends. *base*: where its walls stand down beside the base (plywood
+   * fingers), the base keeps a tab at each bend's middle (two, at its thirds, past 120°; three past 240°) reaching out
+   * through a notch in the band's bottom edge, a head outside it; the band's slits are kept clear of it. *seated* (4b):
+   * on a box standing on a base plate, the band's bottom edge grows a tab there, down into a slot in the plate. Absent: none.
+   */
+  bendTabs?: 'base' | 'seated';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md 5b: a window cut in the bend where the box faces front (`w` × `h`, its middle `y` up the
+   * wall), the slits kept a web clear of it. Absent: none.
+   */
+  bendWindow?: { shape: 'circle' | 'rect'; w: number; h: number; y: number };
   /** Milestone 71: this tray is the telescoping lid of the tray named (its base follows that box's outline, turned over on top of it). */
   lidOf?: string;
   /**
@@ -900,7 +939,12 @@ export type Tray = {
    * outer face on knuckles in the side walls (discs turning in them, its back wall's pins in their slots). Absent: a
    * cap that lifts off.
    */
-  chest?: { open: number };
+  /**
+   * `split` (PLYWOOD_ENGINE_PLAN.md 6b): the line the box and its lid part along falls this much (mm) from a level run
+   * at the back (the knuckles') to the front, the lid's side and front walls reaching down as far as the box's are cut
+   * away, a tongue on the lid's front in a notch in the box's. Absent or 0: level, as before.
+   */
+  chest?: { open: number; split?: number };
   /** A lid of its own moved by the student (milestone 76): where it lies beside its box, the corner of its outline nearest the box's front left, in the box base's coordinates. Absent: at the box's front right, 20 mm clear. */
   lidAt?: { x: number; y: number };
   /**
@@ -918,6 +962,12 @@ export type Tray = {
    * and the square ends leave a wedge open at the corner.
    */
   outsideCorners?: 'reach';
+  /**
+   * PLYWOOD_ENGINE_PLAN.md G2: slotted corners. At each square outside corner both walls run on past the other's outer
+   * face by this much (mm) and cross it in half-laps (each cut halfway down, the one from its top, the other from its
+   * bottom), no glue; the slotted box's corner on a box of its own. Absent: the tray's corner joint.
+   */
+  slotCorners?: number;
 };
 
 /** How a carton's top closes (milestones 68, C2). */

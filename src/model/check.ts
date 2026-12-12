@@ -143,6 +143,8 @@ function sketch(s: unknown, where: string) {
       if (k.round.rEnd !== undefined) num(k.round.rEnd, `${where}.round.rEnd`, { min: 0 });
       // its seam flat (milestone 65)
       if (k.round.seam !== undefined && !(isObj(k.round.seam) && Number.isFinite(k.round.seam.at) && Number.isFinite(k.round.seam.w) && k.round.seam.w > 0)) delete k.round.seam;
+      // and a second one across from it (PLYWOOD_ENGINE_PLAN.md 4d(i)), only beside a first
+      if (k.round.seamB !== undefined && !(k.round.seam && isObj(k.round.seamB) && Number.isFinite(k.round.seamB.at) && Number.isFinite(k.round.seamB.w) && k.round.seamB.w > 0)) delete k.round.seamB;
     }
   } else if (k.kind === 'wall') {
     // a matched wall's leader (milestone 46): a link to a board that is not there is dropped (solve keeps the shape)
@@ -203,6 +205,10 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   if (x.stack !== undefined && !(isObj(x.stack) && ['h', 'w', 'inset', 'play'].every((k) => Number.isFinite(x.stack[k]) && x.stack[k] >= 0 && x.stack[k] < 1000))) delete x.stack;
   // a pin-hinged lid and its knuckles (milestone 176): a bad record is dropped, the board kept
   if (x.pinLid !== undefined && !(isObj(x.pinLid) && typeof x.pinLid.tray === 'string' && ['pin', 'knuckles', 'play', 'open'].every((k) => Number.isFinite(x.pinLid[k]) && x.pinLid[k] > 0 && x.pinLid[k] < 1000))) delete x.pinLid;
+  // G1: a lid on the front wall, reaching part of the way: a bad value is dropped, the lid kept on the back, whole
+  if (isObj(x.pinLid) && x.pinLid.edge !== undefined && x.pinLid.edge !== 'front') delete x.pinLid.edge;
+  if (isObj(x.pinLid) && x.pinLid.span !== undefined && !(Number.isFinite(x.pinLid.span) && x.pinLid.span > 0 && x.pinLid.span < 10000)) delete x.pinLid.span;
+  if (x.topRing !== undefined && !(isObj(x.topRing) && typeof x.topRing.tray === 'string')) delete x.topRing;
   if (x.disc !== undefined && !(isObj(x.disc) && typeof x.disc.lid === 'string' && (x.disc.side === 'left' || x.disc.side === 'right'))) delete x.disc;
   if (x.knuckle !== undefined && !(isObj(x.knuckle) && typeof x.knuckle.lid === 'string' && (x.knuckle.on === 'lid' || x.knuckle.on === 'wall') && Number.isInteger(x.knuckle.k) && x.knuckle.k >= 0)) delete x.knuckle;
   // a cleat's board (milestone 179): an unknown kind is dropped, the board kept
@@ -379,6 +385,7 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.fixes !== undefined && !isObj(x.fixes)) delete x.fixes;
   if (x.fixPlan !== undefined && !isObj(x.fixPlan)) delete x.fixPlan;
   if (x.closeAt !== undefined && typeof x.closeAt !== 'string') delete x.closeAt;
+  if (x.seamRun !== undefined && x.seamRun !== 'flat') delete x.seamRun;
   // cartons (milestone 68)
   if (x.base !== undefined && x.base !== 'open') delete x.base;
   if (x.top !== undefined && !(TRAY_TOPS as string[]).includes(x.top)) delete x.top;
@@ -392,8 +399,16 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.sleeve !== undefined && x.sleeve !== true) delete x.sleeve;
   if (x.shellOf !== undefined && typeof x.shellOf !== 'string') delete x.shellOf;
   if (x.chest !== undefined && !(isObj(x.chest) && Number.isFinite(x.chest.open) && x.chest.open > 0 && x.chest.open <= 180)) delete x.chest;
+  else if (x.chest && x.chest.split !== undefined && !(Number.isFinite(x.chest.split) && x.chest.split > 0)) delete x.chest.split;
   if (x.insideCorners !== undefined && x.insideCorners !== 'finger') delete x.insideCorners;
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;
+  // G2 and T: slotted corners' reach and tabs along the bends; a bad value is dropped, the tray kept
+  if (x.slotCorners !== undefined && !(Number.isFinite(x.slotCorners) && x.slotCorners > 0 && x.slotCorners < 1000)) delete x.slotCorners;
+  if (x.bendTabs !== undefined && x.bendTabs !== 'base' && x.bendTabs !== 'seated') delete x.bendTabs;
+  if (x.bendWindow !== undefined) {
+    const w = x.bendWindow as Record<string, unknown> | null;
+    if (!w || typeof w !== 'object' || (w.shape !== 'circle' && w.shape !== 'rect') || !['w', 'h', 'y'].every((k) => typeof w[k] === 'number' && Number.isFinite(w[k] as number) && (w[k] as number) > 0)) delete x.bendWindow;
+  }
   if (x.lidAt !== undefined && !(isObj(x.lidAt) && Number.isFinite(x.lidAt.x) && Number.isFinite(x.lidAt.y) && Math.abs(x.lidAt.x) <= COORD_LIMIT && Math.abs(x.lidAt.y) <= COORD_LIMIT)) delete x.lidAt;
   if (x.pin !== undefined) {
     if (!isObj(x.pin)) delete x.pin;

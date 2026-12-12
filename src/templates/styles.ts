@@ -71,6 +71,9 @@ export const STYLES: StyleDef[] = [
   { id: 'rolledDrawer', structure: 'drawer', words: { double: 'ends' }, group: 'boxes', uses: ['gift', 'jewelry'], status: 'stable' },
   // milestone 155: new styles on the engine as it is
   { id: 'roundBox', structure: 'box', words: { shape: 'round', lid: 'none' }, group: 'boxes', uses: ['gift'], status: 'stable' },
+  // PLYWOOD_ENGINE_PLAN.md 4e (Oval Box): the round box drawn long, its ends half round; at least half as long again as
+  // it is wide, so a round box of the usual proportions stays a round box
+  { id: 'ovalBox', structure: 'box', words: { shape: 'round', lid: 'none' }, sizes: { width: 240, depth: 110, height: 60 }, fits: (p) => Math.max(Number(p.width), Number(p.depth)) >= 1.5 * Math.min(Number(p.width), Number(p.depth)), group: 'boxes', uses: ['gift', 'stationery'], status: 'beta' },
   { id: 'penCup', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'none' }, sizes: { width: 75, depth: 75, height: 100 }, group: 'boxes', uses: ['stationery'], status: 'stable' },
   { id: 'windowCarton', structure: 'carton', words: { top: 'tuck', bottom: 'snap', window: 'rect' }, sizes: { width: 70, depth: 40, height: 110 }, group: 'cartons', uses: ['retail', 'food'], status: 'stable' },
   // milestone 156: the insert's profiles (FEFCO 09), on the strip builder
@@ -98,6 +101,15 @@ export const STYLES: StyleDef[] = [
   { id: 'stackRack', structure: 'shelf', words: { rails: 'rails', stack: 'feet' }, sizes: { shelves: 4 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
   // milestone 176 (E5, plywood; boxes.py's IntegratedHingeBox, UniversalBox's hinge edges): a lid on pin hinges
   { id: 'pinHinge', structure: 'box', words: { lid: 'pins' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // PLYWOOD_PRESETS_PLAN.md §3.1 (P2), on pins (the owner, 11 December 2026): a low keepsake box on an overhanging base,
+  // a square gift box, and a tall bottle box with a window cut in its front
+  { id: 'keepsake', structure: 'box', words: { lid: 'pins', overhang: 'plate' }, sizes: { width: 100, depth: 70, height: 35 }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  { id: 'giftBox', structure: 'box', words: { lid: 'pins' }, sizes: { width: 120, depth: 120, height: 60 }, fits: (p) => Math.abs(Number(p.width) - Number(p.depth)) < 0.5 && Number(p.height) < 1.5 * Number(p.width), group: 'boxes', uses: ['gift'], status: 'beta' },
+  { id: 'bottleBox', structure: 'box', words: { lid: 'pins', window: 'rect' }, sizes: { width: 90, depth: 90, height: 190 }, fits: (p) => Number(p.height) >= 2 * Math.max(Number(p.width), Number(p.depth)), group: 'boxes', uses: ['gift', 'food'], status: 'beta' },
+  // PLYWOOD_PRESETS_PLAN.md §3.4, §4 (P3): the slotted box with hand slots in its ends (a planter crate), and with a
+  // wavy top (a wavy planter: raw plywood needs a liner)
+  { id: 'planterCrate', structure: 'slotBox', words: { handles: 'slots' }, sizes: { width: 300, depth: 200, height: 140 }, group: 'boxes', uses: ['stationery'], status: 'beta' },
+  { id: 'wavyPlanter', structure: 'slotBox', words: { edge: 'wave' }, sizes: { width: 160, depth: 160, height: 140, wave: 20 }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): a lid box turning on knuckles and discs
   { id: 'chestHinge', structure: 'box', words: { lid: 'chest' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   // milestone 174 (boxes.py's ShutterBox, double, and BreadBox; plywood): the roll-top box over two corners, and the bread box
@@ -105,6 +117,8 @@ export const STYLES: StyleDef[] = [
   { id: 'breadBox', structure: 'rollTop', words: { roll: 'bread' }, group: 'boxes', uses: ['food'], status: 'beta' },
   // milestone 175 (boxes.py's FlexBox; plywood): the flex-door box with one door
   { id: 'flexBox', structure: 'flexDoor', words: { doors: 'one' }, group: 'boxes', uses: ['gift'], status: 'beta' },
+  // PLYWOOD_ENGINE_PLAN.md 6d (plywood): the chest with an arched crown of living hinge
+  { id: 'archChest', structure: 'chest', words: { crown: 'arch' }, group: 'boxes', uses: ['gift'], status: 'beta' },
   { id: 'phoneStand', structure: 'stand', words: { slots: 1 }, sizes: { cardWidth: 80, cardThickness: 11 }, group: 'flat', uses: ['retail'], status: 'stable' },
   // cartons
   { id: 'ste', structure: 'carton', words: { top: 'tuck', bottom: 'tuck', tuckFrom: 'same' }, group: 'cartons', uses: ['cards', 'cosmetics'], code: { card: 'ECMA A20.20.01.01', corrugated: 'FEFCO 0210' }, codeChecked: true, status: 'stable' },

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Stepper } from './NumField';
-import { regenerate, templateById, type Lost } from '../templates/registry';
+import { regenerate, restructure, templateById, type Lost } from '../templates/registry';
 import type { Design } from '../model/types';
 import { choose, optionsNow, shownNow, type Change } from '../sentence/resolve';
 import { fmtNum, type MsgKey } from '../i18n';
@@ -89,9 +89,10 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
   // milestone 151: the other ways of the same thing (the card's variants), as pictures, the one it is picked
   const siblings = siblingsOf(d);
   const current = variantOfWords(tpl, params);
-  const pick = (to: Record<string, number | string>) => {
+  const pick = (to: Record<string, number | string>, id = tpl.id) => {
     const st = useStore.getState();
-    const r = regenerate(st.design, to);
+    // (a plywood card's kind on another structure, PLYWOOD_PRESETS_PLAN.md P1)
+    const r = id === tpl.id ? regenerate(st.design, to) : restructure(st.design, id, to);
     st.apply((x) => {
       Object.assign(x, JSON.parse(JSON.stringify(r.design)));
     });
@@ -109,12 +110,12 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
             {siblings.map((s) => (
               <VariantButton
                 key={s.v.id}
-                name={s.v.style ? t(styleName(styleById(s.v.style)!)) : t(tpl.word ?? tpl.name)}
+                name={s.v.style ? t(styleName(styleById(s.v.style)!)) : t(templateById(s.id)?.word ?? tpl.word ?? tpl.name)}
                 on={current?.v.id === s.v.id}
-                src={presetAssetUrl(d.material.id, `v:${s.v.id}`) ?? variantPicture(tpl.id, d.material, s.params)}
+                src={presetAssetUrl(d.material.id, `v:${s.v.id}`) ?? variantPicture(s.id, d.material, s.params)}
                 matId={d.material.id}
                 cutPlanKey={`v:${s.v.id}`}
-                onPick={() => current?.v.id !== s.v.id && pick(s.params)}
+                onPick={() => current?.v.id !== s.v.id && pick(s.params, s.id)}
                 testId={`variant-${s.v.id}`}
               />
             ))}

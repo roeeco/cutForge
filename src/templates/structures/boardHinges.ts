@@ -14,7 +14,9 @@ import { toLocal, toWorld } from '../../model/frame';
 import { knucklesOf, pinFor, pinRoom, pinSizes } from '../../model/pinHinge';
 import { plywoodOnly } from './boards';
 import { insideOf, levelPlate, sizeAsWord, sizedBox } from './boardBoxes';
-import { cleanAll } from './box';
+import { builtFor, cleanAll } from './box';
+import { flexMinRadius } from './boardFlex';
+import { addFlexStrip, pathLength, type FlexPath, type FlexPlane } from '../../model/tambour';
 import { nameAll, sheetLimits } from './shaped';
 
 type Role = (name: string, id: string) => void;
@@ -232,13 +234,72 @@ export function addCrown(d: D, lidId: string, n: number): string[] {
   return out;
 }
 
+/**
+ * PLYWOOD_ENGINE_PLAN.md 6d: an arched crown on a pin-hinged lid: one strip of living hinge standing on the lid near
+ * its front, bent over two rounded corners and down near its back (clear of the hinge's leaves, as the polygon crown),
+ * tabbed into two end plates of its inside's outline standing on the lid. The arch's radius is as round as the lid's
+ * depth takes, never tighter than the plywood bends at this width. Returns the end plates, then the strip's boards
+ * (front, top, back); empty when it does not fit.
+ */
+export function addArchCrown(d: D, lidId: string): string[] {
+  const L = d.panels[lidId];
+  if (!L?.pinLid) return [];
+  const m = d.material, t = m.thickness;
+  const leaf = pinSizes(t, L.pinLid.pin).leaf;
+  const a = leaf + 3, b = L.h - leaf - 3;
+  const width = L.w - 2;
+  const R = Math.floor((b - a) / 2 - 4);
+  if (R < flexMinRadius(m, width) || R - t < 2) return [];
+  const leg = Math.max(10, 3 * t), Hc = R + leg;
+  const up: V3 = [0, 1, 0];
+  const top = toWorld(L.frame, 0, 0, t);
+  const at = (U: number, V: number, x: number): V3 => [0, 1, 2].map((i) => top[i] + L.frame.v[i] * U + up[i] * V + L.frame.u[i] * x) as V3;
+  const S = L.frame.v as V3;
+  // the strip: centred across the lid, up at a, over, down at b; the turns are right turns in (s along v, y up)
+  const pl: FlexPlane = { O: at(0, 0, L.w / 2), S, Y: up };
+  const path: FlexPath = { pts: [{ x: a, y: 0 }, { x: a, y: Hc }, { x: b, y: Hc }, { x: b, y: 0 }], Ro: R, t, k: 0, turn: -1 };
+  // the end plates: the strip's inside, its corners round the bands' inner faces, a plate's inset in from the strip's edges
+  const inset = Math.max(3, t) + 1, ri = R - t;
+  const arc = (cx: number, cy: number, a0: number, a1: number): P2[] =>
+    Array.from({ length: 13 }, (_, i) => {
+      const th = a0 + ((a1 - a0) * i) / 12;
+      return { x: cx + ri * Math.cos(th), y: cy + ri * Math.sin(th) };
+    });
+  const outline: P2[] = [{ x: a + t, y: 0 }, { x: b - t, y: 0 }, ...arc(b - R, Hc - R, 0, Math.PI / 2), ...arc(a + R, Hc - R, Math.PI / 2, Math.PI)];
+  const cross = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const dot = (p: V3, q: V3) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const ends: string[] = [];
+  const x0 = 1 + inset, x1 = L.w - 1 - inset;
+  for (const [x, inward] of [[x0, 1], [x1, -1]] as const) {
+    // the plate's material towards the lid's middle
+    const side = (dot(cross(S, up), L.frame.u) * inward >= 0 ? 1 : -1) as 1 | -1;
+    const id = addFreePanel(d, { frame: { o: at(0, 0, x), u: S, v: up }, side, outer: outline });
+    if (id) ends.push(id);
+  }
+  solve(d);
+  const strip = addFlexStrip(d, pl, path, width, 0, pathLength(path), 1);
+  if (!strip) return ends;
+  for (const id of [...ends, ...strip.map((x) => x.id)]) connectSeams(d, id);
+  solve(d);
+  return [...ends, ...strip.map((x) => x.id)];
+}
+
 function generateChest(d: D, p: Params, role: Role) {
   const tr = sizedBox(d, p);
   if (!tr) return;
   const lid = addPinLid(d, tr);
+  // 6d: an arched crown, or the polygon of slats (as before)
+  if (p.crown === 'arch') {
+    const arch = lid ? addArchCrown(d, lid) : [];
+    nameAll(d, role, { ...hingeRoles(d, lid), ...Object.fromEntries(arch.map((id, i) => [i < 2 ? `end-${i + 1}` : `arch-${i - 1}`, id])) });
+    return;
+  }
   const crown = lid ? addCrown(d, lid, Number(p.slats)) : [];
   nameAll(d, role, { ...hingeRoles(d, lid), ...Object.fromEntries(crown.map((id, i) => [i < 2 ? `end-${i + 1}` : `slat-${i - 1}`, id])) });
 }
+
+/** 6d: does a chest asking for the arch have one (its strip and both ends)? */
+const archBuilt = (d: D) => Object.values(d.connections).some((c) => c.grown && c.kind === 'fold' && (c.radius ?? 0) > 0);
 
 export const chest: TemplateDef = {
   ...plywood,
@@ -251,7 +312,14 @@ export const chest: TemplateDef = {
     num('depth', 'sen.depth', 70, 300, 110),
     num('height', 'sen.height', 40, 200, 80),
     sizeAsWord(() => chest),
-    { key: 'slats', label: 'sen.slats', type: 'choice', default: 5, options: [3, 4, 5, 6].map((v) => ({ value: v, label: `sen.slats.${v}` as MsgKey })) },
+    // 6d: the arched chest, its crown one strip of living hinge over two ends (the polygon of slats stays first, R2)
+    {
+      key: 'crown', label: 'sen.crown', type: 'choice', default: 'polygon', addon: { off: 'polygon' },
+      options: (['polygon', 'arch'] as const).map((v) => ({ value: v, label: `sen.crown.${v}` as MsgKey })),
+      allowed: (v, p, m) => v === 'polygon' || (cleanAll(chest, m, { ...p, crown: v }) && archBuilt(builtFor(chest, m, { ...p, crown: v }))),
+      why: () => 'sen.why.crownArch',
+    },
+    { key: 'slats', label: 'sen.slats', type: 'choice', default: 5, options: [3, 4, 5, 6].map((v) => ({ value: v, label: `sen.slats.${v}` as MsgKey })), when: (p) => p.crown !== 'arch' },
   ],
   generate: generateChest,
   sentence: { main: 'sen.s.chest' },

@@ -33,8 +33,10 @@ export function nameAll(d: Design, role: Role, first: Record<string, string> = {
   };
   for (const [n, id] of Object.entries(first)) name(n, id);
   for (const t of Object.values(d.trays ?? {})) {
-    name('base', t.baseId);
-    for (const r of trayRing(d, t)) name(`wall-${r.edge}`, r.wall);
+    // a lid of its own's boards as the box names them (`nameRoles`): before, they took the box's own names
+    const pre = t.lidOf ? 'lid' : '';
+    name(`${pre}base`, t.baseId);
+    for (const r of trayRing(d, t)) name(`${pre}wall-${r.edge}`, r.wall);
   }
   let k = 0;
   for (const id of d.order) if (!named.has(id)) name(`part-${++k}`, id);

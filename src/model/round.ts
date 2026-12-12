@@ -51,7 +51,9 @@ export const defaultEnd = (w: number, h: number) => {
  */
 export function roundPts(w: number, h: number, r: RoundShape): { pts: SketchPt[]; edgeIds: string[] } {
   const plain = plainRoundPts(w, h, r);
-  return r.seam && r.shape !== 'stadium' ? withSeam(plain, r.seam) : plain;
+  if (!r.seam || r.shape === 'stadium') return plain;
+  const one = withSeam(plain, r.seam);
+  return r.seamB ? withSeam(one, r.seamB, '2') : one;
 }
 
 function plainRoundPts(w: number, h: number, r: RoundShape): { pts: SketchPt[]; edgeIds: string[] } {
@@ -103,7 +105,7 @@ export function defaultSeam(kind: 'card' | 'corrugated' | 'plywood'): { at: numb
  * outline stays on the same circle either side, so everything downstream sees
  * rounded corners and one straight edge.
  */
-export function withSeam(sk: { pts: SketchPt[]; edgeIds: string[] }, seam: { at: number; w: number }): { pts: SketchPt[]; edgeIds: string[] } {
+export function withSeam(sk: { pts: SketchPt[]; edgeIds: string[] }, seam: { at: number; w: number }, tag = ''): { pts: SketchPt[]; edgeIds: string[] } {
   const fs = fillets(sk.pts, 0);
   const n = sk.pts.length;
   const norm = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -129,7 +131,7 @@ export function withSeam(sk: { pts: SketchPt[]; edgeIds: string[] }, seam: { at:
     const Va = meet(a1, mid - delta), Vb = meet(mid + delta, a1 + span);
     const r = f.r;
     const pts: SketchPt[] = [...sk.pts.slice(0, k), { ...Va, curve: 'round', r }, { ...P1 }, { ...P2 }, { ...Vb, curve: 'round', r }, ...sk.pts.slice(k + 1)];
-    const edgeIds = [...sk.edgeIds.slice(0, k), 'sa', 'seam', 'sb', ...sk.edgeIds.slice(k)];
+    const edgeIds = [...sk.edgeIds.slice(0, k), `sa${tag}`, `seam${tag}`, `sb${tag}`, ...sk.edgeIds.slice(k)];
     return { pts, edgeIds };
   }
   return sk;

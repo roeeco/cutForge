@@ -19,6 +19,7 @@ import { closureOf, closureStyleOf, sealOf } from '../model/closures';
 import { hasBand } from '../model/bands';
 import { knucklesOf, pinLidBoards, pinLids } from '../model/pinHinge';
 import { flexDoors, isStripBand } from '../model/stripTrim';
+import { toWorld } from '../model/frame';
 
 export type Body = 'tube' | 'cross' | 'flat' | 'folded' | 'stand' | 'slot' | 'solid' | 'free' | 'layers' | 'ring';
 
@@ -130,7 +131,7 @@ export type PresetRecord = {
   crenels?: boolean;
   /** Milestone 178: a level plate in a box with square openings 30 mm or more (a Gridfinity base). */
   openings?: boolean;
-  /** Milestone 178: a board of its own rising well above a box's walls with a hand hole (a caddy's handle). */
+  /** Milestone 178: a board of its own rising well above a box's walls with a hand hole (a caddy's handle); PLYWOOD_PRESETS_PLAN.md P3, in a slot body, an upright board with a hole wholly above every slanted board (a basket's handle bar). */
   carry?: boolean;
   /** Milestone 178: a board with a row of long narrow slits (a record rack's). */
   combs?: boolean;
@@ -144,6 +145,8 @@ export type PresetRecord = {
   tambour?: number;
   /** Milestone 175: a ring's doors (body `ring`: a wall of living hinge round side plates, its doors swinging on its bands). */
   doors?: number;
+  /** PLYWOOD_ENGINE_PLAN.md 5d: a ring's door hangs upright down the front (an arched lid box's flap), not level. */
+  flap?: boolean;
   /** Milestone 157: a folded piece that is a wrap (boards grown off a board's ends and glued to the boards beside them: a mailer). */
   wrap?: boolean;
   /** A flat piece's shaped flaps by shape, sorted (`dust,dust,glue,tuck`). */
@@ -164,6 +167,8 @@ export type PresetRecord = {
   fittings?: string;
   /** Milestone 176: boards built up on a pin-hinged lid (a chest's crown of slats between two ends). */
   crown?: boolean;
+  /** PLYWOOD_ENGINE_PLAN.md 6d: that crown an arch of living hinge over two ends (an arched chest). */
+  arch?: boolean;
   /** Milestone 183: boards of their own with teeth round them (gears) inside a box: a gearbox. */
   gears?: boolean;
   /** Milestone 183: a board with a game's squares engraved on it (twelve or more of one size). */
@@ -188,6 +193,10 @@ export type PresetRecord = {
   cradles?: boolean;
   /** Milestone 178 (part 2): a strip of three boards bent on living hinges, the middle one narrower than the others (a book cover's spine). */
   spine?: boolean;
+  /** PLYWOOD_PRESETS_PLAN.md P2: four upright boards or more each crossing two others in half-laps, on a level board (walls lapped at their corners: a slotted box, a planter crate). */
+  lapped?: boolean;
+  /** PLYWOOD_ENGINE_PLAN.md 7c: five upright boards or more each crossing two level round boards in half-laps (a fin lantern's fins and rings). */
+  fins?: boolean;
 };
 
 /** Milestone 176: the boards of pin-hinged lids (the lid, its knuckles, a crown built on it) and the box's knuckles: the lid's, not boards in the box. */
@@ -552,6 +561,25 @@ function slotOf(d: Design, ids: string[]): PresetRecord | null {
   if (ids.some((id) => upright(id) && hollows(d.panels[id]) >= 2)) rec.cradles = true;
   if (ids.some((id) => isRound(d.panels[id]))) rec.disc = true;
   if (hungBoards(d).size && !rec.shelves && hasBar(d, ids)) rec.bar = true;
+  // PLYWOOD_PRESETS_PLAN.md P2–P3: walls lapped at the corners; a handle bar over slanted boards
+  const laps = (id: string) => cs.filter((c) => c.kind === 'halflap' && (c.a.panelId === id || c.b.panelId === id)).length;
+  if (rec.shelves && ids.filter((id) => upright(id) && laps(id) === 2).length >= 4) rec.lapped = true;
+  const lapsRound = (id: string) => cs.filter((c) => c.kind === 'halflap' && (c.a.panelId === id || c.b.panelId === id)).every((c) => {
+    const o = c.a.panelId === id ? c.b.panelId : c.a.panelId;
+    return level(o) && isRound(d.panels[o]);
+  });
+  if (ids.filter((id) => upright(id) && laps(id) >= 2 && lapsRound(id)).length >= 5) rec.fins = true;
+  const ys = (id: string) => {
+    const P = d.panels[id];
+    const pts = (P.sketch as { pts?: { x: number; y: number }[] }).pts ?? [{ x: 0, y: 0 }, { x: P.w, y: P.h }];
+    const y = pts.map((q) => toWorld(P.frame, q.x, q.y)[1]);
+    return { lo: Math.min(...y), hi: Math.max(...y) };
+  };
+  const slants = ids.filter((id) => !level(id) && !upright(id));
+  if (slants.length) {
+    const top = Math.max(...slants.map((id) => ys(id).hi));
+    if (ids.some((id) => upright(id) && d.panels[id].details.some((x) => x.op === 'cut') && ys(id).lo > top - 1e-6)) rec.carry = true;
+  }
   return rec;
 }
 
@@ -762,7 +790,12 @@ export function recordOf(d: Design): PresetRecord {
       if (lid.kind === 'liftoff' && (lid.style === 'plug' || lid.style === 'brim')) rec[lid.style] = true;
       if (lid.kind === 'hinged' && lid.pins) rec.pins = true;
       if (lid.kind === 'hinged' && lid.chest) rec.chest = true;
-      if (lid.kind === 'hinged' && lid.pins && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) rec.crown = true;
+      if (lid.kind === 'hinged' && lid.pins && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) {
+        rec.crown = true;
+        // 6d: the crown an arch of living hinge (boards on the lid bent round on each other)
+        const on = new Set(pinLidBoards(d, lid.lid));
+        if (Object.values(d.connections).some((c) => c.grown && c.kind === 'fold' && (c.radius ?? 0) > 0 && on.has(c.a.panelId) && on.has(c.b.panelId))) rec.arch = true;
+      }
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
       rec.corner = t.cornerKind;
@@ -825,7 +858,14 @@ export function recordOf(d: Design): PresetRecord {
   const grown = Object.values(d.connections).filter((c) => c.grown);
   // milestone 175: a wall of living hinge round side plates whose ends are doors (a flex-door box)
   const doors = flexDoors(d);
-  if (doors.length) return { body: 'ring', doors: doors.length };
+  if (doors.length) {
+    // 5d: a door hanging upright (the y component of its board's normal small): a flap down the front
+    const upright = doors.some((c) => {
+      const f = d.panels[c.b.panelId].frame;
+      return Math.abs(f.u[2] * f.v[0] - f.u[0] * f.v[2]) < 0.2;
+    });
+    return { body: 'ring', doors: doors.length, ...(upright ? { flap: true } : {}) };
+  }
   // milestone 165: boards of their own held together by slots and tabs, nothing grown off another (BOXES_PRESETS_PLAN.md)
   const slot = slotOf(d, ids);
   if (slot) return slot;
@@ -858,7 +898,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

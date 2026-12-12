@@ -10,7 +10,7 @@ import type { MsgKey } from '../../i18n';
 import { cornersWord } from './corners';
 import { SIZE_MAX, SIZE_MIN, SPACES_MAX, type Limit, type ParamDef, type Params, type TemplateDef } from '../types';
 import { boxRecipe, dividerLine, holeRecipe, roundedMin, type Footprint } from '../../easy/recipes';
-import { boxLid, lidWhy, setBoxLid, setCapRim, type CapRim, type LidChoice } from '../../easy/lid';
+import { boxLid, hingeStyleWhy, lidWhy, setBoxLid, setCapRim, type CapRim, type LidChoice } from '../../easy/lid';
 import { validate } from '../../model/validate';
 import { NOTE_KEYS } from '../../easy/notes';
 import { boxSize, setBoxSize, type SizeAs } from '../../model/boxSize';
@@ -22,13 +22,14 @@ import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray'
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addChestLid, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
-import { PIN_SIZES, pinFor, pinRoom } from '../../model/pinHinge';
+import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addChestHasps, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
 import { dividersOn } from '../../model/dividers';
+import { flatSeam, wingBands } from '../../model/wings';
 import { minWeb, tOf } from '../../model/materials';
-import { chestSizes } from '../../model/chestHinge';
+import { chestHaspPlan, chestSizes, splitLine } from '../../model/chestHinge';
 import { largestOk, sheetLimit } from '../../sentence/resolve';
 import { addStack, stackLeast } from '../../model/stack';
 import { addEuroRails, addRackFront, addScrewTop, blockRoom, EURO_DEPTH, fittingsOf, rackFits, type RackKind } from './enclosure';
@@ -173,6 +174,15 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       affects: ['base', 'walls'],
     },
     { key: 'sides', label: 'sen.sides', type: 'int', min: 3, max: 12, default: 6, when: (p) => p.shape === 'poly' },
+    // PLYWOOD_ENGINE_PLAN.md 4a: a rounded box's corner radius, or the least that bends clean
+    {
+      key: 'bendRadius', label: 'sen.radius', type: 'choice', default: 'auto',
+      options: [{ value: 'auto', label: 'sen.radius.auto' }, ...RADII.map((v) => ({ value: v, label: `sen.radius.${v}` as MsgKey }))],
+      when: (p) => p.shape === 'rounded',
+      allowed: (v, p, m) => v === 'auto' || (Number(v) >= roundedMin(m, Number(p.height) + 10) && 2 * Number(v) + 10 <= Math.min(Number(p.width), Number(p.depth)) && cleanWith(def(), m, p, 'bendRadius', v)),
+      why: (v, p, m) => (Number(v) < roundedMin(m, Number(p.height) + 10) ? 'sen.why.radiusTight' : 2 * Number(v) + 10 > Math.min(Number(p.width), Number(p.depth)) ? 'sen.why.radiusWide' : 'sen.why.engine'),
+      affects: ['base', 'walls'],
+    },
   ];
   if (o.lid)
     out.push({
@@ -183,7 +193,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // milestone 184 (boxes.py's ElectronicsBox): *screwed*, a top screwed on corner blocks, on plywood
       // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): *chest*, a shallow box turning on
       // knuckles and discs at the side walls' back corners, on plywood
-      options: (['none', 'liftoff', 'hinged', 'arched', 'closed', 'plug', 'brim', 'pins', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      options: (['none', 'liftoff', 'pins', 'hinged', 'arched', 'closed', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
@@ -193,7 +203,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
-        return !!tr && !lidWhy(d, tr, v as LidChoice) && cleanWith(box, m, p, 'lid', v);
+        return !!tr && !wordLidWhy(d, tr, v as LidChoice) && cleanWith(box, m, p, 'lid', v);
       },
       why: (v, p, m) => {
         if (v === 'closed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.closedShape';
@@ -203,7 +213,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'plug' || v === 'brim') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || (v === 'plug' && p.shape === 'poly') ? 'sen.why.engine' : 'sen.why.lidShape';
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
-        return (tr ? lidWhy(d, tr, v as LidChoice) : 'lid.why.none') ?? 'sen.why.engine';
+        return (tr ? wordLidWhy(d, tr, v as LidChoice) : 'lid.why.none') ?? 'sen.why.engine';
       },
       affects: ['lid'],
     });
@@ -238,6 +248,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.pinRoom'),
       affects: ['lid'],
     });
+  if (o.lid)
+    // PLYWOOD_ENGINE_PLAN.md G1: two lids on pins, one hinged at the back and one at the front, meeting over a divider
+    out.push({
+      key: 'lids', label: 'sen.lids', type: 'choice', default: 1, addon: { off: 1 },
+      options: [1, 2].map((v) => ({ value: v, label: `sen.lids.${v}` as MsgKey })),
+      when: (p) => p.lid === 'pins',
+      allowed: (v, p, m) => Number(v) === 1 || (m.kind === 'plywood' && p.shape === 'rect' && cleanWith(box, m, p, 'lids', v) && pinLids(builtFor(box, m, { ...p, lids: v })).length === 2),
+      why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.lidsTwo'),
+      affects: ['lid', 'dividers'],
+    });
   out.push(
     {
       key: 'spacesBy', label: 'sen.spacesBy', type: 'choice', default: 'none', addon: { off: 'none' },
@@ -255,10 +275,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
   if (o.addons.includes('window'))
     out.push({
       key: 'window', label: 'sen.window', type: 'choice', default: 'none', addon: { off: 'none' },
-      options: [{ value: 'none', label: 'sen.window.none' }, { value: 'circle', label: 'sen.window.circle' }, { value: 'rect', label: 'sen.window.rect' }],
+      // G4: *pattern*, a field of small round holes on plywood, kept clear of the joints
+      options: [{ value: 'none', label: 'sen.window.none' }, { value: 'circle', label: 'sen.window.circle' }, { value: 'rect', label: 'sen.window.rect' }, { value: 'pattern', label: 'sen.window.pattern' }],
       // on a flat front wall tall enough for one
-      allowed: (v, p, m) => v === 'none' || ((p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
-      why: () => 'sen.why.window',
+      // (5b: on a round box of plywood, a circle or a rectangle cut in the bend, the slits kept clear of it)
+      allowed: (v, p, m) =>
+        v === 'none' ||
+        (p.shape === 'round'
+          ? m.kind === 'plywood' && v !== 'pattern' && Number(p.height) >= 30 && engine('window')(v, p, m) && bendWindowHolds(builtFor(def(), m, { ...p, window: v }))
+          : (v !== 'pattern' || m.kind === 'plywood') && (p.shape === 'rect' || p.shape === 'poly') && Number(p.height) >= 30 && engine('window')(v, p, m)),
+      why: (v, p, m) => (v === 'pattern' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'round' && m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.window'),
       affects: ['walls'],
     });
   if (o.addons.includes('finger'))
@@ -288,10 +314,32 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     out.push({
       key: 'overhang', label: 'sen.overhang', type: 'choice', default: 'none', addon: { off: 'none' },
       options: (['none', 'plate'] as const).map((v) => ({ value: v, label: `sen.overhang.${v}` as MsgKey })),
-      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && (p.shape === 'rect' || p.shape === 'poly') && cleanWith(box, m, p, 'overhang', v)),
-      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || p.shape === 'poly' ? 'sen.why.engine' : 'sen.why.lidShape'),
+      // (4b: and under a rounded box, its corners round about the box's)
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && (p.shape === 'rect' || p.shape === 'poly' || p.shape === 'rounded') && cleanWith(box, m, p, 'overhang', v)),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || p.shape === 'poly' || p.shape === 'rounded' ? 'sen.why.engine' : 'sen.why.lidShape'),
       affects: ['base'],
     });
+  if (o.lid) {
+    // PLYWOOD_ENGINE_PLAN.md G3 (the Gift box, the Keepsake): the base plate's corners square, rounded about the box's
+    // corner or cut off; and a field engraved on the lid's top, to write a name or a message in
+    out.push({
+      key: 'plateCorner', label: 'sen.plateCorner', type: 'choice', default: 'square', addon: { off: 'square' },
+      options: (['square', 'round', 'chamfer'] as const).map((v) => ({ value: v, label: `sen.plateCorner.${v}` as MsgKey })),
+      // (a rounded box's plate is rounded already)
+      when: (p) => p.overhang === 'plate' && p.shape !== 'rounded',
+      allowed: (v, p, m) => v === 'square' || (m.kind === 'plywood' && p.overhang === 'plate' && cleanWith(box, m, p, 'plateCorner', v)),
+      why: () => 'sen.why.engine',
+      affects: ['base'],
+    });
+    out.push({
+      key: 'lidField', label: 'sen.lidField', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: (['none', 'field'] as const).map((v) => ({ value: v, label: `sen.lidField.${v}` as MsgKey })),
+      when: (p, m) => m.kind === 'plywood' && LID_FIELD_ON.has(String(p.lid ?? 'none')),
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && LID_FIELD_ON.has(String(p.lid ?? 'none')) && !!lidFieldOf(builtFor(box, m, { ...p, lidField: v }))),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : !LID_FIELD_ON.has(String(p.lid ?? 'none')) ? 'sen.why.lidField' : 'sen.why.engine'),
+      affects: ['walls'],
+    });
+  }
   if (o.addons.includes('handles'))
     // milestone 177 (boxes.py's Crate, UniversalBox's stackable edges): feet under the walls and tongues on their tops,
     // so one box stacks on another like it; on plywood, a square box with no lid (a lid would rest on the tongues)
@@ -300,6 +348,16 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       options: [{ value: 'none', label: 'sen.stack.none' }, { value: 'feet', label: 'sen.stack.feet' }],
       allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && p.shape === 'rect' && (p.lid ?? 'none') === 'none' && p.handles !== 'grips' && stackRoom(m, p) && engine('stack')(v, p, m)),
       why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : (p.lid ?? 'none') !== 'none' ? 'sen.why.stackLid' : p.handles === 'grips' ? 'sen.why.stackGrips' : p.shape !== 'rect' ? 'sen.why.stackShape' : !stackRoom(m, p) ? 'sen.why.stackRoom' : 'sen.why.engine'),
+      affects: ['walls'],
+    });
+  if (o.addons.includes('handles'))
+    // PLYWOOD_ENGINE_PLAN.md G4: the stacking feet alone (milestone 177's, no tongues), raising the box off the table;
+    // any lid, as nothing stacks on it; not with stacking edges (they have their feet), a base plate or grips
+    out.push({
+      key: 'boxFeet', label: 'sen.boxFeet', type: 'choice', default: 'none', addon: { off: 'none' },
+      options: [{ value: 'none', label: 'sen.boxFeet.none' }, { value: 'corner', label: 'sen.boxFeet.corner' }],
+      allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && p.shape === 'rect' && (p.stack ?? 'none') === 'none' && (p.overhang ?? 'none') === 'none' && p.handles !== 'grips' && (p.wallJoin ?? 'fingers') === 'fingers' && stackRoom(m, p) && engine('boxFeet')(v, p, m)),
+      why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.stackShape' : !stackRoom(m, p) ? 'sen.why.stackRoom' : (p.stack ?? 'none') !== 'none' || (p.overhang ?? 'none') !== 'none' || p.handles === 'grips' || (p.wallJoin ?? 'fingers') !== 'fingers' ? 'sen.why.boxFeetWith' : 'sen.why.engine'),
       affects: ['walls'],
     });
   if (o.lid)
@@ -314,6 +372,56 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
     });
   // a many-sided box of boards: its angled corners kept within the outline, or rigid (fingers reach past them)
   out.push(cornersWord((v, p, m) => cleanWith(box, m, p, 'corners', v), (p, m) => p.shape === 'poly' && m.kind === 'plywood'));
+  // PLYWOOD_ENGINE_PLAN.md 6b: the box and its integrated-hinge lid parted along a line falling to the front
+  out.push({
+    key: 'splitDrop', label: 'sen.splitDrop', type: 'choice', default: 0, addon: { off: 0 },
+    options: [0, 10, 20, 30].map((v) => ({ value: v, label: `sen.splitDrop.${v}` as MsgKey })),
+    when: (p, m) => m.kind === 'plywood' && p.lid === 'chest',
+    allowed: (v, p, m) => Number(v) === 0 || (m.kind === 'plywood' && p.lid === 'chest' && cleanWith(def(), m, p, 'splitDrop', v) && splitHolds(builtFor(def(), m, { ...p, splitDrop: v }))),
+    why: () => 'sen.why.splitDrop',
+    affects: ['walls'],
+  });
+  // PLYWOOD_ENGINE_PLAN.md 6c: padlock hasps through the integrated-hinge lid's top
+  out.push({
+    key: 'chestHasp', label: 'sen.chestHasp', type: 'choice', default: 0, addon: { off: 0 },
+    options: [0, 1, 2].map((v) => ({ value: v, label: `sen.chestHasp.${v}` as MsgKey })),
+    when: (p, m) => m.kind === 'plywood' && p.lid === 'chest',
+    allowed: (v, p, m) => Number(v) === 0 || (m.kind === 'plywood' && p.lid === 'chest' && haspFits(builtFor(def(), m, { ...p, chestHasp: 0 }), Number(v)) && cleanWith(def(), m, p, 'chestHasp', v)),
+    why: () => 'sen.why.chestHasp',
+    affects: ['walls'],
+  });
+  // PLYWOOD_ENGINE_PLAN.md 4c: a rim ring on a rounded box's walls, open on top (it keeps the bends round at the top)
+  out.push({
+    key: 'topRing', label: 'sen.topRing', type: 'choice', default: 'none', addon: { off: 'none' },
+    options: [{ value: 'none', label: 'sen.topRing.none' }, { value: 'ring', label: 'sen.topRing.ring' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rounded',
+    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && p.shape === 'rounded' && (p.lid ?? 'none') === 'none' && cleanWith(def(), m, p, 'topRing', v)),
+    why: (_v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : (p.lid ?? 'none') !== 'none' ? 'sen.why.topRingLid' : 'sen.why.engine'),
+    affects: ['walls'],
+  });
+  // PLYWOOD_ENGINE_PLAN.md 4d(ii): the strip keyed shut at its closing corner (as before) or in the middle of the
+  // straight wall after it, that corner bent round in one piece too; refused where the strip is keyed there anyway
+  out.push({
+    key: 'seamRun', label: 'sen.seamRun', type: 'choice', default: 'corner', addon: { off: 'corner' },
+    options: [{ value: 'corner', label: 'sen.seamRun.corner' }, { value: 'flat', label: 'sen.seamRun.flat' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rounded',
+    allowed: (v, p, m) => v === 'corner' || (m.kind === 'plywood' && p.shape === 'rounded' && cleanWith(def(), m, p, 'seamRun', v) && seamRunHolds(builtFor(def(), m, { ...p, seamRun: v }))),
+    why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.seamRunLong'),
+    affects: ['walls'],
+  });
+  // PLYWOOD_ENGINE_PLAN.md T: tabs of the base through the middle of each bend (a rounded or round box of plywood)
+  out.push(bendTabsWord(def, (p, m) => m.kind === 'plywood' && (p.shape === 'rounded' || p.shape === 'round')));
+  // PLYWOOD_ENGINE_PLAN.md G2: slotted corners, the walls running past each other and crossing in half-laps (the
+  // slotted box's corner, keeping the box's lid, window, handles and spaces); not with a lid that sits over or round
+  // the walls' ends, stacking tongues, or grips cut in the walls' corners
+  out.push({
+    key: 'wallJoin', label: 'sen.wallJoin', type: 'choice', default: 'fingers', addon: { off: 'fingers' },
+    options: [{ value: 'fingers', label: 'sen.wallJoin.fingers' }, { value: 'slotted', label: 'sen.wallJoin.slotted' }],
+    when: (p, m) => m.kind === 'plywood' && p.shape === 'rect',
+    allowed: (v, p, m) => v === 'fingers' || (slotJoinWhy(p, m) === null && cleanWith(def(), m, p, 'wallJoin', v)),
+    why: (_v, p, m) => slotJoinWhy(p, m) ?? 'sen.why.engine',
+    affects: ['walls'],
+  });
   // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): on card, corner flaps that lock with arrow tongues through
   // slots in the walls beside them, no glue; a box of straight walls only (a round one's corners are bands)
   out.push({
@@ -480,13 +588,44 @@ function boxLimits(def: TemplateDef) {
   };
 }
 
+/** The warnings that say a bent wall does not bend there (too tight, no room, too short). */
+const BEND_KEYS = new Set(['val.bendTight', 'val.bendRoom', 'val.bendShort']);
+const autoRadii = new Map<string, number>();
+
+/**
+ * A rounded box's corner radius (PLYWOOD_ENGINE_PLAN.md 4a): the one asked (never under the least the board bends
+ * round), or *auto*: the least, as before, unless a box built at it has a bend that does not bend; then the next
+ * radius up (a fifth more each time) that builds every bend clean, while the box is wide enough for it. A box clean at
+ * the least is built exactly as before; one refused at every radius stays as it was.
+ */
+export function roundedRadius(def: TemplateDef, m: MaterialProfile, p: Params, W: number, D: number, H: number): number {
+  const least = roundedMin(m, H + 10);
+  if (p.bendRadius !== undefined && p.bendRadius !== 'auto') return Math.max(Number(p.bendRadius), least);
+  const key = JSON.stringify([def.id, m, { ...p, bendRadius: 'auto' }]);
+  const hit = autoRadii.get(key);
+  if (hit !== undefined) return hit;
+  const bends = (r: number) => !validate(builtFor(def, m, { ...p, bendRadius: r })).some((i) => BEND_KEYS.has(i.key));
+  let out = least;
+  if (!bends(least))
+    for (let r = Math.round(least * 1.2 * 2) / 2; 2 * r + 10 <= Math.min(W, D); r = Math.round(r * 1.2 * 2) / 2)
+      if (bends(r)) {
+        out = r;
+        break;
+      }
+  autoRadii.set(key, out);
+  return out;
+}
+
+/** The radii a rounded box offers (4a), mm, beside *auto*. */
+const RADII = [10, 15, 20, 25, 30, 40, 50];
+
 /** The footprint on the floor for these words, centred on the origin. */
-function footprint(p: Params, W: number, D: number, H: number): Footprint {
+function footprint(p: Params, W: number, D: number, H: number, r = 0): Footprint {
   const x0 = -W / 2, x1 = W / 2, z0 = -D / 2, z1 = D / 2;
   switch (p.shape) {
     case 'rounded':
       // the walls end up taller than stated inside: bend for a little more
-      return { kind: 'rounded', x0, z0, x1, z1, r: 0, height: H + 10 };
+      return { kind: 'rounded', x0, z0, x1, z1, r, height: H + 10 };
     case 'round':
       return { kind: 'round', x0, z0, x1, z1, height: H + 10 };
     case 'poly':
@@ -526,15 +665,26 @@ export function addSpaces(d: Design, trayId: string, p: Params) {
 function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string, id: string) => void) {
   const as = (p.sizeAs as SizeAs) ?? 'inside';
   const W = Number(p.width), D = Number(p.depth), H = Number(p.height);
-  const r = boxRecipe(d, footprint(p, W, D, H), H, 'open');
+  const rr = p.shape === 'rounded' ? roundedRadius(defOf(kindLid), d.material, p, W, D, H) : 0;
+  const r = boxRecipe(d, footprint(p, W, D, H, rr), H, 'open');
   if (!r) return;
   const tray = mainTray(d)!;
+  // G2: slotted corners on a box of plywood (after its size is set, below)
+  const slotted = p.wallJoin === 'slotted' && d.material.kind === 'plywood' && p.shape === 'rect';
   // rigid corners on a many-sided box of boards (exploratory test report, the coffin box)
   if (p.corners === 'rigid' && p.shape === 'poly') d.trays[tray].outsideCorners = 'reach';
   if (as !== 'outside') d.sizeAs = as;
   // the base and walls at the sizes as stated (a round box's base never smaller than its walls bend round)
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
+  if (slotted) slotWallCorners(d, tray);
+  // T: the base's tabs through the bends
+  if (p.shape === 'rounded' || p.shape === 'round') setBendTabs(d, tray, p);
+  // 4d(ii): the strip keyed in the middle of a straight wall
+  if (p.seamRun === 'flat' && p.shape === 'rounded' && d.material.kind === 'plywood' && d.trays[tray]) {
+    d.trays[tray].seamRun = 'flat';
+    solve(d);
+  }
   // rolled side walls (after pacxio's fefco_0427): the box's own
   if (p.double === 'sides' && rollable(p, d.material)) setRollEnds(d, tray);
   // or its front and back (FEFCO 0423), or all four walls: the sides rolled, then the front and back folded over too
@@ -550,7 +700,15 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.spacesBy && p.spacesBy !== 'none') addSpaces(d, tray, p);
   const front = frontWall(d, tray);
   const fw = front ? d.panels[front] : null;
-  if (fw && p.window && p.window !== 'none') {
+  if (p.shape === 'round' && d.material.kind === 'plywood' && (p.window === 'circle' || p.window === 'rect') && d.trays[tray]) {
+    // 5b: in the bend where the box faces front, its lower middle as on a flat wall
+    const H = d.trays[tray] && Math.max(...trayRing(d, d.trays[tray]).map((r) => d.panels[r.wall]?.h ?? 0));
+    const s = H * 0.35;
+    d.trays[tray].bendWindow = { shape: p.window, w: s, h: s, y: H * 0.45 };
+    solve(d);
+  } else if (fw && p.window === 'pattern') {
+    if (d.material.kind === 'plywood') addHolePattern(d, fw.id);
+  } else if (fw && p.window && p.window !== 'none') {
     // in the wall's lower middle, clear of a finger notch at its top
     const s = Math.min(fw.w * 0.4, fw.h * 0.35);
     holeRecipe(d, fw.id, p.window === 'circle' ? 'circle' : 'rect', fw.w / 2, fw.h * 0.42, s, s);
@@ -573,6 +731,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   }
   // milestone 177: stacking feet and tongues on every wall
   if (p.stack === 'feet') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall));
+  // G4: corner feet alone
+  else if (p.boxFeet === 'corner' && d.material.kind === 'plywood') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall), undefined, undefined, false);
   if (kindLid && p.lid === 'closed') addClosedTop(d, tray);
   // milestone 184: a top screwed on corner blocks; the dividers stop under the blocks
   else if (kindLid && p.lid === 'screwed') {
@@ -580,9 +740,19 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     lowerUnder(d, tray, (tOf(d, d.trays[tray].baseId) < 5 - 1e-9 ? 3 : 2) * tOf(d, d.trays[tray].baseId));
   }
   // milestone 176: a lid hinged on pins
+  else if (kindLid && p.lid === 'pins' && Number(p.lids) === 2) addTwoPinLids(d, tray, pinOf(p, d.material));
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
   // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
-  else if (kindLid && p.lid === 'chest') addChestLid(d, tray);
+  else if (kindLid && p.lid === 'chest') {
+    const lt = addChestLid(d, tray);
+    // 6b: parted along a line falling to the front
+    if (lt && Number(p.splitDrop) > 0 && d.trays[lt]?.chest) {
+      d.trays[lt].chest!.split = Number(p.splitDrop);
+      solve(d);
+    }
+    // 6c: padlock hasps through its top
+    if (lt && Number(p.chestHasp) > 0) addChestHasps(d, lt, Number(p.chestHasp));
+  }
   else if (kindLid && (p.lid === 'plug' || p.lid === 'brim')) {
     // milestone 173: a plug or a brim under the lid's top reaches into the box: the dividers stop under it
     setBoxLid(d, tray, 'liftoff', p.lid);
@@ -590,7 +760,9 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   } else if (kindLid && p.lid && p.lid !== 'none') {
     // milestone 171: a rim asks for a cap (a shallow tray over the box) as deep as it says
     const rim = p.lid === 'liftoff' && (p.rim === 'half' || p.rim === 'full') ? (p.rim as CapRim) : null;
-    setBoxLid(d, tray, p.lid as LidChoice, rim ? 'cap' : undefined);
+    // (the word *hinged* is a living hinge on plywood: pins and the integrated hinge are words of their own; the Lid
+    // section's *Hinged* puts a flat lid on pins, 11 December 2026)
+    setBoxLid(d, tray, p.lid as LidChoice, rim ? 'cap' : undefined, p.lid === 'hinged' && d.material.kind === 'plywood' ? 'living' : undefined);
     if (rim) {
       setCapRim(d, tray, rim);
       solve(d);
@@ -601,7 +773,10 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     const l = boxLid(d, tray);
     if (l.kind === 'liftoff' && l.style !== 'cap' && l.style !== 'dropin') addLidHandle(d, l.top);
   }
-  if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)));
+  if (kindLid && p.overhang === 'plate') addBasePlate(d, tray, overhangOf(tOf(d, d.trays[tray].baseId)), (p.plateCorner ?? 'square') as PlateCorner);
+  // 4c: a rim ring on a bent-wall box's walls (no lid)
+  if (p.topRing === 'ring' && p.shape === 'rounded' && d.material.kind === 'plywood' && (p.lid ?? 'none') === 'none') addTopRing(d, tray);
+  if (kindLid && p.lidField === 'field') addLidField(d, tray);
   // milestone 184: a rack's front panel, or Eurorack rails (the dividers stop under the rails)
   if (kindLid && (p.rack === '19' || p.rack === '10')) addRackFront(d, tray, p.rack);
   if (kindLid && p.rack === 'euro') {
@@ -669,6 +844,136 @@ function rollCap(d: Design, tray: string) {
 /** Can these words roll a box's side walls (card or corrugated, a box of four straight walls)? */
 const rollable = (p: Params, m: Pick<MaterialProfile, 'kind'>) => (m.kind === 'card' || m.kind === 'corrugated') && p.shape === 'rect';
 
+/**
+ * A field of small round holes in a wall (G4, a window's *pattern*): in the wall's middle, over about three fifths of
+ * its width and half its height, each hole twice the board across (4 to 8 mm) with a web of the board's or more
+ * between, and three boards or more clear of every edge (its joints' notches and the web past them).
+ */
+export function addHolePattern(d: Design, wallId: string): string | null {
+  const P = d.panels[wallId], t = tOf(d, wallId);
+  const dia = Math.max(4, Math.min(8, 2 * t)), pitch = dia + Math.max(minWeb(d.material), t);
+  const keep = 3 * t + dia / 2;
+  const w = Math.min(P.w * 0.6, P.w - 2 * keep), h = Math.min(P.h * 0.5, P.h - 2 * keep);
+  const nx = Math.floor((w - dia) / pitch) + 1, ny = Math.floor((h - dia) / pitch) + 1;
+  if (nx < 2 || ny < 2) return null;
+  // (an array's place is its first hole's)
+  const id = addDetail(d, wallId, 'circle', 'cut', P.w / 2 - ((nx - 1) * pitch) / 2, P.h * 0.45 - ((ny - 1) * pitch) / 2, dia, dia);
+  const dt = id ? d.panels[wallId].details.find((x) => x.id === id) : undefined;
+  if (dt) dt.array = { nx, ny, dx: pitch, dy: pitch };
+  return id;
+}
+
+/** T: give a tray's bends the base's tabs, as the word asks (plywood). */
+export function setBendTabs(d: Design, trayId: string | null | undefined, p: Params) {
+  if (!trayId || (p.bendTabs !== 'base' && p.bendTabs !== 'seated') || d.material.kind !== 'plywood' || !d.trays[trayId]) return;
+  d.trays[trayId].bendTabs = p.bendTabs;
+  solve(d);
+}
+
+/** 6c: do `n` padlock hasps fit through a design's integrated-hinge lid (built without them)? */
+export function haspFits(d: Design, n: number): boolean {
+  const lid = Object.values(d.trays ?? {}).find((t) => !!t.chest);
+  return !!lid && !!chestHaspPlan(d, lid, n, 8);
+}
+
+/** 6b: does every integrated-hinge lid that asks for a sloped split part along one? */
+export function splitHolds(d: Design): boolean {
+  const ls = Object.values(d.trays ?? {}).filter((t) => (t.chest?.split ?? 0) > 0);
+  return ls.length > 0 && ls.every((t) => !!splitLine(d, t));
+}
+
+/** 5b: does every tray that asks for a window in its bend have one cut? */
+export function bendWindowHolds(d: Design): boolean {
+  const bs = Object.values(d.connections).flatMap((c) => (c.wing ? wingBands(d, c) : []));
+  return bs.some((b) => b.window) && !bs.some((b) => b.windowShort);
+}
+
+/** 4d(ii): is every tray that asks for its strip keyed mid-wall keyed there (not at the corner: the strip outgrew the sheet)? */
+export function seamRunHolds(d: Design): boolean {
+  const ts = Object.values(d.trays ?? {}).filter((t) => t.seamRun === 'flat');
+  return ts.length > 0 && ts.every((t) => !!flatSeam(d, t));
+}
+
+/** T: does a design ask for tabs on its bends and leave a bend without them (too short), or have no bend to take one? */
+export function bendTabsMissing(d: Design): boolean {
+  const bands = Object.values(d.connections).flatMap((c) => (c.wing ? wingBands(d, c) : []));
+  return !bands.some((b) => b.tabs?.length) || bands.some((b) => b.tabsShort);
+}
+
+/**
+ * T, the tabbed living hinge: the word `bendTabs` on a template whose box has bends round its base's corners (plywood):
+ * *base*, a tab of the base through each bend's middle; refused where a bend is too short to keep its hinge round one.
+ */
+export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: MaterialProfile) => boolean): ParamDef {
+  return {
+    key: 'bendTabs', label: 'sen.bendTabs', type: 'choice', default: 'none', addon: { off: 'none' },
+    // 4b: *seated*, the bends' own tabs down into a base plate (`overhang: plate`)
+    options: [{ value: 'none', label: 'sen.bendTabs.none' }, { value: 'base', label: 'sen.bendTabs.base' }, { value: 'seated', label: 'sen.bendTabs.seated' }],
+    when,
+    allowed: (v, p, m) => v === 'none' || (m.kind === 'plywood' && when(p, m) && (v !== 'seated' || p.overhang === 'plate') && cleanWith(def(), m, p, 'bendTabs', v) && !bendTabsMissing(builtFor(def(), m, { ...p, bendTabs: v }))),
+    why: (v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : v === 'seated' && p.overhang !== 'plate' ? 'sen.why.bendTabsPlate' : 'sen.why.bendTabsShort'),
+    affects: ['walls'],
+  };
+}
+
+/** How far walls run past a slotted corner (mm, G2): as the slotted box's, at least a web and the board's thickness. */
+export const slotCornerReach = (t: number) => Math.max(12, t + 4);
+
+/** Why slotted corners (G2) cannot be had with these words, or null. */
+function slotJoinWhy(p: Params, m: MaterialProfile): MsgKey | null {
+  if (m.kind !== 'plywood') return 'sen.why.plyOnly';
+  if (p.shape !== 'rect') return 'sen.why.slotJoinShape';
+  if (!['none', 'pins', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.overhang ?? 'none') !== 'none' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
+  return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= 4 * m.thickness + 12 ? null : 'sen.why.slotJoinLow';
+}
+
+/**
+ * Slotted corners (G2): the walls run on past each square corner (`Tray.slotCorners`) and cross there in half-laps in
+ * place of the corner joint; the front and the back are slotted from their tops, the sides from their bottoms.
+ */
+function slotWallCorners(d: Design, trayId: string) {
+  const tray = d.trays[trayId];
+  const ring = trayRing(d, tray);
+  const walls = ring.map((r) => r.wall);
+  tray.slotCorners = slotCornerReach(tOf(d, tray.baseId));
+  for (const c of Object.values(d.connections)) if (walls.includes(c.a.panelId) && walls.includes(c.b.panelId)) delete d.connections[c.id];
+  solve(d);
+  for (const w of walls) connectSeams(d, w);
+  const fb = ring.filter((r) => r.edge === 'e0' || r.edge === 'e2').map((r) => r.wall);
+  for (const c of Object.values(d.connections))
+    if (c.kind === 'halflap' && walls.includes(c.a.panelId) && walls.includes(c.b.panelId) && !fb.includes(c.a.panelId)) [c.a, c.b] = [c.b, c.a];
+  solve(d);
+}
+
+/** The play between two pin-hinged lids where they meet over the divider (mm, G1). */
+export const LIDS_PLAY = 1;
+
+/**
+ * Two lids on pins (PLYWOOD_ENGINE_PLAN.md G1): one hinged at the back wall, one at the front, each reaching to the
+ * middle of the depth, a play apart, over a divider from side to side whose top they rest on. A divider already at the
+ * middle (an even number of spaces from front to back) serves; any other from side to side would stand under a lid's
+ * edge, so then only the back lid is made (the word refuses two).
+ */
+function addTwoPinLids(d: Design, trayId: string, pin: number) {
+  const base = d.panels[d.trays[trayId].baseId];
+  if (base.sketch.kind !== 'poly') return;
+  const ys = base.sketch.pts.map((q) => q.y), xs = base.sketch.pts.map((q) => q.x);
+  const y0 = Math.min(...ys), y1 = Math.max(...ys), mid = (y0 + y1) / 2;
+  const across = dividersOn(d, base.id).filter((id) => Math.abs(Math.sin((d.panels[id].divider!.rot * Math.PI) / 180)) < 1e-6);
+  const atMid = across.some((id) => Math.abs(d.panels[id].divider!.at.y - mid) < 0.5);
+  const half = (y1 - y0) / 2 - LIDS_PLAY / 2;
+  if (across.some((id) => Math.abs(d.panels[id].divider!.at.y - mid) >= 0.5)) {
+    addPinLid(d, trayId, { pin });
+    return;
+  }
+  if (!atMid) {
+    const t = tOf(d, base.id), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    dividerLine(d, base.id, { x: x0 + t + 1, y: mid }, { x: x1 - t - 1, y: mid });
+  }
+  addPinLid(d, trayId, { pin, span: half });
+  addPinLid(d, trayId, { pin, edge: 'front', span: half });
+}
+
 /** The pin's diameter these words ask for (milestone 176): the board's own, or the one said. */
 export const pinOf = (p: Params, m: Pick<MaterialProfile, 'thickness'>) => (p.pin === undefined || p.pin === 'auto' ? pinFor(m.thickness) : Number(p.pin));
 
@@ -677,6 +982,11 @@ export function pinFits(m: MaterialProfile, p: Params): boolean {
   const room = pinRoom(m.thickness, pinOf(p, m));
   const out = (v: number) => Number(v) + (p.sizeAs === 'outside' ? 0 : 2 * m.thickness);
   return out(Number(p.width)) >= room.width && Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= room.height;
+}
+
+/** Why the lid word cannot be had on this box: as `lidWhy`, but *hinged* on plywood is the living hinge it builds. */
+function wordLidWhy(d: Design, tr: string, v: LidChoice): MsgKey | null {
+  return v === 'hinged' && d.material.kind === 'plywood' ? hingeStyleWhy(d, tr, 'living') : lidWhy(d, tr, v);
 }
 
 /** Is the box tall enough for an integrated hinge's knuckle above the walls' joint with the base (`hingeStyleWhy`)? */
@@ -712,6 +1022,38 @@ export function rackWhy(v: string | number, p: Params, m: MaterialProfile): MsgK
 
 /** How far a base plate stands out past the walls (milestone 173): two boards, never under 6 mm. */
 export const overhangOf = (t: number) => Math.max(6, 2 * t);
+
+/** The lids whose top is one flat board a field can be engraved on (G3). */
+const LID_FIELD_ON = new Set(['liftoff', 'pins', 'hinged', 'chest', 'closed', 'screwed', 'plug', 'brim']);
+/** The engraved field's id on a lid (fixed, so a design rebuilt keeps one field). */
+const LID_FIELD = 'lidField';
+
+/** The board a lid's field is engraved on: the lid's top, if it is one flat board. */
+function lidTopOf(d: Design, tray: string): string | null {
+  const l = boxLid(d, tray);
+  const id = l.kind === 'liftoff' ? l.top : l.kind === 'hinged' || l.kind === 'fixed' ? l.lid : null;
+  return id && d.panels[id] ? id : null;
+}
+
+/**
+ * A field engraved on the lid's top (G3): a rounded rectangle a margin inside the board (at least 10 mm, an eighth of
+ * its shorter side), as the plaque's back has. None on a lid too small to leave a field 15 mm across.
+ */
+function addLidField(d: Design, tray: string) {
+  const id = lidTopOf(d, tray);
+  if (!id) return;
+  const P = d.panels[id];
+  const m = Math.max(10, Math.min(P.w, P.h) / 8);
+  const w = P.w - 2 * m, h = P.h - 2 * m;
+  if (Math.min(w, h) < 15) return;
+  addDetail(d, id, 'roundrect', 'engrave', P.w / 2, P.h / 2, w, h, `${id}:${LID_FIELD}`);
+}
+
+/** The engraved field on a box's lid, if it has one (G3). */
+export function lidFieldOf(d: Design): string | null {
+  for (const id of d.order) if (d.panels[id].details.some((x) => x.id.endsWith(`:${LID_FIELD}`))) return id;
+  return null;
+}
 
 /** A lid's handle (milestone 173): the board standing on a box's lid top, if it has one. */
 export function handleOf(d: Design): string | null {
@@ -841,8 +1183,8 @@ export function nameRoles(d: Design, role: (name: string, id: string) => void) {
   // milestone 176: a lid on pin hinges and its knuckles, left to right
   for (const id of d.order) {
     const p = d.panels[id];
-    if (p?.pinLid) name('lid', id);
-    else if (p?.knuckle) name(`knuckle-${p.knuckle.k + 1}`, id);
+    if (p?.pinLid) name(p.pinLid.edge === 'front' ? 'lid-front' : 'lid', id);
+    else if (p?.knuckle) name(`knuckle-${d.panels[p.knuckle.lid]?.pinLid?.edge === 'front' ? 'front-' : ''}${p.knuckle.k + 1}`, id);
   }
   let k = 0;
   for (const id of d.order) if (!named.has(id)) name(`part-${++k}`, id);
@@ -881,3 +1223,8 @@ tray.limits = boxLimits(tray);
 tray.sameAs = (p) => ({ id: 'box', params: { ...p, lid: 'none', window: 'none', finger: 'none' } });
 tray.accepts = (m, p) => (cleanAll(tray, m, p) ? null : 'sen.why.engineSize');
 
+
+/** The box (with a lid) or the tray (without): the structure a build of `generateBox` is for. */
+function defOf(lid: boolean): TemplateDef {
+  return lid ? box : tray;
+}

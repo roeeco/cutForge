@@ -454,7 +454,10 @@ function generateSlideBox(d: Parameters<TemplateDef['generate']>[0], p: Params, 
   // the walls rise past the lid: its groove (t and the play over and under it), an upper rail over it and a web above
   // that, so the rail's slots are not at the wall's edge; the front stops at the lid's underside, so the lid slides
   // out over it
-  const groove = t + 2 * play, top = H + groove + t + Math.max(minWeb(d.material), t);
+  // PLYWOOD_ENGINE_PLAN.md G6 (after Sliding Lid Box): *frame*, the walls stop at the groove's top and a frame board
+  // with a window lies on them, the lid sliding under it on the lower strips: no upper rail, none of them seen
+  const framed = p.slideTop === 'frame';
+  const groove = t + 2 * play, top = framed ? H + groove : H + groove + t + Math.max(minWeb(d.material), t);
   if (!boardBoxRect(d, W, D, top)) return;
   const w = wallsOf(d);
   if (!w.e0) return;
@@ -469,7 +472,7 @@ function generateSlideBox(d: Parameters<TemplateDef['generate']>[0], p: Params, 
   const r = 3 * t, run = ins.zF - ins.zB;
   const rails: string[] = [];
   for (const [x0, sgn] of [[ins.xL, 1], [ins.xR, -1]] as const)
-    for (const y of [H - t, H + groove]) {
+    for (const y of framed ? [H - t] : [H - t, H + groove]) {
       const x = sgn > 0 ? x0 : x0 - r;
       const id = addFreePanel(d, { frame: { o: [x, y, ins.zF], u: [1, 0, 0], v: [0, 0, -1] }, side: 1, outer: [{ x: 0, y: 0 }, { x: r, y: 0 }, { x: r, y: run }, { x: 0, y: run }] });
       if (id) rails.push(id);
@@ -484,8 +487,25 @@ function generateSlideBox(d: Parameters<TemplateDef['generate']>[0], p: Params, 
     connectSeams(d, id);
     for (const e of ['e0', 'e2']) if (w[e]) restOn(d, id, w[e]);
   }
-  // a thumb hole near the lid's front edge, to pull it
-  if (lid && lidW > 40) addDetail(d, lid, 'circle', 'cut', lidW / 2, Math.min(18, lidD / 5), 18, 18);
+  // G6: the frame over the walls' tops, the box's outline with a window a border in (the wall and the strip's width),
+  // the lid sliding out under its front bar
+  let frame: string | null = null;
+  // past the walls all round by a web, so the slots for the walls' tabs have board round them
+  const ov = Math.max(minWeb(d.material), t), border = ov + t + r;
+  if (framed) {
+    const fw = ins.xR - ins.xL + 2 * (t + ov), fd = run + 2 * (t + ov);
+    frame = addFreePanel(d, { frame: { o: [ins.xL - t - ov, top, ins.zF + t + ov], u: [1, 0, 0], v: [0, 0, -1] }, side: 1, outer: [{ x: 0, y: 0 }, { x: fw, y: 0 }, { x: fw, y: fd }, { x: 0, y: fd }] });
+    if (frame) {
+      const id = addDetail(d, frame, 'roundrect', 'cut', fw / 2, fd / 2, fw - 2 * border, fd - 2 * border);
+      const dt = id ? d.panels[frame].details.find((x) => x.id === id) : undefined;
+      if (dt) dt.r = 3;
+      solve(d);
+      connectSeams(d, frame);
+    }
+  }
+  // a thumb hole near the lid's front edge, to pull it (framed: past the frame's front bar, so it shows in the window)
+  const thumb = framed ? border - ov + 12 : Math.min(18, lidD / 5);
+  if (lid && lidW > 40) addDetail(d, lid, 'circle', 'cut', lidW / 2, thumb, 18, 18);
   // milestone 178 (boxes.py's CompartmentBox): partitions front to back under the lid, on the base and between the
   // front and back walls, their tops a web below the front's so its slots have board round them
   const n = Math.round(Number(p.parts ?? 1));
@@ -501,7 +521,7 @@ function generateSlideBox(d: Parameters<TemplateDef['generate']>[0], p: Params, 
     for (const id of parts) connectSeams(d, id);
   }
   solve(d);
-  nameAll(d, role, { ...(lid ? { lid } : {}), ...Object.fromEntries(rails.map((x, i) => [`rail-${i + 1}`, x])), ...Object.fromEntries(parts.map((x, i) => [`partition-${i + 1}`, x])) });
+  nameAll(d, role, { ...(lid ? { lid } : {}), ...(frame ? { frame } : {}), ...Object.fromEntries(rails.map((x, i) => [`rail-${i + 1}`, x])), ...Object.fromEntries(parts.map((x, i) => [`partition-${i + 1}`, x])) });
 }
 
 export const slideBox: TemplateDef = {
@@ -526,6 +546,14 @@ export const slideBox: TemplateDef = {
       allowed: (v, p, m) => Number(v) === 1 || (m.kind === 'plywood' && partsFit(Number(p.width), m.thickness, Number(v)) && cleanWith(slideBox, m, p, 'parts', v)),
       why: (v, p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : !partsFit(Number(p.width), m.thickness, Number(v)) ? 'sen.why.spaceSmall' : 'sen.why.engine'),
       affects: ['dividers'],
+    },
+    // G6 (after Sliding Lid Box): rails over and under the lid (as before), or a frame on the walls over it
+    {
+      key: 'slideTop', label: 'sen.slideRails', type: 'choice', default: 'rails', addon: { off: 'rails' },
+      options: (['rails', 'frame'] as const).map((v) => ({ value: v, label: `sen.slideRails.${v}` as MsgKey })),
+      allowed: (v, p, m) => v === 'rails' || (m.kind === 'plywood' && cleanWith(slideBox, m, p, 'slideTop', v)),
+      why: (_v, _p, m) => (m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.engine'),
+      affects: ['walls'],
     },
   ],
   generate: generateSlideBox,
