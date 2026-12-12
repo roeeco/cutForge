@@ -12,7 +12,13 @@ import { STYLES, styleOf, type StyleDef } from './styles';
 import { recognise } from './catalogue';
 import { recordOf, recordKey, type PresetRecord } from './records';
 import { mainTray } from './structures/box';
-import { boxSize } from '../model/boxSize';
+import { scopeBox } from './layoutScope';
+import { recogniseFreehandBox, type FreehandBox } from '../model/freehandBox';
+import { hasLowFront, LOW_FRONT } from '../model/displayTray';
+import { lidOn } from '../model/lid';
+import { tOf } from '../model/materials';
+import { intentFromBox, isStyleAllowedForIntent, paretoFilter } from './layoutRank';
+import { boxSize, type SizeAs } from '../model/boxSize';
 import { trayRing } from '../model/cartons';
 import { boxLid } from '../easy/lid';
 import { validate } from '../model/validate';
@@ -37,7 +43,22 @@ import type { DividerRec, V3 } from '../model/types';
 export type Opening = 'open' | 'closed';
 
 /** A box as read for the offer: its main tray, inside sizes, footprint and opening, in its material; the dividers in it. */
-export type BoxRead = { tray: string; w: number; d: number; h: number; opening: Opening; material: MaterialProfile; record: PresetRecord; dividers?: DividerCarry[] };
+export type BoxRead = {
+  tray: string;
+  w: number;
+  d: number;
+  h: number;
+  opening: Opening;
+  material: MaterialProfile;
+  record: PresetRecord;
+  dividers?: DividerCarry[];
+  removableLid?: boolean;
+  openFront?: boolean;
+  frontRatio?: number;
+  capRimMm?: number;
+  sizeAs?: SizeAs;
+  freehand?: FreehandBox;
+};
 
 /**
  * A divider as a swap carries it from box to box: what was drawn on the base, its middle measured from the base's
@@ -60,16 +81,74 @@ export function openingOf(r: PresetRecord): Opening {
  * bottom), its inside sizes; null for anything else (no tray, another footprint, a sleeve open at both ends).
  */
 export function readBox(d: Design): BoxRead | null {
+  if (d.sculpt || d.make) return null;
   const tray = mainTray(d);
-  if (!tray) return null;
-  const t = d.trays[tray];
-  if (trayRing(d, t).length !== 4) return null;
-  const r = recordOf(d);
-  if (r.footprint && r.footprint !== 'rect') return null;
-  if (r.body === 'tube' && !r.bottom) return null;
-  const i = boxSize(d, tray, 'inside');
-  if (!i) return null;
-  return { tray, w: i.w, d: i.d, h: i.h, opening: openingOf(r), material: d.material, record: r, dividers: dividersOf(d, tray, null) };
+  if (tray) {
+    const t = d.trays[tray];
+    if (trayRing(d, t).length !== 4) {
+      const fb = recogniseFreehandBox(d);
+      return fb ? freehandAsBoxRead(d, fb) : null;
+    }
+    const r = recordOf(d);
+    if (r.footprint && r.footprint !== 'rect') return null;
+    if (r.body === 'tube' && !r.bottom) return null;
+    const i = boxSize(d, tray, 'inside');
+    if (!i) return null;
+    const low = hasLowFront(d, tray);
+    let frontRatio: number | undefined;
+    if (low) {
+      const ring = trayRing(d, t);
+      const fw = d.panels[ring.find((x) => x.edge === 'e0')?.wall ?? ''];
+      const sw = d.panels[ring.find((x) => x.edge === 'e1')?.wall ?? ''];
+      frontRatio = fw && sw && sw.h > 0 ? Math.round((fw.h / sw.h) * 1000) / 1000 : LOW_FRONT;
+    }
+    const cap = lidOn(d, tray);
+    const capRimMm = cap ? Math.round((cap.height - tOf(d, cap.baseId)) * 100) / 100 : undefined;
+    return {
+      tray,
+      w: i.w,
+      d: i.d,
+      h: i.h,
+      opening: openingOf(r),
+      material: d.material,
+      record: r,
+      dividers: dividersOf(d, tray, null),
+      removableLid: r.lid === 'liftoff' || r.relation === 'drawer',
+      openFront: low || (r.open ?? 0) > 0,
+      ...(frontRatio !== undefined ? { frontRatio } : {}),
+      ...(capRimMm !== undefined ? { capRimMm } : {}),
+      sizeAs: d.sizeAs ?? 'inside',
+    };
+  }
+  const fb = recogniseFreehandBox(d);
+  return fb ? freehandAsBoxRead(d, fb) : null;
+}
+
+function freehandAsBoxRead(d: Design, fb: FreehandBox): BoxRead {
+  const record: PresetRecord = {
+    body: 'cross',
+    footprint: 'rect',
+    lid: fb.opening === 'closed' ? (fb.removableLid ? 'liftoff' : 'hinged') : 'none',
+    ...(fb.capRimMm !== undefined ? { rim: fb.capRimMm >= fb.h * 0.75 ? 'full' : 'half' } : {}),
+    ...(fb.openFront ? { slope: true, ...(fb.frontRatio !== undefined ? { display: true } : { open: 1 }) } : {}),
+    ...(fb.dividers.length ? { spaces: true } : {}),
+  };
+  return {
+    tray: fb.baseId,
+    w: fb.w,
+    d: fb.d,
+    h: fb.h,
+    opening: fb.opening,
+    material: d.material,
+    record,
+    dividers: fb.dividers,
+    removableLid: fb.removableLid,
+    openFront: fb.openFront,
+    ...(fb.frontRatio !== undefined ? { frontRatio: fb.frontRatio } : {}),
+    ...(fb.capRimMm !== undefined ? { capRimMm: fb.capRimMm } : {}),
+    sizeAs: d.sizeAs ?? 'inside',
+    freehand: fb,
+  };
 }
 
 /** The dividers standing on a box's base, as a swap carries them (`fresh`: the design as its template made it, to tell the student's shapes). */
@@ -263,11 +342,22 @@ const makes = (def: TemplateDef, m: MaterialProfile) => (def.canMake ? def.canMa
  * structure's defaults, each word it sets shown and allowed on this material (as `styleListed` asks, but only of the
  * style's own words: resolving every word of the structure, as `chooseStyle` does, takes a build each).
  */
-export function paramsFor(s: StyleDef, box: Pick<BoxRead, 'w' | 'd' | 'h' | 'material'>): Params | null {
+export function paramsFor(s: StyleDef, box: Pick<BoxRead, 'w' | 'd' | 'h' | 'material' | 'sizeAs' | 'frontRatio' | 'capRimMm'>): Params | null {
   const def = templateById(s.structure);
   const m = box.material;
   if (!def || s.status === 'planned' || !makes(def, m)) return null;
-  const p: Params = { ...defaults(def), ...(s.sizes ?? {}), ...s.words, width: round(box.w), depth: round(box.d), height: round(box.h), sizeAs: 'inside' };
+  const sizeAs = box.sizeAs ?? 'inside';
+  const p: Params = {
+    ...defaults(def),
+    ...(s.sizes ?? {}),
+    ...s.words,
+    width: round(box.w),
+    depth: round(box.d),
+    height: round(box.h),
+    sizeAs,
+    ...(box.frontRatio !== undefined && s.words.display === 'low' ? { frontRatio: box.frontRatio } : {}),
+    ...(box.capRimMm !== undefined && (s.id === 'rolledTwoPiece' || s.id === 'twoPiece') ? { capRimMm: box.capRimMm } : {}),
+  };
   if (styleOf(def.id, p)?.id !== s.id) return null;
   for (const [k, v] of Object.entries(s.words)) {
     const w = def.params.find((x) => x.key === k);
@@ -290,8 +380,9 @@ const built = new Map<string, Built | null>();
 export function buildStyle(s: StyleDef, box: BoxRead): Built | null {
   const p = paramsFor(s, box);
   if (!p) return null;
+  const as = box.sizeAs ?? 'inside';
   const divs = box.dividers ?? [];
-  const key = JSON.stringify([s.id, box.material, p, box.opening, divs.map((x) => [x.rec, x.h, x.side, x.material])]);
+  const key = JSON.stringify([s.id, box.material, p, box.opening, as, divs.map((x) => [x.rec, x.h, x.side, x.material])]);
   if (built.has(key)) return built.get(key) ?? null;
   let out: Built | null = null;
   try {
@@ -299,7 +390,7 @@ export function buildStyle(s: StyleDef, box: BoxRead): Built | null {
     // the box's dividers stand in it too: it is measured and checked with them (a box that has no room for them is not offered)
     const kept = divs.length ? placeDividers(d, divs) : { left: [] };
     const tray = mainTray(d);
-    const i = tray ? boxSize(d, tray, 'inside') : null;
+    const i = tray ? boxSize(d, tray, as) : null;
     const r = recordOf(d);
     const fits = !!i && Math.abs(i.w - box.w) <= 0.1 && Math.abs(i.d - box.d) <= 0.1 && Math.abs(i.h - box.h) <= 0.1;
     if (fits && !kept.left.length && openingOf(r) === box.opening && (r.footprint ?? 'rect') === 'rect' && !(r.body === 'tube' && !r.bottom) && validate(d).every((x) => NOTE_KEYS.has(x.key)))
@@ -332,26 +423,46 @@ export function ownVariant(d: Design): string | null {
  */
 export function offer(box: BoxRead, cur: Measure, own: string | null, xs: (Built | null)[], o: { all?: boolean } = {}): Candidate[] {
   const mine = recordKey(box.record);
+  const intent = intentFromBox(box);
   const seen = new Set<string>();
   const out: Candidate[] = [];
   for (const b of xs) {
     if (!b || (own && b.variant === own) || seen.has(b.record)) continue;
+    const allowed = isStyleAllowedForIntent(b.style, intent);
+    if (!allowed && !o.all) continue;
     const advs = advantages(cur, b.measure);
     const same = b.record === mine;
     // the design's own kind of box, made no better: it is the design
     if (same && !advs.length) continue;
     seen.add(b.record);
     const loses = cur.traits.filter((t) => !b.measure.traits.includes(t));
+    const meaningfulAdvs = advs.filter(
+      (a) =>
+        a.kind !== 'trait' ||
+        !((a.trait === 'window' && !intent.hasWindow) || (a.trait === 'hangs' && !intent.hasHanger) || (a.trait === 'tearStrip' && !intent.hasTearStrip)),
+    );
     const c: Candidate = { style: b.style, params: b.design.template!.params, variant: b.variant, measure: b.measure, advantages: advs, drawbacks: drawbacks(cur, b.measure), better: false, loses, same };
-    c.better = !loses.length && advs.length > 0 && net(c) >= 0;
+    c.better = allowed && !loses.length && meaningfulAdvs.length > 0 && net({ advantages: meaningfulAdvs, drawbacks: c.drawbacks }) >= 0;
     if (c.better || o.all) out.push(c);
   }
+  const { nonDominated, dominated } = paretoFilter(out.filter((c) => c.better), intent, { sameFamily: true });
+  for (const d of dominated) d.better = false;
+  const globalFront = new Set(paretoFilter(nonDominated, intent).nonDominated);
   const lines = new Set<string>();
-  // the others: those that keep what the design is good for first
-  const others = rankCandidates(out.filter((c) => !c.better)).sort((x, y) => x.loses.length - y.loses.length);
-  const ranked = [...rankCandidates(out.filter((c) => c.better)), ...others];
+  // the others (when `all`): those that keep what the design is good for first, then intent-preserving first
+  const rest = o.all ? out.filter((c) => !c.better) : [];
+  const others = o.all
+    ? rankCandidates(rest).sort((x, y) => {
+        const l = x.loses.length - y.loses.length;
+        if (l !== 0) return l;
+        return (isStyleAllowedForIntent(x.style, intent) ? 0 : 1) - (isStyleAllowedForIntent(y.style, intent) ? 0 : 1);
+      })
+    : [];
+  const betterFront = rankCandidates(nonDominated.filter((c) => globalFront.has(c)));
+  const betterTail = rankCandidates(nonDominated.filter((c) => !globalFront.has(c)));
+  const ranked = [...betterFront, ...betterTail, ...others];
   return ranked.filter((c) => {
-    const k = JSON.stringify([c.advantages, c.drawbacks, c.loses]);
+    const k = JSON.stringify([c.advantages, c.drawbacks, c.loses, c.better]);
     if (lines.has(k)) return false;
     lines.add(k);
     return true;
@@ -376,10 +487,17 @@ export const rankCandidates = (xs: Candidate[]) => [...xs].sort((a, b) => net(b)
 type Role = 'base' | 'lid' | `wall-${string}`;
 
 /** The boards of a design's box by role. */
-function rolesOf(d: Design): Map<Role, string> {
+export function rolesOf(d: Design): Map<Role, string> {
   const out = new Map<Role, string>();
   const tray = mainTray(d);
-  if (!tray) return out;
+  if (!tray) {
+    const fb = recogniseFreehandBox(d);
+    if (!fb) return out;
+    out.set('base', fb.baseId);
+    for (const e of ['e0', 'e1', 'e2', 'e3'] as const) if (fb.wallIds[e]) out.set(`wall-${e}`, fb.wallIds[e]!);
+    if (fb.lidId) out.set('lid', fb.lidId);
+    return out;
+  }
   const t = d.trays[tray];
   // an open base is no board of the box (it only places the walls)
   if (t.base !== 'open' && d.panels[t.baseId]) out.set('base', t.baseId);
@@ -390,31 +508,17 @@ function rolesOf(d: Design): Map<Role, string> {
   return out;
 }
 
-/** The boards of a box and its lid's own tray (its walls), which a swap replaces. */
+/** The boards of the target box and its owned lid/sleeve, which a swap replaces (never unrelated trays or custom boards). */
 function boxBoards(d: Design): Set<string> {
-  const out = new Set(rolesOf(d).values());
-  for (const t of Object.values(d.trays ?? {})) {
-    out.add(t.baseId);
-    for (const r of trayRing(d, t)) out.add(r.wall);
-  }
-  // boards grown off them (a tuck top's tuck, flaps of their own) go with them
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const c of Object.values(d.connections))
-      if (c.grown && out.has(c.a.panelId) && !out.has(c.b.panelId)) {
-        out.add(c.b.panelId);
-        grew = true;
-      }
-  }
-  return out;
+  return new Set(scopeBox(d)?.ownedPanels ?? []);
 }
 
-/** The student's shapes on a board: all of a hand-made board's; those a template did not make itself. */
+/** The student's shapes on a board: all of a hand-made board's; those a template did not make itself (excluding derived motion cuts). */
 function mine(d: Design, id: string, fresh: Design | null): Detail[] {
   const P = d.panels[id];
   if (!P) return [];
-  return fresh ? studentDetails(P.details, fresh.panels[id]?.details ?? []).mine : P.details;
+  const raw = fresh ? studentDetails(P.details, fresh.panels[id]?.details ?? []).mine : P.details;
+  return raw.filter((dt) => !dt.id.startsWith('mot:'));
 }
 
 /** What a swap cannot take along (boards by id in the old design): boards outside the box, and shapes on a board the new box has no place for. */
@@ -434,7 +538,8 @@ export function leftBehind(d: Design, structure: string, params: Params): LeftBe
 /** The dividers in a design's box, as a swap carries them. */
 function oldDividers(d: Design): DividerCarry[] {
   const tray = mainTray(d);
-  return tray ? dividersOf(d, tray, freshOf(d)) : [];
+  if (tray) return dividersOf(d, tray, freshOf(d));
+  return recogniseFreehandBox(d)?.dividers ?? [];
 }
 
 /** The joint the student chose for dividers goes with them (one material, so it is one the new box can make). */
@@ -472,8 +577,24 @@ function carry(old: Design, next: Design, divs: DividerCarry[]): { moves: { to: 
       continue;
     }
     const P = old.panels[id], Q = next.panels[q];
-    // the same place from the board's centre
-    moves.push({ to: q, shapes: shapes.map((x) => ({ ...JSON.parse(JSON.stringify(x)), cx: x.cx - P.w / 2 + Q.w / 2, cy: x.cy - P.h / 2 + Q.h / 2 })) });
+    const [pu, pv] = unit(P.frame), [qu, qv] = unit(Q.frame);
+    const sameAxes = v3dot(pu, qu) > 0.9999 && v3dot(pv, qv) > 0.9999;
+    const mapped = shapes.map((x) => {
+      const copy = JSON.parse(JSON.stringify(x)) as Detail;
+      if (sameAxes) {
+        copy.cx = x.cx - P.w / 2 + Q.w / 2;
+        copy.cy = x.cy - P.h / 2 + Q.h / 2;
+        return copy;
+      }
+      const dx = x.cx - P.w / 2, dy = x.cy - P.h / 2;
+      const wOff = v3add(v3mul(pu, dx), v3mul(pv, dy));
+      copy.cx = Q.w / 2 + v3dot(wOff, qu);
+      copy.cy = Q.h / 2 + v3dot(wOff, qv);
+      const ang = (Math.atan2(v3dot(pu, qv), v3dot(pu, qu)) * 180) / Math.PI;
+      if (Math.abs(ang) > 1e-4) copy.rot = (((copy.rot ?? 0) + ang) % 360 + 360) % 360 || undefined;
+      return copy;
+    });
+    moves.push({ to: q, shapes: mapped });
   }
   return { moves, left };
 }
@@ -489,6 +610,8 @@ const unit = (f: Panel['frame']): [V3, V3, V3] => {
  * name, sheet settings, mission and quantities kept. Returns it and what was left behind.
  */
 export function swapForDieline(old: Design, structure: string, params: Params): { design: Design; left: LeftBehind } | null {
+  const scope = scopeBox(old);
+  if (scope && scope.unrelatedTrays.length > 0) return null;
   const def = templateById(structure);
   if (!def) return null;
   const d = generate(def, old.material, params);
@@ -497,11 +620,15 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.split) d.split = old.split;
+  if (old.sizes) d.sizes = JSON.parse(JSON.stringify(old.sizes));
   if (old.mission) d.mission = { ...old.mission };
   if (old.materials) d.materials = JSON.parse(JSON.stringify(old.materials));
   // where the old box stood: its base's middle and axes
   const ot = mainTray(old), nt = mainTray(d);
-  const ob = ot && old.panels[old.trays[ot].baseId], nb = nt && d.panels[d.trays[nt].baseId];
+  const fb = !ot ? recogniseFreehandBox(old) : null;
+  const ob = ot ? old.panels[old.trays[ot].baseId] : fb ? old.panels[fb.baseId] : undefined;
+  const nb = nt && d.panels[d.trays[nt].baseId];
   if (ob && nb) {
     const co = toWorld(ob.frame, ob.w / 2, ob.h / 2, 0), cn = toWorld(nb.frame, nb.w / 2, nb.h / 2, 0);
     const bo = unit(ob.frame), bn = unit(nb.frame);
@@ -511,6 +638,7 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
       const f = d.panels[id].frame;
       d.panels[id].frame = { ...f, o: v3add(co, turn(v3sub(f.o, cn))), u: turn(f.u), v: turn(f.v) };
     }
+    solve(d);
   }
   // what goes inside it stands on the new base
   if (old.contents && nt) d.contents = old.contents.map((c) => ({ ...c, baseId: d.trays[nt].baseId }));
@@ -527,7 +655,8 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   }
   left.boards.push(...pd.left.map((x) => x.id));
   // one box was asked for as many times as the old one's base
-  const q = ot ? old.pieces[old.trays[ot].baseId]?.quantity : undefined;
+  const qtyBase = ot ? old.trays[ot].baseId : fb?.baseId;
+  const q = qtyBase ? old.pieces[qtyBase]?.quantity : undefined;
   if (q && q > 1) for (const id of d.order) d.pieces[id] = { ...(d.pieces[id] ?? {}), quantity: q } as Design['pieces'][string];
   solve(d);
   return { design: d, left };

@@ -186,6 +186,28 @@ export function removePanelRecord(d: Design, panelId: string) {
     for (const c of Object.values(d.connections)) if (!c.grown && ((c.a.panelId === id && c.b.panelId === panelId) || (c.b.panelId === id && c.a.panelId === panelId))) delete d.connections[c.id];
   }
   for (const c of Object.values(d.connections)) if (c.a.panelId === panelId || c.b.panelId === panelId) delete d.connections[c.id];
+  // Clear mates, motions, couplings, and uncustomized helper pieces owned by removed motions (M0)
+  for (const p of Object.values(d.panels)) {
+    if (p.mate && (p.mate.anchor.panelId === panelId || p.mate.mover.panelId === panelId)) delete p.mate;
+  }
+  const removedMotions = new Set<string>();
+  for (const [mid, m] of Object.entries(d.motions ?? {})) {
+    if (m.anchorId === panelId || m.moverId === panelId) {
+      removedMotions.add(mid);
+      delete d.motions![mid];
+    }
+  }
+  if (removedMotions.size) {
+    for (const [cid, cp] of Object.entries(d.couplings ?? {})) {
+      if (removedMotions.has(cp.driverMotionId) || removedMotions.has(cp.followerMotionId)) delete d.couplings![cid];
+    }
+    for (const hp of Object.values(d.panels)) {
+      if (hp.id !== panelId && hp.mechHelper && removedMotions.has(hp.mechHelper.motionId)) {
+        if (!hp.mechHelper.customized && hp.details.length === 0) removePanelRecord(d, hp.id);
+        else delete hp.mechHelper;
+      }
+    }
+  }
   delete d.panels[panelId];
   delete d.pieces[panelId];
   d.order = d.order.filter((id) => id !== panelId);

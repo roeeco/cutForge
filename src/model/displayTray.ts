@@ -39,12 +39,13 @@ function rejoin(d: Design, kind: ConnectionKind) {
  * The front lowered to `LOW_FRONT` of the height, the side walls' tops sloping from the back's height down to it
  * (their corner by the front lowered: e1 runs from the front, e3 towards it). The corners glued.
  */
-export function setLowFront(d: Design, trayId: string): boolean {
+export function setLowFront(d: Design, trayId: string, ratio: number = LOW_FRONT): boolean {
   const w = ringOf(d, trayId);
   if (!w) return false;
+  const r = Math.max(0.15, Math.min(0.85, Number.isFinite(ratio) ? ratio : LOW_FRONT));
   setTrayKinds(d, trayId, { cornerKind: 'glue' });
   const H = d.panels[w.e1].h;
-  const F = LOW_FRONT * H;
+  const F = r * H;
   setWallCorner(d, w.e1, 'tl', { dx: 0, dy: -(H - F) });
   setWallCorner(d, w.e3, 'tr', { dx: 0, dy: -(H - F) });
   setCustomHeight(d, w.e0, true);

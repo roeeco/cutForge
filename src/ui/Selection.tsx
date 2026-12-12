@@ -7,7 +7,8 @@ import { alignDetails, commonSurface, deleteDetails, distributeDetails, duplicat
 import { findDetail, setText } from '../model/ops';
 import { FONTS } from '../text/fonts';
 import { detailBBox, detailInstances } from '../model/geometry';
-import type { Detail } from '../model/types';
+import type { Detail, FeatureRef } from '../model/types';
+import { MatePairSection } from './MateUI';
 
 const ALIGN: AlignMode[] = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'];
 const DIST: DistributeMode[] = ['hgap', 'vgap', 'hcenter', 'vcenter'];
@@ -63,6 +64,15 @@ export function MultiSelection({ ids }: { ids: string[] }) {
           </div>
         )}
       </div>
+      {/* shapes on different surfaces: two features across two boards can mate or align (M0) */}
+      {panels.length === 2 && found.length === 2 && (() => {
+        const refOf = (f: NonNullable<(typeof found)[number]>): FeatureRef => ({
+          kind: f.detail.shape === 'circle' ? 'hole' : 'slot',
+          panelId: f.panel.id,
+          detailId: f.detail.id,
+        });
+        return <MatePairSection anchor={refOf(found[0]!)} mover={refOf(found[1]!)} />;
+      })()}
       {/* shapes on different surfaces: the reason above is enough, no grids of greyed buttons */}
       {surface && (
         <div className="subsection" data-testid="multi-distribute">

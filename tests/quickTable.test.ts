@@ -98,10 +98,12 @@ describe('the feature table (rule 3)', () => {
       'addbar',
       'align',
       'arrays',
+      'assembly.mate',
       'copies',
       // U10: the Cut step's card
       'cut.card',
       'cutplan',
+      'dieline.freehand',
       // U8: one question on an edge
       'edge.menu',
       'export.spec',
@@ -110,6 +112,8 @@ describe('the feature table (rule 3)', () => {
       'joints.noGlue',
       'keys.clipboard',
       'lid',
+      'motion.author',
+      'motion.trial',
       // U9: the flat pieces beside the model
       'net.tile',
       'outline',
@@ -179,10 +183,10 @@ describe('the feature table (rule 3)', () => {
     const by = (v: string) => Object.entries(GUIDED).filter(([, x]) => x === v).map(([k]) => k).sort();
     expect(Object.keys(GUIDED).sort()).toEqual(Object.keys(FEATURES).sort());
     // ONE_FRAME_PLAN.md U9: the flat pieces beside the model at every level (question 5 in its §9)
-    expect(by('show')).toEqual(['cutplan', 'export.spec', 'joints.noGlue', 'lid', 'net.tile', 'saveBoard', 'settings.joints', 'solo.guard']);
+    expect(by('show')).toEqual(['cutplan', 'dieline.freehand', 'export.spec', 'joints.noGlue', 'lid', 'motion.trial', 'net.tile', 'saveBoard', 'settings.joints', 'solo.guard']);
     expect(by('readonly')).toEqual([]);
     expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'hinge', 'joints', 'lid.advanced', 'size.as', 'split', 'tray.corners', 'tray.joints']);
     // everything else, every Workshop-only control and every stage handle Guided replaces, is hidden
-    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 19);
+    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 21);
   });
 });

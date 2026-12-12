@@ -36,6 +36,8 @@ import { bandOf } from './bands';
 import { defaultEnd, defaultSeam, MIN_END, roundPts } from './round';
 import { dividerSpan, isDivider, reconcileDividers, setDividerPos } from './dividers';
 import { constructionSet, dropOrphansToFloor, dropToFloor, FLOOR_FRAME, flatOnHost, hostedOn, netRoot, placeCycle, placeFrame, removePanelRecord } from './place';
+import { motionBoundaryPairs, reconcileMates } from './mate';
+import { reconcileMotions } from './motion';
 import { TURN_MAX } from './turn';
 const toWorldOf = (p: Panel, x: number, y: number) => toWorldOfFrame(p.frame, x, y);
 import { baseKey, connectionGeom, findOpenSeams, minContact, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
@@ -341,6 +343,10 @@ function solveOnce(d: Design) {
       done.add(child.id);
     }
   }
+  // persistent cross-board feature mates (M0) follow their anchors rigidly
+  reconcileMates(d);
+  // hardware-free moving mechanisms (M1+) derive bores, mortises, rails, and sheet-cut helpers
+  reconcileMotions(d);
   // matched walls take their leader's top outline (milestone 71)
   reconcileMatches(d);
   const guides = constructionSet(d);
@@ -1198,7 +1204,7 @@ export function autoConnect(d: Design) {
     }
   if (removed) solve(d);
   if (d.noAutoSeams?.length) d.noAutoSeams = d.noAutoSeams.filter((k) => k.split('|').every((id) => d.panels[id]));
-  const skip = new Set(d.noAutoSeams ?? []);
+  const skip = new Set([...(d.noAutoSeams ?? []), ...motionBoundaryPairs(d)]);
   const tried = new Set<string>();
   for (let i = 0; i < 500; i++) {
     const s = findOpenSeams(d).find((x) => !skip.has(pairKey(x.a.panelId, x.b.panelId)) && !tried.has(seamKey(x)));
@@ -2504,6 +2510,7 @@ export function addPartBoard(d: Design, spec: PartSpec, x: number, z: number): s
   if (!id) return null;
   const minX = Math.min(...outer.map((q) => q.x)), minY = Math.min(...outer.map((q) => q.y));
   const p = d.panels[id];
+  p.part = { kind: spec.kind, p: { ...spec.p }, center: { x: -minX, y: -minY } };
   if (isPiece(spec.kind)) for (const h of o.polys.slice(1)) addPolygonShape(d, id, h.map((q) => ({ x: q.x - minX, y: q.y - minY })), 'cut');
   else {
     const b = partBox(o.polys);

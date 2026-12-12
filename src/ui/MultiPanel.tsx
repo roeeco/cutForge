@@ -8,6 +8,8 @@ import { Icon } from './icons';
 import { BoardMaterial } from './BoardMaterial';
 import { panelLabel } from '../model/names';
 import type { MsgKey } from '../i18n';
+import type { FeatureRef } from '../model/types';
+import { MatePairSection } from './MateUI';
 
 const ALIGN: AlignMode[] = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'];
 const DIST: DistributeMode[] = ['hgap', 'vgap', 'hcenter', 'vcenter'];
@@ -67,6 +69,11 @@ export function MultiPanel({ ids }: { ids: string[] }) {
         </div>
       )}
       <BoardMaterial ids={live} />
+      {live.length === 2 && (() => {
+        const refOf = (pid: string): FeatureRef =>
+          d.panels[pid]?.part?.kind === 'gear' ? { kind: 'gear', panelId: pid } : { kind: 'face', panelId: pid, side: 1 };
+        return <MatePairSection anchor={refOf(live[0])} mover={refOf(live[1])} />;
+      })()}
       <div className="card-actions">
         <button className="link" onClick={() => useStore.getState().select(panelSel([live[live.length - 1]]))}>
           {t('multiPanel.justOne')}

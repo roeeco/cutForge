@@ -40,6 +40,25 @@ const CURVE_KINDS = ['teeth', 'tabslot', 'none'] as const;
 const SHAPES = ['rect', 'roundrect', 'circle', 'text', 'path', 'polygon'] as const;
 const OPS = ['add', 'cut', 'engrave', 'score'] as const;
 const TAB_LOCKS = ['flush', 'through', 'snap', 'bolt'] as const;
+const FASTENERS = ['self', 'splitPin'] as const;
+const FEATURE_KINDS = ['hole', 'slot', 'edge', 'face', 'gear'] as const;
+const MATE_MODES = ['align', 'fixed', 'motion'] as const;
+const MOTION_KINDS = ['spin', 'swing', 'slide', 'pinSlot'] as const;
+const COUPLING_KINDS = ['spurGear', 'rackPinion', 'crownGear'] as const;
+const HELPER_ROLES = ['snapPin', 'keeperWasher', 'hingePin', 'knuckle', 'railGuide', 'railCover', 'railStop', 'keeperBridge'] as const;
+
+function featureRef(r: unknown, where: string) {
+  if (!isObj(r)) fail(where, 'not a feature reference');
+  const rf = r as Record<string, any>;
+  const k = oneOf(rf.kind, FEATURE_KINDS, `${where}.kind`);
+  str(rf.panelId, `${where}.panelId`);
+  if (k === 'hole' || k === 'slot') str(rf.detailId, `${where}.detailId`);
+  else if (k === 'edge') str(rf.edge, `${where}.edge`);
+  else if (k === 'face') {
+    if (rf.side !== 1 && rf.side !== -1) fail(`${where}.side`, 'not 1 or -1');
+    if (rf.at !== undefined) point(rf.at, `${where}.at`);
+  }
+}
 
 function point(p: unknown, where: string, limit = COORD_LIMIT) {
   if (!isObj(p)) fail(where, 'not a point');
@@ -278,6 +297,27 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     num(dv.reach[0], `${w}.reach[0]`, { max: 0 });
     num(dv.reach[1], `${w}.reach[1]`, { min: 0 });
     if (dv.stop !== undefined && !(Array.isArray(dv.stop) && dv.stop.length === 2 && dv.stop.every((v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e5)))) delete dv.stop;
+  }
+  if (x.part !== undefined) {
+    if (!isObj(x.part) || !(PART_KINDS as string[]).includes(x.part.kind) || !isObj(x.part.p) || !isObj(x.part.center)) fail(`${where}.part`, 'invalid part spec');
+    point(x.part.center, `${where}.part.center`);
+  }
+  if (x.mate !== undefined) {
+    if (!isObj(x.mate)) fail(`${where}.mate`, 'not a mate');
+    str(x.mate.id, `${where}.mate.id`);
+    oneOf(x.mate.mode, MATE_MODES, `${where}.mate.mode`);
+    featureRef(x.mate.anchor, `${where}.mate.anchor`);
+    featureRef(x.mate.mover, `${where}.mate.mover`);
+    if (x.mate.flip !== undefined && typeof x.mate.flip !== 'boolean') fail(`${where}.mate.flip`, 'not boolean');
+    optNum(x.mate.angleDeg, `${where}.mate.angleDeg`, { min: -3600, max: 3600 });
+    optNum(x.mate.gapMm, `${where}.mate.gapMm`, { min: -1000, max: 1000 });
+    if (!own(d.panels, x.mate.anchor.panelId) || !own(d.panels, x.mate.mover.panelId)) delete x.mate;
+  }
+  if (x.mechHelper !== undefined) {
+    if (!isObj(x.mechHelper)) fail(`${where}.mechHelper`, 'not a mechanism helper');
+    str(x.mechHelper.motionId, `${where}.mechHelper.motionId`);
+    oneOf(x.mechHelper.role, HELPER_ROLES, `${where}.mechHelper.role`);
+    if (x.mechHelper.customized !== undefined && typeof x.mechHelper.customized !== 'boolean') delete x.mechHelper.customized;
   }
 }
 
@@ -519,6 +559,66 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   if (d.joints !== undefined && !isObj(d.joints)) delete d.joints;
   if (d.template !== undefined && !(isObj(d.template) && typeof d.template.id === 'string' && isObj(d.template.params))) delete d.template;
   if (d.mission !== undefined && !(isObj(d.mission) && typeof d.mission.id === 'string')) delete d.mission;
+  if (d.motions !== undefined) {
+    if (!isObj(d.motions)) fail('motions', 'not a map of motions');
+    for (const k of Object.keys(d.motions)) {
+      if (badId(k)) fail(`motions.${k}`, 'bad id');
+      const m = d.motions[k];
+      const w = `motions.${k}`;
+      if (!isObj(m) || m.id !== k) fail(w, 'invalid motion record');
+      oneOf(m.kind, MOTION_KINDS, `${w}.kind`);
+      str(m.anchorId, `${w}.anchorId`);
+      str(m.moverId, `${w}.moverId`);
+      oneOf(m.fastener, FASTENERS, `${w}.fastener`);
+      if (m.kind === 'spin') {
+        point(m.at, `${w}.at`);
+        if (m.moverAt !== undefined) point(m.moverAt, `${w}.moverAt`);
+        optNum(m.shaftD, `${w}.shaftD`, { min: 0.5, max: 100 });
+        if (m.limits !== undefined) {
+          const lim = arr(m.limits, `${w}.limits`);
+          if (lim.length !== 2) fail(`${w}.limits`, 'not two angles');
+          num(lim[0], `${w}.limits[0]`, { min: -3600, max: 3600 });
+          num(lim[1], `${w}.limits[1]`, { min: -3600, max: 3600 });
+        }
+      } else if (m.kind === 'swing') {
+        oneOf(m.style, ['crease', 'living', 'knuckle', 'pinLid'] as const, `${w}.style`);
+        if (m.limits !== undefined) {
+          const lim = arr(m.limits, `${w}.limits`);
+          if (lim.length !== 2) fail(`${w}.limits`, 'not two angles');
+          num(lim[0], `${w}.limits[0]`, { min: -3600, max: 3600 });
+          num(lim[1], `${w}.limits[1]`, { min: -3600, max: 3600 });
+        }
+      } else {
+        if (m.kind === 'slide') oneOf(m.style, ['rails', 'slot', 'tFoot'] as const, `${w}.style`);
+        point(m.axis, `${w}.axis`);
+        point(m.origin, `${w}.origin`);
+        const tr = arr(m.travel, `${w}.travel`);
+        if (tr.length !== 2) fail(`${w}.travel`, 'not two distances');
+        num(tr[0], `${w}.travel[0]`);
+        num(tr[1], `${w}.travel[1]`);
+      }
+      if (!own(d.panels, m.anchorId) || !own(d.panels, m.moverId)) delete d.motions[k];
+    }
+  }
+  if (d.couplings !== undefined) {
+    if (!isObj(d.couplings)) fail('couplings', 'not a map of couplings');
+    for (const k of Object.keys(d.couplings)) {
+      if (badId(k)) fail(`couplings.${k}`, 'bad id');
+      const c = d.couplings[k];
+      const w = `couplings.${k}`;
+      if (!isObj(c) || c.id !== k) fail(w, 'invalid coupling record');
+      oneOf(c.kind, COUPLING_KINDS, `${w}.kind`);
+      str(c.driverMotionId, `${w}.driverMotionId`);
+      str(c.followerMotionId, `${w}.followerMotionId`);
+      num(c.ratio, `${w}.ratio`, { min: -1000, max: 1000 });
+      optNum(c.module, `${w}.module`, { min: 0.1, max: 100 });
+      optNum(c.z1, `${w}.z1`, { min: 3, max: 500 });
+      optNum(c.z2, `${w}.z2`, { min: 3, max: 500 });
+      optNum(c.meshPlay, `${w}.meshPlay`, { min: -10, max: 10 });
+      optNum(c.phaseDeg, `${w}.phaseDeg`, { min: -360, max: 360 });
+      if (!d.motions || !own(d.motions, c.driverMotionId) || !own(d.motions, c.followerMotionId)) delete d.couplings[k];
+    }
+  }
 }
 
 /** After solving: every board's size and frame is finite (a value the check let through can still blow up). */

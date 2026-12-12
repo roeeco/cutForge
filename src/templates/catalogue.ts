@@ -70,6 +70,8 @@ export const CATALOGUE: Card[] = [
       { id: 'tray', structure: 'tray', own: { height: 30 }, match: { body: 'cross', lid: 'none' } },
       // after pacxio's tray_lock: corner flaps that lock with tongues through slots (card)
       { id: 'lockTray', structure: 'box', style: 'lockTray', match: { body: 'cross', lid: 'none', corner: 'lock' } },
+      // STANDARD_LIBRARY_PLAN.md L9: sloped-front display tray (FEFCO 0802 family)
+      { id: 'displayTray', structure: 'box', style: 'displayTray', match: { body: 'cross', lid: 'none', slope: true, display: true } },
       // milestone 177 (beta, plywood; boxes.py's Crate): handle slots and stacking feet
       { id: 'crate', structure: 'box', style: 'crate', match: { body: 'cross', lid: 'none', stack: true } },
       // STANDARD_LIBRARY_PLAN.md L1: rolled double walls and no lid (FEFCO 0422)

@@ -34,6 +34,9 @@ import { connKindKey, jointWhy } from '../ui/connLabel';
 import { matOf, tOf } from '../model/materials';
 import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
+import { applyMotionPose, trialBoards } from './motionPose';
+import { useMatePick } from '../store/matePick';
+import { applyMatePreview, MatePickMarkers, MechanismPins, pickEdge, pickHole, pickOnBoard } from './matePick3d';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
@@ -216,6 +219,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const outlineMode = !!prefs.outlineMode && fOutline;
   const jointsOn = prefs.joints || outlineMode;
   const foldT = useStore((s) => s.foldT);
+  const motionTrial = useStore((s) => s.motionTrial);
   const hoverPart = useStore((s) => s.hoverPart);
   // the last board hovered keeps its faint points until another is hovered: a corner sits on the board's edge,
   // so reaching for it leaves the board (milestone 101)
@@ -289,16 +293,23 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const bow = pillow ? bowSplit(rawT) : null;
   const shownT = bow ? bow.fold : rawT;
   const bowIds = bow && bow.bow > 0 ? pillow!.boards.map((b) => b.id) : [];
+  const matePick = useMatePick((s) => s.pick);
+  const picking = !!matePick && matePick.design === design.id;
   const display = useMemo(() => {
     const r = foldDisplay(design, shownT);
     const lidCloseK = phases.closeK !== undefined ? lidCloseProgress(phases.closeK) : undefined;
+    const selected = [...(selKey ? selKey.split(' ') : []), ...trialBoards(design, motionTrial)];
     // lids beside their box or opened back (milestone 76): shown so, not changed
-    const away = applyLidPoses(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, assembling: assemble !== null, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) });
+    const away = applyLidPoses(design, r, { shut: lidShut, selected, foldT: phases.bodyFold, assembling: assemble !== null, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) });
     // milestone 160: a wrap's lid (the mailer) opened too, so its inside can be worked in
-    for (const id of openWrapOnStage(design, r, { shut: lidShut, selected: selKey ? selKey.split(' ') : [], foldT: phases.bodyFold, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) })) away.add(id);
+    for (const id of openWrapOnStage(design, r, { shut: lidShut, selected, foldT: phases.bodyFold, ...(lidCloseK !== undefined ? { closeK: lidCloseK } : {}) })) away.add(id);
     if (assemble !== null) for (const [id, m] of assembleLift(design, assemble)) r.xf.set(id, m.multiply(r.xf.get(id) ?? new THREE.Matrix4()));
+    else {
+      if (foldT >= 0.999 && Object.keys(motionTrial).length > 0) applyMotionPose(design, r.xf, motionTrial);
+      if (foldT >= 0.999) applyMatePreview(design, r, matePick);
+    }
     return { ...r, away };
-  }, [design, phases, shownT, assemble, lidShut, selKey]);
+  }, [design, phases, shownT, assemble, lidShut, selKey, foldT, motionTrial, matePick]);
   const folded = foldT < 0.999 || assemble !== null;
   /** Snap tolerance in mm at a world point: a fixed number of screen pixels at any zoom. */
   const tolAt = (p: V3) => SNAP_PX * mmPerPx(three.camera, three.gl.domElement.clientHeight || 600, new THREE.Vector3(...p));
@@ -501,6 +512,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   };
 
   const onPanelDown = (p: Panel) => (e: ThreeEvent<PointerEvent>) => {
+    if (useMatePick.getState().pick && !folded && e.button === 0) {
+      e.stopPropagation();
+      pickOnBoard(design, p, e.point, display.xf.get(p.id));
+      return;
+    }
     // a paste following the pointer: a click puts it down (it then waits for ✓)
     if (useStore.getState().pasting && e.button === 0) {
       e.stopPropagation();
@@ -604,6 +620,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   };
 
   const onDetailDown = (p: Panel, id: string) => (e: ThreeEvent<PointerEvent>) => {
+    if (useMatePick.getState().pick && !folded && e.button === 0) {
+      e.stopPropagation();
+      pickHole(design, p.id, id);
+      return;
+    }
     if (tool !== 'select' || folded || useStore.getState().pasting) return onPanelDown(p)(e);
     const dt = p.details.find((x) => x.id === id);
     if (!dt) return;
@@ -860,13 +881,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           if (!floorHover || floorHover[0] !== q[0] || floorHover[2] !== q[2]) setFloorHover(q);
         }}
         onPointerOut={() => floorHover && setFloorHover(null)}
-        onClick={(e) => tool === 'select' && e.delta < 4 && performance.now() - closedAt.t > 600 && e.intersections[0]?.object === e.object && useStore.getState().select(null)} visible={false}>
+        onClick={(e) => !useMatePick.getState().pick && tool === 'select' && e.delta < 4 && performance.now() - closedAt.t > 600 && e.intersections[0]?.object === e.object && useStore.getState().select(null)} visible={false}>
         <planeGeometry args={[4000, 4000]} />
         <meshBasicMaterial />
       </mesh>
       {design.order.map((id, index) => {
         const p = design.panels[id];
         if (!p || hiddenIds.has(id) || bowIds.includes(id)) return null;
+        if (p.mechHelper && !p.mechHelper.customized && selPanel !== id && !selAlso.includes(id)) return null;
         // a carton's or sleeve's open base is no board: only its footprint, while the card with its box settings is open
         if (guideBases.has(id)) return selPanel && (selPanel === id || boxCardOf(design, id) === selPanel) ? <BaseFootprint key={id} p={p} m={display.xf.get(id) ?? IDM} /> : null;
         const selected = selPanel === id || selAlso.includes(id) || selDetailPanels.has(id) || selEdge?.panelId === id;
@@ -915,7 +937,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             } : undefined}
             onDetailDown={(did) => onDetailDown(p, did)}
             onDouble={() => useStore.getState().openSolo(id)}
-            inert={(!!editOutline && !outlineMode) || display.away.has(id)}
+            inert={(!!editOutline && !outlineMode) || (!picking && display.away.has(id))}
             cutHit={!!cutHits?.has(id)}
             through={throughMap.get(id)}
             extraNotches={foldData.extraNotches.get(id)}
@@ -956,7 +978,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           away={ghostFar(design, selEdge.panelId, selEdge.edge, grow, display.xf.get(selEdge.panelId) ?? IDM)}
         />
       )}
-      {selPanel && design.panels[selPanel] && tool === 'select' && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
+      {selPanel && design.panels[selPanel] && tool === 'select' && !picking && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
       )}
       {activeThrough && (
@@ -972,6 +994,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {tool === 'divider' && !folded && !panelGhost && divHover?.at && !divideBox && design.panels[divHover.host] && <SplitHover d={design} host={divHover.host} at={divHover.at} />}
       {tool === 'divider' && !folded && !panelGhost && (divideBox?.host ?? divHover?.host) && design.panels[(divideBox?.host ?? divHover?.host)!] && <DivideBox d={design} host={(divideBox?.host ?? divHover?.host)!} />}
       {!folded && <PendingBar d={design} m={(id) => display.xf.get(id) ?? IDM} />}
+      {!folded && <MechanismPins d={design} xf={display.xf} />}
+      {!folded && picking && matePick && <MatePickMarkers d={design} xf={display.xf} pick={matePick} />}
       {(tool === 'panel' || tool === 'sketch') && !folded && !panelGhost && faceHover && design.panels[faceHover.panelId] && <FaceHover d={design} panelId={faceHover.panelId} face={faceHover.face} />}
       {tool === 'panel' && !folded && !panelGhost && floorHover && <FloorHover at={floorHover} />}
       {extrude && design.panels[extrude.baseId] && !folded && <TrayGhost d={design} baseId={extrude.baseId} height={extrude.height} m={display.xf.get(extrude.baseId) ?? IDM} />}
@@ -982,14 +1006,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {outlineMode && tool === 'select' && !folded && outlineHover && outlineHover !== editOutline && design.panels[outlineHover] && !outlineWhy(design, outlineHover) && !locked(outlineHover) && (
         <OutlineHandles key={outlineHover} p={design.panels[outlineHover]} m={display.xf.get(outlineHover) ?? IDM} t={design.material.thickness} faint />
       )}
-      {selPanel && tool === 'select' && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
       {/* milestone 163: the grown fold's handles on each of the board's edge endings */}
-      {selPanel && tool === 'select' && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
-      {selPanel && tool === 'select' && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && (
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && (
         <DividerSlide key="divider-slide" d={design} id={selPanel} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
       )}
-      {multi && tool === 'select' && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
-      {selPanel && tool === 'select' && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
+      {multi && tool === 'select' && !picking && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
             <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
@@ -1482,6 +1506,7 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active, pick }: { p: Panel; seg: 
           onPointerDown={(ev) => {
             if (ev.button !== 0) return;
             ev.stopPropagation();
+            if (useMatePick.getState().pick) return void pickEdge(useStore.getState().design, p.id, edge);
             const ne = ev.nativeEvent;
             const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
             // Cmd-drag (Mac) / Ctrl-drag: pick the part of the edge to grow on (milestone 35)
@@ -3769,6 +3794,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const empty = useStore((s) => s.design.order.length === 0);
   const prefs = useStore((s) => s.viewPrefs);
   const foldT = useStore((s) => s.foldT);
+  const motionTrial = useStore((s) => s.motionTrial);
   // the empty Workshop stage's first board (the Workshop brief, 5 December 2026); never on the preview beside the nets
   const firstStage = useFirstBoardStage();
   const first = inPreview ? null : firstStage;

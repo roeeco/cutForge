@@ -13,7 +13,7 @@
 import type { MsgKey } from '../i18n';
 import type { P2 } from './types';
 
-export type PartKind = 'gear' | 'pulley' | 'knob' | 'holes' | 'fan' | 'nema' | 'digits' | 'gauge';
+export type PartKind = 'gear' | 'rack' | 'crownGear' | 'pulley' | 'knob' | 'holes' | 'fan' | 'nema' | 'digits' | 'gauge';
 /** A part's sizes: its kind and its words (numbers in mm or degrees, or a choice's value). */
 export type PartSpec = { kind: PartKind; p: Record<string, number | string> };
 
@@ -40,6 +40,14 @@ export const PARTS: PartDef[] = [
   {
     kind: 'gear', key: 'part.gear', icon: 'gear', piece: true,
     params: [num('module', 'part.module', 1, 10, 2, 0.25), int('teeth', 'part.teeth', 8, 120, 20), num('angle', 'part.angle', 14.5, 25, 20, 0.5, 'deg'), num('bore', 'part.bore', 0, 100, 6), choice('boreKind', 'part.boreKind', BORES, 'round', 'part.boreKind'), num('backlash', 'part.backlash', 0, 1, 0.2, 0.05)],
+  },
+  {
+    kind: 'rack', key: 'part.rack', icon: 'gear', piece: true,
+    params: [num('module', 'part.module', 1, 10, 2, 0.25), int('teeth', 'part.teeth', 4, 80, 16), num('angle', 'part.angle', 14.5, 25, 20, 0.5, 'deg'), num('backlash', 'part.backlash', 0, 1, 0.2, 0.05), num('backing', 'part.backing', 4, 40, 12, 0.5)],
+  },
+  {
+    kind: 'crownGear', key: 'part.crownGear', icon: 'gear', piece: true,
+    params: [num('module', 'part.module', 1, 10, 2, 0.25), int('teeth', 'part.teeth', 8, 80, 20), num('bore', 'part.bore', 1, 100, 6), choice('boreKind', 'part.boreKind', BORES, 'round', 'part.boreKind'), num('slotWidth', 'part.slotWidth', 1, 12, 3.4, 0.2), num('backlash', 'part.backlash', 0, 1, 0.2, 0.05)],
   },
   {
     kind: 'pulley', key: 'part.pulley', icon: 'pulley', piece: true,
@@ -199,6 +207,71 @@ export function gearOutline(m: number, z: number, angleDeg = 20, backlash = 0.2)
     for (let i = 1; i < n; i++) pts.push(polar(rf, a0 + ((a1 - a0) * i) / n));
   }
   return dedupe(pts, 1e-3);
+}
+
+/** A straight involute rack strip, CCW about its pitch-line centre `(0, 0)`, teeth pointing `+y`, pitch `pi * m`. */
+export function rackOutline(m: number, z: number, angleDeg = 20, backlash = 0.2, backing = 8): P2[] {
+  const pitch = Math.PI * m;
+  const totalW = z * pitch;
+  const alpha = (angleDeg * Math.PI) / 180;
+  const tPitch = Math.max(0.4, pitch / 2 - backlash);
+  const add = m;
+  const ded = 1.25 * m;
+  const baseY = -ded - backing;
+  const ht = Math.max(0.15, tPitch / 2 - add * Math.tan(alpha));
+  const hr = Math.min(pitch / 2 - 0.15, tPitch / 2 + ded * Math.tan(alpha));
+
+  const pts: P2[] = [
+    { x: -totalW / 2, y: baseY },
+    { x: totalW / 2, y: baseY },
+  ];
+  for (let k = z - 1; k >= 0; k--) {
+    const cx = -totalW / 2 + (k + 0.5) * pitch;
+    pts.push({ x: Math.min(totalW / 2, cx + hr), y: -ded });
+    pts.push({ x: cx + ht, y: add });
+    pts.push({ x: cx - ht, y: add });
+    pts.push({ x: Math.max(-totalW / 2, cx - hr), y: -ded });
+  }
+  return ccw(dedupe(pts, 1e-3));
+}
+
+/**
+ * 2D laser-cuttable 90° radial-notched crown (contrate) gear: single closed toothed rim polygon (`z` radial
+ * notches around pitch radius `R = m * z / 2`) so a perpendicular spur pinion engages cleanly at 90° and the piece
+ * keeps one outer cut contour + center bore.
+ */
+export function crownGearPolys(
+  m: number,
+  z: number,
+  slotWidth = 3.4,
+  backlash = 0.2,
+): { outer: P2[]; holes: P2[][]; pitchR: number; outerR: number; rIn: number } {
+  const pitchR = (m * z) / 2;
+  const notchDepth = Math.min(pitchR * 0.45, Math.max(2, slotWidth));
+  const rOut = pitchR + notchDepth / 2;
+  const rIn = Math.max(2, pitchR - notchDepth / 2);
+  const tanHalf = Math.min((Math.PI * m) / 2.2, Math.max(0.5, (Math.PI * m) / 4 + backlash / 2));
+  const angHalf = Math.min(TAU / (2.4 * z), Math.asin(Math.min(0.95, tanHalf / Math.max(1, rIn))));
+  const pts: P2[] = [];
+  const pitchAngle = TAU / z;
+  for (let k = 0; k < z; k++) {
+    const c = k * pitchAngle;
+    const nextC = (k + 1) * pitchAngle;
+    // Across radial notch root at rIn
+    pts.push(polar(rIn, c - angHalf));
+    pts.push(polar(rIn, c + angHalf));
+    // Step out to outer land and sweep to next notch
+    const land0 = c + angHalf;
+    const land1 = nextC - angHalf;
+    pts.push(polar(rOut, land0));
+    if (land1 - land0 > 0.02) {
+      pts.push(polar(rOut, (land0 + land1) / 2));
+      pts.push(polar(rOut, land1));
+    } else {
+      pts.push(polar(rOut, land1));
+    }
+  }
+  return { outer: ccw(dedupe(pts, 1e-3)), holes: [], pitchR, outerR: rOut, rIn };
 }
 
 // --- the pulley ---
@@ -435,6 +508,18 @@ export function partOutline(spec: PartSpec): PartOutline {
     case 'gear': {
       const g = gearCircles(n('module'), n('teeth'), n('angle'));
       return { polys: [gearOutline(n('module'), n('teeth'), n('angle'), n('backlash')), ...bore(g.rf - n('module'))], piece: true };
+    }
+    case 'rack': {
+      const m = n('module'), back = n('backing');
+      const holeR = Math.max(0.75, Math.min(2, back * 0.16));
+      const holeY = -1.25 * m - back / 2;
+      return { polys: [rackOutline(m, n('teeth'), n('angle'), n('backlash'), back), circlePoly(0, holeY, holeR, 16)], piece: true };
+    }
+    case 'crownGear': {
+      const cg = crownGearPolys(n('module'), n('teeth'), n('slotWidth'), n('backlash'));
+      const maxBoreR = Math.max(1.2, cg.rIn - 2);
+      const d = Math.max(1.5, Math.min(n('bore'), maxBoreR * 2));
+      return { polys: [cg.outer, borePoly(s('boreKind'), d, Math.max(0.5, d * 0.1))], piece: true };
     }
     case 'pulley': {
       const R = pulleyDiameter(s('profile'), n('teeth')) / 2;

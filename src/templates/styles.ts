@@ -52,6 +52,8 @@ export const STYLES: StyleDef[] = [
   // after pacxio's tray_lock (PACXIO_PORT_PLAN.md §3.3.3): a card tray whose corners lock, no glue (pacxio names no trade
   // code); an open box, as a tray is (`tray.sameAs`), 30 tall as the tray
   { id: 'lockTray', structure: 'box', words: { lid: 'none', cornerLock: 'lock' }, sizes: { height: 30 }, group: 'boxes', uses: ['food', 'gift'], status: 'stable' },
+  // STANDARD_LIBRARY_PLAN.md L9: a display tray with a lowered front and sloped side walls (FEFCO 0802 family)
+  { id: 'displayTray', structure: 'box', words: { lid: 'none', display: 'low' }, group: 'boxes', uses: ['retail'], code: { corrugated: 'FEFCO 0802' }, codeChecked: true, status: 'stable' },
   { id: 'hingedTray', structure: 'box', words: { lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: { card: 'ECMA C30' }, status: 'stable' },
   { id: 'hexBox', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'hinged' }, group: 'boxes', uses: ['gift'], code: { card: 'ECMA E50' }, status: 'stable' },
   { id: 'hexLid', structure: 'box', words: { shape: 'poly', sides: 6, lid: 'liftoff' }, group: 'boxes', uses: ['gift'], status: 'stable' },

@@ -610,11 +610,12 @@ export function capRimOf(d: Design, trayId: string): CapRim | null {
   const rim = cap.height - matOf(d, cap.baseId).thickness;
   return Math.abs(rim - box.height) < 0.5 ? 'full' : Math.abs(rim - box.height / 2) < 0.5 ? 'half' : 'shallow';
 }
-export function setCapRim(d: Design, trayId: string, rim: CapRim) {
+export function setCapRim(d: Design, trayId: string, rim: CapRim | number) {
   const cap = lidOn(d, trayId), box = d.trays?.[trayId];
   if (!cap || !box) return;
   const t = matOf(d, cap.baseId).thickness;
-  setTrayHeight(d, cap.id, (rim === 'full' ? box.height : rim === 'half' ? box.height / 2 : 12) + t);
+  const depth = typeof rim === 'number' ? Math.max(12, Math.min(box.height, rim)) : rim === 'full' ? box.height : rim === 'half' ? box.height / 2 : 12;
+  setTrayHeight(d, cap.id, depth + t);
 }
 
 /** Why a box's lid cannot take a padlock (milestone 82), or null. Hasps go through a Flat lid, which plywood makes. */

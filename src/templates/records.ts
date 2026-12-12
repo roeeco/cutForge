@@ -11,6 +11,7 @@ import { dividersOn } from '../model/dividers';
 import { findEdge, segLength, straightRing } from '../model/edges';
 import { MIN_EDGE } from '../model/trays';
 import { stacks } from '../model/stack';
+import { hasLowFront } from '../model/displayTray';
 import { hasHeaderCard, hasRollEnds } from '../model/rollEnd';
 import { isBellyBand } from '../model/cartonRules';
 import { boxSize } from '../model/boxSize';
@@ -68,6 +69,8 @@ export type PresetRecord = {
   accordion?: boolean;
   /** Milestone 157: a box's walls slope (a wall's top corner lowered: a magazine file). */
   slope?: boolean;
+  /** STANDARD_LIBRARY_PLAN.md L9: a display tray whose front is lowered and corners glued. */
+  display?: boolean;
   /** Milestone 157: boards set at a slant inside a box, joined to its walls (a dice tower's baffles). */
   baffles?: boolean;
   /** Milestone 164: a board at a slant inside a box that rests on its base, joined to its walls (a scoop tray's ramp). */
@@ -845,6 +848,12 @@ export function recordOf(d: Design): PresetRecord {
     if (!tube && !rec.tambour && hasStepped(d, t)) rec.stepped = true;
     // milestone 178 (part 2): a slanted board of its own with a coin's hole
     if (!tube && freeIn(d, t, (p) => { const n = Math.abs(p.frame.u[2] * p.frame.v[0] - p.frame.u[0] * p.frame.v[2]); return n > 0.2 && n < 0.98 && p.details.some((x) => x.op === 'cut' && x.shape === 'circle' && x.w >= 15); }).length) rec.coin = true;
+    const otherSpecial =
+      rec.baffles || rec.ramp || rec.uneven || rec.open || rec.plate || rec.roof || rec.bends ||
+      rec.chute || rec.partitions || rec.coin || rec.stepped || rec.hang;
+    if (!tube && !door && !otherSpecial && d.template?.id !== 'magazineFile' && hasLowFront(d, t.id)) {
+      rec.display = true;
+    }
     return rec;
   }
   const ids = d.order.filter((id) => d.panels[id]);
@@ -898,7 +907,7 @@ export function recordOf(d: Design): PresetRecord {
 }
 
 /** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
-const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch'];
+const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'display', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */
 export function fits(r: PresetRecord, pattern: Partial<PresetRecord>): boolean {

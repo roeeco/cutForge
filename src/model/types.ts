@@ -2,6 +2,9 @@
 // cut-plan drawings, validation, packing, export) is derived from this.
 // Units: millimetres. 3D world is y-up (ground plane = XZ).
 import type { PartSpec } from './parts';
+import type { CouplingSpec, MateSpec, MechHelperMeta, MotionSpec, PanelPartMeta } from './motionTypes';
+
+export * from './motionTypes';
 
 export type V3 = [number, number, number];
 
@@ -267,6 +270,12 @@ export type Panel = {
    * Absent: a board too big is reported, as before.
    */
   keyed?: true;
+  /** Preserved parametric part spec + center on boards created by `addPartBoard` (M0). */
+  part?: PanelPartMeta;
+  /** Persistent cross-board alignment/assembly mate anchored to another board (M0). */
+  mate?: MateSpec;
+  /** Ownership metadata for generated mechanism helper pieces (M0/M1). */
+  mechHelper?: MechHelperMeta;
 };
 
 /** A board's stacking edges (milestone 177): see `Panel.stack`. */
@@ -689,6 +698,10 @@ export type Design = {
    * its parts is. Absent: every face closed. Make writes `make.open` from it, so an older version still reads it.
    */
   faces?: Record<string, FaceChoice>;
+  /** Moving mechanisms between boards (M0+, Schema v12). */
+  motions?: Record<string, MotionSpec>;
+  /** Gear / rack / crown couplings between motions (M4–M5, Schema v12). */
+  couplings?: Record<string, CouplingSpec>;
 };
 
 /**
@@ -1002,7 +1015,7 @@ export const TRAY_BOTTOMS: TrayBottom[] = ['seal', 'snap', 'snapBack', 'tuck', '
 /** How a tray wall was changed so its net lies flat: its glue flap trimmed, hinged off its neighbour, or cut as its own piece. */
 export type TrayFix = 'trim' | 'hinge' | 'own';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /**
  * The 2D sketch model (milestone 102, ported from `claude/guided-mode`'s

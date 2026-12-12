@@ -8,11 +8,16 @@ import { pieceCopies } from '../model/pack';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { Lang } from '../i18n';
 import { heldCode } from '../standards/name';
+import { motionHardwareSummary } from '../model/motion';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
 /** The words a printed plan uses, in the interface's language. */
 export function specText(d: Design, t: T, lang: Lang): SpecText {
+  const hw = motionHardwareSummary(d);
+  const hwNotes: string[] = [];
+  if (hw.selfPinCount > 0) hwNotes.push(t('spec.hardware.selfPin', { n: hw.selfPinCount }));
+  if (hw.splitPinCount > 0) hwNotes.push(t('spec.hardware.splitPin', { n: hw.splitPinCount, d: fmtNum(hw.splitPinDiameter, 1) }));
   return {
     // the trade code beside the name while the design is still that package (STANDARD_LIBRARY_PLAN.md L4)
     title: [d.name || t('top.untitled'), heldCode(d)].filter(Boolean).join(' · '),
@@ -35,6 +40,7 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
       const mine = steps.filter((s) => here.has(s.a) || here.has(s.b));
       return mine.length ? t('spec.seams', { list: mine.map((s) => `${s.n} ${t(`make.step.${s.kind === 'lock' ? 'lock' : s.kind === 'tabslot' ? 'tabs' : s.kind === 'finger' ? 'fingers' : 'glue'}`)}`).join(' · ') }) : null;
     },
+    ...(hwNotes.length ? { hardware: hwNotes.join(' · ') } : {}),
   };
 }
 

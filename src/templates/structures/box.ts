@@ -18,7 +18,7 @@ import { MIN_COMPARTMENT } from '../../model/dividers';
 import { tearBand, trayRing } from '../../model/cartons';
 import { linedDepth } from '../../model/foldover';
 import { rollFrontBack, setHeaderCard, setRollEnds } from '../../model/rollEnd';
-import { setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
+import { LOW_FRONT, setDoubleBack, setFlapsOn, setLowFront } from '../../model/displayTray';
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
@@ -764,7 +764,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
     // section's *Hinged* puts a flat lid on pins, 11 December 2026)
     setBoxLid(d, tray, p.lid as LidChoice, rim ? 'cap' : undefined, p.lid === 'hinged' && d.material.kind === 'plywood' ? 'living' : undefined);
     if (rim) {
-      setCapRim(d, tray, rim);
+      setCapRim(d, tray, typeof p.capRimMm === 'number' && p.capRimMm > 0 ? p.capRimMm : rim);
       solve(d);
     }
   }
@@ -790,7 +790,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // a display tray's walls (after pacxio's extend_display): the low front first (it joins the corners again), then which
   // walls carry the corner flaps, then the back rolled double
   if (rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.double ?? 'none') === 'none' && p.cornerLock !== 'lock') {
-    if (p.display === 'low') setLowFront(d, tray);
+    if (p.display === 'low') setLowFront(d, tray, typeof p.frontRatio === 'number' ? p.frontRatio : LOW_FRONT);
     if (p.flapsOn === 'long' || p.flapsOn === 'end') setFlapsOn(d, tray, p.flapsOn, p.flapSide === 'out');
     if (p.backWall === 'double') setDoubleBack(d, tray);
   }
@@ -806,7 +806,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if ((p.topFlaps === 'half' || p.topFlaps === 'narrow') && (p.finger ?? 'none') === 'none' && rollable(p, d.material) && (p.lid ?? 'none') === 'none' && (p.display ?? 'none') === 'none' && (p.header ?? 'none') === 'none') setTopFlaps(d, tray, p.topFlaps);
   // and a cap's (after pacxio's tray_lid, FEFCO 0330: base and lid both 0422 trays): as deep as the box, grown for its
   // liners and pacxio's fit, a thumb notch at the middle of its front's and back's free edges
-  if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray);
+  if (kindLid && p.double === 'sides' && rollable(p, d.material)) rollCap(d, tray, typeof p.capRimMm === 'number' ? p.capRimMm : undefined);
   // and how its hinged lid closes over them (after pacxio's mailers); the roll-end cover's tuck is the default there
   if (kindLid && p.lid === 'hinged' && p.double === 'sides' && rollable(p, d.material) && p.close && p.close !== 'roll') {
     const l = boxLid(d, tray);
@@ -824,14 +824,15 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
  * A box's cap made pacxio's `tray_lid` lid: as deep as the box (it reaches the table, pacxio's default), its side walls
  * rolled (`setRollEnds`), its single walls notched for a thumb. A box too low for the cap's ears keeps a shallow cap.
  */
-function rollCap(d: Design, tray: string) {
+function rollCap(d: Design, tray: string, capRimMm?: number) {
   const l = boxLid(d, tray);
   const cap = l.kind === 'liftoff' && l.style === 'cap' ? lidOn(d, tray) : undefined;
   if (!cap) return;
-  // the cap's walls as high as the box's (its height less its top), at least pacxio's least wall height
+  // the cap's walls as high as the box's (its height less its top), at least pacxio's least wall height (or custom capRimMm)
   const t = tOf(d, cap.baseId);
   if (d.trays[tray].height < rollMinWall(t)) return;
-  setCapRim(d, tray, 'full');
+  const targetRim = typeof capRimMm === 'number' && capRimMm > 0 ? Math.max(rollMinWall(t), Math.min(d.trays[tray].height, capRimMm)) : 'full';
+  setCapRim(d, tray, targetRim);
   if (!setRollEnds(d, cap.id)) return;
   solve(d);
   for (const r of trayRing(d, cap)) {

@@ -32,6 +32,7 @@ import { findEdge, isRectSketch, segInward } from '../model/edges';
 import { edgeHasRoom, heightTargets, snapTo } from '../model/adapt';
 import { heightMarks } from '../easy/lid';
 import { trayRing } from '../model/cartons';
+import { readBox } from '../templates/dielines';
 import { effectiveGrow, growAddKey, growConfirm, growResult } from './ghost';
 import { closeLabel } from '../ui/EdgeBar';
 
@@ -92,6 +93,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   // milestone 113: the nets one beside another, picked edge by edge (no sheets)
   const net = !solo && planMode === 'net';
   const netsOk = shown(useFeature('plan.nets'));
+  const freehandOk = shown(useFeature('dieline.freehand'));
+  const boxOffer = useMemo(() => (!solo && !net ? readBox(d) : null), [d, solo, net]);
   const modeKey = solo ? `solo:${solo.id}` : net ? 'nets' : 'sheets';
 
   const layout = useMemo(() => {
@@ -1266,6 +1269,20 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           </span>
         )}
         {dockExtra}
+        {!solo && !net && boxOffer && (!boxOffer.freehand || freehandOk) && (
+          <button
+            type="button"
+            onClick={() => {
+              const baseId = boxOffer.freehand ? boxOffer.freehand.baseId : d.trays[boxOffer.tray]?.baseId;
+              const st = useStore.getState();
+              if (baseId) st.select({ kind: 'panel', id: baseId });
+              st.set({ openDielineCompare: true });
+            }}
+            data-testid="plan-layout-compare"
+          >
+            <Icon name="box" size={14} /> {t('dl.compareWays')}
+          </button>
+        )}
         {!solo && !net && <YieldBar />}
       </div>
       {/* the legend above the hint, in one stack: two floating pills crossed when the hint wrapped (exploratory test

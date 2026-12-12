@@ -116,6 +116,8 @@ const MIGRATIONS: Record<number, (d: any) => any> = {
     if (d?.materials && typeof d.materials === 'object') for (const m of Object.values<any>(d.materials)) fix(m);
     return d;
   },
+  // v11 -> v12: optional mechanical mates, motions, couplings, and preserved panel parts (M0).
+  11: (d) => d,
 };
 
 function migrateDividers(d: any): any {

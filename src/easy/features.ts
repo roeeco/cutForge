@@ -39,6 +39,14 @@ export const FEATURES = {
   /** How a fold's crease is cut: a score, a perforation, a cut-crease (milestone 85). */
   crease: 'auto',
   'grow.advanced': 'auto',
+  /** Freehand box dieline comparison (`L2/L3`, `!sculpt && !make`). */
+  'dieline.freehand': 'show',
+  /** Feature-to-feature cross-board alignment & mating (`M0`). */
+  'assembly.mate': 'show',
+  /** Hardware-free moving mechanisms authoring (`M1–M5`). */
+  'motion.author': 'show',
+  /** Transient `Try it` motion scrubber & swept-clearance trial (`M1`). */
+  'motion.trial': 'show',
   /** Editing outlines in the 2D view, double-clicked into (milestone 104); Quick build's shapes stay move, resize, turn. */
   edit2d: 'hide',
   /** The 2D transform frame's side handles, size pills and *Keep proportions* (milestone 103); Quick build keeps corners and the turn knob. */
@@ -195,6 +203,10 @@ export const GUIDED = {
   'export.annotations': 'auto',
   crease: 'auto',
   'grow.advanced': 'hide',
+  'dieline.freehand': 'show',
+  'assembly.mate': 'hide',
+  'motion.author': 'hide',
+  'motion.trial': 'show',
   edit2d: 'hide',
   'transform.sides': 'hide',
   'outline.mode': 'hide',
@@ -303,6 +315,10 @@ export const SECTIONS: Record<string, Feature | null> = {
   'round-section': null,
   'divider-section': null,
   'placed-section': 'construction',
+  'mate-section': 'assembly.mate',
+  'mate-pair-section': 'assembly.mate',
+  'motion-section': 'motion.trial',
+  'motion-relocate-banner': 'motion.author',
   'board-material-section': 'boardMaterial',
   'joints-section': 'joints',
   'open-seams': 'joints',

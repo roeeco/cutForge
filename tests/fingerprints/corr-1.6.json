@@ -51,7 +51,7 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "4e2b9415ece4b253",
+  "record": "ebbc948c4b20546a",
   "pieces": "c934a602618b4337"
  },
  "box/double=all": {
@@ -2069,6 +2069,17 @@
   "record": "bec49f380ea27b96",
   "pieces": "c90d8d9ace9f0470"
  },
+ "style:displayTray": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "ebbc948c4b20546a",
+  "pieces": "c934a602618b4337"
+ },
  "style:drawerBox": {
   "boards": 10,
   "joints": {
@@ -2611,7 +2622,7 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "4e2b9415ece4b253",
+  "record": "ebbc948c4b20546a",
   "pieces": "3e3b79516d2ba99b"
  },
  "tray/double=all": {

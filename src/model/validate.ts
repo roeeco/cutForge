@@ -33,6 +33,8 @@ import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
 import { foldIssues } from './foldChecks';
+import { motionBoundaryPairs } from './mate';
+import { motionIssues } from './motionChecks';
 
 export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'none'; id: string };
 /** `pair`: the two panels a joint message is about (both are selected when it is clicked). */
@@ -152,6 +154,7 @@ export function validate(d: Design): Issue[] {
   issues.push(...bendIssues(d, guides));
   issues.push(...foldCheckIssues(d));
   issues.push(...lidLooseIssues(d));
+  issues.push(...motionIssues(d));
   // nothing to cut (milestone 137, REPORT.md #1 and H2): an empty design is never *Ready to cut*
   // (a sculpture not made yet is a shape on the Shapes stage, with its own steps: not an empty design)
   if (!d.sculpt && !d.order.some((id) => d.panels[id] && !guides.has(id))) issues.push({ key: 'val.empty', vars: {}, target: { kind: 'none', id: '' } });
@@ -598,9 +601,11 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
   const joined = new Set([...Object.values(d.connections).map((c) => pairKey(c.a.panelId, c.b.panelId)), ...covered]);
   const named = new Set(already.filter((i) => i.pair).map((i) => pairKey(i.pair![0], i.pair![1])));
   const unjoined = new Set(d.noAutoSeams ?? []);
+  const mob = motionBoundaryPairs(d);
   const out: Issue[] = [];
   for (const c of panelContacts(d)) {
     const k = pairKey(c.a, c.b);
+    if (mob.has(k)) continue;
     // a lid lies on the walls it covers; a rigid lid that runs into one of them does not close (the owner, 6 December
     // 2026: a plywood hinged lid ran into its side walls' tops, with no message)
     if (covered.has(k) && !named.has(k) && c.depth > RIGID_OVERLAP && [c.a, c.b].every((id) => matOf(d, id).kind === 'plywood')) {

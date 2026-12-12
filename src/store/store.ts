@@ -7,6 +7,9 @@ import { designKind } from '../model/jointDefaults';
 import { create } from 'zustand';
 import { quickGuard, type GuardNote } from '../easy/guard';
 import { checkEdit, problemsOf } from '../easy/afterEdit';
+import { settleEdit } from '../easy/prepareEdit';
+import type { LayoutPreview } from '../templates/layoutPreview';
+import { mainTray } from '../templates/structures/box';
 import { releaseBox } from '../model/adoptBox';
 import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
@@ -307,6 +310,7 @@ function guarded(d: Design, base: Design) {
   const note = quickGuard(base, d);
   if (note) queueMicrotask(() => useStore.setState({ guardNote: { ...note, at: Date.now() } }));
 }
+void guarded;
 
 export type Quality = 'auto' | 'simple' | 'rich';
 /** How the 3D stage is drawn (per browser, not part of the design). */
@@ -559,6 +563,12 @@ type State = {
   /** `paused`: another tab changed this design, and nothing is saved until the student chooses (milestone 136). */
   saveState: 'idle' | 'saving' | 'saved' | 'failed' | 'paused';
   exportOpen: boolean;
+  /** Opens the Dieline comparison drawer on the Inspector when triggered from Plan2D (L2). */
+  openDielineCompare: boolean;
+  /** Transient Try-it motion positions keyed by motion id (`M1`, view-only). */
+  motionTrial: Record<string, number>;
+  setMotionTrial: (id: string, val: number) => void;
+  resetMotionTrial: () => void;
   /** Copy on the cut plan the student last clicked or moved (for rotate). */
   sheetCopy: string | null;
   viewPrefs: ViewPrefs;
@@ -689,7 +699,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -717,6 +727,8 @@ type State = {
   startTour: () => void;
   tourNext: () => void;
   tourBack: () => void;
+  /** Commit an immutable LayoutPreview (L1) in one undo step only when source object identity and mode still match. */
+  commitLayoutPreview: (p: LayoutPreview) => boolean;
   /** End the tour (finished or not): the design stays, and the welcome screen offers the tour as a link from now on. */
   endTour: () => void;
 };
@@ -924,6 +936,10 @@ export const useStore = create<State>()((set, get) => ({
   needsMaterial: true,
   saveState: 'idle',
   exportOpen: false,
+  openDielineCompare: false,
+  motionTrial: {},
+  setMotionTrial: (id, val) => set({ motionTrial: { ...get().motionTrial, [id]: val } }),
+  resetMotionTrial: () => set({ motionTrial: {} }),
   sheetCopy: null,
   viewPrefs: initialPrefs(),
   step: 'shape',
@@ -1098,7 +1114,8 @@ export const useStore = create<State>()((set, get) => ({
     const edited = produce(cur, (d) => void fn(d));
     if (edited === cur) return;
     // shapes can change outlines, and outlines move walls and joints
-    const settled = settle(edited, (d) => guarded(d, cur));
+    const { design: settled, guardNote } = settleEdit(cur, edited, get().viewPrefs.mode ?? 'workshop');
+    if (guardNote) queueMicrotask(() => useStore.setState({ guardNote: { ...guardNote, at: Date.now() } }));
     if (settled === cur) return;
     // a template's box resized: made again from its settings
     const remade = resizedByTemplate(cur, settled);
@@ -1109,11 +1126,39 @@ export const useStore = create<State>()((set, get) => ({
     const next = handOff(cur, made);
     set({ design: next, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
   },
+  commitLayoutPreview: (p) => {
+    if (!p.ok) return false;
+    const st = get();
+    if (st.txnBase || st.pending || st.design !== p.source || (st.viewPrefs.mode ?? 'workshop') !== p.mode) return false;
+    const baseDesign = p.applyAs === 'copy'
+      ? (() => {
+          const cloned = structuredClone(p.result) as Design;
+          cloned.id = newId('d');
+          const tag = translate(st.lang, 'dl.copyTag');
+          cloned.name = p.source.name ? (p.source.name.includes(tag) ? p.source.name : `${p.source.name} (${tag})`) : cloned.name;
+          return cloned;
+        })()
+      : p.result;
+    const nt = mainTray(baseDesign);
+    const nextSel = nt && baseDesign.trays[nt]?.baseId ? ({ kind: 'panel', id: baseDesign.trays[nt].baseId } as Selection) : validSelection(baseDesign, st.selection);
+    set({
+      design: baseDesign,
+      past: [...st.past, p.source].slice(-HISTORY_LIMIT),
+      future: [],
+      openJoint: null,
+      openDielineCompare: false,
+      editNote: p.mended.length ? { kind: 'mended', issues: p.mended, at: Date.now() } : null,
+      selection: nextSel,
+    });
+    return true;
+  },
   preview: (fn) => {
     const base = get().txnBase ?? get().design;
+    const { design: settled, guardNote } = settleEdit(base, produce(base, (d) => void fn(d)), get().viewPrefs.mode ?? 'workshop');
+    if (guardNote) queueMicrotask(() => useStore.setState({ guardNote: { ...guardNote, at: Date.now() } }));
     set({
       txnBase: base,
-      design: settle(produce(base, (d) => void fn(d)), (d) => guarded(d, base)),
+      design: settled,
     });
   },
   commit: () => {
@@ -1149,7 +1194,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1164,7 +1209,7 @@ export const useStore = create<State>()((set, get) => ({
     // another tool drops what the last one made and was not confirmed
     if (get().pending) get().cancelPending();
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
-    set({ tool: t, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
+    set({ tool: t, motionTrial: {}, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
   },
   setShapeOp: (o) => set({ shapeOp: o }),
   chooseShape: (foot, board) => {
@@ -1218,7 +1263,13 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a height set here is the student's: the next grow off a taller board starts at it again (U1, T6)
   setGrow: (g) => set({ grow: { ...get().grow, ...g, ...(g.height !== undefined ? { last: g.height } : {}) } }),
-  set: (p) => set(p),
+  set: (p) =>
+    set((prev) => ({
+      ...p,
+      ...(p.exportOpen || (p.foldT !== undefined && p.foldT < 0.999) || (p.assemble !== undefined && p.assemble !== null)
+        ? { motionTrial: {} }
+        : {}),
+    })),
   setPrefs: (p) => {
     const next = { ...get().viewPrefs, ...p };
     // the joints view and outline mode exclude each other (milestone 101)
@@ -1273,8 +1324,10 @@ export const useStore = create<State>()((set, get) => ({
       guidedSpace: null,
       guidedNote: null,
       exportOpen: false,
+      openDielineCompare: false,
       drawerOpen: false,
       foldT: 1,
+      motionTrial: {},
       viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false },
     });
   },

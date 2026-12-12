@@ -52,8 +52,12 @@ import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
 import { outlineWhy } from '../model/outlineWhy';
 import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
+import { recogniseFreehandBox } from '../model/freehandBox';
 import { DielineOffer } from './DielineOffer';
 import { PartFields, partTitle } from './PartUI';
+import { MateBoardSection, MatePickCard, RelocateBanner } from './MateUI';
+import { useMatePick } from '../store/matePick';
+import { MotionSection } from './MotionUI';
 import { CLOSED_STOP, hasStageLid, snapFoldSlider } from '../views/foldPhase';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
@@ -119,6 +123,16 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const t = useT();
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
+  const pick = useMatePick((s) => s.pick);
+  const picking = !!pick && pick.design === d.id;
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') useMatePick.getState().cancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking]);
   const apply = useStore((s) => s.apply);
   const view = useStore((s) => s.view);
   const step = useStore((s) => s.step);
@@ -133,6 +147,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   // Workshop folds a part's rarer rows under *More for this part*; Quick build shows its few inline (it has its own More…)
   const foldRare = useMode() === 'workshop';
   const opsAll = shown(useFeature('op.scoreAdd'));
+  const freehandOk = shown(useFeature('dieline.freehand'));
   // Quick build's words (LIDS_LINES_PROJECTS_PLAN.md §10.7): a footprint is Width · Depth, a box's walls rise to its Height
   const quickWords = useMode() === 'quick';
   // the Workshop brief, milestone 3: a new selection opens its card at the top (its name and first fields); edits to
@@ -144,10 +159,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   }, [selKey]);
   const mm = t('unit.mm');
   // milestone 113: also in the cut plan's Nets, where edges are picked in the flat
-  if (sel?.kind === 'edge') return view === '3d' || (view === '2d' && planNets) ? <EdgeBar panelId={sel.panelId} edge={sel.edge} /> : null;
+  if (sel?.kind === 'edge' && !picking) return view === '3d' || (view === '2d' && planNets) ? <EdgeBar panelId={sel.panelId} edge={sel.edge} /> : null;
 
   let body: ReactElement | null = null;
-  if (sel?.kind === 'detail' && sel.ids.length > 1) {
+  if (picking && pick!.purpose === 'connect') {
+    body = <MatePickCard d={d} />;
+  } else if (sel?.kind === 'detail' && sel.ids.length > 1) {
     body = <MultiSelection ids={sel.ids} />;
   } else if (sel?.kind === 'detail') {
     const f = findDetail(d, sel.id);
@@ -279,7 +296,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               the tray's heading, far down the card, they were missed) */}
           {(() => {
             const tr = trayOf(d, cardBase);
-            return tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id ? <DielineOffer trayId={tr.id} /> : null;
+            if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return <DielineOffer trayId={tr.id} />;
+            if (freehandOk) {
+              const fb = recogniseFreehandBox(d);
+              if (fb && fb.panelIds.includes(id)) return <DielineOffer trayId={fb.baseId} freehand />;
+            }
+            return null;
           })()}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {p.divider ? (
@@ -361,6 +383,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           )}
           <TraySection panelId={cardBase} />
           <LidSection panelId={id} />
+          {!guideBase && <MateBoardSection panelId={id} />}
+          {!guideBase && <MotionSection panelId={id} />}
           {!guideBase && <LinesSection panelId={id} />}
           {/* cut and print: pictures printed on this board */}
           {!guideBase && <PrintsSection panelId={id} />}
@@ -434,8 +458,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
     }
   } else if (!sel) {
     // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
-    body =
-      step === 'cut' && view === '2d' ? (
+    body = picking && pick!.purpose === 'relocate' ? (
+      <RelocateBanner d={d} />
+    ) : step === 'cut' && view === '2d' ? (
         <>
           <CutCard />
           <DesignSettings />
@@ -443,6 +468,15 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       ) : (
         <DesignSettings />
       );
+  }
+
+  if (picking && pick!.purpose === 'relocate' && sel) {
+    body = (
+      <>
+        <RelocateBanner d={d} />
+        {body}
+      </>
+    );
   }
 
   if (!body) return null;
