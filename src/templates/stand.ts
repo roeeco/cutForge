@@ -91,8 +91,12 @@ export const stand: TemplateDef = {
       key: 'form', label: 'sen.standForm', type: 'choice', default: 'easel',
       options: [{ value: 'easel', label: 'sen.standForm.easel' }, { value: 'rack', label: 'sen.standForm.rack' }],
       when: (_p, m) => holdsLean(m),
-      allowed: (v, p) => v === 'rack' || Number(p.angle) >= 30,
-      why: () => 'sen.why.easelAngle',
+      // (back to the rack only where its slots still fit the base, as the base's own limit holds them)
+      allowed: (v, p, m) =>
+        v === 'rack'
+          ? standLayout(m.thickness, Number(p.cardThickness), Number(p.angle), Math.max(1, Math.round(Number(p.slots)))).reach <= Number(p.baseDepth) - m.thickness
+          : Number(p.angle) >= 30,
+      why: (v) => (v === 'rack' ? 'sen.why.standDepth' : 'sen.why.easelAngle'),
     },
   ],
   generate(d, p, role) {

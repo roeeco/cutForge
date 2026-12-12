@@ -4,7 +4,7 @@
 //   a desk sign       a plate leaning back on two triangular feet slotted onto its back (desksign);
 //   a slanted shelf   two sides with shelves tilted back between them, a lip at each shelf's front (displayshelf,
 //                     cardholder).
-import type { Design, P2, V3 } from '../../model/types';
+import type { Design, MaterialProfile, P2, V3 } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import type { ParamDef, Params, TemplateDef } from '../types';
 import { addFreePanel, connectSeams, solve } from '../../model/ops';
@@ -75,13 +75,13 @@ deskSign.accepts = (m, p) => (cleanAll(deskSign, m, p) ? null : 'sen.why.engineS
  * A word on the slanted shelf from milestone 172, offered on plywood only, off at its first value (an add-on). `room`
  * says why a value has no room (null when it has).
  */
-function plyWord(key: string, label: MsgKey, values: readonly (string | number)[], room: (v: string | number, p: Params) => MsgKey | null, dflt: string | number = values[0]): ParamDef {
+function plyWord(key: string, label: MsgKey, values: readonly (string | number)[], room: (v: string | number, p: Params, m: MaterialProfile) => MsgKey | null, dflt: string | number = values[0]): ParamDef {
   return {
     key, label, type: 'choice', default: dflt, addon: { off: values[0] },
     options: values.map((v) => ({ value: v, label: `${label}.${v}` as MsgKey })),
     // (the owner, 12 December 2026: on 4 mm board too, where it builds clean)
-    allowed: (v, p, m) => v === values[0] || (boardStock(m) && !room(v, p) && cleanWith(slantedShelf, m, p, key, v)),
-    why: (v, p, m) => (!boardStock(m) ? 'sen.why.plyOnly' : room(v, p) ?? 'sen.why.engine'),
+    allowed: (v, p, m) => v === values[0] || (boardStock(m) && !room(v, p, m) && cleanWith(slantedShelf, m, p, key, v)),
+    why: (v, p, m) => (!boardStock(m) ? 'sen.why.plyOnly' : room(v, p, m) ?? 'sen.why.engine'),
   };
 }
 
@@ -93,9 +93,13 @@ const LIPS = [10, 20, 30] as const;
  * above stands behind it.
  */
 const lipWord = (def: () => TemplateDef, dflt: number): ParamDef => ({
-  ...plyWord('lip', 'sen.lip', ['none', ...LIPS], (v, p) => (v === 'none' || (p.stagger ?? 'stack') === 'steps' ? null : Number(v) + 25 > (Number(p.height) - 30) / Math.max(1, Number(p.tiers)) ? 'sen.why.lipRoom' : null), dflt),
-  allowed: (v, p, m) => v === 'none' || boardStock(m) && ((p.stagger ?? 'stack') === 'steps' || Number(v) + 25 <= (Number(p.height) - 30) / Math.max(1, Number(p.tiers))) && cleanWith(def(), m, p, 'lip', v),
+  ...plyWord('lip', 'sen.lip', ['none', ...LIPS], (v, p, m) => (lipRoom(v, p, m, def().id === 'tierRiser') ? null : 'sen.why.lipRoom'), dflt),
+  allowed: (v, p, m) => v === 'none' || (boardStock(m) && lipRoom(v, p, m, def().id === 'tierRiser') && cleanWith(def(), m, p, 'lip', v)),
 });
+
+/** Room for a lip: stepped (where the steps find room, with the lip), always; stacked, under the tier above. */
+const lipRoom = (v: string | number, p: Params, m: MaterialProfile, base: boolean) =>
+  v === 'none' || tierStep({ ...p, lip: v }, m.thickness, base) > 0 || Number(v) + 25 <= (Number(p.height) - 30) / Math.max(1, Number(p.tiers));
 
 /** The tiers stepping back (the owner, 12 December 2026) or stacked over each other (as before). */
 const staggerWord = (def: () => TemplateDef): ParamDef => ({
@@ -128,7 +132,8 @@ export function tierStep(p: Params, t: number, base = false): number {
     const step = most * (1 - i / 40);
     const highest = H - web - (run - (n - 1) * step) * tan - t;
     const gap = ((highest - lowest) / (n - 1) - step * tan) * cos - t;
-    if (gap >= need) return step;
+    // (a step too small to show reads as the stack of before, and is built as it)
+    if (gap >= need) return step >= Math.max(15, 2 * t) ? step : 0;
   }
   return 0;
 }

@@ -114,7 +114,8 @@ function generateLaptopX(d: Design, p: Params, role: Role) {
 }
 
 function generateLaptopStand(d: Design, p: Params, role: Role) {
-  if ((p.form ?? 'wedges') === 'x') return generateLaptopX(d, p, role);
+  // (the X on plywood and 4 mm board only: its rails cross the plates at a slant)
+  if ((p.form ?? 'wedges') === 'x' && boardStock(d.material)) return generateLaptopX(d, p, role);
   const { run, low, rise, lip } = wedge(Number(p.depth), Number(p.angle), Number(p.lip));
   const nub = Math.max(10, 3 * d.material.thickness);
   // along the wedge: the front's lip, then the sloped top up to the back
@@ -144,10 +145,10 @@ export const laptopStand: TemplateDef = {
     {
       key: 'form', label: 'sen.laptopForm', type: 'choice', default: 'x',
       options: [{ value: 'x', label: 'sen.laptopForm.x' }, { value: 'wedges', label: 'sen.laptopForm.wedges' }],
-      allowed: (v, p, m) => v === 'wedges' || cleanWith(laptopStand, m, p, 'form', v),
-      why: () => 'sen.why.engineSize',
+      allowed: (v, p, m) => v === 'wedges' || (boardStock(m) && cleanWith(laptopStand, m, p, 'form', v)),
+      why: (_v, _p, m) => (boardStock(m) ? 'sen.why.engineSize' : 'sen.why.plyOnly'),
     },
-    { key: 'width', label: 'sen.laptopWidth', type: 'number', unit: 'mm', min: 120, max: 300, default: 220, when: (p) => (p.form ?? 'wedges') === 'x' },
+    { key: 'width', label: 'sen.laptopWidth', type: 'number', unit: 'mm', min: 120, max: 300, default: 220, when: (p, m) => (p.form ?? 'wedges') === 'x' && boardStock(m) },
   ],
   generate: generateLaptopStand,
   sentence: { main: 'sen.s.laptopStand' },

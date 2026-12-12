@@ -272,7 +272,11 @@ export const CATALOGUE: Card[] = [
   // milestone 157 (beta): a tall box with slanted baffles between its side walls and a way out at the bottom
   { id: 'diceTower', title: 'card.diceTower', group: 'more', status: 'beta', challenges: [], variants: [{ id: 'diceTower', structure: 'diceTower', match: { body: 'cross', lid: 'none', baffles: true } }] },
   // milestone 165 (beta): slotted boards, no box and no base, on plywood and 4 mm board only
-  { id: 'laptopStand', title: 'card.laptopStand', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [{ id: 'laptopStand', structure: 'laptopStand', match: { body: 'slot', crossing: true, grid: true, slant: true, tiers: true, cradles: true } }] },
+  { id: 'laptopStand', title: 'card.laptopStand', group: 'more', status: 'beta', view: { dir: 'side34' }, challenges: [], variants: [
+    { id: 'laptopStand', structure: 'laptopStand', match: { body: 'slot', crossing: true, grid: true, slant: true, tiers: true, cradles: true } },
+    // the crossed wedges of before (and the only build on card and thin board)
+    { id: 'laptopWedges', structure: 'laptopStand', words: { form: 'wedges' }, match: { body: 'slot', crossing: true } },
+  ] },
   { id: 'gridInsert', title: 'card.gridInsert', group: 'more', status: 'beta', view: { dir: 'high' }, challenges: [], variants: [{ id: 'gridInsert', structure: 'gridInsert', match: { body: 'slot', crossing: true, grid: true } }] },
   {
     id: 'shelf', title: 'card.shelf', word: 'card.shelf.word', group: 'more', status: 'beta', view: { dir: 'high', prop: 'goods' }, challenges: ['sbc-rack'],
@@ -298,7 +302,11 @@ export const CATALOGUE: Card[] = [
   { id: 'wallRack', title: 'card.wallRack', group: 'more', status: 'beta', view: { prop: 'goods' }, challenges: [], variants: [{ id: 'wallRack', structure: 'wallRack', match: { body: 'slot', shelves: true, hang: true } }] },
   // milestone 166 (beta): boards at a slant held in angled slots, on plywood and 4 mm board only
   { id: 'deskSign', title: 'card.deskSign', group: 'more', status: 'beta', view: { dir: 'rear34' }, challenges: [], variants: [{ id: 'deskSign', structure: 'deskSign', match: { body: 'slot', slant: true } }] },
-  { id: 'slantedShelf', title: 'card.slantedShelf', group: 'more', status: 'beta', view: { dir: 'side34', prop: 'goods' }, challenges: [], variants: [{ id: 'slantedShelf', structure: 'slantedShelf', match: { body: 'slot', slant: true, tiers: true, stadium: true } }] },
+  { id: 'slantedShelf', title: 'card.slantedShelf', group: 'more', status: 'beta', view: { dir: 'side34', prop: 'goods' }, challenges: [], variants: [
+    { id: 'slantedShelf', structure: 'slantedShelf', match: { body: 'slot', slant: true, tiers: true, stadium: true } },
+    // the tiers over each other of before (and where the steps find no room)
+    { id: 'slantedStack', structure: 'slantedShelf', words: { stagger: 'stack' }, match: { body: 'slot', slant: true, tiers: true } },
+  ] },
   // milestone 166 (beta): half of a box of boards, its front and one side open
   {
     // milestone 171 (BOXES_PLYWOOD_PLAN.md §2.2, boxes.py's HalfBox): the bookend card becomes the half box; its sides are triangles
