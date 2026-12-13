@@ -323,7 +323,7 @@ export type DividerRec = { at: P2; rot: number; reach: [number, number]; stop?: 
  * −1: its plane).
  */
 /** A line type (milestone 83): a slit, a fold or decorative score, a tear line, a fold for board a score barely marks, a reference never cut. */
-export type LineType = 'cut' | 'crease' | 'perf' | 'cutcrease' | 'guide';
+export type LineType = 'cut' | 'crease' | 'perf' | 'cutcrease' | 'guide' | 'engrave';
 /** A drawn line on a board, in the board's local coordinates. `bulge` bows the segment that starts at a point into an arc (DXF's bulge: tan of a quarter of the turn). */
 export type BoardLine = { id: string; pts: (P2 & { bulge?: number })[]; type: LineType; group?: string; /** Milestone 183: a cut that cuts the board into pieces on purpose (a puzzle's). */ pieces?: true; /** A perforation's own [cut, tie] mm (a carton's tear strip); absent: the material's (`lineDashes`). */ dash?: [number, number] };
 

@@ -10,6 +10,7 @@ import { CLEARANCE, STRIP, TAB, artBase, artLeft, hasStep, points, remaining, ro
 import { closedReach, mechanismConflicts, mechanismsFor, stepCreases, vFoldPattern } from './mechanisms';
 import type { SpreadSize } from './sizes';
 import { sampleImage, sampleKind } from './sample';
+import { vslotAlpha, vslotBeta, vslotFold, vslotLayout, vslotMount } from './vslot';
 
 export const CUTTER_MARK_INSET = 14;
 const PAPERS = [{ name: 'A4', w: 210, h: 297 }, { name: 'A3', w: 297, h: 420 }, { name: 'A2', w: 420, h: 594 }];
@@ -30,12 +31,14 @@ export function fabricationDesign(book: Book, output: Output) {
   design.sheetSpacing = 6;
   const spread = addRootPanel(design, 0, 0, width, 2 * depth);
   const { supports, conflicts, stepMounts } = supportLayout(book);
+  const vslots = vslotLayout(book);
   if (mechanismConflicts(book, supports).size) throw new Error('mechanism clearance');
+  if (vslots.conflicts.size) throw new Error('vslot');
   const standing: { layer: Layer; board: string; strip: string }[] = [];
   const mountain = new Set<string>();
   const mechanisms = mechanismsFor(book);
   if (mechanisms.some((m) => closedReach(m) > depth - CLEARANCE)
-    || book.layers.some((l) => l.surface === 'stand' && remaining(l, book.size) < CLEARANCE)) throw new Error('closing clearance');
+    || book.layers.some((l) => (l.surface === 'stand' || l.surface === 'vslot') && remaining(l, book.size) < CLEARANCE)) throw new Error('closing clearance');
   const steps = mechanisms.filter((m) => m.kind === 'step').sort((a, b) => a.x - b.x);
   const spine = (a: number, b: number) => [{ x: a, y: depth }, { x: b, y: depth }];
   const score = (panel: string, points: P2[], reverse = false) => {
@@ -81,6 +84,31 @@ export function fabricationDesign(book: Book, output: Output) {
   }
 
   for (const layer of book.layers) {
+    if (layer.surface === 'vslot') {
+      const geom = vslots.geoms.get(layer.id);
+      if (!geom || !geom.validContact) throw new Error('vslot');
+      const board = addPolygonPanel(design, 0, 0, geom.cutOutline);
+      if (!board) throw new Error('vslot outline');
+      const minX = Math.min(...geom.cutOutline.map((p) => p.x));
+      const minY = Math.min(...geom.cutOutline.map((p) => p.y));
+      const shift = (pts: P2[]) => pts.map(({ x, y }) => ({ x: x - minX, y: y - minY }));
+      score(board, shift(geom.ridgeCrease), true);
+      if (geom.rightTabCrease) score(board, shift(geom.rightTabCrease));
+      if (geom.leftTabCrease) score(board, shift(geom.leftTabCrease));
+      const fold = vslotFold(layer);
+      print(board, layer.art, layer.w, layer.h, { x: -fold * layer.w - minX, y: -minY });
+      const mapVSlot = (p: P2): P2 => ({ x: (p.x - fold) * layer.w - minX, y: p.y * layer.h - minY });
+      for (const hole of layer.holes ?? []) addLine(design, board, [...hole, hole[0]].map(mapVSlot), 'cut');
+      for (const stroke of layer.engraves ?? []) addLine(design, board, stroke.map(mapVSlot), 'engrave');
+      if (vslotMount(layer) === 'slot') {
+        if (geom.floorSlot) addLine(design, spread, geom.floorSlot.map(({ x, y }) => ({ x, y: depth - y })), 'cut');
+        if (geom.backSlot) addLine(design, spread, geom.backSlot.map(({ x, y }) => ({ x, y: depth + y })), 'cut');
+      } else {
+        if (geom.floorTabPoly) addLine(design, spread, geom.floorTabPoly.map(({ x, y }) => ({ x, y: depth - y })), 'guide');
+        if (geom.backTabPoly) addLine(design, spread, geom.backTabPoly.map(({ x, y }) => ({ x, y: depth + y })), 'guide');
+      }
+      continue;
+    }
     if (layer.surface !== 'stand') {
       print(spread, layer.art, layer.w, layer.h, { x: artLeft(layer), y: depth + (layer.surface === 'back' ? layer.depth : -layer.depth) });
       continue;
@@ -89,7 +117,11 @@ export function fabricationDesign(book: Book, output: Output) {
     const outline = points(layer);
     const board = addPolygonPanel(design, 0, 0, outline);
     if (!board) throw new Error('outline');
-    print(board, layer.art, layer.w, layer.h, { x: -Math.min(...outline.map((p) => p.x)), y: -Math.min(...outline.map((p) => p.y)) });
+    const ox = -Math.min(...outline.map((p) => p.x)), oy = -Math.min(...outline.map((p) => p.y));
+    print(board, layer.art, layer.w, layer.h, { x: ox, y: oy });
+    const mapStand = (p: P2): P2 => ({ x: p.x * layer.w + ox, y: p.y * layer.h + oy });
+    for (const hole of layer.holes ?? []) addLine(design, board, [...hole, hole[0]].map(mapStand), 'cut');
+    for (const stroke of layer.engraves ?? []) addLine(design, board, stroke.map(mapStand), 'engrave');
     if (hasStep(layer)) {
       const mount = stepMounts.get(layer.id);
       if (!mount) throw new Error('step mount');
@@ -130,7 +162,8 @@ export function cuttingFile(design: Design) {
 export type PrintLabels = {
   title: string; print: string; instructions: string; legend: string; actual: string; scale: string;
   sheet: string; name: string; fromLeft: string; floor: string; back: string; support: string;
-  step: string; stepInstructions: string; mountedInstructions: string; artBottom: string; artLeft: string; vfold: string; vfoldInstructions: string; unit: string;
+  step: string; stepInstructions: string; mountedInstructions: string; artBottom: string; artLeft: string; vfold: string; vfoldInstructions: string;
+  vslot: string; vslotInstructions: string; vslotAngle: string; vslotLean: string; vslotMount: string; mountSlot: string; mountTab: string; unit: string;
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -169,6 +202,14 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
     const locations = items.map((m) => unit(m.x)).join(' · ');
     return [`<h3>${esc(labels[kind])}</h3><p>${esc(labels[kind === 'step' ? 'stepInstructions' : 'vfoldInstructions'])}</p><p>${esc(labels.fromLeft)} ${locations}</p>${kind === 'step' && mounted.length ? `<p>${esc(labels.mountedInstructions)}</p>${artTable}` : ''}`];
   }).join('');
+  const vslotLayers = book.layers.filter((l) => l.surface === 'vslot');
+  const vslotNotes = vslotLayers.length ? (() => {
+    const vRows = vslotLayers.map((l, i) => {
+      const mLabel = vslotMount(l) === 'slot' ? labels.mountSlot : labels.mountTab;
+      return `<tr><td>${i + 1}. <bdi>${esc(l.art.name)}</bdi></td><td>${unit(round(l.x))}</td><td><bdi>${vslotAlpha(l)}°</bdi></td><td><bdi>${vslotBeta(l)}°</bdi></td><td>${esc(mLabel)}</td></tr>`;
+    }).join('');
+    return `<h3>${esc(labels.vslot)}</h3><p>${esc(labels.vslotInstructions)}</p><table><thead><tr>${[labels.name, labels.artLeft, labels.vslotAngle, labels.vslotLean, labels.vslotMount].map((s) => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>${vRows}</tbody></table>`;
+  })() : '';
   return `<!doctype html><html dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(book.title)}</title><style>
   @page { size: ${w}mm ${h}mm; margin: 0 } body{margin:0;font:11pt system-ui;color:#25282b} .page{break-after:page} .page:last-child{break-after:auto}
   .guide{box-sizing:border-box; min-height:${h}mm;padding:16mm} .guide p{line-height:1.6}
@@ -177,6 +218,6 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
   @media print{.controls{display:none}}
   </style></head><body><button class="controls" onclick="window.print()">${esc(labels.print)}</button>
   <section class="guide page"><h1>${esc(book.title)}</h1><h2>${esc(labels.title)}</h2><p>${esc(labels.actual)}</p>${standing.length ? `<p>${esc(labels.instructions)}</p>` : ''}
-  <p>${esc(labels.legend)}</p>${table}${mechanismNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
+  <p>${esc(labels.legend)}</p>${table}${vslotNotes}${mechanismNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
   ${sheets.map((s) => printSheet(s, images, marks, labels, mountain)).join('')}</body></html>`;
 }

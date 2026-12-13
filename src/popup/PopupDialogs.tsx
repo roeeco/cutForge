@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { getImage } from '../io/images';
 import { useStore, useT } from '../store/store';
+import { traceImage, traceRgba, type AiSegmentStatus, type EngraveMode, type MaskSource, type ProbMask, type RgbaImage } from '../trace';
 import { downloadText, safeName } from '../ui/download';
 import { Icon } from '../ui/icons';
-import { clamp, hasStep, round, RECT, validOutline, type Book, type Layer } from './model';
+import { clamp, hasStep, round, RECT, validOutline, type Book, type BookMode, type Layer } from './model';
 import { PaperArt } from './BookScene';
 import { pointerIn } from './camera';
 import { cuttingFile, fabricationDesign, loadArtwork, outputPaper, printDocument } from './fabrication';
+import { sampleImage, sampleKind } from './sample';
+import { vslotFold } from './vslot';
 import type { P2 } from '../model/types';
 import { DimensionSlider } from './DimensionSlider';
 import { MAX_SPREAD, MIN_SPREAD, SPREAD_PRESETS, validSpread, type SpreadSize } from './sizes';
@@ -26,13 +30,102 @@ export function PopupDialog({ title, children, close }: { title: string; childre
   );
 }
 
-export function OutlineDialog({ layer, close, save }: { layer: Layer; close: () => void; save: (outline: P2[] | undefined) => void }) {
+export function OutlineDialog({ layer, mode, close, save }: {
+  layer: Layer;
+  mode: BookMode;
+  close: () => void;
+  save: (next: { outline?: P2[]; holes?: P2[][]; engraves?: P2[][] }) => void;
+}) {
   const t = useT();
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<number | null>(null);
   const [outline, setOutline] = useState(layer.outline ?? RECT);
+  const [holes, setHoles] = useState<P2[][]>(layer.holes ?? []);
+  const [engraves, setEngraves] = useState<P2[][]>(layer.engraves ?? []);
   const [index, setIndex] = useState(0);
   const [invalid, setInvalid] = useState(false);
+
+  const [source, setSource] = useState<MaskSource>('auto');
+  const [offsetMm, setOffsetMm] = useState(1);
+  const [smoothness, setSmoothness] = useState(0.35);
+  const [threshold, setThreshold] = useState(0.5);
+  const [keepHoles, setKeepHoles] = useState(!!layer.holes?.length);
+  const [engraveMode, setEngraveMode] = useState<EngraveMode>(layer.engraves?.length ? 'centerline' : 'none');
+  const [seatBottom, setSeatBottom] = useState(mode === 'vslot');
+  const [rgba, setRgba] = useState<RgbaImage>();
+  const [aiMask, setAiMask] = useState<ProbMask>();
+  const [aiStatus, setAiStatus] = useState<AiSegmentStatus>();
+  const [traceError, setTraceError] = useState(false);
+  const [hasTraced, setHasTraced] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const kind = sampleKind(layer.art.id);
+      const src = kind ? sampleImage(kind).url : (await getImage(layer.art.id))?.blob;
+      if (!src || !live) return;
+      const { rgba: decoded } = await traceImage(src, { source: 'auto', offsetMm: 1, smoothness: 0.35 });
+      if (live) setRgba(decoded);
+    })().catch(() => { /* ignore decode failure */ });
+    return () => { live = false; };
+  }, [layer.art.id]);
+
+  const applyTrace = (next: {
+    source?: MaskSource; offsetMm?: number; smoothness?: number; threshold?: number;
+    keepHoles?: boolean; engraveMode?: EngraveMode; seatBottom?: boolean;
+  }, activeAiMask?: ProbMask) => {
+    if (!rgba) return;
+    const s = next.source ?? source;
+    const res = traceRgba(rgba, {
+      source: s,
+      offsetMm: next.offsetMm ?? offsetMm,
+      smoothness: next.smoothness ?? smoothness,
+      threshold: next.threshold ?? threshold,
+      keepHoles: next.keepHoles ?? keepHoles,
+      engraveMode: next.engraveMode ?? engraveMode,
+      seatBottom: next.seatBottom ?? seatBottom,
+      physicalW: layer.w,
+      physicalH: layer.h,
+    }, activeAiMask ?? aiMask);
+    setOutline(res.outline);
+    setHoles(res.holes);
+    setEngraves(res.engraves);
+    setIndex(0);
+    setInvalid(!validOutline(res.outline));
+    setHasTraced(true);
+  };
+
+  const runTrace = async (overrideSource?: MaskSource) => {
+    const s = overrideSource ?? source;
+    if (overrideSource) setSource(overrideSource);
+    setTraceError(false);
+    if (s === 'ai' && !aiMask) {
+      try {
+        const kind = sampleKind(layer.art.id);
+        const src = kind ? sampleImage(kind).url : (await getImage(layer.art.id))?.blob;
+        if (!src) throw new Error('missing');
+        const { result, aiMask: mask, rgba: decoded } = await traceImage(src, {
+          source: 'ai', offsetMm, smoothness, threshold, keepHoles, engraveMode, seatBottom,
+          physicalW: layer.w, physicalH: layer.h,
+        }, (st) => setAiStatus(st));
+        setAiStatus(undefined);
+        if (!rgba) setRgba(decoded);
+        if (mask) setAiMask(mask);
+        setOutline(result.outline);
+        setHoles(result.holes);
+        setEngraves(result.engraves);
+        setIndex(0);
+        setInvalid(!validOutline(result.outline));
+        setHasTraced(true);
+      } catch {
+        setAiStatus(undefined);
+        setTraceError(true);
+      }
+      return;
+    }
+    applyTrace({ source: s });
+  };
+
   const move = (i: number, to: P2) => {
     const next = outline.map((p, j) => i === j ? { x: clamp(to.x, 0, 1), y: clamp(to.y, 0, 1) } : p);
     const valid = validOutline(next);
@@ -57,14 +150,34 @@ export function OutlineDialog({ layer, close, save }: { layer: Layer; close: () 
     setIndex(Math.min(index, next.length - 1));
     setInvalid(false);
   };
+  const resetAll = () => {
+    setOutline(RECT);
+    setHoles([]);
+    setEngraves([]);
+    setIndex(0);
+    setInvalid(false);
+    setHasTraced(false);
+  };
   const pad = Math.max(layer.w, layer.h) * 0.09;
+  const editablePoints = outline.length <= 64;
+  const isDefaultRect = outline.length === 4 && RECT.every((p, i) => Math.abs(p.x - outline[i].x) < 1e-4 && Math.abs(p.y - outline[i].y) < 1e-4);
+
   return (
     <PopupDialog title={t('popup.outline')} close={close}>
       <p>{t('popup.silhouette')}</p>
       <svg ref={svg} className="popup-outline-svg" viewBox={`${-pad} ${-pad} ${layer.w + 2 * pad} ${layer.h + 2 * pad}`} onPointerMove={movePointer} onPointerUp={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
-        <PaperArt layer={{ ...layer, outline: undefined }} />
+        <PaperArt layer={{ ...layer, outline: undefined, holes: undefined, engraves: undefined }} />
         <polygon points={outline.map((p) => `${p.x * layer.w},${(1 - p.y) * layer.h}`).join(' ')} fill="#50b6a126" stroke="#08796b" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        {outline.map((p, i) => <circle key={i} role="button" tabIndex={0} aria-label={t('popup.point', { n: i + 1 })} aria-pressed={index === i}
+        {holes.map((h, hi) => (
+          <polygon key={`h-${hi}`} points={h.map((p) => `${p.x * layer.w},${(1 - p.y) * layer.h}`).join(' ')} fill="#d9534f24" stroke="#b95938" strokeWidth="1.5" strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
+        ))}
+        {engraves.map((s, si) => (
+          <polyline key={`e-${si}`} points={s.map((p) => `${p.x * layer.w},${(1 - p.y) * layer.h}`).join(' ')} fill="none" stroke="#4a3728" strokeWidth="1.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        ))}
+        {layer.surface === 'vslot' && (
+          <line x1={vslotFold(layer) * layer.w} y1={0} x2={vslotFold(layer) * layer.w} y2={layer.h} stroke="#08796b" strokeWidth="1.2" strokeDasharray="4 3" opacity=".65" pointerEvents="none" vectorEffect="non-scaling-stroke" />
+        )}
+        {editablePoints && outline.map((p, i) => <circle key={i} role="button" tabIndex={0} aria-label={t('popup.point', { n: i + 1 })} aria-pressed={index === i}
           cx={p.x * layer.w} cy={(1 - p.y) * layer.h} r={pad * 0.19} fill={index === i ? '#08796b' : '#fff'} stroke="#08796b" vectorEffect="non-scaling-stroke"
           onFocus={() => setIndex(i)} onPointerDown={(e) => { e.currentTarget.focus(); drag.current = i; svg.current?.setPointerCapture(e.pointerId); }}
           onKeyDown={(e) => {
@@ -74,12 +187,79 @@ export function OutlineDialog({ layer, close, save }: { layer: Layer; close: () 
             if (dx || dy) { e.preventDefault(); move(i, { x: p.x + dx, y: p.y + dy }); }
           }} />)}
       </svg>
+
+      <div className="popup-trace-panel">
+        <div className="popup-trace-head">
+          <strong>{t('popup.traceTitle')}</strong>
+          <small>{t('popup.traceStats', { v: outline.length, h: holes.length, s: engraves.length })}</small>
+        </div>
+        <div className="popup-segments" role="group" aria-label={t('popup.traceSource')}>
+          <button type="button" aria-pressed={source === 'auto'} onClick={() => void runTrace('auto')}>{t('popup.traceAuto')}</button>
+          <button type="button" aria-pressed={source === 'ai'} disabled={!!aiStatus} onClick={() => void runTrace('ai')}>{t('popup.traceAi')}</button>
+          <button type="button" aria-pressed={source === 'threshold'} onClick={() => void runTrace('threshold')}>{t('popup.traceThreshold')}</button>
+        </div>
+        <div className="popup-trace-grid">
+          <label className="popup-field"><span>{t('popup.traceOffset')} ({offsetMm} {t('popup.mm')})</span>
+            <input dir="ltr" type="range" min="0" max="5" step="0.5" value={offsetMm} onChange={(e) => {
+              const v = Number(e.target.value);
+              setOffsetMm(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ offsetMm: v });
+            }} />
+          </label>
+          <label className="popup-field"><span>{t('popup.traceSmooth')} ({Math.round(smoothness * 100)}%)</span>
+            <input dir="ltr" type="range" min="0" max="1" step="0.05" value={smoothness} onChange={(e) => {
+              const v = Number(e.target.value);
+              setSmoothness(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ smoothness: v });
+            }} />
+          </label>
+          <label className="popup-field"><span>{t('popup.traceSensitivity')} ({Math.round(threshold * 100)}%)</span>
+            <input dir="ltr" type="range" min="0.05" max="0.95" step="0.05" value={threshold} onChange={(e) => {
+              const v = Number(e.target.value);
+              setThreshold(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ threshold: v });
+            }} />
+          </label>
+          <div className="popup-trace-checks">
+            <label><input type="checkbox" checked={keepHoles} onChange={(e) => {
+              const v = e.target.checked;
+              setKeepHoles(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ keepHoles: v });
+            }} />{t('popup.traceHoles')}</label>
+            {mode === 'vslot' && <label><input type="checkbox" checked={seatBottom} onChange={(e) => {
+              const v = e.target.checked;
+              setSeatBottom(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ seatBottom: v });
+            }} />{t('popup.traceSeatBottom')}</label>}
+            <label>{t('popup.traceEngrave')} <select value={engraveMode} onChange={(e) => {
+              const v = e.target.value as EngraveMode;
+              setEngraveMode(v);
+              if (hasTraced && (source !== 'ai' || aiMask)) applyTrace({ engraveMode: v });
+            }}>
+              <option value="none">{t('popup.traceEngraveNone')}</option>
+              <option value="centerline">{t('popup.traceEngraveCenterline')}</option>
+              <option value="outline">{t('popup.traceEngraveOutline')}</option>
+            </select></label>
+          </div>
+        </div>
+        {aiStatus && <p className="popup-trace-status" role="status">{t(aiStatus === 'loading-model' ? 'popup.traceAiLoading' : 'popup.traceAiRunning')}</p>}
+        {traceError && <p className="popup-warning" role="alert">{t('popup.traceAiError')}</p>}
+      </div>
+
+      {!editablePoints && <p className="popup-trace-status">{t('popup.traceDenseNote', { v: outline.length })}</p>}
       {invalid && <p className="popup-warning" role="status">{t('popup.badOutline')}</p>}
       <div className="popup-dialog-actions">
-        <button disabled={outline.length >= 64} onClick={add}>{t('popup.addPoint')}</button>
-        <button disabled={outline.length <= 3} onClick={remove}>{t('popup.removePoint')}</button>
-        <button onClick={() => { setOutline(RECT); setIndex(0); setInvalid(false); }}>{t('popup.resetOutline')}</button>
-        <button className="popup-primary" onClick={() => save(outline === RECT ? undefined : outline)}>{t('popup.done')}</button>
+        <button type="button" disabled={!rgba || !!aiStatus} onClick={() => void runTrace()}>{t('popup.traceAction')}</button>
+        {editablePoints && <>
+          <button type="button" disabled={outline.length >= 64} onClick={add}>{t('popup.addPoint')}</button>
+          <button type="button" disabled={outline.length <= 3} onClick={remove}>{t('popup.removePoint')}</button>
+        </>}
+        <button type="button" onClick={resetAll}>{t('popup.resetOutline')}</button>
+        <button type="button" className="popup-primary" onClick={() => save({
+          outline: isDefaultRect ? undefined : outline,
+          holes: holes.length ? holes : undefined,
+          engraves: engraves.length ? engraves : undefined,
+        })}>{t('popup.done')}</button>
       </div>
     </PopupDialog>
   );
@@ -134,12 +314,27 @@ export function SizeDialog({ size, close, save }: { size: SpreadSize; close: () 
   );
 }
 
+export function ModeDialog({ nextMode, close, apply }: { nextMode: BookMode; close: () => void; apply: (keepArt: boolean) => void }) {
+  const t = useT();
+  const target = t(nextMode === 'vslot' ? 'popup.modeVSlot' : 'popup.modeParallel');
+  return (
+    <PopupDialog title={t('popup.modeSwitchTitle', { mode: target })} close={close}>
+      <p>{t('popup.modeSwitchCopy', { mode: target })}</p>
+      <div className="popup-dialog-actions">
+        <button onClick={close}>{t('popup.cancel')}</button>
+        <button onClick={() => apply(false)}>{t('popup.modeBlank')}</button>
+        <button className="popup-primary" onClick={() => apply(true)}>{t('popup.modeConvert')}</button>
+      </div>
+    </PopupDialog>
+  );
+}
+
 export function MakeDialog({ book, blocked, close }: { book: Book; blocked: boolean; close: () => void }) {
   const t = useT();
   const rtl = useStore((s) => s.lang === 'he');
   const [images, setImages] = useState<Awaited<ReturnType<typeof loadArtwork>>>();
   const [error, setError] = useState<'artMissing' | 'outputError'>();
-  const count = book.layers.filter((l) => l.surface === 'stand').length;
+  const count = book.layers.filter((l) => l.surface === 'stand' || l.surface === 'vslot').length;
   const strips = book.layers.filter((l) => l.surface === 'stand' && !hasStep(l)).length;
   const handPaper = outputPaper(book.size, 'hand').name;
   const cutterPaper = outputPaper(book.size, 'cutter').name;
@@ -156,7 +351,9 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
         title: t('popup.outputAssembly'), print: t('popup.print'), instructions: t('popup.outputInstructions'), legend: t('popup.outputLegend'),
         actual: t('popup.outputActual'), scale: t('popup.outputScale'), sheet: t('popup.outputSheet'), name: t('popup.artwork'),
         fromLeft: t('popup.outputLeft'), step: t('popup.stepTool'), stepInstructions: t('popup.outputStep'), mountedInstructions: t('popup.outputMounted'), artBottom: t('popup.outputArtBottom'), artLeft: t('popup.position'), unit: t('popup.mm'),
-        vfold: t('popup.vFoldTool'), vfoldInstructions: t('popup.outputVFold'), floor: t('popup.outputFloor'), back: t('popup.outputBack'), support: t('popup.outputLength'),
+        vfold: t('popup.vFoldTool'), vfoldInstructions: t('popup.outputVFold'),
+        vslot: t('popup.vslot'), vslotInstructions: t('popup.outputVSlot'), vslotAngle: t('popup.vslotAngle'), vslotLean: t('popup.vslotLean'), vslotMount: t('popup.vslotMount'), mountSlot: t('popup.mountSlot'), mountTab: t('popup.mountTab'),
+        floor: t('popup.outputFloor'), back: t('popup.outputBack'), support: t('popup.outputLength'),
       }, rtl);
       const tab = window.open('', '_blank');
       if (!tab) throw new Error('print tab');

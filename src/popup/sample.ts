@@ -53,3 +53,34 @@ export function sample(title: string, names: Record<SampleKind, string>): Book {
   add('pine', 134, 62, 14);
   return { ...blank(title), layers };
 }
+
+export function sampleVSlot(title: string, names: Record<SampleKind, string>): Book {
+  const make = (kind: SampleKind, opts: Partial<Layer> & { x: number; depth: number; w: number; h: number }): Layer => {
+    const { w: aw, h: ah, polygon } = art[kind];
+    const image: Art = { id: 'sample:' + kind, name: names[kind], w: aw, h: ah };
+    const outline = polygon ? polygon.split(' ').map((p) => {
+      const [a, b] = p.split(',').map(Number);
+      return { x: a / aw, y: 1 - b / ah };
+    }) : undefined;
+    return {
+      id: kind,
+      art: image,
+      outline,
+      lift: 0,
+      surface: 'vslot',
+      alpha: 45,
+      beta: 90,
+      dir: 1,
+      mount: 'slot',
+      ...opts,
+    };
+  };
+  return {
+    ...blank(title, 'vslot'),
+    layers: [
+      make('sun', { surface: 'back', x: 118, depth: 78, w: 25, h: 25, alpha: undefined, beta: undefined, dir: undefined, mount: undefined }),
+      make('peaks', { x: 122, depth: 0, w: 80, h: 60, alpha: 50, beta: 90, dir: 1, mount: 'slot' }),
+      make('cabin', { x: 68, depth: 0, w: 50, h: 48, alpha: 42, beta: 90, dir: 1, mount: 'slot' }),
+    ],
+  };
+}

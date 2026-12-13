@@ -15,6 +15,8 @@ const modules = (() => {
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: { exclude: ['onnxruntime-web'] },
+  worker: { format: 'es' },
   server: { port: 5199, proxy: { '/api': 'http://localhost:8787' }, fs: { allow: [searchForWorkspaceRoot(process.cwd()), ...modules] } },
   build: {
     rollupOptions: {

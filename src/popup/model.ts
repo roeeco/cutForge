@@ -5,6 +5,7 @@ import { fitSize } from '../model/prints';
 import type { P2 } from '../model/types';
 import type { Mechanism } from './mechanisms';
 import { DEFAULT_SPREAD, type SpreadSize } from './sizes';
+import { VSLOT_ALPHA_DEFAULT, VSLOT_BETA_DEFAULT, vslotRemaining, type VMount } from './vslot';
 
 export const WIDTH = DEFAULT_SPREAD.width;
 export const DEPTH = DEFAULT_SPREAD.depth;
@@ -25,7 +26,9 @@ export type VerticalAlign = 'bottom' | 'middle' | 'top';
 export const RECT: P2[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
 export type Art = { id: string; name: string; w: number; h: number };
-export type Surface = 'stand' | 'back' | 'floor';
+export type BookMode = 'parallel' | 'vslot';
+export type BookOrientation = 'vertical' | 'horizontal';
+export type Surface = 'stand' | 'back' | 'floor' | 'vslot';
 export type Layer = {
   id: string;
   art: Art;
@@ -36,26 +39,46 @@ export type Layer = {
   w: number;
   h: number;
   outline?: P2[];
+  holes?: P2[][];
+  engraves?: P2[][];
   supportHeight?: number;
   stepWidth?: number;
   stepHeight?: number;
   riserHeight?: number;
   horizontal?: HorizontalAlign;
   vertical?: VerticalAlign;
+  alpha?: number;
+  beta?: number;
+  dir?: 1 | -1;
+  mount?: VMount;
+  fold?: number;
 };
-export type Book = { version: 2; title: string; size: SpreadSize; layers: Layer[]; mechanisms: Mechanism[] };
+export type Book = {
+  version: 2;
+  title: string;
+  size: SpreadSize;
+  layers: Layer[];
+  mechanisms: Mechanism[];
+  mode?: BookMode;
+  orientation?: BookOrientation;
+};
 export type Support = { x: number; height: number; length: number; scores: number[] };
 export type StepMount = { x: number; width: number; height: number; bottom: number };
 
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 export const round = (n: number) => Math.round(n * 10) / 10;
-export const blank = (title: string): Book => ({ version: 2, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [] });
+export const bookMode = (b: Book): BookMode => b.mode ?? 'parallel';
+export const bookOrientation = (b: Book): BookOrientation => b.orientation ?? (bookMode(b) === 'vslot' ? 'vertical' : 'horizontal');
+export const maxOpenAngle = (b: Book) => bookMode(b) === 'vslot' ? 180 : 90;
+export const blank = (title: string, mode: BookMode = 'parallel'): Book => mode === 'vslot'
+  ? { version: 2, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [], mode: 'vslot', orientation: 'vertical' }
+  : { version: 2, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [] };
 export const hasStep = (l: Layer) => l.surface === 'stand' && l.stepWidth !== undefined;
 export const stepHeight = (l: Layer) => l.stepHeight ?? l.depth;
 export const standHeight = (l: Layer) => l.riserHeight ?? Math.min(l.h - 0.5, l.supportHeight ?? Math.max(TAB, Math.round(l.h * 0.38)));
 export const supportHeight = (l: Layer) => hasStep(l) ? stepHeight(l) : l.lift + standHeight(l);
-export const surfaceMin = (l: Layer) => hasStep(l) ? STEP_D_MIN : l.surface === 'stand' ? TAB : l.surface === 'floor' ? l.h : 0;
-export const surfaceMax = (l: Layer, size = DEFAULT_SPREAD) => hasStep(l) ? STEP_D_MAX : l.surface === 'back' ? size.depth - l.h : size.depth;
+export const surfaceMin = (l: Layer) => l.surface === 'vslot' ? 0 : hasStep(l) ? STEP_D_MIN : l.surface === 'stand' ? TAB : l.surface === 'floor' ? l.h : 0;
+export const surfaceMax = (l: Layer, size = DEFAULT_SPREAD) => l.surface === 'vslot' ? 0 : hasStep(l) ? STEP_D_MAX : l.surface === 'back' ? size.depth - l.h : size.depth;
 export const points = (l: Layer) => (l.outline ?? RECT).map(({ x, y }) => ({ x: x * l.w, y: y * l.h }));
 
 function verticalBounds(l: Layer) {
@@ -88,6 +111,7 @@ const layerInset = (l: Layer) => l.surface !== 'stand' ? 0
   : hasStep(l) ? STEP_EDGE + (l.stepWidth! - l.w) / 2 : (STRIP + 2 - l.w) / 2;
 
 export function positionLimits(l: Layer, size = DEFAULT_SPREAD) {
+  if (l.surface === 'vslot') return { min: STEP_EDGE, max: size.width - STEP_EDGE };
   const offset = horizontalOffset(l), inset = layerInset(l);
   return { min: Math.max(inset, -offset), max: Math.min(size.width - l.w - inset, size.width - l.w - offset) };
 }
@@ -110,10 +134,12 @@ export function moveArtLeft(l: Layer, x: number, size = DEFAULT_SPREAD) {
 }
 
 export function artworkSizeLimits(l: Layer, axis: 'w' | 'h', size = DEFAULT_SPREAD) {
-  const maxH = l.surface === 'stand' ? Math.max(108, size.depth - 12) : size.depth;
-  const maxW = l.surface === 'stand'
-    ? Math.min(size.width, Math.max(160, size.width - 20))
-    : size.width;
+  const maxH = l.surface === 'stand' || l.surface === 'vslot' ? Math.max(108, size.depth - 12) : size.depth;
+  const maxW = l.surface === 'vslot'
+    ? Math.min(size.width, Math.max(140, size.depth * 1.5))
+    : l.surface === 'stand'
+      ? Math.min(size.width, Math.max(160, size.width - 20))
+      : size.width;
   const maxScale = Math.min(maxW / l.w, maxH / l.h);
   const minScale = Math.min(Math.max(14 / l.w, 8 / l.h), maxScale);
   return { min: round(l[axis] * minScale), max: round(l[axis] * maxScale) };
@@ -124,7 +150,7 @@ export function resizeLayer(l: Layer, value: number, axis: 'w' | 'h', size = DEF
   const scale = clamp(value, min, max) / l[axis];
   const next = { ...l, w: round(l.w * scale), h: round(l.h * scale) };
   if (l.supportHeight !== undefined) next.supportHeight = clamp(round(l.supportHeight * scale), TAB, Math.max(DEPTH, size.depth));
-  return moveLayer(next, l.x + (l.w - next.w) / 2, l.depth, size);
+  return moveLayer(next, l.surface === 'vslot' ? l.x : l.x + (l.w - next.w) / 2, l.depth, size);
 }
 
 export function alignLayer(l: Layer, align: { horizontal?: HorizontalAlign; vertical?: VerticalAlign }, size = DEFAULT_SPREAD): Layer {
@@ -144,6 +170,7 @@ export type ArtCorner = { right: boolean; bottom: boolean };
 /** Keep the opposite side in place when possible and keep standing pictures
  * attached at their current depth. Both axes preserve the picture's aspect. */
 export function resizeFromCorner(l: Layer, corner: ArtCorner, scale: number, size = DEFAULT_SPREAD) {
+  if (l.surface === 'vslot') return resizeLayer(l, l.w * scale, 'w', size);
   const next = resizeLayer(l, l.w * scale, 'w', size);
   const left = artLeft(l) + (corner.right ? 0 : l.w - next.w);
   const x = left - horizontalOffset(next);
@@ -153,6 +180,15 @@ export function resizeFromCorner(l: Layer, corner: ArtCorner, scale: number, siz
 }
 
 export function newLayer(art: Art, surface: Surface, x = WIDTH / 2, depth = 36, size = DEFAULT_SPREAD): Layer {
+  if (surface === 'vslot') {
+    const { w, h } = fitSize([art.w, art.h], 0, 76, 62, 'contain');
+    const layer: Layer = {
+      id: newId('popup'), art, surface, x: 0, depth: 0, lift: 0,
+      w: round(Math.max(14, w)), h: round(Math.max(8, h)),
+      alpha: VSLOT_ALPHA_DEFAULT, beta: VSLOT_BETA_DEFAULT, dir: 1, mount: 'slot',
+    };
+    return moveLayer(layer, x, 0, size);
+  }
   const { w, h } = fitSize([art.w, art.h], 0, surface === 'stand' ? 68 : 96, surface === 'stand' ? 60 : 68, 'contain');
   const layer: Layer = {
     id: newId('popup'), art, surface, x: 0, depth: 0, lift: 0,
@@ -163,8 +199,59 @@ export function newLayer(art: Art, surface: Surface, x = WIDTH / 2, depth = 36, 
 
 export function changeSurface(l: Layer, surface: Surface, size = DEFAULT_SPREAD): Layer {
   if (surface === l.surface) return l;
-  const next = { ...l, surface, depth: surface === 'back' ? 24 : 42, lift: 0, stepWidth: undefined, stepHeight: undefined };
+  if (surface === 'vslot') {
+    const center = l.surface === 'vslot' ? l.x : artLeft(l) + l.w / 2;
+    const next: Layer = {
+      ...l,
+      surface: 'vslot',
+      x: center,
+      depth: 0,
+      lift: 0,
+      stepWidth: undefined,
+      stepHeight: undefined,
+      riserHeight: undefined,
+      supportHeight: undefined,
+      horizontal: undefined,
+      vertical: undefined,
+      alpha: l.alpha ?? VSLOT_ALPHA_DEFAULT,
+      beta: l.beta ?? VSLOT_BETA_DEFAULT,
+      dir: l.dir ?? 1,
+      mount: l.mount ?? 'slot',
+    };
+    return resizeLayer(next, next.w, 'w', size);
+  }
+  const baseX = l.surface === 'vslot' ? l.x - l.w / 2 : l.x;
+  const next: Layer = {
+    ...l,
+    surface,
+    x: baseX,
+    depth: surface === 'back' ? 24 : 42,
+    lift: 0,
+    stepWidth: undefined,
+    stepHeight: undefined,
+    alpha: undefined,
+    beta: undefined,
+    dir: undefined,
+    mount: undefined,
+    fold: undefined,
+  };
   return resizeLayer(next, next.w, 'w', size);
+}
+
+export function convertBookMode(book: Book, nextMode: BookMode, keepArt: boolean): Book {
+  if (!keepArt) return { ...blank(book.title, nextMode), size: book.size };
+  const layers = book.layers.map((l) => {
+    if (nextMode === 'vslot' && l.surface === 'stand') return changeSurface(l, 'vslot', book.size);
+    if (nextMode === 'parallel' && l.surface === 'vslot') return changeSurface(l, 'stand', book.size);
+    return l;
+  });
+  return {
+    ...book,
+    mode: nextMode,
+    orientation: nextMode === 'vslot' ? 'vertical' : 'horizontal',
+    layers,
+    mechanisms: nextMode === 'vslot' ? [] : book.mechanisms,
+  };
 }
 
 /** A cut-in step carries the art on its front riser, starting at the bottom by default. */
@@ -187,13 +274,24 @@ export function reach(l: Layer) {
   const artTop = artBottom(l) + verticalBounds(l).max;
   return l.depth + (l.surface === 'stand' ? Math.max(supportHeight(l), artTop) : artTop);
 }
-export const remaining = (l: Layer, size = DEFAULT_SPREAD) => round(size.depth - reach(l));
+export const remaining = (l: Layer, size = DEFAULT_SPREAD) =>
+  l.surface === 'vslot' ? vslotRemaining(l, size).remaining : round(size.depth - reach(l));
 export const fitDepth = (l: Layer, size = DEFAULT_SPREAD) => Math.floor((l.depth + size.depth - reach(l) - CLEARANCE + 1e-7) * 10) / 10;
 
 export function validOutline(poly: P2[]): boolean {
-  return poly.length >= 3 && poly.length <= 64
+  return poly.length >= 3 && poly.length <= 192
     && poly.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)
     && Math.abs(polygonArea(poly)) > 0.002 && isSimplePolygon(poly.map(({ x, y }) => ({ x: x * 100, y: y * 100 })));
+}
+
+export function validHoles(holes: P2[][]): boolean {
+  return holes.length <= 24 && holes.every(validOutline);
+}
+
+export function validEngraves(engraves: P2[][]): boolean {
+  return engraves.length <= 120 && engraves.every((stroke) =>
+    stroke.length >= 2 && stroke.length <= 160
+    && stroke.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1));
 }
 
 function section(poly: P2[], y: number): [number, number][] {

@@ -2058,7 +2058,7 @@ function FaceSlits({ d, p, zs }: { d: Design; p: Panel; zs: number[] }) {
 }
 
 /** Lines drawn on a board (milestone 83) on both its faces: clipped to it, coloured by type, dashed where they are dashed in the file. */
-const LINE_COLOR: Record<LineType, string> = { cut: '#5b4128', crease: '#2f6feb', perf: '#5b4128', cutcrease: '#7a4a9c', guide: '#16a34a' };
+const LINE_COLOR: Record<LineType, string> = { cut: '#5b4128', crease: '#2f6feb', perf: '#5b4128', cutcrease: '#7a4a9c', guide: '#16a34a', engrave: '#4a3728' };
 function BoardLines({ p, zs }: { p: Panel; zs: number[] }) {
   const objs = useMemo(() => {
     const out: THREE.Line[] = [];

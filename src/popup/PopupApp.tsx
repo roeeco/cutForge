@@ -4,19 +4,22 @@ import { translate } from '../i18n';
 import { useStore, useT } from '../store/store';
 import { Icon, Logo } from '../ui/icons';
 import type { P2 } from '../model/types';
-import { BookScene, ArtImage, ArtworkImage, SideView } from './BookScene';
-import { DEFAULT_CAMERA, pointerIn, projection, turnCamera, type Camera } from './camera';
+import { BookScene, ArtImage, ArtworkImage, ClosedFootprintView, SideView } from './BookScene';
+import { DEFAULT_CAMERA, pointerIn, projection, turnCamera, vslotWingFrame, type Camera } from './camera';
 import { chooseStepSupport, closedReach, fitMechanism, mechanismConflicts, MAX_MECHANISMS, newStep, resizeSpread, stepRise, type Mechanism, type Step } from './mechanisms';
-import { MakeDialog, OutlineDialog, SizeDialog, TextDialog } from './PopupDialogs';
+import { MakeDialog, ModeDialog, OutlineDialog, SizeDialog, TextDialog } from './PopupDialogs';
 import {
   CLEARANCE, MAX_LAYERS, STAND_H_MAX, STEP_D_MAX, STEP_D_MIN, STEP_EDGE, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STEP_W_MIN, TAB,
-  alignLayer, alignmentRoom, artLeft, artPositionLimits, artworkSizeLimits, attachStep, changeSurface, clamp,
-  fitDepth, hasStep, moveArtLeft, moveLayer, newLayer, remaining, resizeFromCorner, resizeLayer, resizeStep, round,
-  standHeight, stepHeight, supportLayout, surfaceMax, surfaceMin, type Art, type ArtCorner, type Book, type Layer, type Surface,
+  alignLayer, alignmentRoom, artLeft, artPositionLimits, artworkSizeLimits, attachStep, bookMode, bookOrientation, changeSurface, clamp,
+  convertBookMode, fitDepth, hasStep, maxOpenAngle, moveArtLeft, moveLayer, newLayer, remaining, resizeFromCorner, resizeLayer, resizeStep, round,
+  standHeight, stepHeight, supportLayout, surfaceMax, surfaceMin, validOutline, type Art, type ArtCorner, type Book, type BookMode, type Layer, type Surface,
 } from './model';
+import { traceImage } from '../trace';
 import { DimensionSlider } from './DimensionSlider';
-import { sample, sampleKind } from './sample';
+import { advanceLesson, isLessonReady, rewindLesson, startLesson, updateLessonFrame, type Lesson } from './lesson';
+import { sample, sampleKind, sampleVSlot } from './sample';
 import { finishWelcome, loadBook, saveBook, sawWelcome } from './session';
+import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotAlpha, vslotBeta, vslotBetaLimits, vslotDir, vslotFitX, vslotFold, vslotLayout, vslotMount } from './vslot';
 import './popup.css';
 
 type History = { past: Book[]; book: Book; future: Book[] };
@@ -29,10 +32,6 @@ function history(state: History, action: Command): History {
   const next = action(book);
   return next === book ? state : { past: [...past.slice(-49), book], book: next, future: [] };
 }
-
-type Frame = { angle: number; depth: number };
-type Lesson = { step: number; frame: Frame; frames: Frame[]; replay: boolean };
-const startLesson = (replay: boolean): Lesson => ({ step: 0, frame: { angle: 48, depth: 38 }, frames: [], replay });
 
 function BookIcon({ size = 22 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -49,13 +48,13 @@ function MechanismIcon({ kind, size = 23 }: { kind: Mechanism['kind'] | 'orbit';
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>;
 }
 
-type PageDrop = { x: number; y: number; surface: 'stand' | 'back' };
+type PageDrop = { x: number; y: number; surface: 'stand' | 'back' | 'vslot' };
 type ArtworkDrop = PageDrop | { mechanismId: string; kind: Mechanism['kind'] };
 
 type Drag =
   | { kind: 'layer'; pointer: number; layer: Layer; start: P2; latest?: Layer }
   | { kind: 'mechanism'; pointer: number; mechanism: Mechanism; start: number; latest?: Mechanism }
-  | { kind: 'resize'; pointer: number; layer: Layer; corner: ArtCorner; start: P2; frame: ReturnType<ReturnType<typeof projection>['artFrame']>; latest?: Layer }
+  | { kind: 'resize'; pointer: number; layer: Layer; corner: ArtCorner; start: P2; frame: { local: (p: P2) => P2 | null }; latest?: Layer }
   | { kind: 'orbit'; pointer: number; camera: Camera; start: P2; moved: boolean; clear: boolean };
 
 function useArtworkMissing(art?: Art) {
@@ -67,26 +66,27 @@ export function PopupApp() {
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   const [state, edit] = useReducer(history, t('popup.untitled'), (title) => ({ past: [], book: loadBook(title), future: [] }));
-  const [angle, setAngle] = useState(90);
+  const [angle, setAngle] = useState(() => bookMode(state.book) === 'vslot' ? 180 : 90);
   const [camera, setCamera] = useState(DEFAULT_CAMERA);
   const [orbit, setOrbit] = useState(false);
   const [selectedId, select] = useState<string>();
   const [closing, setClosing] = useState(false);
-  const [lesson, setLesson] = useState<Lesson | null>(() => sawWelcome() || state.book.layers.length || state.book.mechanisms.length ? null : startLesson(false));
-  const [dialog, setDialog] = useState<'make' | 'outline' | 'text' | 'size'>();
+  const [lesson, setLesson] = useState<Lesson | null>(() => sawWelcome() || bookMode(state.book) === 'vslot' || state.book.layers.length || state.book.mechanisms.length ? null : startLesson(false));
+  const [dialog, setDialog] = useState<'make' | 'outline' | 'text' | 'size' | 'mode'>();
+  const [pendingMode, setPendingMode] = useState<BookMode>();
   const [draft, setDraft] = useState<Layer | Mechanism>();
   const [hint, setHint] = useState<'importError' | 'limit' | 'mechanismLimit'>();
   const [storage, setStorage] = useState(true);
   const [importing, setImporting] = useState(false);
   const [drop, setDrop] = useState<ArtworkDrop>();
-  const dropLabel = drop && ('mechanismId' in drop ? (drop.kind === 'step' ? 'popup.dropStep' : 'popup.dropFold') : drop.surface === 'back' ? 'popup.dropBack' : 'popup.dropStand');
+  const dropLabel = drop && ('mechanismId' in drop ? (drop.kind === 'step' ? 'popup.dropStep' : 'popup.dropFold') : drop.surface === 'vslot' ? 'popup.dropVSlot' : drop.surface === 'back' ? 'popup.dropBack' : 'popup.dropStand');
   const [titleDraft, setTitleDraft] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | undefined>(undefined);
   const svg = useRef<SVGSVGElement>(null);
   const prompt = useRef<HTMLHeadingElement>(null);
   const busy = useRef(false);
-  const editAngle = useRef(90);
+  const editAngle = useRef(angle);
   const drag = useRef<Drag | undefined>(undefined);
 
   const book = state.book;
@@ -104,25 +104,34 @@ export function PopupApp() {
     peaks: translate(lang, 'popup.peaks'), cabin: translate(lang, 'popup.cabin'),
     pine: translate(lang, 'popup.pine'), sun: translate(lang, 'popup.sun'),
   }), [lang]);
+  const sampleVSlotBook = useMemo(() => sampleVSlot(translate(lang, 'popup.sample'), {
+    peaks: translate(lang, 'popup.peaks'), cabin: translate(lang, 'popup.cabin'),
+    pine: translate(lang, 'popup.pine'), sun: translate(lang, 'popup.sun'),
+  }), [lang]);
   const lessonBook = useMemo(() => lesson ? { ...sampleBook, layers: sampleBook.layers.map((l) => l.id === 'cabin' ? { ...l, depth: lesson.frame.depth } : l) } : null, [sampleBook, lesson]);
   const shown = lessonBook ?? preview;
+  const mode = bookMode(shown);
+  const orientation = bookOrientation(shown);
+  const maxAngle = maxOpenAngle(shown);
   const currentAngle = lesson?.frame.angle ?? angle;
   const selected = shown.layers.find((l) => l.id === (lesson ? 'cabin' : selectedId));
   const selectedMechanism = shown.mechanisms.find((m) => m.id === selectedId);
   const foldArt = selectedMechanism?.kind === 'vfold' ? selectedMechanism.art : undefined;
   const missing = useArtworkMissing(selected?.art ?? foldArt);
   const { supports, conflicts, stepMounts } = useMemo(() => supportLayout(shown), [shown]);
+  const vslots = useMemo(() => vslotLayout(shown), [shown]);
   const blockedMechanisms = useMemo(() => mechanismConflicts(shown, supports), [shown, supports]);
   const mechanismProblem = blockedMechanisms.size > 0;
   const overflowingStep = shown.mechanisms.find((m): m is Step => m.kind === 'step' && closedReach(m) > shown.size.depth - CLEARANCE);
   const stepFix = overflowingStep ? Math.floor((shown.size.depth - CLEARANCE - stepRise(overflowingStep)) * 10) / 10 : 0;
-  const view = projection(currentAngle, lesson ? DEFAULT_CAMERA : camera, shown.size);
+  const view = projection(currentAngle, lesson ? DEFAULT_CAMERA : camera, shown.size, lesson ? 'horizontal' : orientation);
   const clearance = (layer: Layer) => remaining(layer, shown.size);
   const empty = !book.layers.length && !book.mechanisms.length;
-  const worst = shown.layers.filter((l) => l.surface === 'stand').reduce<Layer | undefined>((a, l) => !a || clearance(l) < clearance(a) ? l : a, undefined);
+  const worst = shown.layers.filter((l) => mode === 'vslot' ? l.surface === 'vslot' : l.surface === 'stand').reduce<Layer | undefined>((a, l) => !a || clearance(l) < clearance(a) ? l : a, undefined);
   const invalid = worst && clearance(worst) < CLEARANCE;
   const fix = invalid ? worst : undefined;
   const conflict = shown.layers.find((l) => conflicts.has(l.id));
+  const vslotConflict = shown.layers.find((l) => l.surface === 'vslot' && vslots.conflicts.has(l.id));
   const section = lesson ? selected : fix ?? conflict ?? (selected?.surface === 'stand' ? selected : worst);
   const sceneLabel = t('popup.scene', { angle: currentAngle });
 
@@ -187,13 +196,14 @@ export function PopupApp() {
     replacing.current = id;
     file.current?.click();
   };
-  const insert = (arts: Art[], where?: PageDrop, replaceId?: string) => {
+  const insert = (arts: Art[], where?: PageDrop, replaceId?: string, outlines?: Map<string, P2[]>) => {
     if (!arts.length) return;
     if (replaceId) {
+      const outline = outlines?.get(arts[0].id);
       const mechanism = book.mechanisms.find((m) => m.id === replaceId);
       if (mechanism?.kind === 'step') {
         if (book.layers.length >= MAX_LAYERS) { setHint('limit'); return; }
-        const layer = { ...newLayer(arts[0], 'stand', mechanism.x + mechanism.width / 2, mechanism.depth, size), id: mechanism.id };
+        const layer = { ...newLayer(arts[0], 'stand', mechanism.x + mechanism.width / 2, mechanism.depth, size), id: mechanism.id, outline };
         edit((b) => {
           const step = b.mechanisms.find((m) => m.id === replaceId);
           if (step?.kind !== 'step' || b.layers.length >= MAX_LAYERS) return b;
@@ -203,22 +213,46 @@ export function PopupApp() {
         setOrbit(false);
       } else if (mechanism?.kind === 'vfold') {
         patchMechanism(replaceId, (m) => m.kind === 'vfold' ? { ...m, art: arts[0] } : m);
-      } else patch(replaceId, (l) => ({ ...l, art: arts[0] }));
+      } else patch(replaceId, (l) => ({ ...l, art: arts[0], outline, holes: undefined, engraves: undefined }));
       return;
     }
     const existing = book.layers.length;
+    const defaultSurface: Surface = mode === 'vslot' ? 'vslot' : 'stand';
     const layers = arts.slice(0, MAX_LAYERS - existing).map((art, i) => {
       const offset = existing + i;
-      return newLayer(art, where?.surface ?? 'stand',
+      const surface = where?.surface ?? defaultSurface;
+      const outline = outlines?.get(art.id);
+      if (surface === 'vslot') {
+        const layer = newLayer(art, 'vslot', where ? where.x + i * 16 : size.width / 2 + [0, 34, -34][offset % 3], 0, size);
+        return outline ? { ...layer, outline } : layer;
+      }
+      const layer = newLayer(art, surface,
         where ? where.x + i * 12 : size.width / 2 + [0, 40, -40][offset % 3],
         where ? where.y + i * 8 : 30 + (offset % 4) * 8, size);
+      return outline && surface === 'stand' ? { ...layer, outline } : layer;
     });
     if (layers.length !== arts.length) setHint('limit');
     if (!layers.length) return;
     edit((b) => ({ ...b, layers: [...b.layers, ...layers].slice(0, MAX_LAYERS) }));
     select(layers[0].id);
     setClosing(false);
-    setAngle(90);
+    setAngle(mode === 'vslot' ? 180 : 90);
+  };
+  const autoTraceBlob = async (blob: Blob) => {
+    try {
+      const { result } = await traceImage(blob, {
+        source: 'auto',
+        offsetMm: 1,
+        smoothness: 0.35,
+        seatBottom: mode === 'vslot',
+        physicalW: 68,
+        physicalH: 60,
+      });
+      if (result.hasCleanSubject && validOutline(result.outline)) return result.outline;
+    } catch {
+      // Fallback to default rectangular outline.
+    }
+    return undefined;
   };
   const importFiles = async (files: File[], where?: PageDrop, replaceId?: string) => {
     if (!files.length || busy.current || lesson) return;
@@ -226,16 +260,22 @@ export function PopupApp() {
     setImporting(true);
     setHint(undefined);
     const results: Art[] = [];
+    const outlines = new Map<string, P2[]>();
     let failed = false;
     const capacity = replaceId ? 1 : MAX_LAYERS - book.layers.length;
     const batch = files.slice(0, capacity);
     try {
       for (const f of batch) {
         if (!isImageFile(f) || f.size > 20 * 1024 * 1024) { failed = true; continue; }
-        try { results.push(await putImage(f, f.name.slice(0, 160))); }
+        try {
+          const art = await putImage(f, f.name.slice(0, 160));
+          results.push(art);
+          const outline = await autoTraceBlob(f);
+          if (outline) outlines.set(art.id, outline);
+        }
         catch { failed = true; }
       }
-      insert(results, where, replaceId);
+      insert(results, where, replaceId, outlines);
       if (failed) setHint('importError');
       else if (batch.length < files.length) setHint('limit');
     } finally {
@@ -263,7 +303,11 @@ export function PopupApp() {
       context.textBaseline = 'middle';
       context.fillText(text, canvas.width / 2, 68);
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error('text'))));
-      insert([await putImage(blob, text)]);
+      const art = await putImage(blob, text);
+      const outline = await autoTraceBlob(blob);
+      const outlines = new Map<string, P2[]>();
+      if (outline) outlines.set(art.id, outline);
+      insert([art], undefined, undefined, outlines);
     } catch { setHint('importError'); }
     finally {
       busy.current = false;
@@ -284,6 +328,12 @@ export function PopupApp() {
     if (!p) return;
     const floor = view.floor(p);
     const inPage = (q: P2 | null): q is P2 => !!q && q.x >= 0 && q.x <= size.width && q.y >= 0 && q.y <= size.depth;
+    if (mode === 'vslot') {
+      if (inPage(floor)) return { x: floor.x, y: 0, surface: 'vslot' } as const;
+      const back = view.back(p);
+      if (view.front && inPage(back)) return { x: back.x, y: 0, surface: 'vslot' } as const;
+      return;
+    }
     if (inPage(floor)) return { x: floor.x, y: floor.y, surface: 'stand' } as const;
     const back = view.back(p);
     if (view.front && inPage(back)) return { x: back.x, y: back.y, surface: 'back' } as const;
@@ -299,6 +349,14 @@ export function PopupApp() {
     if (lesson || drag.current || e.button !== 0 || wantsOrbit(e)) return;
     e.stopPropagation();
     select(layer.id);
+    if (layer.surface === 'vslot') {
+      const p = pointerIn(svg.current, e.clientX, e.clientY);
+      if (!p || angle < 40) return;
+      e.preventDefault();
+      drag.current = { kind: 'layer', pointer: e.pointerId, layer, start: { x: view.onSpine(p), y: 0 } };
+      svg.current?.setPointerCapture(e.pointerId);
+      return;
+    }
     const p = point(e, layer.surface);
     if (!p || angle < 40) return;
     e.preventDefault();
@@ -318,7 +376,9 @@ export function PopupApp() {
   const startResize = (e: ReactPointerEvent<SVGGElement>, layer: Layer, corner: ArtCorner) => {
     if (lesson || drag.current || e.button !== 0 || wantsOrbit(e)) return;
     e.stopPropagation();
-    const frame = view.artFrame(layer);
+    const frame = layer.surface === 'vslot'
+      ? vslotWingFrame(layer, currentAngle, corner.right ? 'floor' : 'back', view)
+      : view.artFrame(layer);
     const p = pointerIn(svg.current, e.clientX, e.clientY);
     const start = p && frame.local(p);
     if (!start) return;
@@ -342,16 +402,31 @@ export function PopupApp() {
       if (!p) return;
       const dx = (p.x - d.start.x) * (d.corner.right ? 1 : -1);
       const dy = (p.y - d.start.y) * (d.corner.bottom ? 1 : -1);
-      const y = d.corner.bottom && d.layer.surface === 'stand' ? 0 : d.layer.h;
-      if (!d.latest && Math.hypot(dx, y ? dy : 0) < 0.6) return;
-      const scale = 1 + (dx * d.layer.w + dy * y) / (d.layer.w ** 2 + y ** 2);
-      d.latest = resizeFromCorner(d.layer, d.corner, scale, size);
+      if (d.layer.surface === 'vslot') {
+        const fold = vslotFold(d.layer);
+        const wingW = d.layer.w * (d.corner.right ? 1 - fold : fold);
+        const y = d.corner.bottom ? 0 : d.layer.h;
+        if (!d.latest && Math.hypot(dx, y ? dy : 0) < 0.6) return;
+        const scale = 1 + (dx * wingW + dy * y) / (wingW ** 2 + y ** 2);
+        d.latest = resizeFromCorner(d.layer, d.corner, scale, size);
+      } else {
+        const y = d.corner.bottom && d.layer.surface === 'stand' ? 0 : d.layer.h;
+        if (!d.latest && Math.hypot(dx, y ? dy : 0) < 0.6) return;
+        const scale = 1 + (dx * d.layer.w + dy * y) / (d.layer.w ** 2 + y ** 2);
+        d.latest = resizeFromCorner(d.layer, d.corner, scale, size);
+      }
     } else if (d.kind === 'mechanism') {
       const p = pointerIn(svg.current, e.clientX, e.clientY);
       if (!p) return;
       const dx = view.onSpine(p) - d.start;
       if (!d.latest && Math.abs(dx) < 1) return;
       d.latest = fitMechanism({ ...d.mechanism, x: d.mechanism.x + dx }, size);
+    } else if (d.layer.surface === 'vslot') {
+      const p = pointerIn(svg.current, e.clientX, e.clientY);
+      if (!p) return;
+      const dx = view.onSpine(p) - d.start.x;
+      if (!d.latest && Math.abs(dx) < 1) return;
+      d.latest = moveLayer(d.layer, d.layer.x + dx, 0, size);
     } else {
       const p = point(e, d.layer.surface);
       if (!p) return;
@@ -390,11 +465,29 @@ export function PopupApp() {
     }
   };
 
+  const applyMode = (nextMode: BookMode, keepArt: boolean) => {
+    edit((b) => convertBookMode(b, nextMode, keepArt));
+    select(undefined);
+    setClosing(false);
+    setLesson(null);
+    setCamera(DEFAULT_CAMERA);
+    setAngle(nextMode === 'vslot' ? 180 : 90);
+    setDialog(undefined);
+    setPendingMode(undefined);
+  };
+  const requestMode = (nextMode: BookMode) => {
+    if (nextMode === mode) return;
+    if (empty) applyMode(nextMode, false);
+    else {
+      setPendingMode(nextMode);
+      setDialog('mode');
+    }
+  };
   const loadSample = () => {
-    edit((b) => resizeSpread(sampleBook, b.size));
+    edit((b) => resizeSpread(mode === 'vslot' ? sampleVSlotBook : sampleBook, b.size));
     select('cabin');
     setClosing(false);
-    setAngle(90);
+    setAngle(mode === 'vslot' ? 180 : 90);
   };
   const leaveLesson = (how: 'exit' | 'keep' | 'add') => {
     if (!lesson) return;
@@ -406,14 +499,14 @@ export function PopupApp() {
     setLesson(null);
     if (how === 'add') pick();
   };
-  const setFrame = (patch: Partial<Frame>) => setLesson((s) => s && { ...s, frame: { ...s.frame, ...patch } });
+  const setFrame = (patch: Partial<Lesson['frame']>) => setLesson((s) => s && updateLessonFrame(s, patch));
   const step = lesson?.step ?? -1;
   const depthStep = step === 1 || step === 3;
-  const lessonReady = lesson && (step === 0 ? currentAngle === 90 : step === 1 ? lesson.frame.depth >= 65 : step === 2 ? currentAngle === 0 : !!selected && clearance(selected) >= CLEARANCE);
+  const lessonReady = !!lesson && isLessonReady(lesson, selected ? clearance(selected) : undefined, CLEARANCE);
   const lessonKeys = ['lesson1', 'lesson2', 'lesson3', 'lesson4'] as const;
   const hintKeys = ['lesson1Hint', 'lesson2Hint', 'lesson3Hint', 'lesson4Hint'] as const;
-  const nextStep = () => setLesson((s) => s && { ...s, step: s.step + 1, frame: { ...s.frame, angle: s.step === 3 ? 90 : s.frame.angle }, frames: [...s.frames.slice(0, s.step), s.frame] });
-  const previousStep = () => setLesson((s) => s && s.step > 0 ? { ...s, step: s.step - 1, frame: s.frames[s.step - 1] } : s);
+  const nextStep = () => setLesson((s) => s && advanceLesson(s));
+  const previousStep = () => setLesson((s) => s && rewindLesson(s));
 
   const showClosing = () => {
     if (!closing) editAngle.current = angle;
@@ -421,8 +514,8 @@ export function PopupApp() {
     setAngle(closing ? editAngle.current : 0);
   };
   const unit = t('popup.mm');
-  const changeDimension = (label: string, value: number, min: number, max: number, next: (value: number) => Layer | Mechanism) => (
-    <DimensionSlider label={label} value={value} min={min} max={max} unit={unit}
+  const changeDimension = (label: string, value: number, min: number, max: number, next: (value: number) => Layer | Mechanism, unitLabel = unit) => (
+    <DimensionSlider label={label} value={value} min={min} max={max} unit={unitLabel}
       preview={(n) => setDraft(n === undefined ? undefined : next(n))}
       commit={(n) => {
         const part = next(n);
@@ -440,8 +533,9 @@ export function PopupApp() {
   const widthLimits = selected && artworkSizeLimits(selected, 'w', size);
   const heightLimits = selected && artworkSizeLimits(selected, 'h', size);
   const stockStep = selectedMechanism?.kind === 'step' && book.mechanisms.find((m): m is Step => m.id === selectedMechanism.id && m.kind === 'step');
-  const nextFit = fix ? fitDepth(fix, shown.size) : 0;
-  const canFix = !!fix && nextFit >= surfaceMin(fix);
+  const vslotFixX = fix?.surface === 'vslot' ? vslotFitX(fix, shown.size) : undefined;
+  const nextFit = fix ? (fix.surface === 'vslot' ? (vslotFixX ?? 0) : fitDepth(fix, shown.size)) : 0;
+  const canFix = !!fix && (fix.surface === 'vslot' ? vslotFixX !== undefined : nextFit >= surfaceMin(fix));
 
   return (
     <div className="popup-app" data-testid="popup-app" aria-busy={importing}
@@ -478,7 +572,7 @@ export function PopupApp() {
           <button className={orbit ? 'is-active' : undefined} aria-pressed={orbit} onClick={() => setOrbit(!orbit)}><MechanismIcon kind="orbit" /><span>{t('popup.orbit')}</span></button>
           <button disabled={importing} onClick={() => pick()}><Icon name="image" size={23} /><span>{t('popup.artwork')}</span></button>
           <button disabled={importing} onClick={() => setDialog('text')}><Icon name="text" size={23} /><span>{t('popup.text')}</span></button>
-          <button aria-label={t('popup.addStep')} title={t('popup.addStep')} onClick={() => selected ? mountOnStep(selected) : addStep()}><MechanismIcon kind="step" /><span>{t('popup.stepTool')}</span></button>
+          {mode === 'parallel' && <button aria-label={t('popup.addStep')} title={t('popup.addStep')} onClick={() => selected ? mountOnStep(selected) : addStep()}><MechanismIcon kind="step" /><span>{t('popup.stepTool')}</span></button>}
         </nav>}
 
         <section className={`popup-stage${drop ? ' is-dropping' : ''}${orbit || closing ? ' is-orbiting' : ''}`} aria-label={sceneLabel} tabIndex={lesson ? undefined : 0}
@@ -509,13 +603,26 @@ export function PopupApp() {
           <div className="popup-stage-title">
             {lesson && <h2>{t('popup.lessonTitle')}</h2>}
             {!lesson && closing && <h2>{t('popup.closing')}</h2>}
-            {!lesson && !closing && <><BookIcon size={18} /><span>{t('popup.spread')}</span><i />
+            {!lesson && !closing && <>
+              <div className="popup-mode-switch" role="group" aria-label={t('popup.modeGroup')}>
+                <button aria-pressed={mode === 'parallel'} onClick={() => requestMode('parallel')}>{t('popup.modeParallel')}</button>
+                <button aria-pressed={mode === 'vslot'} onClick={() => requestMode('vslot')}>{t('popup.modeVSlot')}</button>
+              </div>
+              <i />
               <button className="popup-size-button" aria-label={t('popup.pageSize')} title={t('popup.pageSize')} onClick={() => setDialog('size')}>
                 <span><bdi dir="ltr">{size.width} × {size.depth}</bdi> {t('popup.sizeLabel', { unit })}</span><span aria-hidden="true">⌄</span>
               </button>
+              {mode === 'vslot' && <>
+                <i />
+                <button className="popup-size-button" aria-label={t('popup.orientation')} title={t('popup.orientation')}
+                  onClick={() => { edit((b) => ({ ...b, orientation: orientation === 'vertical' ? 'horizontal' : 'vertical' })); setCamera(DEFAULT_CAMERA); }}>
+                  <span>{t(orientation === 'vertical' ? 'popup.orientVertical' : 'popup.orientHorizontal')}</span>
+                </button>
+              </>}
             </>}
           </div>
           <BookScene book={shown} angle={currentAngle} camera={lesson ? DEFAULT_CAMERA : camera} selected={selected} supports={supports}
+            vslotGeoms={vslots.geoms} vslotConflicts={vslots.conflicts}
             mechanismId={drop && 'mechanismId' in drop ? drop.mechanismId : selectedMechanism?.id} blockedMechanisms={blockedMechanisms} lesson={!!lesson} closing={closing}
             sceneRef={svg} label={sceneLabel} drop={drop && 'surface' in drop ? drop : undefined} onSelect={startDrag} onMechanism={startMechanismDrag} onResize={startResize}
             resizeLabel={(c) => t(c.bottom ? (c.right ? 'popup.resizeBottomRight' : 'popup.resizeBottomLeft') : (c.right ? 'popup.resizeTopRight' : 'popup.resizeTopLeft'))}
@@ -524,10 +631,10 @@ export function PopupApp() {
           {!lesson && !closing && empty && !drop && <div className="popup-empty">
             <h2>{t('popup.blankTitle')}</h2><p>{t('popup.blankCopy')}</p>
             <button className="popup-primary" disabled={importing} onClick={() => pick()}><Icon name="plus" size={18} />{t('popup.add')}</button>
-            <button className="popup-quiet" onClick={loadSample}>{t('popup.sampleAction')}</button>
+            <button className="popup-quiet" onClick={loadSample}>{t(mode === 'vslot' ? 'popup.sampleVSlotAction' : 'popup.sampleAction')}</button>
           </div>}
           {dropLabel && <div className="popup-drop-label" role="status">{t(dropLabel)}</div>}
-          {!lesson && !closing && !empty && <button className="popup-help" onClick={() => setLesson(startLesson(true))}>{t('popup.help')}</button>}
+          {!lesson && !closing && !empty && mode === 'parallel' && <button className="popup-help" onClick={() => setLesson(startLesson(true))}>{t('popup.help')}</button>}
           {!lesson && <div className="popup-camera" role="group" aria-label={t('popup.orbitControls')} dir="ltr">
             <button className="popup-camera-left" aria-label={t('popup.orbitLeft')} title={t('popup.orbitLeft')} onClick={() => changeCamera(-32, 0)}><Icon name="chevRight" size={17} /></button>
             <button aria-label={t('popup.orbitUp')} title={t('popup.orbitUp')} onClick={() => changeCamera(0, 12)}><span aria-hidden="true">↑</span></button>
@@ -545,29 +652,39 @@ export function PopupApp() {
               {t(clearance(section) < 0 ? 'popup.outside' : clearance(section) < CLEARANCE ? 'popup.tight' : 'popup.clear', { n: Math.abs(clearance(section)) })}
             </span>}
           </section>) : closing ? (<section className="popup-card popup-side-card">
-            <h2 className={fix || conflict || mechanismProblem || overflowingStep ? 'popup-warning' : 'popup-good'}>{fix ? t(clearance(fix) < 0 ? 'popup.sticks' : 'popup.tightFit', { name: fix.art.name }) : overflowingStep ? t('popup.stepOutside') : conflict ? t('popup.support') : mechanismProblem ? t('popup.closingMechanism') : t('popup.closeFit')}</h2>
+            <h2 className={fix || conflict || vslotConflict || mechanismProblem || overflowingStep ? 'popup-warning' : 'popup-good'}>{fix ? t(clearance(fix) < 0 ? 'popup.sticks' : 'popup.tightFit', { name: fix.art.name }) : overflowingStep ? t('popup.stepOutside') : conflict ? t('popup.support') : vslotConflict ? t('popup.vslot') : mechanismProblem ? t('popup.closingMechanism') : t('popup.closeFit')}</h2>
             {fix && <p>{t(canFix ? 'popup.moveCloser' : 'popup.noDepth', { name: fix.art.name })}</p>}
-            {section && <SideView angle={angle} layer={section} support={supports.get(section.id)} name={t('popup.sideOf', { name: section.art.name, angle })} paper={t('popup.support')} size={shown.size} />}
+            {mode === 'vslot' && <ClosedFootprintView book={shown} selected={selected} label={t('popup.closedFootprint')} />}
+            {mode !== 'vslot' && section && <SideView angle={angle} layer={section} support={supports.get(section.id)} name={t('popup.sideOf', { name: section.art.name, angle })} paper={t('popup.support')} size={shown.size} />}
             {fix && <p className="popup-warning" role="status">{t(clearance(fix) < 0 ? 'popup.outside' : 'popup.tight', { n: Math.abs(clearance(fix)) })}</p>}
-            {fix && canFix && <button className="popup-primary popup-full" onClick={() => put(moveLayer(fix, fix.x, nextFit, size))}>{t('popup.fix', { n: nextFit })}</button>}
+            {fix && canFix && <button className="popup-primary popup-full" onClick={() => put(fix.surface === 'vslot' ? moveLayer(fix, nextFit, 0, size) : moveLayer(fix, fix.x, nextFit, size))}>{t('popup.fix', { n: nextFit })}</button>}
             {overflowingStep && !fix && <div className="popup-warning" role="status">
               <p>{t('popup.stepClosingHint')}</p>
               {stepFix >= STEP_D_MIN && <button onClick={() => patchMechanism(overflowingStep.id, (m) => ({ ...m, depth: stepFix }))}>{t('popup.fix', { n: stepFix })}</button>}
             </div>}
             {conflict && <p className="popup-warning">{t(hasStep(conflict) && !stepMounts.has(conflict.id) ? 'popup.stepContact' : 'popup.conflict', { name: conflict.art.name })}</p>}
+            {vslotConflict && <p className="popup-warning">{t(vslots.contactConflicts.has(vslotConflict.id) ? 'popup.vslotContact' : 'popup.vslotConflict', { name: vslotConflict.art.name })}</p>}
             {mechanismProblem && <p className="popup-warning">{t('popup.mechanismConflict')}</p>}
-            {!fix && !conflict && !mechanismProblem && !overflowingStep && <p>{t('popup.checkClear')}</p>}
+            {!fix && !conflict && !vslotConflict && !mechanismProblem && !overflowingStep && <p>{t('popup.checkClear')}</p>}
           </section>) : selected ? (<section className="popup-card popup-inspector" key={selected.id}>
             <h2 dir="auto">{selected.art.name}</h2>
             <div className="popup-image-row"><span className="popup-thumb"><ArtImage layer={selected} thumbnail /></span>
               <span><small>{t('popup.artwork')}</small><strong dir="auto">{selected.art.name}</strong></span>
             </div>
             {missing && <div className="popup-warning" role="status">{t('popup.artMissing')} <button onClick={() => pick(selected.id)}>{t('popup.replace')}</button></div>}
-            <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
-              <button aria-pressed={selected.surface === 'stand' && !stepMounted && !selected.lift} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: 0 })}>{t('popup.stand')}</button>
-              <button aria-pressed={selected.surface === 'stand' && !stepMounted && selected.lift > 0} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: selected.lift || 15 })}>{t('popup.raise')}</button>
-              <button aria-pressed={stepMounted} onClick={() => mountOnStep(selected)}>{t('popup.stepTool')}</button>
-            </div>
+            {mode === 'vslot' ? (
+              <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
+                <button aria-pressed={selected.surface === 'vslot'} onClick={() => put(changeSurface(selected, 'vslot', size))}>{t('popup.mountSlot')}</button>
+                <button aria-pressed={selected.surface === 'back'} onClick={() => put(changeSurface(selected, 'back', size))}>{t(orientation === 'vertical' ? 'popup.leftPage' : 'popup.topPage')}</button>
+                <button aria-pressed={selected.surface === 'floor'} onClick={() => put(changeSurface(selected, 'floor', size))}>{t(orientation === 'vertical' ? 'popup.rightPage' : 'popup.bottomPage')}</button>
+              </div>
+            ) : (
+              <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
+                <button aria-pressed={selected.surface === 'stand' && !stepMounted && !selected.lift} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: 0 })}>{t('popup.stand')}</button>
+                <button aria-pressed={selected.surface === 'stand' && !stepMounted && selected.lift > 0} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: selected.lift || 15 })}>{t('popup.raise')}</button>
+                <button aria-pressed={stepMounted} onClick={() => mountOnStep(selected)}>{t('popup.stepTool')}</button>
+              </div>
+            )}
             {selected.surface === 'stand' && <details className="popup-alignment">
               <summary>{t('popup.alignment')}</summary>
               <div className="popup-field">
@@ -595,24 +712,62 @@ export function PopupApp() {
               (n) => ({ ...lastingLayer, riserHeight: round(clamp(n, TAB, STAND_H_MAX)) }))}
             {selected.surface === 'stand' && selected.lift > 0 && lastingLayer && changeDimension(t('popup.lift'), selected.lift, 0, 42,
               (n) => ({ ...lastingLayer, lift: round(clamp(n, 0, 42)) }))}
-            {selected.surface !== 'stand' && lastingLayer && changeDimension(t(selected.surface === 'back' ? 'popup.elevation' : 'popup.distance'),
+            {selected.surface !== 'stand' && selected.surface !== 'vslot' && lastingLayer && changeDimension(
+              mode === 'vslot' ? t('popup.distance') : t(selected.surface === 'back' ? 'popup.elevation' : 'popup.distance'),
               selected.depth, surfaceMin(selected), surfaceMax(selected, size), (n) => moveLayer(lastingLayer, lastingLayer.x, n, size))}
-            {lastingLayer && artPosition && changeDimension(t('popup.position'), round(artLeft(selected)), artPosition.min, artPosition.max,
+            {selected.surface === 'vslot' && lastingLayer && <>
+              <div className="popup-field">
+                <span>{t('popup.vslotMount')}</span>
+                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotMount')}>
+                  <button aria-pressed={vslotMount(selected) === 'slot'} onClick={() => put({ ...lastingLayer, mount: 'slot' })}>{t('popup.mountSlot')}</button>
+                  <button aria-pressed={vslotMount(selected) === 'tab'} onClick={() => put({ ...lastingLayer, mount: 'tab' })}>{t('popup.mountTab')}</button>
+                </div>
+              </div>
+              <div className="popup-field">
+                <span>{t('popup.vslotFacing')}</span>
+                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotFacing')}>
+                  <button aria-pressed={vslotDir(selected) === 1} onClick={() => put({ ...lastingLayer, dir: 1 })}>{t('popup.facingForward')}</button>
+                  <button aria-pressed={vslotDir(selected) === -1} onClick={() => put({ ...lastingLayer, dir: -1 })}>{t('popup.facingReverse')}</button>
+                </div>
+              </div>
+              {changeDimension(t('popup.spinePosition'), selected.x, STEP_EDGE, size.width - STEP_EDGE,
+                (n) => moveLayer(lastingLayer, n, 0, size))}
+              {changeDimension(t('popup.vslotFold'), Math.round(vslotFold(selected) * 100), Math.round(VSLOT_FOLD_MIN * 100), Math.round(VSLOT_FOLD_MAX * 100),
+                (n) => ({ ...lastingLayer, fold: Math.round(clamp(n, VSLOT_FOLD_MIN * 100, VSLOT_FOLD_MAX * 100)) / 100 }), '%')}
+              {changeDimension(t('popup.vslotAngle'), vslotAlpha(selected), VSLOT_ALPHA_MIN, VSLOT_ALPHA_MAX,
+                (n) => {
+                  const alpha = round(clamp(n, VSLOT_ALPHA_MIN, VSLOT_ALPHA_MAX));
+                  const limits = vslotBetaLimits(alpha);
+                  const beta = round(clamp(vslotBeta(lastingLayer), limits.min, limits.max));
+                  return { ...lastingLayer, alpha, beta };
+                }, t('popup.deg'))}
+              {(() => {
+                const limits = vslotBetaLimits(vslotAlpha(selected));
+                return changeDimension(t('popup.vslotLean'), vslotBeta(selected), limits.min, limits.max,
+                  (n) => ({ ...lastingLayer, beta: round(clamp(n, limits.min, limits.max)) }), t('popup.deg'));
+              })()}
+            </>}
+            {selected.surface !== 'vslot' && lastingLayer && artPosition && changeDimension(t('popup.position'), round(artLeft(selected)), artPosition.min, artPosition.max,
               (n) => moveArtLeft(lastingLayer, n, size))}
             {lastingLayer && widthLimits && changeDimension(t('popup.width'), selected.w, widthLimits.min, widthLimits.max,
               (n) => resizeLayer(lastingLayer, n, 'w', size))}
             {lastingLayer && heightLimits && changeDimension(t('popup.height'), selected.h, heightLimits.min, heightLimits.max,
               (n) => resizeLayer(lastingLayer, n, 'h', size))}
-            <label className="popup-field popup-field-row">{t('popup.placement')}<select value={stepMounted ? 'step' : selected.surface} onChange={(e) => {
+            {mode === 'parallel' && <label className="popup-field popup-field-row">{t('popup.placement')}<select value={stepMounted ? 'step' : selected.surface} onChange={(e) => {
               if (e.target.value === 'step') mountOnStep(selected);
               else put(changeSurface({ ...selected, stepWidth: undefined, stepHeight: undefined }, e.target.value as Surface, size));
             }}>
               <option value="stand">{t('popup.stand')}</option><option value="step">{t('popup.stepTool')}</option><option value="back">{t('popup.back')}</option><option value="floor">{t('popup.floor')}</option>
-            </select></label>
+            </select></label>}
             {selected.surface === 'stand' && conflicts.has(selected.id) && <p className="popup-warning" role="status">{t(stepMounted && !stepMounts.has(selected.id) ? 'popup.stepContact' : 'popup.conflict', { name: selected.art.name })}</p>}
+            {selected.surface === 'vslot' && vslots.contactConflicts.has(selected.id) && <p className="popup-warning" role="status">{t('popup.vslotContact', { name: selected.art.name })}</p>}
+            {selected.surface === 'vslot' && vslots.slotConflicts.has(selected.id) && <p className="popup-warning" role="status">{t('popup.vslotConflict', { name: selected.art.name })}</p>}
             {stepMounted && blockedMechanisms.has(selected.id) && <p className="popup-warning" role="status">{t('popup.mechanismConflict')}</p>}
             <div className="popup-inspector-actions">
-              {selected.surface === 'stand' && <button className="popup-outline-action" onClick={() => setDialog('outline')}>{t('popup.outline')}</button>}
+              {(selected.surface === 'stand' || selected.surface === 'vslot') && <button className="popup-outline-action" onClick={() => setDialog('outline')}>{t('popup.outline')}</button>}
+              {(selected.surface === 'stand' || selected.surface === 'vslot') && (selected.outline || selected.holes?.length || selected.engraves?.length) && (
+                <button className="popup-quiet" onClick={() => put({ ...selected, outline: undefined, holes: undefined, engraves: undefined })}>{t('popup.resetShort')}</button>
+              )}
               <button className="popup-icon" aria-label={t('popup.remove')} title={t('popup.remove')} onClick={() => remove(selected)}><Icon name="trash" /></button>
             </div>
           </section>) : selectedMechanism ? (<section className="popup-card popup-inspector" key={selectedMechanism.id}>
@@ -685,7 +840,7 @@ export function PopupApp() {
             </div>
           </section> : <div className={`popup-opening${closing ? ' popup-opening-closing' : ''}`}>
             <label className="popup-inline"><BookIcon /><span>{t('popup.opening')}</span>
-              <input dir="ltr" type="range" min="0" max="90" step="1" value={angle} onChange={(e) => setAngle(Number(e.target.value))} />
+              <input dir="ltr" type="range" min="0" max={maxAngle} step="1" value={angle} onChange={(e) => setAngle(Number(e.target.value))} />
               <output dir="ltr">{angle}°</output>
             </label>
             <button onClick={showClosing}>{t(closing ? 'popup.openBook' : 'popup.closing')}</button>
@@ -704,8 +859,9 @@ export function PopupApp() {
         edit((b) => resizeSpread(b, next));
         setDialog(undefined);
       }} />}
-      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || mechanismProblem || !!overflowingStep} close={() => setDialog(undefined)} />}
-      {dialog === 'outline' && selected && <OutlineDialog layer={selected} save={(outline) => { put({ ...selected, outline }); setDialog(undefined); }} close={() => setDialog(undefined)} />}
+      {dialog === 'mode' && pendingMode && <ModeDialog nextMode={pendingMode} close={() => { setDialog(undefined); setPendingMode(undefined); }} apply={(keepArt) => applyMode(pendingMode, keepArt)} />}
+      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || !!vslotConflict || mechanismProblem || !!overflowingStep} close={() => setDialog(undefined)} />}
+      {dialog === 'outline' && selected && <OutlineDialog layer={selected} mode={mode} save={(next) => { put({ ...selected, ...next }); setDialog(undefined); }} close={() => setDialog(undefined)} />}
       {dialog === 'text' && <TextDialog close={() => setDialog(undefined)} save={(text) => void addText(text)} />}
     </div>
   );
