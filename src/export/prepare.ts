@@ -35,6 +35,16 @@ export type Prepared = { sheets: PreparedSheet[]; kerfMode: KerfMode; kerf: numb
 export function compensatePiece(contours: TaggedContour[], kerf: number): { contours: TaggedContour[]; ok: boolean } {
   const cuts = contours.filter((c) => c.op === 'cut' && c.contour.closed);
   const polys = cuts.map((c) => flattenContour(c.contour, 0.05));
+  const boxes = polys.map((pts) => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const q of pts) {
+      if (q.x < minX) minX = q.x;
+      if (q.y < minY) minY = q.y;
+      if (q.x > maxX) maxX = q.x;
+      if (q.y > maxY) maxY = q.y;
+    }
+    return { minX, minY, maxX, maxY };
+  });
   let ok = true;
   const out = contours.map((c) => {
     // an open cut line (a living hinge's slit, milestone 63) is shortened by half the kerf at each end, so it cuts its drawn length
@@ -42,7 +52,11 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
     const i = cuts.indexOf(c);
     if (i < 0) return c;
     const probe = polys[i][0];
-    const depth = polys.filter((p, j) => j !== i && pointInPolygon(probe, p)).length;
+    const depth = polys.filter((p, j) => {
+      if (j === i) return false;
+      const b = boxes[j];
+      return probe.x >= b.minX && probe.x <= b.maxX && probe.y >= b.minY && probe.y <= b.maxY && pointInPolygon(probe, p);
+    }).length;
     const grow = depth % 2 === 0;
     const r: Contour | null = offsetContour(c.contour, grow ? kerf / 2 : -kerf / 2);
     if (!r) {

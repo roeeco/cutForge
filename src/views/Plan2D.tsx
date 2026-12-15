@@ -886,11 +886,12 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                 const dt = owner?.details.find((x) => x.id === c.ref?.detailId);
                 const dsel = !!dt && idSet.has(dt.id);
                 const fold = !!c.ref?.foldId;
+                const cellGrid = !!c.ref?.detailId?.startsWith('cellgrid:');
                 return (
                   <path
                     key={i}
                     d={dpath}
-                    className={`detail ${dsel ? 'sel' : ''} op-${c.op} ${fold ? 'fold-line' : ''}`}
+                    className={`detail ${dsel ? 'sel' : ''} op-${c.op} ${fold ? 'fold-line' : ''} ${cellGrid ? 'cell-grid' : ''}`}
                     stroke={dsel ? '#1fb8ac' : LAYERS[c.op].hex}
                     strokeWidth={px * (dsel ? 2.5 : 1)}
                     onPointerDown={dt && owner ? onDetailDown(pl, dt, owner.id) : net && fold && pl.copy.copy === 0 ? pickFold(c.ref!.foldId!) : undefined}

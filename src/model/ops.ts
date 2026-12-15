@@ -9,7 +9,8 @@ import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStri
 import { pieceRoot, placementPiece } from './keys';
 // shapes feed the edge layer: make sure the own-outline hook is installed
 import './outline';
-import type { BoardLine, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelPlace, PinLid, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
+import type { BoardLine, CellGridOp, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelCellGrid, PanelPlace, PinLid, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
+import { clampCellGrid } from './cellGrid';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
@@ -3425,4 +3426,19 @@ export function addFreePanel(d: Design, spec: FreePanelSpec): string | null {
     p.details.push({ id: `${id}-h${i}`, shape: 'polygon', op: 'cut', cx, cy, w, h: hh, path: { polys: [hx.map((x, k) => ({ x: (x - cx) / w, y: (hy[k] - cy) / hh }))] } });
   });
   return id;
+}
+
+/** Set or remove a panel's cellular grid pattern. */
+export function setPanelCellGrid(d: Design, panelId: string, grid: PanelCellGrid | undefined) {
+  const p = d.panels[panelId];
+  if (!p) return;
+  if (!grid) delete p.cellGrid;
+  else p.cellGrid = clampCellGrid(grid);
+}
+
+/** Update fields on an existing panel cellular grid pattern. */
+export function updatePanelCellGrid(d: Design, panelId: string, patch: Partial<PanelCellGrid>) {
+  const p = d.panels[panelId];
+  if (!p?.cellGrid) return;
+  p.cellGrid = clampCellGrid({ ...p.cellGrid, ...patch });
 }

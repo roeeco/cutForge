@@ -53,6 +53,8 @@ export const FEATURES = {
   'transform.sides': 'hide',
   /** Outline mode (milestone 101): a stage switch beside *Joints*; every editable board's points straight away. Quick build hides it. */
   'outline.mode': 'hide',
+  /** Parametric cellular grids on individual panels (Workshop). */
+  cellGrid: 'hide',
   /** Editing a base's or wall's outline (corners and points). */
   outline: 'show',
   /** Curved outline points. */
@@ -210,6 +212,7 @@ export const GUIDED = {
   edit2d: 'hide',
   'transform.sides': 'hide',
   'outline.mode': 'hide',
+  cellGrid: 'hide',
   outline: 'hide',
   curves: 'hide',
   foldover: 'hide',
@@ -306,6 +309,7 @@ export const SECTIONS: Record<string, Feature | null> = {
   // cut and print: a board's printed pictures, added, placed and removed in every mode
   'prints-section': null,
   'inside-section': null,
+  'cell-grid-section': 'cellGrid',
   // a board
   'bend-section': 'bend',
   'closure-section': 'lid',

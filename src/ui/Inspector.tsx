@@ -33,6 +33,7 @@ import { KEEP_STRAIGHT } from '../geom/fillet';
 import { Icon } from './icons';
 import { LinesSection } from './LinesUI';
 import { PrintsSection } from './PrintsUI';
+import { CellGridSection } from './CellGridUI';
 import { EdgeBar } from './EdgeBar';
 import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
@@ -388,6 +389,11 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {!guideBase && <LinesSection panelId={id} />}
           {/* cut and print: pictures printed on this board */}
           {!guideBase && <PrintsSection panelId={id} />}
+          {!guideBase && (
+            <Gate f="cellGrid">
+              <CellGridSection panelId={id} />
+            </Gate>
+          )}
           <InsideSection panelId={id} />
           <ClearSizes panelId={id} />
           {/* only the edges a board can still grow from: a row of greyed buttons for the walled ones was noise */}

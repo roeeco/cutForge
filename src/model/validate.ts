@@ -33,6 +33,7 @@ import { closureCovers, closureOf, sealOf } from './closures';
 import { FLAP_MIN_FAR, edgeJoined, flapFarWidth } from './edgeFeatures';
 import { bestReach } from './bendPatterns';
 import { foldIssues } from './foldChecks';
+import { panelCellGrid } from './cellGrid';
 import { motionBoundaryPairs } from './mate';
 import { motionIssues } from './motionChecks';
 
@@ -106,6 +107,17 @@ export function validate(d: Design): Issue[] {
     for (const dt of p.details) {
       const k = shapeFit(fit, p, dt, isOutlineShape(p, dt.id)) ?? (cutNearJoint(band, dt, min) ? 'val.tooThin' : null);
       if (k) issues.push({ key: k, vars: k === 'val.tooThin' ? { panel: p.name, min } : { panel: p.name }, target: { kind: 'detail', id: dt.id } });
+    }
+    if (p.cellGrid) {
+      const cg = panelCellGrid(d, p);
+      if (p.cellGrid.op === 'cut' && p.cellGrid.web < min - 1e-6) {
+        issues.push({ key: 'val.cellGridThin', vars: { panel: p.name, min }, target: { kind: 'panel', id } });
+      }
+      if (cg.tooDense) {
+        issues.push({ key: 'val.cellGridDense', vars: { panel: p.name }, target: { kind: 'panel', id } });
+      } else if (cg.emptyFrame || cg.count === 0) {
+        issues.push({ key: 'val.cellGridEmpty', vars: { panel: p.name }, target: { kind: 'panel', id } });
+      }
     }
     const outline = panelOutline(p, notches);
     // with what joints add in the board's own plane (an integrated hinge's knuckle round its disc's hole)

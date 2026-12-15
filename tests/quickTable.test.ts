@@ -144,6 +144,7 @@ describe('the feature table (rule 3)', () => {
     expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'grow.advanced', 'hinge', 'joints', 'lid.advanced', 'settings.snapping', 'split', 'tray.corners', 'tray.joints']);
     expect(by('hide')).toEqual([
       'boardMaterial',
+      'cellGrid',
       'construction',
       'curves',
       'drawer.grades',

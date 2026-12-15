@@ -17,6 +17,7 @@ import { cornerDepths, cornerFit } from './seams';
 import { seamFit, type SeamFit } from './seamFold';
 import { SOFT_FOLD } from './foldRules';
 import { cleanPolygon, detailContours, panelExtras, panelNotches, panelOutlines } from './geometry';
+import { panelCellGrid } from './cellGrid';
 import { matIdOf, matOf, tOf } from './materials';
 import { constructionSet } from './place';
 import { bandOf, type Band } from './bands';
@@ -414,6 +415,13 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
           else if (dt.op === 'engrave') contours.push({ op: 'engrave', role: 'fill', contour, ref });
           else contours.push({ op: 'score', role: 'line', contour, ref });
         }
+      }
+      if (p.cellGrid) {
+        const cg = panelCellGrid(d, p);
+        const ref = { panelId, detailId: `cellgrid:${panelId}` };
+        const op = p.cellGrid.op;
+        const role = op === 'cut' ? 'hole' : op === 'engrave' ? 'fill' : 'line';
+        for (const c of cg.contours) contours.push({ op, role, contour: xformContour(xf, c), ref });
       }
     }
     // fold strips (fold allowance) and their score lines

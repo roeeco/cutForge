@@ -40,6 +40,7 @@ import { applyMatePreview, MatePickMarkers, MechanismPins, pickEdge, pickHole, p
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
+import { panelCellGrid } from '../model/cellGrid';
 import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
@@ -1347,6 +1348,7 @@ export function PanelObject(props: {
       {/* a picture dragged over this face: the face it would land on glows */}
       <DropGlow panelId={p.id} shape={shape} geom={geom} z0={z0} z1={z1} />
       {p.lines?.length ? <BoardLines p={p} zs={[z0 - 0.14, z1 + 0.14]} /> : null}
+      {p.cellGrid && p.cellGrid.op !== 'cut' ? <PanelCellGrid3D d={d} p={p} zs={[z0 - 0.14, z1 + 0.14]} /> : null}
       {p.details.map((dt) => {
         const isSel = selDetails.includes(dt.id);
         const color = isSel ? STAGE.selected : dt.op === 'cut' ? '#5b4128' : dt.op === 'engrave' ? '#1c1c1c' : dt.op === 'add' ? '#2e8b57' : '#2f6feb';
@@ -2083,6 +2085,65 @@ function BoardLines({ p, zs }: { p: Panel; zs: number[] }) {
         <primitive key={i} object={l} raycast={() => null} />
       ))}
     </>
+  );
+}
+
+/** Cellular grid engravings and scores rendered as merged line/fill geometry on both faces. */
+function PanelCellGrid3D({ d, p, zs }: { d: Design; p: Panel; zs: number[] }) {
+  const op = p.cellGrid?.op;
+  const { lineGeom, fillGeom } = useMemo(() => {
+    const cg = panelCellGrid(d, p);
+    const linePts: number[] = [];
+    const triPts: number[] = [];
+    for (const poly of cg.polys) {
+      if (poly.length < 3) continue;
+      for (const z of zs) {
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length];
+          linePts.push(a.x, a.y, z, b.x, b.y, z);
+        }
+      }
+      if (op === 'engrave') {
+        const pts2 = poly.map((q) => new THREE.Vector2(q.x, q.y));
+        const faces = THREE.ShapeUtils.triangulateShape(pts2, []);
+        for (const z of zs) {
+          for (const [ia, ib, ic] of faces) {
+            const a = poly[ia], b = poly[ib], c = poly[ic];
+            triPts.push(a.x, a.y, z, b.x, b.y, z, c.x, c.y, z);
+          }
+        }
+      }
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
+    let fg: THREE.BufferGeometry | null = null;
+    if (triPts.length) {
+      fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(triPts, 3));
+    }
+    return { lineGeom: lg, fillGeom: fg };
+  }, [d, p, op, zs[0], zs[1]]);
+
+  useEffect(
+    () => () => {
+      lineGeom.dispose();
+      fillGeom?.dispose();
+    },
+    [lineGeom, fillGeom],
+  );
+
+  const lineColor = op === 'score' ? '#2f6feb' : '#1c1c1c';
+  return (
+    <group>
+      {fillGeom && (
+        <mesh geometry={fillGeom} raycast={() => null} userData={{ noAO: true }}>
+          <meshBasicMaterial color="#2a1e14" transparent opacity={0.45} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-1} />
+        </mesh>
+      )}
+      <lineSegments geometry={lineGeom} raycast={() => null}>
+        <lineBasicMaterial color={lineColor} />
+      </lineSegments>
+    </group>
   );
 }
 

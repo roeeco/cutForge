@@ -15,6 +15,7 @@ import { frameNormal } from '../model/frame';
 import { profileOf, tOf } from '../model/materials';
 import { stackPolys } from '../model/stack';
 import { stackTabPolys } from '../model/stackTab';
+import { panelCellGrid } from '../model/cellGrid';
 
 /**
  * Matrix taking panel-local (x, y, z) to world, with z measured along the
@@ -116,6 +117,9 @@ export function panelShape(d: Design, p: Panel, opts: { joints?: boolean; extraN
   for (const h of holeCuts(p)) for (const dc of h.contours) holes.push(flattenContour(dc, 0.05).slice().reverse());
   for (const h of own.holes) holes.push(h.slice().reverse());
   holes.push(...extraHoles);
+  if (p.cellGrid?.op === 'cut') {
+    for (const poly of panelCellGrid(d, p).polys) holes.push(poly.slice().reverse());
+  }
   if (opts.joints !== false) holes.push(...panelExtras(d, p).holes);
   return { t, side: p.frame.side === -1 ? -1 : 1, rings, holes: holes.filter((h) => h.length >= 3) };
 }

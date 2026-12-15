@@ -276,6 +276,35 @@ export type Panel = {
   mate?: MateSpec;
   /** Ownership metadata for generated mechanism helper pieces (M0/M1). */
   mechHelper?: MechHelperMeta;
+  /** Parametric cellular grid pattern (cut, engrave, or score) filling the panel inside its frame. */
+  cellGrid?: PanelCellGrid;
+};
+
+export type CellGridShape = 'hexagon' | 'square' | 'triangle' | 'circle' | 'polygon' | 'voronoi';
+export type CellGridClip = 'free' | 'whole' | 'snap';
+export type CellGridOp = 'cut' | 'engrave' | 'score';
+
+export type PanelCellGrid = {
+  op: CellGridOp;
+  shape: CellGridShape;
+  /** Inscribed cell diameter (mm). */
+  size: number;
+  /** Rib / wall thickness between adjacent cells (mm). */
+  web: number;
+  /** Solid perimeter frame kept intact inward from the panel outline (mm). */
+  border: number;
+  /** Pattern rotation in degrees (counter-clockwise). */
+  angle: number;
+  /** Boundary cell handling: trim to frame ('free'), whole cells only ('whole'), or trim dropping small edge slivers ('snap'). */
+  clip: CellGridClip;
+  /** Side count for 'polygon' (3..12, default 8). */
+  sides?: number;
+  /** Voronoi irregularity factor (0..1, default 0.5). */
+  irregularity?: number;
+  /** Deterministic seed for Voronoi (1..999999, default 1). */
+  seed?: number;
+  /** Pattern origin offset from panel/frame centre (mm) for cross-panel alignment. */
+  anchor?: P2;
 };
 
 /** A board's stacking edges (milestone 177): see `Panel.stack`. */

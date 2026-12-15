@@ -6,6 +6,7 @@ import { sketchOk } from '../sketch/cutforge';
 // connection naming a board that is not there) is dropped; anything else
 // throws, and the loader turns that into a "damaged file" error.
 import type { Design } from './types';
+import { CELL_CLIPS, CELL_OPS, CELL_SHAPES } from './cellGrid';
 import { PART_KINDS } from './parts';
 import { TRAY_BOTTOMS, TRAY_TOPS } from './types';
 
@@ -318,6 +319,25 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     str(x.mechHelper.motionId, `${where}.mechHelper.motionId`);
     oneOf(x.mechHelper.role, HELPER_ROLES, `${where}.mechHelper.role`);
     if (x.mechHelper.customized !== undefined && typeof x.mechHelper.customized !== 'boolean') delete x.mechHelper.customized;
+  }
+  if (x.cellGrid !== undefined) {
+    const g = x.cellGrid;
+    const validCore =
+      isObj(g) &&
+      (CELL_OPS as readonly string[]).includes(g.op) &&
+      (CELL_SHAPES as readonly string[]).includes(g.shape) &&
+      (CELL_CLIPS as readonly string[]).includes(g.clip) &&
+      Number.isFinite(g.size) && g.size >= 1.5 && g.size <= 200 &&
+      Number.isFinite(g.web) && g.web >= 0.3 && g.web <= 100 &&
+      Number.isFinite(g.border) && g.border >= 0 && g.border <= 200 &&
+      Number.isFinite(g.angle) && Math.abs(g.angle) <= 3600;
+    if (!validCore) delete x.cellGrid;
+    else {
+      if (g.sides !== undefined && !(Number.isInteger(g.sides) && g.sides >= 3 && g.sides <= 12)) delete g.sides;
+      if (g.irregularity !== undefined && !(Number.isFinite(g.irregularity) && g.irregularity >= 0 && g.irregularity <= 1)) delete g.irregularity;
+      if (g.seed !== undefined && !(Number.isInteger(g.seed) && g.seed >= 1 && g.seed <= 999999)) delete g.seed;
+      if (g.anchor !== undefined && !(isObj(g.anchor) && Number.isFinite(g.anchor.x) && Number.isFinite(g.anchor.y) && Math.abs(g.anchor.x) <= COORD_LIMIT && Math.abs(g.anchor.y) <= COORD_LIMIT)) delete g.anchor;
+    }
   }
 }
 

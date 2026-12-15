@@ -515,6 +515,9 @@ textarea { width: 100%; resize: vertical; }
 .piece.hov { filter: drop-shadow(0 0 1.5px rgba(31, 184, 172, 0.7)); }
 .detail { fill: rgba(255, 255, 255, 0.01); cursor: move; }
 .detail.op-engrave { fill: rgba(0, 0, 0, 0.01); }
+.detail.cell-grid.op-engrave { fill: rgba(28, 28, 28, 0.24); }
+.cell-grid-seed-row { display: flex; align-items: center; gap: 6px; }
+.cell-grid-seed-row > .field { flex: 1; min-width: 0; }
 .handle { fill: white; stroke: var(--accent-bright); stroke-width: 0.8; cursor: nwse-resize; }
 .piece-label { fill: var(--ink-muted); font-family: 'Rubik UI', system-ui, sans-serif; font-weight: 500; paint-order: stroke; stroke: rgba(255, 255, 255, 0.7); stroke-width: 2px; }
 .dim-text { fill: var(--ink); paint-order: stroke; stroke: white; stroke-width: 3px; font-family: 'Rubik UI', system-ui, sans-serif; }
