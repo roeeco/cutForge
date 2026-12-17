@@ -1,6 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
-Status: plan, 2026-12-17. Nothing here is built. Milestone numbers are given in `ROADMAP.md` when the owner approves
+Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
+engine (E1–E9), then the waffle with its slice gizmo. P1–P4 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -26,17 +27,44 @@ The cause, from the code and `MAKE_ENGINE_REVIEW.md` §3: a face's inner ring is
 standing on a face) also starts from an inner ring of that face. The rim seam (`rimGlue`) handles both for *Fold it*;
 boards skip every inner-ring wall ("hole walls still left out on boards").
 
-## 1. Order
+## 1. Order (owner, 2026-12-17)
 
-| Phase | Steps | Rough size | Why first |
-| --- | --- | --- | --- |
-| 1 | E1–E3 | ~1 week | A made model that silently differs from the shape is the worst failure for a student |
-| 2 | W0–W5 | 4–5 weeks | The production feature the owner named; most of the technique already exists on PR #6 |
-| 3 | S0–S6 | 2–3 weeks | Easier and better-looking; S0 measures before anything is changed |
-| 4 | E4–E9 | 2–3 weeks, in pieces | Engine upgrades; each is independent and can go between the others |
-| Later | W6 (stacked slices), 3D-file import | — | After the waffle shows the slicing core holds |
+*"Engine upgrades first. Before that … an easier and clearer way to select two shapes, turn a shape into a hole or
+solid, and waffle mode should have a gizmo for customised rotation and placement of the resulting boards, while being
+updated automatically to represent the shape they recreate."*
+
+| Phase | Steps | Rough size |
+| --- | --- | --- |
+| 0 | P1–P4: picking two shapes, Solid and Hole (§1.1) | ~3–4 days |
+| 1 | E1–E3, then E4–E9 | ~1 week, then 2–3 weeks in pieces |
+| 2 | W0–W5, with the slice gizmo in W2 | 4–5 weeks |
+| 3 | S0–S6 | 2–3 weeks |
+| Later | W6 (stacked slices), 3D-file import | — |
 
 Sizes are rough, by comparable modules here (`unfold.ts` 816 lines, `reassemble.ts` 863, `src/waffle/` about 1,600).
+
+### 1.1 Phase 0: picking two shapes, Solid and Hole
+
+Seen on 2026-12-17: every selected shape turns the same flat teal, so two selected shapes cannot be told apart; a
+second shape is added only with Shift, Ctrl or Cmd (a tablet has none); cutting one shape out of another takes five
+steps (select the cutter, set it to Hole, Shift-click the other, Combine), and the card says so in a tip.
+
+- **P1. A selection you can see.** A selected shape keeps its own colour, tinted, with a teal outline; the shape under
+  the pointer is outlined lightly, so the student sees what a click will pick.
+- **P2. A second shape without a key.** One shape selected: the card's *Combine with another shape* starts a pick; the
+  hint says *Click the shape to combine with Box 1*; the next click on a shape selects both. Esc or a click on the
+  floor cancels. A hole that cuts nothing gets *Choose what it cuts*: the next click on a solid combines the two at once.
+- **P3. Two shapes, three plain choices.** *Join them*, *Cut Cylinder 1 out of Box 1*, *Cut Box 1 out of Cylinder 1*,
+  each naming the shapes with their colours. Hovering a cut shows the cutter as a striped hole on the stage before
+  anything changes. With two or more shapes the card lists them, each with its own Solid/Hole switch and a button to
+  leave it out of the selection.
+- **P3b. The overlap, marked** (owner, 2026-12-17: *"when the user moves one object into another, the overlapped area is
+  marked in a striped pattern of dark and light red"*). Where a selected shape, or a new one being drawn, overlaps
+  another, the common volume is drawn in translucent dark and light red stripes, seen through the solids round it with
+  their colours showing between the stripes, and it follows a drag live. Every shape shows its edges, drawn over the
+  stripes (owner, the same day). It is what a Combine works on; the two-shape card says so, or that they do not overlap yet. Shapes
+  already combined into one group are one shape, so nothing inside a group is marked.
+- **P4. Solid or Hole on one shape** is two large tiles near the top of its card, not a small switch among the fields.
 
 ## 2. Engine: correctness first (phase 1)
 
@@ -93,7 +121,7 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 | Setting | What | Notes |
 | --- | --- | --- |
 | Angle between families | 90° default, down to 60° | Angled slot width t_B/sinθ + t_A·\|cot θ\| + clearance (`MODEL_MODES_RESEARCH.md` §2); a warning under 75° on card |
-| Tilt and roll of one slice | A handle on the selected slice, as the face gizmo works | Its slots follow; crossings flatter than 60° are a warning |
+| **The slice gizmo** (owner, 2026-12-17) | Select a slice on the stage: a move arrow along its normal and two rings, tilt and roll, about its own middle; type a number while dragging for an exact value | The slice is recut from the shape while it moves, so its outline always follows the form it recreates; its slots and every crossing slice's slots follow live. Crossings flatter than 60° are a warning. A moved slice is kept by offset and angles, so it stays put when the shape changes and is recut there |
 | Spacing | By count, by distance, or **by hand** (dragging keeps the others where they are) | Exists in part |
 | Ring slices | Each slice keeps only a wall of a chosen width | Saves material and looks lighter; a slot needs material on both sides, so the wall grows round each slot |
 | Windows in slices | A pattern cut through each slice's middle, from the Workshop's cell grid (`src/model/cellGrid.ts`, last commit) | Kept clear of slots by the minimum ligament |

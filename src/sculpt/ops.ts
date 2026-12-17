@@ -310,6 +310,23 @@ export function groupShapes(d: Design, ids: string[]): string | null {
   return gid;
 }
 
+/**
+ * Combine shapes as asked in one step (SHAPES_STUDIO_PLAN.md P3): `holes` become holes, `solids` solids, and all of
+ * them one group, so the holes are cut out of the solids. Nothing changes when they cannot be grouped (not two, or not
+ * at one level); returns the group's id or null.
+ */
+export function combineAs(d: Design, solids: string[], holes: string[]): string | null {
+  const sc = d.sculpt;
+  if (!sc) return null;
+  const all = [...solids, ...holes].filter((id) => sc.shapes[id]);
+  if (all.length < 2 || !solids.some((id) => sc.shapes[id])) return null;
+  const p = parentOf(sc, all[0]);
+  if (all.some((id) => parentOf(sc, id) !== p)) return null;
+  setHole(d, solids, false);
+  if (holes.length) setHole(d, holes, true);
+  return groupShapes(d, all);
+}
+
 /** The hull of the selected shapes (milestone 121): a group that wraps its solids in one flat-faced body; ungrouped, they come back. */
 export function hullShapes(d: Design, ids: string[]): string | null {
   const g = groupShapes(d, ids);

@@ -5,7 +5,7 @@ import type { Design, V3 } from '../../model/types';
 import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
 
-import { deleteShapes, duplicateShapes, groupShapes, hullShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
+import { combineAs, deleteShapes, duplicateShapes, groupShapes, hullShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
 
 const st = () => useStore.getState();
 
@@ -43,6 +43,48 @@ export function ungroupSelected() {
   st().apply((d) => void (kids = ungroupShape(d as Design, ids[0])));
   st().select(shapeSel(kids));
 }
+/**
+ * The pick of a second shape (SHAPES_STUDIO_PLAN.md P2), while it still holds: its shape is the one selected and the
+ * Shape stage's Select tool is on. Any other selection or tool ends it.
+ */
+export function activePartner(s: { sculpt: { partner?: { from: string; mode: 'select' | 'cut' } | null; stage: string }; selection: ReturnType<typeof st>['selection']; tool: string }) {
+  const p = s.sculpt.partner;
+  if (!p || s.sculpt.stage !== 'shape' || s.tool !== 'select') return null;
+  const ids = selectedShapeIds(s.selection);
+  return ids.length === 1 && ids[0] === p.from ? p : null;
+}
+/** Start picking a second shape for the selected one: `select` adds it, `cut` cuts the selected hole out of it. */
+export function startPartner(mode: 'select' | 'cut') {
+  const ids = selectedShapeIds(st().selection);
+  if (ids.length !== 1) return;
+  if (st().tool !== 'select') st().setTool('select');
+  st().setSculpt({ partner: { from: ids[0], mode } });
+}
+export const stopPartner = () => st().setSculpt({ partner: null, previewHole: null });
+/** A shape clicked while picking: true when the click was taken by the pick. */
+export function pickPartner(id: string): boolean {
+  const s = st();
+  const p = activePartner(s);
+  if (!p) return false;
+  if (id === p.from) return true;
+  s.setSculpt({ partner: null });
+  if (p.mode === 'select') {
+    s.select(shapeSel([p.from, id]));
+    return true;
+  }
+  let g: string | null = null;
+  s.apply((d) => void (g = combineAs(d as Design, [id], [p.from])));
+  s.select(shapeSel(g ? [g] : [p.from, id]));
+  return true;
+}
+/** Combine the selection as asked: these solids, these holes (P3). */
+export function combineSelectedAs(solids: string[], holes: string[]) {
+  let g: string | null = null;
+  st().setSculpt({ previewHole: null });
+  st().apply((d) => void (g = combineAs(d as Design, solids, holes)));
+  if (g) st().select(shapeSel([g]));
+}
+
 /** H: the selected shapes switch Solid ↔ Hole; with none selected, the next shape does. */
 export function toggleHole() {
   const ids = selectedShapeIds(st().selection);
@@ -163,6 +205,7 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (e.key === 'Escape') {
     if (s.txnBase || s.pending) return true;
+    if (activePartner(s)) return void stopPartner(), true;
     if (s.steps !== null) return void useStore.setState({ steps: null }), true;
     if (s.tool !== 'select') s.setTool('select');
     else if (s.selection) s.select(null);

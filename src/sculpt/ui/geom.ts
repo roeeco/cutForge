@@ -1,7 +1,8 @@
 // Waffle shapes on the stage: world boxes, meshes for three.js, snapping.
 import * as THREE from 'three';
-import { meshArrays } from '../build';
-import type { Manifold } from '../kernel';
+import { buildShape, meshArrays, shapeKey } from '../build';
+import type { Kernel, Manifold } from '../kernel';
+import type { Sculpt } from '../../model/types';
 import type { M4 } from '../xform';
 
 export { worldBox, unionBox, type Box3 } from '../box';
@@ -44,6 +45,39 @@ export function snapLift(box: Box3, others: Box3[], dy: number, tol: number): nu
 export { shapeColor } from './colors';
 
 /** The see-through, striped look of a Hole (Tinkercad's grey). */
+/**
+ * Where two shapes overlap (SHAPES_STUDIO_PLAN.md P3): their common volume, in their parent's frame (both must have the
+ * same parent), or null when they only touch. Kept per pair of shape keys, so a drag recomputes only what moved.
+ */
+const overlaps = new Map<string, Manifold | null>();
+export function overlapOf(k: Kernel, sc: Sculpt, a: string, b: string): Manifold | null {
+  if (!sc.shapes[a] || !sc.shapes[b]) return null;
+  const key = `${shapeKey(sc, a)}∩${shapeKey(sc, b)}`;
+  if (overlaps.has(key)) return overlaps.get(key)!;
+  const m = buildShape(k, sc, a).intersect(buildShape(k, sc, b));
+  const out = m.isEmpty() || m.volume() < 0.5 ? null : m;
+  if (overlaps.size > 64) overlaps.clear();
+  overlaps.set(key, out);
+  return out;
+}
+/** Two boxes share some volume (a quick test before the kernel's). */
+export const boxesMeet = (a: Box3, b: Box3) => [0, 1, 2].every((i) => a.min[i] < b.max[i] && b.min[i] < a.max[i]);
+
+/** The overlap of shapes: translucent stripes of dark and light red, seen through the solids round it, their colours showing through (P3). */
+export function overlapMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide,
+    vertexShader: `varying vec3 vW; varying vec3 vN;
+void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `varying vec3 vW; varying vec3 vN;
+void main(){ float s = step(0.5, fract((vW.x - vW.y + vW.z) / 5.0)); float l = 0.75 + 0.25 * abs(dot(normalize(vN), normalize(vec3(0.3, 1.0, 0.5))));
+vec3 c = mix(vec3(0.66, 0.06, 0.09), vec3(1.0, 0.5, 0.5), s) * l; gl_FragColor = vec4(c, mix(0.5, 0.16, s)); }`,
+  });
+}
+
 export function holeMaterial(dim = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,

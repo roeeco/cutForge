@@ -1,7 +1,7 @@
 // The waffle design's card (WAFFLE_MODE.md §5): the Shapes tool's tiles, the
 // selected shape's numbers, several shapes, or the sculpture as a whole.
 import { useEffect, useState } from 'react';
-import { selectedShapeIds, useStore, useT } from '../../store/store';
+import { selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Shape3, V3 } from '../../model/types';
 import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
@@ -12,9 +12,9 @@ import { canStretch } from '../scale';
 import { scaleSelection, selectionFrame } from './ScaleFrame';
 import { placePrimitive } from './SculptView3D';
 import { OutcomeChoices } from './OutcomeChoices';
-import { shapeColor, worldBox } from './geom';
+import { overlapOf, shapeColor, worldBox } from './geom';
 import { shapeTile } from './tiles';
-import { canGroup, canUngroup, deleteSelected, duplicateSelected, groupSelected, hullSelected, ungroupSelected } from './commands';
+import { activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected, startPartner, stopPartner, ungroupSelected } from './commands';
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
 import { alignShapes, mirrorShapes } from '../arrange';
@@ -45,6 +45,37 @@ function SolidHole({ hole, onChange, testId }: { hole: boolean; onChange: (h: bo
       onChange={(v) => onChange(v === 'hole')}
     />
   );
+}
+
+/**
+ * Solid or Hole for the selected shapes as two large tiles near the top of the card (SHAPES_STUDIO_PLAN.md P4): a
+ * solid swatch in the shape's colour, a striped one for a hole. `mixed`: some of them are holes.
+ */
+function SolidHoleTiles({ hole, mixed, color, onChange, testId }: { hole: boolean; mixed?: boolean; color: string; onChange: (h: boolean) => void; testId: string }) {
+  const t = useT();
+  const tile = (h: boolean) => {
+    const on = !mixed && hole === h;
+    return (
+      <button type="button" className={`sh-tile ${on ? 'on' : ''}`} aria-pressed={on} title={t(h ? 'sculpt.holeHelp' : 'sculpt.solidHelp')} onClick={() => onChange(h)} data-testid={`${testId}-${h ? 'hole' : 'solid'}`}>
+        <span className={`sh-swatch ${h ? 'hole' : ''}`} style={h ? undefined : { background: color }} aria-hidden />
+        <span className="sh-name">{t(h ? 'sculpt.hole' : 'sculpt.solid')}</span>
+        <span className="sh-help">{t(h ? 'sculpt.holeShort' : 'sculpt.solidShort')}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="sh-tiles" role="group" aria-label={t('sculpt.tool.hole')} data-testid={`${testId}-solid-hole`}>
+      {tile(false)}
+      {tile(true)}
+    </div>
+  );
+}
+
+/** A shape's colour on the stage (its own, or its place's). */
+function colorOf(d: Design, id: string): string {
+  const sc = d.sculpt!;
+  const i = sc.order.indexOf(id);
+  return sc.shapes[id]?.color ?? shapeColor(i >= 0 ? i : 0);
 }
 
 /** Move | Turn | Size: which handles the selection shows on the stage. */
@@ -277,6 +308,7 @@ function GemFields({ s }: { s: Shape3 }) {
 function ShapeCard({ id }: { id: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
+  const partner = useStore((x) => activePartner(x));
   const s = d.sculpt!.shapes[id];
   if (!s) return null;
   const pose = worldPose(d.sculpt!, id);
@@ -293,13 +325,23 @@ function ShapeCard({ id }: { id: string }) {
           <Icon name="trash" />
         </button>
       </div>
-      <XformMode />
-      <SolidHole hole={!!s.hole} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />
-      {s.hole && !parentOf(d.sculpt!, id) && (
-        <p className="note warn" data-testid="hole-alone">
-          {t('sculpt.holeAloneHelp')}
-        </p>
+      <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />
+      {s.hole && !parentOf(d.sculpt!, id) && d.sculpt!.order.length > 1 ? (
+        <div className="combine-box" data-testid="hole-alone">
+          <p className="note">{t('sculpt.holeAloneHelp')}</p>
+          <button className={partner?.mode === 'cut' ? 'on' : 'primary'} aria-pressed={partner?.mode === 'cut'} onClick={() => (partner?.mode === 'cut' ? stopPartner() : startPartner('cut'))} data-testid="hole-pick-target">
+            <Icon name="hole" /> {t(partner?.mode === 'cut' ? 'sculpt.pickCancel' : 'sculpt.pickCut')}
+          </button>
+        </div>
+      ) : (
+        s.hole && !parentOf(d.sculpt!, id) && <p className="note warn" data-testid="hole-alone">{t('sculpt.holeAlone')}</p>
       )}
+      {!s.hole && d.sculpt!.order.length + (parentOf(d.sculpt!, id) ? 1 : 0) > 1 && (
+        <button className={`partner-btn ${partner?.mode === 'select' ? 'on' : ''}`} aria-pressed={partner?.mode === 'select'} onClick={() => (partner?.mode === 'select' ? stopPartner() : startPartner('select'))} data-testid="shape-partner">
+          <Icon name="group" /> {t(partner?.mode === 'select' ? 'sculpt.pickCancel' : 'sculpt.pickPartner')}
+        </button>
+      )}
+      <XformMode />
       <ScaleFields ids={[id]} torus={s.kind === 'torus'} />
       {(s.kind === 'prism' || s.kind === 'pyramid') && <Stepper label={t('sculpt.sides')} value={clampSides(s.n)} min={3} max={12} onCommit={(v) => edit((x) => updateShape(x, id, { n: v }))} testId="shape-sides" />}
       {(s.kind === 'cone' || s.kind === 'pyramid') && <NumField label={t('sculpt.top')} value={Math.round((s.top ?? 0) * 100)} unit="%" min={0} max={100} decimals={0} onCommit={(v) => edit((x) => updateShape(x, id, { top: Math.max(0, Math.min(1, v / 100)) }))} testId="shape-top" />}
@@ -367,12 +409,78 @@ function AlignMirror({ ids, anchor }: { ids: string[]; anchor: string }) {
   );
 }
 
+/** The selected shapes listed (SHAPES_STUDIO_PLAN.md P3): colour, name, its own Solid/Hole switch, and a button to leave it out of the selection. */
+function SelectionList({ ids }: { ids: string[] }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  return (
+    <ul className="sel-list" data-testid="sel-list">
+      {ids.map((id, i) => {
+        const hole = !!d.sculpt?.shapes[id]?.hole;
+        const name = shapeLabel(d, id, t);
+        return (
+          <li key={id} data-testid={`sel-item-${i}`}>
+            <span className={`sh-swatch small ${hole ? 'hole' : ''}`} style={hole ? undefined : { background: colorOf(d, id) }} aria-hidden />
+            <span className="sel-name" dir="auto">{name}</span>
+            <button type="button" className={`sel-sh ${hole ? 'hole' : ''}`} aria-pressed={hole} title={t(hole ? 'sculpt.makeSolid' : 'sculpt.makeHole', { name })} onClick={() => edit((x) => setHole(x, [id], !hole))} data-testid={`sel-hole-${i}`}>
+              {hole && <Icon name="hole" size={12} />} {t(hole ? 'sculpt.hole' : 'sculpt.solid')}
+            </button>
+            <button type="button" className="ghost icon-btn" aria-label={t('sculpt.leaveOut', { name })} title={t('sculpt.leaveOut', { name })} onClick={() => st().select(shapeSel(ids.filter((x) => x !== id)))} data-testid={`sel-drop-${i}`}>
+              <Icon name="close" size={14} />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * Two shapes: three plain choices (P3). *Join them*, or cut one out of the other, each naming the shapes. Hovering a cut
+ * draws its cutter as a hole on the stage first; the design changes only on the click.
+ */
+function TwoShapeChoices({ ids }: { ids: [string, string] }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const [a, b] = ids;
+  const name = (id: string) => shapeLabel(d, id, t);
+  const preview = (hole: string[] | null) => st().setSculpt({ previewHole: hole });
+  const k = kernelNow();
+  const meet = k ? !!overlapOf(k, d.sculpt!, a, b) : null;
+  useEffect(() => () => preview(null), []);
+  const sw = (id: string, hole = false) => <span className={`sh-swatch small ${hole ? 'hole' : ''}`} style={hole ? undefined : { background: colorOf(d, id) }} aria-hidden />;
+  const cut = (cutter: string, from: string, i: number) => (
+    <button type="button" className="combine-choice" onPointerEnter={() => preview([cutter])} onPointerLeave={() => preview(null)} onFocus={() => preview([cutter])} onBlur={() => preview(null)} onClick={() => combineSelectedAs([from], [cutter])} data-testid={`multi-cut-${i}`}>
+      <span className="cc-icons">{sw(from)}{sw(cutter, true)}</span>
+      <span dir="auto">{t('sculpt.cutOutOf', { cutter: name(cutter), from: name(from) })}</span>
+    </button>
+  );
+  return (
+    <div className="combine-box" data-testid="combine-box">
+      <p className="note">{t('sculpt.twoChoices')}</p>
+      {/* P3: the red stripes on the stage are the overlap a Combine works on; or there is none */}
+      {meet !== null && (
+        <p className={`note overlap-note ${meet ? '' : 'none'}`} data-testid="overlap-note">
+          {meet && <span className="sh-swatch small overlap" aria-hidden />} {t(meet ? 'sculpt.overlapNote' : 'sculpt.noOverlap')}
+        </p>
+      )}
+      <button type="button" className="combine-choice" onClick={() => combineSelectedAs([a, b], [])} data-testid="multi-join">
+        <span className="cc-icons">{sw(a)}{sw(b)}</span>
+        <span dir="auto">{t('sculpt.joinThem')}</span>
+      </button>
+      {cut(b, a, 0)}
+      {cut(a, b, 1)}
+    </div>
+  );
+}
+
 function MultiCard({ ids }: { ids: string[] }) {
   const t = useT();
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
   const holes = ids.every((id) => d.sculpt?.shapes[id]?.hole);
   const anyHole = ids.some((id) => d.sculpt?.shapes[id]?.hole);
+  const two = ids.length === 2 && canGroup(d, ids);
   return (
     <section data-testid="shapes-multi">
       <div className="card-head">
@@ -384,23 +492,24 @@ function MultiCard({ ids }: { ids: string[] }) {
           <Icon name="trash" />
         </button>
       </div>
-      {canGroup(d, ids) && (
+      <SelectionList ids={ids} />
+      {two && <TwoShapeChoices ids={ids as [string, string]} />}
+      {!two && canGroup(d, ids) && (
         <div className="combine-box" data-testid="combine-box">
           <p className="note">{t(anyHole && !holes ? 'sculpt.combineCut' : 'sculpt.combineJoin')}</p>
           <button className="primary" onClick={groupSelected} title={`${t('sculpt.tool.group')} (Ctrl+G)`} data-testid="multi-group">
             <Icon name="group" /> {t(anyHole && !holes ? 'sculpt.combineCutBtn' : 'sculpt.combineBtn')}
           </button>
-          {!anyHole && <p className="note">{t('sculpt.combineTip')}</p>}
-          {/* milestone 121: the hull, the quickest way to a low-poly form that folds well */}
-          {!anyHole && (
-            <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
-              {t('sculpt.hull')}
-            </button>
-          )}
+          {!anyHole && <p className="note">{t('sculpt.combineTipList')}</p>}
         </div>
       )}
+      {/* milestone 121: the hull, the quickest way to a low-poly form that folds well */}
+      {canGroup(d, ids) && !anyHole && (
+        <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
+          {t('sculpt.hull')}
+        </button>
+      )}
       <XformMode />
-      <SolidHole hole={holes} onChange={(h) => edit((x) => setHole(x, ids, h))} testId="multi" />
       <ScaleFields ids={ids} />
       <AlignMirror ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
     </section>

@@ -3,16 +3,16 @@
 // ghost with a height arrow, ✓), size arrows, the 3D gizmo and groups.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Grid, OrbitControls } from '@react-three/drei';
+import { Edges, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Shape3, V3 } from '../../model/types';
 import { buildShape, shapeMatrix } from '../build';
-import { kernelNow } from '../kernel';
-import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, primitiveHeightArg, primitiveShape, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
+import { kernelNow, type Manifold } from '../kernel';
+import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, parentOf, primitiveHeightArg, primitiveShape, shapeNumber, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
 import { ScaleFrame } from './ScaleFrame';
 import { m4, m4Mul, qRot, Q_ID } from '../xform';
-import { holeMaterial, shapeColor, snapLift, snapMove, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
+import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, snapLift, snapMove, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
 import { Gizmo, OverlayContext, PushPull, mmPerPx, useRayFromScreen } from '../../views/widgets';
 import { ConfirmBar } from '../../views/panelTool';
 import { STAGE } from '../../views/palette';
@@ -22,7 +22,7 @@ import { SketchLayer } from './SketchLayer';
 import { SketchMode, stageCamera } from './SketchCard';
 import { revolveBlocked } from '../sketch';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { leaveGroup } from './commands';
+import { activePartner, leaveGroup, pickPartner, stopPartner } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
@@ -50,7 +50,7 @@ const NO_RAYCAST = () => null;
  * `pickable` false: a shape dimmed outside the group being worked inside. It is not clicked and does not stand in front
  * of the group's own shapes (exploratory test report, finding 9).
  */
-function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, onDown, onDouble, onMove, onOut }: { d: Design; id: string; index: number; dim: boolean; pickable?: boolean; selected: boolean; ghost: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void; onDouble: (e: ThreeEvent<MouseEvent>) => void; onMove?: (e: ThreeEvent<PointerEvent>) => void; onOut?: () => void }) {
+function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, hovered = false, asHole = false, onDown, onDouble, onMove, onOut }: { d: Design; id: string; index: number; dim: boolean; pickable?: boolean; selected: boolean; ghost: boolean; hovered?: boolean; asHole?: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void; onDouble: (e: ThreeEvent<MouseEvent>) => void; onMove?: (e: ThreeEvent<PointerEvent>) => void; onOut?: () => void }) {
   const sc = d.sculpt!;
   const s = sc.shapes[id];
   const k = kernelNow()!;
@@ -58,21 +58,63 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, onDown
   const geo = useMemo(() => toGeometry(m), [m]);
   useEffect(() => () => geo.dispose(), [geo]);
   const matrix = useMemo(() => toMatrix(parentMatrix(sc, id)), [sc, id]);
-  const hole = !!s.hole;
+  // a cut previewed on the card (SHAPES_STUDIO_PLAN.md P3) draws the cutter as a hole; the design is unchanged
+  const hole = !!s.hole || asHole;
   const mat = useMemo(() => (hole ? holeMaterial(dim) : null), [hole, dim]);
   useEffect(() => () => mat?.dispose(), [mat]);
-  const color = selected ? STAGE.selected : s.color ?? shapeColor(index);
+  // P1: a selected shape keeps its own colour (two selected shapes stay told apart), tinted and outlined
+  const color = s.color ?? shapeColor(index);
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} onPointerMove={onMove} onPointerOut={onOut} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
-        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={0.75} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? '#0b4f4a' : '#000000'} emissiveIntensity={selected ? 0.25 : 0} />}
+        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={0.75} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
       </mesh>
-      {(selected || ghost) && (
-        <lineSegments raycast={() => null} renderOrder={6}>
-          <edgesGeometry args={[geo, 30]} />
-          <lineBasicMaterial color={ghost ? STAGE.ghostEdge : '#0f5d59'} transparent opacity={0.8} />
-        </lineSegments>
-      )}
+      {/* every shape shows its edges (owner, 2026-12-17), drawn after the overlap's stripes so the forms read through
+          them; stronger when selected, teal when a click would pick it */}
+      <Edges geometry={geo} threshold={30} lineWidth={selected || hovered ? 2.2 : 1.4} color={ghost ? STAGE.ghostEdge : selected ? '#0b4f4a' : hovered ? STAGE.selected : '#2b2722'} transparent opacity={selected || ghost ? 1 : hovered ? 0.9 : dim ? 0.15 : 0.75} depthWrite={false} renderOrder={10} raycast={NO_RAYCAST} />
+    </group>
+  );
+}
+
+/**
+ * Where the selected shapes overlap others (SHAPES_STUDIO_PLAN.md P3): striped dark and light red, drawn through the
+ * solids, live while a shape is moved into another. It is the volume a Combine works on: a cut takes it away, a join
+ * fills it. Shapes already combined into one group are one shape, so what is inside a group is not marked.
+ */
+function OverlapLayer({ d, ids, others }: { d: Design; ids: string[]; others: string[] }) {
+  const sc = d.sculpt!;
+  const k = kernelNow()!;
+  const pairs: [string, string][] = [];
+  for (const a of ids)
+    for (const b of others) {
+      if (a === b || pairs.length >= 12 || parentOf(sc, a) !== parentOf(sc, b) || (sc.shapes[a]?.hole && sc.shapes[b]?.hole)) continue;
+      const A = worldBox(sc, a), B = worldBox(sc, b);
+      if (A && B && boxesMeet(A, B)) pairs.push([a, b]);
+    }
+  return (
+    <>
+      {pairs.map(([a, b]) => {
+        const m = overlapOf(k, sc, a, b);
+        return m ? <OverlapMesh key={`${a}|${b}`} m={m} matrix={parentMatrix(sc, a)} /> : null;
+      })}
+    </>
+  );
+}
+function OverlapMesh({ m, matrix }: { m: Manifold; matrix: ReturnType<typeof parentMatrix> }) {
+  const geo = useMemo(() => toGeometry(m), [m]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  const mat = useMemo(() => overlapMaterial(), []);
+  useEffect(() => () => mat.dispose(), [mat]);
+  const M = useMemo(() => toMatrix(matrix), [matrix]);
+  return (
+    <group matrixAutoUpdate={false} matrix={M}>
+      <mesh geometry={geo} raycast={NO_RAYCAST} renderOrder={8} userData={{ overlap: true }}>
+        <primitive object={mat} attach="material" />
+      </mesh>
+      <lineSegments raycast={NO_RAYCAST} renderOrder={9}>
+        <edgesGeometry args={[geo, 30]} />
+        <lineBasicMaterial color="#9e1217" transparent opacity={0.45} depthTest={false} />
+      </lineSegments>
     </group>
   );
 }
@@ -354,8 +396,13 @@ function SculptScene() {
     if (!f) return null;
     return { key: f.key, ref: refOf(f, id), at, hole: refsOf(f.key).every(isHoleRef) };
   };
+  // P1: the shape a click would pick, outlined lightly (Select tool, not on one already selected)
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const onShapeMove = (id: string) => (e: ThreeEvent<PointerEvent>) => {
-    if (!sidesOn(id) || e.intersections[0]?.object !== e.object) return;
+    const top = e.intersections[0]?.object === e.object;
+    const want = top && tool === 'select' && ui.stage === 'shape' && !ui.picking && !ui.protractor ? id : null;
+    if (top && want !== hoverId) setHoverId(want);
+    if (!sidesOn(id) || !top) return;
     const k = sideAt(e, id)?.key || null;
     if (k !== faceHover) setFaceHover(k);
   };
@@ -465,6 +512,8 @@ function SculptScene() {
     }
     if (tool !== 'select' || dim) return;
     e.stopPropagation();
+    // P2: picking a second shape with a click, no key held
+    if (pickPartner(id)) return;
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
     // the selected shape, clicked again: its side's card (U2), on release where it was pressed (a drag turns the view)
     if (!additive && sidesOn(id)) {
@@ -503,6 +552,8 @@ function SculptScene() {
           if (e.delta >= 4 || e.intersections[0]?.object !== e.object) return;
           // picking a workplane: the floor puts it back on the floor (milestone 121)
           if (useStore.getState().sculpt.picking) return void useStore.getState().setSculpt({ picking: false, work: null });
+          // P2: the floor ends a pick of a second shape, and keeps the first selected
+          if (activePartner(useStore.getState())) return void stopPartner();
           if (tool === 'select') useStore.getState().select(null);
         }} data-testid="sculpt-floor">
         <planeGeometry args={[6000, 6000]} />
@@ -510,8 +561,12 @@ function SculptScene() {
       </mesh>
       {shown.map(({ id, dim }, i) =>
         sc.shapes[id] ? (
-          <ShapeMesh key={id} d={d} id={id} index={sc.order.indexOf(id) >= 0 ? sc.order.indexOf(id) : i} dim={dim || ui.stage === 'make'} pickable={!dim} selected={ids.includes(id) && !ghostIds.includes(id)} ghost={ghostIds.includes(id)} onDown={onShapeDown(id, dim)} onDouble={onShapeDouble(id)} onMove={onShapeMove(id)} onOut={() => faceHover && setFaceHover(null)} />
+          <ShapeMesh key={id} d={d} id={id} index={sc.order.indexOf(id) >= 0 ? sc.order.indexOf(id) : i} dim={dim || ui.stage === 'make'} pickable={!dim} selected={ids.includes(id) && !ghostIds.includes(id)} ghost={ghostIds.includes(id)} hovered={hoverId === id && !ids.includes(id) && !dim} asHole={!!ui.previewHole?.includes(id)} onDown={onShapeDown(id, dim)} onDouble={onShapeDouble(id)} onMove={onShapeMove(id)} onOut={() => (faceHover && setFaceHover(null), hoverId === id && setHoverId(null))} />
         ) : null,
+      )}
+      {/* P3: where the selected (or new) shapes overlap the others */}
+      {ui.stage === 'shape' && (tool === 'select' || ghostIds.length > 0) && (ids.length > 0 || ghostIds.length > 0) && (
+        <OverlapLayer d={d} ids={ghostIds.length ? ghostIds : ids} others={shown.filter((x) => !x.dim).map((x) => x.id)} />
       )}
       {footBox && (
         <mesh position={[(footBox.x0 + footBox.x1) / 2, draw!.y + 0.3, (footBox.z0 + footBox.z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
@@ -721,6 +776,13 @@ export function SculptView3D() {
   const picking = useStore((s) => !!s.sculpt.picking);
   const prot = useStore((s) => s.sculpt.protractor);
   // *Open a side* pressed (U6): the selected shape's sides are picked on the stage
+  // P2: picking a second shape: the hint names the first one
+  const partner = useStore((s) => activePartner(s));
+  const partnerName = useStore((s) => {
+    const p = activePartner(s);
+    const sh = p ? s.design.sculpt?.shapes[p.from] : undefined;
+    return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
+  });
   const sideHint = useStore((s) => !!s.sculpt.sideHint && selectedShapeIds(s.selection).length === 1 && s.selection?.kind === 'shape' && s.selection.id === s.sculpt.sideHint);
   const hint = sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? 'sculpt.hint.shapes' : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (`sculpt.hint.${xform}` as const) : 'sculpt.hint.select';
   return (
@@ -765,7 +827,7 @@ export function SculptView3D() {
         </button>
       </div>
       <div className="view-hint" dir="auto" data-testid="sculpt-hint">
-        {prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
+        {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
       </div>
     </div>
   );

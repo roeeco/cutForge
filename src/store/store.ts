@@ -467,6 +467,13 @@ export type SculptUi = {
   protractor?: { n1?: V3; read?: { deg: number; kind: ConnectionKind } } | null;
   /** *Open a side* pressed (U6): while this shape is the one selected, the stage's hint says how to open a side. */
   sideHint?: string | null;
+  /**
+   * A second shape being picked with a click, no key held (SHAPES_STUDIO_PLAN.md P2): `select` adds it to `from`'s
+   * selection; `cut` combines `from` (a hole) with it at once.
+   */
+  partner?: { from: string; mode: 'select' | 'cut' } | null;
+  /** Shapes drawn as holes while a cut is only previewed on the card (P3); nothing in the design changes. */
+  previewHole?: string[] | null;
 };
 
 type State = {
