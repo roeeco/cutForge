@@ -5,7 +5,8 @@
 //   1. edges in order of weight: flat and long first;
 //   2. a greedy join with union-find, refused when the joined island would overlap itself
 //      or no longer fit the sheet in any of 8 turns;
-//   3. seeded restarts with jittered weights, keeping the fewest islands, then the shortest cut;
+//   3. seeded restarts with jittered weights, keeping the fewest islands, then the shortest cut; before them, the
+//      other orders once each (E4): bands and gores about the model's three main axes, and big faces first;
 //   4. flap sides: the face with the smaller area-to-perimeter ratio carries the flap,
 //      alternating along chains; a flap that does not fit is shrunk, then moved to the
 //      other side, then dropped with an issue. Each flap is sized for the face it is glued
@@ -90,6 +91,63 @@ const to2 = (f: PFace, p: [number, number, number]): P2 => {
   const d = v3sub(p, f.frame.o);
   return { x: v3dot(d, f.frame.u), y: v3dot(d, f.frame.v) };
 };
+
+/** The three main axes of a face graph's edges (by length, about their middle), longest spread first. */
+export function mainAxes(edges: PEdge[]): [number, number, number][] {
+  let L = 0;
+  const c = [0, 0, 0];
+  for (const e of edges) for (let i = 0; i < 3; i++) c[i] += ((e.p[i] + e.q[i]) / 2) * e.len, i === 0 && (L += e.len);
+  if (!L) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let i = 0; i < 3; i++) c[i] /= L;
+  // the spread of the edges' points about the middle, each edge's two ends and middle weighed by its length
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const e of edges)
+    for (const t of [0, 0.5, 1]) {
+      const d = [0, 1, 2].map((i) => e.p[i] + (e.q[i] - e.p[i]) * t - c[i]);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += d[i] * d[j] * e.len;
+    }
+  // the axes by power iteration, each taken out of the spread in turn
+  const out: [number, number, number][] = [];
+  const M = C.map((r) => r.slice());
+  for (let k = 0; k < 3; k++) {
+    let v = k === 0 ? [0.57, 0.62, 0.53] : k === 1 ? [0.31, -0.72, 0.62] : [0, 0, 0];
+    if (k === 2) {
+      const [a, b] = out;
+      v = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    } else
+      for (let it = 0; it < 60; it++) {
+        const w = [0, 1, 2].map((i) => M[i][0] * v[0] + M[i][1] * v[1] + M[i][2] * v[2]);
+        // keep it square to the axes already found
+        for (const a of out) {
+          const d = w[0] * a[0] + w[1] * a[1] + w[2] * a[2];
+          for (let i = 0; i < 3; i++) w[i] -= d * a[i];
+        }
+        const n = Math.hypot(w[0], w[1], w[2]);
+        if (n < 1e-12) break;
+        v = w.map((x) => x / n);
+      }
+    const n = Math.hypot(v[0], v[1], v[2]) || 1;
+    out.push([v[0] / n, v[1] / n, v[2] / n]);
+  }
+  return out;
+}
+
+/**
+ * The weight families the unfolder's restarts try after its plain order (E4): for each main axis, *bands* (edges along
+ * it folded first) and *gores* (edges across it first), and *area* (edges between big faces first). Each adds at most
+ * 0.6 to an edge's weight; lower is folded sooner.
+ */
+export function weightFamilies(P: Polyhedron, live: PEdge[]): ((e: PEdge) => number)[] {
+  const axes = mainAxes(live);
+  const along = (e: PEdge, a: number[]) => Math.abs(((e.q[0] - e.p[0]) * a[0] + (e.q[1] - e.p[1]) * a[1] + (e.q[2] - e.p[2]) * a[2]) / (e.len || 1));
+  const big = Math.max(1e-9, ...Object.values(P.faces).map((f) => f.area));
+  const area = (e: PEdge) => ((P.faces[e.a]?.area ?? 0) + (P.faces[e.b]?.area ?? 0)) / (2 * big);
+  return [
+    () => 0,
+    ...axes.flatMap((a) => [(e: PEdge) => 0.6 * (1 - along(e, a)), (e: PEdge) => 0.6 * along(e, a)]),
+    (e: PEdge) => 0.6 * (1 - area(e)),
+  ];
+}
 
 /** A seeded random (mulberry32) from a string. */
 function rng(seed: string) {
@@ -708,10 +766,15 @@ export function unfold(P: Polyhedron, spec: UnfoldSpec): Unfolding {
   for (const k of faces) if (!fitsSheet([P.faces[k].outer], W, H, 2)) issues.push({ kind: 'faceTooBig', face: k });
   const avg = live.reduce((s, e) => s + e.len, 0) / Math.max(1, live.length);
   const lenW = spec.prefer === 'cuts' ? 0.3 : 0.05;
-  const weight = (e: PEdge, j: number) => {
+  const base = (e: PEdge) => {
     const bend = Math.abs(180 - e.dihedral) / 180;
-    return (e.dihedral < 180 ? 0.5 : 1) * bend - lenW * (e.len / (avg || 1)) + j;
+    return (e.dihedral < 180 ? 0.5 : 1) * bend - lenW * (e.len / (avg || 1));
   };
+  // E4 (SHAPES_STUDIO_PLAN.md): other orders the restarts try, each once after the plain one: *bands* (edges along one of the model's three main axes folded first: a cylinder's side as one strip),
+  // *gores* (edges across it first: strips running along the axis), and *area* (edges between big faces first, the
+  // small ones joined last round them)
+  const families = weightFamilies(P, live);
+  const weight = (e: PEdge, j: number, fam = 0) => base(e) + (families[fam]?.(e) ?? 0) + j;
   // the fewest islands there can be: faces joined only by a hole's rim (a tube through a box) never fold together
   const least = components(faces, [...free, ...fixedFolds]);
   const rand = rng(spec.seed);
@@ -766,9 +829,13 @@ export function unfold(P: Polyhedron, spec: UnfoldSpec): Unfolding {
   };
   let restarts = 0, firstPassMs = 0;
   for (;;) {
-    const jitter = restarts === 0 ? 0 : 0.35;
+    // the plain order first, then each other family as it is (E4), then the jittered plain orders as before: the
+    // same seeded jitter, so a net found before is still found
+    const F = families.length - 1;
+    const fam = restarts >= 1 && restarts <= F ? restarts : 0;
+    const jitter = restarts === 0 || fam ? 0 : 0.35;
     // a stable order: weight, then key (ties broken the same way everywhere)
-    const order = free.map((e) => ({ e, w: weight(e, (rand() - 0.5) * jitter) })).sort((a, b) => a.w - b.w || (a.e.key < b.e.key ? -1 : 1)).map((x) => x.e);
+    const order = free.map((e) => ({ e, w: weight(e, fam ? 0 : (rand() - 0.5) * jitter, fam) })).sort((a, b) => a.w - b.w || (a.e.key < b.e.key ? -1 : 1)).map((x) => x.e);
     const r = pass(P, faces, order, W, H, fixedFolds, spec.flap, live, spec.clearance ?? 0, spec.foldAllowance ?? 0);
     const cut = live.filter((e) => !r.folds.has(e.key)).reduce((s, e) => s + e.len, 0);
     const flaps = placeFlaps(P, r, live, spec.flap, W, H, spec.clearance ?? 0, rims);
@@ -777,7 +844,7 @@ export function unfold(P: Polyhedron, spec: UnfoldSpec): Unfolding {
     const score = r.islands.length + flaps.dropped.length;
     const was: Scored | null = best;
     if (!best || score < best.score - 1e-9 || (Math.abs(score - best.score) < 1e-9 && cut < best.cut - 1e-9)) best = { ...r, cut, flaps, score };
-    if ((best.islands.length <= least && !best.flaps.dropped.length) || restarts >= maxRestarts || now() - t0 > cap) break;
+    if ((best.islands.length <= least && !best.flaps.dropped.length) || restarts >= maxRestarts + families.length - 1 || now() - t0 > cap) break;
     // the merge pass (milestone 190) on each new best: its small islands dissolved and grown onto the others
     if (best !== was && best.islands.length > least) {
       const m = merge(best);
