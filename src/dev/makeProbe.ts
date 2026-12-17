@@ -1,6 +1,6 @@
 // A dev probe for Fold it / Build from boards: a set of shapes, simple and awkward booleans
 // (holes across corners, inside corners, T-pipes, slivers, hulls), each made in one click,
-// with what its cut plan has: pieces, joints, Make's problems and the export checks.
+// with what its cut plan has: how much of the shape it covers (E2), pieces, joints, Make's problems and the export checks.
 // Run in the dev server's console: `const p = await import('/src/dev/makeProbe.ts'); await p.table('fold', 0)`.
 import * as ops from '../sculpt/ops';
 import { makeNow, useMake } from '../make/run';
@@ -97,7 +97,9 @@ export async function runCase(name: string, as: 'fold' | 'boards', matIdx: numbe
   const px = prepareExport(d);
   const make = useMake.getState().issues.map((i) => (i.kind === 'poly' ? 'poly:' + i.issue.kind : i.kind === 'unfold' ? 'unfold:' + i.issue.kind + ('n' in i.issue && i.issue.n ? i.issue.n : '') : i.kind));
   svgs[`${name}|${as}|${m.id}`] = await (window as unknown as { __cutforge: { svg: () => Promise<string> } }).__cutforge.svg();
-  return { name, ok, ms, panels: d.order.length, pcs: netGroups(d).length, sheets: px.sheets.length, prepErr: px.errors.length, joints, make: tally(make), val: tally(validate(d).map((i) => i.key.replace('val.', ''))) };
+  const cv = useMake.getState().cover;
+  const cover = ok && d.order.length && cv !== undefined ? Math.round(cv * 1000) / 10 : '-';
+  return { name, ok, ms, cover, panels: d.order.length, pcs: netGroups(d).length, sheets: px.sheets.length, prepErr: px.errors.length, joints, make: tally(make), val: tally(validate(d).map((i) => i.key.replace('val.', ''))) };
 }
 
 /** Every case, one line each. */
@@ -106,7 +108,7 @@ export async function table(as: 'fold' | 'boards', matIdx: number, only?: string
   for (const name of only ?? Object.keys(CASES)) out.push(await runCase(name, as, matIdx));
   return out;
 }
-export const line = (r: Awaited<ReturnType<typeof runCase>>) => `${r.name.padEnd(12)} ${String(r.ms).padStart(5)}ms panels ${r.panels} pcs ${r.pcs} sh ${r.sheets} ${JSON.stringify(r.joints)} | make: ${r.make} | val: ${r.val}${r.prepErr ? ' | prepErr ' + r.prepErr : ''}`;
+export const line = (r: Awaited<ReturnType<typeof runCase>>) => `${r.name.padEnd(12)} ${String(r.ms).padStart(5)}ms cover ${r.cover}% panels ${r.panels} pcs ${r.pcs} sh ${r.sheets} ${JSON.stringify(r.joints)} | make: ${r.make} | val: ${r.val}${r.prepErr ? ' | prepErr ' + r.prepErr : ''}`;
 
 /** The export of a case made last, full screen over the app (null to close). */
 export function show(key: string | null, box?: string) {

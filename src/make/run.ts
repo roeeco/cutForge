@@ -16,6 +16,7 @@ import { facesFromKeys, isOpenKey, lidOfKey, lidsFor, LID_OPEN } from './faces';
 import { mergePoly, movePoly, polyBounds, type Polyhedron } from '../model/polyhedron';
 import { create } from 'zustand';
 import { playAssembly } from '../easy/assemble';
+import { coverage, uncoveredOf } from './coverage';
 
 /** What the last Make left for the card: its issues, and whether it is still working. */
 /** `changedFor`: the design the material note is about; the next edit makes it old, and it is not shown (milestone 137). */
@@ -23,7 +24,8 @@ import { playAssembly } from '../easy/assemble';
  * `issuesFor`: the Make (`design.make`) the issues and the lost faces are about. An undo or redo to another Make, or
  * a Make of the other kind, leaves them unshown (exploratory test report, finding 3: board problems in the Fold it card).
  */
-export const useMake = create<{ issues: MakeIssue[]; busy: boolean; changed: number | null; changedFor?: unknown; lost: Lost | null; issuesFor?: unknown }>(() => ({ issues: [], busy: false, changed: null, lost: null }));
+/** `cover`: the share of the shape the last made model covers (E2, 0–1; the dev probe's table reads it). */
+export const useMake = create<{ issues: MakeIssue[]; busy: boolean; changed: number | null; changedFor?: unknown; lost: Lost | null; issuesFor?: unknown; cover?: number }>(() => ({ issues: [], busy: false, changed: null, lost: null }));
 
 // the light parts (no kernel): what a Make asks of its material, and shapes changed since they were made (can.ts)
 export { canMake, materialFor, shapesChanged };
@@ -164,6 +166,7 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   if (useStore.getState().design.id !== d0.id) return (useMake.setState({ busy: false }), false);
   let issues: MakeIssue[] = [];
   let lost: Lost | undefined;
+  let cover: number | undefined;
   st.apply((d) => {
     if (swap) setMaterial(d as Design, swap);
     // the faces as made: the open ones and the lids that are on this model (one undo step with the Make)
@@ -175,6 +178,15 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
     if (Object.keys(f).length) (d as Design).faces = f;
     else delete (d as Design).faces;
     const r = reassemble(d as Design, P, spec, u);
+    // E2: the made model must cover the shape; what it leaves out is kept with it, a problem until it is made again
+    const m = (d as Design).make;
+    if (m) {
+      const c = coverage(d as Design, P, m);
+      cover = c.pct;
+      const left = uncoveredOf(P, c);
+      if (left) m.uncovered = left;
+      else delete m.uncovered;
+    }
     issues = r.issues;
     lost = r.lost;
   });
@@ -182,10 +194,12 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   if (lidMiss) issues = [{ kind: 'lid', ...lidMiss }, ...issues];
   useMake.setState({ lost: lost && lostCount(lost) ? lost : null });
   madeWith.set(useStore.getState().design.id, matKey(useStore.getState().design));
-  useMake.setState({ busy: false, issues, changed: null, issuesFor: useStore.getState().design.make });
+  useMake.setState({ busy: false, issues, changed: null, issuesFor: useStore.getState().design.make, cover });
   useStore.getState().setSculpt({ stage: 'make' });
   // the made model on the 3D stage, unless the student went to another view while it worked
   if (useStore.getState().view === view0) useStore.getState().setView('3d');
+  // E3: the camera frames the made model (it framed the shapes, which can be far smaller or larger)
+  if (useStore.getState().view === '3d') useStore.getState().frameAll();
   useStore.getState().select(null);
   // folds fold up; boards come in one after another, the one that closes last last (milestone 40's animation)
   if (opts.play !== false) as === 'fold' ? playFold() : playAssembly();

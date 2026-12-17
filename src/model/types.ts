@@ -765,6 +765,11 @@ export type MakeSpec = {
   lids?: Record<string, { hinge: string; closure?: ClosureStyle }>;
   /** Milestone 129: the shapes' key when this was made (*Update from shape* shows when it differs). */
   shapeKey?: string;
+  /**
+   * SHAPES_STUDIO_PLAN.md E2: set when the made model covers less than 99% of the shape: the share covered (%) and each
+   * face mostly left out, by its outline in the world. A problem in the cut step until the model is made again.
+   */
+  uncovered?: { pct: number; faces: { key: string; pts: V3[] }[] };
 };
 
 /** What a sculpture's shapes become (SHAPES_TO_DIELINES_PLAN.md decision 1). */

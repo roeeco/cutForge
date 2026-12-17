@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E3 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -127,10 +127,24 @@ floor or on a top.
   out 6 faces of the shape (the cylinder's walls)"*, with the faces lit in 3D.
 - *Ready to cut* is shown only when coverage passes and the export check passes.
 - The same measure goes into `src/dev/makeProbe.ts`'s table, so every probe run reports it for the 40 shapes.
+- **Built (2026-12-17).** `src/make/coverage.ts`: about 30 points a face, each kept back from every edge by the
+  reach a joint there may leave bare, t·cot(θ/2) + 1 mm for a dihedral θ (E6's dᵢ: a wedge's 26.6° tip leaves 12.7 mm
+  of a 3 mm board's face bare, as boards must). A point is covered when it lies on a board or fold panel as the model
+  stands put together, within its thickness and outline (`foldDisplay`). Make keeps what is below 99% in
+  `MakeSpec.uncovered` (the share and each face mostly left out, by its outline); `validate` says it as `val.uncovered`
+  naming the shapes, a blocker, so *Ready to cut* waits; *Show* goes to 3D, where the faces are lit red. A hole
+  shape's walls are not asked for (they are its cut-out, and a hole's face cannot be left open). Open faces neither.
+  The probe's table has a *cover* column: of the 40 shapes, as fold on card and corrugated 1.6 every one is 100%; as
+  boards on plywood 3 and corrugated 4 every one is 100% but the **torus (74%)**, whose own inner ring is left out as if
+  it were a hole's: now a problem, lit. Making those walls as boards (like E1's bosses, glued inside) is a follow-up.
 
 ### E3. Frame the made model
 - After *Fold it*, *Build from boards* and *Make again*, the camera frames the made model (it frames the shapes
   today).
+- **Built (2026-12-17).** Make asks the 3D stage to frame everything (`frameAll`); the stage, opened afresh for the
+  made model, used to put back the camera it had when it was last closed (`CameraKeeper`, two frames after it opened),
+  undoing any framing: it now leaves a stage alone that opens to be framed, and the frame waits for the orbit controls
+  so their target is the framed one. After Make the view is the one *Fit view* gives (`tests/e2e/make-cover.spec.ts`).
 
 ## 3. The customised waffle (phase 2)
 

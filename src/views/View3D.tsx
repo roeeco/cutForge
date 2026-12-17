@@ -950,6 +950,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
       {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
+      {!folded && design.make?.uncovered && <UncoveredFaces faces={design.make.uncovered.faces} />}
       {foldOvers.filter((fo) => !hiddenIds.has(fo.panelId)).map((fo) => (
         <FoldOverObject key={fo.f.id} d={design} p={design.panels[fo.panelId]} g={fo.g} m={display.xf.get(fo.panelId) ?? IDM} foldT={shownT} index={design.order.indexOf(fo.panelId)} />
       ))}
@@ -1888,6 +1889,61 @@ function SnapGuides({ p, t, g }: { p: Panel; t: number; g: GuideState }) {
 }
 
 /** While a net is unfolded: where it would overlap when flat (milestone 35), in red on its root panel's plane. */
+/**
+ * SHAPES_STUDIO_PLAN.md E2: the shape's faces a made model leaves out, lit where they should be (a problem in the cut
+ * step until the model is made again).
+ */
+function UncoveredFaces({ faces }: { faces: { key: string; pts: V3[] }[] }) {
+  const items = useMemo(
+    () =>
+      faces.flatMap((f) => {
+        const P = f.pts.map((q) => new THREE.Vector3(...q));
+        if (P.length < 3) return [];
+        // the face's plane (Newell's normal) and a basis in it
+        const n = new THREE.Vector3();
+        P.forEach((a, i) => {
+          const b = P[(i + 1) % P.length];
+          n.x += (a.y - b.y) * (a.z + b.z);
+          n.y += (a.z - b.z) * (a.x + b.x);
+          n.z += (a.x - b.x) * (a.y + b.y);
+        });
+        if (n.lengthSq() < 1e-12) return [];
+        n.normalize();
+        const u = P[1].clone().sub(P[0]).normalize();
+        const v = n.clone().cross(u);
+        const m = new THREE.Matrix4().makeBasis(u, v, n).setPosition(P[0].clone().addScaledVector(n, 0.3));
+        const flat = P.map((q) => new THREE.Vector2(q.clone().sub(P[0]).dot(u), q.clone().sub(P[0]).dot(v)));
+        const g = new THREE.ShapeGeometry(new THREE.Shape(flat));
+        const line = new THREE.BufferGeometry().setFromPoints([...flat, flat[0]].map((q) => new THREE.Vector3(q.x, q.y, 0)));
+        return [{ key: f.key, g, line, m }];
+      }),
+    [faces],
+  );
+  useEffect(() => {
+    // for the browser tests: how many faces are lit
+    const hook = (window as unknown as { __cutforge?: { litFaces?: number } }).__cutforge;
+    if (hook) hook.litFaces = items.length;
+    return () => {
+      items.forEach((x) => (x.g.dispose(), x.line.dispose()));
+      if (hook) hook.litFaces = 0;
+    };
+  }, [items]);
+  return (
+    <>
+      {items.map((x) => (
+        <group key={x.key} matrixAutoUpdate={false} matrix={x.m} userData={{ uncovered: x.key }}>
+          <mesh geometry={x.g} raycast={() => null} renderOrder={12}>
+            <meshBasicMaterial color="#dc2626" transparent opacity={0.4} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+          <lineLoop geometry={x.line} raycast={() => null} renderOrder={13}>
+            <lineBasicMaterial color="#b91c1c" transparent opacity={0.95} depthTest={false} />
+          </lineLoop>
+        </group>
+      ))}
+    </>
+  );
+}
+
 function NetOverlapMarks({ d, xf }: { d: Design; xf: Map<string, THREE.Matrix4> }) {
   const list = useMemo(() => netOverlaps(d), [d]);
   const items = useMemo(
@@ -3481,10 +3537,12 @@ const savedCam: { ortho: boolean; position?: [number, number, number]; target?: 
 function CameraKeeper() {
   const get = useThree((s) => s.get);
   useEffect(() => {
+    // a stage opened to be framed (E3: the model just made) is framed, not put back as it was
+    const framing = !!useStore.getState().frameReq;
     let raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
         const { camera, controls, invalidate } = get() as unknown as { camera: THREE.Camera & { zoom: number; updateProjectionMatrix(): void }; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void };
-        if (!savedCam.position) return;
+        if (!savedCam.position || framing || useStore.getState().frameReq) return;
         camera.position.set(...savedCam.position);
         if (savedCam.zoom && camera instanceof THREE.OrthographicCamera) camera.zoom = savedCam.zoom;
         camera.updateProjectionMatrix();
@@ -3644,15 +3702,16 @@ function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; f
   // the parts list's Focus, *Show only these* and *Show in 3D* (Workshop M4): taken once, by the main stage (the nets'
   // folded preview leaves it); a request made before the stage was there waits for its size
   const req = useStore((s) => s.frameReq);
+  // (E3: once the orbit controls are there, so their target is the one framed, on a stage just opened after a Make)
   useEffect(() => {
-    if (!req || preview) return;
+    if (!req || preview || !controls) return;
     const id = setTimeout(() => {
       if (useStore.getState().frameReq?.n !== req.n) return;
       frame(req.ids ?? undefined);
       useStore.setState({ frameReq: null });
     }, size.width ? 0 : 120);
     return () => clearTimeout(id);
-  }, [req?.n, size.width > 0]);
+  }, [req?.n, size.width > 0, !!controls]);
   // milestone 152: the camera and the canvas's size, for the framing spec (where the test hook is, dev or ?test)
   useEffect(() => {
     const hook = (window as unknown as { __cutforge?: Record<string, unknown> }).__cutforge;

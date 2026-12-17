@@ -616,6 +616,8 @@ type State = {
   isolate: (ids: string[] | null) => void;
   /** Go to the 3D view or the cut plan's sheets and frame these boards there (`copy`: one copy of the piece on the sheets). */
   showParts: (ids: string[], where: '3d' | 'sheet' | 'here', copy?: string) => void;
+  /** SHAPES_STUDIO_PLAN.md E3: frame everything the 3D stage shows (after a Make). */
+  frameAll: () => void;
   /** Folded nets: 1 = as designed, 0 = flat. View only. */
   foldT: number;
   /** Connection whose joint card is open (seam pill or inspector). */
@@ -979,6 +981,7 @@ export const useStore = create<State>()((set, get) => ({
     const keep = (ids ?? []).filter((id) => d.panels[id]);
     set({ isolated: keep.length ? { ids: keep, of: [...d.order] } : null, frameReq: { ids: keep.length ? keep : null, n: ++frameN } });
   },
+  frameAll: () => set({ frameReq: { ids: null, n: ++frameN } }),
   showParts: (ids, where, copy) => {
     const st = get();
     const keep = ids.filter((id) => st.design.panels[id]);

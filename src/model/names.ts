@@ -206,7 +206,7 @@ function reachesAcross(d: Design, id: string, parentId: string, cid: string): bo
  * each name is mapped back to the board the issue points at (its target, or
  * the pair of a joint message) and shown as its label ("Front wall").
  */
-export function issueVars(d: Design, i: { vars: Record<string, string | number>; target: { kind: 'panel' | 'detail' | 'shape' | 'none'; id: string }; pair?: [string, string] }, t: T): Record<string, string | number> {
+export function issueVars(d: Design, i: { key?: string; vars: Record<string, string | number>; target: { kind: 'panel' | 'detail' | 'shape' | 'none'; id: string }; pair?: [string, string] }, t: T): Record<string, string | number> {
   const v = { ...i.vars };
   const targetPanel = i.target.kind === 'panel' ? i.target.id : d.order.find((id) => d.panels[id]?.details.some((x) => x.id === i.target.id));
   const swap = (k: string, id: string | undefined) => {
@@ -220,7 +220,19 @@ export function issueVars(d: Design, i: { vars: Record<string, string | number>;
     swap('other', i.pair[0] === targetPanel ? i.pair[1] : i.pair[0]);
   }
   swap('panel', targetPanel);
+  // E2: the shapes a made model leaves faces of, by their names ("Torus 1")
+  if ((i.key === 'val.uncovered' || i.key === 'val.uncovered1') && typeof v.shapes === 'string') v.shapes = v.shapes.split(',').filter(Boolean).map((id) => shapeName(d, id, t)).join(', ');
   return v;
+}
+
+/** "Box 2": a shape's name for the student (its own, else its kind and its number among shapes of that kind). */
+export function shapeName(d: Design, id: string, t: T): string {
+  const sc = d.sculpt;
+  const s = sc?.shapes[id];
+  if (!sc || !s) return '';
+  if (s.name) return s.name;
+  const n = Object.values(sc.shapes).filter((x) => x.kind === s.kind).map((x) => x.id).indexOf(id) + 1;
+  return t('sculpt.named', { kind: t(`sculpt.kind.${s.kind}` as MsgKey), n });
 }
 
 /** The face a made model stands on: a level board whose middle is the lowest of all; null when none is (a diamond). */

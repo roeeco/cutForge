@@ -65,6 +65,13 @@ export function validate(d: Design): Issue[] {
   const issues: Issue[] = [];
   const name = (id: string) => d.panels[id]?.name ?? '?';
   const guides = constructionSet(d);
+  // SHAPES_STUDIO_PLAN.md E2: a made model that leaves out part of its shape is not ready to cut
+  const gone = d.make?.uncovered;
+  if (gone?.faces.length) {
+    const shapes = [...new Set(gone.faces.flatMap((f) => f.key.replace(/^lid\//, '').split(/\+(?=(?:hole:)?[^:+|]+:)/).map((r) => r.replace(/^hole:/, '').split(':')[0])))];
+    // the shapes by id: named for the student where the message is shown (`issueVars`)
+    issues.push({ key: gone.faces.length === 1 ? 'val.uncovered1' : 'val.uncovered', vars: { n: gone.faces.length, pct: gone.pct, shapes: shapes.filter((id) => d.sculpt?.shapes[id]).join(',') }, target: { kind: 'none', id: '' } });
+  }
   for (const id of d.order) {
     const p = d.panels[id];
     // construction guides are never cut: nothing to check (milestone 28)

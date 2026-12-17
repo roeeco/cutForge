@@ -828,6 +828,8 @@ export const en = {
   'tray.customHeight': "Custom height: this wall keeps its own height.",
   'tray.ownHeight': "Own height",
   'tray.cutHint': "This cut touches a walled edge of a tray: every new straight edge of a tray base gets a wall. Finger notches belong on walls.",
+  'val.uncovered': "The made model leaves out {n} faces of the shape ({shapes}): it covers {pct}% of it. They are lit in 3D",
+  'val.uncovered1': "The made model leaves out a face of the shape ({shapes}): it covers {pct}% of it. It is lit in 3D",
   'val.removed': "A cut removes all of {panel}. It is kept (and shown faintly) so deleting the cut brings it back; it is not in the cut file.",
   'val.empty': "There is nothing to cut yet: make a box or draw a board first.",
   'val.bevel': "A through-cut crosses {panel} at an angle: the laser cuts straight, so it removes a little more than the slanted path.",

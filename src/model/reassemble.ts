@@ -250,6 +250,8 @@ export function reassemble(d: Design, P: Polyhedron, spec0: MakeSpec, unfolding?
   const spec: MakeSpec = { ...spec0, joints: { ...carry.joints, ...(spec0.joints ?? {}) }, edges: { ...carry.cuts, ...(spec0.edges ?? {}) } };
   if (!Object.keys(spec.joints!).length) delete spec.joints;
   if (!Object.keys(spec.edges!).length) delete spec.edges;
+  // E2: what the last model left out is the caller's to measure again (make/coverage.ts)
+  delete spec.uncovered;
   const r = build(d, P, spec, unfolding);
   r.lost = applyCarry(d, P, carry, spec);
   if (lostCount(r.lost)) solve(d);

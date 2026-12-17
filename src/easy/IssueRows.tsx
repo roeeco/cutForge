@@ -112,6 +112,8 @@ function Row({
     const st = useStore.getState();
     st.select(issueSelection(i));
     if (parts.length) st.showParts(parts, where);
+    // E2: the faces a made model leaves out are lit on the 3D stage
+    else if (i.key === 'val.uncovered' || i.key === 'val.uncovered1') st.setView('3d');
     onShow?.();
   };
   return (
