@@ -538,14 +538,15 @@ export function wingGeom(d: Design, c: Connection): ConnGeom | null {
         continue;
       }
       for (const q of b.tabs ?? []) {
-        // the tab's head outside the band, a play off its outer face, and its neck through the band's notch
+        // the tab's head outside the band, a play off its outer face, and its neck through the band's notch;
+        // it lies in the base's own plane, so 3D draws it with the base's slab (`flat`)
         const n0 = q.s - (q.w - clB) / 2, n1 = q.s + (q.w - clB) / 2, hd = Math.max(2, mA.thickness);
         const out0 = off - clB / 2, out1 = out0 - hd;
         const arcPts = (s0: number, s1: number, inward: number) => {
           const k = Math.max(2, Math.ceil(((s1 - s0) / Math.max(1e-9, b.lb)) * arc.turn / 0.05));
           return Array.from({ length: k + 1 }, (_, i) => onArc(j, s0 + ((s1 - s0) * i) / k, inward));
         };
-        g.adds.push({ panelId: base.id, poly: [...arcPts(n0 - hd, n1 + hd, out1), onArc(j, n1 + hd, out0), onArc(j, n1, out0), ...arcPts(n1, n0, off + 0.5), onArc(j, n0, out0), onArc(j, n0 - hd, out0)] });
+        g.adds.push({ panelId: base.id, poly: [...arcPts(n0 - hd, n1 + hd, out1), onArc(j, n1 + hd, out0), onArc(j, n1, out0), ...arcPts(n1, n0, off + 0.5), onArc(j, n0, out0), onArc(j, n0 - hd, out0)], flat: true });
         // its notch up from the band's bottom edge
         g.cuts = [...(g.cuts ?? []), { panelId: A.id, poly: [{ x: X + q.s - q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: -1 }, { x: X + q.s + q.w / 2, y: q.top }, { x: X + q.s - q.w / 2, y: q.top }] }];
       }
