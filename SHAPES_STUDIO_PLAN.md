@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E8 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E9 are done on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -277,6 +277,15 @@ edges where it has some rather than its fingers' sides. Holes, scores and the gu
 piece with no straight run long enough keeps its whole outline. It applies after kerf compensation, changes only the
 file, not the design, and is not offered with printed pictures (their registration marks keep clear of whole
 outlines).
+
+**E9, measured, no change needed (2026-12-17).** Lamina tests a net by union area because shapely's predicates miss a
+fan past 360° at a saddle vertex. The unfolder here never relied on such predicates: it measures each pair of placed
+faces' shared area exactly (separating axes for convex pairs, polygon clipping otherwise), and a pair overlapping
+anywhere, a saddle's wedge included, refuses the join. Measured on an L, a plus, a T-pipe and two crossed pipes
+(2 to 28 saddle vertices each) in card 0.5, corrugated 1.6 and 4: every piece's union area equals the sum of its faces'
+areas, and the export check (`netOverlaps`) finds nothing on the made model. With a thickness, what faces share beyond
+their creases is the corner slivers a crease's shift leaves, no larger at a saddle than on a shape with none.
+`tests/saddles.test.ts` keeps it so (and fails, every case, with the face check switched off).
 
 ## 6. Questions for the owner
 
