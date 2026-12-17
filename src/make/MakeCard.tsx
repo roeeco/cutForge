@@ -115,6 +115,10 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
     } else if (p.kind === 'tiny' || p.kind === 'sliver') {
       text = t(p.kind === 'tiny' ? 'make.p.tiny' : 'make.p.sliver');
       fixes.push({ key: 'make.fix.fewer', run: fewer });
+    } else if (p.kind === 'thick') {
+      // E6: the folds of a thick sheet use the faces up: fewer, bigger faces, or boards
+      text = t(p.n === 1 ? 'make.p.thick1' : 'make.p.thick', { n: p.n ?? 0, t: d.material.thickness });
+      fixes.push({ key: 'make.fix.fewer', run: fewer });
     } else text = t('make.p.open');
   }
   return (

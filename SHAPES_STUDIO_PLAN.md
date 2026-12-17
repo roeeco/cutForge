@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E5 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E6 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -253,6 +253,13 @@ too), so a long card or corrugated board is cut across where it crosses nothing,
 (`tests/plywood184.test.ts`, card 0.5, corrugated 1.6 and 4). A fold piece too big is still split by the unfolder,
 along its cuts, into pieces that fit; one face bigger than the sheet still says so and offers a smaller shape. A
 half-lap join waits for W4's splitter.
+
+**E6, built (2026-12-17).** `thickFaces` in `src/model/polyhedron.ts`, on *Fold it* only: a face whose folds would
+take Σ t·tan(θᵢ/2)·Lᵢ > 2·area is one problem on the Make card (*N faces are too small to fold in a 4 mm sheet*,
+with *Fewer faces*). What it found: the face counts Make picks by itself (`autoFacets`) already keep faces wide enough
+for the sheet, and a tiny or narrow face is said by its own check first, so it is a net under those. Across cones,
+pyramids, gems, wedges, roofs and prisms of 10–80 mm, flat to tall, on corrugated 1.6 and 4, it alone caught a squat
+cone (Ø20 × 10) in corrugated 4. Faces another check names are not said twice.
 | — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
 
 ## 6. Questions for the owner

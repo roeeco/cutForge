@@ -2926,6 +2926,8 @@ export const en = {
   'make.p.tooMany': "{n} faces is more than a model takes (200)",
   'make.p.tiny': "A face is too small to cut well",
   'make.p.sliver': "A face is too narrow to cut well",
+  'make.p.thick': "{n} faces are too small to fold in a {t} mm sheet: their folds would take them up",
+  'make.p.thick1': "A face is too small to fold in a {t} mm sheet: its folds would take it up",
   'make.p.open': "The shape is not closed: an edge has no face on one side",
   'make.foldedTitle': "Folded",
   'make.boardsTitle': "Built from boards",

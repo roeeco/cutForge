@@ -6,7 +6,7 @@
 // Pure and deterministic: ids come from keys, the unfolder's seed is the design's id.
 import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3, WallInsert } from './types';
 import type { EdgeKey, FaceKey, PEdge, Polyhedron } from './polyhedron';
-import { polyIssues, type PolyIssue } from './polyhedron';
+import { polyIssues, thickFaces, type PolyIssue } from './polyhedron';
 import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
 import { addSeamNet, boardId, seamId } from './seamNet';
 import { islandOrder, unfold, type Unfolding, type UnfoldIssue, type UnfoldSpec } from './unfold';
@@ -345,6 +345,10 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
   const faces = Object.values(P.faces).filter((f) => !open.has(f.key));
   const last = closingFace(faces.map((f) => ({ key: f.key, n: f.n, area: f.area })));
   if (spec.as === 'fold') {
+    // E6: faces the folds of a sheet this thick would use up (one problem, naming how many; a tiny face is said already)
+    const said = new Set(issues.flatMap((i) => (i.kind === 'poly' && i.issue.face ? [i.issue.face] : [])));
+    const thick = thickFaces(P, mat.thickness, open).filter((k) => !said.has(k));
+    if (thick.length) issues.push({ kind: 'poly', issue: { kind: 'thick', face: thick[0], n: thick.length } });
     // a slit lock's tongues reach past its flap (as slitLock lays them): the unfolder fits the flap and its tongue
     const tongue = lockTongue(mat);
     const flapOf = (e: PEdge) => {

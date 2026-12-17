@@ -48,7 +48,7 @@ export type PEdge = {
   dihedral: number;
 };
 
-export type PolyIssue = { kind: 'open' | 'sliver' | 'tiny' | 'tooMany' | 'nonManifold'; face?: FaceKey; edge?: EdgeKey; n?: number };
+export type PolyIssue = { kind: 'open' | 'sliver' | 'tiny' | 'tooMany' | 'nonManifold' | 'thick'; face?: FaceKey; edge?: EdgeKey; n?: number };
 export type Polyhedron = { faces: Record<FaceKey, PFace>; edges: Record<EdgeKey, PEdge>; issues: PolyIssue[] };
 
 /** A face's input: its rings as vertex indices (the first the outline, counter-clockwise from outside), its key and source. */
@@ -274,6 +274,24 @@ export function polyIssues(P: Polyhedron, t: number): PolyIssue[] {
     else if ((2 * a) / (per || 1) < 1.5 * t) out.push({ kind: 'sliver', face: f.key });
   }
   return out;
+}
+
+/**
+ * SHAPES_STUDIO_PLAN.md E6: the faces a sheet this thick cannot fold round. Each fold takes a strip off the faces it
+ * joins, about dᵢ = t·tan(θᵢ/2) wide for a bend of θᵢ (180° less the dihedral, either way); a face keeps some area
+ * only while Σ dᵢ·Lᵢ ≤ 2·area. Corrugated and thick card on small curved forms run out first.
+ */
+export function thickFaces(P: Polyhedron, t: number, open: Set<FaceKey> = new Set()): FaceKey[] {
+  const eat = new Map<FaceKey, number>();
+  for (const e of Object.values(P.edges)) {
+    if (open.has(e.a) || open.has(e.b)) continue;
+    const bend = Math.min(Math.abs(180 - e.dihedral), 179);
+    const d = t * Math.tan((bend * Math.PI) / 360) * e.len;
+    for (const k of [e.a, e.b]) eat.set(k, (eat.get(k) ?? 0) + d);
+  }
+  return Object.values(P.faces)
+    .filter((f) => !open.has(f.key) && (eat.get(f.key) ?? 0) > 2 * Math.abs(f.area))
+    .map((f) => f.key);
 }
 
 /** The face graph moved by `off` (milestone 130: a lid set down beside its box). */
