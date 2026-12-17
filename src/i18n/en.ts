@@ -2896,6 +2896,7 @@ export const en = {
   'joint.why.tabsLast': "Tabs and slots: this board goes in last, from outside",
   'joint.why.corrTabs': "Tabs and slots: corrugated holds without glue on a seam this long",
   'joint.why.outsideAngle': "Glued edge to edge: tabs and fingers are cut only for corners between 30° and 150°",
+  'joint.why.boss': "Glued edge to face: it stands on that board, as the shape stands on the other",
   'joint.why.short': "Glue: the seam is too short for tabs",
   'joint.why.corrGlue': "Glue flap",
   'joint.why.fingers': "Finger joint, sized to the board's thickness",

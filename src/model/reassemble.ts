@@ -680,10 +680,13 @@ function layFold(d: Design, P: Polyhedron, spec: MakeSpec, u: Unfolding, mat: Ma
 /** Build from boards: a board on each face, corners joined and chosen. */
 function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProfile, faces: Polyhedron['faces'][string][], last: FaceKey | null, issues: MakeIssue[]): MakeResult {
   // boards: one on each face, material inward; corners joined as for any box, then chosen.
-  // A through-hole's walls meet the boards round it along their holes' rims, where no
-  // corner joint can be cut: they are left out and listed (the hole stays a cut-out).
-  const rimWall = (k: FaceKey) => Object.values(P.edges).some((e) => (e.a === k && e.eb.ring > 0) || (e.b === k && e.ea.ring > 0));
-  const walls = faces.filter((f) => rimWall(f.key)).map((f) => f.key);
+  // A face's inner ring is one of two things (SHAPES_STUDIO_PLAN.md E1). A hole's rim: the wall from it goes into the
+  // solid (an outside corner, under 180°); those walls meet the boards round the hole along its rim, where no corner
+  // joint can be cut: they are left out and listed (the hole stays a cut-out). A boss's foot: the wall stands out of
+  // the face (an inside corner, over 180°); its walls are boards like any other, standing on the host board's outer
+  // face, glued there edge to face, and the host board is whole under it.
+  const rings = rimRings(P);
+  const walls = faces.filter((f) => rings.holeWalls.has(f.key)).map((f) => f.key);
   if (walls.length) issues.push({ kind: 'holeWall', n: walls.length });
   // no face faces up: no board can go in last from outside
   if (!last) issues.push({ kind: 'noLast' });
@@ -691,17 +694,25 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
   const order = faces.filter((f) => !walls.includes(f.key)).map((f) => f.key).sort((a, b) => (a === last ? 1 : b === last ? -1 : Math.abs(P.faces[b].area) - Math.abs(P.faces[a].area) || (a < b ? -1 : 1)));
   // boards that meet at a point, or at an edge too sharp or too flat for a joint: the smaller is trimmed where it
   // would run into the other (milestone 187); an edge that takes a joint is cut back by its joint
-  const relief = boardReliefs(P, order, mat.thickness, jointable);
+  const relief = boardReliefs(P, order, mat.thickness, jointable, 0.05, rings.pairs);
   for (const k of order) {
     const f = P.faces[k];
     const r = relief[k];
-    const base = { id: boardId(k), name: `${d.order.length + 1}`, frame: f.frame, side: -1 as const, holes: f.holes, src: k };
+    // a boss's foot is no hole in the board it stands on
+    const feet = rings.feet.get(k);
+    const holes = feet ? f.holes.filter((_, i) => !feet.has(i + 1)) : f.holes;
+    const base = { id: boardId(k), name: `${d.order.length + 1}`, frame: f.frame, side: -1 as const, holes, src: k };
     // a trimmed outline the board refuses (not simple): the face as it is, never a lost board
     const id = (r && addFreePanel(d, { ...base, outer: r.outer, edgeIds: r.edgeIds })) || addFreePanel(d, { ...base, outer: f.outer });
     if (id) ids[k] = id;
   }
   solve(d);
   autoConnect(d);
+  // a boss's walls and the board they stand on: joined below, glued edge to face, never by the general search's corner
+  for (const c of Object.values(d.connections)) {
+    const fa = d.panels[c.a.panelId]?.src?.face, fb = d.panels[c.b.panelId]?.src?.face;
+    if (fa && fb && rings.pairs.has(fa < fb ? `${fa}|${fb}` : `${fb}|${fa}`)) delete d.connections[c.id];
+  }
   // each corner: which face-graph edge it is, then the chooser's joint
   const edgeOfPair = new Map<string, PEdge[]>();
   for (const e of Object.values(P.edges)) {
@@ -780,10 +791,53 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
       d.connections[id] = { id, kind: 'butt', pref: 'butt', a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, seam: true, src: e.key, why: 'joint.why.outsideAngle' };
       joined.add(e.key);
     }
+  // a boss's walls: each foot glued edge to face on the board it stands on (E1)
+  for (const e of rings.boss) {
+    const host = e.ea.ring > 0 ? e.a : e.b, wall = host === e.a ? e.b : e.a;
+    const A = d.panels[ids[wall]], B = d.panels[ids[host]];
+    if (!A || !B || joined.has(e.key)) continue;
+    const ref = wall === e.a ? e.ea : e.eb;
+    const edge = findEdge(A, `e${ref.i}`)?.key;
+    if (!edge) continue;
+    const id = `s:${e.key}`;
+    d.connections[id] = { id, kind: 'butt', pref: 'butt', a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, seam: true, src: e.key, why: 'joint.why.boss' };
+    joined.add(e.key);
+  }
   for (const e of Object.values(P.edges))
     if (ids[e.a] && ids[e.b] && !joined.has(e.key) && e.ea.ring === 0 && e.eb.ring === 0) issues.push({ kind: 'corner', edge: e.key, dihedral: e.dihedral });
   solve(d);
   return { issues };
+}
+
+/**
+ * The inner rings of a face graph's faces, told apart (SHAPES_STUDIO_PLAN.md E1): a hole's rim, whose wall goes into the
+ * solid (the edge's inside angle under 180°), or a boss's foot, whose wall stands out of the face (over 180°). `feet`:
+ * each host face's rings that are all boss feet (1-based, as `RingRef`); `pairs`: host and wall faces of a boss foot
+ * (`a|b`, a before b); `holeWalls`: the faces that are a hole's wall.
+ */
+export function rimRings(P: Polyhedron): { boss: PEdge[]; feet: Map<FaceKey, Set<number>>; pairs: Set<string>; holeWalls: Set<FaceKey> } {
+  const boss: PEdge[] = [];
+  const holeWalls = new Set<FaceKey>();
+  const byRing = new Map<string, boolean>();
+  for (const e of Object.values(P.edges)) {
+    if (!e.ea.ring === !e.eb.ring) continue;
+    const [host, ring, wall] = e.ea.ring > 0 ? [e.a, e.ea.ring, e.b] : [e.b, e.eb.ring, e.a];
+    const isBoss = e.dihedral > 180 + 1e-6;
+    if (isBoss) boss.push(e);
+    else holeWalls.add(wall);
+    const k = `${host}\u0000${ring}`;
+    byRing.set(k, (byRing.get(k) ?? true) && isBoss);
+  }
+  const feet = new Map<FaceKey, Set<number>>();
+  for (const [k, all] of byRing) {
+    if (!all) continue;
+    const [host, ring] = k.split('\u0000');
+    (feet.get(host) ?? feet.set(host, new Set()).get(host)!).add(Number(ring));
+  }
+  const pairs = new Set<string>();
+  for (const e of boss) pairs.add(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`);
+  // a wall that is also a hole's wall elsewhere stays left out (the hole's rim cannot be joined)
+  return { boss: boss.filter((e) => !holeWalls.has(e.a === (e.ea.ring > 0 ? e.a : e.b) ? e.b : e.a)), feet, pairs, holeWalls };
 }
 
 /** Does a board corner along e take a joint (30–150°; an inside corner, past 180°, read from its other side): its boards are not trimmed. */

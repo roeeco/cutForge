@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -113,6 +113,13 @@ floor or on a top.
   material allows. The host board keeps its ring cut only where the boss is hollow.
 - Tests: box + cylinder, box + box, cylinder + cone (a stepped tower), a boss on a sloped face; each on plywood 3 mm
   and corrugated 4 mm: no face of the shape missing, every board joined.
+- **Built (2026-12-17).** `rimRings` in `src/model/reassemble.ts` sorts each inner ring by its edges' dihedral (over
+  180°: the wall stands out of the face, a boss). A host ring whose edges are all boss edges is a foot: the host board
+  keeps no cut-out there. The boss's walls are boards, each glued edge to face on the host's outer face
+  (`joint.why.boss`), with no relief between the two (`boardReliefs`' `skip`). Glue only for now; tabs through slots
+  in the host are left for later. `tests/bosses.test.ts` covers the four cases on both materials, plus a real hole,
+  which still gets its cut-out and its *hole wall* problem. Found on the way: a wedge alone on corrugated 4 mm already
+  has two `val.flapPast` problems, so the test compares against the host alone.
 
 ### E2. The made model must cover the shape
 - **Coverage** (Lamina's idea, written fresh): sample points on the shape's surface and count those that lie on a

@@ -166,10 +166,10 @@ const near = (a: V3, b: V3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + M
 
 /**
  * Each board that gives way, trimmed. `joined(e)`: the edge takes a joint (its own corner
- * cut-back), so its two boards are left alone. Of any other pair that meets (at an edge or a
+ * cut-back), so its two boards are left alone; so are the pairs in `skip` (`a|b`, a before b). Of any other pair that meets (at an edge or a
  * point), the smaller board gives way. Pieces under `min` mm² are not cut.
  */
-export function boardReliefs(P: Polyhedron, faces: FaceKey[], t: number, joined: (e: PEdge) => boolean, min = 0.05): Record<FaceKey, Relief> {
+export function boardReliefs(P: Polyhedron, faces: FaceKey[], t: number, joined: (e: PEdge) => boolean, min = 0.05, skip: Set<string> = new Set()): Record<FaceKey, Relief> {
   const pairs = edgesByPair(P);
   const corners = new Map<FaceKey, V3[]>();
   for (const e of Object.values(P.edges))
@@ -183,6 +183,8 @@ export function boardReliefs(P: Polyhedron, faces: FaceKey[], t: number, joined:
   for (let i = 0; i < sorted.length; i++)
     for (let j = i + 1; j < sorted.length; j++) {
       const a = sorted[i], b = sorted[j];
+      // a pair that meets another way (a boss's wall standing on its host's outer face, SHAPES_STUDIO_PLAN.md E1)
+      if (skip.has(`${a}|${b}`)) continue;
       const shared = pairs.get(`${a}|${b}`) ?? [];
       if (shared.length && shared.every(joined)) continue;
       if (!shared.length && !(corners.get(a) ?? []).some((p) => (corners.get(b) ?? []).some((q) => near(p, q)))) continue;

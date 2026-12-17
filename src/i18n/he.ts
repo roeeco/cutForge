@@ -2879,6 +2879,7 @@ export const he: Record<MsgKey, string> = {
   'joint.why.tabsLast': "לשוניות וחריצים: הלוח הזה נכנס אחרון, מבחוץ",
   'joint.why.corrTabs': "לשוניות וחריצים: גלי מחזיק בלי דבק בתפר ארוך כזה",
   'joint.why.outsideAngle': "מודבק קצה אל קצה: לשוניות ואצבעות נחתכות רק לפינות בין 30° ל־150°",
+  'joint.why.boss': "מודבק קצה אל פאה: הלוח עומד על הלוח השני, כמו שהצורה עומדת על השנייה",
   'joint.why.short': "דבק: התפר קצר מדי ללשוניות",
   'joint.why.corrGlue': "לשונית הדבקה",
   'joint.why.fingers': "חיבור אצבעות, לפי עובי הלוח",
