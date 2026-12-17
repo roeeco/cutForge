@@ -59,8 +59,9 @@ steps (select the cutter, set it to Hole, Shift-click the other, Combine), and t
   anything changes. With two or more shapes the card lists them, each with its own Solid/Hole switch and a button to
   leave it out of the selection.
 - **P3b. The overlap, marked** (owner, 2026-12-17: *"when the user moves one object into another, the overlapped area is
-  marked in a striped pattern of dark and light red"*). Where a selected shape, or a new one being drawn, overlaps
-  another, the common volume is drawn in translucent dark and light red stripes, seen through the solids round it with
+  marked in a striped pattern of dark and light red"*; the same day the red was changed to amber, as red read as an
+  error). Where a selected shape, or a new one being drawn, overlaps
+  another, the common volume is drawn in translucent dark brown and amber stripes, seen through the solids round it with
   their colours showing between the stripes, and it follows a drag live. Every shape shows its edges, drawn over the
   stripes (owner, the same day). It is what a Combine works on; the two-shape card says so, or that they do not overlap yet. Shapes
   already combined into one group are one shape, so nothing inside a group is marked.

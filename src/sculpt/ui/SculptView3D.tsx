@@ -77,7 +77,7 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, hovere
 }
 
 /**
- * Where the selected shapes overlap others (SHAPES_STUDIO_PLAN.md P3): striped dark and light red, drawn through the
+ * Where the selected shapes overlap others (SHAPES_STUDIO_PLAN.md P3): striped dark brown and amber, drawn through the
  * solids, live while a shape is moved into another. It is the volume a Combine works on: a cut takes it away, a join
  * fills it. Shapes already combined into one group are one shape, so what is inside a group is not marked.
  */
@@ -113,7 +113,7 @@ function OverlapMesh({ m, matrix }: { m: Manifold; matrix: ReturnType<typeof par
       </mesh>
       <lineSegments raycast={NO_RAYCAST} renderOrder={9}>
         <edgesGeometry args={[geo, 30]} />
-        <lineBasicMaterial color="#9e1217" transparent opacity={0.45} depthTest={false} />
+        <lineBasicMaterial color="#3a2f1e" transparent opacity={0.45} depthTest={false} />
       </lineSegments>
     </group>
   );

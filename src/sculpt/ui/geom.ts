@@ -63,7 +63,7 @@ export function overlapOf(k: Kernel, sc: Sculpt, a: string, b: string): Manifold
 /** Two boxes share some volume (a quick test before the kernel's). */
 export const boxesMeet = (a: Box3, b: Box3) => [0, 1, 2].every((i) => a.min[i] < b.max[i] && b.min[i] < a.max[i]);
 
-/** The overlap of shapes: translucent stripes of dark and light red, seen through the solids round it, their colours showing through (P3). */
+/** The overlap of shapes: translucent stripes of dark brown and amber (owner, 2026-12-17: red read as an error), seen through the solids round it, their colours showing through (P3). */
 export function overlapMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -74,7 +74,7 @@ export function overlapMaterial(): THREE.ShaderMaterial {
 void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `varying vec3 vW; varying vec3 vN;
 void main(){ float s = step(0.5, fract((vW.x - vW.y + vW.z) / 5.0)); float l = 0.75 + 0.25 * abs(dot(normalize(vN), normalize(vec3(0.3, 1.0, 0.5))));
-vec3 c = mix(vec3(0.66, 0.06, 0.09), vec3(1.0, 0.5, 0.5), s) * l; gl_FragColor = vec4(c, mix(0.5, 0.16, s)); }`,
+vec3 c = mix(vec3(0.227, 0.184, 0.118), vec3(0.961, 0.725, 0.259), s) * l; gl_FragColor = vec4(c, mix(0.5, 0.16, s)); }`,
   });
 }
 

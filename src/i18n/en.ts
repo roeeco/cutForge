@@ -2841,7 +2841,7 @@ export const en = {
   'sculpt.twoChoices': "What should these two shapes become?",
   'sculpt.joinThem': "Join them into one shape",
   'sculpt.cutOutOf': "Cut {cutter} out of {from}",
-  'sculpt.overlapNote': "The red stripes are where they overlap: a cut takes that away, a join fills it.",
+  'sculpt.overlapNote': "The amber stripes are where they overlap: a cut takes that away, a join fills it.",
   'sculpt.noOverlap': "They don’t overlap yet: move one into the other to see what a cut takes away.",
   'sculpt.combineTipList': "To cut a shape out of the others, set it to Hole in the list above.",
   'sketch.titleNew': "New sketch",

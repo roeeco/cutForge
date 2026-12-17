@@ -1470,8 +1470,8 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sh-tile .sh-help { font-size: 11px; color: var(--ink-muted); line-height: 1.25; }
 .sh-swatch { display: inline-block; width: 22px; height: 22px; border-radius: 5px; border: 1px solid #0000001f; }
 .sh-swatch.small { width: 14px; height: 14px; border-radius: 3px; }
-.sh-swatch.overlap { background: repeating-linear-gradient(45deg, #9e1217 0 3px, #f98c8c 3px 6px); vertical-align: -2px; }
-.combine-box .overlap-note { color: #7a1015; }
+.sh-swatch.overlap { background: repeating-linear-gradient(45deg, #3a2f1e 0 3px, #f5b942 3px 6px); vertical-align: -2px; }
+.combine-box .overlap-note { color: var(--ink); }
 .combine-box .overlap-note.none { color: var(--ink-muted); }
 .sh-swatch.hole { background: repeating-linear-gradient(45deg, #c7ccd2 0 3px, #f2f4f6 3px 6px); }
 .partner-btn { width: 100%; justify-content: center; margin-block-end: 10px; }

@@ -2824,7 +2824,7 @@ export const he: Record<MsgKey, string> = {
   'sculpt.twoChoices': "מה יהיו שתי הצורות האלה?",
   'sculpt.joinThem': "איחוד לצורה אחת",
   'sculpt.cutOutOf': "חיתוך {cutter} מתוך {from}",
-  'sculpt.overlapNote': "הפסים האדומים הם האזור שבו הצורות חופפות: חיתוך מסיר אותו, איחוד ממלא אותו.",
+  'sculpt.overlapNote': "הפסים בצבע ענבר הם האזור שבו הצורות חופפות: חיתוך מסיר אותו, איחוד ממלא אותו.",
   'sculpt.noOverlap': "הצורות עדיין לא חופפות: הזיזו אחת לתוך השנייה כדי לראות מה חיתוך יסיר.",
   'sculpt.combineTipList': "כדי לחתוך צורה מתוך האחרות, הגדירו אותה כחור ברשימה למעלה.",
   'sketch.titleNew': "שרטוט חדש",

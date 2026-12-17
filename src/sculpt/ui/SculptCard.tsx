@@ -458,7 +458,7 @@ function TwoShapeChoices({ ids }: { ids: [string, string] }) {
   return (
     <div className="combine-box" data-testid="combine-box">
       <p className="note">{t('sculpt.twoChoices')}</p>
-      {/* P3: the red stripes on the stage are the overlap a Combine works on; or there is none */}
+      {/* P3: the amber stripes on the stage are the overlap a Combine works on; or there is none */}
       {meet !== null && (
         <p className={`note overlap-note ${meet ? '' : 'none'}`} data-testid="overlap-note">
           {meet && <span className="sh-swatch small overlap" aria-hidden />} {t(meet ? 'sculpt.overlapNote' : 'sculpt.noOverlap')}
