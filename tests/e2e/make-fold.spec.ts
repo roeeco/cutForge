@@ -100,7 +100,7 @@ test('the shapes changed: Fold it again makes the model again, and Update from s
 // ONE_FRAME_PLAN.md U1, T3 (decision 10): Build from boards on card changed the material to plywood without saying so
 test('Build from boards on a card design says the board it switches to, and asks first', async ({ page }) => {
   await madeBox(page);
-  await expect(page.getByTestId('make-boards-switch')).toHaveText(' · in Plywood 3 mm');
+  await expect(page.getByTestId('make-boards-switch')).toHaveText('in Plywood 3 mm');
   await expect(page.getByTestId('make-fold-switch')).toHaveText('');
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('app-dialog')).toContainText('Switch this design from Card 0.5 mm (thick paper) to Plywood 3 mm?');
@@ -230,8 +230,17 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
   });
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  // the point on the screen once the view has settled (the camera may still be moving to what was picked)
   const tap = async (x: number, y: number, z: number) => {
-    const p = await S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectSculpt(a[0], a[1], a[2]), [x, y, z]);
+    const at = () => S<{ x: number; y: number }>(page, (a: number[]) => (window as any).__cutforge.projectSculpt(a[0], a[1], a[2]), [x, y, z]);
+    let p = await at();
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(80);
+      const q = await at();
+      const still = Math.hypot(q.x - p.x, q.y - p.y) < 0.5;
+      p = q;
+      if (still) break;
+    }
     await page.mouse.click(p.x, p.y);
   };
   // the gable's card: a lid can be made of it, and it says what it will be

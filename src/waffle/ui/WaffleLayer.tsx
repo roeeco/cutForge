@@ -244,25 +244,41 @@ export function WaffleLayer() {
   const { model, parts } = useWaffle();
   const sel = useStore((s) => s.selection);
   const steps = useStore((s) => s.steps);
+  // S5: after *Slice it* the slices come in once, A's then B's, each sliding down into place (the boards' `assemble`)
+  const assemble = useStore((s) => s.assemble);
   if (!model || model.empty) return null;
   const c = model.frames.a.c;
   if (steps !== null) return <StepsLayer model={model} parts={parts} />;
+  const order = assemble === null ? null : [...parts.filter((p) => p.fam === 'a'), ...parts.filter((p) => p.fam === 'b')].map((p) => p.key);
+  /** How far above its place a part is drawn while the slices come in; null while it has not started. */
+  const drop = (key: string): number | null => {
+    if (!order || assemble === null) return 0;
+    const k = Math.max(0, Math.min(1, assemble * (order.length + 1) - order.indexOf(key)));
+    if (k <= 0) return null;
+    const e = 1 - (1 - k) ** 3;
+    return (1 - e) * (model.y1 - model.y0 + 40);
+  };
   return (
     <>
-      {parts.map((p) => (
-        <Slab
-          key={p.key}
-          p={p}
-          t={model.t}
-          selected={sel?.kind === 'slice' && sel.family === p.fam && sel.id === p.sliceId}
-          dim={false}
-          onDown={(e) => {
-            if (e.button !== 0 || e.intersections[0]?.object !== e.object) return;
-            e.stopPropagation();
-            st().select({ kind: 'slice', family: p.fam, id: p.sliceId });
-          }}
-        />
-      ))}
+      {parts.map((p) => {
+        const off = drop(p.key);
+        if (off === null) return null;
+        return (
+          <Slab
+            key={p.key}
+            p={p}
+            t={model.t}
+            offset={off}
+            selected={sel?.kind === 'slice' && sel.family === p.fam && sel.id === p.sliceId}
+            dim={false}
+            onDown={(e) => {
+              if (e.button !== 0 || e.intersections[0]?.object !== e.object) return;
+              e.stopPropagation();
+              st().select({ kind: 'slice', family: p.fam, id: p.sliceId });
+            }}
+          />
+        );
+      })}
       <SliceArrow />
       <NarrowSpots />
       <ProblemBadges />

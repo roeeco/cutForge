@@ -344,6 +344,18 @@ the house and lamp from boards, the rocket, cup and tree folded, the dog sliced 
 tree was sliced at first, but its cone tips were too thin to slice. *Letter* waits for a text shape. Tests:
 `tests/shapesS3.test.ts` and the S1/S3 case in `tests/e2e/shapes-port.spec.ts`.
 
+**S4, built (2026-12-17).** The shape stage draws a solid in the working material's colour: paper white for card,
+kraft for corrugated, birch for plywood (`materialTint` in `src/sculpt/ui/colors.ts`), with the material's roughness.
+A quarter of the shape's own colour stays in it, so two shapes are still told apart (P1). The card's swatches follow
+the stage. The stage's *Colours* button, beside *Follow*, puts the plain colours back (`viewPrefs.shapeColours`).
+Holes keep their striped look, and the overlap stripes read on all three materials. There are no textures: the
+kernel's meshes have no UVs to lay a grain on.
+
+**S5, built (2026-12-17).** Two of the three ways already played once after Make. *Fold it* folds up over 1.5 s
+(`playFold`). *Build from boards* brings the boards in one after another (`playAssembly`, milestone 40); the S0
+screenshots caught that part-way. *Slice it* now plays too: the A slices, then the B slices, each slides down into its
+place over the same `assemble` time (`WaffleLayer`), in the steps view's order (W5, *B down*). Then it stops.
+
 ## 5. Engine upgrades (phase 4, each on its own)
 
 | # | Upgrade | Helps | Size |

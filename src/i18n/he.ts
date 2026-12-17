@@ -2802,6 +2802,8 @@ export const he: Record<MsgKey, string> = {
   'outcome.choose': "ליצור כ־",
   'view.follow': "מעקב",
   'view.followHelp': "התצוגה פונה אל הצורה שבחרתם, ומתקרבת כשהיא קטנה מכדי לעבוד עליה",
+  'view.colours': "צבעים",
+  'view.coloursHelp': "צבעים פשוטים לצורות, במקום המראה של החומר שממנו ייעשו",
   'view.frame': "מיקוד",
   'view.frameSel': "מיקוד התצוגה בצורה שנבחרה",
   'view.frameAll': "מיקוד התצוגה בכל הפסל",

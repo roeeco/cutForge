@@ -13,6 +13,7 @@ import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, par
 import { ScaleFrame } from './ScaleFrame';
 import { isIdQ, m4, m4Mul, qConj, qMul, qRot, Q_ID } from '../xform';
 import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
+import { materialRoughness, materialTint } from './colors';
 import { faceAtHit, featuresOf, moved, snapOnFace, snapTranslate, snapTurn, type Features, type SnapFace, type SnapMark } from '../snap';
 import { showSnap, SnapMarks, snapSets } from './SnapMarks';
 import { Gizmo, OverlayContext, PushPull, mmPerPx, useRayFromScreen } from '../../views/widgets';
@@ -64,12 +65,16 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, hovere
   const hole = !!s.hole || asHole;
   const mat = useMemo(() => (hole ? holeMaterial(dim) : null), [hole, dim]);
   useEffect(() => () => mat?.dispose(), [mat]);
-  // P1: a selected shape keeps its own colour (two selected shapes stay told apart), tinted and outlined
-  const color = s.color ?? shapeColor(index);
+  // P1: a selected shape keeps its own colour (two selected shapes stay told apart), tinted and outlined; S4: in the
+  // working material's look unless the stage's *Colours* is on
+  const plain = useStore((st) => !!st.viewPrefs.shapeColours);
+  const own = s.color ?? shapeColor(index);
+  const color = plain ? own : materialTint(d.material.kind, own);
+  const rough = plain ? 0.75 : materialRoughness(d.material.kind);
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} onPointerMove={onMove} onPointerOut={onOut} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
-        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={0.75} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
+        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={rough} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
       </mesh>
       {/* every shape shows its edges (owner, 2026-12-17), drawn after the overlap's stripes so the forms read through
           them; stronger when selected, teal when a click would pick it */}
@@ -877,6 +882,7 @@ export function SculptView3D() {
   const ghost = useStore((s) => s.pending?.kind === 'sculpt');
   const [fit, setFit] = useState(0);
   const follow = useStore((s) => s.viewPrefs.follow !== false);
+  const colours = useStore((s) => !!s.viewPrefs.shapeColours);
   const hasSel = useStore((s) => selectedShapeIds(s.selection).length > 0 && s.sculpt.stage === 'shape');
   const xform = useStore((s) => s.sculpt.xform);
   const nSel = useStore((s) => selectedShapeIds(s.selection).length);
@@ -947,6 +953,9 @@ export function SculptView3D() {
         <div className="cluster">
           <button className={`txt ${follow ? 'on' : ''}`} aria-pressed={follow} onClick={() => useStore.getState().setPrefs({ follow: !follow })} title={t('view.followHelp')} data-testid="follow-view">
             <Icon name="solo" size={16} /> {t('view.follow')}
+          </button>
+          <button className={`txt ${colours ? 'on' : ''}`} aria-pressed={colours} onClick={() => useStore.getState().setPrefs({ shapeColours: !colours })} title={t('view.coloursHelp')} data-testid="shape-colours">
+            {t('view.colours')}
           </button>
         </div>
         <button className="frame-btn" onClick={() => setFit((f) => f + 1)} title={`${t(hasSel ? 'view.frameSel' : 'view.frameAll')} (Home)`} data-testid="fit-view">

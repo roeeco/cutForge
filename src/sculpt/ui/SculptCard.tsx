@@ -13,6 +13,7 @@ import { scaleSelection, selectionFrame } from './ScaleFrame';
 import { placePrimitive } from './SculptView3D';
 import { OutcomeChoices } from './OutcomeChoices';
 import { overlapOf, shapeColor, worldBox } from './geom';
+import { materialTint } from './colors';
 import { shapeTile } from './tiles';
 import { activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected, selectAllShapes, startPartner, stopPartner, ungroupSelected } from './commands';
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
@@ -71,11 +72,12 @@ function SolidHoleTiles({ hole, mixed, color, onChange, testId }: { hole: boolea
   );
 }
 
-/** A shape's colour on the stage (its own, or its place's). */
+/** A shape's colour on the stage (its own, or its place's), in the material's look unless *Colours* is on (S4). */
 function colorOf(d: Design, id: string): string {
   const sc = d.sculpt!;
   const i = sc.order.indexOf(id);
-  return sc.shapes[id]?.color ?? shapeColor(i >= 0 ? i : 0);
+  const own = sc.shapes[id]?.color ?? shapeColor(i >= 0 ? i : 0);
+  return st().viewPrefs.shapeColours ? own : materialTint(d.material.kind, own);
 }
 
 /** Move | Turn | Size: which handles the selection shows on the stage. */
@@ -578,6 +580,8 @@ function OutcomeCard() {
 
 export function SculptCard() {
   const t = useT();
+  // the swatches follow the stage's *Colours* (S4)
+  useStore((s) => !!s.viewPrefs.shapeColours);
   const tool = useStore((s) => s.tool);
   const stage = useStore((s) => s.sculpt.stage);
   const sel = useStore((s) => s.selection);

@@ -336,6 +336,8 @@ export type ViewPrefs = {
   turnStep: number;
   /** The shape stage's camera frames what is selected (on unless set to false). */
   follow?: boolean;
+  /** The shape stage's solids in plain colours, not the working material's look (S4; the look unless set). */
+  shapeColours?: boolean;
   /** The stage's boards see-through, so dividers and what is inside show through the walls (the toggle on the stage). */
   seeThrough?: boolean;
   /** Open sections of the settings card, as last left by this viewer; absent: the defaults (see DesignSettings). */
