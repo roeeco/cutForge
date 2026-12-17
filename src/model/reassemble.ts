@@ -7,11 +7,11 @@
 import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3, WallInsert } from './types';
 import type { EdgeKey, FaceKey, PEdge, Polyhedron } from './polyhedron';
 import { polyIssues, thickFaces, type PolyIssue } from './polyhedron';
-import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
+import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, jointWorks, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
 import { addSeamNet, boardId, seamId } from './seamNet';
 import { islandOrder, unfold, type Unfolding, type UnfoldIssue, type UnfoldSpec } from './unfold';
 import { netGroups, netOverlaps } from './pieces';
-import { chooseJoint, closingFace, type SeamCtx, type SeamRole } from './jointChoice';
+import { bossJoint, chooseJoint, closingFace, type SeamCtx, type SeamRole } from './jointChoice';
 import { cornerFit, MAX_CORNER, MIN_CORNER } from './seams';
 import { boardReliefs } from './boardRelief';
 import { FACE, findEdge, panelEdges } from './edges';
@@ -797,7 +797,9 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
       d.connections[id] = { id, kind: 'butt', pref: 'butt', a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, seam: true, src: e.key, why: 'joint.why.outsideAngle' };
       joined.add(e.key);
     }
-  // a boss's walls: each foot glued edge to face on the board it stands on (E1)
+  // a boss's walls: each foot on the board it stands on (E1), held by tabs through slots in it where the material
+  // and the foot's length allow (`bossJoint`), else glued edge to face; the student's pick (tabs or glued) wins
+  const feet: string[] = [];
   for (const e of rings.boss) {
     const host = e.ea.ring > 0 ? e.a : e.b, wall = host === e.a ? e.b : e.a;
     const A = d.panels[ids[wall]], B = d.panels[ids[host]];
@@ -806,8 +808,24 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     const edge = findEdge(A, `e${ref.i}`)?.key;
     if (!edge) continue;
     const id = `s:${e.key}`;
-    d.connections[id] = { id, kind: 'butt', pref: 'butt', a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, seam: true, src: e.key, why: 'joint.why.boss' };
+    const picked = spec.joints?.[e.key];
+    const ch = picked === 'tabslot' || picked === 'butt' ? { kind: picked, params: picked === 'tabslot' ? { tabs: bossJoint(mat, e.len, 90).params.tabs ?? 1 } : {}, why: 'joint.why.yours' as MsgKey } : bossJoint(mat, e.len, 360 - e.dihedral);
+    d.connections[id] = { id, kind: ch.kind, pref: ch.kind, a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, ...(ch.kind === 'butt' ? { seam: true as const } : {}), ...ch.params, src: e.key, why: ch.why, ...(picked === ch.kind ? { picked: true as const } : {}) };
+    if (ch.kind === 'tabslot') feet.push(id);
     joined.add(e.key);
+  }
+  if (feet.length) {
+    solve(d);
+    // tabs that cannot be cut there (a slot past the host board's edge, or too near it): glued edge to face instead
+    let back = false;
+    for (const id of feet) {
+      const c = d.connections[id];
+      if (jointWorks(d, c)) continue;
+      Object.assign(c, { kind: 'butt', pref: 'butt', tabs: null, seam: true, why: 'joint.why.boss' });
+      delete c.picked;
+      back = true;
+    }
+    if (back) solve(d);
   }
   for (const e of Object.values(P.edges))
     if (ids[e.a] && ids[e.b] && !joined.has(e.key) && e.ea.ring === 0 && e.eb.ring === 0) issues.push({ kind: 'corner', edge: e.key, dihedral: e.dihedral });

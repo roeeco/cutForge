@@ -93,6 +93,19 @@ export function chooseJoint(c: SeamCtx): SeamChoice {
 }
 
 /**
+ * A boss's foot (SHAPES_STUDIO_PLAN.md E1): a wall standing on another board's outer face. Plywood and corrugated
+ * board hold it with tabs through slots in that board, as a closing seam's tabs are sized, where the foot is long
+ * enough and the wall leans no further than a board joint takes (`lean`, its angle off the face); else, and on card,
+ * which holds no tab through a slot as thin as itself, it is glued edge to face.
+ */
+export function bossJoint(mat: MaterialProfile, len: number, lean: number): SeamChoice {
+  const t = mat.thickness;
+  const long = mat.kind === 'plywood' ? len >= 4 * t : mat.kind === 'corrugated' && len >= (t > 2 ? 3 * Math.max(8, 5 * t) : 30);
+  if (long && lean >= BOARD_MIN && lean <= BOARD_MAX) return { kind: 'tabslot', params: { tabs: mat.kind === 'plywood' ? Math.max(1, Math.round(len / 40)) : tabsFor(mat, len) }, why: 'joint.why.bossTabs' };
+  return { kind: 'butt', params: {}, why: 'joint.why.boss' };
+}
+
+/**
  * Which face (or board) closes a closed form last: the largest facing up (its outward
  * normal nearest +y), ties to the larger; boards go in through it from outside.
  */

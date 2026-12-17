@@ -1,6 +1,7 @@
 // SHAPES_STUDIO_PLAN.md E1: a boss (a shape standing on another's face) on boards. Its walls used to be left out as if
 // they were a hole's (the host board got a hole, the boss's top floated, and the cut step said Ready to cut). Now its
-// walls are boards standing on the host board's outer face, glued there edge to face, and the host is whole under it.
+// walls are boards standing on the host board's outer face, held there by tabs through slots in it (plywood, and
+// corrugated where the foot is long enough) or glued edge to face, and the host is whole under it but for those slots.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { kernel, type Kernel } from '../src/sculpt/kernel';
 import { addShape, createWaffleDesign, groupShapes, primitiveShape } from '../src/sculpt/ops';
@@ -9,6 +10,7 @@ import { reassemble, rimRings } from '../src/model/reassemble';
 import { FACE } from '../src/model/edges';
 import { boardId } from '../src/model/seamNet';
 import { validate } from '../src/model/validate';
+import { jointWorks } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
 import type { Design, Shape3 } from '../src/model/types';
 
@@ -62,7 +64,7 @@ const CASES: [string, S[]][] = [
 describe('bosses on boards (E1)', () => {
   for (const m of [PLY, CORR4])
     for (const [name, shapes] of CASES)
-      it(`${name} in ${m.id}: every face a board, every board joined, the boss glued on its host`, () => {
+      it(`${name} in ${m.id}: every face a board, every board joined, the boss held on its host`, () => {
         const { d, poly, r } = boards(shapes, m);
         const rr = rimRings(poly);
         expect(rr.boss.length).toBeGreaterThan(0);
@@ -71,10 +73,21 @@ describe('bosses on boards (E1)', () => {
         // every face of the shape has its board
         const made = new Set(d.order.map((id) => d.panels[id]?.src?.face));
         expect(Object.keys(poly.faces).filter((f) => !made.has(f))).toEqual([]);
-        // each foot glued edge to face on the host board, the host whole under it
-        const feet = Object.values(d.connections).filter((c) => c.why === 'joint.why.boss');
+        // each foot on the host board, edge to face: tabs through slots in it on plywood (each slot in the host), glued
+        // where the material or the foot's length holds no tab, the host whole under it but for its slots
+        const keys = new Set(rr.boss.map((e) => e.key));
+        const feet = Object.values(d.connections).filter((c) => c.src && keys.has(c.src));
         expect(feet.length).toBe(rr.boss.length);
-        for (const c of feet) expect(c.b.edge).toBe(FACE);
+        for (const c of feet) {
+          expect(c.b.edge).toBe(FACE);
+          expect(c.kind === 'tabslot' ? 'joint.why.bossTabs' : 'joint.why.boss').toBe(c.why);
+          if (c.kind === 'tabslot') {
+            expect(jointWorks(d, c)).toBe(true);
+            expect(c.geom!.holes.length).toBeGreaterThan(0);
+            expect(c.geom!.holes.every((h) => h.panelId === c.b.panelId)).toBe(true);
+          } else expect(c.kind).toBe('butt');
+        }
+        if (m === PLY) expect(feet.every((c) => c.kind === 'tabslot')).toBe(true);
         // (a face's holes are cut-outs on its board)
         for (const [host] of rr.feet) expect(cutOuts(d, host)).toBe(0);
         expect(joinedAll(d)).toBe(true);
