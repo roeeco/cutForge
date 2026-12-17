@@ -336,6 +336,14 @@ problem's faces and edges to the made boards cut from them (`Panel.src.face`) an
   unfolder's to answer, not this item's.
 Tests: `tests/shapesS6.test.ts`.
 
+**S3, built (2026-12-17).** Under *Add your first shape*, *or start from a ready form*: House, Rocket, Cup, Lamp,
+Dog and Tree (`src/sculpt/starters.ts`), each with a small line drawing. A tap puts the form on the stage as one named
+group of ordinary shapes, selected and framed. The student can resize it, work inside it or ungroup it. The S0
+run's dog took 32 actions; this is one. Each starter makes the way its test makes it, with no problem to look at:
+the house and lamp from boards, the rocket, cup and tree folded, the dog sliced (`tests/shapesS3.test.ts`). The
+tree was sliced at first, but its cone tips were too thin to slice. *Letter* waits for a text shape. Tests:
+`tests/shapesS3.test.ts` and the S1/S3 case in `tests/e2e/shapes-port.spec.ts`.
+
 ## 5. Engine upgrades (phase 4, each on its own)
 
 | # | Upgrade | Helps | Size |

@@ -169,3 +169,45 @@ test.describe('Quick build', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test('S1, S3: a starter on the empty stage is one group of plain shapes, selected; the quarter turn and Select all on the card', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByTestId('mat-card-0.5').click();
+  await page.getByTestId('tpl-shapes').click();
+  await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId('starters')).toBeVisible();
+  await page.getByTestId('starter-dog').click();
+  await expect(page.getByTestId('first-shape')).toHaveCount(0);
+  const got = await S<{ order: { name: string; kids: string[] }[]; sel: string[] }>(page, () => {
+    const s = (window as any).__cutforge.store.getState();
+    const sc = s.design.sculpt;
+    return { order: sc.order.map((id: string) => ({ name: sc.shapes[id].name, kids: sc.shapes[id].children.map((k: string) => sc.shapes[k].kind) })), sel: s.selection?.ids ?? [] };
+  });
+  expect(got.order).toHaveLength(1);
+  expect(got.order[0].name).toBe('Dog');
+  expect(got.order[0].kids).toEqual(['box', 'box', 'box', 'box', 'box', 'sphere']);
+  expect(got.sel).toHaveLength(1);
+  // the only shape: no *Combine with another shape* on the card, and the hint does not name it
+  await expect(page.getByTestId('shape-partner')).toHaveCount(0);
+  await expect(page.getByTestId('sculpt-hint')).toHaveText('Drag an arrow or the square to move it.');
+  // Turn: three quarter turns
+  await page.getByTestId('xform-turn').click();
+  await expect(page.getByTestId('shape-quarter')).toBeVisible();
+  await page.getByTestId('shape-quarter-y').click();
+  const q = await S<number[]>(page, () => {
+    const sc = (window as any).__cutforge.store.getState().design.sculpt;
+    return sc.shapes[sc.order[0]].q;
+  });
+  expect(Math.abs(q[1])).toBeCloseTo(Math.SQRT1_2, 3);
+  // nothing selected: with one shape there is nothing for *Select all*; with a second, it picks both
+  await S(page, () => (window as any).__cutforge.store.getState().select(null));
+  await expect(page.getByTestId('select-all')).toHaveCount(0);
+  await page.getByTestId('sculpt-tool-shapes').click();
+  await page.getByTestId('shape-tile-box').click();
+  await S(page, () => (window as any).__cutforge.store.getState().select(null));
+  await page.getByTestId('select-all').click();
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().selection?.ids.length ?? 0)).toBe(2);
+  expect(errors).toEqual([]);
+});

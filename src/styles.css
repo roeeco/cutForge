@@ -431,6 +431,10 @@ textarea { width: 100%; resize: vertical; }
 .first-board .fb-or { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--ink-faint); font-size: 12px; margin-block: 2px; }
 .first-board .fb-or::before, .first-board .fb-or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .first-board .fb-exact { width: 100%; min-height: 40px; border-radius: var(--r-md); }
+/* S3: the starters under *Add your first shape*, three to a row */
+.first-board .starters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+.first-board .starter { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px 6px; font-size: 12px; border-radius: var(--r-md); color: var(--ink); }
+.first-board .starter svg { color: var(--accent); }
 .first-board .fb-mat { margin-block-start: 4px; font-size: 12px; color: var(--ink-muted); text-decoration: none; text-align: center; }
 .first-board .fb-mat:hover { color: var(--accent); text-decoration: underline; }
 .fb-exact { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
