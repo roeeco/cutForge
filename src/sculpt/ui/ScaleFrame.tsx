@@ -12,7 +12,7 @@ import { canStretch, scaleShape, scaleShapes, shapeSize } from '../scale';
 import { parentMatrix } from '../ops';
 import { m4, m4Apply, m4InvAffine, m4Mul, type M4 } from '../xform';
 import { unionBox, worldBox, type Box3 } from './geom';
-import { closestOnLine, DimLabel, mmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { closestOnLine, DimLabel, mmPerPx, useMmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
 import { snapAxis, type Features, type SnapMark } from '../snap';
 import { showSnap, snapSets } from './SnapMarks';
 
@@ -189,6 +189,9 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     return geo;
   }, [fr && JSON.stringify(fr)]);
+  // the measurements stand clear of the box, outside the side handles they used to cover: a fixed gap on screen
+  const centre: V3 = fr ? m4Apply(fr.M, [mid(fr.box, 0), mid(fr.box, 1), mid(fr.box, 2)]) : [0, 0, 0];
+  const gap = 44 * useMmPerPx(centre);
   if (!fr || !lines) return null;
   const b = fr.box;
   const handles = handlesOf(b, stretchable);
@@ -217,9 +220,9 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
           }}
         />
       ))}
-      <DimLabel at={P([mid(b, 0), b.min[1], b.max[2]])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
-      <DimLabel at={P([b.max[0], b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
-      <DimLabel at={P([b.max[0], mid(b, 1), b.max[2]])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
+      <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
+      <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
+      <DimLabel at={P([b.max[0] + gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
       {!stretchable && (
         <StageHtml position={P([mid(b, 0), b.max[1], mid(b, 2)])}>
           <span className="w-dim note" data-testid="scale-group-first">

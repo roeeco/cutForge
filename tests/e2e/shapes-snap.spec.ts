@@ -97,3 +97,38 @@ test('a shape dragged onto a top snaps to its middle; with the magnet, onto a si
   expect(up[2]).toBeCloseTo(1, 5);
   expect(errors).toEqual([]);
 });
+
+test('the size handles on the near sides are not under their measurements; one dragged lines up with the next shape', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const [a] = await twoBoxes(page);
+  await S(page, (id: string) => {
+    const st = (window as any).__cutforge.store.getState();
+    st.setSculpt({ xform: 'size' });
+    st.select({ kind: 'shape', id, ids: [id] });
+  }, a);
+  const handleAt = (id: string) => S<{ x: number; y: number } | null>(page, (id: string) => (window as any).__cutforge.handleSculpt(id), id);
+  let last = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await handleAt('scale-xx'));
+    const still = now !== 'null' && now === last;
+    last = now;
+    return still;
+  }, { intervals: [150] }).toBe(true);
+  // nothing of the page lies over the near side handles (the W and D measurements used to)
+  for (const id of ['scale-xx', 'scale-zx']) {
+    const h = (await handleAt(id))!;
+    expect(await S<string>(page, (p: { x: number; y: number }) => document.elementFromPoint(p.x, p.y)?.tagName ?? '', h)).toBe('CANVAS');
+  }
+  const h = (await handleAt('scale-xx'))!;
+  const from = await at(page, 30, 0, 0), to = await at(page, 73.4, 0, 0);
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.down();
+  await page.mouse.move(h.x + (to.x - from.x) / 2, h.y + (to.y - from.y) / 2, { steps: 4 });
+  await page.mouse.move(h.x + (to.x - from.x), h.y + (to.y - from.y), { steps: 4 });
+  await expect(page.getByTestId('snap-word')).toHaveText('Lined up');
+  await page.mouse.up();
+  const s = await S<{ size: number[]; at: number[] }>(page, (id: string) => (window as any).__cutforge.store.getState().design.sculpt.shapes[id], a);
+  expect(s.size[0]).toBeCloseTo(105, 5);
+  expect(errors).toEqual([]);
+});
