@@ -158,9 +158,14 @@ export function own<T>(x: T): T {
 /** Largest distance of a circle's chord from the circle (mm). */
 export const CHORD_TOL = 0.02;
 
-/** Segments around a full circle of radius r so the chord error stays within CHORD_TOL (at most 360). */
+/**
+ * Segments around a full circle of radius r so the chord error stays within CHORD_TOL (at most 360), a multiple of 4:
+ * with a vertex at each quarter the faceted circle is as wide and as deep as the circle, and centred on it. A shape's
+ * size is measured on its faceted body (`shapeSize`), so with any other count a cylinder typed 60 wide was made a
+ * little wider and moved off its centre, and the cone typed onto it did not meet it (S0's rocket, refused).
+ */
 export function circleSegments(r: number): number {
   if (!(r > CHORD_TOL)) return 8;
   const n = Math.ceil(Math.PI / Math.acos(1 - CHORD_TOL / r));
-  return Math.max(8, Math.min(360, n));
+  return Math.max(8, Math.min(360, Math.ceil(n / 4) * 4));
 }

@@ -24,10 +24,25 @@ const countOf = (f: Facets, s: Shape3) => (typeof f === 'number' ? f : f(s));
 /** A count to name an extrusion's facets by (its roles do not change with the automatic count). */
 const nameCount = (f: Facets) => (typeof f === 'number' ? f : DEFAULT_FACETS.card);
 
+/** Make's grid (mm): finer than any laser cuts, coarser than a size measured off by a hair. */
+export const MAKE_GRID = 0.05;
+const snap = (x: number) => Math.round(x / MAKE_GRID) * MAKE_GRID;
+/**
+ * A shape with its place and size on Make's grid. Two shapes meant to meet but a hair apart (a cylinder made 60.03
+ * wide by a size measured on its faces, with the cone typed onto it 60.01 and 0.005 mm off its centre: S0's rocket)
+ * met in slivers a few thousandths of a millimetre wide, faces too small to fold, and the net ran into itself.
+ */
+function onGrid(s: Shape3): Shape3 {
+  const at = s.at.map(snap) as Shape3['at'];
+  const size = s.size?.map((x) => Math.max(MAKE_GRID, snap(x))) as Shape3['size'];
+  return { ...s, at, ...(size ? { size } : {}) };
+}
+
 /** A copy of the shapes with every curved one cut into flat facets: its own count, `byShape`'s, or `facets`. */
 export function facetedCopy(sc: Sculpt, facets: Facets, byShape: Record<string, number> = {}): Sculpt {
   const shapes: Sculpt['shapes'] = {};
-  for (const [id, s] of Object.entries(sc.shapes)) {
+  for (const [id, s0] of Object.entries(sc.shapes)) {
+    const s = onGrid(s0);
     const n = byShape[id] ?? s.facets ?? countOf(facets, s);
     if (CURVED.has(s.kind)) shapes[id] = { ...s, facets: n };
     // a box's or prism's rounded corners: faces per full turn, as a cylinder's (a quarter corner of 12 is 3)
