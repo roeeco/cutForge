@@ -19,12 +19,14 @@ import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
 import { LazySculptView, LazySketchView } from './sculpt/ui/lazy';
-import { isSculpture } from './sculpt/ops';
+import { isSculpture, shapeViewHosts } from './sculpt/ops';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
 import { wantsPhone } from './phone/route';
 
 // Fold it and Build from boards (milestones 126, 127): their code loads with the shape kernel
 registerOutcomeLoader(() => import('./make/register'));
+// Slice it (SHAPES_STUDIO_PLAN.md W0): the waffle's pieces and stage-2 editor, likewise
+registerOutcomeLoader(() => import('./waffle/load').then((m) => m.loadWaffle()));
 
 // Loaded when first used (code splitting, 20 November): the cut plan and face-on view with the 2D editing, the
 // download dialog with the export and print code, the teacher's view, and the sentence's development page.
@@ -88,8 +90,8 @@ export function App() {
   // a sculpture design loads the shape kernel (milestone 120); box designs never do
   const sculpture = useStore((s) => isSculpture(s.design));
   const sketching = useStore((s) => !!s.sketch);
-  // a made sculpture's stage 2 is the Workshop's own 3D view of its boards
-  const shapeStage = useStore((s) => s.sculpt.stage === 'shape' || !s.design.outcome);
+  // a made sculpture's stage 2 is the Workshop's own 3D view of its boards (a waffle's is the shape view's, W0)
+  const shapeStage = useStore((s) => shapeViewHosts(s.design, s.sculpt.stage));
   useEffect(() => {
     if (!sculpture || useStore.getState().sculpt.ready) return;
     loadShapes().then(

@@ -162,6 +162,19 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 - Its kernel work moves to the Make Worker (the unfolder already runs there).
 - Done when PR #6's own tests and e2e spec pass on main, and a sphere, a torus and a house slice clean on plywood 3 mm,
   corrugated 4 mm and card.
+- **Built (2026-12-17).** `src/waffle/**` and its four test files came over by path from `claude/waffle-mode` (no shared
+  history with main any more, so no merge was possible either). What changed on the way: the `WaffleSpec` types and
+  `Design.waffle`; a `slice` selection and issue target; `partOf` in main's `{ group, id, label }` form; its strings
+  in English and Hebrew (*Waffle*, not the old *2 Waffle*; the tiny-bits line with its singular). On main a sculpture
+  with no outcome is not made yet, so the tests' designs say `outcome: 'waffle'`. *Slice it* is the third Make button
+  and the third choice on the workbench card (its picture the waffle's three-quarter thumbnail, *8 parts · plywood*,
+  through a new `preview` hook on `OutcomeUi`, so `src/sculpt` still imports nothing from `src/waffle`). It clears
+  boards an earlier Make left and stores only the outcome: the slices are cut from the shapes whenever drawn. Its
+  stage 2 is the shape view with the waffle's own layer and card (`shapeViewHosts`), not the boards' Workshop view.
+  The download and class submission count pieces, not boards, so a waffle can be sent. PR #6's e2e spec runs on main's
+  path (Shapes, *Slice it*, steps, SVG with its parts counted, reload). A sphere, a torus and a house slice clean in
+  plywood 3, corrugated 4 and card (`tests/waffleShapes.test.ts`). The kernel work stays on the main thread for now:
+  each of those derives in under 45 ms here, so the Worker waits for a form that is slow.
 
 ### W1. Slots that hold in production
 - **Fit:** a slot width per material from the profile's clearance, with a **fit-test strip** in the cut file: the

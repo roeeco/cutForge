@@ -37,7 +37,7 @@ import { panelCellGrid } from './cellGrid';
 import { motionBoundaryPairs } from './mate';
 import { motionIssues } from './motionChecks';
 
-export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'none'; id: string };
+export type IssueTarget = { kind: 'panel'; id: string } | { kind: 'detail'; id: string } | { kind: 'shape'; id: string } | { kind: 'slice'; id: string; family: 'a' | 'b' } | { kind: 'none'; id: string };
 /** `pair`: the two panels a joint message is about (both are selected when it is clicked). */
 export type Issue = { key: MsgKey; vars: Record<string, string | number>; target: IssueTarget; pair?: [string, string] };
 

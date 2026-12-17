@@ -1,6 +1,6 @@
 import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
-import { isSculpture } from '../sculpt/ops';
+import { isSculpture, shapeViewHosts } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
 import { QUICK_KEYS, startAction } from '../easy/QuickRail';
 import { useEffect } from 'react';
@@ -163,7 +163,7 @@ export function handleKey(e: KeyboardEvent) {
       if (isTyping(e)) return;
       if (sketching) return void sketchKey(e);
       // a sculpture's shape stage has its own keys; once made, stage 2 and the cut plan use the box keys
-      if (isSculpture(s.design) && s.view === '3d' && (s.sculpt.stage === 'shape' || !s.design.outcome)) return void sculptKey(e);
+      if (isSculpture(s.design) && s.view === '3d' && shapeViewHosts(s.design, s.sculpt.stage)) return void sculptKey(e);
       const sel = s.selection;
       const ids = selectedDetailIds(sel);
       // Guided (milestone 105) has no clipboard: a paste would wait for ✓, which Guided never asks for

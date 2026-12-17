@@ -60,6 +60,7 @@ import { MateBoardSection, MatePickCard, RelocateBanner } from './MateUI';
 import { useMatePick } from '../store/matePick';
 import { MotionSection } from './MotionUI';
 import { CLOSED_STOP, hasStageLid, snapFoldSlider } from '../views/foldPhase';
+import { shapeViewHosts } from '../sculpt/ops';
 
 const OP_ICONS = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
 
@@ -73,7 +74,7 @@ export function Inspector() {
   useEffect(() => setMore(false), [sel]);
   // a sculpture's card (milestone 120): the shape stage, and stage 2 until boards are selected on it (an assembly
   // step's own pick keeps it, ONE_FRAME_PLAN.md U4: the steps were gone after their first press)
-  const sculptCard = useStore((s) => s.design.kind === 'waffle' && (s.sculpt.stage === 'shape' || !s.design.outcome || s.selection?.kind === 'shape' || !s.selection || s.selection === s.stepSel) && s.view !== '2d' && s.view !== 'solo');
+  const sculptCard = useStore((s) => s.design.kind === 'waffle' && (shapeViewHosts(s.design, s.sculpt.stage) || s.selection?.kind === 'shape' || !s.selection || s.selection === s.stepSel) && s.view !== '2d' && s.view !== 'solo');
   const view = useStore((s) => s.view);
   const sketching = useStore((s) => s.view === 'sketch' && !!s.sketch);
   if (sculptCard) return view === 'sketch' ? null : <LazySculptCard />;

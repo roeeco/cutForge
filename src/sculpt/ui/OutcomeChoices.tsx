@@ -1,4 +1,4 @@
-// The two ways to make the form, shown (ONE_FRAME_PLAN.md U5): on the workbench's card, with at least one shape, each
+// The ways to make the form (*Slice it* too since SHAPES_STUDIO_PLAN.md W0), shown (ONE_FRAME_PLAN.md U5): on the workbench's card, with at least one shape, each
 // of *Fold it* and *Build from boards* shows a small picture of this form made that way and one line (*1 piece ·
 // card*, *7 boards · plywood*), from a dry run of Make on a copy of the design (src/make/preview.ts). A press is the
 // stage bar's: it makes the form that way (asking first when it changes the board).
@@ -21,13 +21,23 @@ export function OutcomeChoices() {
   const [kernelTick, bump] = useState(0);
   useEffect(() => onKernel(() => bump((n) => n + 1)), []);
   useEffect(() => onOutcomes(() => bump((n) => n + 1)), []);
-  const keys = Object.fromEntries(PLANNED_OUTCOMES.map((id) => [id, previewKey(d, id as 'fold' | 'boards')]));
+  // an outcome with its own preview (the waffle) says what it depends on; Make's dry run otherwise
+  const keyOf = (id: OutcomeId) => {
+    const o = outcomeUi(id);
+    return o?.preview ? (o.previewKey?.(d) ?? id) : id === 'waffle' ? 'waffle' : previewKey(d, id as 'fold' | 'boards');
+  };
+  const dry = (id: OutcomeId) => {
+    const o = outcomeUi(id);
+    if (o?.preview) return o.preview(d);
+    return id === 'waffle' ? Promise.resolve(null) : dryMake(d, id as 'fold' | 'boards');
+  };
+  const keys = Object.fromEntries(PLANNED_OUTCOMES.map((id) => [id, keyOf(id)]));
   const want = PLANNED_OUTCOMES.map((id) => keys[id]).join('#');
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => {
       for (const id of PLANNED_OUTCOMES)
-        void dryMake(d, id as 'fold' | 'boards').then((p) => live && setGot((g) => ({ ...g, [id]: { key: keys[id], p } })));
+        void dry(id).then((p) => live && setGot((g) => ({ ...g, [id]: { key: keys[id], p } })));
     }, SETTLE_MS);
     return () => {
       live = false;
@@ -49,7 +59,7 @@ export function OutcomeChoices() {
               ? t('make.outcomeWorking')
               : p === null
                 ? t('make.outcomeNot')
-                : t(id === 'fold' ? 'make.outcomeFold' : 'make.outcomeBoards', { n: p.n, material: t(`make.kind.${p.material.kind}` as MsgKey) });
+                : t(id === 'fold' ? 'make.outcomeFold' : id === 'waffle' ? 'make.outcomeWaffle' : 'make.outcomeBoards', { n: p.n, material: t(`make.kind.${p.material.kind}` as MsgKey) });
           return (
             <button key={id} className="make-outcome" disabled={!ready || sketching || p === null} title={t(HELP[id])} onClick={() => pressOutcome(id)} data-testid={`make-pick-${id}`} data-state={p === undefined ? 'working' : p === null ? 'none' : 'ready'}>
               <span className="mo-pic" aria-hidden>

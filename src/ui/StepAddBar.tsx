@@ -91,6 +91,8 @@ export function StepAddBar() {
   if (!on || hidden || (view !== '3d' && !solo) || (step === 'cut' && !solo)) return null;
   const sculpture = isSculpture(d);
   const workbench = sculpture && (stage === 'shape' || !d.outcome);
+  // a sliced waffle's stage 2: its card and steps bar are its own (W0)
+  if (sculpture && stage === 'make' && d.outcome === 'waffle') return null;
   // Workshop's tools are its rail's; only the workbench's ways to make the form are here
   if (workshop && (!workbench || solo)) return null;
   let body: ReactNode;

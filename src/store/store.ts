@@ -43,6 +43,8 @@ export type Selection =
   | { kind: 'detail'; id: string; ids: string[] }
   /** Sculpture designs (milestone 120): one or more 3D shapes; `id` is the last clicked. */
   | { kind: 'shape'; id: string; ids: string[] }
+  /** The waffle (SHAPES_STUDIO_PLAN.md W0): a slice of family A or B, by its id. */
+  | { kind: 'slice'; family: 'a' | 'b'; id: string }
   | null;
 
 /** Ids of the selected shapes (empty when none). */
@@ -50,8 +52,9 @@ export function selectedDetailIds(s: Selection): string[] {
   return s?.kind === 'detail' ? s.ids : [];
 }
 /** What clicking an export-check message selects: the shape, the panel, or both panels of a joint message. */
-export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape' | 'none'; id: string }; pair?: [string, string] }): Selection {
-  // a sculpture's checks select a shape, or nothing
+export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape' | 'slice' | 'none'; id: string; family?: 'a' | 'b' }; pair?: [string, string] }): Selection {
+  // a sculpture's checks select a shape, a waffle's slice, or nothing
+  if (i.target.kind === 'slice') return { kind: 'slice', family: i.target.family ?? 'a', id: i.target.id };
   if (i.target.kind === 'shape') return { kind: 'shape', id: i.target.id, ids: [i.target.id] };
   if (i.target.kind === 'none') return null;
   if (i.target.kind === 'detail') return { kind: 'detail', id: i.target.id, ids: [i.target.id] };
@@ -775,6 +778,7 @@ function validSelection(d: Design, s: Selection): Selection {
   if (s.kind === 'panel') return panelSel(selectedPanelIds(s).filter((id) => d.panels[id]));
   if (s.kind === 'edge') return d.panels[s.panelId] ? s : null;
   if (s.kind === 'shape') return shapeSel(s.ids.filter((id) => !!d.sculpt?.shapes[id]));
+  if (s.kind === 'slice') return d.outcome === 'waffle' ? s : null;
   const ids = s.ids.filter((x) => d.order.some((id) => d.panels[id]?.details.some((y) => y.id === x)));
   return detailSel(ids);
 }

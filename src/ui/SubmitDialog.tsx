@@ -8,6 +8,7 @@ import { useStore, useT } from '../store/store';
 import { useEscape } from '../store/hooks';
 import { api, type ApiError, type ClassInfo } from '../net/api';
 import { validate } from '../model/validate';
+import { pieceCopies } from '../model/pack';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { Design } from '../model/types';
 import { matIdOf, matOf, mixedMaterials } from '../model/materials';
@@ -24,6 +25,8 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState(d.name);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error' | 'profile'; error?: string; cls?: ClassInfo }>({ kind: 'idle' });
   const issues = useMemo(() => validate(d), [d]);
+  // what is cut: boards, or a sculpture's own parts (a waffle's slices have no boards)
+  const nothing = useMemo(() => !pieceCopies(d).length, [d]);
 
   const send = async (design: Design) => {
     setState({ kind: 'sending' });
@@ -146,7 +149,7 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
         <div className="modal-actions">
           <button onClick={onClose}>{t('sub.close')}</button>
           {state.kind !== 'done' && state.kind !== 'profile' && (
-            <button className="primary" onClick={start} disabled={state.kind === 'sending' || !d.order.length} data-testid="submit-go">
+            <button className="primary" onClick={start} disabled={state.kind === 'sending' || nothing} data-testid="submit-go">
               {state.kind === 'sending' ? t('sub.sending') : t('sub.send')}
             </button>
           )}

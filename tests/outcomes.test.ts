@@ -14,10 +14,10 @@ import { parseProject, serializeProject } from '../src/model/serialize';
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
 
 describe('outcomes', () => {
-  it('src/sculpt imports nothing from src/waffle, and src/waffle is not here', () => {
+  it('src/sculpt imports nothing from src/waffle (it registers itself, SHAPES_STUDIO_PLAN.md W0)', () => {
     const bad = files('src/sculpt').filter((f) => /\.(ts|tsx)$/.test(f) && /from '(\.\.\/)+(waffle)\//.test(readFileSync(f, 'utf8')));
     expect(bad).toEqual([]);
-    expect(readdirSync('src').includes('waffle')).toBe(false);
+    expect(readdirSync('src').includes('waffle')).toBe(true);
   });
 
   it('a sculpture with no outcome is not made yet: no pieces, no checks', async () => {

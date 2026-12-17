@@ -349,8 +349,8 @@ export function ExportDialog() {
         )}
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
-          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!d.order.length || blocked}>
-            {issues.length && d.order.length ? t('export.anyway') : t('export.go')}
+          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!pieces || blocked}>
+            {issues.length && pieces ? t('export.anyway') : t('export.go')}
           </button>
         </div>
       </div>

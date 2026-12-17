@@ -1303,7 +1303,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         )}
       </div>}
       {fHint && <div className="view-hint" dir={uiDir()}>
-        {d.order.length === 0 ? t('view.empty2d') : tool === 'text' ? t('tool.hint.text') : shapeTool ? t('tool.hint.shape2d') : solo ? t('tool.hint.select2d') : net ? t(netGhost ? 'net.buildHint' : 'net.hint') : t('pack.hint')}
+        {d.order.length === 0 && !layout.placed.length ? t('view.empty2d') : tool === 'text' ? t('tool.hint.text') : shapeTool ? t('tool.hint.shape2d') : solo ? t('tool.hint.select2d') : net ? t(netGhost ? 'net.buildHint' : 'net.hint') : t('pack.hint')}
       </div>}
       </div>}
     </div>

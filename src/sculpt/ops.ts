@@ -23,6 +23,12 @@ export function createWaffleDesign(material: MaterialProfile = DEFAULT_MATERIAL)
 export const isWaffle = (d: Pick<Design, 'kind'>) => d.kind === 'waffle';
 /** A sculpture design: made of shapes (whatever its outcome makes of them). `kind` stays 'waffle' in files. */
 export const isSculpture = (d: Pick<Design, 'kind'>) => d.kind === 'waffle';
+/**
+ * The shape view hosts the stage: the workbench (the shape stage, or nothing made yet), or a sliced waffle, whose
+ * slices are cut from the shapes live and drawn by its own layer there (SHAPES_STUDIO_PLAN.md W0). A made *Fold it*
+ * or *Build from boards* is the Workshop's own 3D view of its boards instead.
+ */
+export const shapeViewHosts = (d: Pick<Design, 'outcome'>, stage: 'shape' | 'make') => stage === 'shape' || !d.outcome || d.outcome === 'waffle';
 
 /** The design's shapes (made when missing: a waffle file with no `sculpt` opens empty). */
 export function sculptOf(d: Design): Sculpt {

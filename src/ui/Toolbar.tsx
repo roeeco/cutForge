@@ -12,6 +12,7 @@ import { LINE_TYPES } from '../model/lines';
 import { tellUser } from './AppDialog';
 import { PARTS, type PartKind } from '../model/parts';
 import { NumField } from './NumField';
+import { shapeViewHosts } from '../sculpt/ops';
 
 /** The Shapes tool's footprints (milestone 75), in the menu's order. */
 const FEET: { id: ShapeFoot; key: MsgKey; icon: string; kbd?: string; only3d?: boolean }[] = [
@@ -57,7 +58,7 @@ function targetPanel(): string | null {
 /** The tool rail: Workshop's tools, or Quick build's five actions (milestone 37). */
 export function Toolbar() {
   // a sculpture's shape stage has its own rail (milestone 120); once made, stage 2 and the cut plan use the box tools
-  const shapes = useStore((s) => s.design.kind === 'waffle' && (s.sculpt.stage === 'shape' || !s.design.outcome) && s.view !== '2d' && s.view !== 'solo');
+  const shapes = useStore((s) => s.design.kind === 'waffle' && shapeViewHosts(s.design, s.sculpt.stage) && s.view !== '2d' && s.view !== 'solo');
   const view = useStore((s) => s.view);
   const sketching = useStore((s) => s.view === 'sketch' && !!s.sketch);
   const workshop = shown(useFeature('rail.tools'));

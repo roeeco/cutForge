@@ -719,6 +719,8 @@ export type Design = {
    * boards, or later the waffle's slices). Absent: not made yet (SHAPES_TO_DIELINES_PLAN.md decision 11).
    */
   outcome?: OutcomeKind;
+  /** The waffle's slicing (outcome `waffle`, SHAPES_STUDIO_PLAN.md W0). Absent: the defaults (WAFFLE_MODE.md §6.1). */
+  waffle?: WaffleSpec;
   /** Milestone 126: how the shapes were made into boards (the Make card's settings and the student's choices by key). Absent: not made. */
   make?: MakeSpec;
   /**
@@ -773,6 +775,35 @@ export type MakeSpec = {
 };
 
 /** What a sculpture's shapes become (SHAPES_TO_DIELINES_PLAN.md decision 1). */
+/** How a sculpture is sliced into a waffle (WAFFLE_MODE.md §6.1; brought over from `claude/waffle-mode`). */
+export type WaffleSpec = {
+  /** Family A's direction in top view (degrees about the vertical); family B is at +90°. */
+  turn: number;
+  a: WaffleFamily;
+  b: WaffleFamily;
+  /** Slot width = thickness + clearance (mm). Absent: the material's clearance. */
+  clearance?: number;
+  base?: BasePlate;
+};
+
+export type WaffleFamily = {
+  /** Even spacing: how many slices, or the gap between them (mm). */
+  spacing: { by: 'count'; n: number } | { by: 'gap'; mm: number };
+  /**
+   * Set once the student moves, adds or deletes a slice: each slice's position (mm along the
+   * family's normal, from the solid's centre) and a stable id. Absent: evenly spaced.
+   */
+  slices?: { id: string; at: number }[];
+};
+
+export type BasePlate = {
+  shape: 'rect' | 'round' | 'outline';
+  /** How far it reaches beyond the sculpture's footprint (mm). */
+  margin: number;
+  /** The sculpture is cut flat this far above its lowest point (mm); the plate's top is there. */
+  flat: number;
+};
+
 export type OutcomeKind = 'fold' | 'boards' | 'waffle';
 
 /** A sculpture design's shapes (WAFFLE_MODE.md §4 on `claude/guided-mode`). */

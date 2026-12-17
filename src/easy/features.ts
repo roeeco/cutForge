@@ -350,6 +350,12 @@ export const SECTIONS: Record<string, Feature | null> = {
   'lid-sides': null,
   // ONE_FRAME_PLAN.md U5: the two ways to make the form, each with its picture and one line (by 'start.shapes')
   'make-outcomes': null,
+  // SHAPES_STUDIO_PLAN.md W0: the waffle's card, by 'start.shapes' (its families, the selected slice, its plate, its checks)
+  'family-a': null,
+  'family-b': null,
+  'slice-card': null,
+  'plate-fields': null,
+  'waffle-checks': null,
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
   // milestone 104: the outline being edited in the 2D view

@@ -10,9 +10,9 @@ import { shapesChanged } from '../make/can';
 import { switchLabel } from '../make/ask';
 import { Icon } from './icons';
 
-export const NAME: Record<string, MsgKey> = { fold: 'make.fold', boards: 'make.boards' };
-export const HELP: Record<string, MsgKey> = { fold: 'make.foldHelp', boards: 'make.boardsHelp' };
-const ICON: Record<string, string> = { fold: 'fold', boards: 'finger' };
+export const NAME: Record<string, MsgKey> = { fold: 'make.fold', boards: 'make.boards', waffle: 'make.waffle' };
+export const HELP: Record<string, MsgKey> = { fold: 'make.foldHelp', boards: 'make.boardsHelp', waffle: 'make.waffleHelp' };
+const ICON: Record<string, string> = { fold: 'fold', boards: 'finger', waffle: 'halflap' };
 
 /**
  * A Make button pressed (the add bar's, or one of the workbench card's two ways, U5): the made model as it is, unless
@@ -43,7 +43,7 @@ export function MakeButtons() {
             <Icon name={ICON[id]} />
             <span>{t(NAME[id])}</span>
             {/* the board it switches to, when the design's cannot make it (U1, T3); the press asks first */}
-            {ready && !(outcome === id && !changed) && (
+            {ready && id !== 'waffle' && !(outcome === id && !changed) && (
               <small className="switch-to" data-testid={`make-${id}-switch`}>
                 {switchLabel(lang, id as 'fold' | 'boards', material)}
               </small>

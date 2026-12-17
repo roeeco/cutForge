@@ -8,8 +8,8 @@ import type { Design, OutcomeKind } from '../model/types';
 export type OutcomeId = OutcomeKind;
 /** Every outcome a file may name, in the order Make offers them. */
 export const OUTCOMES: OutcomeId[] = ['fold', 'boards', 'waffle'];
-/** The two Make offers before any outcome has registered its code (milestone 120: shown greyed, *coming next*). */
-export const PLANNED_OUTCOMES: OutcomeId[] = ['fold', 'boards'];
+/** The Make offers, shown greyed (*coming next*) until an outcome has registered its code (milestone 120; *Slice it* since W0). */
+export const PLANNED_OUTCOMES: OutcomeId[] = ['fold', 'boards', 'waffle'];
 export type OutcomeUi = {
   id: OutcomeId;
   /** The i18n key of its name (the second stage's label when it is the only one). */
@@ -28,6 +28,13 @@ export type OutcomeUi = {
   load: () => Promise<unknown>;
   /** Delete pressed in stage 2 with its own selection. */
   onDelete?: () => void;
+  /**
+   * What it would make of the design, for the workbench's choices (ONE_FRAME_PLAN.md U5): how many parts, from what,
+   * and a small picture; null when nothing. Absent: Make's own dry run (*Fold it*, *Build from boards*).
+   */
+  preview?: (d: Design) => Promise<{ n: number; material: import('../model/types').MaterialProfile; picture: string | null } | null>;
+  /** What its preview depends on (it is run again when this changes). */
+  previewKey?: (d: Design) => string;
 };
 
 const registry = new Map<string, OutcomeUi>();
