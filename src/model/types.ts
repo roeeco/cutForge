@@ -19,6 +19,8 @@ export type MaterialProfile = {
   nameKey: string;
   thickness: number; // measured thickness (mm)
   kerf: number; // laser kerf width (mm)
+  /** Machine or setup label used for production compatibility. */
+  setup?: string;
   clearance: number; // joint fit clearance (mm)
   /** Extra length a real crease takes up, beyond folding about the middle of the corner (mm, a calibration; 0 by default). Before schema 11: a strip added outside every fold. */
   foldAllowance: number;

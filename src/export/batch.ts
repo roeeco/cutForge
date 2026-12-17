@@ -1,6 +1,5 @@
-// Teacher batching: pieces from several students' projects (same material
-// and thickness) packed onto shared sheets with the same packer and export
-// code students use, each piece labelled with its owner on the guide layer.
+// Pack compatible student or project pieces onto shared sheets, each with
+// its owner on the guide layer.
 import type { Design } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { createDesign } from '../model/ops';
@@ -8,14 +7,49 @@ import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '
 import { polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
 import { compensatePiece, kissPanels, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
+import { bendOf, mixedMaterials } from '../model/materials';
+import { lineDashes } from '../model/lines';
 import { pieceLabel } from './label';
 import { refitArcs } from '../geom/arcfit';
 
 export type BatchItem = { design: Design; label: string; id: string };
 /** `skipped`: the items (by id) that could not be included, e.g. a damaged submission. */
-export type BatchResult = { sheets: PreparedSheet[]; errors: PrepError[]; skipped: string[] } | { error: 'mixed' | 'empty' };
+export type BatchResult = { sheets: PreparedSheet[]; errors: PrepError[]; skipped: string[] } | { error: 'mixed' | 'mixedDesign' | 'empty' };
 
-export const sameMaterial = (a: Design, b: Design) => a.material.kind === b.material.kind && Math.abs(a.material.thickness - b.material.thickness) < 1e-6;
+function settings(d: Design, mode: KerfMode) {
+  const m = d.material;
+  const bend = bendOf(m);
+  const lines = lineDashes(m);
+  return {
+    material: [m.kind, m.thickness], kerf: [m.kerf, mode], fit: m.clearance,
+    setup: m.setup ?? '', sheet: [m.sheetW, m.sheetH, d.sheetMargin, d.sheetSpacing],
+    orientation: [m.grain, !!d.allowRotate],
+    bends: [m.foldAllowance, bend.smoothR, bend.patternR, bend.pitch, bend.k, bend.strain ?? 0.016, lines.perf, lines.crease],
+  };
+}
+
+/** Production settings that must agree before two designs share sheets. */
+export const productionKey = (d: Design, mode: KerfMode) => JSON.stringify(settings(d, mode));
+
+export function productionDifferences(designs: readonly Design[], mode: KerfMode = 'nominal') {
+  const [first, ...rest] = designs.map((d) => settings(d, mode));
+  if (!first) return [];
+  return (Object.keys(first) as (keyof typeof first)[]).filter((k) =>
+    rest.some((current) => JSON.stringify(current[k]) !== JSON.stringify(first[k])));
+}
+
+export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal') {
+  const groups = new Map<string, BatchItem[]>();
+  for (const item of items) {
+    const key = productionKey(item.design, mode);
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group, i) => ({
+    number: i + 1, items: group, material: group[0].design.material, result: batchExport(group, mode),
+  }));
+}
 
 /** The kiss-score note (the export's own words; a teacher's batch has no student language). */
 const KISS_UP = 'THIS SIDE UP (kiss scores)', KISS_UP_SHORT = 'UP';
@@ -47,28 +81,26 @@ function label(text: string, w: number, h: number): TaggedContour[] {
 
 export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'): BatchResult {
   if (!items.length) return { error: 'empty' };
-  if (items.some((it) => !sameMaterial(it.design, items[0].design))) return { error: 'mixed' };
+  if (items.some((it) => mixedMaterials(it.design))) return { error: 'mixedDesign' };
+  const key = productionKey(items[0].design, kerfMode);
+  if (items.some((it) => productionKey(it.design, kerfMode) !== key)) return { error: 'mixed' };
   const first = items[0].design;
   const synth = createDesign(first.material);
   synth.sheetMargin = first.sheetMargin;
   synth.sheetSpacing = first.sheetSpacing;
+  synth.allowRotate = first.allowRotate;
   // one submission that cannot be cut (a damaged design) is left out and named, never the whole batch
   const skipped: string[] = [];
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
   const copies: (PieceCopy & { owner: string; kiss: boolean })[] = items.flatMap((it, i) => {
     try {
       const k = kissPanels(it.design);
-      // the batch accepts each design's working material as the first's (same kind and thickness): its
-      // pieces go on the shared sheets, cut with the first design's profile (BUGFIX_PLAN B20)
-      const own = it.design.material.id;
-      return pieceCopies(it.design).map((c) => ({ ...c, mat: c.mat === own ? first.material.id : c.mat, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, kiss: c.panels.some((n) => k.has(n.panelId)) }));
+      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, kiss: c.panels.some((n) => k.has(n.panelId)) }));
     } catch {
       skipped.push(it.id);
       return [];
     }
   });
-  // boards of their own material: each material on its own sheets (grouped by material, like a student's export)
-  for (const it of items) if (it.design.materials) synth.materials = { ...(synth.materials ?? {}), ...it.design.materials };
   const placements = pack(synth, copies);
   const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === synth.material.id ? {} : { mat: g.mat }) })) }));
   const errors: PrepError[] = [];

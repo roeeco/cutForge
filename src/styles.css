@@ -2075,3 +2075,15 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 @media (hover: hover) and (min-width: 901px) {
   .spec-side .spec-picture { height: clamp(260px, calc(100vh - 466px), 520px); min-height: 0; }
 }
+
+.calibration-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+  color: inherit;
+}
+.calibration-dialog::backdrop { background: #151b2499; }
+.calibration-dialog > * + * { margin-block-start: .7rem; }
+.calibration-dialog fieldset label { display: flex; margin-block: .35rem; }
+.calibration-dialog table { width: 100%; text-align: start; }

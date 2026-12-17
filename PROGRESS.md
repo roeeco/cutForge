@@ -3879,3 +3879,16 @@ the settings card after Start next; short names later).
 - Multiple selection covers shapes, not whole panels; box selection is 2D-only.
 - Half-laps are detected for upright panels only. (A grown panel can now stand on part of an edge, milestone 19.)
 - The production build is split (20 November): libraries in their own files, the cut plan, download dialog, teacher view and font parser loaded when first used.
+
+## Shared mechanisms and material calibration, first release
+
+Fetched main at `47ea0b02c2609e8306df810408f572ed49b203bf`. The ten baseline suites passed 55 tests and skipped three optional Python-backed export checks. Existing SVG and DXF golden files stay in use.
+
+- **Workshop motion.** A mounted board carries fixed mates, grown boards and nested mechanisms through a trial. Pose order follows the spatial hosts independently of the drives. The collision check uses the same trial inputs and reports when a pair needs a physical clearance check.
+- **Experimental Book wheel.** A picture becomes a wheel on either face of a parallel spread. The editor previews placement and turning, and produces the matching bores, artwork, registration marks, and split-pin instructions. Book v3 reads older sessions and preserves files it cannot interpret for download.
+- **Material calibration.** Workshop exports an unoffset square and a numbered fit coupon. Review shows the proposed profile, sheet count, slots, related joints and validation before applying one undoable edit. Named profiles and drafts stay local. The worked example produces a 3.10 mm nominal slot and a 2.95 mm compensated path in SVG and DXF.
+- **Batch integrity.** Projects and classroom submissions split by production settings and receive unique file names. A design using several materials needs an individual export. Classroom material storage validates a compact snapshot before writing it.
+
+Physical verification remains pending for the paper wheel, the reference and fit coupon, and a representative joint. The plan places pull-tab reveals, moving hosts, calibrated bends and running fits, and calibrated Book and class profiles after those trials.
+
+Verification for the first release included English and Hebrew catalog checks, older Book sessions, reversed-order nested motion on a rotated base, mixed-material tracks, calibrated SVG and DXF dimensions, and the Worker class snapshot limits. The focused Playwright runs exercised the Book wheel, calibration and undo, and the five classroom scenarios. The round-trap box and heart box joint-addition checks also fail in the unchanged main checkout.

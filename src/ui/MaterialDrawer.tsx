@@ -18,6 +18,7 @@ import { sheetToSvg } from '../export/svg';
 import { bendTestSheet, testPattern } from '../export/bendTest';
 import { patternsFor } from '../model/bendPatterns';
 import { shown, useFeature } from '../easy/features';
+import { CalibrationDialog } from './CalibrationDialog';
 import { SplitSetting } from './SplitUI';
 
 /** Edit the material's values (thickness, kerf, clearance, …): the drawer and the settings card share it. */
@@ -40,17 +41,19 @@ export function MaterialDrawer() {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
+  const [calibrating, showCalibration] = useState(false);
   const close = () => useStore.getState().set({ drawerOpen: false });
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !calibrating && close();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, []);
+  }, [calibrating]);
   const m = d.material;
   const [testWith, setTestWith] = useState<PatternId | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const gradesOk = shown(useFeature('drawer.grades'));
   const mm = t('unit.mm');
+  const calibrated = m.id.startsWith('cal-');
   const base = ALL_PROFILES.find((x) => x.id === m.id || `${x.id}-custom` === m.id);
   const choose = (mat: MaterialProfile) => {
     if (d.template) {
@@ -110,11 +113,17 @@ export function MaterialDrawer() {
         <p className="note">{m.kind === 'plywood' ? t('mat.joints.ply') : t('mat.joints.paper')}</p>
         <div className="subsection" data-testid="drawer-calibration">
           <h4>{t('drawer.calibration')}</h4>
+          {calibrated && <p dir="auto"><strong>{materialName(t, m)}</strong> · {fmtNum(m.thickness, 2)} {mm}</p>}
+          {calibrated && !ro && <button onClick={() => showCalibration(true)}>{t('cal.edit')}</button>}
+          <div hidden={calibrated}>
+
           <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} onCommit={(v) => setM({ thickness: v })} testId="mat-thickness" />
           <NumField label={t('mat.kerf')} value={m.kerf} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
           <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
           {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
           <p className="note">{t('mat.calibrate')}</p>
+          {!calibrated && !ro && <button disabled={!d.order.length} onClick={() => showCalibration(true)}>{t('cal.title')}</button>}
+          </div>
         </div>
         <div className="subsection" data-testid="drawer-bend">
           {/* how tightly it bends (milestone 62): starting points, to check with a test strip */}
@@ -172,6 +181,7 @@ export function MaterialDrawer() {
           </p>
         </div>
       </aside>
+      {calibrating && <CalibrationDialog close={() => showCalibration(false)} />}
     </>
   );
 }

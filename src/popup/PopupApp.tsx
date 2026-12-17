@@ -7,7 +7,7 @@ import type { P2 } from '../model/types';
 import { BookScene, ArtImage, ArtworkImage, ClosedFootprintView, SideView } from './BookScene';
 import { DEFAULT_CAMERA, pointerIn, projection, turnCamera, vslotWingFrame, type Camera } from './camera';
 import { chooseStepSupport, closedReach, fitMechanism, mechanismConflicts, MAX_MECHANISMS, newStep, resizeSpread, stepRise, type Mechanism, type Step } from './mechanisms';
-import { MakeDialog, ModeDialog, OutlineDialog, SizeDialog, TextDialog } from './PopupDialogs';
+import { MakeDialog, ModeDialog, OutlineDialog, SizeDialog, TextDialog, WheelDialog } from './PopupDialogs';
 import {
   CLEARANCE, MAX_LAYERS, STAND_H_MAX, STEP_D_MAX, STEP_D_MIN, STEP_EDGE, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STEP_W_MIN, TAB,
   alignLayer, alignmentRoom, artLeft, artPositionLimits, artworkSizeLimits, attachStep, bookMode, bookOrientation, changeSurface, clamp,
@@ -18,8 +18,10 @@ import { traceImage } from '../trace';
 import { DimensionSlider } from './DimensionSlider';
 import { advanceLesson, isLessonReady, rewindLesson, startLesson, updateLessonFrame, type Lesson } from './lesson';
 import { sample, sampleKind, sampleVSlot } from './sample';
-import { finishWelcome, loadBook, saveBook, sawWelcome } from './session';
+import { finishWelcome, loadBook, recoveryBook, saveBook, sawWelcome } from './session';
 import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotAlpha, vslotBeta, vslotBetaLimits, vslotDir, vslotFitX, vslotFold, vslotLayout, vslotMount } from './vslot';
+import { MAX_WHEELS, placeWheel, wheelFits, wheelFromLayer, wheelGeometry, wheelInBounds, wheelsFor, type Wheel } from './attachments';
+import { downloadText } from '../ui/download';
 import './popup.css';
 
 type History = { past: Book[]; book: Book; future: Book[] };
@@ -55,6 +57,7 @@ type Drag =
   | { kind: 'layer'; pointer: number; layer: Layer; start: P2; latest?: Layer }
   | { kind: 'mechanism'; pointer: number; mechanism: Mechanism; start: number; latest?: Mechanism }
   | { kind: 'resize'; pointer: number; layer: Layer; corner: ArtCorner; start: P2; frame: { local: (p: P2) => P2 | null }; latest?: Layer }
+  | { kind: 'wheel'; pointer: number; wheel: Wheel; start: number; value: number }
   | { kind: 'orbit'; pointer: number; camera: Camera; start: P2; moved: boolean; clear: boolean };
 
 function useArtworkMissing(art?: Art) {
@@ -71,11 +74,14 @@ export function PopupApp() {
   const [orbit, setOrbit] = useState(false);
   const [selectedId, select] = useState<string>();
   const [closing, setClosing] = useState(false);
-  const [lesson, setLesson] = useState<Lesson | null>(() => sawWelcome() || bookMode(state.book) === 'vslot' || state.book.layers.length || state.book.mechanisms.length ? null : startLesson(false));
+  const [lesson, setLesson] = useState<Lesson | null>(() => recoveryBook() || wheelsFor(state.book).length || sawWelcome() || bookMode(state.book) === 'vslot' || state.book.layers.length || state.book.mechanisms.length ? null : startLesson(false));
+  const [wheelDraft, setWheelDraft] = useState<Wheel>();
+  const [wheelAngles, setWheelAngles] = useState<Record<string, number>>({});
+  const [allowWheels, setAllowWheels] = useState(true);
   const [dialog, setDialog] = useState<'make' | 'outline' | 'text' | 'size' | 'mode'>();
   const [pendingMode, setPendingMode] = useState<BookMode>();
   const [draft, setDraft] = useState<Layer | Mechanism>();
-  const [hint, setHint] = useState<'importError' | 'limit' | 'mechanismLimit'>();
+  const [hint, setHint] = useState<'importError' | 'limit' | 'mechanismLimit' | 'wheelBlocked'>();
   const [storage, setStorage] = useState(true);
   const [importing, setImporting] = useState(false);
   const [drop, setDrop] = useState<ArtworkDrop>();
@@ -91,6 +97,10 @@ export function PopupApp() {
 
   const book = state.book;
   const size = book.size;
+  const recovered = recoveryBook();
+  const wheels = wheelsFor(book);
+  const selectedWheel = !lesson ? wheels.find((w) => w.id === selectedId) : undefined;
+  const wheelProblem = !lesson && wheels.some((w) => !wheelFits(book, w));
   const displayTitle = (['en', 'he'] as const).some((locale) => book.title === translate(locale, 'popup.untitled'))
     ? t('popup.untitled') : book.title;
   const printBook = useMemo(() => displayTitle === book.title ? book : { ...book, title: displayTitle }, [book, displayTitle]);
@@ -117,7 +127,7 @@ export function PopupApp() {
   const selected = shown.layers.find((l) => l.id === (lesson ? 'cabin' : selectedId));
   const selectedMechanism = shown.mechanisms.find((m) => m.id === selectedId);
   const foldArt = selectedMechanism?.kind === 'vfold' ? selectedMechanism.art : undefined;
-  const missing = useArtworkMissing(selected?.art ?? foldArt);
+  const missing = useArtworkMissing(selected?.art ?? foldArt ?? selectedWheel?.art);
   const { supports, conflicts, stepMounts } = useMemo(() => supportLayout(shown), [shown]);
   const vslots = useMemo(() => vslotLayout(shown), [shown]);
   const blockedMechanisms = useMemo(() => mechanismConflicts(shown, supports), [shown, supports]);
@@ -126,7 +136,7 @@ export function PopupApp() {
   const stepFix = overflowingStep ? Math.floor((shown.size.depth - CLEARANCE - stepRise(overflowingStep)) * 10) / 10 : 0;
   const view = projection(currentAngle, lesson ? DEFAULT_CAMERA : camera, shown.size, lesson ? 'horizontal' : orientation);
   const clearance = (layer: Layer) => remaining(layer, shown.size);
-  const empty = !book.layers.length && !book.mechanisms.length;
+  const empty = !book.layers.length && !book.mechanisms.length && !wheels.length;
   const worst = shown.layers.filter((l) => mode === 'vslot' ? l.surface === 'vslot' : l.surface === 'stand').reduce<Layer | undefined>((a, l) => !a || clearance(l) < clearance(a) ? l : a, undefined);
   const invalid = worst && clearance(worst) < CLEARANCE;
   const fix = invalid ? worst : undefined;
@@ -141,7 +151,7 @@ export function PopupApp() {
   }, [lesson?.step]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (lesson || dialog || e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
+      if (lesson || dialog || wheelDraft || e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         edit(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo');
@@ -149,7 +159,7 @@ export function PopupApp() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [lesson, dialog]);
+  }, [lesson, dialog, wheelDraft]);
 
   const patch = (id: string, transform: (layer: Layer) => Layer) => {
     edit((b) => {
@@ -199,6 +209,11 @@ export function PopupApp() {
   const insert = (arts: Art[], where?: PageDrop, replaceId?: string, outlines?: Map<string, P2[]>) => {
     if (!arts.length) return;
     if (replaceId) {
+      if (wheels.some((w) => w.id === replaceId)) {
+        edit((b) => ({ ...b, attachments: wheelsFor(b).map((w) => w.id === replaceId ? { ...w, art: arts[0] } : w) }));
+        select(replaceId);
+        return;
+      }
       const outline = outlines?.get(arts[0].id);
       const mechanism = book.mechanisms.find((m) => m.id === replaceId);
       if (mechanism?.kind === 'step') {
@@ -386,9 +401,28 @@ export function PopupApp() {
     drag.current = { kind: 'resize', pointer: e.pointerId, layer, corner, start, frame };
     svg.current?.setPointerCapture(e.pointerId);
   };
+  const wheelPointer = (e: ReactPointerEvent, wheel: Wheel) => {
+    const p = point(e, wheel.host.face);
+    return p && Math.atan2((p.y - wheel.centre.y) * (wheel.host.face === 'floor' ? -1 : 1), p.x - wheel.centre.x);
+  };
+  const turnWheel = (id: string, value: number) => setWheelAngles((angles) => ({ ...angles, [id]: value }));
+  const startWheel = (e: ReactPointerEvent<SVGGElement>, wheel: Wheel) => {
+    if (closing || lesson || wantsOrbit(e)) return;
+    e.stopPropagation();
+    select(wheel.id);
+    const start = wheelPointer(e, wheel);
+    if (start === null) return;
+    drag.current = { kind: 'wheel', pointer: e.pointerId, wheel, start, value: wheelAngles[wheel.id] ?? 0 };
+    svg.current?.setPointerCapture(e.pointerId);
+  };
   const dragTo = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
+    if (d.kind === 'wheel') {
+      const current = wheelPointer(e, d.wheel);
+      if (current !== null) turnWheel(d.wheel.id, ((d.value + (current - d.start) * 180 / Math.PI) % 360 + 360) % 360);
+      return;
+    }
     if (d.kind === 'orbit') {
       const dx = e.clientX - d.start.x, dy = e.clientY - d.start.y;
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
@@ -440,6 +474,10 @@ export function PopupApp() {
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
     drag.current = undefined;
+    if (d.kind === 'wheel') {
+      if (!commit) turnWheel(d.wheel.id, d.value);
+      return;
+    }
     if (d.kind === 'orbit') {
       if (!commit && d.moved) setCamera(d.camera);
       if (commit && !d.moved && d.clear) select(undefined);
@@ -466,6 +504,11 @@ export function PopupApp() {
   };
 
   const applyMode = (nextMode: BookMode, keepArt: boolean) => {
+    if (keepArt && wheels.length && nextMode !== 'parallel') {
+      setHint('wheelBlocked');
+      setDialog(undefined);
+      return;
+    }
     edit((b) => convertBookMode(b, nextMode, keepArt));
     select(undefined);
     setClosing(false);
@@ -536,6 +579,17 @@ export function PopupApp() {
   const vslotFixX = fix?.surface === 'vslot' ? vslotFitX(fix, shown.size) : undefined;
   const nextFit = fix ? (fix.surface === 'vslot' ? (vslotFixX ?? 0) : fitDepth(fix, shown.size)) : 0;
   const canFix = !!fix && (fix.surface === 'vslot' ? vslotFixX !== undefined : nextFit >= surfaceMin(fix));
+
+  if (recovered) return <div className="popup-app" data-testid="popup-recovery">
+    <header className="popup-header">
+      <a className="popup-brand" href="#" aria-label={t('popup.backToDesigns')}><Logo /><span>{t('app.name')}</span></a>
+    </header>
+    <section className="popup-card">
+      <h2>{t('popup.bookRecovery')}</h2>
+      <p>{t('popup.bookRecoveryHelp')}</p>
+      <button onClick={() => downloadText('cutforge-book-recovery.json', recovered, 'application/json')}>{t('popup.bookRecovery')}</button>
+    </section>
+  </div>;
 
   return (
     <div className="popup-app" data-testid="popup-app" aria-busy={importing}
@@ -622,6 +676,7 @@ export function PopupApp() {
             </>}
           </div>
           <BookScene book={shown} angle={currentAngle} camera={lesson ? DEFAULT_CAMERA : camera} selected={selected} supports={supports}
+            activeWheel={selectedWheel?.id} wheelAngles={wheelAngles} onWheel={startWheel}
             vslotGeoms={vslots.geoms} vslotConflicts={vslots.conflicts}
             mechanismId={drop && 'mechanismId' in drop ? drop.mechanismId : selectedMechanism?.id} blockedMechanisms={blockedMechanisms} lesson={!!lesson} closing={closing}
             sceneRef={svg} label={sceneLabel} drop={drop && 'surface' in drop ? drop : undefined} onSelect={startDrag} onMechanism={startMechanismDrag} onResize={startResize}
@@ -666,11 +721,35 @@ export function PopupApp() {
             {vslotConflict && <p className="popup-warning">{t(vslots.contactConflicts.has(vslotConflict.id) ? 'popup.vslotContact' : 'popup.vslotConflict', { name: vslotConflict.art.name })}</p>}
             {mechanismProblem && <p className="popup-warning">{t('popup.mechanismConflict')}</p>}
             {!fix && !conflict && !vslotConflict && !mechanismProblem && !overflowingStep && <p>{t('popup.checkClear')}</p>}
+            {wheels.length > 0 && <p>{t('popup.wheelClosing', { n: Math.max(...wheels.map((w) => wheelGeometry(w, size.depth).closureGap)) })}</p>}
+            {wheelProblem && <p className="popup-warning">{t('popup.wheelBlocked')}</p>}
+          </section>) : selectedWheel ? (<section className="popup-card popup-inspector" key={selectedWheel.id}>
+            <h2 dir="auto">{selectedWheel.art.name}</h2>
+            <p>{t('popup.wheelTitle')}</p>
+            {missing && <p className="popup-warning">{t('popup.artMissing')}</p>}
+            <label className="popup-inline"><span>{t('popup.wheelTurn')}</span>
+              <input dir="ltr" type="range" min="0" max="360" value={Math.round(wheelAngles[selectedWheel.id] ?? 0)}
+                onChange={(e) => turnWheel(selectedWheel.id, Number(e.target.value))} />
+              <input dir="ltr" type="number" min="0" max="360" aria-label={t('popup.wheelAngle')}
+                value={Math.round(wheelAngles[selectedWheel.id] ?? 0)}
+                onChange={(e) => turnWheel(selectedWheel.id, clamp(Number(e.target.value), 0, 360))} />
+            </label>
+            {!wheelFits(book, selectedWheel) && <p className="popup-warning" role="status">{t('popup.wheelBlocked')}</p>}
+            <div className="row">
+              <button onClick={() => setWheelDraft(selectedWheel)}>{t('popup.placement')}</button>
+              <button disabled={importing} onClick={() => pick(selectedWheel.id)}>{t('popup.replace')}</button>
+              <button aria-label={t('popup.removeMechanism')} onClick={() => {
+                edit((b) => ({ ...b, attachments: wheelsFor(b).filter((w) => w.id !== selectedWheel.id) }));
+                select(undefined);
+              }}><Icon name="trash" /></button>
+            </div>
           </section>) : selected ? (<section className="popup-card popup-inspector" key={selected.id}>
             <h2 dir="auto">{selected.art.name}</h2>
             <div className="popup-image-row"><span className="popup-thumb"><ArtImage layer={selected} thumbnail /></span>
               <span><small>{t('popup.artwork')}</small><strong dir="auto">{selected.art.name}</strong></span>
             </div>
+            {mode === 'parallel' && allowWheels && !lesson && <button type="button" disabled={wheels.length >= MAX_WHEELS}
+              onClick={() => setWheelDraft(wheelFromLayer(book, selected))}>{t('popup.makeTurn')}</button>}
             {missing && <div className="popup-warning" role="status">{t('popup.artMissing')} <button onClick={() => pick(selected.id)}>{t('popup.replace')}</button></div>}
             {mode === 'vslot' ? (
               <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
@@ -798,9 +877,15 @@ export function PopupApp() {
             <BookIcon size={27} /><h2>{t('popup.scope')}</h2><p>{t('popup.floorHint')}</p>
             <button className="popup-quiet" onClick={() => setLesson(startLesson(true))}>{t('popup.help')}</button>
           </section>) : <section className="popup-card popup-side-card"><h2>{t('popup.scope')}</h2><p>{t('popup.noSelection')}</p></section>}
+          {!lesson && !closing && !empty && mode === 'parallel' && <label className="check popup-experiments">
+            <input type="checkbox" checked={allowWheels} onChange={(e) => setAllowWheels(e.target.checked)} />{t('popup.wheelExperiment')}
+          </label>}
           {!lesson && !closing && !empty && <div className="popup-layers" aria-label={t('popup.scope')}>
             {book.layers.map((layer) => <button key={layer.id} aria-pressed={selectedId === layer.id} onClick={() => select(layer.id)} title={layer.art.name}>
               <span className="popup-layer-thumb"><ArtImage layer={layer} thumbnail /></span><span dir="auto">{layer.art.name}</span>
+            </button>)}
+            {wheels.map((wheel) => <button key={wheel.id} aria-pressed={selectedId === wheel.id} onClick={() => select(wheel.id)}>
+              <span className="popup-layer-thumb"><ArtworkImage art={wheel.art} thumbnail /></span><span dir="auto">{wheel.art.name}</span>
             </button>)}
             {book.mechanisms.map((m) => <button key={m.id} aria-pressed={selectedId === m.id} onClick={() => select(m.id)} title={mechanismName(m)}>
               <span className="popup-layer-thumb"><MechanismIcon kind={m.kind} size={15} /></span><span>{mechanismName(m)}</span>
@@ -855,12 +940,19 @@ export function PopupApp() {
           e.target.value = '';
           void importFiles(files, undefined, replaceId);
         }} />
+      {wheelDraft && <WheelDialog book={book} initial={wheelDraft} close={() => setWheelDraft(undefined)} save={(wheel) => {
+        edit((b) => placeWheel(b, wheel));
+        select(wheel.id);
+        setWheelDraft(undefined);
+      }} />}
       {dialog === 'size' && <SizeDialog size={size} close={() => setDialog(undefined)} save={(next) => {
-        edit((b) => resizeSpread(b, next));
+        const resized = resizeSpread(book, next);
+        if (wheels.some((w) => !wheelInBounds(resized, w))) setHint('wheelBlocked');
+        else { edit(() => resized); setHint(undefined); }
         setDialog(undefined);
       }} />}
       {dialog === 'mode' && pendingMode && <ModeDialog nextMode={pendingMode} close={() => { setDialog(undefined); setPendingMode(undefined); }} apply={(keepArt) => applyMode(pendingMode, keepArt)} />}
-      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || !!vslotConflict || mechanismProblem || !!overflowingStep} close={() => setDialog(undefined)} />}
+      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || !!vslotConflict || mechanismProblem || wheelProblem || !!overflowingStep} close={() => setDialog(undefined)} />}
       {dialog === 'outline' && selected && <OutlineDialog layer={selected} mode={mode} save={(next) => { put({ ...selected, ...next }); setDialog(undefined); }} close={() => setDialog(undefined)} />}
       {dialog === 'text' && <TextDialog close={() => setDialog(undefined)} save={(text) => void addText(text)} />}
     </div>

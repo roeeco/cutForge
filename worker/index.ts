@@ -3,6 +3,7 @@
 // submission and the teacher view do.
 import { drizzle } from 'drizzle-orm/d1';
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { classMaterial } from './classMaterial';
 import { classes, submissions } from './schema';
 import { parseProject } from '../src/model/serialize';
 import { pieceCopies } from '../src/model/pack';
@@ -284,7 +285,11 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       if (typeof b.open === 'boolean') patch.open = b.open;
       if (typeof b.name === 'string' && clean(b.name, 60)) patch.name = clean(b.name, 60);
       if (b.material === null) patch.material = null;
-      else if (b.material && typeof b.material === 'object') patch.material = JSON.stringify(b.material).slice(0, 5000);
+      else if (b.material !== undefined) {
+        const snapshot = classMaterial(b.material);
+        if (!snapshot) return err(400, 'badRequest');
+        patch.material = JSON.stringify(snapshot);
+      }
       // the class's default level (milestones 37, 40, 105: Guided, Quick build or Workshop), locked or not, and the missions it offers
       if (b.mode === null || b.mode === 'guided' || b.mode === 'quick' || b.mode === 'workshop') patch.mode = b.mode;
       if (typeof b.modeLocked === 'boolean') patch.modeLocked = b.modeLocked;
