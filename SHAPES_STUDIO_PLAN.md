@@ -1,0 +1,162 @@
+# The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
+
+Status: plan, 2026-12-17. Nothing here is built. Milestone numbers are given in `ROADMAP.md` when the owner approves
+(the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
+
+**The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
+own engine is upgraded, the start-from-shapes mode is made easier and better-looking, and production features come
+next, the customised waffle first. Lamina (`marcelfarres/lamina` at `5df8d5c`, AGPL-3.0) is read for its approach
+only, as `THIRD_PARTY.md` requires: each idea is re-designed in CutForge's terms and named in that file when it is
+built. (That CutForge is not sold changes nothing here: AGPL binds copied code whatever the use, so the rule is simply
+that nothing is copied.)
+
+## 0. What a student sees today (checked in the app, 2026-12-17)
+
+Plywood 3 mm, *Build from shapes*, a 120 × 80 × 70 box with a Ø50 × 110 cylinder standing in it (a solid, rising
+40 mm above the box's top):
+
+| What | Seen |
+| --- | --- |
+| Shape stage | Clean. The *Two ways to make it* tiles on the card repeat the bar's *Fold it* and *Build from boards*, the kind of duplicate path D removed elsewhere. *Fold it*'s second line, "· in Card 0.5 mm (thick paper)", begins with a stray dot |
+| *Build from boards* | **The cylinder's six walls are left out.** The box's top gets a hexagonal hole, the cylinder's top is a loose hexagon joined to nothing, and the cut step says **Ready to cut ✓, nothing stops the cut**. The only sign is a note under *To look at*: "A hole's 6 walls are left out" |
+| Camera after Make | Not framed on the made model: the top of it is cut off by the window's edge |
+| *Fold it* (card) | Handles the same shape (2 pieces) |
+
+The cause, from the code and `MAKE_ENGINE_REVIEW.md` §3: a face's inner ring is read as a hole. But a boss (a shape
+standing on a face) also starts from an inner ring of that face. The rim seam (`rimGlue`) handles both for *Fold it*;
+boards skip every inner-ring wall ("hole walls still left out on boards").
+
+## 1. Order
+
+| Phase | Steps | Rough size | Why first |
+| --- | --- | --- | --- |
+| 1 | E1–E3 | ~1 week | A made model that silently differs from the shape is the worst failure for a student |
+| 2 | W0–W5 | 4–5 weeks | The production feature the owner named; most of the technique already exists on PR #6 |
+| 3 | S0–S6 | 2–3 weeks | Easier and better-looking; S0 measures before anything is changed |
+| 4 | E4–E9 | 2–3 weeks, in pieces | Engine upgrades; each is independent and can go between the others |
+| Later | W6 (stacked slices), 3D-file import | — | After the waffle shows the slicing core holds |
+
+Sizes are rough, by comparable modules here (`unfold.ts` 816 lines, `reassemble.ts` 863, `src/waffle/` about 1,600).
+
+## 2. Engine: correctness first (phase 1)
+
+### E1. Bosses on boards
+- Tell the two inner rings apart by which way the wall from the ring leaves the face: into the solid's side of the
+  face is a hole, out of it is a boss. Both are available in the face graph (the wall face's normal and the ring's
+  face normal).
+- A boss's walls become boards like any others. Their foot stands on the host board's outer face and is glued there
+  edge to face (the `'face'` butt seam of milestone 187), or held by tabs through slots in the host where the
+  material allows. The host board keeps its ring cut only where the boss is hollow.
+- Tests: box + cylinder, box + box, cylinder + cone (a stepped tower), a boss on a sloped face; each on plywood 3 mm
+  and corrugated 4 mm: no face of the shape missing, every board joined.
+
+### E2. The made model must cover the shape
+- **Coverage** (Lamina's idea, written fresh): sample points on the shape's surface and count those that lie on a
+  board or a fold panel of the made model. Under 99% is a **problem** in the cut step, not a note: *"The model leaves
+  out 6 faces of the shape (the cylinder's walls)"*, with the faces lit in 3D.
+- *Ready to cut* is shown only when coverage passes and the export check passes.
+- The same measure goes into `src/dev/makeProbe.ts`'s table, so every probe run reports it for the 40 shapes.
+
+### E3. Frame the made model
+- After *Fold it*, *Build from boards* and *Make again*, the camera frames the made model (it frames the shapes
+  today).
+
+## 3. The customised waffle (phase 2)
+
+PR #6 (`claude/waffle-mode`) has the waffle: two crossing families at 90°, spacing by count or distance, slices
+dragged, added or deleted, consistent slot directions, one split height per crossing, labels with the partner's
+number, a base plate, a steps view, and checks with fixes. It forked at milestone 43.
+
+### W0. Bring it over, by path
+- `src/waffle/**`, its tests and the `waffle` field, as `ROADMAP.md` §5.2 rule 14 says: no merge, the branch named in
+  the commit. The hooks it needs are still on main (`OutcomeKind 'waffle'`, `OUTCOMES`, `outcomeHooks` in
+  `pieces.ts`).
+- It becomes the third outcome on the shape stage: *Fold it · Build from boards · Slice it*, on the bottom bar of
+  ONE_FRAME and path D (Build · Details · Cut). Its card goes in Details, its steps view on the bar, its checks in the
+  cut step.
+- Its kernel work moves to the Make Worker (the unfolder already runs there).
+- Done when PR #6's own tests and e2e spec pass on main, and a sphere, a torus and a house slice clean on plywood 3 mm,
+  corrugated 4 mm and card.
+
+### W1. Slots that hold in production
+- **Fit:** a slot width per material from the profile's clearance, with a **fit-test strip** in the cut file: the
+  slot at the design's width and ±0.1 mm, each labelled, so a class finds its fit before cutting a sheet (the same
+  strip serves E7).
+- **Through-slots:** where the crossing line leaves the material and comes back, one slot per stretch of material,
+  and a through-cut where the stretch is a grazing chord.
+- **Give way:** two crossing slices whose sheets still touch near the surface with no slot between them: the
+  smaller one gives way, as boards do at a point (`boardRelief.ts`).
+- **Slot ratio** per family, and per crossing on the selected slice (0.35–0.65), chosen automatically so no part
+  splits (PR #6 already searches this).
+
+### W2. The waffle a student can shape
+| Setting | What | Notes |
+| --- | --- | --- |
+| Angle between families | 90° default, down to 60° | Angled slot width t_B/sinθ + t_A·\|cot θ\| + clearance (`MODEL_MODES_RESEARCH.md` §2); a warning under 75° on card |
+| Tilt and roll of one slice | A handle on the selected slice, as the face gizmo works | Its slots follow; crossings flatter than 60° are a warning |
+| Spacing | By count, by distance, or **by hand** (dragging keeps the others where they are) | Exists in part |
+| Ring slices | Each slice keeps only a wall of a chosen width | Saves material and looks lighter; a slot needs material on both sides, so the wall grows round each slot |
+| Windows in slices | A pattern cut through each slice's middle, from the Workshop's cell grid (`src/model/cellGrid.ts`, last commit) | Kept clear of slots by the minimum ligament |
+| Engraving | Each slice's partner lines engraved where the crossing slice goes, and the labels on the hidden face | Labels move off the outer edge so the finished piece is clean |
+| Base | None, a plate following the footprint, or a plate with a rim; the plate's outline offset by a margin | Exists in part |
+| Skip a slice | Delete one slice; crossing slices get no slot for it | Exists |
+
+### W3. Checks a class can trust (approach from Lamina's `checks.py` and `slidein.py`)
+- **Insertion:** slide every part along its slot direction and report the first thing in its way, by name (*"B3
+  cannot slide down: A2's top is in its way"*).
+- **Held by nothing:** union-find over parts joined by slots, plate tabs or glue; a part outside the main group gets
+  *Add a slice through it* (exists on PR #6).
+- **Thin spots:** shrink each part by half the minimum ligament and grow it back; what disappears is too thin, lit on
+  the part.
+- **Coverage** as E2, for the waffle's own outline against the shape's sections.
+
+### W4. Parts larger than the sheet
+- A slice larger than the sheet is split across a line clear of its slots, joined by a puzzle tab (or a half-lap for
+  plywood), both pieces labelled `A3-1`, `A3-2`. The same splitter serves boards (E5).
+
+### W5. Assembly
+- The steps view gives the order the slide-in check found, family by family, each step with the part lit and its
+  partner numbers.
+- The assembly sheet (the spec sheet) lists the order and the fit the class chose.
+
+### W6 (later). Stacked slices
+- The fourth outcome, reusing W0's slicing: plane sections, the `laminate` joint (milestone 173) between layers, dowel
+  holes in the area every layer shares, the next layer's outline engraved, ring slices to save material.
+
+## 4. An easier, better-looking shape stage (phase 3)
+
+### S0. Measure first
+- A student run, as `MAKE_ENGINE_REVIEW.md` §1 did: ten tasks (a house, a rocket, a mug, a lamp, a chess piece, a
+  name plate, an animal from shapes…), each timed, with what was unclear written down, in English and Hebrew, on a
+  laptop and a tablet. Screenshots into `docs/shapes-review-<date>/`.
+- What follows is the candidate list; S0 orders it and drops what the run does not support.
+
+### Candidates
+| # | What | Why |
+| --- | --- | --- |
+| S1 | **One place to choose the outcome.** The bar keeps *Fold it · Build from boards · Slice it*; the card's tiles become a live preview of the pressed one (pieces, sheets, material) instead of a second set of buttons. The stray dot goes | Path D's rule: one tool, one place |
+| S2 | **See it before you make it.** Hovering an outcome draws a ghost of it over the shapes: the fold's panels, the boards' edges, the slices' planes | A student sees what each choice does without undoing |
+| S3 | **Starters.** A row of ready forms on the empty stage (house, rocket, mug, lamp, animal, letter), each a group of ordinary shapes the student can take apart | The empty stage is the hardest moment |
+| S4 | **Materials on the shapes.** The shape stage shows the working material's look (card, corrugated, plywood) in place of plain colours, and holes as striped glass, as Tinkercad does | Prettier, and it says what the model will be made of |
+| S5 | **The made model as a moment.** After Make, the model assembles itself once (the fold slider or the steps view, played), then stops | Shows what was made and how it goes together |
+| S6 | **Problems in plain words with the place lit**: every *To look at* note and every problem names the part and lights it in 3D, with its fix button | Today's notes name the fault but do not show where |
+
+## 5. Engine upgrades (phase 4, each on its own)
+
+| # | Upgrade | Helps | Size |
+| --- | --- | --- | --- |
+| E4 | The unfolder's restarts also try the *strip* weighting (edges across the model's main axis first) and the *area* weighting, keeping the best | Fewer pieces on cylinders, cones, lofts, rockets | Small |
+| E5 | Splitting a board or fold piece too big for the sheet, with puzzle tabs or a half-lap (shares W4's splitter) | The open item *splitting card boards across sheets* | Medium |
+| E6 | A thick-sheet check: a face keeps some area only while Σ dᵢ·Lᵢ ≤ 2·area, dᵢ = t·tan(θ/2) | Corrugated and thick card on small curved forms | Small |
+| E7 | A fit-test sheet from the design's own joints (fingers, tab and slot, waffle slots) at the chosen kerf and clearance | Fewer failed cuts | Medium |
+| E8 | Holding bridges on the cut layer, an export option for plywood | Parts dropping through the bed | Small–medium |
+| E9 | An overlap test by union area at vertices where faces fan past 360° | Saddle shapes (dents, T-pipes) | Small |
+| — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
+
+## 6. Questions for the owner
+
+1. Phase 1 before the waffle, as above? It fixes a model that cuts wrong while saying it is ready.
+2. Is the waffle's third button called *Slice it*?
+3. Which waffle settings matter most in class: angled families, tilted slices, ring slices, windows? The table in W2
+   is ordered by guess.
+4. Should S0 (the student run) happen before any shape-stage change, or go straight to S1 and S4?
