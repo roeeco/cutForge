@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E6 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E7 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -260,6 +260,13 @@ with *Fewer faces*). What it found: the face counts Make picks by itself (`autoF
 for the sheet, and a tiny or narrow face is said by its own check first, so it is a net under those. Across cones,
 pyramids, gems, wedges, roofs and prisms of 10–80 mm, flat to tall, on corrugated 1.6 and 4, it alone caught a squat
 cone (Ø20 × 10) in corrugated 4. Faces another check names are not said twice.
+
+**E7, built (2026-12-17).** `src/export/fitTest.ts`, *Download a fit test* in the material drawer's calibration,
+beside the bend test: a row for each joint the design uses (fingers, tabs and slots; else its material's), and in it a
+pair of small boards meeting at a corner for each clearance tried (the material's, a step tighter and a step looser:
+0.1 mm on boards, 0.05 on card), each pair labelled. The boards are made by the engine itself (`growPanel` and
+`pieceCopies`), so the fingers and slots are the design's own at that clearance. Waffle slots join when the waffle
+does (W0).
 | — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
 
 ## 6. Questions for the owner

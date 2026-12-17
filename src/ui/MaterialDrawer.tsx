@@ -16,6 +16,7 @@ import { MaterialArt } from './MaterialArt';
 import { downloadText, safeName } from './download';
 import { sheetToSvg } from '../export/svg';
 import { bendTestSheet, testPattern } from '../export/bendTest';
+import { fitTestSheet } from '../export/fitTest';
 import { patternsFor } from '../model/bendPatterns';
 import { shown, useFeature } from '../easy/features';
 import { SplitSetting } from './SplitUI';
@@ -115,6 +116,18 @@ export function MaterialDrawer() {
           <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
           {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
           <p className="note">{t('mat.calibrate')}</p>
+          {/* E7: the design's own joints at this clearance and a step either side, to cut before the whole design */}
+          <button
+            onClick={() => {
+              const d = useStore.getState().design;
+              const sheet = fitTestSheet({ connections: d.connections, material: m }, (k, c) => t('export.fitTestC', { joint: t(`conn.short.${k}` as 'conn.short.finger'), c: fmtNum(c, 2) }));
+              downloadText(`${safeName(materialName(t, m))}-fit-test.svg`, sheetToSvg(sheet), 'image/svg+xml');
+            }}
+            data-testid="mat-fit-test"
+          >
+            {t('mat.fitTest')}
+          </button>
+          <p className="note">{t('mat.fitTestHelp')}</p>
         </div>
         <div className="subsection" data-testid="drawer-bend">
           {/* how tightly it bends (milestone 62): starting points, to check with a test strip */}
