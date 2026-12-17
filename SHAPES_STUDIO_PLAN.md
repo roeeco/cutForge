@@ -117,9 +117,14 @@ floor or on a top.
   180°: the wall stands out of the face, a boss). A host ring whose edges are all boss edges is a foot: the host board
   keeps no cut-out there. The boss's walls are boards, each glued edge to face on the host's outer face
   (`joint.why.boss`), with no relief between the two (`boardReliefs`' `skip`). Glue only for now; tabs through slots
-  in the host are left for later. `tests/bosses.test.ts` covers the four cases on both materials, plus a real hole,
+  in the host followed the same day (below). `tests/bosses.test.ts` covers the four cases on both materials, plus a real hole,
   which still gets its cut-out and its *hole wall* problem. Found on the way: a wedge alone on corrugated 4 mm already
   has two `val.flapPast` problems, so the test compares against the host alone.
+- **Tabs, built (2026-12-17).** A boss's foot is held by tabs through slots in the board it stands on, on plywood, and on
+  corrugated where the foot is as long as a closing seam's tabs need (`bossJoint` in `src/model/jointChoice.ts`). The
+  slots follow the wall's lean, so a cone on a cylinder gets angled ones. A tab that cannot be cut there goes back to
+  glued edge to face, and so does card, too thin to hold a tab in a slot. A student's pick of tabs or glued for the
+  edge wins.
 
 ### E2. The made model must cover the shape
 - **Coverage** (Lamina's idea, written fresh): sample points on the shape's surface and count those that lie on a
@@ -332,8 +337,12 @@ problem's faces and edges to the made boards cut from them (`Panel.src.face`) an
   *On Cylinder 1 and Cone 1*. *Panels* went from the message, and its link wraps inside the note.
 - With several problem badges on a waffle, each is its slice's label (*! A2*), with its words under the pointer or
   when the slice is selected. The S0 snowman's three badges no longer pile up.
-- Not done: the rocket's refusal itself (a cone on a cylinder with a fin does not fold, with 15 problems). That is the
-  unfolder's to answer, not this item's.
+- The rocket's refusal itself, found later the same day, was not the unfolder's. A shape's size was measured on its
+  faceted body, and a circle of a segment count that is no multiple of 4 is narrower than itself on one side: the
+  cylinder typed 60 wide was made 60.03 and moved 0.005 mm, the cone typed onto it did not quite meet it, and the
+  slivers between them were faces too small to fold. `circleSegments` is a multiple of 4 now, so a typed size is
+  exact, and Make lays each shape on a 0.05 mm grid first (`facetedCopy`), so designs saved with the hair make too.
+  The S0 rocket, fin and all, is one piece on card, ready to cut (`tests/rocketFold.test.ts`).
 Tests: `tests/shapesS6.test.ts`.
 
 **S3, built (2026-12-17).** Under *Add your first shape*, *or start from a ready form*: House, Rocket, Cup, Lamp,
@@ -423,4 +432,6 @@ their creases is the corner slivers a crease's shift leaves, no larger at a sadd
 2. Is the waffle's third button called *Slice it*?
 3. Which waffle settings matter most in class: angled families, tilted slices, ring slices, windows? The table in W2
    is ordered by guess.
+   *Answered (owner, 2026-12-17): the waffle is not important in class for now.* W6 (stacked slices) and the waffle's
+   remaining items wait; the fold and the boards come first.
 4. Should S0 (the student run) happen before any shape-stage change, or go straight to S1 and S4?
