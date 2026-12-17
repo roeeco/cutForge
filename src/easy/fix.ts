@@ -129,14 +129,14 @@ const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
- * Milestone 184 (E9): a plywood board too big for its sheet can instead be cut across into pieces that fit, joined by
- * puzzle keys (`Panel.keyed`, keySplit.ts). Offered beside *Fix* (which shrinks it) when that cut can be made: the board
+ * Milestone 184 (E9): a board too big for its sheet can instead be cut across into pieces that fit, joined by
+ * puzzle keys (plywood first; card and corrugated since SHAPES_STUDIO_PLAN.md E5, the keys glued as on plywood) (`Panel.keyed`, keySplit.ts). Offered beside *Fix* (which shrinks it) when that cut can be made: the board
  * is its own piece and a clear place for each cut is found.
  */
 export function canKeySplit(d: Design, i: Issue): boolean {
   if ((i.key !== 'val.tooBig' && i.key !== 'val.tooBigGrain') || i.target.kind !== 'panel') return false;
   const p = d.panels[i.target.id];
-  if (!p || p.keyed || matOf(d, p.id).kind !== 'plywood') return false;
+  if (!p || p.keyed) return false;
   const work = JSON.parse(JSON.stringify(d)) as Design;
   return keySplit(work, i);
 }

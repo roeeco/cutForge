@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E4 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E5 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -245,6 +245,14 @@ before is lost but to the time cap). The probe, fold on card 0.5 and corrugated 
 not 2, and the rest the same, in about the same time. The twin spheres, which run into the 2 s cap, end on another
 one-piece net with a few more *flap past* problems (card 15 → 16, corrugated 11 → 14): the score counts pieces and
 dropped flaps, not those.
+
+**E5, built (2026-12-17).** Milestone 184 already cut a plywood board too big for its sheet into pieces joined by
+glued dovetail keys (`keySplit.ts`, *Split with keys* beside *Fix*). The splitter never depended on the material; only
+the offer and the plan were held to plywood. Both are open to card and corrugated boards now (a made model's boards
+too), so a long card or corrugated board is cut across where it crosses nothing, keyed and glued
+(`tests/plywood184.test.ts`, card 0.5, corrugated 1.6 and 4). A fold piece too big is still split by the unfolder,
+along its cuts, into pieces that fit; one face bigger than the sheet still says so and offers a smaller shape. A
+half-lap join waits for W4's splitter.
 | — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
 
 ## 6. Questions for the owner

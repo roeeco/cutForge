@@ -629,10 +629,9 @@ function flatSeamMove(d: Design, group: NetPanel[], merged: MultiPolygon, contou
   return safeUnion([...rest.flat(), ...shifted]);
 }
 
-/** Milestone 184: where a keyed board is cut (null when it fits its sheet, or no clear place is found). */
+/** Milestone 184: where a keyed board is cut (null when it fits its sheet, or no clear place is found). Any board since E5. */
 export function keyPlanOf(d: Design, panelId: string, merged: MultiPolygon, contours: TaggedContour[]): KeyPlan | null {
   const m = matOf(d, panelId), prof = profileOf(d, matIdOf(d, panelId));
-  if (m.kind !== 'plywood') return null;
   const W = prof.sheetW - 2 * d.sheetMargin, H = prof.sheetH - 2 * d.sheetMargin;
   return planKeySplit(merged, contours, m, W, H, prof.grain === 'none' || !!d.allowRotate);
 }

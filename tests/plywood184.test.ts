@@ -142,12 +142,31 @@ describe('E9: a board larger than its sheet, split with puzzle keys', () => {
     expect(problems(r)).toEqual([]);
   }, 60_000);
 
-  it('a board that fits, or card, is not offered; a file with a bad mark loads without it', () => {
-    const { d, b } = longBoard();
-    setMaterial(d, MATERIALS.find((m) => m.kind === 'card')!);
+  // SHAPES_STUDIO_PLAN.md E5: card and corrugated boards too big for their sheet are split with keys too
+  for (const id of ['card-0.5', 'corr-1.6', 'corr-4'])
+    it(`a ${id} board too big for its sheet is offered it, and every piece fits`, () => {
+      const m = MATERIALS.find((x) => x.id === id)!;
+      const d = createDesign();
+      setMaterial(d, m);
+      const b = addRootPanel(d, 0, 0, m.sheetW + 200, 150);
+      solve(d);
+      const i = validate(d).find((x) => (x.key === 'val.tooBig' || x.key === 'val.tooBigGrain') && x.target.id === b)!;
+      expect(i).toBeDefined();
+      expect(canKeySplit(d, i)).toBe(true);
+      expect(keySplit(d, i)).toBe(true);
+      expect(problems(d)).toEqual([]);
+      const copies = pieceCopies(d);
+      expect(copies.length).toBeGreaterThan(1);
+      const W = m.sheetW - 2 * d.sheetMargin, H = m.sheetH - 2 * d.sheetMargin;
+      for (const c of copies) expect((c.w <= W && c.h <= H) || (c.w <= H && c.h <= W), `${c.w} × ${c.h}`).toBe(true);
+    });
+
+  it('a board that fits is not offered; a file with a bad mark loads without it', () => {
+    const d = createDesign();
+    setMaterial(d, P3);
+    const b = addRootPanel(d, 0, 0, 300, 200);
     solve(d);
-    const i = validate(d).find((x) => x.key === 'val.tooBig');
-    if (i) expect(canKeySplit(d, i)).toBe(false);
+    expect(validate(d).some((x) => x.key === 'val.tooBig' || x.key === 'val.tooBigGrain')).toBe(false);
     const raw = JSON.parse(JSON.stringify(d));
     raw.panels[b].keyed = 'yes';
     raw.panels[b].fitting = 'shelf';
