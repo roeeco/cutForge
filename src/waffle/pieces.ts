@@ -52,7 +52,7 @@ export function waffleResult(d: Design): WaffleResult {
   const fv = fontsVersion();
   const done = pm.get(fv);
   if (done) return done;
-  const labelled = labelParts(deriveWaffle(k, d), fin);
+  const labelled = labelParts(deriveWaffle(k, d), fin, !!d.waffle?.partnerLines);
   const parts: CutPart[] = labelled.parts;
   // corrugated: the flutes run up the slice; a sheet whose flutes run along x gets the parts turned
   const turn = d.material.kind === 'corrugated' && d.material.grain === 'x';
@@ -67,6 +67,10 @@ export function waffleResult(d: Design): WaffleResult {
     const pl = labelled.plate;
     const contours: TaggedContour[] = pl.polys.map((r, i) => ({ op: 'cut', role: i === 0 ? 'outer' : 'hole', contour: ringContour(r), ref: { pieceKey: pl.key } }));
     pieces.unshift({ key: pl.key, panels: [], contours: [...contours, ...pl.engrave] });
+    if (pl.rim) {
+      const rc: TaggedContour[] = pl.rim.polys.map((r, i) => ({ op: 'cut', role: i === 0 ? 'outer' : 'hole', contour: ringContour(r), ref: { pieceKey: 'w:rim' } }));
+      pieces.splice(1, 0, { key: 'w:rim', panels: [], contours: [...rc, ...pl.rim.engrave] });
+    }
   }
   const res: WaffleResult = { ...labelled, pieces };
   pm.clear();

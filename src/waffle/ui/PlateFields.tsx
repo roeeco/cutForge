@@ -28,6 +28,8 @@ export function PlateFields() {
           />
           <NumField label={t('base.margin')} value={base.margin} unit={t('unit.mm')} min={0} onCommit={(v) => edit({ margin: Math.max(0, v) })} testId="plate-margin" />
           <NumField label={t('base.flat')} value={base.flat} unit={t('unit.mm')} min={0} onCommit={(v) => edit({ flat: Math.max(0, v) })} testId="plate-flat" />
+          <NumField label={t('base.rim')} value={base.rim ?? 0} unit={t('unit.mm')} min={0} onCommit={(v) => edit({ rim: Math.max(0, v) || undefined })} testId="plate-rim" />
+          {(base.rim ?? 0) > 0 && <p className="note" data-testid="plate-rim-note">{t('base.rimHelp', { mm: Math.max(0, base.margin - 1) })}</p>}
           <p className="note">{t('base.help')}</p>
         </>
       )}

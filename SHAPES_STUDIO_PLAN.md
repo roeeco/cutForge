@@ -218,8 +218,20 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
   fields with *Stand it straight*. The angle between the families is a field (60°–90°), with a note under 75° on card
   and corrugated. New warnings: two slices crossing at under 60° (*long and weak slots*), and two slices of one family
   turned into each other. Plate tabs stay on upright slices. The badge and checks styles came over from the branch
-  (they had been left behind in W0, so a badge wrapped into a narrow column). Still to do in W2: ring slices, windows,
-  engraved partner lines and labels on the hidden face, a plate with a rim, and the per-crossing slot ratio.
+  (they had been left behind in W0, so a badge wrapped into a narrow column).
+- **Built, the rest (2026-12-17).** *Windows* on the card: none, a ring, or hexagons, circles or squares, with the
+  wall (at least 2t and the minimum ligament; 3t or 8 mm to start) and the window size. The room for windows is each
+  part shrunk by the wall, less every slot grown by the wall, so a slot always has material on both sides; a ring
+  takes all of it, a pattern only the cells that fit in it whole (`windowsIn`, written fresh, not the board cell
+  grid: that one works on panels). *Partner lines*, a check box: on each part, the partner sheet's two faces engraved
+  where it passes the part's uncut stretch, so the slices line up by eye. *Slot ratio:* the slice card lists its
+  crossings, each with where the two slots meet (35–65% of the height they share), chosen automatically until typed;
+  *Choose for me* gives it back; a typed one that splits a part is the usual warning. *Rim:* a frame glued on the
+  plate's edge, cut from the same sheet as its own piece (`w:rim`), at most the margin less 1 mm wide so it keeps
+  clear of the tabs' holes, drawn on the stage. *Labels on the hidden face:* in a waffle both faces of every slice
+  show, so there is no hidden face; the labels already sit inside each part (its deepest point) and beside the slot
+  mouths, and the export's labels switch leaves them off for a clean piece. *Spacing by hand* and *Skip a slice*
+  were already there.
 
 ### W3. Checks a class can trust (approach from Lamina's `checks.py` and `slidein.py`)
 - **Insertion:** slide every part along its slot direction and report the first thing in its way, by name (*"B3

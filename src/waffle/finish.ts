@@ -12,7 +12,7 @@ import type { Design } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { scope, type CrossSection, type Kernel } from '../sculpt/kernel';
 import { orderRings, upright, type Fam, type Part, type Poly, type SliceFrame, type WaffleModel } from './derive';
-import type { V3 } from '../model/types';
+import type { V3, WaffleWindows } from '../model/types';
 import { partLabel, partnerLabel } from './labels';
 
 /** A part ready to cut: its rings (slotted) and what is engraved on it. */
@@ -28,6 +28,11 @@ export type Crossing = {
   la: LineFrame;
   lb: LineFrame;
   ws: number;
+  /** The sine of the angle between the two sheets. */
+  sin: number;
+  /** The split point as a share of the tallest shared stretch, and whether the student chose it. */
+  ratio: number;
+  forced: boolean;
   /** The shared material along the line (mm along it), and the split point. */
   J: [number, number][];
   m: number;
@@ -51,11 +56,21 @@ export type Problem =
 /** A tab down through the base plate: the part it is on, where along its slice, how wide. */
 export type Tab = { part: string; fam: Fam; at: number; x: number; w: number; frame: SliceFrame };
 /** The base plate as a part: its outline (floor coordinates x, −z) with a slot for every tab, and its label. */
-export type PlatePart = { key: 'w:base'; label: string; polys: Poly[]; engrave: TaggedContour[]; bbox: { x0: number; y0: number; x1: number; y1: number }; tabs: Tab[] };
+export type PlatePart = {
+  key: 'w:base';
+  label: string;
+  polys: Poly[];
+  engrave: TaggedContour[];
+  bbox: { x0: number; y0: number; x1: number; y1: number };
+  tabs: Tab[];
+  /** A rim glued on its edge (W2), in the same floor coordinates. */
+  rim?: { key: 'w:rim'; label: string; polys: Poly[]; engrave: TaggedContour[]; bbox: { x0: number; y0: number; x1: number; y1: number } };
+};
 export type Finished = { parts: CutPart[]; crossings: Crossing[]; problems: Problem[]; plate: PlatePart | null };
 
 /** The base plate's engraved label (the same in both languages, like A and B). */
 export const BASE_LABEL = 'Base';
+export const RIM_LABEL = 'Rim';
 
 /** Ratios of an interval tried for the split height, best first. */
 export const RATIOS = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65];
@@ -117,6 +132,53 @@ export function toLine(polys: Poly[], L: LineFrame): Poly[] {
 export function fromLine(r: Poly, L: LineFrame): Poly {
   const [dx, dy] = L.dir;
   return r.map(([a, b]) => [L.p0[0] + a * dy + b * dx, L.p0[1] - a * dx + b * dy] as [number, number]);
+}
+
+/**
+ * The windows cut out of one part (W2): its outline shrunk by `wall`, less every slot grown by `wall` (a slot keeps
+ * material on both sides); a ring takes that whole, a pattern only the cells that fit in it whole. Null: nothing.
+ */
+export function windowsIn(k: Kernel, part: CrossSection, slots: Poly[], win: WaffleWindows, minWall: number): CrossSection | null {
+  const wall = Math.max(win.wall, minWall);
+  let room = part.offset(-wall, 'Round');
+  if (room.isEmpty()) return null;
+  if (slots.length) room = room.subtract(k.CrossSection.ofPolygons(slots, 'NonZero').offset(wall, 'Square'));
+  if (room.isEmpty() || room.area() < wall * wall) return null;
+  if (win.style === 'ring') return room;
+  const size = Math.max(4, win.size ?? 12);
+  const P = size + wall;
+  // each cell's points about its centre, and the radius that holds it
+  const n = win.style === 'square' ? 4 : win.style === 'hexagon' ? 6 : 24;
+  const R = win.style === 'square' ? size / Math.SQRT2 : win.style === 'hexagon' ? size / Math.sqrt(3) : size / 2;
+  const a0 = win.style === 'square' ? Math.PI / 4 : Math.PI / 6;
+  const shape = Array.from({ length: n }, (_, i) => [R * Math.cos(a0 + (2 * Math.PI * i) / n), R * Math.sin(a0 + (2 * Math.PI * i) / n)] as [number, number]);
+  // centres where a whole cell fits: inside the room shrunk by the cell's radius
+  const core = room.offset(-R, 'Round');
+  if (core.isEmpty()) return null;
+  const rings = polysOfCs(core);
+  const inside = (x: number, y: number) => {
+    let c = false;
+    for (const r of rings)
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [xi, yi] = r[i], [xj, yj] = r[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+    return c;
+  };
+  const b = core.bounds();
+  // squares on a square grid; hexagons and circles packed (rows P·√3/2 apart, every other one half a step over)
+  const dy = win.style === 'square' ? P : (P * Math.sqrt(3)) / 2;
+  const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+  const cells: Poly[] = [];
+  for (let j = Math.floor((b.min[1] - cy) / dy) - 1; j * dy + cy <= b.max[1] + dy; j++) {
+    const off = win.style === 'square' || j % 2 === 0 ? 0 : P / 2;
+    for (let i = Math.floor((b.min[0] - cx) / P) - 1; i * P + cx <= b.max[0] + P; i++) {
+      const x = cx + i * P + off, y = cy + j * dy;
+      if (inside(x, y)) cells.push(shape.map(([u, v]) => [x + u, y + v]));
+      if (cells.length > 2000) return null;
+    }
+  }
+  return cells.length ? k.CrossSection.ofPolygons(cells, 'NonZero') : null;
 }
 
 /** Heights where a part has material anywhere in the band x ± w/2 (the crossing sheet's width): the line sampled across it. */
@@ -225,12 +287,24 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
           }
           if (best && best.split === 0 && best.thin === 0 && best.dr === 0) break;
         }
+        // a split height chosen by hand (W2): on the tallest stretch, the slots meet there whatever splits
+        const want = d.waffle?.ratios?.[`${sa.id}|${sb.id}`];
+        if (want !== undefined) {
+          const iv = order[0], r = Math.max(0.35, Math.min(0.65, want));
+          const mm = iv[0] + r * (iv[1] - iv[0]);
+          let split = 0;
+          for (const key of aParts) if (regions(cs.get(key)!.subtract([slotA(mm, topA)])) > 1) split++;
+          for (const key of bParts) if (regions(cs.get(key)!.subtract([slotB(botB, mm)])) > 1) split++;
+          best = { m: mm, split, thin: (mm - iv[0] < lig ? 1 : 0) + (iv[1] - mm < lig ? 1 : 0), dr: Math.abs(r - 0.5) };
+        }
         const mm = best!.m;
+        const tall = order[0];
+        const ratio = Math.round(((mm - tall[0]) / Math.max(1e-9, tall[1] - tall[0])) * 100) / 100;
         // slots reach 1 mm past the outline, so no hair-thin sliver is left
         for (const key of aParts) slotsOf.get(key)!.push(slotA(mm, topA));
         for (const key of bParts) slotsOf.get(key)!.push(slotB(botB, mm));
         for (const key of [...aParts, ...bParts]) held.add(key);
-        crossings.push({ a: sa.id, b: sb.id, xa: X.a.p0[0], xb: X.b.p0[0], la: X.a, lb: X.b, ws, J, m: mm, splits: best!.split > 0, thin: best!.thin > 0, aParts, bParts });
+        crossings.push({ a: sa.id, b: sb.id, xa: X.a.p0[0], xb: X.b.p0[0], la: X.a, lb: X.b, ws, sin: X.sin, ratio, forced: want !== undefined, J, m: mm, splits: best!.split > 0, thin: best!.thin > 0, aParts, bParts });
       }
     }
     // slices of one family that cut through each other (a turned slice meeting its neighbour inside the solid)
@@ -265,7 +339,10 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
           held.add(p.key);
         }
       }
-      const polys = slots.length || tabs.some((x) => x.part === p.key) ? orderRings(polysOfCs(cut)) : p.polys;
+      const win = d.waffle?.windows;
+      const holes = win ? windowsIn(k, cs.get(p.key)!, slots, win, Math.max(lig, 2 * m.t)) : null;
+      if (holes) cut = cut.subtract(holes);
+      const polys = slots.length || holes || tabs.some((x) => x.part === p.key) ? orderRings(polysOfCs(cut)) : p.polys;
       return { ...p, polys, engrave: [], held: held.has(p.key), bbox: bboxOf(polys) };
     });
     // the base plate: its outline with a slot for every tab (the tab plus the clearance each way)
@@ -283,6 +360,15 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
       if (holes.length) pc = pc.subtract(k.CrossSection.ofPolygons(holes, 'NonZero'));
       const polys = orderRings(polysOfCs(pc));
       plate = { key: 'w:base', label: BASE_LABEL, polys, engrave: [], bbox: bboxOf(polys), tabs };
+      // a rim on its edge: no wider than the margin, so it stays clear of the tabs' holes
+      const base = d.waffle?.base;
+      const rw = Math.min(base?.rim ?? 0, (base?.margin ?? 0) - 1);
+      if (rw >= Math.max(3, m.t)) {
+        const outer = k.CrossSection.ofPolygons(m.plate, 'NonZero');
+        const ring = outer.subtract(outer.offset(-rw, 'Miter'));
+        const rp = orderRings(polysOfCs(ring));
+        if (rp.length) plate.rim = { key: 'w:rim', label: RIM_LABEL, polys: rp, engrave: [], bbox: bboxOf(rp) };
+      }
     }
     for (const c of crossings)
       if (c.thin)
@@ -310,7 +396,7 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
  * Engraved labels (milestone 53), added only when the pieces are built (the cut plan, the export):
  * each part's label at its deepest point, the partner's beside each slot mouth, and the plate's.
  */
-export function labelParts(m: WaffleModel, f: Finished): Finished {
+export function labelParts(m: WaffleModel, f: Finished, lines = false): Finished {
   const w = m.slot;
   const crossings = f.crossings;
   const parts = m.parts;
@@ -335,6 +421,27 @@ export function labelParts(m: WaffleModel, f: Finished): Finished {
       }
     }
     if (plate) plate.engrave.push(...partLabel(plate.polys, plate.label, plate.key));
+    if (plate?.rim) plate.rim = { ...plate.rim, engrave: partLabel(plate.rim.polys, plate.rim.label, plate.rim.key) };
+    // the partner sheet's two faces engraved where it passes the part's uncut stretch (W2): the slices line up by eye
+    if (lines)
+      for (const p of out)
+        for (const c of crossings) {
+          const isA = c.aParts.includes(p.key), isB = c.bParts.includes(p.key);
+          if (!isA && !isB) continue;
+          const L = isA ? c.la : c.lb;
+          const inL = toLine(p.polys, L);
+          const half = m.t / (2 * Math.max(c.sin, 0.25));
+          for (const [j0, j1] of c.J) {
+            const lo = isA ? j0 : Math.max(j0, c.m), hi = isA ? Math.min(j1, c.m) : j1;
+            if (hi - lo < 1) continue;
+            for (const off of [-half, half])
+              for (const [y0, y1] of intersectIv(lineIntervals(inL, off), [[lo, hi]])) {
+                if (y1 - y0 < 1) continue;
+                const [a, b] = fromLine([[off, y0], [off, y1]], L);
+                p.engrave.push({ op: 'engrave', role: 'line', contour: { closed: false, segs: [{ k: 'L', a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } }] }, ref: { pieceKey: p.key } });
+              }
+          }
+        }
   return { ...f, parts: out, plate };
 }
 

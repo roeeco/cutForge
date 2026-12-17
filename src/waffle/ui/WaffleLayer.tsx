@@ -112,14 +112,22 @@ function SliceArrow() {
 export function PlateView({ arrow = true }: { arrow?: boolean }) {
   const { model } = useWaffle();
   const plate = useStore((s) => waffleParts(s.design).plate);
-  const geo = useMemo(() => {
-    if (!plate) return null;
+  const flatGeo = (polys: [number, number][][] | undefined) => {
+    if (!polys?.length) return null;
     const ring = (r: [number, number][]) => r.map(([x, y]) => new THREE.Vector2(x, y));
-    const shape = new THREE.Shape(ring(plate.polys[0]));
-    for (const h of plate.polys.slice(1)) shape.holes.push(new THREE.Path(ring(h)));
-    return new THREE.ExtrudeGeometry(shape, { depth: model?.t ?? 3, bevelEnabled: false, curveSegments: 1 });
-  }, [plate, model?.t]);
+    // a plate's rings may hold several outers (a rim is one ring with its hole): each outer with the holes after it
+    const shapes: THREE.Shape[] = [];
+    for (const r of polys) {
+      const a = THREE.ShapeUtils.area(ring(r));
+      if (a > 0 || !shapes.length) shapes.push(new THREE.Shape(ring(r)));
+      else shapes[shapes.length - 1].holes.push(new THREE.Path(ring(r)));
+    }
+    return new THREE.ExtrudeGeometry(shapes, { depth: model?.t ?? 3, bevelEnabled: false, curveSegments: 1 });
+  };
+  const geo = useMemo(() => flatGeo(plate?.polys), [plate, model?.t]);
+  const rimGeo = useMemo(() => flatGeo(plate?.rim?.polys), [plate, model?.t]);
   useEffect(() => () => geo?.dispose(), [geo]);
+  useEffect(() => () => rimGeo?.dispose(), [rimGeo]);
   const start = useRef<number | null>(null);
   if (!model || !plate || !geo || model.plateY === null) return null;
   const base = useStore.getState().design.waffle?.base;
@@ -130,6 +138,11 @@ export function PlateView({ arrow = true }: { arrow?: boolean }) {
       <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, model.plateY - model.t, 0]} raycast={() => null}>
         <meshStandardMaterial color="#c9a46a" roughness={0.85} />
       </mesh>
+      {rimGeo && (
+        <mesh geometry={rimGeo} rotation={[-Math.PI / 2, 0, 0]} position={[0, model.plateY, 0]} raycast={() => null}>
+          <meshStandardMaterial color="#b8925a" roughness={0.85} />
+        </mesh>
+      )}
       {arrow && <PushPull
         at={[c[0] + (plate.bbox.x1 - plate.bbox.x0) / 2 + 12, model.plateY, c[2]]}
         axis={[0, 1, 0]}

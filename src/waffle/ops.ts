@@ -1,6 +1,6 @@
 // Waffle settings edits (WAFFLE_MODE.md §6.1): pure functions on a design,
 // given the derived model of the design they edit (for defaults and positions).
-import type { Design, WaffleFamily, WaffleSlice, WaffleSpec } from '../model/types';
+import type { Design, WaffleFamily, WaffleSlice, WaffleSpec, WaffleWindows } from '../model/types';
 import { newId } from '../model/ops';
 import type { Fam, WaffleModel } from './derive';
 
@@ -100,4 +100,34 @@ export function setBase(d: Design, m: WaffleModel, base: Partial<NonNullable<Waf
   const s = ensureSpec(d, m);
   if (base === null) delete s.base;
   else s.base = { shape: 'rect', margin: 10, flat: 0, ...s.base, ...base };
+}
+
+/** Windows in every slice (W2): a style with its wall and cell size, changed, or off (null). */
+export function setWindows(d: Design, m: WaffleModel, w: Partial<WaffleWindows> | null) {
+  const s = ensureSpec(d, m);
+  if (w === null) {
+    delete s.windows;
+    return;
+  }
+  const next: WaffleWindows = { style: 'ring', wall: Math.max(8, 3 * m.t), ...s.windows, ...w };
+  next.wall = Math.max(m.t * 2, Math.min(100, next.wall));
+  if (next.style === 'ring') delete next.size;
+  else next.size = Math.max(4, Math.min(80, next.size ?? 12));
+  s.windows = next;
+}
+/** A crossing's split height by hand (W2), as a share of its tallest shared stretch; null: chosen again automatically. */
+export function setRatio(d: Design, m: WaffleModel, a: string, b: string, r: number | null) {
+  const s = ensureSpec(d, m);
+  const key = `${a}|${b}`;
+  if (r === null) {
+    if (s.ratios) delete s.ratios[key];
+    if (s.ratios && !Object.keys(s.ratios).length) delete s.ratios;
+    return;
+  }
+  (s.ratios ??= {})[key] = Math.max(0.35, Math.min(0.65, Math.round(r * 100) / 100));
+}
+export function setPartnerLines(d: Design, m: WaffleModel, on: boolean) {
+  const s = ensureSpec(d, m);
+  if (on) s.partnerLines = true;
+  else delete s.partnerLines;
 }

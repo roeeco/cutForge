@@ -7,7 +7,8 @@ import { waffleParts } from '../src/waffle/pieces';
 import { crossLine, fromLine, toLine } from '../src/waffle/finish';
 import { deriveWaffle, famFrames, sliceFrame } from '../src/waffle/derive';
 import { kernelNow } from '../src/sculpt/kernel';
-import { setAngle, setSliceAngles } from '../src/waffle/ops';
+import { setAngle, setBase, setPartnerLines, setRatio, setSliceAngles, setWindows } from '../src/waffle/ops';
+import { waffleResult } from '../src/waffle/pieces';
 import { MATERIALS } from '../src/model/materials';
 import type { Design, WaffleSpec } from '../src/model/types';
 
@@ -125,5 +126,85 @@ describe('W2: turned slices', () => {
     expect(d.waffle!.b.slices!.find((s) => s.id === 'b2')).toEqual({ id: 'b2', at: 30, tilt: 60, roll: -45 });
     setSliceAngles(d, model(d), 'b', 'b2', { tilt: 0, roll: 0 });
     expect(d.waffle!.b.slices!.find((s) => s.id === 'b2')).toEqual({ id: 'b2', at: 30 });
+  });
+});
+
+const area = (polys: [number, number][][]) =>
+  polys.reduce((a, r) => a + r.reduce((s, [x, y], i) => s + (x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y), 0) / 2, 0);
+
+describe('W2: windows, slot ratio, partner lines, rim', () => {
+  it('ring slices: one hole each, no part split, every slot still in material', () => {
+    const d = box();
+    const solid = waffleParts(d).parts;
+    setWindows(d, model(d), { style: 'ring', wall: 10 });
+    const r = waffleParts(d);
+    expect(bad(d)).toEqual([]);
+    for (const p of r.parts) {
+      const was = solid.find((q) => q.key === p.key)!;
+      expect(p.polys.length).toBeGreaterThan(was.polys.length);
+      expect(area(p.polys)).toBeLessThan(area(was.polys) * 0.6);
+    }
+    // the slots are where they were (the same crossings and split heights)
+    expect(r.crossings.map((c) => c.m)).toEqual(waffleParts(box()).crossings.map((c) => c.m));
+  });
+
+  it('a hexagon pattern: many whole windows, kept off the edge', () => {
+    const d = box();
+    setWindows(d, model(d), { style: 'hexagon', wall: 6, size: 10 });
+    const r = waffleParts(d);
+    expect(bad(d)).toEqual([]);
+    const p = r.parts[0];
+    expect(p.polys.length).toBeGreaterThan(10);
+    // every window is a hexagon of the size asked (6 corners), well inside
+    const wins = p.polys.slice(1).filter((h) => h.length === 6);
+    expect(wins.length).toBeGreaterThan(5);
+    for (const h of wins) for (const [x, y] of h) expect(x).toBeGreaterThan(p.bbox.x0 + 5.9), expect(y).toBeGreaterThan(p.bbox.y0 + 5.9);
+  });
+
+  it('a split height by hand, and back to automatic', () => {
+    const d = box();
+    setRatio(d, model(d), 'a1', 'b1', 0.4);
+    let c = waffleParts(d).crossings.find((x) => x.a === 'a1' && x.b === 'b1')!;
+    expect(c.forced).toBe(true);
+    expect(c.ratio).toBeCloseTo(0.4);
+    expect(waffleParts(d).crossings.find((x) => x.a === 'a2' && x.b === 'b2')!.forced).toBe(false);
+    setRatio(d, model(d), 'a1', 'b1', 0.9);
+    expect(d.waffle!.ratios!['a1|b1']).toBe(0.65);
+    setRatio(d, model(d), 'a1', 'b1', null);
+    expect(d.waffle!.ratios).toBeUndefined();
+    c = waffleParts(d).crossings.find((x) => x.a === 'a1' && x.b === 'b1')!;
+    expect(c.forced).toBe(false);
+    expect(c.ratio).toBeCloseTo(0.5);
+  });
+
+  it('partner lines: two engraved lines on each part at each crossing, only when asked', () => {
+    const d = box();
+    const lines = (dd: Design) => waffleResult(dd).pieces.flatMap((p) => p.contours.filter((c) => c.op === 'engrave' && c.contour.segs.length === 1 && !c.contour.closed));
+    expect(lines(d)).toHaveLength(0);
+    setPartnerLines(d, model(d), true);
+    const r = waffleResult(d);
+    expect(lines(d)).toHaveLength(r.crossings.length * 2 * 2);
+    // each runs along the crossing line, t apart from its twin
+    const m = model(d);
+    const c = r.crossings[0];
+    const onA = lines(d).filter((x) => x.ref?.pieceKey === c.aParts[0]);
+    const xs = onA.map((x) => (x.contour.segs[0].a.x)).sort((a, b) => a - b);
+    expect(xs.some((x, i) => i > 0 && Math.abs(x - xs[i - 1] - m.t) < 1e-6)).toBe(true);
+  });
+
+  it('a rim on the plate: its own piece, no wider than the margin less 1 mm', () => {
+    const d = box();
+    setBase(d, model(d), { margin: 12, rim: 8 });
+    let r = waffleResult(d);
+    expect(r.pieces.map((p) => p.key).slice(0, 2)).toEqual(['w:base', 'w:rim']);
+    const rimArea = area(r.plate!.rim!.polys);
+    setBase(d, model(d), { rim: 50 });
+    r = waffleResult(d);
+    expect(area(r.plate!.rim!.polys)).toBeGreaterThan(rimArea);
+    // 11 mm wide at most: the plate is 120 + 2·12 square, the rim's hole 144 − 22 = 122
+    const hole = r.plate!.rim!.polys[1];
+    const xs = hole.map(([x]) => x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(122, 0);
+    expect(bad(d)).toEqual([]);
   });
 });

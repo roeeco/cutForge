@@ -82,6 +82,11 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   await expect(page.getByTestId('waffle-ok')).toBeVisible();
   await S(page, () => (window as any).__cutforge.store.getState().select(null));
 
+  // W2: ring windows keep every part whole and held; then solid again, so the parts counted below are the plain ones
+  await page.getByTestId('windows-ring').click();
+  await expect(page.getByTestId('waffle-ok')).toBeVisible();
+  await page.getByTestId('windows-none').click();
+
   // the steps view walks through every slice
   await page.getByTestId('steps-open').click();
   await expect(page.getByTestId('steps-count')).toContainText('1');

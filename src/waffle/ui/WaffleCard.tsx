@@ -6,7 +6,9 @@ import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { fmtNum } from '../../i18n';
 import { LETTER, type Fam } from '../derive';
-import { addSlice, deleteSlice, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setSliceAngles, setSpacing, setTurn, TILT_MAX } from '../ops';
+import { addSlice, deleteSlice, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setPartnerLines, setRatio, setSliceAngles, setSpacing, setTurn, setWindows, TILT_MAX } from '../ops';
+import { waffleParts } from '../pieces';
+import type { WaffleWindows } from '../../model/types';
 import { baseModel, useWaffle } from './model';
 import { WaffleChecks } from './WaffleChecks';
 import { PlateFields } from './PlateFields';
@@ -73,6 +75,64 @@ function SliceFields() {
           {t('waffle.straighten')}
         </button>
       )}
+      <SliceSlots fam={sl.fam} id={sl.id} />
+    </div>
+  );
+}
+
+/** The selected slice's crossings, each with where its two slots meet (W2: by hand, or chosen so nothing splits). */
+function SliceSlots({ fam, id }: { fam: 'a' | 'b'; id: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const { model } = useWaffle();
+  if (!model) return null;
+  const label = (f: 'a' | 'b', sid: string) => model.slices.find((x) => x.fam === f && x.id === sid)?.label ?? '';
+  const mine = waffleParts(d).crossings.filter((c) => (fam === 'a' ? c.a : c.b) === id);
+  if (!mine.length) return null;
+  return (
+    <div data-testid="slice-slots">
+      <p className="note">{t('waffle.ratioHelp')}</p>
+      {mine.map((c) => {
+        const other = fam === 'a' ? label('b', c.b) : label('a', c.a);
+        return (
+          <div key={`${c.a}|${c.b}`}>
+            <NumField label={t('waffle.ratioOf', { label: other })} value={Math.round(c.ratio * 100)} unit="%" min={35} max={65} onCommit={(v) => edit((dd, m) => setRatio(dd, m, c.a, c.b, v / 100))} testId={`slot-ratio-${fam === 'a' ? c.b : c.a}`} />
+            {c.forced && (
+              <button className="link" onClick={() => edit((dd, m) => setRatio(dd, m, c.a, c.b, null))} data-testid={`slot-ratio-auto-${fam === 'a' ? c.b : c.a}`}>
+                {t('waffle.ratioAuto')}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const WIN_STYLES = ['none', 'ring', 'hexagon', 'circle', 'square'] as const;
+/** Windows in the slices and the partners' lines (W2). */
+function SliceFinish() {
+  const t = useT();
+  const win = useStore((s) => s.design.waffle?.windows);
+  const lines = useStore((s) => !!s.design.waffle?.partnerLines);
+  return (
+    <div className="subsection" data-testid="slice-finish">
+      <h4>{t('waffle.windows')}</h4>
+      <Segmented
+        value={win?.style ?? 'none'}
+        options={WIN_STYLES.map((k) => ({ value: k, label: t(`waffle.win.${k}`), testId: `windows-${k}` }))}
+        onChange={(v) => edit((d, m) => setWindows(d, m, v === 'none' ? null : { style: v as WaffleWindows['style'] }))}
+      />
+      {win && (
+        <>
+          <NumField label={t('waffle.wall')} value={win.wall} unit={t('unit.mm')} min={1} onCommit={(v) => edit((d, m) => setWindows(d, m, { wall: v }))} testId="windows-wall" />
+          {win.style !== 'ring' && <NumField label={t('waffle.cell')} value={win.size ?? 12} unit={t('unit.mm')} min={4} onCommit={(v) => edit((d, m) => setWindows(d, m, { size: v }))} testId="windows-size" />}
+          <p className="note">{t('waffle.windowsHelp')}</p>
+        </>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={lines} onChange={(e) => edit((d, m) => setPartnerLines(d, m, e.target.checked))} data-testid="partner-lines" /> {t('waffle.partnerLines')}
+      </label>
     </div>
   );
 }
@@ -110,6 +170,7 @@ export function WaffleCard() {
           {t('waffle.clearanceReset', { mm: fmtNum(mat.clearance, 2) })}
         </button>
       )}
+      <SliceFinish />
       <PlateFields />
       {model.tiny > 0 && (
         <p className="note" data-testid="tiny-note">

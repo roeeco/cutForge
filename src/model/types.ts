@@ -786,7 +786,22 @@ export type WaffleSpec = {
   base?: BasePlate;
   /** The angle between the two families in top view (degrees, 60–90; W2). Absent: 90. */
   angle?: number;
+  /** Material taken out of every slice's middle (W2). Absent: solid slices. */
+  windows?: WaffleWindows;
+  /**
+   * The split height of a crossing chosen by hand (W2), keyed `aId|bId`: how far up the shared stretch the A slot
+   * starts (0.35–0.65; the slot from the bottom in B ends there). Absent: chosen so nothing splits.
+   */
+  ratios?: Record<string, number>;
+  /** Each crossing's partner engraved on both parts: the other sheet's two faces, where they pass (W2). */
+  partnerLines?: boolean;
 };
+
+/**
+ * Windows in the slices (W2): a ring keeps only a wall round the outline; a pattern cuts cells of `size` with `wall`
+ * between them. Either way the wall grows round every slot, so each slot has material on both sides.
+ */
+export type WaffleWindows = { style: 'ring' | 'hexagon' | 'circle' | 'square'; wall: number; size?: number };
 
 export type WaffleFamily = {
   /** Even spacing: how many slices, or the gap between them (mm). */
@@ -811,6 +826,8 @@ export type BasePlate = {
   margin: number;
   /** The sculpture is cut flat this far above its lowest point (mm); the plate's top is there. */
   flat: number;
+  /** A rim glued on the plate's edge, this wide (mm; W2). Absent: none. */
+  rim?: number;
 };
 
 export type OutcomeKind = 'fold' | 'boards' | 'waffle';

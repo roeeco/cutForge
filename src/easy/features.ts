@@ -354,6 +354,7 @@ export const SECTIONS: Record<string, Feature | null> = {
   'family-a': null,
   'family-b': null,
   'slice-card': null,
+  'slice-finish': null,
   'plate-fields': null,
   'waffle-checks': null,
   // milestone 132: the shape stage's line-up and mirror
