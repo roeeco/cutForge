@@ -26,10 +26,11 @@ describe('assembly steps', () => {
     const d = sphere(true);
     const k = await kernel();
     const s = assemblySteps(deriveWaffle(k, d), waffleParts(d));
-    expect(s.map((x) => (x.kind === 'plate' ? 'plate' : x.label))).toEqual(['plate', 'A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3']);
+    expect(s.map((x) => (x.kind === 'plate' || x.kind === 'rim' ? x.kind : x.label))).toEqual(['plate', 'A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3']);
     const b2 = s.find((x) => x.kind === 'b' && x.label === 'B2');
     expect(b2 && b2.kind === 'b' && b2.over).toBe('A1–A4');
-    expect(assemblySteps(deriveWaffle(k, sphere(false)), waffleParts(sphere(false)))[0]).toEqual({ kind: 'a', sliceId: 'a1', label: 'A1' });
+    // W5: each A step names the B slices its slots take
+    expect(assemblySteps(deriveWaffle(k, sphere(false)), waffleParts(sphere(false)))[0]).toEqual({ kind: 'a', sliceId: 'a1', label: 'A1', cross: 'B1–B3' });
   });
   it('label ranges', () => {
     expect(labelRange(['A3', 'A1', 'A2'])).toBe('A1–A3');

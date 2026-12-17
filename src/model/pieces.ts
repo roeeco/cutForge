@@ -202,7 +202,14 @@ function dropMicro(pts: P2[]): P2[] {
  * An outcome made into ordinary panels and connections (*Fold it*, *Build from boards*)
  * registers none: its pieces are the boards'. `partOf` names the part a piece key belongs to.
  */
-export type OutcomeHooks = { thumb?: (d: Design) => string | null; checks?: (d: Design) => import('./validate').Issue[]; pieces: (d: Design) => Piece[]; partOf?: (d: Design, pieceKey: string) => { group: string; id: string; label: string } | null };
+export type OutcomeHooks = {
+  thumb?: (d: Design) => string | null;
+  checks?: (d: Design) => import('./validate').Issue[];
+  pieces: (d: Design) => Piece[];
+  partOf?: (d: Design, pieceKey: string) => { group: string; id: string; label: string } | null;
+  /** The printed plan's lines (W5): each piece's place in the assembly, and one note for every page (the fit, the order). */
+  spec?: (d: Design, t: (k: string, v?: Record<string, string | number>) => string) => { line: (pieceKey: string) => string | null; note: string | null } | null;
+};
 const outcomeHooksById = new Map<string, OutcomeHooks>();
 export function registerOutcome(id: string, h: OutcomeHooks) {
   outcomeHooksById.set(id, h);

@@ -85,7 +85,14 @@ export type PlatePart = {
   /** A rim glued on its edge (W2), in the same floor coordinates. */
   rim?: { key: 'w:rim'; label: string; polys: Poly[]; engrave: TaggedContour[]; bbox: { x0: number; y0: number; x1: number; y1: number } };
 };
-export type Finished = { parts: CutPart[]; crossings: Crossing[]; problems: Problem[]; plate: PlatePart | null };
+export type Finished = {
+  parts: CutPart[];
+  crossings: Crossing[];
+  problems: Problem[];
+  plate: PlatePart | null;
+  /** W5: how it goes together: B slides down onto A (the usual), or A goes up into B from below (turned A slices). */
+  order?: 'bDown' | 'aUp';
+};
 
 /** The base plate's engraved label (the same in both languages, like A and B). */
 export const BASE_LABEL = 'Base';
@@ -402,7 +409,8 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
       const sl = m.slices.filter((s) => s.fam === fam);
       for (let i = 0; i + 1 < sl.length; i++) if (sl[i + 1].at - sl[i].at < m.t + 2 - 1e-6) problems.push({ kind: 'close', fam, a: sl[i].label, b: sl[i + 1].label, ids: [sl[i].id, sl[i + 1].id] });
     }
-    problems.push(...assemblyProblems(m, out, crossings, tabs, plate !== null));
+    const asm = assemblyProblems(m, out, crossings, tabs, plate !== null);
+    problems.push(...asm.problems);
     // thin spots: a neck narrower than the minimum ligament, where an opening by half of it (shrink, grow back) parts
     // the part in two; the bits it took that joined the pieces are lit. Points and horns beside a slot are not necks.
     // A part already said to be thin is not said twice.
@@ -442,7 +450,7 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
         problems.push({ kind: 'big', part: p.label, fam: p.fam, sliceId: p.sliceId });
       }
     }
-    return { parts: final, crossings, problems, plate };
+    return { parts: final, crossings, problems, plate, order: asm.order };
   });
 }
 
@@ -472,7 +480,7 @@ function splitPart(p: CutPart, d: Design, W: number, H: number, canTurn: boolean
  * tabs make groups (union-find); one apart from the rest is *adrift*. A B part whose slots run different ways in its
  * plane cannot slide (*jam*); one with A material above it in its path, where no slot lets it pass, is *blocked*.
  */
-function assemblyProblems(m: WaffleModel, out: CutPart[], crossings: Crossing[], tabs: Tab[], plate: boolean): Problem[] {
+function assemblyProblems(m: WaffleModel, out: CutPart[], crossings: Crossing[], tabs: Tab[], plate: boolean): { problems: Problem[]; order: 'bDown' | 'aUp' } {
   const problems: Problem[] = [];
   const n = out.length;
   const ix = new Map(out.map((p, i) => [p.key, i]));
@@ -505,12 +513,13 @@ function assemblyProblems(m: WaffleModel, out: CutPart[], crossings: Crossing[],
     const o = mine.find((c) => Math.abs(dir(c)[0] * dir(mine[0])[1] - dir(c)[1] * dir(mine[0])[0]) > tol);
     return o ? [mine[0], o] : null;
   };
-  // B slides down onto A; where a turned A makes that impossible, A may still go up into B from below
+  // B slides down onto A; where a turned A makes that impossible, A may still go up into B from below (not with a
+  // plate: both stand in it)
   const jamB = out.filter((p) => p.fam === 'b').map((p) => [p, odd(p)] as const).filter(([, x]) => x);
-  if (jamB.length && out.some((p) => p.fam === 'a' && odd(p))) {
+  if (jamB.length && (plate || out.some((p) => p.fam === 'a' && odd(p)))) {
     for (const [p, x] of jamB) problems.push({ kind: 'jam', part: p.label, a: label('a', x![0].a), b: label('a', x![1].a), fam: 'b', sliceId: p.sliceId });
   }
-  if (jamB.length) return problems;
+  if (jamB.length) return { problems, order: plate ? 'bDown' : 'aUp' };
   for (const p of out.filter((x) => x.fam === 'b')) {
     const mine = crossings.filter((c) => c.bParts.includes(p.key));
     if (!mine.length) continue;
@@ -531,7 +540,7 @@ function assemblyProblems(m: WaffleModel, out: CutPart[], crossings: Crossing[],
       }
     }
   }
-  return problems;
+  return { problems, order: 'bDown' };
 }
 
 /**

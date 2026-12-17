@@ -14,6 +14,8 @@ import { waffleChecks } from './checks';
 import { waffleThumbSvg } from './thumb';
 import { deriveWaffle, type Poly } from './derive';
 import { finishParts, labelParts, type CutPart, type Finished } from './finish';
+import { assemblySteps, labelRange, stepLine } from './steps';
+import { fmtNum } from '../i18n';
 
 /** A closed ring as a cut contour: circles snapped, arcs given back. */
 export function ringContour(r: Poly): TaggedContour['contour'] {
@@ -92,4 +94,28 @@ export function partOf(d: Design, pieceKey: string) {
   return p ? { group: p.fam, id: p.sliceId, label: p.label } : null;
 }
 
-registerOutcome('waffle', { thumb: (d) => waffleThumbSvg(d), pieces: wafflePieces, partOf, checks: (d) => waffleChecks(d, kernelNow() ? waffleParts(d) : null) });
+/** W5: each piece's step on the printed plan, and the fit and order on every page. */
+function waffleSpec(d: Design, t: (k: string, v?: Record<string, string | number>) => string) {
+  const k = kernelNow();
+  if (!k || d.kind !== 'waffle') return null;
+  const f = waffleParts(d);
+  const m = deriveWaffle(k, d);
+  const steps = assemblySteps(m, f);
+  const tr = t as never;
+  const at = (i: number) => (i < 0 ? null : t('spec.w.step', { n: i + 1, total: steps.length, line: stepLine(steps[i], !!f.plate, tr) }));
+  const fmt = (v: number) => fmtNum(Math.round(v * 100) / 100, 2);
+  const fams = [...new Set(steps.filter((s) => s.kind === 'a' || s.kind === 'b').map((s) => s.kind))];
+  const order = fams.map((fam) => labelRange(steps.filter((s) => s.kind === fam).map((s) => (s as { label: string }).label))).join(' → ');
+  return {
+    line: (key: string) => {
+      if (key === 'w:base') return at(steps.findIndex((s) => s.kind === 'plate'));
+      if (key === 'w:rim') return at(steps.findIndex((s) => s.kind === 'rim'));
+      const p = f.parts.find((x) => x.key === key);
+      if (!p) return null;
+      return at(steps.findIndex((s) => (s.kind === p.fam || (s.kind === 'glue' && s.fam === p.fam)) && 'sliceId' in s && s.sliceId === p.sliceId));
+    },
+    note: [t('spec.w.fit', { w: fmt(m.slot), t: fmt(m.t), c: fmt(m.slot - m.t) }), order ? t('spec.w.order', { list: order }) : ''].filter(Boolean).join(' · '),
+  };
+}
+
+registerOutcome('waffle', { thumb: (d) => waffleThumbSvg(d), pieces: wafflePieces, partOf, checks: (d) => waffleChecks(d, kernelNow() ? waffleParts(d) : null), spec: waffleSpec });

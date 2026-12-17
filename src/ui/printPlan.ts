@@ -9,6 +9,7 @@ import { fmtNum, type MsgKey } from '../i18n';
 import type { Lang } from '../i18n';
 import { heldCode } from '../standards/name';
 import { motionHardwareSummary } from '../model/motion';
+import { outcomeHooks } from '../model/pieces';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
@@ -18,6 +19,9 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
   const hwNotes: string[] = [];
   if (hw.selfPinCount > 0) hwNotes.push(t('spec.hardware.selfPin', { n: hw.selfPinCount }));
   if (hw.splitPinCount > 0) hwNotes.push(t('spec.hardware.splitPin', { n: hw.splitPinCount, d: fmtNum(hw.splitPinDiameter, 1) }));
+  // a sculpture's own outcome (a waffle, W5): its steps and its fit
+  const own = d.kind === 'waffle' ? outcomeHooks(d)?.spec?.(d, (k, v) => t(k as MsgKey, v)) ?? null : null;
+  if (own?.note) hwNotes.push(own.note);
   return {
     // the trade code beside the name while the design is still that package (STANDARD_LIBRARY_PLAN.md L4)
     title: [d.name || t('top.untitled'), heldCode(d)].filter(Boolean).join(' · '),
@@ -34,6 +38,7 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
     name: (id) => panelLabel(d, id, t),
     // a made model (milestone 131): its seams in order, on each piece's page
     seams: (pieceKey) => {
+      if (own) return own.line(pieceKey);
       const steps = assemblySteps(d);
       if (!steps.length) return null;
       const here = new Set(pieceCopies(d).find((c) => c.pieceKey === pieceKey)?.panels.map((n) => n.panelId) ?? []);

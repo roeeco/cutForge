@@ -8,7 +8,7 @@ import type { WaffleModel } from '../derive';
 import type { CutPart } from '../finish';
 import { slicePoint } from '../derive';
 import { waffleParts } from '../pieces';
-import { assemblySteps, type Step } from '../steps';
+import { assemblySteps, stepLine, type Step } from '../steps';
 import { PlateView, Slab } from './WaffleLayer';
 import { Icon } from '../../ui/icons';
 
@@ -23,13 +23,16 @@ export function StepsLayer({ model, parts }: { model: WaffleModel; parts: CutPar
   const t0 = useRef(0);
   const cur = steps[Math.min(step, steps.length - 1)];
   const rise = model.y1 - model.y0 + 40;
+  // the slice that moves into place this step: B coming down, or A coming up from below
+  const moving = (cur?.kind === 'b' && !cur.stand) || (cur?.kind === 'a' && !!cur.up);
+  const sign = cur?.kind === 'a' ? -1 : 1;
   useEffect(() => {
     t0.current = performance.now();
-    setLift(cur?.kind === 'b' ? rise : 0);
+    setLift(moving ? rise : 0);
     invalidate();
   }, [step]);
   useFrame(() => {
-    if (cur?.kind !== 'b') return;
+    if (!moving) return;
     // shown above first, then dropped
     const e = performance.now() - t0.current - 500;
     const k = Math.max(0, Math.min(1, e / DROP_MS));
@@ -38,18 +41,21 @@ export function StepsLayer({ model, parts }: { model: WaffleModel; parts: CutPar
     if (k < 1) invalidate();
   });
   const shown = (_s: Step, i: number) => step - i >= 0;
-  const placed = steps.map((s, i) => ({ s, i })).filter(({ s, i }) => shown(s, i) && s.kind !== 'plate');
-  const slabs = parts.filter((p) => placed.some(({ s }) => s.kind === p.fam && s.sliceId === p.sliceId));
-  const curB = cur?.kind === 'b' ? model.slices.find((x) => x.fam === 'b' && x.id === cur.sliceId) : undefined;
-  const arrowAt = curB ? slicePoint(curB.frame, { x: 0, y: model.y1 - curB.frame.o[1] + 18 }).map((v, i) => (i === 1 ? v + lift : v)) as [number, number, number] : null;
+  const of = (s: Step, p: CutPart) => (s.kind === p.fam || (s.kind === 'glue' && s.fam === p.fam)) && 'sliceId' in s && s.sliceId === p.sliceId;
+  const placed = steps.filter((s, i) => shown(s, i));
+  const slabs = parts.filter((p) => placed.some((s) => of(s, p)));
+  const curSl = moving && cur && 'sliceId' in cur ? model.slices.find((x) => x.fam === (cur.kind === 'a' ? 'a' : 'b') && x.id === cur.sliceId) : undefined;
+  const arrowAt = curSl
+    ? (slicePoint(curSl.frame, { x: 0, y: (sign > 0 ? model.y1 + 18 : model.y0 - 18) - curSl.frame.o[1] }).map((v, i) => (i === 1 ? v + sign * lift : v)) as [number, number, number])
+    : null;
   return (
     <>
       {steps[0]?.kind === 'plate' && <PlateView arrow={false} />}
       {slabs.map((p) => (
-        <Slab key={p.key} p={p} t={model.t} selected={cur?.kind === p.fam && cur.sliceId === p.sliceId} dim={false} offset={cur?.kind === 'b' && p.fam === 'b' && p.sliceId === cur.sliceId ? lift : 0} />
+        <Slab key={p.key} p={p} t={model.t} selected={!!cur && of(cur, p)} dim={false} offset={moving && cur && cur.kind === p.fam && of(cur, p) ? sign * lift : 0} />
       ))}
       {arrowAt && lift > 0.5 && (
-        <mesh position={arrowAt} rotation={[Math.PI, 0, 0]} raycast={() => null}>
+        <mesh position={arrowAt} rotation={[sign > 0 ? Math.PI : 0, 0, 0]} raycast={() => null}>
           <coneGeometry args={[6, 14, 16]} />
           <meshBasicMaterial color="#1fb8ac" />
         </mesh>
@@ -72,7 +78,7 @@ export function StepsBar() {
   if (!steps.length) return null;
   const n = Math.min(step, steps.length - 1);
   const s = steps[n];
-  const line = s.kind === 'plate' ? t('steps.plate') : s.kind === 'a' ? t(f.plate ? 'steps.aPlate' : 'steps.a', { part: s.label }) : s.over ? t('steps.b', { part: s.label, over: s.over }) : t('steps.bAlone', { part: s.label });
+  const line = stepLine(s, !!f.plate, t as never);
   const go = (i: number) => useStore.setState({ steps: Math.max(0, Math.min(steps.length - 1, i)) });
   return (
     <div className="steps-bar" role="group" aria-label={t('steps.open')} data-testid="steps-bar" dir="auto">

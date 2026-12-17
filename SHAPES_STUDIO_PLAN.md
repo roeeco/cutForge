@@ -273,6 +273,14 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 - The steps view gives the order the slide-in check found, family by family, each step with the part lit and its
   partner numbers.
 - The assembly sheet (the spec sheet) lists the order and the fit the class chose.
+- **Built (2026-12-17).** The steps follow the slide check (`Finished.order`): B slides down over A as before, or,
+  where a turned A lets only that and there is no plate, B stands first and each A is pushed up into it from below
+  (the steps view lifts it from under the sculpture with the arrow pointing up). The rim is glued on after the plate,
+  and a slice cut in keyed pieces is glued whole (*Glue A1-1, A1-2 together at their keys*) just before it goes in.
+  Each A step names the slices its slots take (*Stand A1 in place: its slots take B1–B4*), each B step the slices it
+  goes over. The printed plan gets the same through a new `spec` hook on the outcome (so `src/ui` imports nothing from
+  `src/waffle`): each piece's page says its step (*Step 3 of 8: Slide B1 down over A1–A4*), and every page the fit
+  (*Slots 3.1 mm: a 3 mm sheet and 0.1 mm clearance*) and the order (*A1–A4 → B1–B3*).
 
 ### W6 (later). Stacked slices
 - The fourth outcome, reusing W0's slicing: plane sections, the `laminate` joint (milestone 173) between layers, dowel
