@@ -20,6 +20,7 @@ import { DEFAULT_FACETS } from '../sculpt/polyhedron';
 import { askConfirm } from '../ui/AppDialog';
 import { refsOf, setFacesOpen } from './faces';
 import { madeLids, madeShutKey } from '../views/pose';
+import { boardsOfFaces, issueFaces, whereWords } from './where';
 
 
 
@@ -121,9 +122,33 @@ function Problem({ issue, spec }: { issue: MakeIssue; spec: MakeSpec }) {
       fixes.push({ key: 'make.fix.fewer', run: fewer });
     } else text = t('make.p.open');
   }
+  // S6: where it is, in words and lit on the stage (the pointer on the row, or a tap on its *Show*, which stays)
+  const boards = useMemo(() => boardsOfFaces(d, issueFaces(issue)), [d, issue]);
+  const where = boards.length ? whereWords(d, boards, t) : '';
+  const key = boards.join(' ');
+  const pinned = useStore((s) => !!key && s.litPinned?.join(' ') === key);
+  const lit = useStore((s) => !!key && (s.litParts ?? s.litPinned)?.join(' ') === key);
+  const hover = (on: boolean) => key && useStore.getState().set({ litParts: on ? boards : null });
+  const pin = () => useStore.getState().set({ litPinned: pinned ? null : boards, litParts: null });
   return (
-    <li data-testid="make-problem" data-kind={issue.kind === 'unfold' || issue.kind === 'poly' ? issue.issue.kind : issue.kind}>
+    <li
+      data-testid="make-problem"
+      data-kind={issue.kind === 'unfold' || issue.kind === 'poly' ? issue.issue.kind : issue.kind}
+      className={lit ? 'lit' : undefined}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && hover(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && hover(false)}
+    >
       <span dir="auto">{text}</span>
+      {where && (
+        <span className="make-where">
+          <small dir="auto" data-testid="make-problem-where">
+            {where}
+          </small>
+          <button className="link" aria-pressed={pinned} onClick={pin} data-testid="make-problem-show">
+            {t(pinned ? 'where.hide' : 'where.show')}
+          </button>
+        </span>
+      )}
       {fixes.length > 0 && (
         <span className="row-buttons">
           {fixes.map((f) => (
@@ -164,6 +189,8 @@ export function MakeCard() {
   const mine = !!spec && made.issuesFor === spec;
   const issues = mine ? made.issues : [];
   const lost = mine ? made.lost : null;
+  // S6: a problem's boards stay lit until another Make, or the card goes
+  useEffect(() => () => useStore.getState().set({ litParts: null, litPinned: null }), [spec]);
   const changedShape = shapesChanged(d);
   const matName = useMatName();
   // a change of material re-chooses every joint not set by hand (R6)

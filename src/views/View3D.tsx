@@ -848,7 +848,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const multi = selAlso.length > 1;
   const selPanel = sel?.kind === 'panel' && !multi ? sel.id : null;
   // the phone's lit boards (StageLit): the ones a sheet is about stand out while nothing is selected
-  const lit = useContext(StageLit);
+  const stageLit = useContext(StageLit);
+  // S6: the boards a problem is about, lit over any selection while the pointer is on it (or it was tapped)
+  const problemKey = useStore((s) => ((s.litParts ?? s.litPinned)?.length ? (s.litParts ?? s.litPinned)!.join(' ') : ''));
+  const problemLit = useMemo(() => (problemKey ? new Set(problemKey.split(' ')) : null), [problemKey]);
+  const lit = problemLit ?? stageLit;
   // see-through (the phone's steps, or the viewer's toggle): the boards faded so what is behind them shows
   const forcedThrough = useContext(StageSeeThrough);
   const seeThrough = useStore((s) => forcedThrough || !!s.viewPrefs.seeThrough);
@@ -902,8 +906,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             index={index}
             m={display.xf.get(id) ?? IDM}
             selected={selPanel === id || selAlso.includes(id)}
-            emphasis={selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
-            glow={!sel && !!lit?.has(id)}
+            emphasis={problemLit ? (problemLit.has(id) ? 1 : -1) : selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
+            glow={(!sel || !!problemLit) && !!lit?.has(id)}
             ghost={seeThrough && !selected && !lit?.has(id)}
             hover={hoverPart === id}
             outlines={prefs.outlines}

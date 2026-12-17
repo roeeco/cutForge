@@ -7,6 +7,7 @@ import { issueVars, panelLabel } from '../model/names';
 import { issueSelection, useStore, useT } from '../store/store';
 import type { MsgKey } from '../i18n';
 import type { Issue } from '../model/validate';
+import { whereWords } from '../make/where';
 
 /** How long a note that needs no answer stays (ms); one that says what the edit made of the boards, longer. */
 const PASSING = 7000;
@@ -26,8 +27,12 @@ export function EditNote() {
     return () => clearTimeout(id);
   }, [note, st]);
   if (!note || stale) return null;
-  const say = (i: Issue, prefix = '') => t(`${prefix}${i.key}` as MsgKey, issueVars(design, i, t));
+  // a refused edit's problem is about the design it would have made (its boards may not be in this one: a refused
+  // Make's): named there, and the shapes its boards came from said (S6: *Panels 3 and 19* named nothing the student knew)
+  const about = note.kind === 'refused' && note.keep ? note.keep : design;
+  const say = (i: Issue, prefix = '') => t(`${prefix}${i.key}` as MsgKey, issueVars(about, i, t));
   const first = note.issues[0];
+  const firstWhere = note.kind === 'refused' && first?.pair && about !== design ? whereWords(about, first.pair.filter((id) => about.panels[id]?.src), t) : '';
   const more = note.issues.length - 1;
   const show = (i: Issue) => st().select(issueSelection(i));
   // the box's base: its card has the box's height, joints and lid
@@ -42,6 +47,11 @@ export function EditNote() {
           <button className="link" dir="auto" onClick={() => first && show(first)}>
             {first && say(first)}
           </button>
+          {firstWhere && (
+            <small className="muted" dir="auto" data-testid="edit-where">
+              {firstWhere}
+            </small>
+          )}
           {more > 0 && <span className="muted">{t('edit.more', { n: more })}</span>}
           <span className="row">
             <button onClick={() => st().keepEdit()} data-testid="edit-keep">

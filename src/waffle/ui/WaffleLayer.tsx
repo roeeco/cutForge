@@ -193,26 +193,45 @@ function NarrowSpots() {
   );
 }
 
-/** The checks as badges on the stage, over the slice they name; a click selects it. */
+/**
+ * The checks as badges on the stage, over the slice they name; a click selects it. With one, its words; with more, each
+ * is the slice's label and a mark, its words shown under the pointer or with the slice selected (S6: on a small form
+ * the three badges over a snowman's head piled up on each other). The card's checks list has every one in words.
+ */
 function ProblemBadges() {
   const t = useT();
   const d = useStore((s) => s.design);
+  const selSlice = useStore((s) => (s.selection?.kind === 'slice' ? s.selection.id : null));
   const { model } = useWaffle();
   if (!model) return null;
   const issues = validate(d) as WaffleIssue[];
   const seen = new Set<string>();
+  const shown: { i: WaffleIssue; sl: (typeof model.slices)[number] }[] = [];
+  for (const i of issues) {
+    if (i.target.kind !== 'slice') continue;
+    const tg = i.target;
+    const sl = model.slices.find((s) => s.fam === tg.family && s.id === tg.id);
+    if (!sl || seen.has(sl.id)) continue;
+    seen.add(sl.id);
+    shown.push({ i, sl });
+  }
+  const short = shown.length > 1;
   return (
     <>
-      {issues.map((i, n) => {
-        if (i.target.kind !== 'slice') return null;
-        const tg = i.target;
-        const sl = model.slices.find((s) => s.fam === tg.family && s.id === tg.id);
-        if (!sl || seen.has(sl.id)) return null;
-        seen.add(sl.id);
+      {shown.map(({ i, sl }, n) => {
+        const words = t(i.key, i.vars);
+        const open = !short || selSlice === sl.id;
         return (
           <StageHtml key={n} position={slicePoint(sl.frame, { x: 0, y: model.y1 - sl.frame.o[1] + 28 })} center>
-            <span className="slice-badge" onClick={() => st().select(issueSelection(i))} data-testid="slice-badge">
-              {t(i.key, i.vars)}
+            <span className={`slice-badge${open ? '' : ' short'}`} title={words} onClick={() => st().select(issueSelection(i))} data-testid="slice-badge">
+              {open ? (
+                words
+              ) : (
+                <>
+                  <span aria-hidden>!</span> {sl.label}
+                  <span className="slice-badge-words">{words}</span>
+                </>
+              )}
             </span>
           </StageHtml>
         );

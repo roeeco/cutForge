@@ -604,6 +604,13 @@ type State = {
   drawerOpen: boolean;
   /** Part under the pointer (either view), for cross-highlighting. */
   hoverPart: string | null;
+  /**
+   * The boards a problem is about (SHAPES_STUDIO_PLAN.md S6): lit on the 3D stage with the rest faded while the pointer
+   * is on the problem, or after it was tapped. View only.
+   */
+  litParts: string[] | null;
+  /** The boards a tapped *Show* pinned lit (S6): they stay lit, the pointer passing over other problems or not. */
+  litPinned: string[] | null;
   /** The board face a picture being dragged over the 3D stage would land on (it glows); `top`: its +z face. View only. */
   dropFace: { panelId: string; top: boolean } | null;
   /**
@@ -717,7 +724,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -976,6 +983,8 @@ export const useStore = create<State>()((set, get) => ({
   },
   drawerOpen: false,
   hoverPart: null,
+  litParts: null,
+  litPinned: null,
   dropFace: null,
   isolated: null,
   frameReq: null,
@@ -1337,6 +1346,8 @@ export const useStore = create<State>()((set, get) => ({
       stepSel: null,
       sheetCopy: null,
       hoverPart: null,
+      litParts: null,
+      litPinned: null,
       isolated: null,
       frameReq: null,
       planFocus: null,

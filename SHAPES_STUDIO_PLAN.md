@@ -322,6 +322,20 @@ three ways. From S0's small findings:
   shape's lowest point where it was (`turnQuarter` in `src/sculpt/arrange.ts`).
 Tests: `tests/shapesS1.test.ts` and `tests/e2e/shapes-port.spec.ts`.
 
+**S6, built (2026-12-17).** A problem says where it is, and the place is lit. `src/make/where.ts` maps a Make
+problem's faces and edges to the made boards cut from them (`Panel.src.face`) and to the shapes those came from.
+- The Make card's *To look at* rows add *On Box 3 and Box 4: Base 1 and Back wall 5*.
+- The pointer on a row lights its boards on the stage, with the rest faded (`litParts`, over any selection). A tap on
+  *Show* keeps them lit (`litPinned`) until *Hide*, another Make, or the card goes; a tablet has no pointer.
+- A refused edit's note names the boards in the design it would have made, not the current one. The S0 rocket's
+  *Panels 3 and 19* (names from nowhere) now read *Side 4 of 13 and Side 4 of 12 run into each other*, with
+  *On Cylinder 1 and Cone 1*. *Panels* went from the message, and its link wraps inside the note.
+- With several problem badges on a waffle, each is its slice's label (*! A2*), with its words under the pointer or
+  when the slice is selected. The S0 snowman's three badges no longer pile up.
+- Not done: the rocket's refusal itself (a cone on a cylinder with a fin does not fold, with 15 problems). That is the
+  unfolder's to answer, not this item's.
+Tests: `tests/shapesS6.test.ts`.
+
 ## 5. Engine upgrades (phase 4, each on its own)
 
 | # | Upgrade | Helps | Size |
