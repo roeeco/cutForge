@@ -162,6 +162,37 @@ export function PlateView({ arrow = true }: { arrow?: boolean }) {
   );
 }
 
+/** W3: necks that may snap, lit amber on both faces of their part. */
+function NarrowSpots() {
+  const d = useStore((s) => s.design);
+  const { model, parts } = useWaffle();
+  const spots = useMemo(() => {
+    if (!model) return [];
+    const out: { key: string; geo: THREE.BufferGeometry; m: THREE.Matrix4 }[] = [];
+    for (const pr of waffleParts(d).problems) {
+      if (pr.kind !== 'narrow') continue;
+      const p = parts.find((x) => x.label === pr.part);
+      if (!p) continue;
+      pr.spots.forEach((r, i) => {
+        if (r.length < 3) return;
+        const geo = new THREE.ShapeGeometry(new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y))));
+        for (const z of [1, -1]) out.push({ key: `${p.key}:${i}:${z}`, geo, m: frameMatrix4(p.frame).multiply(new THREE.Matrix4().makeTranslation(0, 0, z * (model.t / 2 + 0.3))) });
+      });
+    }
+    return out;
+  }, [d, model, parts]);
+  useEffect(() => () => spots.forEach((x) => x.geo.dispose()), [spots]);
+  return (
+    <>
+      {spots.map((x) => (
+        <mesh key={x.key} geometry={x.geo} matrixAutoUpdate={false} matrix={x.m} raycast={() => null}>
+          <meshBasicMaterial color="#e0a21b" side={THREE.DoubleSide} transparent opacity={0.85} depthWrite={false} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 /** The checks as badges on the stage, over the slice they name; a click selects it. */
 function ProblemBadges() {
   const t = useT();
@@ -214,6 +245,7 @@ export function WaffleLayer() {
         />
       ))}
       <SliceArrow />
+      <NarrowSpots />
       <ProblemBadges />
       <PlateView />
       <Gizmo

@@ -27,7 +27,7 @@ export function nudges(t: number): number[] {
 }
 
 /** The nearest nudge of a slice that clears its problem, or null. */
-export function findNudge(d: Design, fam: Fam, sliceId: string, problem: 'split' | 'thin'): number | null {
+export function findNudge(d: Design, fam: Fam, sliceId: string, problem: 'split' | 'thin' | 'narrow'): number | null {
   const k = kernelNow();
   if (!k) return null;
   const m = deriveWaffle(k, d);

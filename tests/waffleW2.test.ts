@@ -56,11 +56,15 @@ describe('W2: the crossing line', () => {
       const x = L.p0[0] + L.dir[0] * k, y = L.p0[1] + L.dir[1] * k;
       return F.o.map((o, j) => o + F.s[j] * x + F.u[j] * y);
     };
-    // the two lines' p0 are different points of it: compare the direction and that each lies in the other plane
-    const pa = w(A, X.a, 30);
+    // one distance along the line is one world point, from either plane (the shared stretch is measured in it)
+    for (const k of [-12, 0, 30]) {
+      const pa = w(A, X.a, k), pb = w(B, X.b, k);
+      pa.forEach((v, j) => expect(v).toBeCloseTo(pb[j], 6));
+    }
+    // and it lies in both planes, at height 0 where the distance is 0
     const dot = (p: number[], F: typeof A) => (p[0] - F.o[0]) * F.n[0] + (p[1] - F.o[1]) * F.n[1] + (p[2] - F.o[2]) * F.n[2];
-    expect(dot(pa, B)).toBeCloseTo(0);
-    expect(dot(w(B, X.b, -12), A)).toBeCloseTo(0);
+    expect(dot(w(A, X.a, 30), B)).toBeCloseTo(0);
+    expect(w(A, X.a, 0)[1]).toBeCloseTo(0);
   });
 });
 

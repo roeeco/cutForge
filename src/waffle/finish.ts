@@ -52,7 +52,17 @@ export type Problem =
   /** W2: an A and a B slice crossing at under 60° (`deg`). */
   | { kind: 'flat'; a: string; b: string; deg: number; fam: Fam; sliceId: string }
   /** W2: two slices of one family that cut through each other. */
-  | { kind: 'clash'; a: string; b: string; fam: Fam; sliceId: string };
+  | { kind: 'clash'; a: string; b: string; fam: Fam; sliceId: string }
+  /** W3: parts that hold each other but nothing holds them to the rest (`parts` their labels). */
+  | { kind: 'adrift'; parts: string; part: string; fam: Fam; sliceId: string; at: number }
+  /** W3: a B part whose slots run different ways, so it cannot slide on (`a`, `b`: the A slices). */
+  | { kind: 'jam'; part: string; a: string; b: string; fam: Fam; sliceId: string }
+  /** W3: a B part that cannot slide down: `other`'s material is in its way. */
+  | { kind: 'blocked'; part: string; other: string; fam: Fam; sliceId: string }
+  /** W3: a spot narrower than the minimum ligament (`mm`), outlined in `spots` (the part's own coordinates). */
+  | { kind: 'narrow'; part: string; mm: number; fam: Fam; sliceId: string; spots: Poly[] }
+  /** W3: a shape no slice crosses where a part was kept: it is not in the waffle. */
+  | { kind: 'missed'; shape: string; at: number };
 /** A tab down through the base plate: the part it is on, where along its slice, how wide. */
 export type Tab = { part: string; fam: Fam; at: number; x: number; w: number; frame: SliceFrame };
 /** The base plate as a part: its outline (floor coordinates x, −z) with a slot for every tab, and its label. */
@@ -115,10 +125,11 @@ export function crossLine(FA: SliceFrame, FB: SliceFrame): { a: LineFrame; b: Li
   const rel: V3 = [P[0] - FB.o[0], P[1] - FB.o[1], P[2] - FB.o[2]];
   const pB: [number, number] = [dot3(FB.s, rel), dot3(FB.u, rel)];
   const dB: [number, number] = [dot3(FB.s, d3), dot3(FB.u, d3)];
-  // each line's point is moved along it to where it is level with the plane's own origin height (for upright planes,
-  // height 0), so `p0[0]` is the familiar x of a vertical line
-  const at0 = (p: [number, number], d: [number, number]): [number, number] => (Math.abs(d[1]) > 1e-9 ? [p[0] - (p[1] * d[0]) / d[1], 0] : p);
-  return { a: { p0: at0(pA, dA), dir: dA }, b: { p0: at0(pB, dB), dir: dB }, sin, cos: Math.abs(dot3(FA.n, FB.n)) };
+  // both lines start at one world point, where the line is at height 0 (so heights along it agree between the two
+  // planes, and an upright plane's `p0[0]` is the familiar x of a vertical line)
+  const k = Math.abs(d3[1]) > 1e-9 ? -P[1] / d3[1] : 0;
+  const a0: [number, number] = [pA[0] + dA[0] * k, pA[1] + dA[1] * k], b0: [number, number] = [pB[0] + dB[0] * k, pB[1] + dB[1] * k];
+  return { a: { p0: a0, dir: dA }, b: { p0: b0, dir: dB }, sin, cos: Math.abs(dot3(FA.n, FB.n)) };
 }
 /** Rings in a line's frame: x across the line (to its right), y along it. */
 export function toLine(polys: Poly[], L: LineFrame): Poly[] {
@@ -382,6 +393,25 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
       const sl = m.slices.filter((s) => s.fam === fam);
       for (let i = 0; i + 1 < sl.length; i++) if (sl[i + 1].at - sl[i].at < m.t + 2 - 1e-6) problems.push({ kind: 'close', fam, a: sl[i].label, b: sl[i + 1].label, ids: [sl[i].id, sl[i + 1].id] });
     }
+    problems.push(...assemblyProblems(m, out, crossings, tabs, plate !== null));
+    // thin spots: a neck narrower than the minimum ligament, where an opening by half of it (shrink, grow back) parts
+    // the part in two; the bits it took that joined the pieces are lit. Points and horns beside a slot are not necks.
+    // A part already said to be thin is not said twice.
+    for (const p of out) {
+      if (problems.some((x) => x.kind === 'thin' && x.part === p.label)) continue;
+      const c = k.CrossSection.ofPolygons(p.polys, 'NonZero');
+      const opened = c.offset(-lig / 2, 'Round').offset(lig / 2, 'Round');
+      const pieces = opened.decompose().filter((x) => x.area() > lig * lig);
+      if (pieces.length < 2) continue;
+      const necks = c.subtract(opened).decompose().filter((g) => {
+        const grown = g.offset(0.5, 'Square');
+        return pieces.filter((q) => !grown.intersect(q).isEmpty()).length >= 2;
+      });
+      if (necks.length) problems.push({ kind: 'narrow', part: p.label, mm: Math.round(lig * 10) / 10, fam: p.fam, sliceId: p.sliceId, spots: necks.flatMap((x) => polysOfCs(x)) });
+    }
+    // shapes left out: one slice of A through each one's middle puts it in
+    const fa = m.frames.a;
+    for (const x of m.missed) problems.push({ kind: 'missed', shape: x.shape, at: Math.round(((x.at[0] - fa.c[0]) * fa.n[0] + (x.at[2] - fa.c[2]) * fa.n[2]) * 10) / 10 });
     // larger than the sheet both ways
     const W = d.material.sheetW - 2 * d.sheetMargin, H = d.material.sheetH - 2 * d.sheetMargin;
     for (const p of out) {
@@ -390,6 +420,73 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
     }
     return { parts: out, crossings, problems, plate };
   });
+}
+
+/**
+ * W3, putting it together: A stands first, each B part slides down its slots onto it. Parts joined by slots or plate
+ * tabs make groups (union-find); one apart from the rest is *adrift*. A B part whose slots run different ways in its
+ * plane cannot slide (*jam*); one with A material above it in its path, where no slot lets it pass, is *blocked*.
+ */
+function assemblyProblems(m: WaffleModel, out: CutPart[], crossings: Crossing[], tabs: Tab[], plate: boolean): Problem[] {
+  const problems: Problem[] = [];
+  const n = out.length;
+  const ix = new Map(out.map((p, i) => [p.key, i]));
+  const up = Array.from({ length: n + 1 }, (_, i) => i);
+  const find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i])));
+  const join = (i: number, j: number) => void (up[find(i)] = find(j));
+  for (const c of crossings) {
+    const keys = [...c.aParts, ...c.bParts].map((k) => ix.get(k)).filter((i): i is number => i !== undefined);
+    for (const i of keys.slice(1)) join(keys[0], i);
+  }
+  for (const tb of tabs) if (ix.has(tb.part)) join(ix.get(tb.part)!, n);
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  const all = [...groups.entries()];
+  const main = plate && all.some(([r]) => r === find(n)) ? find(n) : all.sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+  for (const [root, members] of groups) {
+    if (root === main || members.length < 2) continue;
+    const ps = members.map((i) => out[i]);
+    const p = ps[0];
+    problems.push({ kind: 'adrift', parts: ps.map((x) => x.label).join(', '), part: p.label, fam: p.fam, sliceId: p.sliceId, at: (p.bbox.x0 + p.bbox.x1) / 2 });
+  }
+  const label = (fam: Fam, id: string) => m.slices.find((s) => s.fam === fam && s.id === id)?.label ?? '';
+  const A = m.slices.filter((s) => s.fam === 'a');
+  // a part's slots all run one way in its plane, or the first two that do not
+  const tol = Math.sin((0.5 * Math.PI) / 180);
+  const odd = (p: CutPart): [Crossing, Crossing] | null => {
+    const isB = p.fam === 'b';
+    const mine = crossings.filter((c) => (isB ? c.bParts : c.aParts).includes(p.key));
+    const dir = (c: Crossing) => (isB ? c.lb.dir : c.la.dir);
+    const o = mine.find((c) => Math.abs(dir(c)[0] * dir(mine[0])[1] - dir(c)[1] * dir(mine[0])[0]) > tol);
+    return o ? [mine[0], o] : null;
+  };
+  // B slides down onto A; where a turned A makes that impossible, A may still go up into B from below
+  const jamB = out.filter((p) => p.fam === 'b').map((p) => [p, odd(p)] as const).filter(([, x]) => x);
+  if (jamB.length && out.some((p) => p.fam === 'a' && odd(p))) {
+    for (const [p, x] of jamB) problems.push({ kind: 'jam', part: p.label, a: label('a', x![0].a), b: label('a', x![1].a), fam: 'b', sliceId: p.sliceId });
+  }
+  if (jamB.length) return problems;
+  for (const p of out.filter((x) => x.fam === 'b')) {
+    const mine = crossings.filter((c) => c.bParts.includes(p.key));
+    if (!mine.length) continue;
+    const d0 = mine[0].lb.dir;
+    // its path: every A slice whose line in this plane runs the way it slides
+    const sb = m.slices.find((s) => s.fam === 'b' && s.id === p.sliceId)!;
+    for (const sa of A) {
+      const X = crossLine(sa.frame, sb.frame);
+      if (!X || Math.abs(X.b.dir[0] * d0[1] - X.b.dir[1] * d0[0]) > 1e-3) continue;
+      const half = (m.t / (2 * X.sin)) * 0.9;
+      const mineIv = acrossSheet(toLine(p.polys, X.b), 0, 2 * half);
+      if (!mineIv.length) continue;
+      const bottom = Math.min(...mineIv.map((v) => v[0]));
+      const inWay = out.filter((q) => q.fam === 'a' && q.sliceId === sa.id).find((q) => acrossSheet(toLine(q.polys, X.a), 0, 2 * half).some(([, y1]) => y1 > bottom + 0.5));
+      if (inWay) {
+        problems.push({ kind: 'blocked', part: p.label, other: inWay.label, fam: 'b', sliceId: p.sliceId });
+        break;
+      }
+    }
+  }
+  return problems;
 }
 
 /**

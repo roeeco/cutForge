@@ -241,6 +241,21 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 - **Thin spots:** shrink each part by half the minimum ligament and grow it back; what disappears is too thin, lit on
   the part.
 - **Coverage** as E2, for the waffle's own outline against the shape's sections.
+- **Built (2026-12-17).** *Insertion:* B parts slide down along their slots onto A. A part whose slots run different
+  ways in its plane cannot slide (possible now that slices turn): a tilted A makes B's slots lean, but the A parts can
+  still go up into B from below, so *"B1 cannot slide on: its slots for A1 and A2 run different ways"* is said only when
+  neither order works. A B part with A material above it in its path, where no slot lets it pass, is *blocked*, naming
+  the part in its way (the one split height per crossing cuts every stretch, so this is a safety net for turned and
+  left-out bits). *Held by nothing:* union-find over parts joined by slots and plate tabs; a group of two or more cut
+  off from the rest (from the plate's group when there is a plate) gets *Add a slice through it*; a part alone was
+  already *isn't held by anything*. *Thin spots:* an opening by half the minimum ligament; only what parts a part in
+  two counts (the points and horns beside a slot on a curved edge are not necks), lit amber on both faces, with *Move
+  the slice*. *Coverage:* each triangle of the solid knows its shape; a shape is in the waffle when some slice crosses
+  its surface where a part was kept (the crossing point is on that part's outline unless the bit was left out). A
+  shape no slice goes through is named (*"No slice goes through Cylinder 2, so the waffle leaves it out"*) with a fix
+  that adds an A slice through its middle; a shape hidden inside another is not asked for. Also found and fixed on the
+  way: the two planes' distances along a crossing line now start at one world point, so a tilted slice's shared stretch
+  is measured right.
 
 ### W4. Parts larger than the sheet
 - A slice larger than the sheet is split across a line clear of its slots, joined by a puzzle tab (or a half-lap for

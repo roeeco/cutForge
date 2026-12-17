@@ -9,7 +9,7 @@ import type { Finished } from './finish';
 
 export type WaffleFix =
   | { kind: 'addSlice'; fam: Fam; at: number }
-  | { kind: 'nudge'; fam: Fam; sliceId: string; problem: 'split' | 'thin' }
+  | { kind: 'nudge'; fam: Fam; sliceId: string; problem: 'split' | 'thin' | 'narrow' }
   | { kind: 'groupHole'; id: string };
 export type WaffleIssue = Issue & { fix?: WaffleFix };
 
@@ -34,6 +34,16 @@ export function problemIssue(p: Problem): WaffleIssue {
       return { key: 'val.w.flat', vars: { a: p.a, b: p.b, deg: p.deg }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
     case 'clash':
       return { key: 'val.w.clash', vars: { a: p.a, b: p.b }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+    case 'adrift':
+      return { key: 'val.w.adrift', vars: { parts: p.parts }, target: { kind: 'slice', family: p.fam, id: p.sliceId }, fix: { kind: 'addSlice', fam: other(p.fam), at: throughAt(p.fam, p.at) } };
+    case 'jam':
+      return { key: 'val.w.jam', vars: { part: p.part, a: p.a, b: p.b }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+    case 'blocked':
+      return { key: 'val.w.blocked', vars: { part: p.part, other: p.other }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+    case 'narrow':
+      return { key: 'val.w.narrow', vars: { part: p.part, mm: p.mm }, target: { kind: 'slice', family: p.fam, id: p.sliceId }, fix: { kind: 'nudge', fam: p.fam, sliceId: p.sliceId, problem: 'narrow' } };
+    case 'missed':
+      return { key: 'val.w.missed', vars: { shape: p.shape }, target: { kind: 'none', id: '' }, fix: { kind: 'addSlice', fam: 'a', at: p.at } };
   }
 }
 

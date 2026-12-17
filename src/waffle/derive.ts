@@ -3,7 +3,7 @@
 // Everything here is derived at render time from the saved shapes and
 // settings, and cached under the solid's key, the settings and the material.
 import type { Design, P2, V3, WaffleFamily, WaffleSpec } from '../model/types';
-import { buildSolid, solidKey } from '../sculpt/build';
+import { buildSolid, shapeOfOriginal, solidKey } from '../sculpt/build';
 import { circleSegments, scope, type CrossSection, type Kernel, type Manifold } from '../sculpt/kernel';
 import { matOf } from '../model/materials';
 
@@ -41,6 +41,8 @@ export type WaffleModel = {
   /** With a base plate: the height of its top (the sculpture is cut flat there) and its outline in floor coordinates (x, −z). */
   plateY: number | null;
   plate: Poly[] | null;
+  /** W3, coverage: shapes whose surface no kept part crosses (left out of the waffle), each with its middle. */
+  missed: { shape: string; at: V3 }[];
 };
 
 export const LETTER: Record<Fam, string> = { a: 'A', b: 'B' };
@@ -235,11 +237,72 @@ export function deriveWaffle(k: Kernel, d: Design): WaffleModel {
         plate = polysOf(k.CrossSection.circle(r, circleSegments(r)).translate([cx, cy]));
       } else plate = orderRings(polysOf(foot.offset(mg, 'Round', 2, circleSegments(Math.max(mg, 1))).simplify(0.01)));
     }
-    return { spec, frames, ext, slices, parts, tiny, empty, t, slot: t + clearance, y0: bb.min[1], y1: bb.max[1], plateY, plate } as WaffleModel;
+    const missed = empty ? [] : missedShapes(solid, slices, parts);
+    return { spec, frames, ext, slices, parts, tiny, empty, t, slot: t + clearance, y0: bb.min[1], y1: bb.max[1], plateY, plate, missed } as WaffleModel;
   });
   cache.set(key, model);
   if (cache.size > 30) cache.delete(cache.keys().next().value as string);
   return model;
+}
+
+/**
+ * W3, coverage (E2's idea, for a waffle): a shape is in the waffle when some slice crosses its surface where a part
+ * was kept. Each triangle of the solid knows the shape it came from; where one straddles a slice's plane, the point it
+ * crosses at is on that slice's section outline, so it is on a kept part's outline unless that bit was left out.
+ */
+function missedShapes(solid: Manifold, slices: SliceDef[], parts: Part[]): { shape: string; at: V3 }[] {
+  const mesh = solid.getMesh();
+  const np = mesh.numProp, vp = mesh.vertProperties, tv = mesh.triVerts;
+  const P = (i: number): V3 => [vp[i * np], vp[i * np + 1], vp[i * np + 2]];
+  const byShape = new Map<string, number[]>();
+  for (let r = 0; r < mesh.runOriginalID.length; r++) {
+    const id = shapeOfOriginal(mesh.runOriginalID[r]);
+    // a shape with none of its surface left on the solid (inside another) is not asked for
+    if (!id || mesh.runIndex[r + 1] <= mesh.runIndex[r]) continue;
+    const list = byShape.get(id) ?? [];
+    for (let t = mesh.runIndex[r] / 3; t < mesh.runIndex[r + 1] / 3; t++) list.push(t);
+    byShape.set(id, list);
+  }
+  const keptOf = new Map(slices.map((sl) => [sl, parts.filter((p) => p.fam === sl.fam && p.sliceId === sl.id).flatMap((p) => p.polys)]));
+  const near = (rings: Poly[], x: number, y: number) => {
+    for (const r of rings)
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [ax, ay] = r[j], [bx, by] = r[i];
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        const u = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+        if (Math.hypot(x - ax - u * dx, y - ay - u * dy) < 0.6) return true;
+      }
+    return false;
+  };
+  const out: { shape: string; at: V3 }[] = [];
+  for (const [shape, tris] of byShape) {
+    let hit = false;
+    for (const sl of slices) {
+      const rings = keptOf.get(sl)!;
+      if (!rings.length) continue;
+      const F = sl.frame;
+      const h = (q: V3) => dot([q[0] - F.o[0], q[1] - F.o[1], q[2] - F.o[2]], F.n);
+      for (const t of tris) {
+        const v = [P(tv[3 * t]), P(tv[3 * t + 1]), P(tv[3 * t + 2])];
+        const hs = v.map(h);
+        for (let e = 0; e < 3 && !hit; e++) {
+          const a = v[e], b = v[(e + 1) % 3], ha = hs[e], hb = hs[(e + 1) % 3];
+          if (ha > 0 === hb > 0 || ha === hb) continue;
+          const k = ha / (ha - hb);
+          const q: V3 = [a[0] + (b[0] - a[0]) * k - F.o[0], a[1] + (b[1] - a[1]) * k - F.o[1], a[2] + (b[2] - a[2]) * k - F.o[2]];
+          if (near(rings, dot(q, F.s), dot(q, F.u))) hit = true;
+        }
+        if (hit) break;
+      }
+      if (hit) break;
+    }
+    if (!hit) {
+      const c: V3 = [0, 0, 0];
+      for (const t of tris) for (let j = 0; j < 3; j++) for (let x = 0; x < 3; x++) c[x] += P(tv[3 * t + j])[x] / (3 * tris.length);
+      out.push({ shape, at: c });
+    }
+  }
+  return out;
 }
 
 /** The material a waffle is cut from (the working one). */

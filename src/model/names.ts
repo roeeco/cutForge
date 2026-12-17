@@ -222,6 +222,8 @@ export function issueVars(d: Design, i: { key?: string; vars: Record<string, str
   swap('panel', targetPanel);
   // E2: the shapes a made model leaves faces of, by their names ("Torus 1")
   if ((i.key === 'val.uncovered' || i.key === 'val.uncovered1') && typeof v.shapes === 'string') v.shapes = v.shapes.split(',').filter(Boolean).map((id) => shapeName(d, id, t)).join(', ');
+  // W3: the shape a waffle leaves out, by its name
+  if (i.key === 'val.w.missed' && typeof v.shape === 'string') v.shape = shapeName(d, v.shape, t) || v.shape;
   return v;
 }
 
