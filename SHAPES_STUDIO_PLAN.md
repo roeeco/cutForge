@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E7 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 and E1–E8 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -236,6 +236,7 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 | E7 | A fit-test sheet from the design's own joints (fingers, tab and slot, waffle slots) at the chosen kerf and clearance | Fewer failed cuts | Medium |
 | E8 | Holding bridges on the cut layer, an export option for plywood | Parts dropping through the bed | Small–medium |
 | E9 | An overlap test by union area at vertices where faces fan past 360° | Saddle shapes (dents, T-pipes) | Small |
+| — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
 
 **E4, built (2026-12-17).** `weightFamilies` in `src/model/unfold.ts`: after the plain order, one pass each with
 bands (edges along a main axis first) and gores (across it) for each of the three main axes (`mainAxes`, the spread of
@@ -267,7 +268,15 @@ pair of small boards meeting at a corner for each clearance tried (the material'
 0.1 mm on boards, 0.05 on card), each pair labelled. The boards are made by the engine itself (`growPanel` and
 `pieceCopies`), so the fingers and slots are the design's own at that clearance. Waffle slots join when the waffle
 does (W0).
-| — | No-fit-polygon nesting | Only if a measurement on the preset sheets shows it saves board | Measure first |
+
+**E8, built (2026-12-17).** `src/export/bridges.ts`, *Holding bridges* in the download dialog's more options, on
+plywood only: each piece's outline is cut as open runs with gaps left between them, so the piece stays in its sheet
+until the whole sheet is cut. A gap is max(0.4, 0.15·t) wide (0.5 mm in 3 mm plywood), about one every 150 mm of
+outline (2 to 8), on straight runs and at least 3 mm (or 3 gaps' width) from their ends, the board's longer plain
+edges where it has some rather than its fingers' sides. Holes, scores and the guide layer are cut as before; a round
+piece with no straight run long enough keeps its whole outline. It applies after kerf compensation, changes only the
+file, not the design, and is not offered with printed pictures (their registration marks keep clear of whole
+outlines).
 
 ## 6. Questions for the owner
 

@@ -8,6 +8,7 @@ import type { Design } from '../model/types';
 import { issueSelection, useStore, useT } from '../store/store';
 import { useEscape } from '../store/hooks';
 import { prepareExport, type KerfMode } from '../export/prepare';
+import { bridgeWidth } from '../export/bridges';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
 import { validate } from '../model/validate';
@@ -41,10 +42,14 @@ export function ExportDialog() {
   const [mode, setMode] = useState<KerfMode>('nominal');
   // milestone 89: names, blank sizes and glue areas on the GUIDE layer, when asked (off: the file is as before)
   const [annotate, setAnnotate] = useState(false);
+  // E8: holding bridges in plywood outlines, so pieces stay in the sheet until it is all cut
+  const plyHere = d.material.kind === 'plywood' && !hasPrints(d);
+  const [bridges, setBridges] = useState(false);
+  const bridgesOn = bridges && plyHere;
   const annF = shown(useFeature('export.annotations'));
   const prepared = useMemo(
-    () => prepareExport(d, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, annotate && annF ? (c) => annotationContours(annotations(d, c, (id) => panelLabel(d, id, t), t('unit.mm')).map((a) => (a.kind === 'glue' ? { ...a, text: t('ann.glue') } : a))) : undefined),
-    [d, mode, t, annotate, annF],
+    () => prepareExport(d, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, annotate && annF ? (c) => annotationContours(annotations(d, c, (id) => panelLabel(d, id, t), t('unit.mm')).map((a) => (a.kind === 'glue' ? { ...a, text: t('ann.glue') } : a))) : undefined, { bridges: bridgesOn }),
+    [d, mode, t, annotate, annF, bridgesOn],
   );
   const issues = useMemo(() => validate(d), [d]);
   // the problems at every level (U10); Workshop's export check also lists what is only good to know
@@ -105,7 +110,7 @@ export function ExportDialog() {
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
       const x = applySize(d, sz);
-      const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') });
+      const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
       for (const f of exportFiles(`${d.name || 'cutforge'}-${sz.name}`, p, mode)) {
         if (format === 'dxf') downloadText(`${f.base}.dxf`, sheetsToDxf(f.sheets), 'application/dxf');
         else downloadText(`${f.base}.svg`, f.sheets.length === 1 ? sheetToSvg(f.sheets[0]) : sheetsToSvg(f.sheets), 'image/svg+xml');
@@ -275,6 +280,15 @@ export function ExportDialog() {
                 <input type="radio" name="kerf" checked={mode === 'compensated'} onChange={() => setMode('compensated')} data-testid="kerf-compensated" /> {t('export.compensated')}
               </label>
             </fieldset>
+            )}
+            {plyHere && (
+              <fieldset data-testid="export-bridges">
+                <legend>{t('export.bridges')}</legend>
+                <label>
+                  <input type="checkbox" checked={bridges} onChange={(e) => setBridges(e.target.checked)} data-testid="export-bridges-on" /> {t('export.bridgesOn', { w: fmtNum(bridgeWidth(d.material.thickness), 1) })}
+                </label>
+                <p className="note">{t('export.bridgesHelp')}</p>
+              </fieldset>
             )}
             {sizes.length > 0 && (
               <fieldset data-testid="export-sizes">

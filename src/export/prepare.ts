@@ -2,7 +2,8 @@
 // the file writers. The model is always nominal; kerf compensation happens
 // here and only here, so it can never be applied twice.
 import type { Design, MaterialProfile, P2 } from '../model/types';
-import { boardClip, piecePrints, printClip, printInPiece } from '../model/prints';
+import { boardClip, hasPrints, piecePrints, printClip, printInPiece } from '../model/prints';
+import { bridgeWidth, withBridges } from './bridges';
 import type { Contour, TaggedContour } from '../geom/types';
 import { applyX, flattenContour, pointInPolygon, xformContour } from '../geom/vec';
 import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
@@ -97,7 +98,12 @@ export function kissPanels(d: Design): Set<string> {
   return out;
 }
 
-export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels: ExportLabels = LABELS, annotate?: (c: PieceCopy) => TaggedContour[]): Prepared {
+/** Export options beyond the kerf mode. `bridges`: leave holding bridges in plywood outlines (E8; not with printed pictures, whose marks keep clear of whole outlines). */
+export type PrepOpts = { bridges?: boolean };
+
+export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels: ExportLabels = LABELS, annotate?: (c: PieceCopy) => TaggedContour[], opts: PrepOpts = {}): Prepared {
+  const bridges = !!opts.bridges && !hasPrints(d);
+  const bridged = new Map<string, TaggedContour[]>();
   const copies = pieceCopies(d);
   const kissed = kissPanels(d);
   const placements = pack(d, copies);
@@ -124,6 +130,11 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
       const r = compensated.get(c.pieceKey)!;
       if (!r.ok && c.copy === 0) errors.push({ pieceKey: c.pieceKey, panelId: c.pieceKey });
       contours = r.contours;
+    }
+    // holding bridges (E8): after compensation, on plywood, once per piece
+    if (bridges && g.profile.kind === 'plywood') {
+      if (!bridged.has(c.pieceKey)) bridged.set(c.pieceKey, withBridges(contours, bridgeWidth(g.profile.thickness)));
+      contours = bridged.get(c.pieceKey)!;
     }
     const xf = placementXform(pl, c.h, c.w);
     // a piece with kiss-scored bends is cut inside up: mirrored in its box, with a note on the guide layer (milestone 66)
