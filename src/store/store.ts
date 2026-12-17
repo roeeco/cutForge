@@ -474,6 +474,12 @@ export type SculptUi = {
   partner?: { from: string; mode: 'select' | 'cut' } | null;
   /** Shapes drawn as holes while a cut is only previewed on the card (P3); nothing in the design changes. */
   previewHole?: string[] | null;
+  /** What the move, turn, size handle or dragged shape snapped to, drawn on the stage (P5–P7); null when nothing. */
+  snap?: import('../sculpt/snap').SnapMark[] | null;
+  /** The face a shape is dragged over: its middle, edges' middles and corners suggested (P6). */
+  snapFace?: import('../sculpt/snap').SnapFace | null;
+  /** The magnet (P7): a new shape lands on whatever face it is put on, turned to it (not only on tops and the floor). */
+  magnet?: boolean;
 };
 
 type State = {

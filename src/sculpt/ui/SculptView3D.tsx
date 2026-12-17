@@ -6,13 +6,15 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Edges, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
-import type { Design, Shape3, V3 } from '../../model/types';
+import type { Design, Quat, Sculpt, Shape3, V3 } from '../../model/types';
 import { buildShape, shapeMatrix } from '../build';
 import { kernelNow, type Manifold } from '../kernel';
 import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, parentOf, primitiveHeightArg, primitiveShape, shapeNumber, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
 import { ScaleFrame } from './ScaleFrame';
-import { m4, m4Mul, qRot, Q_ID } from '../xform';
-import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, snapLift, snapMove, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
+import { isIdQ, m4, m4Mul, qConj, qMul, qRot, Q_ID } from '../xform';
+import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
+import { faceAtHit, featuresOf, moved, snapOnFace, snapTranslate, snapTurn, type Features, type SnapFace, type SnapMark } from '../snap';
+import { showSnap, SnapMarks, snapSets } from './SnapMarks';
 import { Gizmo, OverlayContext, PushPull, mmPerPx, useRayFromScreen } from '../../views/widgets';
 import { ConfirmBar } from '../../views/panelTool';
 import { STAGE } from '../../views/palette';
@@ -126,7 +128,8 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
   const st = useStore.getState;
   const startBox = useRef<Box3 | null>(null);
-  const others = useRef<Box3[]>([]);
+  // P5: what the moving shapes snap with and to, read where the drag started
+  const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
   const at: V3 = [centre[0], box.min[1], centre[2]];
@@ -134,15 +137,32 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     if (startBox.current) return;
     const base = st().txnBase ?? st().design;
     startBox.current = unionBox(ids.map((id) => worldBox(base.sculpt!, id)));
-    const vis = base.sculpt!.order.filter((id) => !ids.includes(id));
-    others.current = vis.map((id) => worldBox(base.sculpt!, id)).filter((b): b is Box3 => !!b);
+    sets.current = snapSets(base.sculpt!, ids);
   };
   const end = (cancel: boolean) => {
     startBox.current = null;
+    sets.current = null;
+    showSnap(null);
     if (cancel) st().cancel();
     else st().commit();
   };
   const tol = () => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...at));
+  /** Snap a move (P5): corners, edges and faces of the shapes round it; grid only with Alt or smart snapping off. */
+  const snapped = (t: V3, free: V3[], ev: PointerEvent | null): V3 => {
+    const S = sets.current;
+    if (!S || !ev || noSmartSnap(ev)) return void showSnap(null), t;
+    const r = snapTranslate(S.mov, S.tgts, t, free, tol(), { floor: true });
+    showSnap(r.marks);
+    return r.t;
+  };
+  /** Snap a turn (P5): a face turned parallel to another shape's face or to the floor, within 4°. */
+  const turnSnap = (axis: V3) => (deg: number, raw: number, ev: PointerEvent) => {
+    const S = sets.current;
+    if (!S || noSmartSnap(ev)) return deg;
+    const r = snapTurn(S.mov, S.tgts, axis, raw, 4, { floor: true });
+    showSnap(r ? [r.mark] : null);
+    return r ? r.deg : deg;
+  };
   return (
     <>
       <Gizmo
@@ -153,8 +173,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
         modes={mode === 'move' ? ['pad', 'x', 'y'] : ['ring']}
         onMove={(du, dv, ev) => {
           begin();
-          let x = gridSnap(du, ev), z = gridSnap(-dv, ev);
-          if (startBox.current && !noSmartSnap(ev)) ({ du: x, dz: z } = snapMove(startBox.current, others.current, x, z, tol()));
+          const [x, , z] = snapped([gridSnap(du, ev), 0, gridSnap(-dv, ev)], [[1, 0, 0], [0, 0, 1]], ev);
           st().preview((dd) => moveShapes(dd as Design, ids, [x, 0, z]));
           return { du: x, dv: -z };
         }}
@@ -162,6 +181,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
           begin();
           st().preview((dd) => turnShapes(dd as Design, ids, [0, 1, 0], deg, centre));
         }}
+        turnSnap={turnSnap([0, 1, 0])}
         onEnd={end}
         testId="shape-gizmo"
         ringColor="#3a9a4a"
@@ -174,8 +194,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
         modes={mode === 'move' ? ['y'] : ['ring']}
         onMove={(_du, dv, ev) => {
           begin();
-          let y = gridSnap(dv, ev);
-          if (startBox.current && !noSmartSnap(ev)) y = snapLift(startBox.current, others.current, y, tol());
+          const y = snapped([0, gridSnap(dv, ev), 0], [[0, 1, 0]], ev)[1];
           st().preview((dd) => moveShapes(dd as Design, ids, [0, y, 0]));
           return { du: 0, dv: y };
         }}
@@ -183,6 +202,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
           begin();
           st().preview((dd) => turnShapes(dd as Design, ids, [1, 0, 0], deg, centre));
         }}
+        turnSnap={turnSnap([1, 0, 0])}
         onEnd={end}
         testId="shape-lift"
         ringColor="#d4543c"
@@ -197,6 +217,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
           begin();
           st().preview((dd) => turnShapes(dd as Design, ids, [0, 0, 1], deg, centre));
         }}
+        turnSnap={turnSnap([0, 0, 1])}
         onEnd={end}
         testId="shape-turn-z"
         ringColor="#2f6feb"
@@ -248,54 +269,112 @@ function ShapeGhostBar({ d, id }: { d: Design; id: string }) {
   );
 }
 
-/** The nearest shape's face a ray meets, when it faces up: the shape and the point (U5: a tile dropped on a top). */
-function topHit(scene: THREE.Object3D, r: THREE.Ray): { id: string; p: THREE.Vector3 } | null {
+/** The nearest shape a ray meets: the shape, the point and the face's normal in the world. */
+function shapeHit(scene: THREE.Object3D, r: THREE.Ray): { id: string; p: THREE.Vector3; n: THREE.Vector3 } | null {
   const rc = new THREE.Raycaster(r.origin, r.direction);
   const h = rc.intersectObjects(scene.children, true).find((x) => typeof x.object.userData?.shapeId === 'string');
-  const n = h?.face?.normal.clone().transformDirection(h.object.matrixWorld);
-  return h && n && n.y > 0.7 ? { id: h.object.userData.shapeId as string, p: h.point } : null;
+  const n = h?.face?.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+  return h && n ? { id: h.object.userData.shapeId as string, p: h.point, n } : null;
 }
 
-/** A shape dragged from its tile: a see-through copy at the pointer's floor point; released over the stage, it is placed there. */
+/** The features of the shapes at the level being worked on (the top, or inside the group being worked inside). */
+function levelFeatures(sc: Sculpt, focus: string | null): Features[] {
+  const k = kernelNow();
+  if (!k) return [];
+  const ids = focus && sc.shapes[focus] ? (sc.shapes[focus].children ?? []) : sc.order;
+  return ids.map((id) => featuresOf(k, sc, id)).filter((f): f is Features => !!f);
+}
+
+const isUp = (n: V3) => n[1] > 0.999;
+
+/** A point on a face rounded to the grid: the world's grid on a level face, the face's own grid (about its middle) on any other. */
+function gridOnFace(p: V3, f: SnapFace | null, n: V3, ev: PointerEvent): V3 {
+  if (!f || isUp(n)) return [gridSnap(p[0], ev), Math.round(p[1] * 100) / 100, gridSnap(p[2], ev)];
+  const r: V3 = [p[0] - f.c[0], p[1] - f.c[1], p[2] - f.c[2]];
+  const x = gridSnap(r[0] * f.u[0] + r[1] * f.u[1] + r[2] * f.u[2], ev), y = gridSnap(r[0] * f.v[0] + r[1] * f.v[1] + r[2] * f.v[2], ev);
+  return [0, 1, 2].map((i) => f.c[i] + f.u[i] * x + f.v[i] * y) as V3;
+}
+
+/**
+ * A shape dragged from its tile: a see-through copy under the pointer; released over the stage, it is placed there.
+ * P6 (owner, 2026-12-17): on the floor it lines up with the shapes round it and comes flush against their sides; over
+ * a shape's top it suggests the top's middle, its edges' middles and its corners, and snaps to them. P7: with the
+ * magnet on, any face will do (a side, a slope, underneath), and the shape stands on it, turned to it.
+ */
 function TileDrag({ kind }: { kind: Primitive }) {
   const ray = useRayFromScreen();
-  const { gl, invalidate, scene } = useThree();
-  const [at, setAt] = useState<V3 | null>(null);
-  const atRef = useRef<V3 | null>(null);
+  const { gl, invalidate, scene, camera, size } = useThree();
+  const [pose, setPose] = useState<{ at: V3; q: Quat } | null>(null);
+  const poseRef = useRef<{ at: V3; q: Quat } | null>(null);
   // the shape whose top it is over (ONE_FRAME_PLAN.md U5): dropped there, it stands on it
   const onRef = useRef<string | null>(null);
   const shape = useMemo(() => {
     const st = useStore.getState();
     return defaultPrimitive(kind, [0, 0, 0], st.sculpt.heights);
   }, [kind]);
+  const tmp = useMemo(() => ({ shapes: { tmp: { ...shape, id: 'tmp', name: '' } as Shape3 }, order: ['tmp'] }), [shape]);
   const geo = useMemo(() => {
     const k = kernelNow();
-    if (!k) return null;
-    const tmp = { shapes: { tmp: { ...shape, id: 'tmp', name: '' } as Shape3 }, order: ['tmp'] };
-    return toGeometry(buildShape(k, tmp, 'tmp'));
-  }, [shape]);
+    return k ? toGeometry(buildShape(k, tmp, 'tmp')) : null;
+  }, [tmp]);
   useEffect(() => () => geo?.dispose(), [geo]);
   useEffect(() => {
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const k = kernelNow();
+    const st0 = useStore.getState();
+    const sc0 = st0.design.sculpt;
+    // what the dragged shape snaps with (at the origin) and to
+    const mine = k ? featuresOf(k, tmp, 'tmp') : null;
+    const tgts = sc0 ? levelFeatures(sc0, st0.sculpt.focus) : [];
     const over = (ev: PointerEvent) => document.elementFromPoint(ev.clientX, ev.clientY) === gl.domElement;
     const move = (ev: PointerEvent) => {
+      const st = useStore.getState();
       const r = over(ev) ? ray(ev.clientX, ev.clientY) : null;
-      // over a shape's top: on that top (on the shape when it can stand there), else on the floor
-      const top = r ? topHit(scene, r) : null;
-      const hit = top?.p ?? r?.intersectPlane(floor, new THREE.Vector3()) ?? null;
-      const p: V3 | null = hit ? [gridSnap(hit.x, ev), top ? Math.round(hit.y * 100) / 100 : 0, gridSnap(hit.z, ev)] : null;
-      const sc = useStore.getState().design.sculpt;
-      onRef.current = p && top && sc && !useStore.getState().sculpt.focus ? standBase(sc, top.id, p[1]) : null;
-      atRef.current = p;
-      setAt(p);
+      const sc = st.design.sculpt;
+      const hit = r ? shapeHit(scene, r) : null;
+      const n: V3 | null = hit ? [hit.n.x, hit.n.y, hit.n.z] : null;
+      const smart = !noSmartSnap(ev);
+      const tol = (p: V3) => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...p));
+      let next: { at: V3; q: Quat } | null = null;
+      onRef.current = null;
+      let face: SnapFace | null = null;
+      let marks: SnapMark[] = [];
+      if (hit && n && sc && k && (n[1] > 0.7 || st.sculpt.magnet)) {
+        // on a shape's face: a top (as before), or any face with the magnet
+        const F = featuresOf(k, sc, hit.id);
+        face = F ? faceAtHit(F, [hit.p.x, hit.p.y, hit.p.z], n) : null;
+        let p = gridOnFace([hit.p.x, hit.p.y, hit.p.z], face, n, ev);
+        const sn = face && smart ? snapOnFace(face, [hit.p.x, hit.p.y, hit.p.z], tol(p)) : null;
+        if (sn) (p = sn.p), (marks = [sn.mark]);
+        // a magnet on a slope turns the shape to it; a top keeps it upright
+        const q: Quat = st.sculpt.magnet && n[1] < 0.999 ? upTo(face?.n ?? n) : [...Q_ID] as Quat;
+        next = { at: p, q };
+        onRef.current = n[1] > 0.7 && !st.sculpt.focus && isIdQ(q) ? standBase(sc, hit.id, p[1]) : null;
+      } else if (r) {
+        const fh = r.intersectPlane(floor, new THREE.Vector3());
+        if (fh) {
+          let p: V3 = [gridSnap(fh.x, ev), 0, gridSnap(fh.z, ev)];
+          if (smart && mine) {
+            const res = snapTranslate(moved(mine, p), tgts, [0, 0, 0], [[1, 0, 0], [0, 0, 1]], tol(p));
+            p = [p[0] + res.t[0], 0, p[2] + res.t[2]];
+            marks = res.marks;
+          }
+          next = { at: p, q: [...Q_ID] as Quat };
+        }
+      }
+      showSnap(marks);
+      if (st.sculpt.snapFace !== face) st.setSculpt({ snapFace: face });
+      poseRef.current = next;
+      setPose(next);
       invalidate();
     };
-    const stop = () => useStore.getState().setSculpt({ dragKind: null });
+    const clear = () => useStore.getState().setSculpt({ snapFace: null, snap: null });
+    const stop = () => (clear(), useStore.getState().setSculpt({ dragKind: null }));
     const up = (ev: PointerEvent) => {
       move(ev);
-      const p = atRef.current;
+      const p = poseRef.current;
       stop();
-      if (p) placePrimitive(kind, p, onRef.current);
+      if (p) placePrimitive(kind, p.at, onRef.current, p.q);
     };
     const key = (ev: KeyboardEvent) => ev.key === 'Escape' && stop();
     window.addEventListener('pointermove', move);
@@ -305,28 +384,31 @@ function TileDrag({ kind }: { kind: Primitive }) {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('keydown', key);
+      clear();
     };
   }, [kind]);
-  if (!at || !geo) return null;
+  if (!pose || !geo) return null;
   return (
-    <mesh geometry={geo} matrixAutoUpdate={false} matrix={toMatrix(m4Mul(m4(at, Q_ID), shapeMatrix({ ...shape, at: [0, 0, 0] } as Shape3)))} raycast={() => null} data-testid="tile-drag-ghost">
+    <mesh geometry={geo} matrixAutoUpdate={false} matrix={toMatrix(m4Mul(m4(pose.at, pose.q), shapeMatrix({ ...shape, at: [0, 0, 0] } as Shape3)))} raycast={() => null} data-testid="tile-drag-ghost">
       <meshStandardMaterial color={STAGE.ghost} transparent opacity={0.5} depthWrite={false} />
     </mesh>
   );
 }
 
-/** Add a primitive at a floor point (a tile clicked or dropped): selected, with the Select tool. */
-export function placePrimitive(kind: Primitive, at: V3, on?: string | null) {
+/** Add a primitive at a point (a tile clicked or dropped): selected, with the Select tool. `q`: turned to a face (the magnet, P7). */
+export function placePrimitive(kind: Primitive, at: V3, on?: string | null, q?: Quat) {
   const st = useStore.getState();
   let id = '';
   st.cancelPending();
   // on the workplane (milestone 121): standing on it, turned to it
   const w = st.sculpt.work;
+  const turned = !w && q && !isIdQ(q);
   st.apply((x) => {
     const base = defaultPrimitive(kind, w ? w.o : at, st.sculpt.heights);
     // standing on a shape's top (ONE_FRAME_PLAN.md U5): it follows that shape's height
-    const stand = !w && on ? { on } : {};
-    id = addShape(x as Design, { ...base, ...(w ? { at: [...w.o] as V3, q: upTo(w.n) } : {}), ...stand, color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true as const } : {}) }, st.sculpt.focus);
+    const stand = !w && on && !turned ? { on } : {};
+    const pose = w ? { at: [...w.o] as V3, q: upTo(w.n) } : turned ? { at: [...at] as V3, q: [...q] as Quat } : {};
+    id = addShape(x as Design, { ...base, ...pose, ...stand, color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true as const } : {}) }, st.sculpt.focus);
   });
   if (!id) return;
   st.setTool('select');
@@ -345,7 +427,14 @@ function OutcomeBar() {
   return B ? <B /> : null;
 }
 
-type Draw = { y: number; a: THREE.Vector3; b: THREE.Vector3; moved: boolean; px: { x: number; y: number }; into: string | null; on: string | null };
+/**
+ * A footprint being drawn: on the floor or a top at height y, or (`frame`, the magnet, P7) on any face: a and b are
+ * then in the face's own frame (its plane is local y = 0).
+ */
+type Draw = { y: number; a: THREE.Vector3; b: THREE.Vector3; moved: boolean; px: { x: number; y: number }; into: string | null; on: string | null; frame?: { o: V3; q: Quat } | null };
+
+/** A world point in a face's frame. */
+const toLocal = (fr: { o: V3; q: Quat }, p: V3): V3 => qRot(qConj(fr.q), [p[0] - fr.o[0], p[1] - fr.o[1], p[2] - fr.o[2]]);
 
 /** The workplane (milestone 121): a see-through square on it, with its normal. */
 function WorkplaneMark({ o, n }: { o: V3; n: V3 }) {
@@ -410,12 +499,14 @@ function SculptScene() {
   // drawing a footprint: window listeners while the pointer is down
   useEffect(() => {
     if (!draw) return;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -draw.y);
+    const fr = draw.frame;
+    const plane = fr ? new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...qRot(fr.q, [0, 1, 0])), new THREE.Vector3(...fr.o)) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -draw.y);
     const move = (ev: PointerEvent) => {
       const g = drawRef.current;
       if (!g) return;
-      const hit = ray(ev.clientX, ev.clientY).intersectPlane(plane, new THREE.Vector3());
-      if (!hit) return;
+      const w = ray(ev.clientX, ev.clientY).intersectPlane(plane, new THREE.Vector3());
+      if (!w) return;
+      const hit = fr ? new THREE.Vector3(...toLocal(fr, [w.x, w.y, w.z])) : w;
       let bx = gridSnap(hit.x, ev), bz = gridSnap(hit.z, ev);
       if (ev.shiftKey) {
         const s = Math.max(Math.abs(bx - g.a.x), Math.abs(bz - g.a.z));
@@ -440,6 +531,12 @@ function SculptScene() {
       st.cancelPending();
       st.apply((x) => {
         const shape = primitiveShape(kind, { x: cx, z: cz, w, d: dd, y: g.y }, primitiveHeightArg(kind, h, w, dd));
+        // drawn on a face (the magnet): from the face's frame into the world
+        if (g.frame) {
+          const o = qRot(g.frame.q, shape.at);
+          shape.at = [g.frame.o[0] + o[0], g.frame.o[1] + o[1], g.frame.o[2] + o[2]];
+          shape.q = qMul(g.frame.q, shape.q);
+        }
         id = addShape(x as Design, { ...shape, ...(g.on ? { on: g.on } : {}), color: shapeColor(Object.keys(x.sculpt?.shapes ?? {}).length), ...(st.sculpt.nextHole ? { hole: true } : {}) }, g.into);
       });
       if (!id) return;
@@ -457,13 +554,14 @@ function SculptScene() {
     };
   }, [!!draw]);
 
-  const startDraw = (e: ThreeEvent<PointerEvent>, y: number, on: string | null = null) => {
+  const startDraw = (e: ThreeEvent<PointerEvent>, y: number, on: string | null = null, frame: { o: V3; q: Quat } | null = null) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    const p = new THREE.Vector3(gridSnap(e.point.x, e.nativeEvent), y, gridSnap(e.point.z, e.nativeEvent));
+    const at = frame ? toLocal(frame, [e.point.x, e.point.y, e.point.z]) : [e.point.x, y, e.point.z];
+    const p = new THREE.Vector3(gridSnap(at[0], e.nativeEvent), frame ? 0 : y, gridSnap(at[2], e.nativeEvent));
     if (controls) controls.enabled = false;
     const focus = useStore.getState().sculpt.focus;
-    setDraw({ y, a: p, b: p.clone(), moved: false, px: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }, into: focus, on: focus ? null : on });
+    setDraw({ y: frame ? 0 : y, a: p, b: p.clone(), moved: false, px: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }, into: focus, on: focus || frame ? null : on, frame });
   };
 
   /**
@@ -503,10 +601,17 @@ function SculptScene() {
     }
     if (tool === 'shapes') {
       // on a shape's top: the footprint is drawn there, so the new shape stands on it (and follows it, U5)
-      const n = e.face?.normal.clone().transformDirection(e.object.matrixWorld);
-      if (n && n.y > 0.7) {
+      const n = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
+      if (n && (n.y > 0.999 || (n.y > 0.7 && !st.sculpt.magnet))) {
         const y = Math.round(e.point.y * 100) / 100;
         return startDraw(e, y, st.design.sculpt ? standBase(st.design.sculpt, id, y) : null);
+      }
+      // P7: with the magnet, any face: the footprint is drawn on it, the shape stands out of it
+      const k = kernelNow();
+      if (n && st.sculpt.magnet && k && st.design.sculpt) {
+        const F = featuresOf(k, st.design.sculpt, id);
+        const f = F ? faceAtHit(F, [e.point.x, e.point.y, e.point.z], [n.x, n.y, n.z]) : null;
+        return startDraw(e, 0, null, { o: [e.point.x, e.point.y, e.point.z], q: upTo(f?.n ?? [n.x, n.y, n.z]) });
       }
       return startDraw(e, 0);
     }
@@ -569,10 +674,12 @@ function SculptScene() {
         <OverlapLayer d={d} ids={ghostIds.length ? ghostIds : ids} others={shown.filter((x) => !x.dim).map((x) => x.id)} />
       )}
       {footBox && (
-        <mesh position={[(footBox.x0 + footBox.x1) / 2, draw!.y + 0.3, (footBox.z0 + footBox.z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-          <planeGeometry args={[Math.max(0.1, footBox.x1 - footBox.x0), Math.max(0.1, footBox.z1 - footBox.z0)]} />
-          <meshBasicMaterial color={STAGE.ghost} transparent opacity={0.45} />
-        </mesh>
+        <group position={draw!.frame?.o ?? [0, 0, 0]} quaternion={draw!.frame ? new THREE.Quaternion(...draw!.frame.q) : undefined}>
+          <mesh position={[(footBox.x0 + footBox.x1) / 2, draw!.y + 0.3, (footBox.z0 + footBox.z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+            <planeGeometry args={[Math.max(0.1, footBox.x1 - footBox.x0), Math.max(0.1, footBox.z1 - footBox.z0)]} />
+            <meshBasicMaterial color={STAGE.ghost} transparent opacity={0.45} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
       )}
       {ui.stage === 'shape' && tool === 'select' && !!ids.length && !ghostIds.length && ui.xform !== 'size' && <ShapeGizmo d={d} ids={ids} mode={ui.xform} />}
       {ui.stage === 'shape' && tool === 'select' && !!ids.length && !ghostIds.length && ui.xform === 'size' && <ScaleFrame d={d} ids={ids} />}
@@ -585,6 +692,7 @@ function SculptScene() {
       {/* U3 item 4: a lid's edges, tapped to hinge it there, while its card is open */}
       {facePick && ui.stage === 'shape' && <LidHinges d={d} faceKey={facePick.key} />}
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
+      {ui.stage === 'shape' && <SnapMarks />}
     </>
   );
 }
@@ -710,7 +818,7 @@ function FitRig({ signal }: { signal: number }) {
  */
 /** Test hook: the screen point of a world point on the shapes' stage (ONE_FRAME_PLAN.md U2: clicking a side). */
 function ProjectHook() {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   useEffect(() => {
     const w = window as unknown as { __cutforge?: Record<string, unknown> };
     if (!w.__cutforge) return;
@@ -720,9 +828,20 @@ function ProjectHook() {
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     };
     w.__cutforge.projectSculpt = fn;
+    // and a stage handle's screen point by its test id (P5: the gizmo's square, its arrows, its rings)
+    const handle = (testId: string) => {
+      scene.updateMatrixWorld(true);
+      let at: THREE.Vector3 | null = null;
+      scene.traverse((o) => void (!at && o.userData?.testId === testId && (at = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld))));
+      return at ? fn((at as THREE.Vector3).x, (at as THREE.Vector3).y, (at as THREE.Vector3).z) : null;
+    };
+    w.__cutforge.handleSculpt = handle;
     // a stage mounted after this one has its own: only this one's is taken away
-    return () => void (w.__cutforge?.projectSculpt === fn && delete w.__cutforge.projectSculpt);
-  }, [camera, gl]);
+    return () => {
+      if (w.__cutforge?.projectSculpt === fn) delete w.__cutforge.projectSculpt;
+      if (w.__cutforge?.handleSculpt === handle) delete w.__cutforge.handleSculpt;
+    };
+  }, [camera, gl, scene]);
   return null;
 }
 
@@ -774,6 +893,7 @@ export function SculptView3D() {
   }, []);
   const overlay = useRef<HTMLDivElement>(null);
   const picking = useStore((s) => !!s.sculpt.picking);
+  const magnet = useStore((s) => !!s.sculpt.magnet);
   const prot = useStore((s) => s.sculpt.protractor);
   // *Open a side* pressed (U6): the selected shape's sides are picked on the stage
   // P2: picking a second shape: the hint names the first one
@@ -784,7 +904,7 @@ export function SculptView3D() {
     return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
   });
   const sideHint = useStore((s) => !!s.sculpt.sideHint && selectedShapeIds(s.selection).length === 1 && s.selection?.kind === 'shape' && s.selection.id === s.sculpt.sideHint);
-  const hint = sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? 'sculpt.hint.shapes' : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (`sculpt.hint.${xform}` as const) : 'sculpt.hint.select';
+  const hint = sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (`sculpt.hint.${xform}` as const) : 'sculpt.hint.select';
   return (
     <div className="view3d sculpt-view" dir="ltr" data-testid="sculpt-view">
       <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>

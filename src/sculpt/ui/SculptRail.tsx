@@ -5,7 +5,7 @@ import { selectedShapeIds, useStore, useT, type Tool } from '../../store/store';
 import type { MsgKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
 import { shown, useFeature } from '../../easy/features';
-import { canGroup, canUngroup, groupSelected, toggleHole, ungroupSelected } from './commands';
+import { canGroup, canUngroup, groupSelected, toggleHole, toggleMagnet, ungroupSelected } from './commands';
 
 export function SculptRail() {
   const t = useT();
@@ -14,6 +14,7 @@ export function SculptRail() {
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
   const nextHole = useStore((s) => s.sculpt.nextHole);
+  const magnet = useStore((s) => !!s.sculpt.magnet);
   const tools = shown(useFeature('sculpt.tools'));
   const ids = selectedShapeIds(sel);
   const allHoles = ids.length ? ids.every((id) => d.sculpt?.shapes[id]?.hole) : nextHole;
@@ -51,6 +52,14 @@ export function SculptRail() {
             <span className="tip" aria-hidden>
               {t('sculpt.tool.hole')}
               <kbd>{'H'}</kbd>
+            </span>
+          </button>
+          {/* P7: the magnet: new shapes stick to any face, turned to it */}
+          <button className={magnet ? 'on' : ''} aria-pressed={magnet} aria-label={t('sculpt.tool.magnet')} onClick={toggleMagnet} data-testid="sculpt-magnet">
+            <Icon name="magnet" />
+            <span className="tip" aria-hidden>
+              {t('sculpt.tool.magnet')}
+              <kbd>{'M'}</kbd>
             </span>
           </button>
           {canGroup(d, ids) && (

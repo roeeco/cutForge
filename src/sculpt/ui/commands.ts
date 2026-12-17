@@ -146,6 +146,11 @@ export function nudgeSelected(dx: number, dz: number, dy = 0) {
   if (ids.length) st().apply((d) => moveShapes(d as Design, ids, [dx, dy, dz]));
 }
 
+/** The magnet (SHAPES_STUDIO_PLAN.md P7): new shapes land on whatever face they are put on, turned to it. */
+export function toggleMagnet() {
+  st().setSculpt({ magnet: !st().sculpt.magnet });
+}
+
 /** Leave the group being worked inside, the group selected: the card and the gizmo show it, not the member last picked (exploratory test report, finding 10). */
 export function leaveGroup() {
   const g = st().sculpt.focus;
@@ -250,6 +255,10 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (key === 'h') {
     toggleHole();
+    return true;
+  }
+  if (key === 'm') {
+    toggleMagnet();
     return true;
   }
   return false;

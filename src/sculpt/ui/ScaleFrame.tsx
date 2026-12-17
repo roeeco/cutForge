@@ -6,13 +6,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { gridSnap, useStore, useT } from '../../store/store';
+import { gridSnap, noSmartSnap, useStore, useT } from '../../store/store';
 import type { Design, V3 } from '../../model/types';
 import { canStretch, scaleShape, scaleShapes, shapeSize } from '../scale';
 import { parentMatrix } from '../ops';
 import { m4, m4Apply, m4InvAffine, m4Mul, type M4 } from '../xform';
 import { unionBox, worldBox, type Box3 } from './geom';
-import { closestOnLine, DimLabel, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { closestOnLine, DimLabel, mmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { snapAxis, type Features, type SnapMark } from '../snap';
+import { showSnap, snapSets } from './SnapMarks';
 
 const onTop = { depthTest: false, depthWrite: false, transparent: true } as const;
 
@@ -67,7 +69,7 @@ function handlesOf(b: Box3, stretchable: boolean): Handle[] {
 }
 
 /** The factors and anchor for a drag of a handle to frame point p (from the box at drag start). */
-export function dragScale(b: Box3, h: Pick<Handle, 'axes'>, p: V3, o: { ratio: boolean; centre: boolean; snap: (x: number) => number }): { f: V3; anchor: V3 } {
+export function dragScale(b: Box3, h: Pick<Handle, 'axes'>, p: V3, o: { ratio: boolean; centre: boolean; snap: (x: number, axis: number) => number }): { f: V3; anchor: V3 } {
   const f: V3 = [1, 1, 1];
   const anchor: V3 = [mid(b, 0), b.min[1], mid(b, 2)];
   for (const { i, side } of h.axes) {
@@ -76,7 +78,7 @@ export function dragScale(b: Box3, h: Pick<Handle, 'axes'>, p: V3, o: { ratio: b
     const fixed = o.centre ? mid(b, i) : side > 0 ? b.min[i] : b.max[i];
     anchor[i] = fixed;
     const raw = o.centre ? 2 * Math.abs(p[i] - fixed) : side * (p[i] - fixed);
-    f[i] = Math.max(1, o.snap(raw)) / L;
+    f[i] = Math.max(1, o.snap(raw, i)) / L;
   }
   if (o.ratio) {
     // the factor of the direction dragged furthest
@@ -117,10 +119,10 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   const t = useT();
   const ray = useRayFromScreen();
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
-  const { invalidate } = useThree();
+  const { invalidate, camera, size } = useThree();
   const fr = selectionFrame(d, ids);
   const stretchable = !!fr && (!!fr.one || canStretch(d.sculpt!, ids));
-  const drag = useRef<{ h: Handle; fr: FrameBox; inv: M4 } | null>(null);
+  const drag = useRef<{ h: Handle; fr: FrameBox; inv: M4; tgts: Features[] } | null>(null);
   const st = useStore.getState;
   const down = useHandleDrag({
     move: (ev) => {
@@ -145,12 +147,24 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
         p = [...g.h.at] as V3;
         p[i] = s;
       }
-      const { f, anchor } = dragScale(b, g.h, p, { ratio: ev.shiftKey || keepRatio || !stretchable, centre: ev.altKey && g.h.kind !== 'top', snap: (x) => gridSnap(x, ev) });
+      // P5: the handle stops at the corners, edges' and faces' middles of the shapes round it (lined up along its axis)
+      const marks: SnapMark[] = [];
+      const held = new Set<number>();
+      if (!noSmartSnap(ev) && !ev.shiftKey && !keepRatio) {
+        const tol = 10 * mmPerPx(camera, size.height, new THREE.Vector3(...m4Apply(g.fr.M, p)));
+        for (const { i } of g.h.axes) {
+          const r = snapAxis(g.tgts, g.inv, i as 0 | 1 | 2, p[i], tol, g.fr.M, p);
+          if (r) (p[i] = r.x), marks.push(r.mark), held.add(i);
+        }
+      }
+      showSnap(marks);
+      const { f, anchor } = dragScale(b, g.h, p, { ratio: ev.shiftKey || keepRatio || !stretchable, centre: ev.altKey && g.h.kind !== 'top', snap: (x, i) => (held.has(i) ? Math.round(x * 100) / 100 : gridSnap(x, ev)) });
       st().preview((dd) => void scaleSelection(dd as Design, g.fr, ids, f, anchor));
       invalidate();
     },
     end: (cancel) => {
       drag.current = null;
+      showSnap(null);
       if (cancel) st().cancel();
       else st().commit();
     },
@@ -198,7 +212,7 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
           M={fr.M}
           q={q}
           onDown={(e) => {
-            drag.current = { h, fr, inv: m4InvAffine(fr.M) };
+            drag.current = { h, fr, inv: m4InvAffine(fr.M), tgts: snapSets(d.sculpt!, ids)?.tgts ?? [] };
             down(e);
           }}
         />

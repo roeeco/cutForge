@@ -730,6 +730,8 @@ export function Gizmo(props: {
   onMove?: (du: number, dv: number, ev: PointerEvent | null) => { du: number; dv: number } | void;
   /** Live turn by `deg` (snapped) from where the drag started. */
   onRotate?: (deg: number) => void;
+  /** A turn's own snap (SHAPES_STUDIO_PLAN.md P5: to a parallel face): the angle to use, given the step-snapped and the raw one. */
+  turnSnap?: (deg: number, raw: number, ev: PointerEvent) => number;
   onEnd: (cancel: boolean) => void;
   testId?: string;
   /** The turn ring's colour: the axis it turns about (milestone 141, REPORT.md #4: three rings in one yellow). */
@@ -820,7 +822,8 @@ export function Gizmo(props: {
         while (a - s.last > 180) a -= 360;
         while (a - s.last < -180) a += 360;
         s.last = a;
-        const deg = snapAngle(a - s.a0, ev);
+        let deg = snapAngle(a - s.a0, ev);
+        if (props.turnSnap) deg = props.turnSnap(deg, a - s.a0, ev);
         if (deg !== s.deg) {
           s.deg = deg;
           props.onRotate?.(deg);

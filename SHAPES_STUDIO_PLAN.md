@@ -1,7 +1,7 @@
 # The shapes studio: a sounder engine, an easier and better-looking shape stage, a customised waffle — plan
 
 Status: plan, 2026-12-17, ordered by the owner the same day (§1): picking and Solid/Hole first (P1–P4), then the
-engine (E1–E9), then the waffle with its slice gizmo. P1–P4 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
+engine (E1–E9), then the waffle with its slice gizmo. P1–P7 are built on `claude/great-hamilton-vplcr8` (2026-12-17). Milestone numbers are given in `ROADMAP.md` when the owner approves
 (the last built is 191); until then the steps are named by letter: **E** engine, **W** waffle, **S** shape stage.
 
 **The owner's decision (2026-12-17), after `LAMINA_EVALUATION.md`:** no Lamina code and no Lamina service. CutForge's
@@ -35,7 +35,7 @@ updated automatically to represent the shape they recreate."*
 
 | Phase | Steps | Rough size |
 | --- | --- | --- |
-| 0 | P1–P4: picking two shapes, Solid and Hole (§1.1) | ~3–4 days |
+| 0 | P1–P4: picking two shapes, Solid and Hole (§1.1); P5–P7: snapping and the magnet (§1.2) | ~3–4 days, ~3 days |
 | 1 | E1–E3, then E4–E9 | ~1 week, then 2–3 weeks in pieces |
 | 2 | W0–W5, with the slice gizmo in W2 | 4–5 weeks |
 | 3 | S0–S6 | 2–3 weeks |
@@ -66,6 +66,41 @@ steps (select the cutter, set it to Hole, Shift-click the other, Combine), and t
   stripes (owner, the same day). It is what a Combine works on; the two-shape card says so, or that they do not overlap yet. Shapes
   already combined into one group are one shape, so nothing inside a group is marked.
 - **P4. Solid or Hole on one shape** is two large tiles near the top of its card, not a small switch among the fields.
+
+### 1.2 Phase 0, added: snapping and the magnet
+
+The owner, 2026-12-17, before the engine: *"snapping suggestions when dragging a shape from the shape library, and
+snapping edges, faces and vertices when moving and scaling an object, and also parallel face snapping; and a magnet
+tool that enables creating an object on a face"*, pointing at layerling (henmedia/layerling, AGPL-3.0). Its README was
+read for what it offers (snap to other parts; put the workplane on any face; set shapes down on sloped faces); its
+guide site was not reachable and no code was read. Everything below is written fresh (`src/sculpt/snap.ts`).
+
+Before: a move snapped only by boxes (a box's sides and middle to other boxes' on the floor, its bottom to tops on a
+lift); a size handle and a turn only to the grid and the turn step; a shape from the library could land only on the
+floor or on a top.
+
+- **What a shape offers.** Its corners (where its edges turn; not the points round a cylinder's rim), its straight
+  edges and their middles, and its big flat faces with their middles, in the world, read from the kernel's mesh
+  (manifold gives each flat facet a face id) and kept per shape and placement.
+- **P5. Moving, turning and sizing snap.** A move (the floor square, an arrow, the lift) puts, in this order of strength:
+  a corner, edge middle or face middle exactly on another's; a face flush against a parallel face (touching it, or level
+  with it), or the floor; a corner on an edge; and after a flush face or an edge, the free direction left still lines up.
+  With nothing near, each free direction lines up with some point of the shapes round it. Only where the move can put
+  it exactly: a point at another height does not pull a move across the floor. A turn stops, within 4°, where a face of
+  the shape is parallel to another shape's face or to the floor (facing it or the same way), beside the turn step. A
+  size handle stops where the side it moves lines up with a corner or a middle of the shapes round it; the other side
+  keeps the grid. Within 10 px on screen. Alt, or smart snapping off in the settings, turns it all off for a drag.
+- **The marks.** What it snapped to is drawn in blue, apart from the selection's teal and the overlap's amber: a dot where
+  it landed, a dashed line where it only lines up (or from a face to the face it is flush or parallel with), the face
+  it lies on glowing and outlined, and one word (Corner, Edge, Middle of edge, Middle of face, Flush, Parallel, Lined
+  up, Floor).
+- **P6. Suggestions from the library.** A shape dragged from its tile, over the floor, lines up with the shapes round it
+  and comes flush against their sides; over a top, the top glows and its middle, its edges' middles and its corners are
+  shown as rings, and the shape snaps to them (or onto an edge).
+- **P7. The magnet** (a rail button, key M): with it on, a shape dragged from the library lands on any face (a side, a
+  slope, underneath), standing on it, turned to it, with the same suggestions; with the Shapes tool, a footprint can be
+  drawn on any face and the shape stands out of it. Off, a new shape stands on the floor or on a top, as before; the
+  workplane (W) still sets one plane for every new shape.
 
 ## 2. Engine: correctness first (phase 1)
 

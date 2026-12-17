@@ -20,28 +20,6 @@ export function toGeometry(m: Manifold): THREE.BufferGeometry {
 }
 export const toMatrix = (m: M4) => new THREE.Matrix4().fromArray(m);
 
-/**
- * Snap a move of a box on the floor plane: its edges and centre to other boxes'
- * edges and centres (x and z apart), within `tol` mm. Returns the snapped move.
- */
-export function snapMove(box: Box3, others: Box3[], du: number, dz: number, tol: number): { du: number; dz: number } {
-  const best = (axis: 0 | 2, d: number) => {
-    const mine = [box.min[axis] + d, box.max[axis] + d, (box.min[axis] + box.max[axis]) / 2 + d];
-    let fix = 0, gap = tol;
-    for (const o of others) for (const t of [o.min[axis], o.max[axis], (o.min[axis] + o.max[axis]) / 2]) for (const m of mine) if (Math.abs(t - m) < gap) (gap = Math.abs(t - m)), (fix = t - m);
-    return d + fix;
-  };
-  return { du: best(0, du), dz: best(2, dz) };
-}
-
-/** Snap a lift: the box's bottom to the floor or to other boxes' tops (within tol). */
-export function snapLift(box: Box3, others: Box3[], dy: number, tol: number): number {
-  const bottom = box.min[1] + dy;
-  let fix = 0, gap = tol;
-  for (const t of [0, ...others.map((o) => o.max[1])]) if (Math.abs(t - bottom) < gap) (gap = Math.abs(t - bottom)), (fix = t - bottom);
-  return dy + fix;
-}
-
 export { shapeColor } from './colors';
 
 /** The see-through, striped look of a Hole (Tinkercad's grey). */

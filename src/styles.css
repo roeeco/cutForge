@@ -2098,3 +2098,10 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 @media (hover: hover) and (min-width: 901px) {
   .spec-side .spec-picture { height: clamp(260px, calc(100vh - 466px), 520px); min-height: 0; }
 }
+/* SHAPES_STUDIO_PLAN.md P5–P7: the word for what a move snapped to, beside its dot, in the snap guides' blue */
+.snap-word {
+  display: inline-block; transform: translate(10px, -26px); white-space: nowrap; pointer-events: none;
+  font-size: 11.5px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 999px;
+  color: #fff; background: #2563eb; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+[dir='rtl'] .snap-word { transform: translate(-10px, -26px); }

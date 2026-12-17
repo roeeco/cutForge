@@ -177,3 +177,5 @@ Bundled in `public/fonts/` (Hebrew and Latin subsets, WOFF, from the @fontsource
 - Amatic SC — see `amatic-sc-LICENSE.txt`
 
 Text layout and outlines use bidi-js (MIT) and opentype.js (MIT).
+
+Snapping and the magnet on the shape stage (`SHAPES_STUDIO_PLAN.md` P5–P7, `src/sculpt/snap.ts`): layerling's README (henmedia/layerling, main branch, read 2026-12-17) was read for what it offers (snap to other parts, the workplane on any face, shapes set down on sloped faces); none of its code was read or copied, and the behaviour is designed fresh.
