@@ -54,11 +54,19 @@ test('submit to class, teacher batches, downloads and marks as cut', async ({ br
   await expect(page.getByTestId('submissions')).toContainText('נועה כהן');
 
   const row = (name: string) => page.getByTestId('submission-row').filter({ hasText: name });
-  // mixed materials are refused with an explanation
+  // Incompatible material settings get separate files and a visible reason.
   await row('Maya').getByTestId('sub-select').check();
   await row('Dan Levi').getByTestId('sub-select').check();
   await page.getByTestId('batch').click();
-  await expect(page.getByTestId('teacher-msg')).toContainText('different materials');
+  await expect(page.getByTestId('batch-ready')).toContainText('different material values or sheet settings');
+  await expect(page.getByTestId('batch-svg')).toHaveCount(2);
+  const separateNames: string[] = [];
+  for (const button of await page.getByTestId('batch-svg').all()) {
+    const downloaded = page.waitForEvent('download');
+    await button.click();
+    separateNames.push((await downloaded).suggestedFilename());
+  }
+  expect(new Set(separateNames).size).toBe(2);
   await row('Maya').getByTestId('sub-select').uncheck();
 
   // same material: batch onto shared sheets with name labels on the guide layer

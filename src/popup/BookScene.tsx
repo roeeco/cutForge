@@ -1,5 +1,7 @@
 import { useId, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { usePreview } from '../io/images';
+import { wheelGeometry, wheelPoint, wheelsFor, type Wheel, type PageFace } from './attachments';
+import { fitSize } from '../model/prints';
 import type { P2 } from '../model/types';
 import { STRIP, TAB, artBase, artBottom, artLeft, bookMode, bookOrientation, hasStep, opening, points, posed, remaining, supportHeight, type Art, type ArtCorner, type Book, type Layer, type Support } from './model';
 import { layerStep, mechanismsFor, stepPose, stepRise, vFoldPattern, vFoldPose, type Mechanism, type Point3, type VFold } from './mechanisms';
@@ -65,10 +67,12 @@ type Props = {
   onResize: (e: ReactPointerEvent<SVGGElement>, layer: Layer, corner: ArtCorner) => void;
   onResizeKey: (layer: Layer, corner: ArtCorner, delta: number) => void;
   onMechanism: (e: ReactPointerEvent<SVGGElement>, m: Mechanism) => void;
+  activeWheel?: string; wheelAngles?: Record<string, number>;
+  onWheel?: (e: ReactPointerEvent<SVGGElement>, wheel: Wheel) => void;
   drop?: { x: number; y: number; surface: 'stand' | 'back' | 'vslot' };
 };
 
-export function BookScene({ book, angle, camera, selected, mechanismId, blockedMechanisms, supports, vslotGeoms, vslotConflicts, lesson, closing, sceneRef, label, outsideLabel, depthLabel, onSelect, onMechanism, onResize, onResizeKey, resizeLabel, drop }: Props) {
+export function BookScene({ book, angle, camera, selected, mechanismId, blockedMechanisms, supports, vslotGeoms, vslotConflicts, lesson, closing, sceneRef, label, outsideLabel, depthLabel, onSelect, onMechanism, onResize, onResizeKey, resizeLabel, drop, activeWheel, wheelAngles, onWheel }: Props) {
   const id = useId();
   const mode = bookMode(book);
   const orientation = bookOrientation(book);
@@ -100,11 +104,31 @@ export function BookScene({ book, angle, camera, selected, mechanismId, blockedM
       </g>
     );
   };
+  const pageWheels = (face: PageFace) => wheelsFor(book).filter((w) => w.host.face === face).map((wheel, i) => {
+    const { centre, radius, bore } = wheelGeometry(wheel, book.size.depth);
+    const atLocal = (x: number, y: number) => view.project(wheelPoint(wheel, x, y, angle));
+    const origin = atLocal(centre.x, centre.y), x = atLocal(centre.x + 1, centre.y);
+    const y = atLocal(centre.x, centre.y + (face === 'floor' ? 1 : -1));
+    const clip = `${id}-${face}-wheel-${i}`;
+    const fit = fitSize([wheel.art.w, wheel.art.h], 0, radius * 2, radius * 2, 'cover');
+    const turn = wheel.rest + (wheelAngles?.[wheel.id] ?? 0);
+    return <g key={wheel.id} data-wheel={wheel.id} className={closing ? undefined : 'popup-placed'} onPointerDown={(e) => onWheel?.(e, wheel)}
+      transform={svgMatrix({ x: x.x - origin.x, y: x.y - origin.y }, { x: y.x - origin.x, y: y.y - origin.y }, origin)}>
+      <defs><clipPath id={clip}><circle r={radius} /></clipPath></defs>
+      <circle r={radius} fill="#faf1da" stroke={activeWheel === wheel.id ? '#157f75' : '#9f8d74'} strokeWidth=".6" />
+      <g clipPath={`url(#${clip})`} transform={`rotate(${-turn})`}>
+        <ArtworkImage art={wheel.art} x={-fit.w / 2} y={-fit.h / 2} w={fit.w} h={fit.h} />
+        <path d={`M${radius - 3},0h2`} stroke="#543b24" strokeWidth=".6" />
+      </g>
+      <circle r={bore.host / 2 + .45} fill="#b6a175" stroke="#62543e" strokeWidth=".35" pointerEvents="none" />
+    </g>;
+  });
   const cover = (transparent: boolean) => (
     <g opacity={transparent ? 0.46 : 1} pointerEvents={transparent ? 'none' : undefined} clipPath={`url(#${id}-back)`}>
       <polygon points={back} fill={ink} stroke={transparent ? '#739caa' : '#e5eeea'} strokeWidth="2" />
       <polygon points={back} filter={`url(#${id}-grain)`} />
       {(view.front || transparent) && book.layers.filter((l) => l.surface === 'back').map((l) => sceneLayer(l, true))}
+      {(view.front || transparent) && pageWheels('back')}
     </g>
   );
   const order = (pts: Point3[]) => pts.reduce((sum, p) => sum + view.depth(p), 0) / pts.length;
@@ -190,6 +214,7 @@ export function BookScene({ book, angle, camera, selected, mechanismId, blockedM
         <polygon points={floor} fill={`url(#${id}-paper)`} stroke="#fff6e5" strokeWidth="1.5" />
         <polygon points={floor} filter={`url(#${id}-grain)`} pointerEvents="none" />
         {book.layers.filter((l) => l.surface === 'floor').map((l) => sceneLayer(l, true))}
+        {pageWheels('floor')}
       </g>
       {!backLast && cover(false)}
       {spineSegments.slice(0, -1).map((line, i) => {

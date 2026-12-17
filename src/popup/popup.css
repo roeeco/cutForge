@@ -582,3 +582,7 @@
     margin-inline: -5px;
   }
 }
+
+.popup-wheel-placement { display: block; width: 100%; max-height: 12rem; touch-action: none; cursor: crosshair; }
+.popup-dialog .row input[type=number], .popup-inspector .popup-inline input[type=number] { width: 5em; }
+.popup-experiments { display: flex; align-items: center; gap: .4rem; font-size: .8rem; }

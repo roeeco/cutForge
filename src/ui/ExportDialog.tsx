@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { projectDesigns, projectOf } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
+import { productionDifferences } from '../export/batch';
 import { projectBatches } from '../export/project';
 import { applySize } from '../model/sizes';
 import type { Paper } from '../export/spec';
@@ -79,11 +80,14 @@ export function ExportDialog() {
       .catch(() => undefined);
     return () => void (live = false);
   }, [d.id]);
+  const batches = useMemo(() => scope === 'project' && project
+    ? projectBatches(project.designs.map((part) => part.id === d.id ? d : part), mode) : [], [scope, project, d, mode]);
+  const projectBlocked = batches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length);
   const goProject = () => {
-    if (!project) return;
-    for (const b of projectBatches(project.designs, mode)) {
-      if ('error' in b.result) continue;
-      const base = `${safeName(project.name)}-${b.material.id}-${mode}-kerf${fmtNum(b.material.kerf, 2)}mm`;
+    if (!project || projectBlocked) return;
+    for (const b of batches) {
+      if ('error' in b.result) return;
+      const base = `${safeName(project.name)}-${b.number}-${safeName(b.material.id)}-${mode}-kerf${b.material.kerf}mm`;
       const sheets = b.result.sheets;
       if (format === 'dxf') downloadText(`${base}.dxf`, sheetsToDxf(sheets), 'application/dxf');
       else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0]) : sheetsToSvg(sheets), 'image/svg+xml');
@@ -349,7 +353,10 @@ export function ExportDialog() {
         )}
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
-          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={!pieces || blocked}>
+          {scope === 'project' && (projectBlocked || batches.length > 1) && <p role="status">{t(projectBlocked
+            ? (batches.some(({ result }) => 'error' in result && result.error === 'mixedDesign') ? 'batch.mixedDesign' : 'err.damaged')
+            : 'batch.split')} {!projectBlocked && productionDifferences(batches.map((b) => b.designs[0]), mode).map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
+          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={scope === 'project' ? projectBlocked : !pieces || blocked}>
             {issues.length && pieces ? t('export.anyway') : t('export.go')}
           </button>
         </div>

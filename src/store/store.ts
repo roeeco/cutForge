@@ -755,6 +755,7 @@ type State = {
   tourNext: () => void;
   tourBack: () => void;
   /** Commit an immutable LayoutPreview (L1) in one undo step only when source object identity and mode still match. */
+  commitCalibration: (preview: { source: Design; result: Design; ok: boolean }) => boolean;
   commitLayoutPreview: (p: LayoutPreview) => boolean;
   /** End the tour (finished or not): the design stays, and the welcome screen offers the tour as a link from now on. */
   endTour: () => void;
@@ -1156,6 +1157,12 @@ export const useStore = create<State>()((set, get) => ({
     if (!made) return;
     const next = handOff(cur, made);
     set({ design: next, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+  },
+  commitCalibration: (preview) => {
+    const s = get();
+    if (!preview.ok || s.design !== preview.source || s.txnBase || s.pending || s.viewPrefs.mode === 'quick' || s.viewPrefs.classMaterial) return false;
+    set({ design: preview.result, past: [...s.past, s.design].slice(-HISTORY_LIMIT), future: [], selection: validSelection(preview.result, s.selection) });
+    return true;
   },
   commitLayoutPreview: (p) => {
     if (!p.ok) return false;

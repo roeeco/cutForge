@@ -2130,3 +2130,15 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .slice-badge.short .slice-badge-words { display: none; position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: #fff4d6; border: 1px solid #e0a21b; border-radius: var(--r-sm); padding: 2px 8px; font-weight: 400; z-index: 2; }
 .slice-badge.short:hover { z-index: 3; }
 .slice-badge.short:hover .slice-badge-words { display: block; }
+
+.calibration-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+  color: inherit;
+}
+.calibration-dialog::backdrop { background: #151b2499; }
+.calibration-dialog > * + * { margin-block-start: .7rem; }
+.calibration-dialog fieldset label { display: flex; margin-block: .35rem; }
+.calibration-dialog table { width: 100%; text-align: start; }

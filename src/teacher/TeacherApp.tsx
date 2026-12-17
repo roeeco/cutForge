@@ -11,7 +11,7 @@ import { parseProject } from '../model/serialize';
 import { prepareExport } from '../export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
-import { batchExport, type BatchItem } from '../export/batch';
+import { productionBatches, productionDifferences, type BatchItem } from '../export/batch';
 import { downloadText, safeName } from '../ui/download';
 import { MATERIALS } from '../model/materials';
 import { MISSIONS, missionById } from '../easy/missions';
@@ -305,7 +305,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
   const [history, setHistory] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [batch, setBatch] = useState<{ sheets: PreparedSheet[]; pieces: number; kerf: number } | null>(null);
+  const [batch, setBatch] = useState<{ groups: { sheets: PreparedSheet[]; kerf: number; number: number }[]; pieces: number; split: ReturnType<typeof productionDifferences> } | null>(null);
   const [msg, setMsg] = useState('');
   const refresh = async () => {
     const s = await api.submissions(cls.id, history);
@@ -352,11 +352,17 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
         failed.push(s.id);
       }
     }
-    const r = batchExport(items);
-    if ('error' in r) return setMsg(r.error === 'mixed' ? t('teach.mixed') : failed.length ? t('teach.skipped', { names: chosen.filter((s) => failed.includes(s.id)).map((s) => s.displayName).join(', ') }) : '');
-    const left = new Set([...failed, ...r.skipped]);
+    const batches = productionBatches(items);
+    if (batches.some(({ result }) => 'error' in result)) return setMsg(t('batch.mixedDesign'));
+    const left = new Set(failed);
+    const groups = batches.flatMap(({ result, material, number }) => {
+      if ('error' in result) return [];
+      result.skipped.forEach((id) => left.add(id));
+      return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number }] : [];
+    });
     if (left.size) setMsg(t('teach.skipped', { names: chosen.filter((s) => left.has(s.id)).map((s) => s.displayName).join(', ') }));
-    setBatch({ sheets: r.sheets, pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0), kerf: items.find((it) => !left.has(it.id))?.design.material.kerf ?? 0 });
+    if (groups.length) setBatch({ groups, split: productionDifferences(items.map((item) => item.design)), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
+
   };
   const mark = async (ids: string[], status: 'new' | 'cut') => {
     await api.setStatus(ids, status);
@@ -479,16 +485,22 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       )}
       {batch && (
         <div className="kerf-box" data-testid="batch-ready">
-          <p>{t('teach.batchReady', { n: batch.sheets.length, p: batch.pieces })}</p>
-          <p className="note" data-testid="batch-kerf">{t('teach.batchKerf', { kerf: batch.kerf })}</p>
-          <div className="row">
-            <button className="primary" onClick={() => downloadText(`batch-${safeName(cls.name)}-nominal.svg`, batch.sheets.length === 1 ? sheetToSvg(batch.sheets[0]) : sheetsToSvg(batch.sheets), 'image/svg+xml')} data-testid="batch-svg">
-              {t('teach.batchSvg')}
-            </button>
-            <button onClick={() => downloadText(`batch-${safeName(cls.name)}-nominal.dxf`, sheetsToDxf(batch.sheets), 'application/dxf')} data-testid="batch-dxf">
-              {t('teach.batchDxf')}
-            </button>
-          </div>
+          <p>{t('teach.batchReady', { n: batch.groups.reduce((n, group) => n + group.sheets.length, 0), p: batch.pieces })}</p>
+          {batch.groups.length > 1 && <p role="status">{t('batch.split')} {batch.split.map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
+          {batch.groups.map((group) => {
+            const base = `batch-${safeName(cls.name)}-${group.number}-nominal-kerf${group.kerf}mm`;
+            return <section key={group.number}>
+              <p className="note" data-testid="batch-kerf">{group.number}. {t('teach.batchKerf', { kerf: group.kerf })}</p>
+              <div className="row">
+                <button className="primary" onClick={() => downloadText(`${base}.svg`, group.sheets.length === 1 ? sheetToSvg(group.sheets[0]) : sheetsToSvg(group.sheets), 'image/svg+xml')} data-testid="batch-svg">
+                  {t('teach.batchSvg')}
+                </button>
+                <button onClick={() => downloadText(`${base}.dxf`, sheetsToDxf(group.sheets), 'application/dxf')} data-testid="batch-dxf">
+                  {t('teach.batchDxf')}
+                </button>
+              </div>
+            </section>;
+          })}
         </div>
       )}
     </section>

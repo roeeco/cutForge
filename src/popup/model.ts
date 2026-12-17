@@ -3,6 +3,8 @@ import { safeIntersection } from '../geom/clip';
 import { isSimplePolygon, newId } from '../model/ops';
 import { fitSize } from '../model/prints';
 import type { P2 } from '../model/types';
+import type { Wheel } from './attachments';
+import { degrees } from '../kinematics/pose';
 import type { Mechanism } from './mechanisms';
 import { DEFAULT_SPREAD, type SpreadSize } from './sizes';
 import { VSLOT_ALPHA_DEFAULT, VSLOT_BETA_DEFAULT, vslotRemaining, type VMount } from './vslot';
@@ -54,11 +56,12 @@ export type Layer = {
   fold?: number;
 };
 export type Book = {
-  version: 2;
+  version: 2 | 3;
   title: string;
   size: SpreadSize;
   layers: Layer[];
   mechanisms: Mechanism[];
+  attachments?: Wheel[];
   mode?: BookMode;
   orientation?: BookOrientation;
 };
@@ -71,8 +74,8 @@ export const bookMode = (b: Book): BookMode => b.mode ?? 'parallel';
 export const bookOrientation = (b: Book): BookOrientation => b.orientation ?? (bookMode(b) === 'vslot' ? 'vertical' : 'horizontal');
 export const maxOpenAngle = (b: Book) => bookMode(b) === 'vslot' ? 180 : 90;
 export const blank = (title: string, mode: BookMode = 'parallel'): Book => mode === 'vslot'
-  ? { version: 2, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [], mode: 'vslot', orientation: 'vertical' }
-  : { version: 2, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [] };
+  ? { version: 3, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [], mode: 'vslot', orientation: 'vertical' }
+  : { version: 3, title, size: DEFAULT_SPREAD, layers: [], mechanisms: [] };
 export const hasStep = (l: Layer) => l.surface === 'stand' && l.stepWidth !== undefined;
 export const stepHeight = (l: Layer) => l.stepHeight ?? l.depth;
 export const standHeight = (l: Layer) => l.riserHeight ?? Math.min(l.h - 0.5, l.supportHeight ?? Math.max(TAB, Math.round(l.h * 0.38)));
@@ -370,7 +373,7 @@ export function supportLayout(book: Book) {
 
 /** Artwork and supports use the same parallel-fold frame at every opening. */
 export function opening(angle: number) {
-  const radians = angle * Math.PI / 180;
+  const radians = degrees(angle);
   return { cos: Math.cos(radians), sin: Math.sin(radians) };
 }
 

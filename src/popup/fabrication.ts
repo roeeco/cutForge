@@ -3,13 +3,14 @@ import { printsSvg, withMarks, type PrintImage } from '../export/prints';
 import { contourPathD, sheetToSvg, sheetsToSvg } from '../export/svg';
 import { imageDataUrl } from '../io/images';
 import { MATERIALS } from '../model/materials';
-import { addLine, addPolygonPanel, addRootPanel, createDesign } from '../model/ops';
+import { addDetail, addLine, addPolygonPanel, addRootPanel, addRoundPanel, createDesign } from '../model/ops';
 import { addPrint, fitSize } from '../model/prints';
 import type { Design, P2 } from '../model/types';
 import { CLEARANCE, STRIP, TAB, artBase, artLeft, hasStep, points, remaining, round, supportLayout, type Art, type Book, type Layer } from './model';
 import { closedReach, mechanismConflicts, mechanismsFor, stepCreases, vFoldPattern } from './mechanisms';
 import type { SpreadSize } from './sizes';
 import { sampleImage, sampleKind } from './sample';
+import { wheelFits, wheelGeometry, wheelsFor } from './attachments';
 import { vslotAlpha, vslotBeta, vslotFold, vslotLayout, vslotMount } from './vslot';
 
 export const CUTTER_MARK_INSET = 14;
@@ -140,11 +141,30 @@ export function fabricationDesign(book: Book, output: Output) {
     tab(strip, 0.6, support.length - TAB + 0.6, STRIP - 1.2, TAB - 1.2);
     standing.push({ layer, board, strip });
   }
+  for (const wheel of wheelsFor(book)) {
+    if (!wheelFits(book, wheel)) throw new Error('wheel clearance');
+    const { diameter, rotorCentre, flatCentre, bore } = wheelGeometry(wheel, depth);
+    const rotor = addRoundPanel(design, 0, 0, diameter, diameter, { shape: 'circle' });
+    if (!rotor) throw new Error('wheel outline');
+    addDetail(design, rotor, 'circle', 'cut', rotorCentre.x, rotorCentre.y, bore.rotor, bore.rotor, `rotor-${wheel.id}`);
+    addDetail(design, spread, 'circle', 'cut', flatCentre.x, flatCentre.y, bore.host, bore.host, `host-${wheel.id}`);
+    const px: [number, number] = [wheel.art.w, wheel.art.h];
+    addPrint(design, rotor, {
+      image: wheel.art.id, name: wheel.art.name, px, ...fitSize(px, 0, diameter, diameter, 'cover'),
+      cx: rotorCentre.x, cy: rotorCentre.y, rot: wheel.rest, only: true,
+    });
+    for (const [panel, c] of [[rotor, rotorCentre], [spread, flatCentre]] as const) {
+      for (const sign of [-1, 1]) {
+        addLine(design, panel, [{ x: c.x + sign * 3, y: c.y }, { x: c.x + sign * 5, y: c.y }], 'guide');
+        addLine(design, panel, [{ x: c.x, y: c.y + sign * 3 }, { x: c.x, y: c.y + sign * 5 }], 'guide');
+      }
+    }
+  }
   return { design, spread, standing, supports, mountain };
 }
 
 export async function loadArtwork(book: Book) {
-  const ids = [...new Set([...book.layers.map((layer) => layer.art.id), ...book.mechanisms.flatMap((m) => m.kind === 'vfold' && m.art ? [m.art.id] : [])])];
+  const ids = [...new Set([...book.layers.map((layer) => layer.art.id), ...wheelsFor(book).map((w) => w.art.id), ...book.mechanisms.flatMap((m) => m.kind === 'vfold' && m.art ? [m.art.id] : [])])];
   const images = await Promise.all(ids.map(async (id): Promise<[string, PrintImage]> => {
     const kind = sampleKind(id);
     const file = kind ? sampleImage(kind) : await imageDataUrl(id);
@@ -163,6 +183,7 @@ export type PrintLabels = {
   title: string; print: string; instructions: string; legend: string; actual: string; scale: string;
   sheet: string; name: string; fromLeft: string; floor: string; back: string; support: string;
   step: string; stepInstructions: string; mountedInstructions: string; artBottom: string; artLeft: string; vfold: string; vfoldInstructions: string;
+  wheel?: string; wheelInstructions?: string;
   vslot: string; vslotInstructions: string; vslotAngle: string; vslotLean: string; vslotMount: string; mountSlot: string; mountTab: string; unit: string;
 };
 
@@ -210,6 +231,9 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
     }).join('');
     return `<h3>${esc(labels.vslot)}</h3><p>${esc(labels.vslotInstructions)}</p><table><thead><tr>${[labels.name, labels.artLeft, labels.vslotAngle, labels.vslotLean, labels.vslotMount].map((s) => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>${vRows}</tbody></table>`;
   })() : '';
+  const wheelRows = wheelsFor(book).map((wheel) =>
+    `<li><bdi>${esc(wheel.art.name)}</bdi> · ${esc(wheel.host.face === 'floor' ? labels.floor : labels.back)} · ${unit(wheel.fastener.shaft)}</li>`).join('');
+  const wheelNotes = wheelRows ? `<h3>${esc(labels.wheel ?? 'Artwork wheel')}</h3><p>${esc(labels.wheelInstructions ?? 'Supply one split pin per wheel. Test the pin in scrap card. Push it through the wheel and the matching page bore, then flatten both legs behind the page. Turn the wheel and check the closed stack for rubbing.')}</p><ul>${wheelRows}</ul>` : '';
   return `<!doctype html><html dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(book.title)}</title><style>
   @page { size: ${w}mm ${h}mm; margin: 0 } body{margin:0;font:11pt system-ui;color:#25282b} .page{break-after:page} .page:last-child{break-after:auto}
   .guide{box-sizing:border-box; min-height:${h}mm;padding:16mm} .guide p{line-height:1.6}
@@ -218,6 +242,6 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
   @media print{.controls{display:none}}
   </style></head><body><button class="controls" onclick="window.print()">${esc(labels.print)}</button>
   <section class="guide page"><h1>${esc(book.title)}</h1><h2>${esc(labels.title)}</h2><p>${esc(labels.actual)}</p>${standing.length ? `<p>${esc(labels.instructions)}</p>` : ''}
-  <p>${esc(labels.legend)}</p>${table}${vslotNotes}${mechanismNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
+  <p>${esc(labels.legend)}</p>${table}${vslotNotes}${mechanismNotes}${wheelNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
   ${sheets.map((s) => printSheet(s, images, marks, labels, mountain)).join('')}</body></html>`;
 }

@@ -11,11 +11,11 @@ import { KNUCKLE_PLAY } from './pinHinge';
 import { barbHeight, snapDepth } from './seams';
 import { GROUND_FRAME } from './frame';
 import { netRoot, removePanelRecord } from './place';
+import { canMate } from './mate';
 import { newId, parentConnection, solve } from './ops';
 
-export const SPLIT_PIN_SHAFT_D = 3.5;
-export const SPLIT_PIN_HOST_PLAY = 0.2;
-export const SPLIT_PIN_ROTOR_PLAY = 0.5;
+import { SPLIT_PIN_SHAFT_D, SPLIT_PIN_HOST_PLAY, SPLIT_PIN_ROTOR_PLAY, splitPinBores } from '../kinematics/fastener';
+export { SPLIT_PIN_SHAFT_D, SPLIT_PIN_HOST_PLAY, SPLIT_PIN_ROTOR_PLAY } from '../kinematics/fastener';
 export const SELF_BORE_PLAY = 0.4;
 export const SWING_OPEN_DEG = 105;
 
@@ -35,6 +35,19 @@ export function defaultFastenerFor(m: Pick<MaterialProfile, 'thickness'>): Faste
   return m.thickness >= 3 - 1e-6 ? 'self' : 'splitPin';
 }
 
+function canMountMotion(d: Design, anchorId: string, moverId: string, withinNet = false): boolean {
+  const root = netRoot(d, moverId);
+  const owner = withinNet ? moverId : root;
+  if (Object.values(d.motions ?? {}).some((m) => {
+    const r = netRoot(d, m.moverId);
+    return (r === netRoot(d, m.anchorId) ? m.moverId : r) === owner;
+  })) return false;
+  if (withinNet) return true;
+  const host = d.panels[root]?.mate?.anchor.panelId ?? d.panels[root]?.place?.host;
+  return (!host || host === anchorId || host === netRoot(d, anchorId)) && canMate(d,
+    { kind: 'face', panelId: anchorId, side: 1 }, { kind: 'face', panelId: moverId, side: 1 }).ok;
+}
+
 /** Add a rotational spin joint between an anchor board and a mover board, aligned via persistent `mate`. */
 export function addSpinMotion(
   d: Design,
@@ -45,7 +58,7 @@ export function addSpinMotion(
   const A = d.panels[anchorId];
   const B = d.panels[moverId];
   if (!A || !B || anchorId === moverId) return null;
-  if (netRoot(d, anchorId) === netRoot(d, moverId)) return null;
+  if (!canMountMotion(d, anchorId, moverId)) return null;
 
   const matA = matOf(d, anchorId);
   const fastener = opts?.fastener ?? defaultFastenerFor(matA);
@@ -117,6 +130,7 @@ export function addSwingMotion(
   if (inferredStyle === 'crease' && !samePairGrown) return null;
   if (inferredStyle === 'knuckle' && !distinctNets) return null;
   if (inferredStyle === 'living' && !samePairGrown && !distinctNets) return null;
+  if (!canMountMotion(d, anchorId, moverId, !distinctNets)) return null;
 
   const matA = matOf(d, anchorId);
   const fastener = opts?.fastener ?? defaultFastenerFor(matA);
@@ -197,7 +211,7 @@ export function addSlideMotion(
   const A = d.panels[anchorId];
   const B = d.panels[moverId];
   if (!A || !B || anchorId === moverId) return null;
-  if (netRoot(d, anchorId) === netRoot(d, moverId)) return null;
+  if (!canMountMotion(d, anchorId, moverId)) return null;
 
   const style: SlideMotion['style'] = opts?.style ?? 'rails';
   const axis = normP2(opts?.axis ?? { x: 1, y: 0 });
@@ -268,7 +282,7 @@ export function addPinSlotMotion(
   const A = d.panels[anchorId];
   const B = d.panels[moverId];
   if (!A || !B || anchorId === moverId) return null;
-  if (netRoot(d, anchorId) === netRoot(d, moverId)) return null;
+  if (!canMountMotion(d, anchorId, moverId)) return null;
 
   const axis = normP2(opts?.axis ?? { x: 1, y: 0 });
   const origin = opts?.origin ?? { x: A.w / 2, y: A.h / 2 };
@@ -765,7 +779,7 @@ export function reconcileMotions(d: Design): void {
       const tA = tOf(d, A.id);
       const tB = tOf(d, B.id);
       const t = Math.round(Math.max(tA, tB) * 1000) / 1000;
-      const play = slidePlay(t, d.material.clearance);
+      const play = slidePlay(t, mA.clearance);
       const u = normP2(m.axis);
       const n = { x: -u.y, y: u.x };
       const rotDeg = Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI * 100) / 100;
@@ -1085,8 +1099,7 @@ export function reconcileMotions(d: Design): void {
     } else {
       // 'splitPin': 3.5 mm classroom split pin (סיכה מתפצלת), local non-through cuts only
       const shaftD = m.shaftD ?? SPLIT_PIN_SHAFT_D;
-      const hostD = Math.round((shaftD + SPLIT_PIN_HOST_PLAY) * 1000) / 1000;
-      const rotorD = Math.round((shaftD + SPLIT_PIN_ROTOR_PLAY) * 1000) / 1000;
+      const { host: hostD, rotor: rotorD } = splitPinBores(shaftD);
 
       if (!hasCompatibleCut(A, m.at.x, m.at.y, 'circle', hostD)) {
         A.details.push({

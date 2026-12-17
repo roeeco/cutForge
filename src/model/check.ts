@@ -85,6 +85,7 @@ function material(m: unknown, where: string) {
   if (typeof p.nameKey !== 'string') p.nameKey = String(p.id);
   num(p.thickness, `${where}.thickness`, { min: 0.05, max: 100 });
   num(p.kerf, `${where}.kerf`, { min: 0, max: 10 });
+  if (p.setup !== undefined && (typeof p.setup !== 'string' || p.setup.length > 80)) fail(`${where}.setup`, 'invalid setup label');
   num(p.clearance, `${where}.clearance`, { min: -10, max: 10 });
   num(p.foldAllowance, `${where}.foldAllowance`, { min: 0, max: 100 });
   num(p.sheetW, `${where}.sheetW`, { min: 1, max: COORD_LIMIT });

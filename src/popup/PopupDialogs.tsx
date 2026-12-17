@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { sheetsToDxf } from '../export/dxf';
+import { prepareExport } from '../export/prepare';
+import { withMarks } from '../export/prints';
+import { MIN_WHEEL_RADIUS, MAX_WHEEL_RADIUS, wheelFits, wheelsFor, type Wheel } from './attachments';
 import { getImage } from '../io/images';
 import { useStore, useT } from '../store/store';
 import { traceImage, traceRgba, type AiSegmentStatus, type EngraveMode, type MaskSource, type ProbMask, type RgbaImage } from '../trace';
@@ -7,7 +11,7 @@ import { Icon } from '../ui/icons';
 import { clamp, hasStep, round, RECT, validOutline, type Book, type BookMode, type Layer } from './model';
 import { PaperArt } from './BookScene';
 import { pointerIn } from './camera';
-import { cuttingFile, fabricationDesign, loadArtwork, outputPaper, printDocument } from './fabrication';
+import { CUTTER_MARK_INSET, cuttingFile, fabricationDesign, loadArtwork, outputPaper, printDocument } from './fabrication';
 import { sampleImage, sampleKind } from './sample';
 import { vslotFold } from './vslot';
 import type { P2 } from '../model/types';
@@ -353,6 +357,7 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
         fromLeft: t('popup.outputLeft'), step: t('popup.stepTool'), stepInstructions: t('popup.outputStep'), mountedInstructions: t('popup.outputMounted'), artBottom: t('popup.outputArtBottom'), artLeft: t('popup.position'), unit: t('popup.mm'),
         vfold: t('popup.vFoldTool'), vfoldInstructions: t('popup.outputVFold'),
         vslot: t('popup.vslot'), vslotInstructions: t('popup.outputVSlot'), vslotAngle: t('popup.vslotAngle'), vslotLean: t('popup.vslotLean'), vslotMount: t('popup.vslotMount'), mountSlot: t('popup.mountSlot'), mountTab: t('popup.mountTab'),
+        wheel: t('popup.wheelTitle'), wheelInstructions: t('popup.wheelInstructions'),
         floor: t('popup.outputFloor'), back: t('popup.outputBack'), support: t('popup.outputLength'),
       }, rtl);
       const tab = window.open('', '_blank');
@@ -363,10 +368,14 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
       tab.document.close();
     } catch { setError('outputError'); }
   };
-  const cutter = () => {
+  const cutter = (format: 'svg' | 'dxf' = 'svg') => {
     try {
       const { design } = fabricationDesign(book, 'cutter');
-      downloadText(`${safeName(book.title || t('popup.untitled'))}-cut.svg`, cuttingFile(design), 'image/svg+xml');
+      const base = `${safeName(book.title || t('popup.untitled'))}-cut`;
+      if (format === 'dxf') {
+        const sheets = prepareExport(design).sheets.map((sheet) => withMarks({ ...sheet, registrationInset: CUTTER_MARK_INSET }));
+        downloadText(`${base}.dxf`, sheetsToDxf(sheets), 'application/dxf');
+      } else downloadText(`${base}.svg`, cuttingFile(design), 'image/svg+xml');
     } catch { setError('outputError'); }
   };
   const action = (name: string, hint: string, go: () => void) => <button className="popup-output" onClick={go} disabled={blocked || !images}>
@@ -374,11 +383,57 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
   </button>;
   return (
     <PopupDialog title={t('popup.make')} close={close}>
-      <p>{t('popup.outputCount', { n: 1 + count + strips + book.mechanisms.filter((m) => m.kind === 'vfold').length, s: strips })}</p>
+      <p>{t('popup.outputCount', { n: 1 + count + strips + wheelsFor(book).length + book.mechanisms.filter((m) => m.kind === 'vfold').length, s: strips })}</p>
       {(blocked || error) && <p className="popup-warning" role="alert">{t(error ? `popup.${error}` : 'popup.outputBlocked')}</p>}
       {action(t('popup.outputHand'), t('popup.outputHandHint', { paper: handPaper }), () => print('hand'))}
-      {action(t('popup.outputCutter'), t('popup.outputCutterHint', { paper: cutterPaper }), cutter)}
+      {action(t('popup.outputCutter'), t('popup.outputCutterHint', { paper: cutterPaper }), () => cutter())}
+      {!!wheelsFor(book).length && action(t('popup.wheelDxf'), t('popup.outputCutterHint', { paper: cutterPaper }), () => cutter('dxf'))}
       {action(t('popup.outputPrint'), t('popup.outputPrintHint', { paper: cutterPaper }), () => print('cutter'))}
     </PopupDialog>
   );
+}
+
+export function WheelDialog({ book, initial, close, save }: {
+  book: Book; initial: Wheel; close: () => void; save: (wheel: Wheel) => void;
+}) {
+  const t = useT();
+  const [wheel, setWheel] = useState(initial);
+  const [x, setX] = useState(String(round(initial.centre.x)));
+  const [y, setY] = useState(String(round(initial.centre.y)));
+  const page = useRef<SVGSVGElement>(null);
+  const candidate = { ...wheel, centre: { x: x.trim() ? Number(x) : NaN, y: y.trim() ? Number(y) : NaN } };
+  const fits = wheelFits(book, candidate);
+  return <PopupDialog title={t('popup.makeTurn')} close={close}>
+    <p>{t('popup.wheelPlace')}</p>
+    <label className="row"><span>{t('popup.placement')}</span><select value={wheel.host.face} onChange={(e) => setWheel({
+      ...wheel, host: { kind: 'page', face: e.target.value as Wheel['host']['face'] },
+    })}>
+      <option value="floor">{t('popup.bottomPage')}</option>
+      <option value="back">{t('popup.topPage')}</option>
+    </select></label>
+    <svg ref={page} className="popup-wheel-placement" viewBox={`0 0 ${book.size.width} ${book.size.depth}`}
+      aria-hidden="true" onPointerDown={(e) => {
+        const p = pointerIn(page.current, e.clientX, e.clientY);
+        if (p) { setX(String(round(p.x))); setY(String(round(p.y))); }
+      }}>
+      <rect width={book.size.width} height={book.size.depth} fill="#efe5cf" />
+      <path d={`M0 0H${book.size.width}`} stroke="#9b6e45" strokeWidth="3" />
+      {Number.isFinite(candidate.centre.x) && Number.isFinite(candidate.centre.y) &&
+        <circle cx={candidate.centre.x} cy={candidate.centre.y} r={wheel.radius}
+          fill={fits ? '#5eb6a4' : '#db987f'} stroke={fits ? '#157f75' : '#b95938'} pointerEvents="none" />}
+    </svg>
+    <div className="row">
+      <label>{t('popup.wheelX')} <input dir="ltr" type="number" step=".1" value={x} onChange={(e) => setX(e.target.value)} /></label>
+      <label>{t('popup.wheelY')} <input dir="ltr" type="number" step=".1" value={y} onChange={(e) => setY(e.target.value)} /></label>
+    </div>
+    <DimensionSlider label={t('popup.wheelRadius')} value={wheel.radius} min={MIN_WHEEL_RADIUS} max={MAX_WHEEL_RADIUS} unit={t('popup.mm')}
+      preview={(n) => { if (n !== undefined) setWheel((w) => ({ ...w, radius: n })); }}
+      commit={(radius) => setWheel((w) => ({ ...w, radius }))} />
+    {!fits && <p className="popup-warning" role="status">{t('popup.wheelBlocked')}</p>}
+    <p className="note">{t('popup.wheelTrial')}</p>
+    <div className="row">
+      <button onClick={close}>{t('popup.cancel')}</button>
+      <button className="popup-primary" disabled={!fits} onClick={() => save(candidate)}>{t('popup.wheelPlaceAction')}</button>
+    </div>
+  </PopupDialog>;
 }

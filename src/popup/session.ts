@@ -2,10 +2,14 @@ import { DEPTH, MAX_LAYERS, STAND_H_MAX, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STE
 import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotBetaLimits } from './vslot';
 
 import { fitMechanism, MAX_MECHANISMS, stepRise, type Mechanism } from './mechanisms';
+import { MAX_WHEELS, wheelInBounds, type Wheel } from './attachments';
 import { DEFAULT_SPREAD, validSpread, type SpreadSize } from './sizes';
 
 const KEY = 'cutforge.popup.book.v1';
 const WELCOME = 'cutforge.popup.welcome.v1';
+const BACKUP = 'cutforge.popup.book.backup';
+let protectedText: string | null = null;
+let lastRead: string | null | undefined;
 let memory: Book | undefined;
 let welcomeSeen = false;
 
@@ -16,6 +20,7 @@ function validArt(art: Art) {
 }
 
 function validLayer(l: Layer, size: SpreadSize) {
+  if (!l) return false;
   const betaLimits = l.alpha !== undefined ? vslotBetaLimits(l.alpha) : { min: 55, max: 125 };
   return l && typeof l.id === 'string' && l.id.length <= 80 && validArt(l.art)
     && [l.x, l.depth, l.lift, l.w, l.h].every(Number.isFinite) && l.w >= 14 && l.w <= size.width && l.h >= 8 && l.h <= Math.max(DEPTH, size.depth)
@@ -51,39 +56,69 @@ function validMechanism(m: Mechanism, size: SpreadSize) {
 
 type SavedBook = (Omit<Book, 'size'> & { size?: SpreadSize }) | { version: 1; title: string; layers: Layer[] };
 
+function decodeBook(text: string): Book | undefined {
+  const book = JSON.parse(text) as SavedBook;
+  if (!book || ![1, 2, 3].includes(book.version) || typeof book.title !== 'string' || book.title.length > 80
+    || !Array.isArray(book.layers) || book.layers.length > MAX_LAYERS) return undefined;
+  const modern = book.version !== 1 ? book : undefined;
+  const size = modern?.size ?? DEFAULT_SPREAD;
+  const mechanisms = modern ? modern.mechanisms : [];
+  const mode = modern?.mode, orientation = modern?.orientation;
+  const attachments = book.version === 3 ? book.attachments ?? [] : [];
+  if (!validSpread(size) || !book.layers.every((l) => validLayer(l, size)) ||
+    (mode !== undefined && mode !== 'parallel' && mode !== 'vslot') ||
+    (orientation !== undefined && orientation !== 'vertical' && orientation !== 'horizontal') ||
+    !Array.isArray(mechanisms) || mechanisms.length > MAX_MECHANISMS || !mechanisms.every((m) => validMechanism(m, size)) ||
+    !Array.isArray(attachments) || attachments.length > MAX_WHEELS) return undefined;
+  const next: Book = { ...book, version: 3, mechanisms, size, mode, orientation, attachments };
+  const validWheel = (w: Wheel) => w && w.kind === 'wheel' && typeof w.id === 'string' && w.id.length > 0 && w.id.length <= 80
+    && validArt(w.art) && w.host?.kind === 'page' && ['back', 'floor'].includes(w.host.face) && w.centre
+    && Number.isFinite(w.radius) && w.fastener?.kind === 'splitPin' && Number.isFinite(w.fastener.shaft)
+    && w.fastener.shaft >= 2 && w.fastener.shaft <= 5 && wheelInBounds(next, w);
+  if (!attachments.every(validWheel)) return undefined;
+  const ids = [...book.layers, ...mechanisms, ...attachments].map((part) => part.id);
+  return new Set(ids).size === ids.length ? next : undefined;
+}
+
 export function loadBook(title: string): Book {
+  protectedText = null;
   try {
     const text = localStorage.getItem(KEY);
-    const book = text ? JSON.parse(text) as SavedBook : memory;
-    if (book && (book.version === 1 || book.version === 2) && typeof book.title === 'string' && book.title.length <= 80
-      && Array.isArray(book.layers) && book.layers.length <= MAX_LAYERS) {
-      const size = book.version === 2 && book.size !== undefined ? book.size : DEFAULT_SPREAD;
-      if (!validSpread(size) || !book.layers.every((l) => validLayer(l, size))) return blank(title);
-      const mechanisms = book.version === 1 ? [] : book.mechanisms;
-      const mode: BookMode | undefined = book.version === 2 ? book.mode : undefined;
-      const orientation: BookOrientation | undefined = book.version === 2 ? book.orientation : undefined;
-      const validMode = mode === undefined || mode === 'parallel' || mode === 'vslot';
-      const validOrientation = orientation === undefined || orientation === 'vertical' || orientation === 'horizontal';
-      if (validMode && validOrientation && Array.isArray(mechanisms) && mechanisms.length <= MAX_MECHANISMS && mechanisms.every((m) => validMechanism(m, size))) {
-        const ids = [...book.layers, ...mechanisms].map((part) => part.id);
-        if (new Set(ids).size === ids.length) return { ...book, version: 2, mechanisms, size, mode, orientation };
-      }
-    }
+    lastRead = text;
+    if (!text) return memory ?? blank(title);
+    try {
+      const result = decodeBook(text);
+      if (result) { memory = result; return result; }
+    } catch { /* Preserve the original bytes for recovery. */ }
+    protectedText = text;
+    const backup = localStorage.getItem(BACKUP);
+    return (backup && decodeBook(backup)) || blank(title);
   } catch {
-    if (memory) return memory;
+    return memory ?? blank(title);
   }
-  return blank(title);
 }
 
 export function saveBook(book: Book) {
   memory = book;
   try {
-    localStorage.setItem(KEY, JSON.stringify(book));
+    const old = localStorage.getItem(KEY);
+    if ((old && old === protectedText) || (lastRead !== undefined && old !== lastRead)) return false;
+    const text = JSON.stringify({ ...book, version: 3 });
+    if (!decodeBook(text)) return false;
+    if (old && old !== text) {
+      if (!decodeBook(old)) return false;
+      const previous = JSON.parse(old);
+      if (previous?.version === 1 || previous?.version === 2) localStorage.setItem(BACKUP, old);
+    }
+    localStorage.setItem(KEY, text);
+    lastRead = text;
     return true;
   } catch {
     return false;
   }
 }
+
+export const recoveryBook = () => protectedText;
 
 export function sawWelcome() {
   try {

@@ -121,6 +121,12 @@ describe('class submissions', () => {
     const mat = { id: 'ply-3-custom', kind: 'plywood', nameKey: 'mat.ply3', thickness: 2.9, kerf: 0.12, clearance: 0.1, foldAllowance: 0, sheetW: 600, sheetH: 400, grain: 'x' };
     await call(env, `/api/teacher/classes/${cls.id}`, { method: 'PATCH', cookie, body: JSON.stringify({ material: mat }) });
     expect((await (await call(env, `/api/class/${cls.code}`)).json()).material).toEqual(mat);
+    const patch = (material: unknown) => call(env, `/api/teacher/classes/${cls.id}`, { method: 'PATCH', cookie, body: JSON.stringify({ material }) });
+    expect((await patch({ ...mat, nameKey: 'A'.repeat(6000) })).status).toBe(400);
+    expect((await patch({ ...mat, thickness: -1 })).status).toBe(400);
+    expect((await (await call(env, `/api/class/${cls.code}`)).json()).material).toEqual(mat);
+    expect((await patch({ ...mat, measurementHistory: [{ stock: 'test' }] })).status).toBe(200);
+    expect((await (await call(env, `/api/class/${cls.code}`)).json()).material).toEqual(mat);
     const p = project();
     await submit(env, cls.code, { displayName: 'A', deviceId: 'dev-ffffffff', title: 't', project: p.text, preview: p.preview });
     expect(files.map.size).toBe(2);

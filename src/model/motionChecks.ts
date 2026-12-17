@@ -5,12 +5,15 @@
 import polygonClipping from 'polygon-clipping';
 import type { Design, P2, Panel, V3 } from './types';
 import type { Issue } from './validate';
-import { findEdge } from './edges';
 import { matOf, minWeb, tOf } from './materials';
 import { matDir, toWorld } from './frame';
-import { constructionSet, netRoot } from './place';
+import { constructionSet } from './place';
 import { SELF_BORE_PLAY, SPLIT_PIN_HOST_PLAY, SPLIT_PIN_ROTOR_PLAY, SPLIT_PIN_SHAFT_D } from './motion';
-import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
+import { v3dot, v3len, v3norm, v3sub } from '../geom/v3';
+import { motionDelta, motionGraph, motionTransforms } from './motionGraph';
+import { resolveTrialValues } from './trialValues';
+import { point, poseFrame } from '../kinematics/pose';
+import { boundsOf, sweptOverlap, sweepInputs, type Bounds } from '../kinematics/sweep';
 import { hull } from './seams';
 
 function cutHalfSpan(d: Design, m: NonNullable<Design['motions']>[string], isAnchor: boolean): number {
@@ -35,15 +38,6 @@ function panelPoly2D(p: Panel): P2[] {
   ];
 }
 
-function rotatePointAroundAxis(pt: V3, pivot: V3, axis: V3, rad: number): V3 {
-  const v = v3sub(pt, pivot);
-  const c = Math.cos(rad);
-  const s = Math.sin(rad);
-  const cross = v3cross(axis, v);
-  const dot = v3dot(axis, v);
-  return v3add(pivot, v3add(v3add(v3mul(v, c), v3mul(cross, s)), v3mul(axis, dot * (1 - c))));
-}
-
 function panelWorldVertices3D(d: Design, p: Panel): V3[] {
   const t = tOf(d, p.id);
   const pts2 = panelPoly2D(p);
@@ -53,30 +47,6 @@ function panelWorldVertices3D(d: Design, p: Panel): V3[] {
     out.push(toWorld(p.frame, q.x, q.y, t));
   }
   return out;
-}
-
-function riderSet(d: Design, anchorId: string, moverId: string): Set<string> {
-  const start = netRoot(d, anchorId) === netRoot(d, moverId) ? moverId : netRoot(d, moverId);
-  const set = new Set<string>([start]);
-  const grown = Object.values(d.connections).filter((c) => c.grown);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const c of grown) {
-      if (set.has(c.a.panelId) && !set.has(c.b.panelId)) {
-        set.add(c.b.panelId);
-        grew = true;
-      }
-    }
-    for (const id of d.order) {
-      const h = d.panels[id]?.place?.host;
-      if (h && set.has(h) && !set.has(id)) {
-        set.add(id);
-        grew = true;
-      }
-    }
-  }
-  return set;
 }
 
 function polyArea(ring: [number, number][]): number {
@@ -139,6 +109,15 @@ export function motionIssues(d: Design): Issue[] {
     const B = d.panels[m.moverId];
     if (!A || !B || guides.has(A.id) || guides.has(B.id)) continue;
 
+    if (m.kind === 'slide' || m.kind === 'pinSlot') {
+      const track = matOf(d, A.id), carriage = matOf(d, B.id);
+      const shop = d.material;
+      const helperStockDiffers = !!m.helperIds?.length && (shop.kind !== track.kind || Math.abs(shop.thickness - track.thickness) > 1e-6);
+      if (track.kind !== carriage.kind || Math.abs(track.thickness - carriage.thickness) > 1e-6 || helperStockDiffers) {
+        out.push({ key: 'val.motionStock', vars: { a: A.name, b: B.name }, target: { kind: 'panel', id: A.id }, pair: [A.id, B.id] });
+      }
+    }
+
     // 1. Web / margin check for pivot/slot cuts on anchor & mover
     if (m.kind === 'spin') {
       const checks: [Panel, P2, number][] = [
@@ -175,86 +154,92 @@ export function motionIssues(d: Design): Issue[] {
         }
       }
     }
+  }
 
-    // 2. Travel-adaptive swept obstacle check
-    const riders = riderSet(d, A.id, B.id);
-    let pivot: V3 = [0, 0, 0];
-    let axis: V3 = v3norm(matDir(A.frame));
-    if (m.kind === 'spin') {
-      pivot = toWorld(A.frame, m.at.x, m.at.y, tOf(d, A.id));
-    } else if (m.kind === 'swing') {
-      const seg = m.edgeA ? findEdge(A, m.edgeA) : null;
-      const segB = !seg && m.edgeB ? findEdge(B, m.edgeB) : null;
-      const host = seg ? A : B;
-      const useSeg = seg ?? segB;
-      const z = seg ? tOf(d, A.id) : 0;
-      pivot = useSeg ? toWorld(host.frame, useSeg.a.x, useSeg.a.y, z) : toWorld(B.frame, 0, 0, 0);
-      const axisEnd = useSeg ? toWorld(host.frame, useSeg.b.x, useSeg.b.y, z) : pivot;
-      axis = useSeg ? v3norm(seg ? v3sub(pivot, axisEnd) : v3sub(axisEnd, pivot)) : v3norm(B.frame.u);
+  const graph = motionGraph(d);
+  if (!graph.ordered.length && !graph.issues.length) return out;
+  const panels = d.order.map((id) => d.panels[id]).filter((p) => p && (!p.mechHelper || p.mechHelper.customized) && !guides.has(p.id));
+  const vertices = new Map(panels.map((p) => [p.id, panelWorldVertices3D(d, p)]));
+  const shapes = new Map(panels.map((p) => [p.id, panelPoly2D(p)]));
+  const restBounds = boundsOf([...vertices.values()].flat());
+  const radiusBound = v3len(v3sub(restBounds.max, restBounds.min)) + graph.ordered.reduce((n, { motion }) =>
+    n + ('travel' in motion ? Math.max(...motion.travel.map(Math.abs)) : 0), 0);
+  const groups = new Map(panels.map((p) => [p.id, graph.ordered.filter(({ riders }) => riders.includes(p.id)).map(({ motion }) => motion)]));
+  const joints = new Set(Object.values(d.motions ?? {}).flatMap((m) => [m.anchorId + ':' + m.moverId, m.moverId + ':' + m.anchorId]));
+  const hit = new Set<string>();
+  const uncertain = new Map<string, Issue>();
+  for (const { motion: driver } of graph.ordered) {
+    const turning = driver.kind === 'spin' || driver.kind === 'swing';
+    const [lo, hi] = turning ? driver.limits ?? (driver.kind === 'spin' ? [0, 360] : [-105, 105]) : driver.travel;
+    const states = new Map<number, ReturnType<typeof evaluate>>();
+    function evaluate(q: number) {
+      const values = resolveTrialValues(d, { [driver.id]: q });
+      const transforms = motionTransforms(d, values);
+      const posed = new Map(panels.map((p) => {
+        const transform = transforms.get(p.id);
+        const points = transform ? vertices.get(p.id)!.map((v) => point(transform, v)) : vertices.get(p.id)!;
+        const panel = transform ? { ...p, frame: poseFrame(p.frame, transform) } : p;
+        return [p.id, { points, panel, bounds: boundsOf(points) }];
+      }));
+      return { values, posed };
     }
-    const bVerts = panelWorldVertices3D(d, B);
-
-    // Outer radius around pivot for travel-adaptive step resolution
-    let outerR = 10;
-    for (const v of bVerts) {
-      const r = Math.hypot(v[0] - pivot[0], v[1] - pivot[1], v[2] - pivot[2]);
-      if (r > outerR) outerR = r;
+    function at(q: number) {
+      let state = states.get(q);
+      if (!state) { state = evaluate(q); states.set(q, state); }
+      return state;
     }
-
-    const others = d.order
-      .map((id) => d.panels[id])
-      .filter((p): p is Panel => !!p && !guides.has(p.id) && !riders.has(p.id) && p.id !== A.id && !p.mechHelper);
-
-    if (m.kind === 'spin' || m.kind === 'swing') {
-      const [lo, hi] = m.limits ?? (m.kind === 'spin' ? [0, 360] : [-105, 105]);
-      const span = Math.abs(hi - lo);
-      const stepDeg = Math.max(span / 72, Math.min(15, (5 / Math.max(10, outerR)) * (180 / Math.PI)));
-      const nSteps = Math.max(4, Math.ceil(span / Math.max(1, stepDeg)));
-      const hitPairs = new Set<string>();
-
-      for (let i = 0; i <= nSteps; i++) {
-        const deg = lo + ((hi - lo) * i) / nSteps;
-        const rad = (deg * Math.PI) / 180;
-        const posedVerts = bVerts.map((v) => rotatePointAroundAxis(v, pivot, axis, rad));
-        for (const O of others) {
-          if (hitPairs.has(O.id)) continue;
-          if (slabsOverlap(posedVerts, O, panelPoly2D(O), tOf(d, O.id))) {
-            hitPairs.add(O.id);
-            out.push({
-              key: 'val.motionClash',
-              vars: { a: B.name, b: O.name, at: Math.round(deg) },
-              target: { kind: 'panel', id: B.id },
-              pair: [B.id, O.id],
-            });
+    const samples = sweepInputs(lo, hi, turning ? 8 : 4);
+    for (let i = 0; i < samples.length - 1; i++) {
+      const start = samples[i], end = samples[i + 1];
+      const s0 = at(start), s1 = at(end);
+      const moving = new Set(graph.ordered.filter(({ motion }) => s0.values[motion.id] !== 0 || s1.values[motion.id] !== 0).map(({ motion }) => motion));
+      for (const [aIndex, a] of panels.entries()) for (const b of panels.slice(aIndex + 1)) {
+        const pair = [a.id, b.id].sort().join(':');
+        if (hit.has(pair) || joints.has(a.id + ':' + b.id) || graph.parents.get(a.id) === b.id || graph.parents.get(b.id) === a.id) continue;
+        const aMotions = groups.get(a.id)!, bMotions = groups.get(b.id)!;
+        const participating = [...new Set([...aMotions, ...bMotions])].filter((m) => moving.has(m));
+        if (participating.every((m) => aMotions.includes(m) && bMotions.includes(m))) continue;
+        const bounds = (q: number, p: Panel) => at(q).posed.get(p.id)!.bounds;
+        const pad = (a: number, b: number): Bounds['min'] => {
+          const start = at(a), end = at(b);
+          const axes: Bounds['min'] = [0, 0, 0];
+          for (const m of participating) {
+            const change = Math.abs(end.values[m.id] - start.values[m.id]);
+            // If the piece also rotates, enclose the translation in every axis.
+            if ('travel' in m && participating.every((m) => 'travel' in m)) {
+              const dv = motionDelta(d, m, change).o;
+              for (let i = 0; i < 3; i++) axes[i] += Math.abs(dv[i]);
+            } else {
+              const movement = 'travel' in m ? change : radiusBound * change * Math.PI / 180;
+              for (let i = 0; i < 3; i++) axes[i] += movement;
+            }
           }
-        }
-      }
-    } else if (m.kind === 'slide' || m.kind === 'pinSlot') {
-      const [lo, hi] = m.travel;
-      const aNorm = Math.hypot(m.axis.x, m.axis.y) || 1;
-      const ux = m.axis.x / aNorm;
-      const uy = m.axis.y / aNorm;
-      const span = Math.abs(hi - lo);
-      const nSteps = Math.max(4, Math.min(40, Math.ceil(span / 5)));
-      const hitPairs = new Set<string>();
-      for (let i = 0; i <= nSteps; i++) {
-        const dist = lo + ((hi - lo) * i) / nSteps;
-        const dv: V3 = v3add(v3mul(A.frame.u, ux * dist), v3mul(A.frame.v, uy * dist));
-        const posedVerts = bVerts.map((v) => v3add(v, dv));
-        for (const O of others) {
-          if (hitPairs.has(O.id)) continue;
-          if (slabsOverlap(posedVerts, O, panelPoly2D(O), tOf(d, O.id))) {
-            hitPairs.add(O.id);
-            out.push({
-              key: 'val.motionClash',
-              vars: { a: B.name, b: O.name, at: Math.round(dist) },
-              target: { kind: 'panel', id: B.id },
-              pair: [B.id, O.id],
-            });
+          return axes;
+        };
+        const search = (from: number, to: number, depth: number): number | undefined => {
+          if (!sweptOverlap(bounds(from, a), bounds(to, a), bounds(from, b), bounds(to, b), pad(from, to))) return undefined;
+          const mid = (from + to) / 2;
+          for (const q of [from, mid, to]) {
+            const posed = at(q).posed;
+            if (slabsOverlap(posed.get(a.id)!.points, posed.get(b.id)!.panel, shapes.get(b.id)!, tOf(d, b.id))) return q;
           }
-        }
+          if (depth) return search(from, mid, depth - 1) ?? search(mid, to, depth - 1);
+          uncertain.set(pair, { key: 'val.motionClearance', vars: { a: a.name, b: b.name }, target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
+          return undefined;
+        };
+        const q = search(start, end, 2);
+        if (q === undefined) continue;
+        hit.add(pair);
+        uncertain.delete(pair);
+        out.push({ key: 'val.motionClash', vars: { a: a.name, b: b.name, at: `${Math.round(q * 10) / 10}${turning ? '°' : ' mm'}` },
+          target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
       }
     }
+  }
+  out.push(...uncertain.values());
+  if (graph.issues.length || Object.values(d.couplings ?? {}).some((a, _, all) =>
+    all.some((b) => b.id !== a.id && b.followerMotionId === a.followerMotionId))) {
+    out.push({ key: 'val.motionGraph', vars: {}, target: { kind: 'none', id: '' } });
   }
   return out;
 }
