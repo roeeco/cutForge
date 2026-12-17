@@ -1,5 +1,6 @@
 // Slots that slide together (WAFFLE_MODE.md §6.3) and the problems found on the
-// way (§6.4); milestone 53 adds the base plate and labels here.
+// way (§6.4); milestone 53 adds the base plate and labels here. Since W1 (SHAPES_STUDIO_PLAN.md) the shared material is
+// measured across each sheet's width, so two sheets that overlap where their middles miss still get their slots.
 //
 // An A slice and a B slice meet along a vertical line L. J = the material both
 // keep on L, as height intervals. One split height m per crossing: A's slot
@@ -53,6 +54,11 @@ export function lineIntervals(polys: Poly[], X: number): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i + 1 < ys.length; i += 2) if (ys[i + 1] - ys[i] > 1e-6) out.push([ys[i], ys[i + 1]]);
   return out;
+}
+/** Heights where a part has material anywhere in the band x ± w/2 (the crossing sheet's width): the line sampled across it. */
+export function acrossSheet(polys: Poly[], X: number, w: number): [number, number][] {
+  const n = 6;
+  return unionIv(Array.from({ length: n + 1 }, (_, i) => lineIntervals(polys, X - w / 2 + (i * w) / n)).flat());
 }
 function unionIv(list: [number, number][]): [number, number][] {
   const s = [...list].sort((a, b) => a[0] - b[0]);
@@ -108,8 +114,10 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
         if (!pb.length) continue;
         // the line where the planes meet: x = at_b in A's plane, x = −at_a in B's
         const xa = sb.at, xb = -sa.at;
-        const ivA = new Map(pa.map((p) => [p.key, lineIntervals(p.polys, xa)]));
-        const ivB = new Map(pb.map((p) => [p.key, lineIntervals(p.polys, xb)]));
+        // what each part keeps across the other sheet's whole width, not on the line alone (W1, *give way*): at an
+        // inside corner the line can miss the solid while the two sheets still overlap there
+        const ivA = new Map(pa.map((p) => [p.key, acrossSheet(p.polys, xa, w)]));
+        const ivB = new Map(pb.map((p) => [p.key, acrossSheet(p.polys, xb, w)]));
         const J = intersectIv(unionIv([...ivA.values()].flat()), unionIv([...ivB.values()].flat()));
         if (!J.length) continue;
         const touches = (iv: [number, number][]) => iv.some((x) => J.some((j) => Math.min(x[1], j[1]) - Math.max(x[0], j[0]) > 1e-6));

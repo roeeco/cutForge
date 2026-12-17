@@ -186,6 +186,15 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
   smaller one gives way, as boards do at a point (`boardRelief.ts`).
 - **Slot ratio** per family, and per crossing on the selected slice (0.35–0.65), chosen automatically so no part
   splits (PR #6 already searches this).
+- **Built (2026-12-17).** *Fit:* a waffle's fit test (the material drawer's *Download a fit test*) is its crossing
+  slots, a row of half-laps: for each clearance tried, a strip slotted from the top and one from the bottom to half its
+  height, each slot t + clearance as the waffle cuts it. *Give way:* the material two crossing slices share is measured
+  across the other sheet's whole width (`acrossSheet`), not on their middle line alone, so two sheets that overlap at an
+  inside corner where the line misses the solid now get their slots (before, none: they collided). *Through-slots:* the
+  one split height per crossing already cuts every stretch along the line, and must (a part that spans two stretches
+  would otherwise meet the other's material as it slides); a grazing stretch is the *thin* problem with its *Move the
+  slice* fix. *Slot ratio:* searched automatically as PR #6 did; a per-crossing choice on the selected slice is left
+  for W2's slice card.
 
 ### W2. The waffle a student can shape
 | Setting | What | Notes |

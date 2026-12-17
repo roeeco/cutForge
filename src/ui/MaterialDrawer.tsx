@@ -120,7 +120,7 @@ export function MaterialDrawer() {
           <button
             onClick={() => {
               const d = useStore.getState().design;
-              const sheet = fitTestSheet({ connections: d.connections, material: m }, (k, c) => t('export.fitTestC', { joint: t(`conn.short.${k}` as 'conn.short.finger'), c: fmtNum(c, 2) }));
+              const sheet = fitTestSheet({ connections: d.connections, material: m, outcome: d.outcome }, (k, c) => t('export.fitTestC', { joint: t(`conn.short.${k}` as 'conn.short.finger'), c: fmtNum(c, 2) }));
               downloadText(`${safeName(materialName(t, m))}-fit-test.svg`, sheetToSvg(sheet), 'image/svg+xml');
             }}
             data-testid="mat-fit-test"
