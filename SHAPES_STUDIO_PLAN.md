@@ -293,6 +293,12 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
   name plate, an animal from shapes…), each timed, with what was unclear written down, in English and Hebrew, on a
   laptop and a tablet. Screenshots into `docs/shapes-review-<date>/`.
 - What follows is the candidate list; S0 orders it and drops what the run does not support.
+- **Done as an agent walkthrough (2026-12-17), not a class run**: `docs/shapes-review-2026-12-17/` (its README, the
+  screenshots and the script). The ten forms were built in English on a laptop and in Hebrew on a tablet, with
+  8–32 actions each. The order it gives is **S1** (with the stale *Two ways* copy, the stray dot, a hint that names a
+  missing button, *Select all*, balls that keep their proportions and angle fields), then **S6**, **S3**, **S4** and
+  **S5** (last and small). **S2 is dropped** as its own step: the card already pictures each way, and S1 lights that
+  picture from the bar. A text shape needs its own plan.
 
 ### Candidates
 | # | What | Why |
