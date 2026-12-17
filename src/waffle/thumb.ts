@@ -4,7 +4,7 @@
 import type { Design } from '../model/types';
 import { kernelNow } from '../sculpt/kernel';
 import { fmt } from '../export/svg';
-import { deriveWaffle, planePoint } from './derive';
+import { deriveWaffle, slicePoint } from './derive';
 import { waffleParts } from './pieces';
 
 const COLOR = { a: '#e8a33d', b: '#4f9fd9' } as const;
@@ -21,8 +21,7 @@ export function waffleThumbSvg(d: Design): string | null {
   const shapes: { depth: number; pts: (readonly [number, number])[]; fill: string }[] = [];
   if (f.plate && m.plateY !== null) shapes.push({ depth: -Infinity, pts: f.plate.polys[0].map(([x, nz]) => P(x, m.plateY!, -nz)), fill: '#c9a46a' });
   for (const p of f.parts) {
-    const fr = m.frames[p.fam];
-    const w = p.polys[0].map(([x, y]) => planePoint(fr, p.at, { x, y }));
+    const w = p.polys[0].map(([x, y]) => slicePoint(p.frame, { x, y }));
     const cx = w.reduce((a, q) => a + q[0], 0) / w.length, cz = w.reduce((a, q) => a + q[2], 0) / w.length;
     shapes.push({ depth: cx + cz, pts: w.map(([x, y, z]) => P(x, y, z)), fill: COLOR[p.fam] });
   }

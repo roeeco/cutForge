@@ -64,6 +64,24 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   });
   expect(expected).toBeGreaterThanOrEqual(6);
 
+  // W2: a slice turned by hand is recut on the spot, then stood straight again
+  const first = await S(page, () => {
+    const st = (window as any).__cutforge.store.getState();
+    const id = st.design.waffle?.a?.slices?.[0]?.id ?? 'a1';
+    st.select({ kind: 'slice', family: 'a', id });
+    return id;
+  });
+  await expect(page.getByTestId('slice-card')).toBeVisible();
+  await page.getByTestId('slice-tilt-field').fill('15');
+  await page.getByTestId('slice-tilt-field').press('Enter');
+  await expect
+    .poll(() => S(page, (id: string) => (window as any).__cutforge.store.getState().design.waffle.a.slices.find((s: { id: string }) => s.id === id)?.tilt, first))
+    .toBe(15);
+  await page.getByTestId('slice-straighten').click();
+  await expect(page.getByTestId('slice-straighten')).toHaveCount(0);
+  await expect(page.getByTestId('waffle-ok')).toBeVisible();
+  await S(page, () => (window as any).__cutforge.store.getState().select(null));
+
   // the steps view walks through every slice
   await page.getByTestId('steps-open').click();
   await expect(page.getByTestId('steps-count')).toContainText('1');

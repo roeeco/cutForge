@@ -6,7 +6,7 @@ import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { fmtNum } from '../../i18n';
 import { LETTER, type Fam } from '../derive';
-import { addSlice, deleteSlice, equalSpacing, moveSlice, setClearance, setSpacing, setTurn } from '../ops';
+import { addSlice, deleteSlice, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setSliceAngles, setSpacing, setTurn, TILT_MAX } from '../ops';
 import { baseModel, useWaffle } from './model';
 import { WaffleChecks } from './WaffleChecks';
 import { PlateFields } from './PlateFields';
@@ -66,6 +66,13 @@ function SliceFields() {
         </button>
       </div>
       <NumField label={t('waffle.position')} value={sl.at} unit={t('unit.mm')} onCommit={(v) => edit((d, m) => moveSlice(d, m, sl.fam, sl.id, v))} testId="slice-at" />
+      <NumField label={t('waffle.tilt')} value={sl.tilt} unit="°" decimals={1} min={-TILT_MAX} max={TILT_MAX} onCommit={(v) => edit((d, m) => setSliceAngles(d, m, sl.fam, sl.id, { tilt: v }))} testId="slice-tilt-field" />
+      <NumField label={t('waffle.roll')} value={sl.roll} unit="°" decimals={1} min={-ROLL_MAX} max={ROLL_MAX} onCommit={(v) => edit((d, m) => setSliceAngles(d, m, sl.fam, sl.id, { roll: v }))} testId="slice-roll-field" />
+      {(sl.tilt !== 0 || sl.roll !== 0) && (
+        <button className="link" onClick={() => edit((d, m) => setSliceAngles(d, m, sl.fam, sl.id, { tilt: 0, roll: 0 }))} data-testid="slice-straighten">
+          {t('waffle.straighten')}
+        </button>
+      )}
     </div>
   );
 }
@@ -91,6 +98,12 @@ export function WaffleCard() {
         </button>
       )}
       <NumField label={t('waffle.turn')} value={model.spec.turn} unit="°" min={0} max={90} onCommit={(v) => edit((d, m) => setTurn(d, m, v))} testId="waffle-turn-field" />
+      <NumField label={t('waffle.angle')} value={model.spec.angle ?? 90} unit="°" min={60} max={90} onCommit={(v) => edit((d, m) => setAngle(d, m, v))} testId="waffle-angle" />
+      {(model.spec.angle ?? 90) < 75 && mat.kind !== 'plywood' && (
+        <p className="note" data-testid="waffle-angle-card">
+          {t('waffle.angleCard')}
+        </p>
+      )}
       <NumField label={t('waffle.clearance')} value={clearance ?? mat.clearance} unit={t('unit.mm')} decimals={2} onCommit={(v) => edit((d, m) => setClearance(d, m, v))} testId="waffle-clearance" />
       {clearance !== undefined && (
         <button className="link" onClick={() => edit((d, m) => setClearance(d, m, undefined))} data-testid="clearance-reset">

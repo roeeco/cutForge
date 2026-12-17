@@ -208,6 +208,19 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 | Base | None, a plate following the footprint, or a plate with a rim; the plate's outline offset by a margin | Exists in part |
 | Skip a slice | Delete one slice; crossing slices get no slot for it | Exists |
 
+- **Built, the gizmo and the angle (2026-12-17).** Each slice has its own frame (`SliceFrame`: a point, its axes along
+  and up the sheet, its normal), and a slice turned by hand is cut from the solid in that frame. The crossings work
+  from the line where two planes meet (`crossLine`), in each plane's own coordinates, at any angle: the slot runs along
+  that line (slanted in an upright slice that a tilted one crosses), as wide as t(1 + |cos θ|)/sin θ plus the clearance,
+  the split height still searched so nothing splits. Upright and square, this is the old arithmetic exactly (the
+  existing tests pass unchanged). Selecting a slice shows the move arrow and two rings about its middle, tilt (red,
+  ±60°) and roll (blue, ±45°), each recutting the slice and its partners' slots live; the slice card has the same as
+  fields with *Stand it straight*. The angle between the families is a field (60°–90°), with a note under 75° on card
+  and corrugated. New warnings: two slices crossing at under 60° (*long and weak slots*), and two slices of one family
+  turned into each other. Plate tabs stay on upright slices. The badge and checks styles came over from the branch
+  (they had been left behind in W0, so a badge wrapped into a narrow column). Still to do in W2: ring slices, windows,
+  engraved partner lines and labels on the hidden face, a plate with a rim, and the per-crossing slot ratio.
+
 ### W3. Checks a class can trust (approach from Lamina's `checks.py` and `slidein.py`)
 - **Insertion:** slide every part along its slot direction and report the first thing in its way, by name (*"B3
   cannot slide down: A2's top is in its way"*).

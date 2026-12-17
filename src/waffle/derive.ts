@@ -11,10 +11,16 @@ export type Fam = 'a' | 'b';
 /** A family's frame in top view: `s` along its slices, `n` their normal; `c` the solid's centre on the floor. */
 export type FamFrame = { s: V3; n: V3; c: V3 };
 export type Poly = [number, number][];
-/** One slice plane: its family, stable id, position along the family's normal (mm from the centre) and its label number. */
-export type SliceDef = { fam: Fam; id: string; at: number; num: number; label: string };
-/** One region of a slice's section: a part to cut (outer ring CCW first, then holes), in the plane's (s, up) mm. */
-export type Part = { key: string; label: string; fam: Fam; sliceId: string; sliceLabel: string; at: number; polys: Poly[]; area: number };
+/**
+ * A slice's own frame (W2): a point `o` of its plane, its in-plane axes `s` (along the slice) and `u` (up the slice), and
+ * its normal `n`. A part's (x, y) is the world point o + x·s + y·u. Upright and unturned, u is the vertical and o is on
+ * the floor, so y is the height, as before the slice gizmo.
+ */
+export type SliceFrame = { o: V3; s: V3; u: V3; n: V3 };
+/** One slice plane: its family, stable id, position along the family's normal (mm from the centre), its turns, label number and frame. */
+export type SliceDef = { fam: Fam; id: string; at: number; tilt: number; roll: number; num: number; label: string; frame: SliceFrame };
+/** One region of a slice's section: a part to cut (outer ring CCW first, then holes), in its slice's frame (mm). */
+export type Part = { key: string; label: string; fam: Fam; sliceId: string; sliceLabel: string; at: number; polys: Poly[]; area: number; frame: SliceFrame };
 
 export type WaffleModel = {
   spec: WaffleSpec;
@@ -41,11 +47,49 @@ export const LETTER: Record<Fam, string> = { a: 'A', b: 'B' };
 /** The separator in part labels and keys (`A3·2`): not one of the piece-key separators (`@`, `#`, `~`). */
 export const PART_SEP = '·';
 
-/** Family frames for a turn (degrees about the vertical): at 0°, A is seen face-on from the front and B from the side. */
-export function famFrames(turn: number, c: V3): Record<Fam, FamFrame> {
-  const r = (turn * Math.PI) / 180, co = Math.cos(r), si = Math.sin(r);
-  return { a: { s: [co, 0, -si], n: [si, 0, co], c }, b: { s: [-si, 0, -co], n: [co, 0, -si], c } };
+/**
+ * Family frames for a turn (degrees about the vertical): at 0°, A is seen face-on from the front and B from the side.
+ * `angle`: between the families in top view (W2; 90 unless set).
+ */
+export function famFrames(turn: number, c: V3, angle = 90): Record<Fam, FamFrame> {
+  const at = (deg: number) => {
+    const r = (deg * Math.PI) / 180, co = Math.cos(r), si = Math.sin(r);
+    return { s: [co, 0, -si] as V3, n: [si, 0, co] as V3 };
+  };
+  return { a: { ...at(turn), c }, b: { ...at(turn + angle), c } };
 }
+
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const UP: V3 = [0, 1, 0];
+
+/**
+ * A slice's frame (W2): its family's plane at `at`, turned about its own middle (the point at height `ym` on it) by
+ * `roll` about the vertical, then by `tilt` about its own horizontal axis (degrees; a positive tilt leans its top
+ * towards +n).
+ */
+export function sliceFrame(f: FamFrame, at: number, tilt: number, roll: number, ym: number): SliceFrame {
+  const p = add(add(f.c, f.n, at), UP, ym);
+  const r = (roll * Math.PI) / 180, cr = Math.cos(r), sr = Math.sin(r);
+  // about the vertical: (x, z) → (x cos + z sin, −x sin + z cos)
+  const yaw = (v: V3): V3 => [v[0] * cr + v[2] * sr, v[1], -v[0] * sr + v[2] * cr];
+  const s1 = yaw(f.s), n1 = yaw(f.n);
+  const t = (tilt * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t);
+  const u: V3 = add([UP[0] * ct, UP[1] * ct, UP[2] * ct], n1, st);
+  const n: V3 = add([n1[0] * ct, n1[1] * ct, n1[2] * ct], UP, -st);
+  return { o: add(p, u, -ym), s: s1, u, n };
+}
+/** World → a slice's frame (x along s, y along u, z along n from the plane), as manifold's column-major Mat4. */
+export function frameXform(F: SliceFrame): number[] {
+  const { o, s, u, n } = F;
+  return [s[0], u[0], n[0], 0, s[1], u[1], n[1], 0, s[2], u[2], n[2], 0, -dot(s, o), -dot(u, o), -dot(n, o), 1];
+}
+/** A point of a slice (x along it, y up it) in the world. */
+export function slicePoint(F: SliceFrame, p: P2): V3 {
+  return add(add(F.o, F.s, p.x), F.u, p.y);
+}
+/** Whether a slice stands upright (no tilt): its up is the vertical. */
+export const upright = (F: SliceFrame) => Math.abs(F.u[1] - 1) < 1e-9;
 
 /** World → a slice plane's frame: x along the slice, y up, z along the normal from the plane (manifold's Mat4). */
 export function planeXform(f: FamFrame, at: number): number[] {
@@ -69,7 +113,7 @@ export function effectiveSpec(spec: WaffleSpec | undefined, ext: Record<Fam, [nu
 }
 
 /** A family's slice positions: the student's, or evenly spaced (centred in equal bands, never at the very tip). */
-export function familyPositions(fam: Fam, f: WaffleFamily, ext: [number, number]): { id: string; at: number }[] {
+export function familyPositions(fam: Fam, f: WaffleFamily, ext: [number, number]): { id: string; at: number; tilt?: number; roll?: number }[] {
   if (f.slices) return [...f.slices].sort((x, y) => x.at - y.at);
   const [lo, hi] = ext, w = hi - lo;
   if (!(w > 0)) return [];
@@ -136,22 +180,28 @@ export function deriveWaffle(k: Kernel, d: Design): WaffleModel {
       const b2 = solid.transform(planeXform(f, 0) as never).boundingBox();
       return [b2.min[2], b2.max[2]];
     };
-    let frames = famFrames(d.waffle?.turn ?? 0, c);
+    let frames = famFrames(d.waffle?.turn ?? 0, c, d.waffle?.angle ?? 90);
     const ext = { a: extOf(frames.a), b: extOf(frames.b) };
     const spec = effectiveSpec(d.waffle, ext);
-    frames = famFrames(spec.turn, c);
+    frames = famFrames(spec.turn, c, spec.angle ?? 90);
+    // the middle a slice turns about: halfway up the solid
+    const ym = (bb.min[1] + bb.max[1]) / 2;
     const slices: SliceDef[] = [];
     const parts: Part[] = [];
     let tiny = 0;
     for (const fam of ['a', 'b'] as Fam[]) {
       const pos = familyPositions(fam, spec[fam], ext[fam]);
-      pos.forEach((p, i) => slices.push({ fam, id: p.id, at: p.at, num: i + 1, label: `${LETTER[fam]}${i + 1}` }));
+      pos.forEach((p, i) => {
+        const tilt = p.tilt ?? 0, roll = p.roll ?? 0;
+        slices.push({ fam, id: p.id, at: p.at, tilt, roll, num: i + 1, label: `${LETTER[fam]}${i + 1}`, frame: sliceFrame(frames[fam], p.at, tilt, roll, ym) });
+      });
     }
     // the solid turned once per family (the transform builds its search structure once), then cut at each height
     const turned = empty ? null : { a: solid.transform(planeXform(frames.a, 0) as never), b: solid.transform(planeXform(frames.b, 0) as never) };
     for (const sl of slices) {
       if (!turned) break;
-      const sec = turned[sl.fam].slice(sl.at).simplify(0.01);
+      // an upright, unturned slice is cut from its family's turned solid; a turned one from the solid in its own frame
+      const sec = (sl.tilt || sl.roll ? solid.transform(frameXform(sl.frame) as never).slice(0) : turned[sl.fam].slice(sl.at)).simplify(0.01);
       const regions = sec.decompose();
       const kept: { polys: Poly[]; area: number; x: number }[] = [];
       for (const r of regions) {
@@ -167,7 +217,7 @@ export function deriveWaffle(k: Kernel, d: Design): WaffleModel {
       kept.sort((p, q) => p.x - q.x);
       kept.forEach((r, i) => {
         const label = kept.length > 1 ? `${sl.label}${PART_SEP}${i + 1}` : sl.label;
-        parts.push({ key: `w:${label}`, label, fam: sl.fam, sliceId: sl.id, sliceLabel: sl.label, at: sl.at, polys: r.polys, area: r.area });
+        parts.push({ key: `w:${label}`, label, fam: sl.fam, sliceId: sl.id, sliceLabel: sl.label, at: sl.at, polys: r.polys, area: r.area, frame: sl.frame });
       });
     }
     let plate: Poly[] | null = null;

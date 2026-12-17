@@ -784,6 +784,8 @@ export type WaffleSpec = {
   /** Slot width = thickness + clearance (mm). Absent: the material's clearance. */
   clearance?: number;
   base?: BasePlate;
+  /** The angle between the two families in top view (degrees, 60–90; W2). Absent: 90. */
+  angle?: number;
 };
 
 export type WaffleFamily = {
@@ -793,8 +795,15 @@ export type WaffleFamily = {
    * Set once the student moves, adds or deletes a slice: each slice's position (mm along the
    * family's normal, from the solid's centre) and a stable id. Absent: evenly spaced.
    */
-  slices?: { id: string; at: number }[];
+  slices?: WaffleSlice[];
 };
+
+/**
+ * A slice placed by hand: its offset along the family's normal (mm from the solid's centre) and, set with the slice
+ * gizmo (SHAPES_STUDIO_PLAN.md W2), its turns about its own middle: `roll` about the vertical, then `tilt` about its own
+ * horizontal (degrees; absent: 0). Kept by offset and angles, so it stays put when the shape changes and is recut there.
+ */
+export type WaffleSlice = { id: string; at: number; tilt?: number; roll?: number };
 
 export type BasePlate = {
   shape: 'rect' | 'round' | 'outline';

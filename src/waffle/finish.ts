@@ -11,21 +11,45 @@
 import type { Design } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { scope, type CrossSection, type Kernel } from '../sculpt/kernel';
-import { orderRings, type Fam, type Part, type Poly, type WaffleModel } from './derive';
+import { orderRings, upright, type Fam, type Part, type Poly, type SliceFrame, type WaffleModel } from './derive';
+import type { V3 } from '../model/types';
 import { partLabel, partnerLabel } from './labels';
 
 /** A part ready to cut: its rings (slotted) and what is engraved on it. */
 export type CutPart = Part & { engrave: TaggedContour[]; held: boolean; bbox: { x0: number; y0: number; x1: number; y1: number } };
 /** Where an A slice and a B slice cross: the line's place in each plane, the shared material, the split height. */
-export type Crossing = { a: string; b: string; xa: number; xb: number; J: [number, number][]; m: number; splits: boolean; thin: boolean; aParts: string[]; bParts: string[] };
+export type Crossing = {
+  a: string;
+  b: string;
+  /** Where the line is in each plane (its point at height 0 along it; for upright square slices, its x). */
+  xa: number;
+  xb: number;
+  /** The line in each plane's frame (W2), and the slot's width across it. */
+  la: LineFrame;
+  lb: LineFrame;
+  ws: number;
+  /** The shared material along the line (mm along it), and the split point. */
+  J: [number, number][];
+  m: number;
+  splits: boolean;
+  thin: boolean;
+  aParts: string[];
+  bParts: string[];
+};
+/** A line in a plane's 2D frame: a point on it and its unit direction (pointing up the world where it can). */
+export type LineFrame = { p0: [number, number]; dir: [number, number] };
 export type Problem =
   | { kind: 'unheld'; part: string; fam: Fam; sliceId: string; at: number }
   | { kind: 'split'; part: string; fam: Fam; sliceId: string }
   | { kind: 'thin'; part: string; fam: Fam; sliceId: string }
   | { kind: 'close'; fam: Fam; a: string; b: string; ids: [string, string] }
-  | { kind: 'big'; part: string; fam: Fam; sliceId: string };
+  | { kind: 'big'; part: string; fam: Fam; sliceId: string }
+  /** W2: an A and a B slice crossing at under 60° (`deg`). */
+  | { kind: 'flat'; a: string; b: string; deg: number; fam: Fam; sliceId: string }
+  /** W2: two slices of one family that cut through each other. */
+  | { kind: 'clash'; a: string; b: string; fam: Fam; sliceId: string };
 /** A tab down through the base plate: the part it is on, where along its slice, how wide. */
-export type Tab = { part: string; fam: Fam; at: number; x: number; w: number };
+export type Tab = { part: string; fam: Fam; at: number; x: number; w: number; frame: SliceFrame };
 /** The base plate as a part: its outline (floor coordinates x, −z) with a slot for every tab, and its label. */
 export type PlatePart = { key: 'w:base'; label: string; polys: Poly[]; engrave: TaggedContour[]; bbox: { x0: number; y0: number; x1: number; y1: number }; tabs: Tab[] };
 export type Finished = { parts: CutPart[]; crossings: Crossing[]; problems: Problem[]; plate: PlatePart | null };
@@ -55,6 +79,46 @@ export function lineIntervals(polys: Poly[], X: number): [number, number][] {
   for (let i = 0; i + 1 < ys.length; i += 2) if (ys[i + 1] - ys[i] > 1e-6) out.push([ys[i], ys[i + 1]]);
   return out;
 }
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/**
+ * Where two slice planes meet (W2), in each one's 2D frame, with the sine and |cosine| of the angle between them; null
+ * when they are parallel. The line points up the world (or, level, along the first plane's +x), so A's slot opens
+ * upwards along it and B slides down it.
+ */
+export function crossLine(FA: SliceFrame, FB: SliceFrame): { a: LineFrame; b: LineFrame; sin: number; cos: number } | null {
+  const a = dot3(FA.s, FB.n), b = dot3(FA.u, FB.n), c0 = dot3([FA.o[0] - FB.o[0], FA.o[1] - FB.o[1], FA.o[2] - FB.o[2]], FB.n);
+  const sin = Math.hypot(a, b);
+  if (sin < 1e-6) return null;
+  let dA: [number, number] = [-b / sin, a / sin];
+  let d3: V3 = [FA.s[0] * dA[0] + FA.u[0] * dA[1], FA.s[1] * dA[0] + FA.u[1] * dA[1], FA.s[2] * dA[0] + FA.u[2] * dA[1]];
+  if (d3[1] < -1e-9 || (Math.abs(d3[1]) <= 1e-9 && dA[0] < 0)) {
+    dA = [-dA[0], -dA[1]];
+    d3 = [-d3[0], -d3[1], -d3[2]];
+  }
+  const pA: [number, number] = [(-c0 * a) / (sin * sin), (-c0 * b) / (sin * sin)];
+  const P: V3 = [FA.o[0] + FA.s[0] * pA[0] + FA.u[0] * pA[1], FA.o[1] + FA.s[1] * pA[0] + FA.u[1] * pA[1], FA.o[2] + FA.s[2] * pA[0] + FA.u[2] * pA[1]];
+  const rel: V3 = [P[0] - FB.o[0], P[1] - FB.o[1], P[2] - FB.o[2]];
+  const pB: [number, number] = [dot3(FB.s, rel), dot3(FB.u, rel)];
+  const dB: [number, number] = [dot3(FB.s, d3), dot3(FB.u, d3)];
+  // each line's point is moved along it to where it is level with the plane's own origin height (for upright planes,
+  // height 0), so `p0[0]` is the familiar x of a vertical line
+  const at0 = (p: [number, number], d: [number, number]): [number, number] => (Math.abs(d[1]) > 1e-9 ? [p[0] - (p[1] * d[0]) / d[1], 0] : p);
+  return { a: { p0: at0(pA, dA), dir: dA }, b: { p0: at0(pB, dB), dir: dB }, sin, cos: Math.abs(dot3(FA.n, FB.n)) };
+}
+/** Rings in a line's frame: x across the line (to its right), y along it. */
+export function toLine(polys: Poly[], L: LineFrame): Poly[] {
+  const [dx, dy] = L.dir;
+  return polys.map((r) => r.map(([x, y]) => {
+    const qx = x - L.p0[0], qy = y - L.p0[1];
+    return [qx * dy - qy * dx, qx * dx + qy * dy] as [number, number];
+  }));
+}
+/** A ring in a line's frame back in the plane's own. */
+export function fromLine(r: Poly, L: LineFrame): Poly {
+  const [dx, dy] = L.dir;
+  return r.map(([a, b]) => [L.p0[0] + a * dy + b * dx, L.p0[1] - a * dx + b * dy] as [number, number]);
+}
+
 /** Heights where a part has material anywhere in the band x ± w/2 (the crossing sheet's width): the line sampled across it. */
 export function acrossSheet(polys: Poly[], X: number, w: number): [number, number][] {
   const n = 6;
@@ -99,31 +163,46 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
     const cs = new Map<string, CrossSection>(parts.map((p) => [p.key, k.CrossSection.ofPolygons(p.polys, 'NonZero')]));
     const bb = new Map(parts.map((p) => [p.key, bboxOf(p.polys)]));
     const bySlice = (fam: Fam, id: string) => parts.filter((p) => p.fam === fam && p.sliceId === id);
-    const sliceTop = (ps: Part[]) => Math.max(...ps.map((p) => bb.get(p.key)!.y1));
-    const sliceBottom = (ps: Part[]) => Math.min(...ps.map((p) => bb.get(p.key)!.y0));
     const regions = (c: CrossSection) => c.decompose().length;
     const slotsOf = new Map<string, Poly[]>(parts.map((p) => [p.key, []]));
     const held = new Set<string>();
     const crossings: Crossing[] = [];
+    const flat: Problem[] = [];
     const A = m.slices.filter((s) => s.fam === 'a'), B = m.slices.filter((s) => s.fam === 'b');
+    // the clearance alone (the slot of a square crossing is t + it)
+    const clear = w - m.t;
     for (const sa of A) {
       const pa = bySlice('a', sa.id);
       if (!pa.length) continue;
       for (const sb of B) {
         const pb = bySlice('b', sb.id);
         if (!pb.length) continue;
-        // the line where the planes meet: x = at_b in A's plane, x = −at_a in B's
-        const xa = sb.at, xb = -sa.at;
+        // the line where the planes meet, in each one's frame (W2: at any angle; upright and square, x = at_b in
+        // A's plane and x = −at_a in B's, running straight up)
+        const X = crossLine(sa.frame, sb.frame);
+        if (!X) continue;
+        // a slot across a sheet met at θ: t/sinθ + t·|cotθ| + the clearance (MODEL_MODES_RESEARCH.md §2)
+        const ws = (m.t * (1 + X.cos)) / X.sin + clear;
+        // each part in the line's frame: x across the line, y along it (up)
+        const inA = new Map(pa.map((p) => [p.key, toLine(p.polys, X.a)]));
+        const inB = new Map(pb.map((p) => [p.key, toLine(p.polys, X.b)]));
         // what each part keeps across the other sheet's whole width, not on the line alone (W1, *give way*): at an
         // inside corner the line can miss the solid while the two sheets still overlap there
-        const ivA = new Map(pa.map((p) => [p.key, acrossSheet(p.polys, xa, w)]));
-        const ivB = new Map(pb.map((p) => [p.key, acrossSheet(p.polys, xb, w)]));
+        const ivA = new Map(pa.map((p) => [p.key, acrossSheet(inA.get(p.key)!, 0, ws)]));
+        const ivB = new Map(pb.map((p) => [p.key, acrossSheet(inB.get(p.key)!, 0, ws)]));
         const J = intersectIv(unionIv([...ivA.values()].flat()), unionIv([...ivB.values()].flat()));
         if (!J.length) continue;
+        // a crossing flatter than 60°: long, weak slots (a warning; under 15° no slot is cut)
+        const deg = Math.round((Math.asin(Math.min(1, X.sin)) * 180) / Math.PI);
+        if (deg < 60) flat.push({ kind: 'flat', a: sa.label, b: sb.label, deg, fam: 'a', sliceId: sa.id });
+        if (deg < 15) continue;
         const touches = (iv: [number, number][]) => iv.some((x) => J.some((j) => Math.min(x[1], j[1]) - Math.max(x[0], j[0]) > 1e-6));
         const aParts = pa.filter((p) => touches(ivA.get(p.key)!)).map((p) => p.key);
         const bParts = pb.filter((p) => touches(ivB.get(p.key)!)).map((p) => p.key);
-        const topA = sliceTop(pa) + 1, botB = sliceBottom(pb) - 1;
+        const topA = Math.max(...pa.map((p) => bboxOf(inA.get(p.key)!).y1)) + 1, botB = Math.min(...pb.map((p) => bboxOf(inB.get(p.key)!).y0)) - 1;
+        // a slot in a part's own frame: the strip along the line from `lo` to `hi`
+        const slotA = (lo: number, hi: number) => fromLine(rect(-ws / 2, ws / 2, lo, hi), X.a);
+        const slotB = (lo: number, hi: number) => fromLine(rect(-ws / 2, ws / 2, lo, hi), X.b);
         // candidates: on each interval of J, tallest first
         const order = [...J].sort((p, q) => q[1] - q[0] - (p[1] - p[0]));
         type Cand = { m: number; split: number; thin: number; dr: number };
@@ -136,7 +215,7 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
             const c0: Cand = { m: mm, split: 0, thin, dr: Math.abs(r - 0.5) };
             // splitting is costly to test: skip a candidate that cannot beat the best on the cheap terms
             if (best && best.split === 0 && !better({ ...c0, split: 0 }, best)) continue;
-            const ra = rect(xa - w / 2, xa + w / 2, mm, topA), rb = rect(xb - w / 2, xb + w / 2, botB, mm);
+            const ra = slotA(mm, topA), rb = slotB(botB, mm);
             let split = 0;
             for (const key of aParts) if (regions(cs.get(key)!.subtract([ra])) > 1) split++;
             for (const key of bParts) if (regions(cs.get(key)!.subtract([rb])) > 1) split++;
@@ -148,13 +227,29 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
         }
         const mm = best!.m;
         // slots reach 1 mm past the outline, so no hair-thin sliver is left
-        for (const key of aParts) slotsOf.get(key)!.push(rect(xa - w / 2, xa + w / 2, mm, topA));
-        for (const key of bParts) slotsOf.get(key)!.push(rect(xb - w / 2, xb + w / 2, botB, mm));
+        for (const key of aParts) slotsOf.get(key)!.push(slotA(mm, topA));
+        for (const key of bParts) slotsOf.get(key)!.push(slotB(botB, mm));
         for (const key of [...aParts, ...bParts]) held.add(key);
-        crossings.push({ a: sa.id, b: sb.id, xa, xb, J, m: mm, splits: best!.split > 0, thin: best!.thin > 0, aParts, bParts });
+        crossings.push({ a: sa.id, b: sb.id, xa: X.a.p0[0], xb: X.b.p0[0], la: X.a, lb: X.b, ws, J, m: mm, splits: best!.split > 0, thin: best!.thin > 0, aParts, bParts });
       }
     }
-    const problems: Problem[] = [];
+    // slices of one family that cut through each other (a turned slice meeting its neighbour inside the solid)
+    const clash: Problem[] = [];
+    for (const fam of ['a', 'b'] as Fam[]) {
+      const sl = m.slices.filter((s) => s.fam === fam);
+      for (let i = 0; i < sl.length; i++)
+        for (let j = i + 1; j < sl.length; j++) {
+          const p = sl[i], q = sl[j];
+          if (!p.tilt && !p.roll && !q.tilt && !q.roll) continue;
+          const X = crossLine(p.frame, q.frame);
+          if (!X) continue;
+          const ws = (m.t * (1 + X.cos)) / Math.max(X.sin, 0.05) + clear;
+          const ivP = unionIv(bySlice(fam, p.id).flatMap((x) => acrossSheet(toLine(x.polys, X.a), 0, ws)));
+          const ivQ = unionIv(bySlice(fam, q.id).flatMap((x) => acrossSheet(toLine(x.polys, X.b), 0, ws)));
+          if (intersectIv(ivP, ivQ).length) clash.push({ kind: 'clash', a: p.label, b: q.label, fam, sliceId: q.id });
+        }
+    }
+    const problems: Problem[] = [...flat, ...clash];
     const tabs: Tab[] = [];
     const out: CutPart[] = parts.map((p) => {
       const slots = slotsOf.get(p.key)!;
@@ -162,9 +257,9 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
       if (slots.length) cut = cut.subtract(k.CrossSection.ofPolygons(slots, 'NonZero'));
       if (slots.length && cut.decompose().length > 1) problems.push({ kind: 'split', part: p.label, fam: p.fam, sliceId: p.sliceId });
       // tabs down through the base plate, on straight runs of the bottom outline along the plate's top
-      if (m.plateY !== null) {
-        const mine = placeTabs(polysOfCs(cut), m.plateY, m.t, w, crossings.filter((c) => c.bParts.includes(p.key)).map((c) => c.xb));
-        for (const x of mine) tabs.push({ part: p.key, fam: p.fam, at: p.at, x: x.c, w: x.w });
+      if (m.plateY !== null && upright(p.frame)) {
+        const mine = placeTabs(polysOfCs(cut), m.plateY, m.t, w, crossings.filter((c) => c.bParts.includes(p.key) && Math.abs(c.lb.dir[0]) < 1e-6).map((c) => c.xb));
+        for (const x of mine) tabs.push({ part: p.key, fam: p.fam, at: p.at, x: x.c, w: x.w, frame: p.frame });
         if (mine.length) {
           cut = cut.add(k.CrossSection.ofPolygons(mine.map((x) => rect(x.c - x.w / 2, x.c + x.w / 2, m.plateY! - m.t, m.plateY! + 0.01)), 'NonZero'));
           held.add(p.key);
@@ -177,10 +272,10 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
     let plate: PlatePart | null = null;
     if (m.plate && m.plateY !== null) {
       const holes = tabs.map((tb) => {
-        const f = m.frames[tb.fam];
+        const f = tb.frame;
         const hu = (tb.w + (w - m.t)) / 2, hv = w / 2;
         return [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => {
-          const px = f.c[0] + f.s[0] * (tb.x + u) + f.n[0] * (tb.at + v), pz = f.c[2] + f.s[2] * (tb.x + u) + f.n[2] * (tb.at + v);
+          const px = f.o[0] + f.s[0] * (tb.x + u) + f.n[0] * v, pz = f.o[2] + f.s[2] * (tb.x + u) + f.n[2] * v;
           return [px, -pz] as [number, number];
         });
       });
@@ -229,12 +324,14 @@ export function labelParts(m: WaffleModel, f: Finished): Finished {
       for (const c of crossings) {
         const isA = c.aParts.includes(p.key), isB = c.bParts.includes(p.key);
         if (!isA && !isB) continue;
-        const x = isA ? c.xa : c.xb;
-        const iv = lineIntervals(parts.find((q) => q.key === p.key)!.polys, x);
+        // the mouth on the crossing line (in the line's frame, then back in the part's: for an upright square
+        // crossing the same x and height)
+        const L = isA ? c.la : c.lb;
+        const iv = lineIntervals(toLine(parts.find((q) => q.key === p.key)!.polys, L), 0);
         if (!iv.length) continue;
-        const mouth = isA ? Math.max(...iv.map((v) => v[1])) : Math.min(...iv.map((v) => v[0]));
+        const [[mx, my]] = fromLine([[0, isA ? Math.max(...iv.map((v) => v[1])) : Math.min(...iv.map((v) => v[0]))]], L);
         const partner = sliceLabel.get(isA ? `b:${c.b}` : `a:${c.a}`) ?? '';
-        p.engrave.push(...partnerLabel(p.polys, partner, p.key, n++, x, w / 2, mouth, isA));
+        p.engrave.push(...partnerLabel(p.polys, partner, p.key, n++, mx, Math.max(w, c.ws) / 2, my, isA));
       }
     }
     if (plate) plate.engrave.push(...partLabel(plate.polys, plate.label, plate.key));

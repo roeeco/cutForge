@@ -6,7 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useStore, useT } from '../../store/store';
 import type { WaffleModel } from '../derive';
 import type { CutPart } from '../finish';
-import { planePoint } from '../derive';
+import { slicePoint } from '../derive';
 import { waffleParts } from '../pieces';
 import { assemblySteps, type Step } from '../steps';
 import { PlateView, Slab } from './WaffleLayer';
@@ -40,12 +40,13 @@ export function StepsLayer({ model, parts }: { model: WaffleModel; parts: CutPar
   const shown = (_s: Step, i: number) => step - i >= 0;
   const placed = steps.map((s, i) => ({ s, i })).filter(({ s, i }) => shown(s, i) && s.kind !== 'plate');
   const slabs = parts.filter((p) => placed.some(({ s }) => s.kind === p.fam && s.sliceId === p.sliceId));
-  const arrowAt = cur?.kind === 'b' ? planePoint(model.frames.b, model.slices.find((x) => x.fam === 'b' && x.id === cur.sliceId)?.at ?? 0, { x: 0, y: model.y1 + lift + 18 }) : null;
+  const curB = cur?.kind === 'b' ? model.slices.find((x) => x.fam === 'b' && x.id === cur.sliceId) : undefined;
+  const arrowAt = curB ? slicePoint(curB.frame, { x: 0, y: model.y1 - curB.frame.o[1] + 18 }).map((v, i) => (i === 1 ? v + lift : v)) as [number, number, number] : null;
   return (
     <>
       {steps[0]?.kind === 'plate' && <PlateView arrow={false} />}
       {slabs.map((p) => (
-        <Slab key={p.key} p={p} f={model.frames[p.fam]} t={model.t} selected={cur?.kind === p.fam && cur.sliceId === p.sliceId} dim={false} offset={cur?.kind === 'b' && p.fam === 'b' && p.sliceId === cur.sliceId ? lift : 0} />
+        <Slab key={p.key} p={p} t={model.t} selected={cur?.kind === p.fam && cur.sliceId === p.sliceId} dim={false} offset={cur?.kind === 'b' && p.fam === 'b' && p.sliceId === cur.sliceId ? lift : 0} />
       ))}
       {arrowAt && lift > 0.5 && (
         <mesh position={arrowAt} rotation={[Math.PI, 0, 0]} raycast={() => null}>

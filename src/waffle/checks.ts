@@ -30,6 +30,10 @@ export function problemIssue(p: Problem): WaffleIssue {
       return { key: 'val.w.close', vars: { a: p.a, b: p.b }, target: { kind: 'slice', family: p.fam, id: p.ids[1] } };
     case 'big':
       return { key: 'val.w.big', vars: { part: p.part }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+    case 'flat':
+      return { key: 'val.w.flat', vars: { a: p.a, b: p.b, deg: p.deg }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+    case 'clash':
+      return { key: 'val.w.clash', vars: { a: p.a, b: p.b }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
   }
 }
 

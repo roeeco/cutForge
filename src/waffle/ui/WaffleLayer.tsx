@@ -10,10 +10,10 @@ import type { WaffleIssue } from '../checks';
 import { StageHtml } from '../../views/widgets';
 import type { Design } from '../../model/types';
 import { Gizmo, PushPull } from '../../views/widgets';
-import { planePoint, type FamFrame } from '../derive';
+import { slicePoint, type SliceFrame } from '../derive';
 import type { CutPart } from '../finish';
 import { familyPositions } from '../derive';
-import { deleteSlice, moveSlice, setBase, setTurn } from '../ops';
+import { moveSlice, setBase, setSliceAngles, setTurn } from '../ops';
 import { waffleParts } from '../pieces';
 import { baseModel, useWaffle } from './model';
 import { StepsLayer } from './StepsLayer';
@@ -22,10 +22,9 @@ import { StepsLayer } from './StepsLayer';
 export const FAM_COLOR = { a: '#e8a33d', b: '#4f9fd9' } as const;
 const st = () => useStore.getState();
 
-/** Plane (x along the slice, y up, z along the normal) → world. */
-export function planeMatrix4(f: FamFrame, at: number): THREE.Matrix4 {
-  const o = planePoint(f, at, { x: 0, y: 0 });
-  return new THREE.Matrix4().makeBasis(new THREE.Vector3(...f.s), new THREE.Vector3(0, 1, 0), new THREE.Vector3(...f.n)).setPosition(o[0], 0, o[2]);
+/** A slice's frame (x along it, y up it, z along its normal) → world. */
+export function frameMatrix4(F: SliceFrame): THREE.Matrix4 {
+  return new THREE.Matrix4().makeBasis(new THREE.Vector3(...F.s), new THREE.Vector3(...F.u), new THREE.Vector3(...F.n)).setPosition(...F.o);
 }
 
 /** A part as a slab t thick, centred on its plane. */
@@ -38,10 +37,10 @@ export function slabGeometry(p: CutPart, t: number): THREE.BufferGeometry {
   return g;
 }
 
-function Slab({ p, f, t, selected, dim, onDown, offset = 0 }: { p: CutPart; f: FamFrame; t: number; selected: boolean; dim: boolean; onDown?: (e: ThreeEvent<PointerEvent>) => void; offset?: number }) {
+function Slab({ p, t, selected, dim, onDown, offset = 0 }: { p: CutPart; t: number; selected: boolean; dim: boolean; onDown?: (e: ThreeEvent<PointerEvent>) => void; offset?: number }) {
   const geo = useMemo(() => slabGeometry(p, t), [p, t]);
   useEffect(() => () => geo.dispose(), [geo]);
-  const m = useMemo(() => planeMatrix4(f, p.at).premultiply(new THREE.Matrix4().makeTranslation(0, offset, 0)), [f, p.at, offset]);
+  const m = useMemo(() => frameMatrix4(p.frame).premultiply(new THREE.Matrix4().makeTranslation(0, offset, 0)), [p.frame, offset]);
   return (
     <group matrixAutoUpdate={false} matrix={m}>
       <mesh geometry={geo} onPointerDown={onDown} userData={{ part: p.key }}>
@@ -64,29 +63,48 @@ function SliceArrow() {
   if (!model || sel?.kind !== 'slice') return null;
   const sl = model.slices.find((s) => s.fam === sel.family && s.id === sel.id);
   if (!sl) return null;
-  const f = model.frames[sl.fam];
-  const top = planePoint(f, sl.at, { x: 0, y: model.y1 + 12 });
+  const F = sl.frame;
+  const top = slicePoint(F, { x: 0, y: model.y1 - F.o[1] + 12 });
+  // the middle the slice turns about (on the plane, halfway up the solid)
+  const ym = (model.y0 + model.y1) / 2;
+  const mid = slicePoint(F, { x: 0, y: ym - F.o[1] });
+  const n0 = model.frames[sl.fam].n;
+  // tilt turns about the slice's own horizontal (its rolled, untilted normal and the vertical span the ring)
+  const r = (sl.roll * Math.PI) / 180;
+  const n1: [number, number, number] = [n0[0] * Math.cos(r) + n0[2] * Math.sin(r), 0, -n0[0] * Math.sin(r) + n0[2] * Math.cos(r)];
+  const turn = (which: 'tilt' | 'roll') => (deg: number) => {
+    const m = baseModel();
+    if (!m) return;
+    const now = m.slices.find((x) => x.fam === sl.fam && x.id === sl.id);
+    if (!now) return;
+    st().preview((d) => setSliceAngles(d as Design, m, sl.fam, sl.id, which === 'tilt' ? { tilt: now.tilt + deg } : { roll: now.roll + deg }));
+  };
+  const end = (cancel: boolean) => (cancel ? st().cancel() : st().commit());
   return (
-    <PushPull
-      at={top}
-      axis={f.n}
-      value={sl.at}
-      min={-5000}
-      max={5000}
-      onPreview={(v) => {
-        const m = baseModel();
-        if (!m) return;
-        start.current ??= sl.at;
-        // 1 mm steps, snapping to the equal-spacing positions and to the solid's centre
-        const even = familyPositions(sl.fam, { spacing: m.spec[sl.fam].spacing }, m.ext[sl.fam]).map((p) => p.at);
-        let at = v;
-        for (const x of [0, ...even]) if (Math.abs(x - v) < 2) at = x;
-        st().preview((d) => moveSlice(d as Design, m, sl.fam, sl.id, at));
-      }}
-      onCommit={() => ((start.current = null), st().commit())}
-      onCancel={() => ((start.current = null), st().cancel())}
-      testId="slice-move"
-    />
+    <>
+      <PushPull
+        at={top}
+        axis={n0}
+        value={sl.at}
+        min={-5000}
+        max={5000}
+        onPreview={(v) => {
+          const m = baseModel();
+          if (!m) return;
+          start.current ??= sl.at;
+          // 1 mm steps, snapping to the equal-spacing positions and to the solid's centre
+          const even = familyPositions(sl.fam, { spacing: m.spec[sl.fam].spacing }, m.ext[sl.fam]).map((p) => p.at);
+          let at = v;
+          for (const x of [0, ...even]) if (Math.abs(x - v) < 2) at = x;
+          st().preview((d) => moveSlice(d as Design, m, sl.fam, sl.id, at));
+        }}
+        onCommit={() => ((start.current = null), st().commit())}
+        onCancel={() => ((start.current = null), st().cancel())}
+        testId="slice-move"
+      />
+      <Gizmo at={mid} ax={[0, 1, 0]} ay={n1} n={F.s} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="slice-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} />
+      <Gizmo at={mid} ax={[1, 0, 0]} ay={[0, 0, -1]} n={[0, 1, 0]} modes={['ring']} onRotate={turn('roll')} onEnd={end} testId="slice-roll" ringColor="#2f6feb" hideEdgeOn ringRadius={96} />
+    </>
   );
 }
 
@@ -148,7 +166,7 @@ function ProblemBadges() {
         if (!sl || seen.has(sl.id)) return null;
         seen.add(sl.id);
         return (
-          <StageHtml key={n} position={planePoint(model.frames[sl.fam], sl.at, { x: 0, y: model.y1 + 28 })} center>
+          <StageHtml key={n} position={slicePoint(sl.frame, { x: 0, y: model.y1 - sl.frame.o[1] + 28 })} center>
             <span className="slice-badge" onClick={() => st().select(issueSelection(i))} data-testid="slice-badge">
               {t(i.key, i.vars)}
             </span>
@@ -172,7 +190,6 @@ export function WaffleLayer() {
         <Slab
           key={p.key}
           p={p}
-          f={model.frames[p.fam]}
           t={model.t}
           selected={sel?.kind === 'slice' && sel.family === p.fam && sel.id === p.sliceId}
           dim={false}

@@ -1,6 +1,6 @@
 // Waffle settings edits (WAFFLE_MODE.md §6.1): pure functions on a design,
 // given the derived model of the design they edit (for defaults and positions).
-import type { Design, WaffleFamily, WaffleSpec } from '../model/types';
+import type { Design, WaffleFamily, WaffleSlice, WaffleSpec } from '../model/types';
 import { newId } from '../model/ops';
 import type { Fam, WaffleModel } from './derive';
 
@@ -10,9 +10,9 @@ export function ensureSpec(d: Design, m: WaffleModel): WaffleSpec {
   return d.waffle;
 }
 /** A family's slices as stored positions (from here on the student places them). */
-function materialize(d: Design, m: WaffleModel, fam: Fam): { id: string; at: number }[] {
+function materialize(d: Design, m: WaffleModel, fam: Fam): WaffleSlice[] {
   const f = ensureSpec(d, m)[fam];
-  f.slices ??= m.slices.filter((s) => s.fam === fam).map((s) => ({ id: s.id, at: s.at }));
+  f.slices ??= m.slices.filter((s) => s.fam === fam).map((s) => ({ id: s.id, at: s.at, ...(s.tilt ? { tilt: s.tilt } : {}), ...(s.roll ? { roll: s.roll } : {}) }));
   return f.slices;
 }
 
@@ -21,6 +21,31 @@ export function setSpacing(d: Design, m: WaffleModel, fam: Fam, spacing: WaffleF
 }
 export function setTurn(d: Design, m: WaffleModel, turn: number) {
   ensureSpec(d, m).turn = Math.max(0, Math.min(90, Math.round(turn * 10) / 10));
+}
+/** The angle between the families in top view (W2): 60° to 90°. */
+export function setAngle(d: Design, m: WaffleModel, angle: number) {
+  const s = ensureSpec(d, m);
+  const a = Math.max(60, Math.min(90, Math.round(angle * 10) / 10));
+  if (a === 90) delete s.angle;
+  else s.angle = a;
+}
+/** How far a slice may lean (tilt, about its own horizontal) and turn (roll, about the vertical), in degrees. */
+export const TILT_MAX = 60, ROLL_MAX = 45;
+/** Turn one slice about its middle (W2); 0 and 0 stand it straight again. */
+export function setSliceAngles(d: Design, m: WaffleModel, fam: Fam, id: string, a: { tilt?: number; roll?: number }) {
+  const me = materialize(d, m, fam).find((s) => s.id === id);
+  if (!me) return;
+  const r = (v: number, k: number) => Math.max(-k, Math.min(k, Math.round(v * 10) / 10));
+  if (a.tilt !== undefined) {
+    const v = r(a.tilt, TILT_MAX);
+    if (v) me.tilt = v;
+    else delete me.tilt;
+  }
+  if (a.roll !== undefined) {
+    const v = r(a.roll, ROLL_MAX);
+    if (v) me.roll = v;
+    else delete me.roll;
+  }
 }
 export function setClearance(d: Design, m: WaffleModel, c: number | undefined) {
   const s = ensureSpec(d, m);
