@@ -2937,6 +2937,7 @@ export const he: Record<MsgKey, string> = {
   'where.onShapes': "ב־{shapes}: {parts}",
   'where.listAnd': "{list} ו־{last}",
   'where.listMore': "{list} ועוד {n}",
+  'where.listMore1': "{list} ועוד 1",
   'where.show': "הראו",
   'where.hide': "הסתירו",
   'starter.or': "או מתחילים מצורה מוכנה",

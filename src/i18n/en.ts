@@ -2954,6 +2954,7 @@ export const en = {
   'where.onShapes': "On {shapes}: {parts}",
   'where.listAnd': "{list} and {last}",
   'where.listMore': "{list} and {n} more",
+  'where.listMore1': "{list} and one more",
   'where.show': "Show",
   'where.hide': "Hide",
   'starter.or': "or start from a ready form",

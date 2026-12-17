@@ -67,7 +67,7 @@ export function shapesOfBoards(d: Design, ids: string[]): string[] {
 function list(t: T, names: string[]): string {
   const shown = names.slice(0, 3);
   const more = names.length - shown.length;
-  if (more > 0) return t('where.listMore', { list: shown.join(', '), n: more });
+  if (more > 0) return more === 1 ? t('where.listMore1', { list: shown.join(', ') }) : t('where.listMore', { list: shown.join(', '), n: more });
   if (shown.length <= 1) return shown[0] ?? '';
   return t('where.listAnd', { list: shown.slice(0, -1).join(', '), last: shown[shown.length - 1] });
 }
