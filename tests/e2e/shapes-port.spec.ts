@@ -144,18 +144,26 @@ test.describe('Quick build', () => {
     await page.getByTestId('shape-h').fill('70');
     await page.getByTestId('shape-h').press('Enter');
     expect((await pair()).top.at[1]).toBe(70);
-    // nothing selected: the two ways to make it, shown without a change to the design
+    // nothing selected: what each way makes, shown without a change to the design (pictures, not buttons: S1)
     const past = await S<number>(page, () => (window as any).__cutforge.store.getState().past.length);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('make-outcomes')).toBeVisible();
+    await expect(page.getByTestId('make-outcomes')).toContainText('What each way makes');
     await expect(page.getByTestId('make-outcome-line-fold')).toHaveText(/^\d+ pieces? · card$/, { timeout: 20_000 });
     await expect(page.getByTestId('make-outcome-line-boards')).toHaveText(/^\d+ boards · plywood$/, { timeout: 20_000 });
-    await expect(page.getByTestId('make-pick-fold').locator('img')).toBeVisible();
-    await expect(page.getByTestId('make-pick-boards').locator('img')).toBeVisible();
+    await expect(page.getByTestId('make-preview-fold').locator('img')).toBeVisible();
+    await expect(page.getByTestId('make-preview-boards').locator('img')).toBeVisible();
+    await expect(page.getByTestId('make-outcomes').locator('button.make-outcome')).toHaveCount(0);
     expect(await S<number>(page, () => (window as any).__cutforge.store.getState().past.length)).toBe(past);
     expect(await S<string | null>(page, () => (window as any).__cutforge.store.getState().design.outcome ?? null)).toBe(null);
-    // a press is the stage bar's: Fold it
-    await page.getByTestId('make-pick-fold').click();
+    // the pointer on the bar's button lights its picture
+    await page.getByTestId('make-boards').hover();
+    await expect(page.getByTestId('make-preview-boards')).toHaveClass(/\bhot\b/);
+    await expect(page.getByTestId('make-preview-fold')).not.toHaveClass(/\bhot\b/);
+    // the bar's switch line, on its own line, has no leading dot
+    await expect(page.getByTestId('make-boards-switch')).toHaveText(/^in Plywood 3 mm$/);
+    // a press is the bar's: Fold it
+    await page.getByTestId('make-fold').click();
     await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
     expect(await S<string>(page, () => (window as any).__cutforge.store.getState().design.outcome)).toBe('fold');
     expect(errors).toEqual([]);

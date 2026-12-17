@@ -3,7 +3,7 @@
 // the selection's middle on one axis (its position reflected and its turn reflected).
 import type { Design, Quat, V3 } from '../model/types';
 import { worldBox, unionBox } from './box';
-import { moveShapes } from './ops';
+import { moveShapes, turnShapes } from './ops';
 
 export type AlignAt = 'min' | 'mid' | 'max';
 
@@ -64,4 +64,21 @@ export function mirrorShapes(d: Design, ids: string[], axis: 0 | 1 | 2) {
     off[axis] = 2 * mid - c0 - c1;
     moveShapes(d, [id], off);
   }
+}
+
+/**
+ * A quarter turn from the card (SHAPES_STUDIO_PLAN.md S1, the S0 run's torus that could not stand on its side): the
+ * selection turned 90° about a world axis through its box's middle, its lowest point kept where it was, so a shape on
+ * the floor stays on the floor.
+ */
+export function turnQuarter(d: Design, ids: string[], axis: 0 | 1 | 2, deg = 90) {
+  const sc = d.sculpt;
+  if (!sc || !ids.length) return;
+  const b = unionBox(ids.map((id) => worldBox(sc, id)));
+  if (!b) return;
+  const centre: V3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+  const ax: V3 = axis === 0 ? [1, 0, 0] : axis === 1 ? [0, 1, 0] : [0, 0, 1];
+  turnShapes(d, ids, ax, deg, centre);
+  const after = unionBox(ids.map((id) => worldBox(sc, id)));
+  if (after && Math.abs(after.min[1] - b.min[1]) > 1e-6) moveShapes(d, ids, [0, b.min[1] - after.min[1], 0]);
 }

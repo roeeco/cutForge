@@ -54,3 +54,18 @@ export function onOutcomes(f: () => void): () => void {
 }
 /** A design's outcome, or null when its shapes are not made into anything yet (decision 11). */
 export const outcomeOf = (d: Pick<Design, 'outcome'>): OutcomeId | null => d.outcome ?? null;
+
+// The outcome the pointer (or the keyboard's focus) is on in the bar (SHAPES_STUDIO_PLAN.md S1): the card lights
+// that way's picture, so the bar stays the one place to press.
+let hot: OutcomeId | null = null;
+const hotListeners = new Set<() => void>();
+export function setHotOutcome(id: OutcomeId | null) {
+  if (hot === id) return;
+  hot = id;
+  for (const f of hotListeners) f();
+}
+export const hotOutcome = (): OutcomeId | null => hot;
+export function onHotOutcome(f: () => void): () => void {
+  hotListeners.add(f);
+  return () => hotListeners.delete(f);
+}

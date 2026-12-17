@@ -310,6 +310,18 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 | S5 | **The made model as a moment.** After Make, the model assembles itself once (the fold slider or the steps view, played), then stops | Shows what was made and how it goes together |
 | S6 | **Problems in plain words with the place lit**: every *To look at* note and every problem names the part and lights it in 3D, with its fix button | Today's notes name the fault but do not show where |
 
+**S1, built (2026-12-17).** The bar is the one place to press *Fold it · Build from boards · Slice it*. The card's
+three tiles are pictures now (`figure`, `make-preview-{id}`), headed *What each way makes*. The bar's button under the
+pointer (or with the keyboard's focus) lights its picture (`setHotOutcome` in `src/sculpt/outcomes.ts`). The board a
+button switches to sits on its own line without the joining dot. The card's help text and the start screen name all
+three ways. From S0's small findings:
+- the move hint leaves out *Combine with another shape* when the card has no such button;
+- the select hint names Ctrl+A, and the card has *Select all* when nothing is selected;
+- a ball typed to a size stays a ball;
+- Turn has three quarter turns (*Tip forward · Spin · Tip sideways*), dotted in their rings' colours, that keep the
+  shape's lowest point where it was (`turnQuarter` in `src/sculpt/arrange.ts`).
+Tests: `tests/shapesS1.test.ts` and `tests/e2e/shapes-port.spec.ts`.
+
 ## 5. Engine upgrades (phase 4, each on its own)
 
 | # | Upgrade | Helps | Size |

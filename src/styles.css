@@ -1939,16 +1939,19 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 /* ONE_FRAME_PLAN.md U2: the sides left open, each with Close */
 .make-open-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
 .make-open-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
-/* the two ways to make the form, each with its picture and one line (ONE_FRAME_PLAN.md U5) */
-.make-outcome-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block-start: 4px; }
+/* what each way makes, a picture and one line (ONE_FRAME_PLAN.md U5); pictures, not buttons: the bar's button the pointer is on lights its own (S1) */
+.make-outcome-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-block-start: 4px; }
 .make-outcome {
-  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 7px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 6px; min-width: 0; margin: 0;
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: center;
+  transition: border-color 0.12s, box-shadow 0.12s;
 }
-.make-outcome:hover:not(:disabled) { border-color: var(--accent); }
+.make-outcome.hot { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.make-outcome.off { opacity: 0.55; }
+.make-outcome figcaption { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .make-outcome .mo-pic { width: 100%; aspect-ratio: 10 / 7; display: grid; place-items: center; background: var(--surface-sunk); border-radius: var(--r-sm); overflow: hidden; }
 .make-outcome .mo-pic img { width: 100%; height: 100%; object-fit: contain; }
-.make-outcome strong { font-size: 13px; }
+.make-outcome strong { font-size: 12px; }
 .make-outcome small { color: var(--ink-muted); font-size: 12px; line-height: 1.3; }
 /* U6: the level's three segments, the three steps and the Ready badge in one bar: the sheet meter keeps its ring and
    the steps their numbers, so the name and the bar's end (undo, Download, ⋯) stay on it */
@@ -2109,3 +2112,8 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
   color: #fff; background: #2563eb; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 [dir='rtl'] .snap-word { transform: translate(-10px, -26px); }
+/* S1: the quarter turns under Turn, each button dotted with its ring's colour */
+.quarter-turns { display: grid; gap: 4px; margin-block: 4px; }
+.quarter-turns .quarter-label { font-size: 12px; color: var(--ink-muted); }
+.quarter-turns button { display: inline-flex; align-items: center; gap: 5px; }
+.quarter-turns .ring-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }

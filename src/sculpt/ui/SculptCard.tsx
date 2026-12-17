@@ -14,10 +14,10 @@ import { placePrimitive } from './SculptView3D';
 import { OutcomeChoices } from './OutcomeChoices';
 import { overlapOf, shapeColor, worldBox } from './geom';
 import { shapeTile } from './tiles';
-import { activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected, startPartner, stopPartner, ungroupSelected } from './commands';
+import { activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected, selectAllShapes, startPartner, stopPartner, ungroupSelected } from './commands';
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { alignShapes, mirrorShapes } from '../arrange';
+import { alignShapes, mirrorShapes, turnQuarter } from '../arrange';
 import { OpenSidesList } from './FacePick';
 
 type T = ReturnType<typeof useT>;
@@ -94,6 +94,31 @@ function XformMode() {
       onChange={(v) => st().setSculpt({ xform: v as 'move' | 'turn' | 'size' })}
       testId="xform-mode"
     />
+  );
+}
+
+/** The handles on Turn: a quarter turn about each ring's axis (S1: the S0 run could not stand a torus on its side from the card). */
+function QuarterTurns({ ids }: { ids: string[] }) {
+  const t = useT();
+  const mode = useStore((s) => s.sculpt.xform);
+  if (mode !== 'turn') return null;
+  // the rings' colours: red tips about x, green spins about up, blue tips about z
+  const axes = [
+    [0, 'sculpt.quarter.x', '#d4543c'],
+    [1, 'sculpt.quarter.y', '#3a9a4a'],
+    [2, 'sculpt.quarter.z', '#2f6feb'],
+  ] as const;
+  return (
+    <div className="quarter-turns" title={t('sculpt.quarterHelp')} data-testid="shape-quarter">
+      <span className="quarter-label">{t('sculpt.quarter')}</span>
+      <div className="row-buttons">
+        {axes.map(([ax, key, colour]) => (
+          <button key={ax} onClick={() => edit((x) => turnQuarter(x, ids, ax))} data-testid={`shape-quarter-${'xyz'[ax]}`}>
+            <span className="ring-dot" style={{ background: colour }} aria-hidden /> {t(key)}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -190,7 +215,9 @@ function ScaleFields({ ids, torus }: { ids: string[]; torus?: boolean }) {
     const old = b.max[i] - b.min[i];
     if (!(old > 0)) return;
     const k = Math.max(1, v) / old;
-    const f: V3 = keep || !stretchable ? [k, k, k] : i === 0 ? [k, 1, 1] : i === 1 ? [1, k, 1] : [1, 1, k];
+    // a ball typed to a size stays a ball (S0: the snowman's balls came out as ovals); an oval stretches as before
+    const ball = !!fr.one && d.sculpt!.shapes[fr.one]?.kind === 'sphere' && Math.abs(L(0) - L(1)) < 0.05 && Math.abs(L(0) - L(2)) < 0.05;
+    const f: V3 = keep || ball || !stretchable ? [k, k, k] : i === 0 ? [k, 1, 1] : i === 1 ? [1, k, 1] : [1, 1, k];
     edit((x) => void scaleSelection(x, fr, ids, f, [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]));
   };
   const mm = t('unit.mm');
@@ -342,6 +369,7 @@ function ShapeCard({ id }: { id: string }) {
         </button>
       )}
       <XformMode />
+      <QuarterTurns ids={[id]} />
       <ScaleFields ids={[id]} torus={s.kind === 'torus'} />
       {(s.kind === 'prism' || s.kind === 'pyramid') && <Stepper label={t('sculpt.sides')} value={clampSides(s.n)} min={3} max={12} onCommit={(v) => edit((x) => updateShape(x, id, { n: v }))} testId="shape-sides" />}
       {(s.kind === 'cone' || s.kind === 'pyramid') && <NumField label={t('sculpt.top')} value={Math.round((s.top ?? 0) * 100)} unit="%" min={0} max={100} decimals={0} onCommit={(v) => edit((x) => updateShape(x, id, { top: Math.max(0, Math.min(1, v / 100)) }))} testId="shape-top" />}
@@ -510,6 +538,7 @@ function MultiCard({ ids }: { ids: string[] }) {
         </button>
       )}
       <XformMode />
+      <QuarterTurns ids={ids} />
       <ScaleFields ids={ids} />
       <AlignMirror ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
     </section>
@@ -528,7 +557,13 @@ function Overview() {
       </div>
       <p className="note">{t('sculpt.card.help')}</p>
       {n > 0 && <p className="note">{t('sculpt.members', { n })}</p>}
-      {/* the two ways to make it, each with its picture and one line (ONE_FRAME_PLAN.md U5) */}
+      {/* S1: Ctrl+A as a button, for a tablet (the S0 run) */}
+      {n > 1 && (
+        <button onClick={selectAllShapes} title={t('sculpt.selectAllHelp')} data-testid="select-all">
+          {t('sculpt.selectAll')}
+        </button>
+      )}
+      {/* what each way makes, each with its picture and one line (ONE_FRAME_PLAN.md U5; the bar's buttons make it, S1) */}
       {n > 0 && <OutcomeChoices />}
     </section>
   );
