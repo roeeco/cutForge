@@ -62,6 +62,11 @@ export function applyFix(d: Design, fix: WaffleFix): boolean {
     return !!groupShapes(d, [...touch, fix.id]);
   }
   const m = deriveWaffle(k, d);
+  if (fix.kind === 'splitBig') {
+    // whether a cut is clear is known only once tried: the caller sees the part still said too big
+    ensureSpec(d, m).splitBig = true;
+    return true;
+  }
   if (fix.kind === 'addSlice') {
     addSliceAt(d, m, fix.fam, fix.at);
     return true;

@@ -14,9 +14,18 @@ import { scope, type CrossSection, type Kernel } from '../sculpt/kernel';
 import { orderRings, upright, type Fam, type Part, type Poly, type SliceFrame, type WaffleModel } from './derive';
 import type { V3, WaffleWindows } from '../model/types';
 import { partLabel, partnerLabel } from './labels';
+import type { MultiPolygon } from 'polygon-clipping';
+import { safeUnion } from '../geom/clip';
+import { applyKeySplit, planKeySplit } from '../model/keySplit';
 
 /** A part ready to cut: its rings (slotted) and what is engraved on it. */
-export type CutPart = Part & { engrave: TaggedContour[]; held: boolean; bbox: { x0: number; y0: number; x1: number; y1: number } };
+export type CutPart = Part & {
+  engrave: TaggedContour[];
+  held: boolean;
+  bbox: { x0: number; y0: number; x1: number; y1: number };
+  /** W4: the part this piece was cut from when it was too big for the sheet (its key). */
+  of?: string;
+};
 /** Where an A slice and a B slice cross: the line's place in each plane, the shared material, the split height. */
 export type Crossing = {
   a: string;
@@ -412,13 +421,49 @@ export function finishParts(k: Kernel, d: Design, m: WaffleModel): Finished {
     // shapes left out: one slice of A through each one's middle puts it in
     const fa = m.frames.a;
     for (const x of m.missed) problems.push({ kind: 'missed', shape: x.shape, at: Math.round(((x.at[0] - fa.c[0]) * fa.n[0] + (x.at[2] - fa.c[2]) * fa.n[2]) * 10) / 10 });
-    // larger than the sheet both ways
+    // larger than the sheet both ways: said, or (asked) cut across into pieces that fit, joined by keys (W4, the
+    // boards' splitter: its cuts keep clear of the outline's corners, so of every slot and window)
     const W = d.material.sheetW - 2 * d.sheetMargin, H = d.material.sheetH - 2 * d.sheetMargin;
+    const canTurn = d.material.kind !== 'corrugated';
+    const fits = (b: CutPart['bbox']) => {
+      const pw = b.x1 - b.x0, ph = b.y1 - b.y0;
+      return (pw <= W + 1e-6 && ph <= H + 1e-6) || (canTurn && ph <= W + 1e-6 && pw <= H + 1e-6);
+    };
+    const final: CutPart[] = [];
     for (const p of out) {
-      const pw = p.bbox.x1 - p.bbox.x0, ph = p.bbox.y1 - p.bbox.y0;
-      if ((pw > W || ph > H) && (ph > W || pw > H)) problems.push({ kind: 'big', part: p.label, fam: p.fam, sliceId: p.sliceId });
+      if (fits(p.bbox)) {
+        final.push(p);
+        continue;
+      }
+      const cut = d.waffle?.splitBig ? splitPart(p, d, W, H, canTurn) : null;
+      if (cut) final.push(...cut);
+      else {
+        final.push(p);
+        problems.push({ kind: 'big', part: p.label, fam: p.fam, sliceId: p.sliceId });
+      }
     }
-    return { parts: out, crossings, problems, plate };
+    return { parts: final, crossings, problems, plate };
+  });
+}
+
+/** A part's rings closed, as one polygon-clipping polygon per outer ring (outers first, then holes, from `orderRings`). */
+function asMulti(polys: Poly[]): MultiPolygon {
+  const ring = (r: Poly) => [...r, r[0]] as [number, number][];
+  const area = (r: Poly) => r.reduce((a, [x, y], i) => a + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0);
+  const outers = polys.filter((r) => area(r) > 0), holes = polys.filter((r) => area(r) <= 0);
+  return outers.length === 1 ? [[ring(outers[0]), ...holes.map(ring)]] : safeUnion(polys.map((r) => [ring(r)]));
+}
+/** W4: a part too big for the sheet cut into keyed pieces (`A3-1`, `A3-2`), or null when no cut is clear. */
+function splitPart(p: CutPart, d: Design, W: number, H: number, canTurn: boolean): CutPart[] | null {
+  const merged = asMulti(p.polys);
+  const plan = planKeySplit(merged, [], d.material, W, H, canTurn);
+  if (!plan) return null;
+  const pieces = applyKeySplit(merged, plan);
+  if (pieces.length < 2) return null;
+  return pieces.map((mp, i) => {
+    const polys = orderRings(mp.flatMap((poly) => poly.map((r) => r.slice(0, -1) as Poly)));
+    const label = `${p.label}-${i + 1}`;
+    return { ...p, key: `${p.key}-${i + 1}`, label, polys, engrave: [], bbox: bboxOf(polys), of: p.key };
   });
 }
 
@@ -505,12 +550,12 @@ export function labelParts(m: WaffleModel, f: Finished, lines = false): Finished
       p.engrave.push(...partLabel(p.polys, p.label, p.key));
       let n = 0;
       for (const c of crossings) {
-        const isA = c.aParts.includes(p.key), isB = c.bParts.includes(p.key);
+        const isA = c.aParts.includes(p.of ?? p.key), isB = c.bParts.includes(p.of ?? p.key);
         if (!isA && !isB) continue;
         // the mouth on the crossing line (in the line's frame, then back in the part's: for an upright square
         // crossing the same x and height)
         const L = isA ? c.la : c.lb;
-        const iv = lineIntervals(toLine(parts.find((q) => q.key === p.key)!.polys, L), 0);
+        const iv = lineIntervals(toLine(parts.find((q) => q.key === (p.of ?? p.key))!.polys, L), 0);
         if (!iv.length) continue;
         const [[mx, my]] = fromLine([[0, isA ? Math.max(...iv.map((v) => v[1])) : Math.min(...iv.map((v) => v[0]))]], L);
         const partner = sliceLabel.get(isA ? `b:${c.b}` : `a:${c.a}`) ?? '';
@@ -523,7 +568,7 @@ export function labelParts(m: WaffleModel, f: Finished, lines = false): Finished
     if (lines)
       for (const p of out)
         for (const c of crossings) {
-          const isA = c.aParts.includes(p.key), isB = c.bParts.includes(p.key);
+          const isA = c.aParts.includes(p.of ?? p.key), isB = c.bParts.includes(p.of ?? p.key);
           if (!isA && !isB) continue;
           const L = isA ? c.la : c.lb;
           const inL = toLine(p.polys, L);

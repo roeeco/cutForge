@@ -260,6 +260,14 @@ number, a base plate, a steps view, and checks with fixes. It forked at mileston
 ### W4. Parts larger than the sheet
 - A slice larger than the sheet is split across a line clear of its slots, joined by a puzzle tab (or a half-lap for
   plywood), both pieces labelled `A3-1`, `A3-2`. The same splitter serves boards (E5).
+- **Built (2026-12-17).** A part too big for the sheet keeps its *larger than the sheet* warning, now with *Split it
+  with keys*: from then on (a check box on the card turns it off) every part that does not fit is cut across with the
+  boards' splitter (`planKeySplit`, E5), straight across its longer way into as few pieces as fit, dovetail keys every
+  100 mm or so, glued. Its cuts keep a web clear of every corner of the outline, and a waffle part's slots and windows
+  are corners of its outline, so no cut runs through a slot. The pieces are `A1-1`, `A1-2`, each remembering the part
+  it was cut from, so the partners' labels and lines still find them, and they stand on the stage where the part did.
+  A half-lap across the cut is left out: a flat sheet cut through cannot be halved in thickness on a laser, and the
+  key does the same job glued.
 
 ### W5. Assembly
 - The steps view gives the order the slide-in check found, family by family, each step with the part lit and its

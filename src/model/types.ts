@@ -795,6 +795,8 @@ export type WaffleSpec = {
   ratios?: Record<string, number>;
   /** Each crossing's partner engraved on both parts: the other sheet's two faces, where they pass (W2). */
   partnerLines?: boolean;
+  /** Parts larger than the sheet are cut across into pieces that fit, joined by glued keys (W4). */
+  splitBig?: boolean;
 };
 
 /**

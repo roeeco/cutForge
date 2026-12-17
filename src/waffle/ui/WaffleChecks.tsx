@@ -39,7 +39,7 @@ export function WaffleChecks() {
                     }}
                     data-testid={`fix-${i.fix.kind}`}
                   >
-                    {t(i.fix.kind === 'addSlice' ? 'fix.addSlice' : i.fix.kind === 'nudge' ? 'fix.moveSlice' : 'fix.groupHole')}
+                    {t(i.fix.kind === 'addSlice' ? 'fix.addSlice' : i.fix.kind === 'nudge' ? 'fix.moveSlice' : i.fix.kind === 'splitBig' ? 'fix.splitBig' : 'fix.groupHole')}
                   </button>
                 )}
                 {none === id && <p className="note warn">{t('fix.none')}</p>}

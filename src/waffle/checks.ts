@@ -10,7 +10,8 @@ import type { Finished } from './finish';
 export type WaffleFix =
   | { kind: 'addSlice'; fam: Fam; at: number }
   | { kind: 'nudge'; fam: Fam; sliceId: string; problem: 'split' | 'thin' | 'narrow' }
-  | { kind: 'groupHole'; id: string };
+  | { kind: 'groupHole'; id: string }
+  | { kind: 'splitBig' };
 export type WaffleIssue = Issue & { fix?: WaffleFix };
 
 const other = (f: Fam): Fam => (f === 'a' ? 'b' : 'a');
@@ -29,7 +30,7 @@ export function problemIssue(p: Problem): WaffleIssue {
     case 'close':
       return { key: 'val.w.close', vars: { a: p.a, b: p.b }, target: { kind: 'slice', family: p.fam, id: p.ids[1] } };
     case 'big':
-      return { key: 'val.w.big', vars: { part: p.part }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
+      return { key: 'val.w.big', vars: { part: p.part }, target: { kind: 'slice', family: p.fam, id: p.sliceId }, fix: { kind: 'splitBig' } };
     case 'flat':
       return { key: 'val.w.flat', vars: { a: p.a, b: p.b, deg: p.deg }, target: { kind: 'slice', family: p.fam, id: p.sliceId } };
     case 'clash':

@@ -6,7 +6,7 @@ import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { fmtNum } from '../../i18n';
 import { LETTER, type Fam } from '../derive';
-import { addSlice, deleteSlice, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setPartnerLines, setRatio, setSliceAngles, setSpacing, setTurn, setWindows, TILT_MAX } from '../ops';
+import { addSlice, deleteSlice, ensureSpec, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setPartnerLines, setRatio, setSliceAngles, setSpacing, setTurn, setWindows, TILT_MAX } from '../ops';
 import { waffleParts } from '../pieces';
 import type { WaffleWindows } from '../../model/types';
 import { baseModel, useWaffle } from './model';
@@ -115,6 +115,8 @@ function SliceFinish() {
   const t = useT();
   const win = useStore((s) => s.design.waffle?.windows);
   const lines = useStore((s) => !!s.design.waffle?.partnerLines);
+  const split = useStore((s) => !!s.design.waffle?.splitBig);
+  const big = useStore((s) => waffleParts(s.design).problems.some((p) => p.kind === 'big'));
   return (
     <div className="subsection" data-testid="slice-finish">
       <h4>{t('waffle.windows')}</h4>
@@ -133,6 +135,11 @@ function SliceFinish() {
       <label className="check">
         <input type="checkbox" checked={lines} onChange={(e) => edit((d, m) => setPartnerLines(d, m, e.target.checked))} data-testid="partner-lines" /> {t('waffle.partnerLines')}
       </label>
+      {(split || big) && (
+        <label className="check">
+          <input type="checkbox" checked={split} onChange={(e) => edit((d, m) => void (ensureSpec(d, m).splitBig = e.target.checked || undefined))} data-testid="split-big" /> {t('waffle.splitBig')}
+        </label>
+      )}
     </div>
   );
 }
