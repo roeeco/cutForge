@@ -256,7 +256,7 @@ export function Ruler2DHud() {
           ? draft
             ? t('ruler.hintNext')
             : t('ruler.hint2d')
-          : t('ruler.pinsCount', { n: pins.length })}
+          : (pins.length === 1 ? t('ruler.pinsCountOne') : t('ruler.pinsCount', { n: pins.length }))}
       </span>
       {pins.length > 0 && (
         <button
