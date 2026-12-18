@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { detailSel, useStore, useT, type ShapeFoot, type Tool } from '../store/store';
 import type { DetailOp, P2 } from '../model/types';
 import { importSvg } from '../io/svgImport';
-import { addPathShape, addPolygonPanel, findDetail } from '../model/ops';
+import { addLine, addPathShape, addPolygonPanel, findDetail } from '../model/ops';
 import type { MsgKey } from '../i18n';
 import { Icon } from './icons';
 import { shown, useFeature } from '../easy/features';
@@ -24,6 +24,8 @@ const FEET: { id: ShapeFoot; key: MsgKey; icon: string; kbd?: string; only3d?: b
   { id: 'line', key: 'tool.line', icon: 'line', kbd: 'L', only3d: true },
   // milestone 183: gears, knobs, hole patterns… and the puzzle cut, put down by a click
   { id: 'part', key: 'tool.part', icon: 'gear', only3d: true },
+  // SVG import nested under Shapes so the user chooses Board / Cut / Engrave / Score / Add explicitly
+  { id: 'svg', key: 'tool.import', icon: 'import' },
 ];
 const OP_ICON: Record<DetailOp, string> = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' };
 
@@ -31,6 +33,7 @@ const OP_ICON: Record<DetailOp, string> = { add: 'opAdd', cut: 'opCut', engrave:
 export function shapeOf(tool: Tool, polyMode: 'click' | 'ngon' | 'round' | 'rounded' | 'line', board: boolean): { foot: ShapeFoot; board: boolean } | null {
   if (tool === 'panel') return { foot: 'rect', board: true };
   if (tool === 'part') return { foot: 'part', board };
+  if (tool === 'svg') return { foot: 'svg', board };
   if (tool === 'rect') return { foot: 'rect', board: false };
   if (tool === 'roundrect') return { foot: 'rounded', board: false };
   if (tool === 'circle') return { foot: 'circle', board: false };
@@ -79,13 +82,13 @@ function WorkshopRail() {
   const setOp = useStore((s) => s.setShapeOp);
   const fileRef = useRef<HTMLInputElement>(null);
   const onFile = async (f: File) => {
-    const r = importSvg(await f.text());
-    if ('error' in r) return void tellUser(t('import.failed', { reason: t(`import.${r.error}` as MsgKey) }));
     const s = useStore.getState();
     // the operator *Board* (milestone 75): the largest outline becomes a board on the floor, at its own size;
     // with a board selected and the Shapes tool not on Board, it is a shape on that board, as before
-    const onBoard = shapeOf(s.tool, s.polyMode, s.shapeBoard)?.board ?? false;
-    if (s.view === '3d' && (onBoard || (s.shapeBoard && !targetPanel()))) {
+    const onBoard = s.view === '3d' && ((shapeOf(s.tool, s.polyMode, s.shapeBoard)?.board ?? false) || (s.shapeBoard && !targetPanel()));
+    const r = importSvg(await f.text(), undefined, { keepOpen: !onBoard && (s.shapeOp === 'score' || s.shapeOp === 'engrave') });
+    if ('error' in r) return void tellUser(t('import.failed', { reason: t(`import.${r.error}` as MsgKey) }));
+    if (onBoard) {
       const area = (q: P2[]) => Math.abs(q.reduce((a, p, i) => a + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0)) / 2;
       const ring = [...r.polys].sort((a, b) => area(b) - area(a))[0];
       if (!ring) return void tellUser(t('import.failed', { reason: t('import.noClosed') }));
@@ -103,14 +106,24 @@ function WorkshopRail() {
     const p = s.design.panels[panelId];
     // fit into 40% of the panel, keeping proportions
     const k = (Math.min(p.w, p.h) * 0.4) / Math.max(r.w, r.h);
-    let id: string | null = null;
+    let detailId: string | null = null;
+    const lineIds: string[] = [];
     s.cancelPending();
-    s.apply((d) => void (id = addPathShape(d, panelId, r.polys, p.w / 2, p.h / 2, r.w * k, r.h * k, s.shapeOp)));
-    if (id) {
-      // a ghost until ✓ (milestone 30)
-      s.select(detailSel([id]));
-      s.beginPending({ kind: 'shape', ids: [id], panelId });
-    }
+    s.apply((d) => {
+      if (r.polys.length) detailId = addPathShape(d, panelId, r.polys, p.w / 2, p.h / 2, r.w * k, r.h * k, s.shapeOp);
+      if ((s.shapeOp === 'score' || s.shapeOp === 'engrave') && r.openPaths?.length) {
+        const lt = s.shapeOp === 'engrave' ? 'engrave' : 'crease';
+        for (const pl of r.openPaths) {
+          const pts = pl.map((q) => ({ x: p.w / 2 + q.x * r.w * k, y: p.h / 2 + q.y * r.h * k }));
+          const lid = addLine(d, panelId, pts, lt, detailId ?? undefined);
+          if (lid) lineIds.push(lid);
+        }
+      }
+    });
+    const pendingIds = [...(detailId ? [detailId] : []), ...lineIds];
+    if (detailId) s.select(detailSel([detailId]));
+    else if (lineIds.length) s.select({ kind: 'panel', id: panelId });
+    if (pendingIds.length) s.beginPending({ kind: 'shape', ids: pendingIds, panelId });
     const notes = r.problems.filter((x) => x === 'openDropped' || x === 'simplified');
     if (notes.length) void tellUser(t('import.notes', { notes: notes.map((n) => t(`import.${n}` as MsgKey)).join('; ') }));
   };
@@ -167,13 +180,6 @@ function WorkshopRail() {
         {/* the shapes workbench's 2D sketcher on a board's face: pick the face, then sketch on it square-on */}
         {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K')}
         {railBtn('text', 'tool.text', 'text', 'T')}
-        <div className="rail-sep" />
-        <button onClick={() => fileRef.current?.click()} aria-label={t('tool.import')} data-testid="import-svg">
-          <Icon name="import" />
-          <span className="tip" aria-hidden>
-            {t('tool.import')}
-          </span>
-        </button>
         <input
           ref={fileRef}
           type="file"
@@ -239,7 +245,7 @@ function WorkshopRail() {
               );
             })}
           </div>
-          {inShapes && isBoard && (
+          {inShapes && isBoard && foot !== 'svg' && (
             // standing is offered for the rectangle only
             <div className="field" data-testid="board-pose">
               <span>{t('tool.pose')}</span>
@@ -256,7 +262,15 @@ function WorkshopRail() {
               </div>
             </div>
           )}
-          {inShapes && !isBoard && <p className="hint" data-testid="shape-onboard">{t(shapeNote === 'onBoard' ? 'tool.shapeOnBoardNote' : 'tool.shapeOnBoard')}</p>}
+          {inShapes && foot === 'svg' && (
+            <>
+              <button className="primary full" onClick={() => fileRef.current?.click()} data-testid="import-svg">
+                <Icon name="import" size={16} /> {t('import.chooseFile')}
+              </button>
+              <p className="hint" data-testid="svg-import-hint">{t(isBoard ? 'import.svgBoardHint' : 'import.svgPanelHint')}</p>
+            </>
+          )}
+          {inShapes && !isBoard && foot !== 'svg' && <p className="hint" data-testid="shape-onboard">{t(shapeNote === 'onBoard' ? 'tool.shapeOnBoardNote' : 'tool.shapeOnBoard')}</p>}
           {!isBoard && op === 'cut' && (
             <label className="check through-check">
               <input type="checkbox" checked={through} onChange={() => useStore.getState().set({ shapeThrough: !through })} data-testid="op-through" />

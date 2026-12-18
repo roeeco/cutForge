@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { sheetsToDxf } from '../export/dxf';
 import { prepareExport } from '../export/prepare';
 import { withMarks } from '../export/prints';
-import { MIN_WHEEL_RADIUS, MAX_WHEEL_RADIUS, wheelFits, wheelsFor, type Wheel } from './attachments';
+import {
+  MAX_PULLTAB_H, MAX_PULLTAB_TRAVEL, MAX_PULLTAB_W, MAX_WHEEL_RADIUS, MIN_PULLTAB_H, MIN_PULLTAB_TRAVEL, MIN_PULLTAB_W, MIN_WHEEL_RADIUS,
+  pullTabFits, pullTabGeometry, pullTabsFor, wheelFits, wheelsFor, type PullTab, type Wheel,
+} from './attachments';
+import { loadLibrary } from '../calibration/sessions';
 import { getImage } from '../io/images';
 import { useStore, useT } from '../store/store';
 import { traceImage, traceRgba, type AiSegmentStatus, type EngraveMode, type MaskSource, type ProbMask, type RgbaImage } from '../trace';
@@ -14,7 +18,7 @@ import { pointerIn } from './camera';
 import { CUTTER_MARK_INSET, cuttingFile, fabricationDesign, loadArtwork, outputPaper, printDocument } from './fabrication';
 import { sampleImage, sampleKind } from './sample';
 import { vslotFold } from './vslot';
-import type { P2 } from '../model/types';
+import type { MaterialProfile, P2 } from '../model/types';
 import { DimensionSlider } from './DimensionSlider';
 import { MAX_SPREAD, MIN_SPREAD, SPREAD_PRESETS, validSpread, type SpreadSize } from './sizes';
 
@@ -333,13 +337,20 @@ export function ModeDialog({ nextMode, close, apply }: { nextMode: BookMode; clo
   );
 }
 
-export function MakeDialog({ book, blocked, close }: { book: Book; blocked: boolean; close: () => void }) {
+export function MakeDialog({ book, blocked, close, onMaterial }: {
+  book: Book; blocked: boolean; close: () => void; onMaterial?: (m?: MaterialProfile) => void;
+}) {
   const t = useT();
   const rtl = useStore((s) => s.lang === 'he');
   const [images, setImages] = useState<Awaited<ReturnType<typeof loadArtwork>>>();
   const [error, setError] = useState<'artMissing' | 'outputError'>();
+  const cardProfiles = (() => {
+    try { return loadLibrary().filter((r) => r.profile.kind === 'card').map((r) => r.profile); } catch { return []; }
+  })();
   const count = book.layers.filter((l) => l.surface === 'stand' || l.surface === 'vslot').length;
   const strips = book.layers.filter((l) => l.surface === 'stand' && !hasStep(l)).length;
+  const pullTabPieces = pullTabsFor(book).length * 2;
+  const hasMechanisms = wheelsFor(book).length > 0 || pullTabsFor(book).length > 0;
   const handPaper = outputPaper(book.size, 'hand').name;
   const cutterPaper = outputPaper(book.size, 'cutter').name;
   useEffect(() => {
@@ -358,6 +369,7 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
         vfold: t('popup.vFoldTool'), vfoldInstructions: t('popup.outputVFold'),
         vslot: t('popup.vslot'), vslotInstructions: t('popup.outputVSlot'), vslotAngle: t('popup.vslotAngle'), vslotLean: t('popup.vslotLean'), vslotMount: t('popup.vslotMount'), mountSlot: t('popup.mountSlot'), mountTab: t('popup.mountTab'),
         wheel: t('popup.wheelTitle'), wheelInstructions: t('popup.wheelInstructions'),
+        pulltab: t('popup.pullTabTitle'), pulltabInstructions: t('popup.pullTabInstructions'),
         floor: t('popup.outputFloor'), back: t('popup.outputBack'), support: t('popup.outputLength'),
       }, rtl);
       const tab = window.open('', '_blank');
@@ -383,11 +395,22 @@ export function MakeDialog({ book, blocked, close }: { book: Book; blocked: bool
   </button>;
   return (
     <PopupDialog title={t('popup.make')} close={close}>
-      <p>{t('popup.outputCount', { n: 1 + count + strips + wheelsFor(book).length + book.mechanisms.filter((m) => m.kind === 'vfold').length, s: strips })}</p>
+      <p>{t('popup.outputCount', { n: 1 + count + strips + wheelsFor(book).length + pullTabPieces + book.mechanisms.filter((m) => m.kind === 'vfold').length, s: strips })}</p>
+      {onMaterial && (
+        <label className="row"><span>{t('popup.stockProfile')}</span>
+          <select data-testid="popup-material" value={book.material?.id ?? ''} onChange={(e) => {
+            const p = cardProfiles.find((x) => x.id === e.target.value);
+            onMaterial(p);
+          }}>
+            <option value="">{t('popup.defaultCard')}</option>
+            {cardProfiles.map((p) => <option key={p.id} value={p.id}>{p.nameKey} · {p.thickness} {t('popup.mm')}</option>)}
+          </select>
+        </label>
+      )}
       {(blocked || error) && <p className="popup-warning" role="alert">{t(error ? `popup.${error}` : 'popup.outputBlocked')}</p>}
       {action(t('popup.outputHand'), t('popup.outputHandHint', { paper: handPaper }), () => print('hand'))}
       {action(t('popup.outputCutter'), t('popup.outputCutterHint', { paper: cutterPaper }), () => cutter())}
-      {!!wheelsFor(book).length && action(t('popup.wheelDxf'), t('popup.outputCutterHint', { paper: cutterPaper }), () => cutter('dxf'))}
+      {hasMechanisms && action(t('popup.wheelDxf'), t('popup.outputCutterHint', { paper: cutterPaper }), () => cutter('dxf'))}
       {action(t('popup.outputPrint'), t('popup.outputPrintHint', { paper: cutterPaper }), () => print('cutter'))}
     </PopupDialog>
   );
@@ -434,6 +457,65 @@ export function WheelDialog({ book, initial, close, save }: {
     <div className="row">
       <button onClick={close}>{t('popup.cancel')}</button>
       <button className="popup-primary" disabled={!fits} onClick={() => save(candidate)}>{t('popup.wheelPlaceAction')}</button>
+    </div>
+  </PopupDialog>;
+}
+
+export function PullTabDialog({ book, initial, close, save }: {
+  book: Book; initial: PullTab; close: () => void; save: (tab: PullTab) => void;
+}) {
+  const t = useT();
+  const [tab, setTab] = useState(initial);
+  const [x, setX] = useState(String(round(initial.x)));
+  const [y, setY] = useState(String(round(initial.y)));
+  const page = useRef<SVGSVGElement>(null);
+  const candidate: PullTab = { ...tab, x: x.trim() ? Number(x) : NaN, y: y.trim() ? Number(y) : NaN };
+  const fits = pullTabFits(book, candidate);
+  const { restBox } = pullTabGeometry(candidate, book.size.depth, book.material?.thickness ?? 0.5, book.material?.runningClearance ?? 0.4);
+  const hasPos = Number.isFinite(candidate.x) && Number.isFinite(candidate.y);
+  return <PopupDialog title={t('popup.makePullTab')} close={close}>
+    <p>{t('popup.pullTabPlace')}</p>
+    <label className="row"><span>{t('popup.placement')}</span><select value={tab.host.face} onChange={(e) => setTab({
+      ...tab, host: { kind: 'page', face: e.target.value as PullTab['host']['face'] },
+    })}>
+      <option value="floor">{t('popup.bottomPage')}</option>
+      <option value="back">{t('popup.topPage')}</option>
+    </select></label>
+    <svg ref={page} className="popup-wheel-placement" viewBox={`0 0 ${book.size.width} ${book.size.depth}`}
+      aria-hidden="true" onPointerDown={(e) => {
+        const p = pointerIn(page.current, e.clientX, e.clientY);
+        if (p) { setX(String(round(p.x))); setY(String(round(p.y))); }
+      }}>
+      <rect width={book.size.width} height={book.size.depth} fill="#efe5cf" />
+      <path d={`M0 0H${book.size.width}`} stroke="#9b6e45" strokeWidth="3" />
+      {hasPos && <>
+        <rect x={restBox.left} y={restBox.near} width={Math.max(1, restBox.right - restBox.left)} height={Math.max(1, restBox.far - restBox.near)}
+          fill={fits ? '#5eb6a4' : '#db987f'} fillOpacity=".35" stroke={fits ? '#157f75' : '#b95938'} strokeDasharray="3 2" pointerEvents="none" />
+        <rect x={candidate.x - candidate.windowW / 2} y={candidate.y - candidate.windowH / 2} width={candidate.windowW} height={candidate.windowH}
+          fill={fits ? '#5eb6a4' : '#db987f'} stroke={fits ? '#157f75' : '#b95938'} pointerEvents="none" />
+      </>}
+    </svg>
+    <div className="row">
+      <label>{t('popup.wheelX')} <input dir="ltr" type="number" step=".1" value={x} onChange={(e) => setX(e.target.value)} /></label>
+      <label>{t('popup.wheelY')} <input dir="ltr" type="number" step=".1" value={y} onChange={(e) => setY(e.target.value)} /></label>
+    </div>
+    <label className="row"><span>{t('popup.pullTabDir')}</span><select value={tab.direction} onChange={(e) => setTab({ ...tab, direction: e.target.value as 'left' | 'right' })}>
+      <option value="right">{t('popup.dirRight')}</option>
+      <option value="left">{t('popup.dirLeft')}</option>
+    </select></label>
+    <DimensionSlider label={t('popup.pullTabWidth')} value={tab.windowW} min={MIN_PULLTAB_W} max={MAX_PULLTAB_W} unit={t('popup.mm')}
+      preview={(n) => { if (n !== undefined) setTab((p) => ({ ...p, windowW: n })); }}
+      commit={(windowW) => setTab((p) => ({ ...p, windowW }))} />
+    <DimensionSlider label={t('popup.pullTabHeight')} value={tab.windowH} min={MIN_PULLTAB_H} max={MAX_PULLTAB_H} unit={t('popup.mm')}
+      preview={(n) => { if (n !== undefined) setTab((p) => ({ ...p, windowH: n })); }}
+      commit={(windowH) => setTab((p) => ({ ...p, windowH }))} />
+    <DimensionSlider label={t('popup.pullTabTravel')} value={tab.travel} min={MIN_PULLTAB_TRAVEL} max={MAX_PULLTAB_TRAVEL} unit={t('popup.mm')}
+      preview={(n) => { if (n !== undefined) setTab((p) => ({ ...p, travel: n })); }}
+      commit={(travel) => setTab((p) => ({ ...p, travel }))} />
+    {!fits && <p className="popup-warning" role="status">{t('popup.pullTabBlocked')}</p>}
+    <div className="row">
+      <button onClick={close}>{t('popup.cancel')}</button>
+      <button className="popup-primary" disabled={!fits} onClick={() => save(candidate)}>{t('popup.makePullTab')}</button>
     </div>
   </PopupDialog>;
 }

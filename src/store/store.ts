@@ -18,7 +18,7 @@ import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail
 import type { PartKind } from '../model/parts';
 import type { DividerClip } from '../easy/dividerTools';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
-import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve } from '../model/ops';
+import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve, updateDetail, updateLine } from '../model/ops';
 import { boxCardOf } from '../model/trays';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
@@ -32,8 +32,14 @@ import { translate, type Lang, type MsgKey } from '../i18n';
 import { fromHinge } from '../model/hinge';
 import { reachFrom } from '../model/edges';
 import { isSculpture, restack, type Heights } from '../sculpt/ops';
+import type { PFace } from '../model/polyhedron';
+import { faceSketchGraph } from '../sculpt/faceOps';
+import type { SplitAxis } from '../sculpt/split';
+import type { PatternSpec } from '../sculpt/pattern';
 import type { SketchPlane } from '../sculpt/sketch';
 import { draftOf, finishBlock, planeFrame, shapeFrame, writeSketch } from '../sculpt/session';
+import type { SectionState } from '../sculpt/section';
+import { describeEdit } from './history';
 
 export type Selection =
   /** `ids`: every selected panel (milestone 31), `id` the last clicked; absent: just `id`. */
@@ -97,11 +103,11 @@ export function detailSel(ids: string[]): Selection {
 }
 
 /** The Shapes tool's footprints (milestone 75). */
-export type ShapeFoot = 'rect' | 'rounded' | 'circle' | 'polygon' | 'regular' | 'line' | 'part';
+export type ShapeFoot = 'rect' | 'rounded' | 'circle' | 'polygon' | 'regular' | 'line' | 'part' | 'svg';
 /** Tools the Shapes tool drives: a footprint drawn as a board or as a shape on one. */
 export const SHAPE_DRAW_TOOLS = new Set<string>(['panel', 'rect', 'roundrect', 'circle', 'polygon']);
 
-export type Tool = 'select' | 'panel' | 'text' | 'part' | Exclude<DetailShape, 'text' | 'path'> | QuickTool | SculptTool;
+export type Tool = 'select' | 'panel' | 'text' | 'part' | 'svg' | Exclude<DetailShape, 'text' | 'path'> | QuickTool | SculptTool;
 /** Sculpture designs' tools (milestone 120): place shapes, sketch an outline, round corners. */
 export type SculptTool = 'shapes' | 'sketch' | 'radius';
 /** Ids of the selected 3D shapes (empty when none). */
@@ -381,6 +387,10 @@ export type ViewPrefs = {
   settingsOpen?: boolean;
   /** The parts list is open (Workshop M4; folded to its header by default). */
   partsOpen?: boolean;
+  /** Phase B: Stage 1 Shapes Outliner is open (folded by default). */
+  outlinerOpen?: boolean;
+  /** Phase B: keep holes and small nested parts constant-size during axis-aligned group resize. */
+  smartGroupResize?: boolean;
   /** The export dialog's *More options* is open (ONE_FRAME_PLAN.md U10; folded by default). */
   exportMore?: boolean;
 };
@@ -464,7 +474,7 @@ export type SculptUi = {
   /** The kernel failed to load. */
   failed: boolean;
   /** The sketch tool's plane. */
-  plane: { kind: 'floor' } | { kind: 'upright'; o: V3; ang: number };
+  plane: SketchPlane;
   /** The workplane new shapes stand on (milestone 121), or null for the floor; `picking`: the next click on a face sets it. */
   work?: { o: V3; n: V3 } | null;
   picking?: boolean;
@@ -485,6 +495,26 @@ export type SculptUi = {
   snapFace?: import('../sculpt/snap').SnapFace | null;
   /** The magnet (P7): a new shape lands on whatever face it is put on, turned to it (not only on tops and the floor). */
   magnet?: boolean;
+  /** Phase A: orthographic projection on the shapes stage (`O`). */
+  ortho?: boolean;
+  /** Phase A: incremented when the user asks to look straight at the workplane (`Shift+W`). */
+  lookPlane?: number;
+  /** Phase A: 3D interactive align overlay (`L`, 2+ selected shapes). */
+  alignMode?: boolean;
+  /** Phase A: two-click Align Faces mode (`first` is fixed host face). */
+  alignFaces?: { first?: { id: string; p: V3; n: V3 } } | null;
+  /** Phase A: Carry selected shape(s) onto any clicked face (`C`). */
+  carrying?: boolean;
+  /** Phase A: move gizmo along the selected shape's own rotated axes (`J`). */
+  localAxes?: boolean;
+  /** Phase B: IDs temporarily hidden on Stage 1. */
+  hiddenIds?: string[];
+  /** Phase C: active Split tool configuration and live plane preview. */
+  split?: { id: string; axis: SplitAxis; offset: number; gap: number } | null;
+  /** Phase C: active Linear / Grid / Circle Pattern tool configuration and live preview. */
+  pattern?: { ids: string[]; spec: PatternSpec } | null;
+  /** Phase D: visual Section View clipping plane state (never mutates design). */
+  section?: SectionState | null;
 };
 
 type State = {
@@ -494,6 +524,8 @@ type State = {
   sketch: SketchSession | null;
   /** Open the sketch view on a shape's sketch, or on the sketch tool's plane for a new one. */
   openSketch: (shapeId: string | null) => void;
+  /** Phase C: open the 2D sketcher on a picked 3D face with a locked construction outline of that face. */
+  openSketchOnFace: (hostId: string, face: PFace) => void;
   /** Edit the draft (immer): one step of the sketch's own history, or with `preview` a step of a gesture (see sketchCommit). */
   sketchEdit: (fn: (sk: Draft<SketchGraph>) => unknown, opts?: { preview?: boolean }) => boolean;
   sketchCommit: () => void;
@@ -515,6 +547,8 @@ type State = {
   setSculpt: (p: Partial<SculptUi>) => void;
   past: Design[];
   future: Design[];
+  pastLabels: string[];
+  futureLabels: string[];
   /** Design at the start of an open transaction (drag in progress). */
   txnBase: Design | null;
   selection: Selection;
@@ -702,13 +736,14 @@ type State = {
   cancelPending: () => void;
 
   /** Apply a complete edit as one undo step. */
-  apply: (fn: (d: Draft<Design>) => unknown) => void;
+  apply: (fn: (d: Draft<Design>) => unknown, label?: string) => void;
   /** Live preview during a gesture: always re-applied to the state at gesture start. */
   preview: (fn: (d: Draft<Design>) => unknown) => void;
-  commit: () => void;
+  commit: (label?: string) => void;
   cancel: () => void;
   undo: () => void;
   redo: () => void;
+  jumpHistory: (index: number) => void;
   replaceDesign: (d: Design, needsMaterial?: boolean) => void;
   select: (s: Selection) => void;
   setTool: (t: Tool) => void;
@@ -814,6 +849,26 @@ export const useStore = create<State>()((set, get) => ({
       prevView: '3d',
     });
   },
+  openSketchOnFace: (hostId, face) => {
+    const st = get();
+    st.cancelPending();
+    if (st.txnBase) st.commit();
+    const plane: SketchPlane = {
+      kind: 'face',
+      o: [...face.frame.o] as V3,
+      u: [...face.frame.u] as V3,
+      v: [...face.frame.v] as V3,
+      n: [...face.n] as V3,
+      hostId,
+    };
+    const fr = planeFrame(plane);
+    const draft = faceSketchGraph(face.outer, face.holes, { cons: true, lock: true });
+    set({
+      sketch: { shapeId: null, plane: fr.plane, M: fr.M, rigid: true, mode: 'extrude', draft, start: draft, past: [], future: [], txn: null, sel: { pts: [], segs: [] }, tool: 'line', cons: false, dims: true, into: st.sculpt.focus },
+      view: 'sketch',
+      prevView: '3d',
+    });
+  },
   openBoardSketch: (panelId, side) => {
     const st = get();
     const p = st.design.panels[panelId];
@@ -903,6 +958,8 @@ export const useStore = create<State>()((set, get) => ({
   setSculpt: (p) => set({ sculpt: { ...get().sculpt, ...p }, ...(p.stage ? { steps: null } : {}), ...(p.stage && get().view !== '2d' && get().viewPrefs.mode !== 'guided' ? { step: p.stage === 'make' ? ('details' as Step) : ('shape' as Step) } : {}), ...(p.stage && get().sketch ? { sketch: null, view: get().view === 'sketch' ? '3d' : get().view } : {}) }),
   past: [],
   future: [],
+  pastLabels: [],
+  futureLabels: [],
   txnBase: null,
   selection: null,
   printSel: null,
@@ -924,7 +981,16 @@ export const useStore = create<State>()((set, get) => ({
     if (n?.kind !== 'refused' || !n.keep || !n.base) return set({ editNote: null });
     if (get().design !== n.base) return set({ editNote: null });
     const next = handOff(n.base, n.keep);
-    set({ editNote: null, design: next, past: [...get().past, n.base].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+    const lbl = describeEdit(n.base, next, get().lang);
+    set({
+      editNote: null,
+      design: next,
+      past: [...get().past, n.base].slice(-HISTORY_LIMIT),
+      pastLabels: [...get().pastLabels, lbl].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+      selection: validSelection(next, get().selection),
+    });
     n.onKept?.();
   },
   keepAsBoards: () => {
@@ -1049,7 +1115,7 @@ export const useStore = create<State>()((set, get) => ({
     // a new design, as Start with Blank makes it
     st.replaceDesign(createDesign(), true);
     get().apply((d) => setMaterial(d, MATERIALS.find((m) => m.id === 'ply-3') ?? d.material));
-    set({ past: [], future: [], needsMaterial: false, view: '3d', tool: 'select', extrude: null, drawerOpen: false, exportOpen: false, tour: { step: 0, entry: get().design } });
+    set({ past: [], future: [], pastLabels: [], futureLabels: [], needsMaterial: false, view: '3d', tool: 'select', extrude: null, drawerOpen: false, exportOpen: false, tour: { step: 0, entry: get().design } });
     requestCamera(...TOUR_CAMERA);
   },
   tourNext: () => {
@@ -1131,16 +1197,34 @@ export const useStore = create<State>()((set, get) => ({
     if (!g) return;
     if (get().txnBase) get().commit();
     // everything since it was made is one undo step
-    set({ pending: null, pasting: false, past: [...get().past.slice(0, g.pastLen), g.base].slice(-HISTORY_LIMIT), future: [] });
+    const lbl = describeEdit(g.base, get().design, get().lang);
+    set({
+      pending: null,
+      pasting: false,
+      past: [...get().past.slice(0, g.pastLen), g.base].slice(-HISTORY_LIMIT),
+      pastLabels: [...get().pastLabels.slice(0, g.pastLen), lbl].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+    });
     set({ tool: 'select', editOutline: null, selVertex: null, panelGhost: null });
   },
   cancelPending: () => {
     const g = get().pending;
     if (!g) return;
-    set({ pending: null, pasting: false, txnBase: null, design: g.base, past: get().past.slice(0, g.pastLen), future: [], selection: validSelection(g.base, get().selection) });
+    set({
+      pending: null,
+      pasting: false,
+      txnBase: null,
+      design: g.base,
+      past: get().past.slice(0, g.pastLen),
+      pastLabels: get().pastLabels.slice(0, g.pastLen),
+      future: [],
+      futureLabels: [],
+      selection: validSelection(g.base, get().selection),
+    });
   },
 
-  apply: (fn) => {
+  apply: (fn, label) => {
     if (get().txnBase) get().commit();
     const cur = get().design;
     const edited = produce(cur, (d) => void fn(d));
@@ -1151,17 +1235,43 @@ export const useStore = create<State>()((set, get) => ({
     if (settled === cur) return;
     // a template's box resized: made again from its settings
     const remade = resizedByTemplate(cur, settled);
-    if (remade) return set({ design: remade, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
+    if (remade) {
+      const lbl = label || describeEdit(cur, remade, get().lang);
+      return set({
+        design: remade,
+        past: [...get().past, cur].slice(-HISTORY_LIMIT),
+        pastLabels: [...get().pastLabels, lbl].slice(-HISTORY_LIMIT),
+        future: [],
+        futureLabels: [],
+        selection: validSelection(remade, get().selection),
+      });
+    }
     // what the edit broke: mended as part of it, or the edit not made (src/easy/afterEdit.ts)
     const made = checked(cur, settled);
     if (!made) return;
     const next = handOff(cur, made);
-    set({ design: next, past: [...get().past, cur].slice(-HISTORY_LIMIT), future: [], selection: validSelection(next, get().selection) });
+    const lbl = label || describeEdit(cur, next, get().lang);
+    set({
+      design: next,
+      past: [...get().past, cur].slice(-HISTORY_LIMIT),
+      pastLabels: [...get().pastLabels, lbl].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+      selection: validSelection(next, get().selection),
+    });
   },
   commitCalibration: (preview) => {
     const s = get();
     if (!preview.ok || s.design !== preview.source || s.txnBase || s.pending || s.viewPrefs.mode === 'quick' || s.viewPrefs.classMaterial) return false;
-    set({ design: preview.result, past: [...s.past, s.design].slice(-HISTORY_LIMIT), future: [], selection: validSelection(preview.result, s.selection) });
+    const lbl = describeEdit(s.design, preview.result, s.lang);
+    set({
+      design: preview.result,
+      past: [...s.past, s.design].slice(-HISTORY_LIMIT),
+      pastLabels: [...s.pastLabels, lbl].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+      selection: validSelection(preview.result, s.selection),
+    });
     return true;
   },
   commitLayoutPreview: (p) => {
@@ -1179,10 +1289,13 @@ export const useStore = create<State>()((set, get) => ({
       : p.result;
     const nt = mainTray(baseDesign);
     const nextSel = nt && baseDesign.trays[nt]?.baseId ? ({ kind: 'panel', id: baseDesign.trays[nt].baseId } as Selection) : validSelection(baseDesign, st.selection);
+    const lbl = describeEdit(p.source, baseDesign, st.lang);
     set({
       design: baseDesign,
       past: [...st.past, p.source].slice(-HISTORY_LIMIT),
+      pastLabels: [...st.pastLabels, lbl].slice(-HISTORY_LIMIT),
       future: [],
+      futureLabels: [],
       openJoint: null,
       openDielineCompare: false,
       editNote: p.mended.length ? { kind: 'mended', issues: p.mended, at: Date.now() } : null,
@@ -1199,16 +1312,36 @@ export const useStore = create<State>()((set, get) => ({
       design: settled,
     });
   },
-  commit: () => {
-    const { txnBase, design, past } = get();
+  commit: (label) => {
+    const { txnBase, design, past, pastLabels, lang } = get();
     if (!txnBase) return;
     if (design === txnBase) return set({ txnBase: null });
     const remade = resizedByTemplate(txnBase, design);
-    if (remade) return set({ txnBase: null, design: remade, past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [], selection: validSelection(remade, get().selection) });
+    if (remade) {
+      const lbl = label || describeEdit(txnBase, remade, lang);
+      return set({
+        txnBase: null,
+        design: remade,
+        past: [...past, txnBase].slice(-HISTORY_LIMIT),
+        pastLabels: [...pastLabels, lbl].slice(-HISTORY_LIMIT),
+        future: [],
+        futureLabels: [],
+        selection: validSelection(remade, get().selection),
+      });
+    }
     // a drag let go: what it broke, as for any edit
     const made = checked(txnBase, design);
     if (!made) return set({ txnBase: null, design: txnBase, selection: validSelection(txnBase, get().selection) });
-    set({ txnBase: null, design: handOff(txnBase, made), past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [] });
+    const next = handOff(txnBase, made);
+    const lbl = label || describeEdit(txnBase, next, lang);
+    set({
+      txnBase: null,
+      design: next,
+      past: [...past, txnBase].slice(-HISTORY_LIMIT),
+      pastLabels: [...pastLabels, lbl].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+    });
   },
   cancel: () => {
     const { txnBase } = get();
@@ -1218,21 +1351,57 @@ export const useStore = create<State>()((set, get) => ({
     // the design's undo leaves the sketch view (its own undo is sketchUndo)
     if (get().sketch) set({ sketch: null, view: get().view === 'sketch' ? '3d' : get().view });
     if (get().pending) return get().cancelPending();
-    const { past, future, design, txnBase } = get();
+    const { past, pastLabels, future, futureLabels, design, txnBase } = get();
     if (txnBase) return get().cancel();
     if (!past.length) return;
     const prev = past[past.length - 1];
-    set({ design: prev, past: past.slice(0, -1), future: [design, ...future], selection: validSelection(prev, get().selection) });
+    const lbl = pastLabels[pastLabels.length - 1] ?? '';
+    set({
+      design: prev,
+      past: past.slice(0, -1),
+      pastLabels: pastLabels.slice(0, -1),
+      future: [design, ...future],
+      futureLabels: [lbl, ...futureLabels],
+      selection: validSelection(prev, get().selection),
+    });
   },
   redo: () => {
-    const { past, future, design } = get();
+    const { past, pastLabels, future, futureLabels, design } = get();
     if (!future.length) return;
     const next = future[0];
-    set({ design: next, past: [...past, design], future: future.slice(1), selection: validSelection(next, get().selection) });
+    const lbl = futureLabels[0] ?? '';
+    set({
+      design: next,
+      past: [...past, design],
+      pastLabels: [...pastLabels, lbl],
+      future: future.slice(1),
+      futureLabels: futureLabels.slice(1),
+      selection: validSelection(next, get().selection),
+    });
+  },
+  jumpHistory: (index) => {
+    if (get().sketch) set({ sketch: null, view: get().view === 'sketch' ? '3d' : get().view });
+    if (get().pending) get().cancelPending();
+    if (get().txnBase) get().cancel();
+    const { past, pastLabels, future, futureLabels, design } = get();
+    const all = [...past, design, ...future];
+    if (all.length <= 1) return;
+    const labels = [...pastLabels, ...futureLabels];
+    while (labels.length < all.length - 1) labels.push('');
+    const target = Math.max(0, Math.min(all.length - 1, Math.round(index)));
+    const next = all[target];
+    set({
+      design: next,
+      past: all.slice(0, target),
+      future: all.slice(target + 1),
+      pastLabels: labels.slice(0, target),
+      futureLabels: labels.slice(target),
+      selection: validSelection(next, get().selection),
+    });
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {} }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1249,7 +1418,19 @@ export const useStore = create<State>()((set, get) => ({
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
     set({ tool: t, motionTrial: {}, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
   },
-  setShapeOp: (o) => set({ shapeOp: o }),
+  setShapeOp: (o) => {
+    set({ shapeOp: o });
+    const g = get().pending;
+    if (get().tool === 'svg' && g?.kind === 'shape') {
+      get().apply((d) => {
+        for (const id of g.ids) {
+          const dt = findDetail(d, id)?.detail;
+          if (dt?.shape === 'path') updateDetail(d, id, { op: o });
+          else if (o === 'score' || o === 'engrave') updateLine(d, id, { type: o === 'engrave' ? 'engrave' : 'crease' });
+        }
+      });
+    }
+  },
   chooseShape: (foot, board) => {
     const s = get();
     const f = foot ?? s.shapeFoot;
@@ -1267,6 +1448,7 @@ export const useStore = create<State>()((set, get) => ({
     if (f === 'regular') return poly('ngon');
     // milestone 183: a part is put down by a click, on a board or (as a board) on the floor
     if (f === 'part') return get().setTool('part');
+    if (f === 'svg') return get().setTool('svg');
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },

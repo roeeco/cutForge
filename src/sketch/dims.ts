@@ -25,7 +25,7 @@ export const cornerAngle = (sk: Sketch, ptId: string): number | null => cornerAn
  * right. Either may be a sum ("40+10<90"); an empty angle is null. Null when it cannot be read.
  */
 export function parsePolar(s: string, evalNum: (x: string) => number | null = basicEval): { len: number; angle: number | null } | null {
-  const [a, b] = s.split('<');
+  const [a, b] = s.split(/[<@∠]/);
   const len = evalNum(a ?? '');
   if (len === null) return null;
   if (b === undefined || b.trim() === '') return { len, angle: null };

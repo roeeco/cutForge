@@ -10,15 +10,35 @@ import { isLineCorner } from '../sketch/flatten';
 import { removePt, setCorner, setPt, setSmooth, splitSeg } from '../sketch/ops';
 import { segsAt } from '../sketch/model';
 import { parentMatrix, updateShape } from './ops';
-import { m4, m4Apply, m4InvAffine, m4Mul, qAxis, Q_ID, Z_TO_Y, type M4 } from './xform';
+import { m4, m4Apply, m4InvAffine, m4Mul, m4Quat, qAxis, Q_ID, Z_TO_Y, type M4 } from './xform';
 
-export type SketchPlane = { kind: 'floor' } | { kind: 'upright'; o: V3; ang: number };
+export type SketchPlane =
+  | { kind: 'floor' }
+  | { kind: 'upright'; o: V3; ang: number }
+  | { kind: 'face'; o: V3; u: V3; v: V3; n: V3; hostId?: string };
+
+/** Build a quaternion turning sketch-local (+x, +y, +z) onto face frame (u, v, n). */
+export function faceFrameQuat(u: V3, v: V3, n: V3): Quat {
+  const lu = Math.hypot(...u) || 1;
+  const ux: V3 = [u[0] / lu, u[1] / lu, u[2] / lu];
+  const duv = ux[0] * v[0] + ux[1] * v[1] + ux[2] * v[2];
+  let vx: V3 = [v[0] - ux[0] * duv, v[1] - ux[1] * duv, v[2] - ux[2] * duv];
+  const lv = Math.hypot(...vx) || 1;
+  vx = [vx[0] / lv, vx[1] / lv, vx[2] / lv];
+  let nx: V3 = [ux[1] * vx[2] - ux[2] * vx[1], ux[2] * vx[0] - ux[0] * vx[2], ux[0] * vx[1] - ux[1] * vx[0]];
+  const dotN = nx[0] * n[0] + nx[1] * n[1] + nx[2] * n[2];
+  if (dotN < 0) {
+    vx = [-vx[0], -vx[1], -vx[2]];
+    nx = [-nx[0], -nx[1], -nx[2]];
+  }
+  return m4Quat([ux[0], ux[1], ux[2], 0, vx[0], vx[1], vx[2], 0, nx[0], nx[1], nx[2], 0, 0, 0, 0, 1]);
+}
 
 /** Sketch-local (x, y, z = along the normal) → world, for a plane. */
 export function planeMatrix(pl: SketchPlane): M4 {
   return pl.kind === 'floor' ? m4Mul(m4([0, 0, 0], Q_ID), Z_TO_Y) : m4(pl.o, planeQuat(pl));
 }
-export const planeQuat = (pl: SketchPlane): Quat => (pl.kind === 'floor' ? [...Q_ID] as Quat : qAxis([0, 1, 0], pl.ang));
+export const planeQuat = (pl: SketchPlane): Quat => (pl.kind === 'floor' ? [...Q_ID] as Quat : pl.kind === 'face' ? faceFrameQuat(pl.u, pl.v, pl.n) : qAxis([0, 1, 0], pl.ang));
 
 /** A sketch shape's local → world matrix. */
 export function sketchMatrix(sc: Sculpt, id: string): M4 {
@@ -53,7 +73,8 @@ export function revolveSuits(pts: P2[]): boolean {
 /** A new extrusion or revolve from a closed outline on a plane. */
 export function sketchShape(pl: SketchPlane, sk: SketchGraph | SculptPt[], mode: 'extrude' | 'revolve', height = 20): Omit<Shape3, 'id' | 'name'> {
   const g: SketchGraph = Array.isArray(sk) ? outlineToGraph(sk) : JSON.parse(JSON.stringify(sk));
-  const base = { at: (pl.kind === 'floor' ? [0, 0, 0] : [...pl.o]) as V3, q: planeQuat(pl), sketch: { plane: pl.kind, v: 2 as const, ...g } };
+  const storedPlane: 'floor' | 'upright' = pl.kind === 'floor' ? 'floor' : 'upright';
+  const base = { at: (pl.kind === 'floor' ? [0, 0, 0] : [...pl.o]) as V3, q: planeQuat(pl), sketch: { plane: storedPlane, v: 2 as const, ...g } };
   return mode === 'extrude' ? { ...base, kind: 'extrude', height } : { ...base, kind: 'revolve', angle: 360, axis: { kind: 'plane' } };
 }
 

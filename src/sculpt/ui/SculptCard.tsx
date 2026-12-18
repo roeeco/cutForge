@@ -7,7 +7,7 @@ import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { clampSides } from '../build';
 import { kernelNow, onKernel } from '../kernel';
-import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
+import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
 import { canStretch } from '../scale';
 import { scaleSelection, selectionFrame } from './ScaleFrame';
 import { placePrimitive } from './SculptView3D';
@@ -15,10 +15,16 @@ import { OutcomeChoices } from './OutcomeChoices';
 import { overlapOf, shapeColor, worldBox } from './geom';
 import { materialTint } from './colors';
 import { shapeTile } from './tiles';
-import { activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected, selectAllShapes, startPartner, stopPartner, ungroupSelected } from './commands';
+import {
+  activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected,
+  intersectSelected, selectAllShapes, startPartner, startPattern, startSplit, stopPartner, toggleAlignFaces,
+  toggleAlignMode, toggleCarry, ungroupSelected,
+} from './commands';
 import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { alignShapes, mirrorShapes, turnQuarter } from '../arrange';
+import { alignShapes, distributeGaps, mirrorShapes, turnQuarter } from '../arrange';
+import { splitPlaneOf, splitShape, type SplitAxis } from '../split';
+import { patternShapes, type PatternSpec } from '../pattern';
 import { OpenSidesList } from './FacePick';
 
 type T = ReturnType<typeof useT>;
@@ -208,11 +214,14 @@ function ScaleFields({ ids, torus }: { ids: string[]; torus?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const keep = useStore((s) => !!s.viewPrefs.keepRatio);
+  const smartGroup = useStore((s) => !!s.viewPrefs.smartGroupResize);
   const fr = selectionFrame(d, ids);
   if (!fr) return null;
   const b = fr.box;
   const L = (i: number) => Math.round((b.max[i] - b.min[i]) * 100) / 100;
   const stretchable = !!fr.one || canStretch(d.sculpt!, ids);
+  const singleGroup = fr.one ? d.sculpt!.shapes[fr.one] : undefined;
+  const showSmart = !!(singleGroup && singleGroup.kind === 'group' && !singleGroup.hull);
   const set = (i: number, v: number) => {
     const old = b.max[i] - b.min[i];
     if (!(old > 0)) return;
@@ -220,7 +229,7 @@ function ScaleFields({ ids, torus }: { ids: string[]; torus?: boolean }) {
     // a ball typed to a size stays a ball (S0: the snowman's balls came out as ovals); an oval stretches as before
     const ball = !!fr.one && d.sculpt!.shapes[fr.one]?.kind === 'sphere' && Math.abs(L(0) - L(1)) < 0.05 && Math.abs(L(0) - L(2)) < 0.05;
     const f: V3 = keep || ball || !stretchable ? [k, k, k] : i === 0 ? [k, 1, 1] : i === 1 ? [1, k, 1] : [1, 1, k];
-    edit((x) => void scaleSelection(x, fr, ids, f, [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]));
+    edit((x) => void scaleSelection(x, fr, ids, f, [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2], { smartGroup }));
   };
   const mm = t('unit.mm');
   return (
@@ -231,6 +240,11 @@ function ScaleFields({ ids, torus }: { ids: string[]; torus?: boolean }) {
         <NumField label={t(torus ? 'sculpt.tube' : 'sculpt.height')} value={L(1)} unit={mm} min={1} onCommit={(v) => set(1, v)} testId={torus ? 'shape-tube' : 'shape-h'} />
       </div>
       <KeepRatio />
+      {showSmart && (
+        <label className="check">
+          <input type="checkbox" checked={smartGroup} onChange={(e) => st().setPrefs({ smartGroupResize: e.target.checked })} data-testid="smart-group-resize" /> {t('scale.smartGroup')}
+        </label>
+      )}
       {!stretchable && <p className="note">{t('scale.groupFirst')}</p>}
     </>
   );
@@ -342,11 +356,17 @@ function ShapeCard({ id }: { id: string }) {
   if (!s) return null;
   const pose = worldPose(d.sculpt!, id);
   const turned = Math.abs(s.q[0]) + Math.abs(s.q[1]) + Math.abs(s.q[2]) > 1e-9;
+  const carrying = useStore((x) => !!x.sculpt.carrying);
+  const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
+  const hasOtherShapes = d.sculpt!.order.length > 1;
   return (
     <section data-testid="shape-card">
       <p className="kicker" dir="auto">{d.name.trim() || t('top.untitled')}</p>
       <div className="card-head">
         <h3 dir="auto">{shapeLabel(d, id, t)}</h3>
+        <button className={`ghost icon-btn${s.locked ? ' on' : ''}`} aria-pressed={!!s.locked} onClick={() => edit((x) => setLocked(x, [id]))} aria-label={t(s.locked ? 'outliner.unlock' : 'outliner.lock')} title={t(s.locked ? 'outliner.unlock' : 'outliner.lock')} data-testid="shape-lock">
+          <Icon name={s.locked ? 'padlock' : 'unlock'} />
+        </button>
         <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicate')} data-testid="shape-duplicate">
           <Icon name="copy" />
         </button>
@@ -354,6 +374,7 @@ function ShapeCard({ id }: { id: string }) {
           <Icon name="trash" />
         </button>
       </div>
+      {s.locked && <p className="note" data-testid="shape-locked-note">{t('outliner.lockedNote')}</p>}
       <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />
       {s.hole && !parentOf(d.sculpt!, id) && d.sculpt!.order.length > 1 ? (
         <div className="combine-box" data-testid="hole-alone">
@@ -372,6 +393,24 @@ function ShapeCard({ id }: { id: string }) {
       )}
       <XformMode />
       <QuarterTurns ids={[id]} />
+      <div className="row-buttons">
+        <button className={carrying ? 'on' : ''} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
+          {t('sculpt.carry')}
+        </button>
+        {hasOtherShapes && (
+          <button className={aligningFaces ? 'on' : ''} aria-pressed={aligningFaces} onClick={toggleAlignFaces} title={t('sculpt.alignFaces')} data-testid="shape-align-faces">
+            {t('sculpt.alignFaces')}
+          </button>
+        )}
+      </div>
+      <div className="row-buttons">
+        <button disabled={!!s.locked} onClick={() => startSplit(id)} title={t('sculpt.splitHelp')} data-testid="shape-split">
+          {t('sculpt.split')}
+        </button>
+        <button onClick={() => startPattern([id])} title={t('sculpt.patternHelp')} data-testid="shape-pattern">
+          {t('sculpt.pattern')}
+        </button>
+      </div>
       <ScaleFields ids={[id]} torus={s.kind === 'torus'} />
       {(s.kind === 'prism' || s.kind === 'pyramid') && <Stepper label={t('sculpt.sides')} value={clampSides(s.n)} min={3} max={12} onCommit={(v) => edit((x) => updateShape(x, id, { n: v }))} testId="shape-sides" />}
       {(s.kind === 'cone' || s.kind === 'pyramid') && <NumField label={t('sculpt.top')} value={Math.round((s.top ?? 0) * 100)} unit="%" min={0} max={100} decimals={0} onCommit={(v) => edit((x) => updateShape(x, id, { top: Math.max(0, Math.min(1, v / 100)) }))} testId="shape-top" />}
@@ -418,10 +457,17 @@ function ShapeCard({ id }: { id: string }) {
 /** Line up (min, middle, max on each axis, to the last shape clicked) and mirror (milestone 132). */
 function AlignMirror({ ids, anchor }: { ids: string[]; anchor: string }) {
   const t = useT();
+  const alignMode = useStore((s) => !!s.sculpt.alignMode);
+  const canGap = ids.length >= 3;
   const axes = [['x', 0], ['y', 1], ['z', 2]] as const;
   return (
     <div className="subsection" data-testid="shapes-align">
-      <h4 title={t('sculpt.alignHelp')}>{t('sculpt.align')}</h4>
+      <div className="card-head">
+        <h4 title={t('sculpt.alignHelp')}>{t('sculpt.align')}</h4>
+        <button className={alignMode ? 'on' : 'ghost'} aria-pressed={alignMode} onClick={toggleAlignMode} title={`${t('sculpt.align3d')} (L)`} data-testid="toggle-align-3d">
+          {t('sculpt.align3d')}
+        </button>
+      </div>
       {axes.map(([name, ax]) => (
         <div key={name} className="row-buttons">
           <b dir="ltr">{name.toUpperCase()}</b>
@@ -430,6 +476,11 @@ function AlignMirror({ ids, anchor }: { ids: string[]; anchor: string }) {
               {at === 'min' ? '⇤' : at === 'mid' ? '↔' : '⇥'}
             </button>
           ))}
+          {canGap && (
+            <button className="ghost" onClick={() => edit((x) => distributeGaps(x, ids, ax))} title={t('sculpt.equalGaps')} data-testid={`align-gap-${name}`}>
+              ⇄
+            </button>
+          )}
           <button className="ghost" onClick={() => edit((x) => mirrorShapes(x, ids, ax))} title={t('sculpt.mirror')} data-testid={`mirror-${name}`}>
             ⇋
           </button>
@@ -500,6 +551,10 @@ function TwoShapeChoices({ ids }: { ids: [string, string] }) {
       </button>
       {cut(b, a, 0)}
       {cut(a, b, 1)}
+      <button type="button" className="combine-choice" disabled={meet === false} onClick={intersectSelected} data-testid="multi-intersect">
+        <span className="cc-icons"><span className="sh-swatch small overlap" aria-hidden /></span>
+        <span dir="auto">{t('sculpt.intersectThem')}</span>
+      </button>
     </div>
   );
 }
@@ -511,6 +566,8 @@ function MultiCard({ ids }: { ids: string[] }) {
   const holes = ids.every((id) => d.sculpt?.shapes[id]?.hole);
   const anyHole = ids.some((id) => d.sculpt?.shapes[id]?.hole);
   const two = ids.length === 2 && canGroup(d, ids);
+  const carrying = useStore((x) => !!x.sculpt.carrying);
+  const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
   return (
     <section data-testid="shapes-multi">
       <div className="card-head">
@@ -535,12 +592,30 @@ function MultiCard({ ids }: { ids: string[] }) {
       )}
       {/* milestone 121: the hull, the quickest way to a low-poly form that folds well */}
       {canGroup(d, ids) && !anyHole && (
-        <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
-          {t('sculpt.hull')}
-        </button>
+        <div className="row-buttons">
+          <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
+            {t('sculpt.hull')}
+          </button>
+          {!two && (
+            <button onClick={intersectSelected} title={t('sculpt.intersectHelp')} data-testid="multi-intersect">
+              {t('sculpt.intersect')}
+            </button>
+          )}
+        </div>
       )}
       <XformMode />
       <QuarterTurns ids={ids} />
+      <div className="row-buttons">
+        <button className={carrying ? 'on' : ''} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
+          {t('sculpt.carry')}
+        </button>
+        <button className={aligningFaces ? 'on' : ''} aria-pressed={aligningFaces} onClick={toggleAlignFaces} title={t('sculpt.alignFaces')} data-testid="shape-align-faces">
+          {t('sculpt.alignFaces')}
+        </button>
+        <button onClick={() => startPattern(ids)} title={t('sculpt.patternHelp')} data-testid="multi-pattern">
+          {t('sculpt.pattern')}
+        </button>
+      </div>
       <ScaleFields ids={ids} />
       <AlignMirror ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
     </section>
@@ -571,6 +646,123 @@ function Overview() {
   );
 }
 
+function SplitToolCard({ split }: { split: { id: string; axis: SplitAxis; offset: number; gap: number } }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const work = useStore((s) => s.sculpt.work);
+  const mm = t('unit.mm');
+  const set = (p: Partial<typeof split>) => st().setSculpt({ split: { ...split, ...p } });
+  const close = () => st().setSculpt({ split: null });
+  const apply = () => {
+    const plane = splitPlaneOf(d, split.id, split.axis, split.offset, work);
+    if (!plane) return close();
+    let res: [string, string] | null = null;
+    edit((x) => void (res = splitShape(x, split.id, plane, split.gap)));
+    close();
+    if (res) st().select(shapeSel(res));
+  };
+  const axisOpts = [
+    { value: 'x', label: 'X', testId: 'split-axis-x' },
+    { value: 'y', label: 'Y', testId: 'split-axis-y' },
+    { value: 'z', label: 'Z', testId: 'split-axis-z' },
+    ...(work ? [{ value: 'work', label: t('sculpt.workplaneShort'), testId: 'split-axis-work' }] : []),
+  ];
+  return (
+    <section data-testid="split-card">
+      <div className="card-head">
+        <h3>{t('sculpt.split')}</h3>
+      </div>
+      <p className="note" dir="auto">{shapeLabel(d, split.id, t)}</p>
+      <Segmented label={t('sculpt.splitAxis')} value={split.axis} options={axisOpts} onChange={(v) => set({ axis: v as SplitAxis })} />
+      <div className="field-grid">
+        <NumField label={t('sculpt.splitOffset')} value={split.offset} unit={mm} onCommit={(v) => set({ offset: v })} testId="split-offset" />
+        <NumField label={t('sculpt.splitGap')} value={split.gap} unit={mm} min={0} onCommit={(v) => set({ gap: Math.max(0, v) })} testId="split-gap" />
+      </div>
+      <div className="row-buttons">
+        <button type="button" onClick={close} data-testid="split-cancel">{t('ghost.cancel')}</button>
+        <button type="button" className="primary" onClick={apply} data-testid="split-apply">{t('common.apply')}</button>
+      </div>
+    </section>
+  );
+}
+
+function PatternToolCard({ pattern }: { pattern: { ids: string[]; spec: PatternSpec } }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const mm = t('unit.mm');
+  const spec = pattern.spec;
+  const setSpec = (next: PatternSpec) => st().setSculpt({ pattern: { ...pattern, spec: next } });
+  const close = () => st().setSculpt({ pattern: null });
+  const setMode = (kind: PatternSpec['kind']) => {
+    if (kind === spec.kind) return;
+    if (kind === 'linear') setSpec({ kind: 'linear', count: 3, axis: 0, spacing: 50 });
+    else if (kind === 'grid') setSpec({ kind: 'grid', nx: 3, nz: 2, dx: 50, dz: 50 });
+    else setSpec({ kind: 'circle', count: 6, radius: 50, axis: 1, rotateCopies: true });
+  };
+  const apply = () => {
+    let created: string[] = [];
+    edit((x) => void (created = patternShapes(x, pattern.ids, spec)));
+    close();
+    if (created.length) st().select(shapeSel([...pattern.ids, ...created]));
+  };
+  const axes = [
+    { value: '0', label: 'X', testId: 'pattern-axis-x' },
+    { value: '1', label: 'Y', testId: 'pattern-axis-y' },
+    { value: '2', label: 'Z', testId: 'pattern-axis-z' },
+  ];
+  return (
+    <section data-testid="pattern-card">
+      <div className="card-head">
+        <h3>{t('sculpt.pattern')}</h3>
+      </div>
+      <p className="note">{t('sculpt.selected', { n: pattern.ids.length })}</p>
+      <Segmented
+        label={t('sculpt.patternKind')}
+        value={spec.kind}
+        options={[
+          { value: 'linear', label: t('sculpt.patternLinear'), testId: 'pattern-kind-linear' },
+          { value: 'grid', label: t('sculpt.patternGrid'), testId: 'pattern-kind-grid' },
+          { value: 'circle', label: t('sculpt.patternCircle'), testId: 'pattern-kind-circle' },
+        ]}
+        onChange={(v) => setMode(v as PatternSpec['kind'])}
+      />
+      {spec.kind === 'linear' && (
+        <>
+          <Segmented label={t('sculpt.splitAxis')} value={String(spec.axis)} options={axes} onChange={(v) => setSpec({ ...spec, axis: Number(v) as 0 | 1 | 2 })} />
+          <div className="field-grid">
+            <Stepper label={t('sculpt.patternCount')} value={spec.count} min={2} max={32} onCommit={(v) => setSpec({ ...spec, count: v })} testId="pattern-count" />
+            <NumField label={t('sculpt.patternSpacing')} value={spec.spacing} unit={mm} onCommit={(v) => setSpec({ ...spec, spacing: v })} testId="pattern-spacing" />
+          </div>
+        </>
+      )}
+      {spec.kind === 'grid' && (
+        <div className="field-grid">
+          <Stepper label={t('sculpt.patternCols')} value={spec.nx} min={1} max={12} onCommit={(v) => setSpec({ ...spec, nx: v })} testId="pattern-nx" />
+          <Stepper label={t('sculpt.patternRows')} value={spec.nz} min={1} max={12} onCommit={(v) => setSpec({ ...spec, nz: v })} testId="pattern-nz" />
+          <NumField label={t('sculpt.patternSpacingX')} value={spec.dx} unit={mm} onCommit={(v) => setSpec({ ...spec, dx: v })} testId="pattern-dx" />
+          <NumField label={t('sculpt.patternSpacingZ')} value={spec.dz} unit={mm} onCommit={(v) => setSpec({ ...spec, dz: v })} testId="pattern-dz" />
+        </div>
+      )}
+      {spec.kind === 'circle' && (
+        <>
+          <Segmented label={t('sculpt.splitAxis')} value={String(spec.axis)} options={axes} onChange={(v) => setSpec({ ...spec, axis: Number(v) as 0 | 1 | 2 })} />
+          <div className="field-grid">
+            <Stepper label={t('sculpt.patternCount')} value={spec.count} min={2} max={32} onCommit={(v) => setSpec({ ...spec, count: v })} testId="pattern-count" />
+            <NumField label={t('sculpt.patternRadius')} value={spec.radius} unit={mm} min={0} onCommit={(v) => setSpec({ ...spec, radius: Math.max(0, v) })} testId="pattern-radius" />
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={spec.rotateCopies} onChange={(e) => setSpec({ ...spec, rotateCopies: e.target.checked })} data-testid="pattern-rotate" /> {t('sculpt.patternRotate')}
+          </label>
+        </>
+      )}
+      <div className="row-buttons">
+        <button type="button" onClick={close} data-testid="pattern-cancel">{t('ghost.cancel')}</button>
+        <button type="button" className="primary" onClick={apply} disabled={!d.sculpt} data-testid="pattern-apply">{t('common.apply')}</button>
+      </div>
+    </section>
+  );
+}
+
 /** Stage 2's card: the design's outcome's own card (the stage bar chooses the outcome, milestone 126). */
 function OutcomeCard() {
   const id = useStore((s) => outcomeOf(s.design));
@@ -584,11 +776,16 @@ export function SculptCard() {
   useStore((s) => !!s.viewPrefs.shapeColours);
   const tool = useStore((s) => s.tool);
   const stage = useStore((s) => s.sculpt.stage);
+  const split = useStore((s) => s.sculpt.split);
+  const pattern = useStore((s) => s.sculpt.pattern);
+  const shapes = useStore((s) => s.design.sculpt?.shapes);
   const sel = useStore((s) => s.selection);
   const ghost = useStore((s) => s.pending?.kind === 'sculpt');
   const ids = selectedShapeIds(sel);
   let body: React.ReactElement | null;
   if (stage === 'make') body = <OutcomeCard />;
+  else if (split && shapes?.[split.id]) body = <SplitToolCard split={split} />;
+  else if (pattern && pattern.ids.some((id) => shapes?.[id])) body = <PatternToolCard pattern={pattern} />;
   else if (ghost && ids.length === 1) body = <ShapeCard id={ids[0]} />;
   else if (tool === 'shapes') body = <ShapesToolCard />;
   else if (tool === 'sketch') body = <SketchToolCard />;

@@ -20,7 +20,7 @@ export function LinesSection({ panelId }: { panelId: string }) {
       {p.lines.map((ln, i) => (
         <div className="field" key={ln.id} data-testid={`line-row-${i}`}>
           <select value={ln.type} onChange={(e) => apply((d) => updateLine(d, ln.id, { type: e.target.value as LineType }))} aria-label={t('line.type')} data-testid={`line-type-${i}`}>
-            {LINE_TYPES.map((lt) => (
+            {(ln.type === 'engrave' ? [...LINE_TYPES, 'engrave' as LineType] : LINE_TYPES).map((lt) => (
               <option key={lt} value={lt}>
                 {t(`line.name.${lt}`)}
               </option>

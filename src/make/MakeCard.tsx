@@ -265,6 +265,24 @@ export function MakeCard() {
           </button>
         </div>
       )}
+      {spec.as === 'boards' && (
+        <Segmented
+          label={t('make.sizeAs')}
+          value={d.sizeAs === 'inside' ? 'inside' : 'outside'}
+          options={[
+            { value: 'outside', label: t('size.as.outside'), testId: 'make-size-as-outside' },
+            { value: 'inside', label: t('size.as.inside'), testId: 'make-size-as-inside' },
+          ]}
+          onChange={(v) => {
+            useStore.getState().apply((x) => {
+              if (v === 'inside') x.sizeAs = 'inside';
+              else delete x.sizeAs;
+            });
+            redo({});
+          }}
+          testId="make-size-as"
+        />
+      )}
       {spec.as === 'fold' && (
         <>
           <Segmented

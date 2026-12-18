@@ -144,11 +144,24 @@ export function deleteShapes(d: Design, ids: string[]) {
   const sc = d.sculpt;
   if (!sc) return;
   for (const id of ids) {
-    if (!sc.shapes[id]) continue;
+    if (!sc.shapes[id] || sc.shapes[id].locked) continue;
     const list = siblings(sc, id);
     const i = list.indexOf(id);
     if (i >= 0) list.splice(i, 1);
     for (const x of subtree(sc, id)) delete sc.shapes[x];
+  }
+}
+
+/** Lock/unlock shapes against accidental edits and prefer them as Align anchors. */
+export function setLocked(d: Design, ids: string[], locked?: boolean) {
+  const sc = d.sculpt;
+  if (!sc) return;
+  const to = locked ?? !ids.every((id) => sc.shapes[id]?.locked);
+  for (const id of ids) {
+    const s = sc.shapes[id];
+    if (!s) continue;
+    if (to) s.locked = true;
+    else delete s.locked;
   }
 }
 
@@ -166,20 +179,21 @@ export function setHole(d: Design, ids: string[], hole?: boolean) {
 }
 
 /** Copies of these shapes (with their members), moved by `off` (world mm); returns the copies' ids. */
-export function duplicateShapes(d: Design, ids: string[], off: V3 = [10, 0, 10]): string[] {
+export function duplicateShapes(d: Design, ids: string[], off: V3 = [10, 0, 10], presetIds?: string[]): string[] {
   const sc = d.sculpt;
   if (!sc) return [];
   const out: string[] = [];
-  const copy = (id: string): string => {
+  const copy = (id: string, topId?: string): string => {
     const s = sc.shapes[id];
-    const nid = newId('s');
+    const nid = topId ?? newId('s');
     sc.shapes[nid] = { ...JSON.parse(JSON.stringify(s)), id: nid };
-    if (s.children) sc.shapes[nid].children = s.children.map(copy);
+    if (s.children) sc.shapes[nid].children = s.children.map((cid) => copy(cid));
     return nid;
   };
-  for (const id of ids) {
+  for (let idx = 0; idx < ids.length; idx++) {
+    const id = ids[idx];
     if (!sc.shapes[id]) continue;
-    const nid = copy(id);
+    const nid = copy(id, presetIds && presetIds.length === ids.length ? presetIds[idx] : undefined);
     const list = siblings(sc, id);
     list.splice(list.indexOf(id) + 1, 0, nid);
     out.push(nid);
@@ -194,7 +208,7 @@ export function moveShapes(d: Design, ids: string[], off: V3) {
   if (!sc) return;
   for (const id of ids) {
     const s = sc.shapes[id];
-    if (!s) continue;
+    if (!s || s.locked) continue;
     // lifted or lowered off the shape it stands on (its base not moved with it): it stands on nothing (U5)
     if (s.on && Math.abs(off[1]) > 1e-9 && !ids.includes(s.on)) delete s.on;
     const P = parentMatrix(sc, id);
@@ -276,7 +290,7 @@ export function turnShapes(d: Design, ids: string[], axis: V3, deg: number, pivo
   const R = qAxis(axis, deg);
   for (const id of ids) {
     const s = sc.shapes[id];
-    if (!s) continue;
+    if (!s || s.locked) continue;
     const P = parentMatrix(sc, id), Pinv = m4InvAffine(P);
     // world turn about the pivot, expressed in the parent's frame
     const W = m4Mul(P, m4(s.at, s.q));
@@ -291,7 +305,7 @@ export function turnShapes(d: Design, ids: string[], axis: V3, deg: number, pivo
 export function resetTurn(d: Design, ids: string[]) {
   for (const id of ids) {
     const s = d.sculpt?.shapes[id];
-    if (s) s.q = [...Q_ID] as Quat;
+    if (s && !s.locked) s.q = [...Q_ID] as Quat;
   }
 }
 
@@ -337,6 +351,20 @@ export function combineAs(d: Design, solids: string[], holes: string[]): string 
 export function hullShapes(d: Design, ids: string[]): string | null {
   const g = groupShapes(d, ids);
   if (g) d.sculpt!.shapes[g].hull = true;
+  return g;
+}
+
+/** Boolean intersection of two or more shapes (Phase C): keeps only their common solid volume, ungroupable. */
+export function intersectShapes(d: Design, ids: string[]): string | null {
+  const sc = d.sculpt;
+  if (!sc) return null;
+  const live = ids.filter((id) => sc.shapes[id]);
+  if (live.length < 2) return null;
+  const p = parentOf(sc, live[0]);
+  if (live.some((id) => parentOf(sc, id) !== p)) return null;
+  setHole(d, live, false);
+  const g = groupShapes(d, live);
+  if (g) sc.shapes[g].intersect = true;
   return g;
 }
 

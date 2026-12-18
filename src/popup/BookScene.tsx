@@ -1,6 +1,6 @@
 import { useId, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { usePreview } from '../io/images';
-import { wheelGeometry, wheelPoint, wheelsFor, type Wheel, type PageFace } from './attachments';
+import { PULLTAB_HANDLE_LEN, pullTabsFor, wheelGeometry, wheelPoint, wheelsFor, type PageFace, type PullTab, type Wheel } from './attachments';
 import { fitSize } from '../model/prints';
 import type { P2 } from '../model/types';
 import { STRIP, TAB, artBase, artBottom, artLeft, bookMode, bookOrientation, hasStep, opening, points, posed, remaining, supportHeight, type Art, type ArtCorner, type Book, type Layer, type Support } from './model';
@@ -69,10 +69,12 @@ type Props = {
   onMechanism: (e: ReactPointerEvent<SVGGElement>, m: Mechanism) => void;
   activeWheel?: string; wheelAngles?: Record<string, number>;
   onWheel?: (e: ReactPointerEvent<SVGGElement>, wheel: Wheel) => void;
+  activePullTab?: string; pullAmounts?: Record<string, number>;
+  onPullTab?: (e: ReactPointerEvent<SVGGElement>, tab: PullTab) => void;
   drop?: { x: number; y: number; surface: 'stand' | 'back' | 'vslot' };
 };
 
-export function BookScene({ book, angle, camera, selected, mechanismId, blockedMechanisms, supports, vslotGeoms, vslotConflicts, lesson, closing, sceneRef, label, outsideLabel, depthLabel, onSelect, onMechanism, onResize, onResizeKey, resizeLabel, drop, activeWheel, wheelAngles, onWheel }: Props) {
+export function BookScene({ book, angle, camera, selected, mechanismId, blockedMechanisms, supports, vslotGeoms, vslotConflicts, lesson, closing, sceneRef, label, outsideLabel, depthLabel, onSelect, onMechanism, onResize, onResizeKey, resizeLabel, drop, activeWheel, wheelAngles, onWheel, activePullTab, pullAmounts, onPullTab }: Props) {
   const id = useId();
   const mode = bookMode(book);
   const orientation = bookOrientation(book);
@@ -123,12 +125,35 @@ export function BookScene({ book, angle, camera, selected, mechanismId, blockedM
       <circle r={bore.host / 2 + .45} fill="#b6a175" stroke="#62543e" strokeWidth=".35" pointerEvents="none" />
     </g>;
   });
+  const pagePullTabs = (face: PageFace) => pullTabsFor(book).filter((pt) => pt.host.face === face).map((pt, i) => {
+    const atLocal = (x: number, y: number) => view.project(face === 'floor' ? posed(x, y, 0, pose) : posed(x, 0, y, pose));
+    const origin = atLocal(pt.x, pt.y), xAxis = atLocal(pt.x + 1, pt.y);
+    const yAxis = atLocal(pt.x, pt.y + (face === 'floor' ? 1 : -1));
+    const clip = `${id}-${face}-pt-${i}`;
+    const fit = fitSize([pt.art.w, pt.art.h], 0, pt.windowW, pt.windowH, 'contain');
+    const amount = Math.max(0, Math.min(1, (pullAmounts?.[pt.id] ?? 100) / 100));
+    const sign = pt.direction === 'right' ? 1 : -1;
+    const shiftX = (amount - 1) * pt.travel * sign;
+    const handleX = sign > 0 ? pt.windowW / 2 + amount * pt.travel : -pt.windowW / 2 - PULLTAB_HANDLE_LEN + (1 - amount) * pt.travel;
+    return <g key={pt.id} data-pulltab={pt.id} className={closing ? undefined : 'popup-placed'} onPointerDown={(e) => onPullTab?.(e, pt)}
+      transform={svgMatrix({ x: xAxis.x - origin.x, y: xAxis.y - origin.y }, { x: yAxis.x - origin.x, y: yAxis.y - origin.y }, origin)}>
+      <defs><clipPath id={clip}><rect x={-pt.windowW / 2} y={-pt.windowH / 2} width={pt.windowW} height={pt.windowH} /></clipPath></defs>
+      <rect x={handleX} y={-pt.windowH * 0.36} width={PULLTAB_HANDLE_LEN} height={pt.windowH * 0.72} rx="2"
+        fill="#f0dfc0" stroke={activePullTab === pt.id ? '#157f75' : '#8d733d'} strokeWidth=".8" />
+      <rect x={-pt.windowW / 2} y={-pt.windowH / 2} width={pt.windowW} height={pt.windowH} fill="#e8dcc1"
+        stroke={activePullTab === pt.id ? '#157f75' : '#9f8d74'} strokeWidth={activePullTab === pt.id ? '1.3' : '.7'} />
+      <g clipPath={`url(#${clip})`} transform={`translate(${shiftX} 0)`}>
+        <ArtworkImage art={pt.art} x={-fit.w / 2} y={-fit.h / 2} w={fit.w} h={fit.h} />
+      </g>
+    </g>;
+  });
   const cover = (transparent: boolean) => (
     <g opacity={transparent ? 0.46 : 1} pointerEvents={transparent ? 'none' : undefined} clipPath={`url(#${id}-back)`}>
       <polygon points={back} fill={ink} stroke={transparent ? '#739caa' : '#e5eeea'} strokeWidth="2" />
       <polygon points={back} filter={`url(#${id}-grain)`} />
       {(view.front || transparent) && book.layers.filter((l) => l.surface === 'back').map((l) => sceneLayer(l, true))}
       {(view.front || transparent) && pageWheels('back')}
+      {(view.front || transparent) && pagePullTabs('back')}
     </g>
   );
   const order = (pts: Point3[]) => pts.reduce((sum, p) => sum + view.depth(p), 0) / pts.length;
@@ -215,6 +240,7 @@ export function BookScene({ book, angle, camera, selected, mechanismId, blockedM
         <polygon points={floor} filter={`url(#${id}-grain)`} pointerEvents="none" />
         {book.layers.filter((l) => l.surface === 'floor').map((l) => sceneLayer(l, true))}
         {pageWheels('floor')}
+        {pagePullTabs('floor')}
       </g>
       {!backLast && cover(false)}
       {spineSegments.slice(0, -1).map((line, i) => {

@@ -6,7 +6,7 @@
 // Pure and deterministic: ids come from keys, the unfolder's seed is the design's id.
 import type { Connection, ConnectionKind, Design, MakeSpec, MaterialProfile, Panel, V3, WallInsert } from './types';
 import type { EdgeKey, FaceKey, PEdge, Polyhedron } from './polyhedron';
-import { polyIssues, thickFaces, type PolyIssue } from './polyhedron';
+import { keyParts, polyIssues, thickFaces, type PolyIssue } from './polyhedron';
 import { addFreePanel, autoConnect, brimDepth, connectSeam, deletePanel, growPanel, jointWorks, laminateBoards, placeBoardOn, setClosure, setEnding, solve } from './ops';
 import { addSeamNet, boardId, seamId } from './seamNet';
 import { islandOrder, unfold, type Unfolding, type UnfoldIssue, type UnfoldSpec } from './unfold';
@@ -389,10 +389,84 @@ function build(d: Design, P: Polyhedron, spec: MakeSpec, unfolding?: Unfolding):
     if (pieces > bodies) issues.push({ kind: 'unfold', issue: { kind: 'split', n: pieces, why: split?.kind === 'split' ? split.why : 'overlap' } });
     return { unfolding: u, issues };
   }
-  const r = buildBoards(d, P, spec, mat, faces, last, issues);
-  r.issues.push(...growLids(d, P, spec));
-  if (spec.lid) lidLips(d, P, spec.lid);
+  const Pboards = d.sizeAs === 'inside' ? offsetPolyForInside(P, mat.thickness, open) : P;
+  const boardFaces = Object.values(Pboards.faces).filter((f) => !open.has(f.key));
+  const r = buildBoards(d, Pboards, spec, mat, boardFaces, last, issues);
+  r.issues.push(...growLids(d, Pboards, spec));
+  if (spec.lid) lidLips(d, Pboards, spec.lid);
   return r;
+}
+
+/**
+ * Shift every non-open face of `P` outward by `t` so boards placed with `side: -1` (material inward) leave the
+ * original polyhedron as the exact **inside** cavity (milestone 127 leftover: *Size is: Inside* for Make boards).
+ */
+export function offsetPolyForInside(P: Polyhedron, t: number, open: Set<FaceKey> = new Set()): Polyhedron {
+  if (!(t > 0)) return P;
+  const faceEdges = new Map<FaceKey, Map<string, PEdge>>();
+  for (const e of Object.values(P.edges)) {
+    (faceEdges.get(e.a) ?? faceEdges.set(e.a, new Map()).get(e.a)!).set(`${e.ea.ring}:${e.ea.i}`, e);
+    (faceEdges.get(e.b) ?? faceEdges.set(e.b, new Map()).get(e.b)!).set(`${e.eb.ring}:${e.eb.i}`, e);
+  }
+  const ringArea = (pts: { x: number; y: number }[]) => pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * p.y, 0) / 2;
+  const offsetRing = (fk: FaceKey, ringIdx: number, pts: { x: number; y: number }[]) => {
+    const n = pts.length;
+    if (n < 3) return pts;
+    const em = faceEdges.get(fk);
+    const lines = pts.map((a, i) => {
+      const b = pts[(i + 1) % n];
+      const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+      const ux = dx / L, uy = dy / L;
+      const nx = uy, ny = -ux;
+      const e = em?.get(`${ringIdx}:${i}`);
+      let s = 0;
+      if (e) {
+        const other = e.a === fk ? e.b : e.a;
+        const th = (e.dihedral * Math.PI) / 180;
+        const sinT = Math.sin(th), cosT = Math.cos(th);
+        if (Math.abs(sinT) > 1e-4) {
+          const raw = open.has(other) ? (t * cosT) / sinT : (t * (1 + cosT)) / sinT;
+          s = Math.max(-4 * t, Math.min(4 * t, raw));
+        }
+      }
+      return { px: a.x + nx * s, py: a.y + ny * s, dx: ux, dy: uy, nx, ny, s };
+    });
+    const out = pts.map((p, i) => {
+      const l1 = lines[(i - 1 + n) % n], l2 = lines[i];
+      const den = l1.dx * l2.dy - l1.dy * l2.dx;
+      if (Math.abs(den) < 1e-7) return { x: p.x + l2.nx * l2.s, y: p.y + l2.ny * l2.s };
+      const u = ((l2.px - l1.px) * l2.dy - (l2.py - l1.py) * l2.dx) / den;
+      return { x: l1.px + u * l1.dx, y: l1.py + u * l1.dy };
+    });
+    const a0 = ringArea(pts), a1 = ringArea(out);
+    if (!out.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)) || a0 * a1 <= 0 || Math.abs(a1) < 1e-4) return pts;
+    return out;
+  };
+  const faces: Polyhedron['faces'] = {};
+  for (const [k, f] of Object.entries(P.faces)) {
+    if (open.has(k)) {
+      faces[k] = f;
+      continue;
+    }
+    const o: V3 = [f.frame.o[0] + t * f.n[0], f.frame.o[1] + t * f.n[1], f.frame.o[2] + t * f.n[2]];
+    const outer = offsetRing(k, 0, f.outer);
+    const holes = f.holes.map((h, idx) => offsetRing(k, idx + 1, h));
+    const area = ringArea(outer) + holes.reduce((s, h) => s + ringArea(h), 0);
+    faces[k] = { ...f, frame: { ...f.frame, o }, outer, holes, area };
+  }
+  const edges: Polyhedron['edges'] = {};
+  for (const [k, e] of Object.entries(P.edges)) {
+    const fa = faces[e.a];
+    const ring = e.ea.ring === 0 ? fa.outer : fa.holes[e.ea.ring - 1];
+    const pa = ring?.[e.ea.i], pb = ring?.[(e.ea.i + 1) % ring.length];
+    if (!pa || !pb) {
+      edges[k] = e;
+      continue;
+    }
+    const p = faceAt(fa, pa), q = faceAt(fa, pb);
+    edges[k] = { ...e, p, q, len: v3len(v3sub(q, p)) };
+  }
+  return { ...P, faces, edges };
 }
 
 /** A lid by a cut's lip strip on boards is Make's own, by this prefix and the wall's face key. */
@@ -814,6 +888,19 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
     if (ch.kind === 'tabslot') feet.push(id);
     joined.add(e.key);
   }
+  // E2 follow-up: non-hole solid inner-ring walls (such as a torus's inner bore) are boards glued edge-to-face onto
+  // their host face's inside surface instead of being skipped as hole walls
+  for (const e of rings.inner) {
+    const host = e.ea.ring > 0 ? e.a : e.b, wall = host === e.a ? e.b : e.a;
+    const A = d.panels[ids[wall]], B = d.panels[ids[host]];
+    if (!A || !B || joined.has(e.key)) continue;
+    const ref = wall === e.a ? e.ea : e.eb;
+    const edge = findEdge(A, `e${ref.i}`)?.key;
+    if (!edge) continue;
+    const id = `s:${e.key}`;
+    d.connections[id] = { id, kind: 'butt', pref: 'butt', a: { panelId: A.id, edge }, b: { panelId: B.id, edge: FACE }, grown: false, angle: e.dihedral, dir: 'up', offset: 0, fingers: null, tabs: null, flap: null, foldDir: 'valley', auto: false, seam: true, src: e.key, why: 'joint.why.outsideAngle' };
+    joined.add(e.key);
+  }
   if (feet.length) {
     solve(d);
     // tabs that cannot be cut there (a slot past the host board's edge, or too near it): glued edge to face instead
@@ -834,21 +921,24 @@ function buildBoards(d: Design, P: Polyhedron, spec: MakeSpec, mat: MaterialProf
 }
 
 /**
- * The inner rings of a face graph's faces, told apart (SHAPES_STUDIO_PLAN.md E1): a hole's rim, whose wall goes into the
- * solid (the edge's inside angle under 180°), or a boss's foot, whose wall stands out of the face (over 180°). `feet`:
- * each host face's rings that are all boss feet (1-based, as `RingRef`); `pairs`: host and wall faces of a boss foot
- * (`a|b`, a before b); `holeWalls`: the faces that are a hole's wall.
+ * The inner rings of a face graph's faces, told apart (SHAPES_STUDIO_PLAN.md E1 + E2 follow-up):
+ * - a real hole's rim (`hole:` face key parts), whose wall goes into the solid (`dihedral <= 180°`);
+ * - a solid inner-ring wall (`inner`, e.g. a torus bore), whose wall goes into the solid (`dihedral <= 180°`) without being a `hole:`;
+ * - a boss's foot (`boss`), whose wall stands out of the face (`dihedral > 180°`).
  */
-export function rimRings(P: Polyhedron): { boss: PEdge[]; feet: Map<FaceKey, Set<number>>; pairs: Set<string>; holeWalls: Set<FaceKey> } {
+export function rimRings(P: Polyhedron): { boss: PEdge[]; inner: PEdge[]; feet: Map<FaceKey, Set<number>>; pairs: Set<string>; holeWalls: Set<FaceKey> } {
   const boss: PEdge[] = [];
+  const inner: PEdge[] = [];
   const holeWalls = new Set<FaceKey>();
   const byRing = new Map<string, boolean>();
+  const isHole = (key: FaceKey) => keyParts(key.replace(/^lid\//, '').replace(/\*\d+$/, '')).every((p) => p.startsWith('hole:'));
   for (const e of Object.values(P.edges)) {
     if (!e.ea.ring === !e.eb.ring) continue;
     const [host, ring, wall] = e.ea.ring > 0 ? [e.a, e.ea.ring, e.b] : [e.b, e.eb.ring, e.a];
     const isBoss = e.dihedral > 180 + 1e-6;
     if (isBoss) boss.push(e);
-    else holeWalls.add(wall);
+    else if (isHole(wall)) holeWalls.add(wall);
+    else inner.push(e);
     const k = `${host}\u0000${ring}`;
     byRing.set(k, (byRing.get(k) ?? true) && isBoss);
   }
@@ -859,9 +949,10 @@ export function rimRings(P: Polyhedron): { boss: PEdge[]; feet: Map<FaceKey, Set
     (feet.get(host) ?? feet.set(host, new Set()).get(host)!).add(Number(ring));
   }
   const pairs = new Set<string>();
-  for (const e of boss) pairs.add(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`);
+  for (const e of [...boss, ...inner]) pairs.add(e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`);
+  const wallOf = (e: PEdge) => (e.ea.ring > 0 ? e.b : e.a);
   // a wall that is also a hole's wall elsewhere stays left out (the hole's rim cannot be joined)
-  return { boss: boss.filter((e) => !holeWalls.has(e.a === (e.ea.ring > 0 ? e.a : e.b) ? e.b : e.a)), feet, pairs, holeWalls };
+  return { boss: boss.filter((e) => !holeWalls.has(wallOf(e))), inner: inner.filter((e) => !holeWalls.has(wallOf(e))), feet, pairs, holeWalls };
 }
 
 /** Does a board corner along e take a joint (30–150°; an inside corner, past 180°, read from its other side): its boards are not trimmed. */

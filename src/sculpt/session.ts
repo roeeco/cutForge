@@ -22,6 +22,18 @@ export function shapeFrame(sc: Sculpt, id: string): SketchFrame | null {
   const s = sc.shapes[id];
   if (!s?.sketch) return null;
   const M = sketchMatrix(sc, id);
+  // arbitrarily tilted upright/face sketch: preserve full orthonormal basis
+  if (s.sketch.plane === 'upright' && Math.abs(s.q[0]) + Math.abs(s.q[2]) > 1e-6) {
+    const U = m4Unscaled(M);
+    const plane: SketchPlane = {
+      kind: 'face',
+      o: [M[12], M[13], M[14]],
+      u: [U[0], U[1], U[2]],
+      v: [U[4], U[5], U[6]],
+      n: [U[8], U[9], U[10]],
+    };
+    return { plane, M, rigid: isRigid(M) };
+  }
   // the plane as the sketch tool would make it (for a new shape on the same plane)
   const ang = (((2 * Math.atan2(s.q[1], s.q[3]) * 180) / Math.PI) % 360 + 360) % 360;
   const plane: SketchPlane = s.sketch.plane === 'floor' ? { kind: 'floor' } : { kind: 'upright', o: [...s.at] as [number, number, number], ang };
@@ -65,9 +77,9 @@ export function writeSketch(d: Design, o: { shapeId: string | null; plane: Sketc
     return o.shapeId;
   }
   const id = addShape(d, { ...sketchShape(o.plane, o.draft, o.mode, h), color: shapeColor(Object.keys(d.sculpt?.shapes ?? {}).length) }, o.into);
-  // a new solid is not made inside another: it is moved beside them (milestone 139)
+  // a new solid is not made inside another unless anchored onto a picked face (milestone 139 / Phase C)
   const sc = d.sculpt;
-  const move = id && !o.into && sc && sc.order.includes(id) ? besideOthers(sc, id) : null;
+  const move = o.plane.kind !== 'face' && id && !o.into && sc && sc.order.includes(id) ? besideOthers(sc, id) : null;
   if (move) moveShapes(d, [id], move);
   return id;
 }

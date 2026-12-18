@@ -6,6 +6,7 @@ const View = lazy(() => import('./SculptView3D').then((m) => ({ default: m.Sculp
 const Rail = lazy(() => import('./SculptRail').then((m) => ({ default: m.SculptRail })));
 const Sketch = lazy(() => import('./SketchView2D').then((m) => ({ default: m.SketchView2D })));
 const Card = lazy(() => import('./SculptCard').then((m) => ({ default: m.SculptCard })));
+const Outliner = lazy(() => import('./ShapesOutliner').then((m) => ({ default: m.ShapesOutliner })));
 
 export const LazySculptView = () => (
   <Suspense fallback={null}>
@@ -25,5 +26,10 @@ export const LazySculptCard = () => (
 export const LazySketchView = () => (
   <Suspense fallback={null}>
     <Sketch />
+  </Suspense>
+);
+export const LazyShapesOutliner = () => (
+  <Suspense fallback={null}>
+    <Outliner />
   </Suspense>
 );

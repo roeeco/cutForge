@@ -46,7 +46,7 @@ import { validate } from '../model/validate';
 import { placeText } from './View3D';
 import { MATERIAL_COLORS, boardTintCss } from './palette';
 import { panelLabel } from '../model/names';
-import { annotations } from '../export/annotate';
+import { annotations, glueAreaPolys } from '../export/annotate';
 import { materialName } from '../ui/materialName';
 import { snapAngle } from './widgets';
 import { ConfirmBarHtml, PendingBarHtml } from './panelTool';
@@ -964,7 +964,22 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                     </text>
                   );
                 })}
-              {/* milestone 89: its blank size and where the glue goes (the names are shown above already) */}
+              {/* milestone 89 & 131: blank size, shaded glue areas, and where the glue goes */}
+              {dims &&
+                glueAreaPolys(d, pl.copy).map((poly, k) => (
+                  <polygon
+                    key={`glue${k}`}
+                    points={poly
+                      .map((q) => {
+                        const r = applyX(pl.xf, q);
+                        return `${r.x + pl.ox},${pl.H - r.y}`;
+                      })
+                      .join(' ')}
+                    className="plan-glue-area"
+                    pointerEvents="none"
+                    data-testid={pl.copy.copy === 0 ? 'ann-glue-area' : undefined}
+                  />
+                ))}
               {dims &&
                 annotations(d, pl.copy, (id) => panelLabel(d, id, t), t('unit.mm'))
                   .filter((a) => a.kind !== 'name')

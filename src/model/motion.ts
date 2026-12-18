@@ -23,6 +23,16 @@ export const SWING_OPEN_DEG = 105;
 export const slidePlay = (t: number, clearance = 0): number =>
   Math.max(0.25, Math.min(0.6, clearance > 0 ? clearance * 2.5 : t * 0.08));
 
+/** Calibrated running-fit linear clearance, falling back to `slidePlay`. */
+export const runningPlay = (m: Pick<MaterialProfile, 'thickness' | 'clearance' | 'runningClearance'>): number =>
+  m.runningClearance !== undefined && Number.isFinite(m.runningClearance) && m.runningClearance >= 0
+    ? m.runningClearance : slidePlay(m.thickness, m.clearance);
+
+/** Calibrated running-fit bore clearance for self-cut axles, falling back to `SELF_BORE_PLAY`. */
+export const borePlay = (m: Pick<MaterialProfile, 'runningClearance'>): number =>
+  m.runningClearance !== undefined && Number.isFinite(m.runningClearance) && m.runningClearance >= 0
+    ? m.runningClearance : SELF_BORE_PLAY;
+
 const normP2 = (v: P2): P2 => {
   const n = Math.hypot(v.x, v.y) || 1;
   return { x: v.x / n, y: v.y / n };
@@ -675,8 +685,10 @@ export function reconcileMotions(d: Design): void {
       }
 
       if (m.style === 'knuckle') {
-        const boreD = Math.round((t * Math.SQRT2 + SELF_BORE_PLAY) * 1000) / 1000;
-        const pinHoleD = m.fastener === 'self' ? boreD : Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_ROTOR_PLAY) * 1000) / 1000;
+        const bPlay = borePlay(mA);
+        const boreD = Math.round((t * Math.SQRT2 + bPlay) * 1000) / 1000;
+        const { host: hostD, rotor: rotorD } = splitPinBores(SPLIT_PIN_SHAFT_D, mA.runningClearance);
+        const pinHoleD = m.fastener === 'self' ? boreD : rotorD;
         const webA = Math.max(minWeb(mA), minWeb(matOf(d, B.id))) + 0.5;
         const inset = Math.max(boreD, pinHoleD) / 2 + webA;
         const rootMate = d.panels[netRoot(d, B.id)]?.mate;
@@ -730,8 +742,6 @@ export function reconcileMotions(d: Design): void {
           }
           m.helperIds = [hpinId, ...knIds];
         } else {
-          const hostD = Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_HOST_PLAY) * 1000) / 1000;
-          const rotorD = Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_ROTOR_PLAY) * 1000) / 1000;
           for (const [idx, pt] of [sitesA.c0, sitesA.c1].entries()) {
             A.details.push({
               id: `${prefix}kh${idx}`,
@@ -779,7 +789,9 @@ export function reconcileMotions(d: Design): void {
       const tA = tOf(d, A.id);
       const tB = tOf(d, B.id);
       const t = Math.round(Math.max(tA, tB) * 1000) / 1000;
-      const play = slidePlay(t, mA.clearance);
+      const play = runningPlay(mA);
+      const bPlay = borePlay(mA);
+      const spBores = splitPinBores(SPLIT_PIN_SHAFT_D, mA.runningClearance);
       const u = normP2(m.axis);
       const n = { x: -u.y, y: u.x };
       const rotDeg = Math.round((Math.atan2(u.y, u.x) * 180) / Math.PI * 100) / 100;
@@ -890,8 +902,8 @@ export function reconcileMotions(d: Design): void {
         const spacing = Math.max(12, 3 * t, Math.min(carriageL * 0.6, 28));
         const pinD =
           m.fastener === 'self'
-            ? Math.round((t * Math.SQRT2 + SELF_BORE_PLAY) * 1000) / 1000
-            : Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_ROTOR_PLAY) * 1000) / 1000;
+            ? Math.round((t * Math.SQRT2 + bPlay) * 1000) / 1000
+            : spBores.rotor;
         const slotW = Math.round((travelSpan + spacing + pinD) * 100) / 100;
 
         A.details.push({
@@ -909,7 +921,7 @@ export function reconcileMotions(d: Design): void {
 
         // Two spaced guide pins in mover (keeps carriage strictly linear)
         const bCenter = { x: B.w / 2, y: B.h / 2 };
-        const hostPinSize = m.fastener === 'self' ? t : Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_HOST_PLAY) * 1000) / 1000;
+        const hostPinSize = m.fastener === 'self' ? t : spBores.host;
         for (const [pidx, dir] of [-0.5, 0.5].entries()) {
           const bx = bCenter.x + u.x * (spacing * dir);
           const by = bCenter.y + u.y * (spacing * dir);
@@ -966,8 +978,8 @@ export function reconcileMotions(d: Design): void {
         dropHelpers([guideLId, guideRId, coverId, stopId, bridgeId, pin2Id]);
         const pinD =
           m.fastener === 'self'
-            ? Math.round((t * Math.SQRT2 + SELF_BORE_PLAY) * 1000) / 1000
-            : Math.round((SPLIT_PIN_SHAFT_D + SPLIT_PIN_ROTOR_PLAY) * 1000) / 1000;
+            ? Math.round((t * Math.SQRT2 + bPlay) * 1000) / 1000
+            : spBores.rotor;
         const slotW = Math.round((travelSpan + pinD) * 100) / 100;
 
         A.details.push({
@@ -1024,10 +1036,11 @@ export function reconcileMotions(d: Design): void {
     const washerId = `mh_${m.id}_washer`;
 
     if (m.fastener === 'self') {
-      const tA = tOf(d, A.id);
+      const mA = matOf(d, A.id);
+      const tA = mA.thickness;
       const tB = tOf(d, B.id);
       const t = Math.round(Math.max(tA, tB) * 1000) / 1000;
-      const boreD = m.sharedShaft ? t : Math.round((t * Math.SQRT2 + SELF_BORE_PLAY) * 1000) / 1000;
+      const boreD = m.sharedShaft ? t : Math.round((t * Math.SQRT2 + borePlay(mA)) * 1000) / 1000;
 
       if (!hasCompatibleCut(A, m.at.x, m.at.y, 'rect', t)) {
         A.details.push({
@@ -1068,7 +1081,6 @@ export function reconcileMotions(d: Design): void {
         });
       }
 
-      const mA = matOf(d, A.id);
       const totalLen = tA + tB + t + snapDepth(mA);
       const headW = Math.max(t * 2.5, t + 4);
       const barb = barbHeight(mA);
@@ -1099,7 +1111,7 @@ export function reconcileMotions(d: Design): void {
     } else {
       // 'splitPin': 3.5 mm classroom split pin (סיכה מתפצלת), local non-through cuts only
       const shaftD = m.shaftD ?? SPLIT_PIN_SHAFT_D;
-      const { host: hostD, rotor: rotorD } = splitPinBores(shaftD);
+      const { host: hostD, rotor: rotorD } = splitPinBores(shaftD, matOf(d, A.id).runningClearance);
 
       if (!hasCompatibleCut(A, m.at.x, m.at.y, 'circle', hostD)) {
         A.details.push({

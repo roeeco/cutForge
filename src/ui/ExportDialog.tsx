@@ -15,7 +15,7 @@ import { sheetsToDxf } from '../export/dxf';
 import { validate } from '../model/validate';
 import { pieceCopies } from '../model/pack';
 import { issueVars, panelLabel } from '../model/names';
-import { annotationContours, annotations } from '../export/annotate';
+import { annotationContours, annotations, glueAreaPolys } from '../export/annotate';
 import { blocking } from '../easy/fix';
 import { IssueRows } from '../easy/IssueRows';
 import { shown, useFeature } from '../easy/features';
@@ -43,14 +43,31 @@ export function ExportDialog() {
   const [mode, setMode] = useState<KerfMode>('nominal');
   // milestone 89: names, blank sizes and glue areas on the GUIDE layer, when asked (off: the file is as before)
   const [annotate, setAnnotate] = useState(false);
+  // milestone 131 follow-up: opt-in engraved seam numbers on plywood Make models
+  const plyMake = d.material.kind === 'plywood' && !!d.make;
+  const [engraveSeams, setEngraveSeams] = useState(false);
+  const engraveSeamsOn = engraveSeams && plyMake;
   // E8: holding bridges in plywood outlines, so pieces stay in the sheet until it is all cut
   const plyHere = d.material.kind === 'plywood' && !hasPrints(d);
   const [bridges, setBridges] = useState(false);
   const bridgesOn = bridges && plyHere;
   const annF = shown(useFeature('export.annotations'));
   const prepared = useMemo(
-    () => prepareExport(d, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, annotate && annF ? (c) => annotationContours(annotations(d, c, (id) => panelLabel(d, id, t), t('unit.mm')).map((a) => (a.kind === 'glue' ? { ...a, text: t('ann.glue') } : a))) : undefined, { bridges: bridgesOn }),
-    [d, mode, t, annotate, annF, bridgesOn],
+    () =>
+      prepareExport(
+        d,
+        mode,
+        { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') },
+        (annotate && annF) || engraveSeamsOn
+          ? (c) => {
+              const all = annotations(d, c, (id) => panelLabel(d, id, t), t('unit.mm')).map((a) => (a.kind === 'glue' ? { ...a, text: t('ann.glue') } : a));
+              const list = annotate && annF ? all : all.filter((a) => a.kind === 'seam');
+              return annotationContours(list, { gluePolys: annotate && annF ? glueAreaPolys(d, c) : undefined, engraveSeams: engraveSeamsOn });
+            }
+          : undefined,
+        { bridges: bridgesOn },
+      ),
+    [d, mode, t, annotate, annF, bridgesOn, engraveSeamsOn],
   );
   const issues = useMemo(() => validate(d), [d]);
   // the problems at every level (U10); Workshop's export check also lists what is only good to know
@@ -326,6 +343,11 @@ export function ExportDialog() {
             {annF && (
               <label className="check" data-testid="export-annotate-row">
                 <input type="checkbox" checked={annotate} onChange={(e) => setAnnotate(e.target.checked)} data-testid="export-annotate" /> {t('export.annotate')}
+              </label>
+            )}
+            {plyMake && (
+              <label className="check" data-testid="export-engrave-seams-row">
+                <input type="checkbox" checked={engraveSeams} onChange={(e) => setEngraveSeams(e.target.checked)} data-testid="export-engrave-seams" /> {t('export.engraveSeams')}
               </label>
             )}
             {specF && (

@@ -6,7 +6,7 @@ import { buildShape, poseMatrix } from './build';
 import { kernelNow, scope } from './kernel';
 import { parentMatrix } from './tree';
 import { scaleSketch } from '../sketch/ops';
-import { m4, m4Apply, m4InvAffine, m4Mul, m4Unscaled, qRot } from './xform';
+import { m4, m4Apply, m4InvAffine, m4Mul, m4Unscaled, qConj, qRot } from './xform';
 
 const EPS = 1e-6;
 const same = (a: number, b: number) => Math.abs(a - b) < EPS;
@@ -75,11 +75,94 @@ function clampFactors(sc: Sculpt, id: string, f: V3): V3 {
   return out;
 }
 
+/**
+ * Smart Group Resize (Phase B): when scaling an axis-aligned non-hull group non-uniformly, keep holes and small
+ * nested parts (< 65% of the group span on that axis) at their original dimensions, pinned to the nearest face or
+ * scaled proportionally inside the group.
+ */
+export function smartScaleGroup(d: Design, groupId: string, f: V3, anchor: V3): boolean {
+  const sc = d.sculpt;
+  const g = sc?.shapes[groupId];
+  const k = kernelNow();
+  if (!sc || !g || g.kind !== 'group' || g.hull || g.stretch || !g.children?.length || isUniform(f) || !k) return false;
+  const gBox = shapeSize(sc, groupId);
+  if (!gBox) return false;
+  const scaledAxes = ([0, 1, 2] as const).filter((ax) => Math.abs(f[ax] - 1) > EPS);
+  if (!scaledAxes.length) return false;
+
+  const childBoxes = new Map<string, { min: V3; max: V3 }>();
+  const keptAxes = new Map<string, Set<number>>();
+  let anyKept = false;
+
+  scope(() => {
+    for (const cid of g.children!) {
+      const child = sc.shapes[cid];
+      if (!child) continue;
+      const m = buildShape(k, sc, cid);
+      if (m.isEmpty()) continue;
+      const bb = m.boundingBox();
+      const cBox = { min: [...bb.min] as V3, max: [...bb.max] as V3 };
+      childBoxes.set(cid, cBox);
+      const kept = new Set<number>();
+      for (const ax of scaledAxes) {
+        const gLen = gBox.max[ax] - gBox.min[ax];
+        const cLen = cBox.max[ax] - cBox.min[ax];
+        if (child.hole || (gLen > EPS && cLen < gLen * 0.65)) {
+          kept.add(ax);
+          anyKept = true;
+        }
+      }
+      keptAxes.set(cid, kept);
+    }
+  });
+
+  if (!anyKept) return false;
+  for (const cid of g.children) {
+    const child = sc.shapes[cid];
+    if (!child || !childBoxes.has(cid)) continue;
+    const kept = keptAxes.get(cid)!;
+    const needsScale = scaledAxes.some((ax) => !kept.has(ax));
+    if (needsScale && !alignedAxes(child.q)) return false;
+  }
+
+  for (const cid of g.children) {
+    const child = sc.shapes[cid];
+    const cBox = childBoxes.get(cid);
+    if (!child || !cBox || child.locked) continue;
+    const kept = keptAxes.get(cid)!;
+    const cf: V3 = [
+      kept.has(0) ? 1 : f[0],
+      kept.has(1) ? 1 : f[1],
+      kept.has(2) ? 1 : f[2],
+    ];
+    const shift: V3 = [0, 0, 0];
+    for (const ax of scaledAxes) {
+      if (!kept.has(ax)) continue;
+      const gMin = gBox.min[ax], gMax = gBox.max[ax], gLen = gMax - gMin;
+      const cMin = cBox.min[ax], cMax = cBox.max[ax], cMid = (cMin + cMax) / 2;
+      const nMin = anchor[ax] + (gMin - anchor[ax]) * f[ax];
+      const nMax = anchor[ax] + (gMax - anchor[ax]) * f[ax];
+      const dMin = cMin - gMin, dMax = gMax - cMax;
+      if (dMin <= gLen * 0.2 && dMin <= dMax) shift[ax] = (nMin + dMin) - cMin;
+      else if (dMax <= gLen * 0.2 && dMax < dMin) shift[ax] = (nMax - dMax) - cMax;
+      else shift[ax] = (anchor[ax] + (cMid - anchor[ax]) * f[ax]) - cMid;
+    }
+    const axMap = alignedAxes(child.q);
+    if (axMap && cf.some((x) => !same(x, 1))) {
+      const ownF: V3 = [cf[axMap[0]], cf[axMap[1]], cf[axMap[2]]];
+      const localAnchor = qRot(qConj(child.q), [anchor[0] - child.at[0], anchor[1] - child.at[1], anchor[2] - child.at[2]]);
+      scaleShape(d, cid, ownF, localAnchor);
+    }
+    child.at = [r6(child.at[0] + shift[0]), r6(child.at[1] + shift[1]), r6(child.at[2] + shift[2])];
+  }
+  return true;
+}
+
 /** Scale a shape by f along its own axes (x, up, z), keeping the point `anchor` (shape-local, same axes) fixed. */
-export function scaleShape(d: Design, id: string, f: V3, anchor: V3): void {
+export function scaleShape(d: Design, id: string, f: V3, anchor: V3, opts?: { smartGroup?: boolean }): void {
   const sc = d.sculpt;
   const s = sc?.shapes[id];
-  if (!sc || !s) return;
+  if (!sc || !s || s.locked) return;
   f = clampFactors(sc, id, f);
   if (f.every((x) => same(x, 1))) return;
   const uni = isUniform(f);
@@ -136,6 +219,7 @@ export function scaleShape(d: Design, id: string, f: V3, anchor: V3): void {
       break;
     }
     case 'group':
+      if (opts?.smartGroup && smartScaleGroup(d, id, f, anchor)) return;
       mulStretch(s, f);
       break;
   }

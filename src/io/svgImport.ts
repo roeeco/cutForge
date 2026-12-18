@@ -7,7 +7,7 @@ import type { P2 } from '../model/types';
 import { polygonArea } from '../geom/vec';
 
 export type ImportProblem = 'notSvg' | 'noClosed' | 'openDropped' | 'textDropped' | 'imageDropped' | 'simplified';
-export type SvgImport = { polys: P2[][]; w: number; h: number; problems: ImportProblem[] };
+export type SvgImport = { polys: P2[][]; openPaths?: P2[][]; w: number; h: number; problems: ImportProblem[] };
 
 type M = [number, number, number, number, number, number]; // a b c d e f
 const I: M = [1, 0, 0, 1, 0, 0];
@@ -174,10 +174,35 @@ function simplify(pts: P2[], tol: number): P2[] {
   return pts.filter((_, i) => keep[i]);
 }
 
-const MAX_POINTS = 4000;
+/** Douglas–Peucker for an open polyline. */
+function simplifyOpen(pts: P2[], tol: number): P2[] {
+  if (pts.length < 4) return pts;
+  const dp = (a: number, b: number, keep: boolean[]) => {
+    let best = -1, bd = tol;
+    const A = pts[a], B = pts[b];
+    const L = Math.hypot(B.x - A.x, B.y - A.y) || 1e-12;
+    for (let i = a + 1; i < b; i++) {
+      const P = pts[i];
+      const dd = Math.abs((B.x - A.x) * (A.y - P.y) - (A.x - P.x) * (B.y - A.y)) / L;
+      if (dd > bd) (bd = dd), (best = i);
+    }
+    if (best >= 0) {
+      keep[best] = true;
+      dp(a, best, keep);
+      dp(best, b, keep);
+    }
+  };
+  const keep = pts.map(() => false);
+  keep[0] = keep[pts.length - 1] = true;
+  dp(0, pts.length - 1, keep);
+  return pts.filter((_, i) => keep[i]);
+}
 
-/** Parse SVG text. Returns polygons in a unit box (-0.5..0.5, y up) plus the original aspect. */
-export function importSvg(text: string, parser: { parseFromString(s: string, t: string): Document } = new DOMParser()): SvgImport | { error: ImportProblem } {
+const MAX_POINTS = 4000;
+const MAX_LINE_POINTS = 500;
+
+/** Parse SVG text. Returns polygons (and optional open paths when `keepOpen` is true) in a unit box (-0.5..0.5, y up) plus the original aspect. */
+export function importSvg(text: string, parser: { parseFromString(s: string, t: string): Document } = new DOMParser(), opts: { keepOpen?: boolean } = {}): SvgImport | { error: ImportProblem } {
   let doc: Document;
   try {
     doc = parser.parseFromString(text, 'image/svg+xml');
@@ -188,6 +213,8 @@ export function importSvg(text: string, parser: { parseFromString(s: string, t: 
   if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.getElementsByTagName('parsererror').length) return { error: 'notSvg' };
   const problems = new Set<ImportProblem>();
   const rings: P2[][] = [];
+  const open: P2[][] = [];
+  const polyLen = (pts: P2[]) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
   const walk = (el: Element, m: M) => {
     const tag = el.nodeName.toLowerCase().replace(/^svg:/, '');
     if (['defs', 'clippath', 'mask', 'symbol', 'style', 'title', 'desc', 'metadata'].includes(tag)) return;
@@ -198,10 +225,14 @@ export function importSvg(text: string, parser: { parseFromString(s: string, t: 
         const a = pts[0], b = pts[pts.length - 1];
         if (pts.length > 2 && Math.hypot(a.x - b.x, a.y - b.y) < 1e-6) closed = true;
       }
-      if (!closed) return problems.add('openDropped');
       const tp = pts.map((p) => ap(mm, p));
       // a number like 1e999 (or a transform that overflows) is not a shape
       if (!tp.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) return;
+      if (!closed) {
+        if (!opts.keepOpen) return problems.add('openDropped');
+        if (tp.length >= 2 && polyLen(tp) > 1e-9) open.push(tp);
+        return;
+      }
       if (tp.length >= 3 && Math.abs(polygonArea(tp)) > 1e-9) rings.push(tp);
     };
     if (tag === 'path') for (const sp of parsePathData(el.getAttribute('d') ?? '')) add(sp.pts, sp.closed);
@@ -215,28 +246,37 @@ export function importSvg(text: string, parser: { parseFromString(s: string, t: 
       const pts: P2[] = [];
       for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] });
       add(pts, tag === 'polygon');
-    } else if (tag === 'line') problems.add('openDropped');
+    } else if (tag === 'line') {
+      if (opts.keepOpen) add([{ x: f('x1'), y: f('y1') }, { x: f('x2'), y: f('y2') }], false);
+      else problems.add('openDropped');
+    }
     else if (tag === 'text' || tag === 'tspan') problems.add('textDropped');
     else if (tag === 'image') problems.add('imageDropped');
     for (const ch of Array.from(el.children)) walk(ch, mm);
   };
   walk(root, I);
-  if (!rings.length) return { error: problems.has('textDropped') ? 'textDropped' : problems.has('imageDropped') ? 'imageDropped' : 'noClosed' };
+  if (!rings.length && !open.length) return { error: problems.has('textDropped') ? 'textDropped' : problems.has('imageDropped') ? 'imageDropped' : 'noClosed' };
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const r of rings) for (const p of r) (minX = Math.min(minX, p.x)), (maxX = Math.max(maxX, p.x)), (minY = Math.min(minY, p.y)), (maxY = Math.max(maxY, p.y));
+  for (const r of open) for (const p of r) (minX = Math.min(minX, p.x)), (maxX = Math.max(maxX, p.x)), (minY = Math.min(minY, p.y)), (maxY = Math.max(maxY, p.y));
   const w = maxX - minX, h = maxY - minY;
-  if (w <= 0 || h <= 0) return { error: 'noClosed' };
+  if (w <= 0 && h <= 0) return { error: 'noClosed' };
+  const bw = Math.max(w, 1e-6), bh = Math.max(h, 1e-6);
   let polys = rings;
-  const total = polys.reduce((n, r) => n + r.length, 0);
-  if (total > MAX_POINTS) {
-    let tol = Math.max(w, h) * 0.0005;
-    while (polys.reduce((n, r) => n + r.length, 0) > MAX_POINTS && tol < Math.max(w, h) * 0.02) {
+  let openPolys = open;
+  const total = polys.reduce((n, r) => n + r.length, 0) + openPolys.reduce((n, r) => n + r.length, 0);
+  if (total > MAX_POINTS || openPolys.some((r) => r.length > MAX_LINE_POINTS)) {
+    let tol = Math.max(bw, bh) * 0.0005;
+    while ((polys.reduce((n, r) => n + r.length, 0) + openPolys.reduce((n, r) => n + r.length, 0) > MAX_POINTS || openPolys.some((r) => r.length > MAX_LINE_POINTS)) && tol < Math.max(bw, bh) * 0.05) {
       polys = rings.map((r) => simplify(r, tol)).filter((r) => r.length >= 3);
+      openPolys = open.map((r) => simplifyOpen(r, tol)).filter((r) => r.length >= 2);
       tol *= 2;
     }
     problems.add('simplified');
   }
   // unit box, y flipped to y-up
-  const unit = polys.map((r) => r.map((p) => ({ x: (p.x - minX) / w - 0.5, y: 0.5 - (p.y - minY) / h })));
-  return { polys: unit, w, h, problems: [...problems] };
+  const toUnit = (p: P2): P2 => ({ x: w > 0 ? (p.x - minX) / bw - 0.5 : 0, y: h > 0 ? 0.5 - (p.y - minY) / bh : 0 });
+  const unit = polys.map((r) => r.map(toUnit));
+  const unitOpen = openPolys.map((r) => r.map(toUnit));
+  return { polys: unit, ...(unitOpen.length ? { openPaths: unitOpen } : {}), w: bw, h: bh, problems: [...problems] };
 }

@@ -10,7 +10,7 @@ import { CLEARANCE, STRIP, TAB, artBase, artLeft, hasStep, points, remaining, ro
 import { closedReach, mechanismConflicts, mechanismsFor, stepCreases, vFoldPattern } from './mechanisms';
 import type { SpreadSize } from './sizes';
 import { sampleImage, sampleKind } from './sample';
-import { wheelFits, wheelGeometry, wheelsFor } from './attachments';
+import { PULLTAB_GLUE_TAB, PULLTAB_GUIDE_MARGIN, pullTabFits, pullTabGeometry, pullTabsFor, wheelFits, wheelGeometry, wheelsFor } from './attachments';
 import { vslotAlpha, vslotBeta, vslotFold, vslotLayout, vslotMount } from './vslot';
 
 export const CUTTER_MARK_INSET = 14;
@@ -27,7 +27,8 @@ export function outputPaper(size: SpreadSize, output: Output) {
 export function fabricationDesign(book: Book, output: Output) {
   const { w, h, margin } = outputPaper(book.size, output);
   const { width, depth } = book.size;
-  const design = createDesign({ ...MATERIALS[0], sheetW: w, sheetH: h });
+  const baseMat = book.material ?? MATERIALS[0];
+  const design = createDesign({ ...baseMat, sheetW: w, sheetH: h });
   design.sheetMargin = margin;
   design.sheetSpacing = 6;
   const spread = addRootPanel(design, 0, 0, width, 2 * depth);
@@ -143,7 +144,7 @@ export function fabricationDesign(book: Book, output: Output) {
   }
   for (const wheel of wheelsFor(book)) {
     if (!wheelFits(book, wheel)) throw new Error('wheel clearance');
-    const { diameter, rotorCentre, flatCentre, bore } = wheelGeometry(wheel, depth);
+    const { diameter, rotorCentre, flatCentre, bore } = wheelGeometry(wheel, depth, baseMat.runningClearance);
     const rotor = addRoundPanel(design, 0, 0, diameter, diameter, { shape: 'circle' });
     if (!rotor) throw new Error('wheel outline');
     addDetail(design, rotor, 'circle', 'cut', rotorCentre.x, rotorCentre.y, bore.rotor, bore.rotor, `rotor-${wheel.id}`);
@@ -160,11 +161,35 @@ export function fabricationDesign(book: Book, output: Output) {
       }
     }
   }
+  const runPlay = baseMat.runningClearance ?? 0.4;
+  for (const pt of pullTabsFor(book)) {
+    if (!pullTabFits(book, pt)) throw new Error('pulltab clearance');
+    const g = pullTabGeometry(pt, depth, baseMat.thickness, runPlay);
+    addDetail(design, spread, 'rect', 'cut', g.windowFlat.cx, g.windowFlat.cy, g.windowFlat.w, g.windowFlat.h, `window-${pt.id}`);
+    for (const sign of [-1, 1]) {
+      const gy = g.windowFlat.cy + sign * (g.stripH / 2 + runPlay / 2 + PULLTAB_GLUE_TAB / 2) - PULLTAB_GLUE_TAB / 2;
+      tab(spread, g.windowFlat.cx - g.bridgeW / 2, gy, g.bridgeW, PULLTAB_GLUE_TAB);
+    }
+    const strip = addRootPanel(design, 0, 0, g.stripW, g.stripH);
+    const artX = pt.direction === 'right' ? 0 : g.stripW - pt.windowW;
+    print(strip, pt.art, pt.windowW, pt.windowH, { x: artX, y: PULLTAB_GUIDE_MARGIN });
+    const handleCx = pt.direction === 'right' ? g.stripW - 7 : 7;
+    const arrowDir = pt.direction === 'right' ? 3 : -3;
+    addLine(design, strip, [{ x: handleCx - arrowDir, y: g.stripH / 2 }, { x: handleCx + arrowDir, y: g.stripH / 2 }], 'guide');
+    const bridge = addRootPanel(design, 0, 0, g.bridgeW, g.bridgeH);
+    tab(bridge, 0.5, 0.5, g.bridgeW - 1, PULLTAB_GLUE_TAB - 1);
+    tab(bridge, 0.5, g.bridgeH - PULLTAB_GLUE_TAB + 0.5, g.bridgeW - 1, PULLTAB_GLUE_TAB - 1);
+  }
   return { design, spread, standing, supports, mountain };
 }
 
 export async function loadArtwork(book: Book) {
-  const ids = [...new Set([...book.layers.map((layer) => layer.art.id), ...wheelsFor(book).map((w) => w.art.id), ...book.mechanisms.flatMap((m) => m.kind === 'vfold' && m.art ? [m.art.id] : [])])];
+  const ids = [...new Set([
+    ...book.layers.map((layer) => layer.art.id),
+    ...wheelsFor(book).map((w) => w.art.id),
+    ...pullTabsFor(book).map((p) => p.art.id),
+    ...book.mechanisms.flatMap((m) => m.kind === 'vfold' && m.art ? [m.art.id] : []),
+  ])];
   const images = await Promise.all(ids.map(async (id): Promise<[string, PrintImage]> => {
     const kind = sampleKind(id);
     const file = kind ? sampleImage(kind) : await imageDataUrl(id);
@@ -184,6 +209,7 @@ export type PrintLabels = {
   sheet: string; name: string; fromLeft: string; floor: string; back: string; support: string;
   step: string; stepInstructions: string; mountedInstructions: string; artBottom: string; artLeft: string; vfold: string; vfoldInstructions: string;
   wheel?: string; wheelInstructions?: string;
+  pulltab?: string; pulltabInstructions?: string;
   vslot: string; vslotInstructions: string; vslotAngle: string; vslotLean: string; vslotMount: string; mountSlot: string; mountTab: string; unit: string;
 };
 
@@ -234,6 +260,9 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
   const wheelRows = wheelsFor(book).map((wheel) =>
     `<li><bdi>${esc(wheel.art.name)}</bdi> · ${esc(wheel.host.face === 'floor' ? labels.floor : labels.back)} · ${unit(wheel.fastener.shaft)}</li>`).join('');
   const wheelNotes = wheelRows ? `<h3>${esc(labels.wheel ?? 'Artwork wheel')}</h3><p>${esc(labels.wheelInstructions ?? 'Supply one split pin per wheel. Test the pin in scrap card. Push it through the wheel and the matching page bore, then flatten both legs behind the page. Turn the wheel and check the closed stack for rubbing.')}</p><ul>${wheelRows}</ul>` : '';
+  const pullRows = pullTabsFor(book).map((pt) =>
+    `<li><bdi>${esc(pt.art.name)}</bdi> · ${esc(pt.host.face === 'floor' ? labels.floor : labels.back)} · ${unit(pt.travel)}</li>`).join('');
+  const pullNotes = pullRows ? `<h3>${esc(labels.pulltab ?? 'Pull-tab reveal')}</h3><p>${esc(labels.pulltabInstructions ?? 'Cut the page window, slider strip, and guide bridge. Slide the strip behind the page under the guide bridge and glue only the two outer bridge tabs.')}</p><ul>${pullRows}</ul>` : '';
   return `<!doctype html><html dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(book.title)}</title><style>
   @page { size: ${w}mm ${h}mm; margin: 0 } body{margin:0;font:11pt system-ui;color:#25282b} .page{break-after:page} .page:last-child{break-after:auto}
   .guide{box-sizing:border-box; min-height:${h}mm;padding:16mm} .guide p{line-height:1.6}
@@ -242,6 +271,6 @@ export function printDocument(book: Book, images: Map<string, PrintImage>, outpu
   @media print{.controls{display:none}}
   </style></head><body><button class="controls" onclick="window.print()">${esc(labels.print)}</button>
   <section class="guide page"><h1>${esc(book.title)}</h1><h2>${esc(labels.title)}</h2><p>${esc(labels.actual)}</p>${standing.length ? `<p>${esc(labels.instructions)}</p>` : ''}
-  <p>${esc(labels.legend)}</p>${table}${vslotNotes}${mechanismNotes}${wheelNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
+  <p>${esc(labels.legend)}</p>${table}${vslotNotes}${mechanismNotes}${wheelNotes}${pullNotes}<div class="scale"></div><p>${esc(labels.scale)}</p></section>
   ${sheets.map((s) => printSheet(s, images, marks, labels, mountain)).join('')}</body></html>`;
 }

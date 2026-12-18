@@ -3,29 +3,37 @@
 // ghost with a height arrow, ✓), size arrows, the 3D gizmo and groups.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, Grid, OrbitControls } from '@react-three/drei';
+import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Quat, Sculpt, Shape3, V3 } from '../../model/types';
+import { newId } from '../../model/ops';
 import { buildShape, shapeMatrix } from '../build';
 import { kernelNow, type Manifold } from '../kernel';
-import { addShape, defaultPrimitive, HEIGHT_KINDS, moveShapes, parentMatrix, parentOf, primitiveHeightArg, primitiveShape, shapeNumber, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
+import { addShape, defaultPrimitive, duplicateShapes, HEIGHT_KINDS, moveShapes, parentMatrix, parentOf, primitiveHeightArg, primitiveShape, shapeNumber, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
+import { alignFaces, carryShapesOntoFace } from '../arrange';
+import { splitPlaneOf } from '../split';
+import { patternCopies, selectionCenter, type PatternSpec } from '../pattern';
+import { sectionBounds, sectionPlaneValues, type SectionAxis } from '../section';
 import { ScaleFrame } from './ScaleFrame';
+import { AlignOverlay3D } from './AlignOverlay3D';
+import { SculptContextMenu, type ContextMenuState } from './SculptContextMenu';
 import { isIdQ, m4, m4Mul, qConj, qMul, qRot, Q_ID } from '../xform';
 import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
 import { materialRoughness, materialTint } from './colors';
 import { faceAtHit, featuresOf, moved, snapOnFace, snapTranslate, snapTurn, type Features, type SnapFace, type SnapMark } from '../snap';
 import { showSnap, SnapMarks, snapSets } from './SnapMarks';
-import { Gizmo, OverlayContext, PushPull, mmPerPx, useRayFromScreen } from '../../views/widgets';
+import { Gizmo, HTML_Z, OverlayContext, PushPull, StageHtml, mmPerPx, useRayFromScreen } from '../../views/widgets';
 import { ConfirmBar } from '../../views/panelTool';
 import { STAGE } from '../../views/palette';
 import { Icon } from '../../ui/icons';
-import { NumField } from '../../ui/NumField';
+import { NumField, evalNumber } from '../../ui/NumField';
+import { fmtNum } from '../../i18n';
 import { SketchLayer } from './SketchLayer';
 import { SketchMode, stageCamera } from './SketchCard';
 import { revolveBlocked } from '../sketch';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { activePartner, leaveGroup, pickPartner, stopPartner } from './commands';
+import { activePartner, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
@@ -68,13 +76,16 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, hovere
   // P1: a selected shape keeps its own colour (two selected shapes stay told apart), tinted and outlined; S4: in the
   // working material's look unless the stage's *Colours* is on
   const plain = useStore((st) => !!st.viewPrefs.shapeColours);
+  const seeThrough = useStore((st) => !!st.viewPrefs.seeThrough);
   const own = s.color ?? shapeColor(index);
   const color = plain ? own : materialTint(d.material.kind, own);
   const rough = plain ? 0.75 : materialRoughness(d.material.kind);
+  const translucent = dim || ghost || seeThrough;
+  const matOpacity = ghost ? 0.6 : dim ? 0.25 : seeThrough ? 0.35 : 1;
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} onPointerMove={onMove} onPointerOut={onOut} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
-        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={dim || ghost ? 'see-through' : 'solid'} color={color} roughness={rough} transparent={dim || ghost} opacity={ghost ? 0.6 : dim ? 0.25 : 1} depthWrite={!dim} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
+        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={translucent ? 'see-through' : 'solid'} color={color} roughness={rough} transparent={translucent} opacity={matOpacity} depthWrite={!translucent} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
       </mesh>
       {/* every shape shows its edges (owner, 2026-12-17), drawn after the overlap's stripes so the forms read through
           them; stronger when selected, teal when a click would pick it */}
@@ -126,30 +137,118 @@ function OverlapMesh({ m, matrix }: { m: Manifold; matrix: ReturnType<typeof par
   );
 }
 
+function MoveDeltaInput({ label, value, onCommit, testId }: { label: string; value: number; onCommit: (v: number) => void; testId: string }) {
+  const [text, setText] = useState(() => fmtNum(value, 1));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) setText(fmtNum(value, 1));
+  }, [value, editing]);
+  const commit = (raw: string) => {
+    setEditing(false);
+    const v = evalNumber(raw, value);
+    if (v === null) return setText(fmtNum(value, 1));
+    if (Math.abs(v - value) > 1e-6) onCommit(v);
+    setText(fmtNum(v, 1));
+  };
+  return (
+    <label>
+      <span className="k">{label}</span>
+      <input
+        inputMode="decimal"
+        value={text}
+        onFocus={(e) => {
+          setEditing(true);
+          e.target.select();
+        }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={(e) => commit(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            commit(e.currentTarget.value);
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            setText(fmtNum(value, 1));
+            setEditing(false);
+            e.currentTarget.blur();
+          }
+          if (e.key !== 'Tab') e.stopPropagation();
+        }}
+        data-testid={testId}
+      />
+    </label>
+  );
+}
+
 /** The 3D gizmo for the selected shapes: a square and two arrows on the floor, a lift arrow, and three rings. */
 function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' | 'turn' }) {
   const { camera, size } = useThree();
   const sc = d.sculpt!;
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
+  const localAxes = useStore((s) => !!s.sculpt.localAxes);
   const st = useStore.getState;
   const startBox = useRef<Box3 | null>(null);
+  const dragDelta = useRef<V3>([0, 0, 0]);
+  const cloneIds = useRef<string[] | null>(null);
+  const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
+  const selKey = ids.join(',');
+  useEffect(() => setLastMove(null), [selKey, mode]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLastMove(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // P5: what the moving shapes snap with and to, read where the drag started
   const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
   const at: V3 = [centre[0], box.min[1], centre[2]];
-  const begin = () => {
+  const singleQ = localAxes && ids.length === 1 && sc.shapes[ids[0]] ? worldPose(sc, ids[0]).q : null;
+  const planeAx: V3 = singleQ ? qRot(singleQ, [1, 0, 0]) : [1, 0, 0];
+  const planeAy: V3 = singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1];
+  const planeN: V3 = singleQ ? qRot(singleQ, [0, 1, 0]) : [0, 1, 0];
+  const liftAx: V3 = singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1];
+  const liftAy: V3 = planeN;
+  const liftN: V3 = planeAx;
+  const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
+    setLastMove(null);
+    dragDelta.current = [0, 0, 0];
+    cloneIds.current = ev?.altKey && mode === 'move' ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
     startBox.current = unionBox(ids.map((id) => worldBox(base.sculpt!, id)));
     sets.current = snapSets(base.sculpt!, ids);
   };
   const end = (cancel: boolean) => {
+    const [dx, dy, dz] = dragDelta.current;
+    const created = cloneIds.current;
+    dragDelta.current = [0, 0, 0];
     startBox.current = null;
     sets.current = null;
+    cloneIds.current = null;
     showSnap(null);
     if (cancel) st().cancel();
-    else st().commit();
+    else {
+      st().commit();
+      if (created && Math.hypot(dx, dy, dz) > 1e-4) st().select(shapeSel(created));
+      else if (Math.hypot(dx, dy, dz) > 1e-4) setLastMove({ key: selKey, dx, dy, dz });
+    }
+  };
+  const applyOff = (off: V3) => {
+    const created = cloneIds.current;
+    if (created) st().preview((dd) => void duplicateShapes(dd as Design, ids, off, created));
+    else st().preview((dd) => moveShapes(dd as Design, ids, off));
+  };
+  const refineMove = (axis: 0 | 1 | 2, nextDisplay: number) => {
+    if (!lastMove) return;
+    const nextWorld = axis === 2 ? -nextDisplay : nextDisplay;
+    const curWorld = axis === 0 ? lastMove.dx : axis === 1 ? lastMove.dy : lastMove.dz;
+    const diff = nextWorld - curWorld;
+    if (Math.abs(diff) < 1e-6) return;
+    const off: V3 = [axis === 0 ? diff : 0, axis === 1 ? diff : 0, axis === 2 ? diff : 0];
+    st().apply((dd) => moveShapes(dd as Design, ids, off));
+    setLastMove({ ...lastMove, [axis === 0 ? 'dx' : axis === 1 ? 'dy' : 'dz']: nextWorld });
   };
   const tol = () => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...at));
   /** Snap a move (P5): corners, edges and faces of the shapes round it; grid only with Alt or smart snapping off. */
@@ -168,65 +267,93 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     showSnap(r ? [r.mark] : null);
     return r ? r.deg : deg;
   };
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const showDelta = !!(lastMove && lastMove.key === selKey && mode === 'move');
+  const showDy = showDelta && Math.abs(lastMove.dy) > 1e-4;
   return (
     <>
       <Gizmo
         at={at}
-        ax={[1, 0, 0]}
-        ay={[0, 0, -1]}
-        n={[0, 1, 0]}
+        ax={planeAx}
+        ay={planeAy}
+        n={planeN}
         modes={mode === 'move' ? ['pad', 'x', 'y'] : ['ring']}
         onMove={(du, dv, ev) => {
-          begin();
-          const [x, , z] = snapped([gridSnap(du, ev), 0, gridSnap(-dv, ev)], [[1, 0, 0], [0, 0, 1]], ev);
-          st().preview((dd) => moveShapes(dd as Design, ids, [x, 0, z]));
-          return { du: x, dv: -z };
+          begin(ev);
+          let su = du, sv = dv;
+          let free: V3[] = [planeAx, planeAy];
+          if (ev?.shiftKey) {
+            if (Math.abs(su) >= Math.abs(sv)) { sv = 0; free = [planeAx]; }
+            else { su = 0; free = [planeAy]; }
+          }
+          const gu = gridSnap(su, ev), gv = gridSnap(sv, ev);
+          const raw: V3 = [
+            gu * planeAx[0] + gv * planeAy[0],
+            gu * planeAx[1] + gv * planeAy[1],
+            gu * planeAx[2] + gv * planeAy[2],
+          ];
+          const off = snapped(raw, free, ev);
+          dragDelta.current = off;
+          applyOff(off);
+          return { du: dot(off, planeAx), dv: dot(off, planeAy) };
         }}
         onRotate={(deg) => {
           begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, [0, 1, 0], deg, centre));
+          st().preview((dd) => turnShapes(dd as Design, ids, planeN, deg, centre));
         }}
-        turnSnap={turnSnap([0, 1, 0])}
+        turnSnap={turnSnap(planeN)}
         onEnd={end}
         testId="shape-gizmo"
         ringColor="#3a9a4a"
       />
       <Gizmo
         at={at}
-        ax={[0, 0, -1]}
-        ay={[0, 1, 0]}
-        n={[1, 0, 0]}
+        ax={liftAx}
+        ay={liftAy}
+        n={liftN}
         modes={mode === 'move' ? ['y'] : ['ring']}
         onMove={(_du, dv, ev) => {
-          begin();
-          const y = snapped([0, gridSnap(dv, ev), 0], [[0, 1, 0]], ev)[1];
-          st().preview((dd) => moveShapes(dd as Design, ids, [0, y, 0]));
-          return { du: 0, dv: y };
+          begin(ev);
+          const gv = gridSnap(dv, ev);
+          const raw: V3 = [gv * liftAy[0], gv * liftAy[1], gv * liftAy[2]];
+          const off = snapped(raw, [liftAy], ev);
+          dragDelta.current = off;
+          applyOff(off);
+          return { du: 0, dv: dot(off, liftAy) };
         }}
         onRotate={(deg) => {
           begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, [1, 0, 0], deg, centre));
+          st().preview((dd) => turnShapes(dd as Design, ids, liftN, deg, centre));
         }}
-        turnSnap={turnSnap([1, 0, 0])}
+        turnSnap={turnSnap(liftN)}
         onEnd={end}
         testId="shape-lift"
         ringColor="#d4543c"
       />
       {mode === 'turn' && <Gizmo
         at={at}
-        ax={[1, 0, 0]}
-        ay={[0, 1, 0]}
-        n={[0, 0, 1]}
+        ax={planeAx}
+        ay={liftAy}
+        n={liftAx}
         modes={['ring']}
         onRotate={(deg) => {
           begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, [0, 0, 1], deg, centre));
+          st().preview((dd) => turnShapes(dd as Design, ids, liftAx, deg, centre));
         }}
-        turnSnap={turnSnap([0, 0, 1])}
+        turnSnap={turnSnap(liftAx)}
         onEnd={end}
         testId="shape-turn-z"
         ringColor="#2f6feb"
       />}
+      {showDelta && (
+        <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
+          <div className="move-delta-bar" dir="ltr" data-testid="move-delta-bar" onPointerDown={(e) => e.stopPropagation()}>
+            <MoveDeltaInput label="ΔX" value={lastMove.dx} onCommit={(v) => refineMove(0, v)} testId="move-dx" />
+            <MoveDeltaInput label="ΔZ" value={-lastMove.dz} onCommit={(v) => refineMove(2, v)} testId="move-dz" />
+            {showDy && <MoveDeltaInput label="ΔY" value={lastMove.dy} onCommit={(v) => refineMove(1, v)} testId="move-dy" />}
+          </div>
+        </StageHtml>
+      )}
     </>
   );
 }
@@ -400,6 +527,89 @@ function TileDrag({ kind }: { kind: Primitive }) {
   );
 }
 
+/** Carry existing selected shape(s) live onto any clicked face (`C`, `Shift` sinks halfway into the face). */
+function CarryLayer({ ids }: { ids: string[] }) {
+  const ray = useRayFromScreen();
+  const { gl, invalidate, scene, camera, size } = useThree();
+  const committed = useRef(false);
+  useEffect(() => {
+    committed.current = false;
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const idSet = new Set(ids);
+    const hitOther = (r: THREE.Ray) => {
+      const rc = new THREE.Raycaster(r.origin, r.direction);
+      const h = rc.intersectObjects(scene.children, true).find((x) => {
+        const sid = x.object.userData?.shapeId as string | undefined;
+        return typeof sid === 'string' && !idSet.has(sid);
+      });
+      const n = h?.face?.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+      return h && n ? { id: h.object.userData.shapeId as string, p: h.point, n } : null;
+    };
+    const move = (ev: PointerEvent) => {
+      if (document.elementFromPoint(ev.clientX, ev.clientY) !== gl.domElement) return;
+      const st = useStore.getState();
+      const k = kernelNow();
+      const base = st.txnBase ?? st.design;
+      const sc = base.sculpt;
+      if (!sc) return;
+      const r = ray(ev.clientX, ev.clientY);
+      const hit = hitOther(r);
+      const smart = !noSmartSnap(ev);
+      const tol = (p: V3) => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...p));
+      let pt: V3 | null = null;
+      let norm: V3 = [0, 1, 0];
+      let marks: SnapMark[] = [];
+      let face: SnapFace | null = null;
+      if (hit && k) {
+        const hn: V3 = [hit.n.x, hit.n.y, hit.n.z];
+        const F = featuresOf(k, sc, hit.id);
+        face = F ? faceAtHit(F, [hit.p.x, hit.p.y, hit.p.z], hn) : null;
+        norm = face?.n ?? hn;
+        pt = gridOnFace([hit.p.x, hit.p.y, hit.p.z], face, norm, ev);
+        const sn = face && smart ? snapOnFace(face, [hit.p.x, hit.p.y, hit.p.z], tol(pt)) : null;
+        if (sn) { pt = sn.p; marks = [sn.mark]; }
+      } else {
+        const fh = r.intersectPlane(floor, new THREE.Vector3());
+        if (fh) pt = [gridSnap(fh.x, ev), 0, gridSnap(fh.z, ev)];
+      }
+      if (!pt) return;
+      showSnap(marks);
+      if (st.sculpt.snapFace !== face) st.setSculpt({ snapFace: face });
+      const target = { p: pt, n: norm };
+      const sink = ev.shiftKey;
+      st.preview((dd) => carryShapesOntoFace(dd as Design, ids, target, { sink }));
+      invalidate();
+    };
+    const down = (ev: PointerEvent) => {
+      if (document.elementFromPoint(ev.clientX, ev.clientY) !== gl.domElement) return;
+      if (ev.button === 0) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        move(ev);
+        committed.current = true;
+        useStore.getState().commit();
+        showSnap(null);
+        useStore.getState().setSculpt({ carrying: false, snapFace: null });
+      } else if (ev.button === 2) {
+        useStore.getState().cancel();
+        showSnap(null);
+        useStore.getState().setSculpt({ carrying: false, snapFace: null });
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerdown', down, true);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerdown', down, true);
+      showSnap(null);
+      const s = useStore.getState();
+      if (!committed.current && s.txnBase) s.cancel();
+      if (s.sculpt.snapFace) s.setSculpt({ snapFace: null });
+    };
+  }, [ids.join(',')]);
+  return null;
+}
+
 /** Add a primitive at a point (a tile clicked or dropped): selected, with the Select tool. `q`: turned to a face (the magnet, P7). */
 export function placePrimitive(kind: Primitive, at: V3, on?: string | null, q?: Quat) {
   const st = useStore.getState();
@@ -469,7 +679,9 @@ function SculptScene() {
   const { controls } = useThree() as unknown as { controls: { enabled: boolean } | null };
   const ids = selectedShapeIds(sel);
   const ghostIds = pending?.kind === 'sculpt' ? pending.ids : [];
-  const shown = visibleShapes(d, ui.focus);
+  const hiddenSet = new Set(ui.stage === 'shape' ? (ui.hiddenIds ?? []) : []);
+  const shown = visibleShapes(d, ui.focus).filter((x) => !hiddenSet.has(x.id));
+  const anyUnlocked = ids.some((id) => sc?.shapes[id] && !sc.shapes[id].locked);
   // ONE_FRAME_PLAN.md U2: the side of the selected shape under the pointer, and the one clicked (its card)
   const [facePick, setFacePick] = useState<FacePickState | null>(null);
   const [faceHover, setFaceHover] = useState<string | null>(null);
@@ -477,6 +689,8 @@ function SculptScene() {
   useEffect(() => {
     setFacePick(null);
     setFaceHover(null);
+    const st = useStore.getState();
+    if (st.sculpt.split || st.sculpt.pattern) st.setSculpt({ split: null, pattern: null });
   }, [selKey, ui.stage]);
   const sidesOn = (id: string) => ui.stage === 'shape' && tool === 'select' && ids.length === 1 && ids[0] === id && !ghostIds.length && !ui.picking && !ui.protractor;
   /** The side a hit on a shape is on: its face of the graph Make builds, the part of it that is this shape's. */
@@ -484,11 +698,11 @@ function SculptScene() {
     const n0 = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
     if (!n0) return null;
     const at: V3 = [e.point.x, e.point.y, e.point.z];
-    if (sc?.shapes[id]?.hole) return { key: '', ref: `hole:${id}:`, at, hole: true };
+    if (sc?.shapes[id]?.hole) return { key: '', ref: `hole:${id}:`, at, hole: true, shapeId: id };
     const P = stagePoly(useStore.getState().design);
     const f = P ? faceAt(P, at, [n0.x, n0.y, n0.z]) : null;
     if (!f) return null;
-    return { key: f.key, ref: refOf(f, id), at, hole: refsOf(f.key).every(isHoleRef) };
+    return { key: f.key, ref: refOf(f, id), at, hole: refsOf(f.key).every(isHoleRef), shapeId: id };
   };
   // P1: the shape a click would pick, outlined lightly (Select tool, not on one already selected)
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -583,7 +797,15 @@ function SculptScene() {
     return e.intersections[0]?.object;
   };
   const onShapeDown = (id: string, dim: boolean) => (e: ThreeEvent<PointerEvent>) => {
-    if (e.button !== 0 || pickedOf(e) !== e.object) return;
+    if (pickedOf(e) !== e.object) return;
+    if (e.button === 2) {
+      if (tool === 'select' && !dim && ui.stage === 'shape') {
+        const s = useStore.getState();
+        if (!selectedShapeIds(s.selection).includes(id)) s.select(shapeSel([id]));
+      }
+      return;
+    }
+    if (e.button !== 0) return;
     const st = useStore.getState();
     // the protractor (milestone 132): two faces, then the angle between them and its joint
     const pr = st.sculpt.protractor;
@@ -594,6 +816,25 @@ function SculptScene() {
       const v: V3 = [n.x, n.y, n.z];
       if (!pr.n1 || pr.read) return st.setSculpt({ protractor: { n1: v } });
       return st.setSculpt({ protractor: { n1: pr.n1, read: protractorReading(pr.n1, v, st.design.material) } });
+    }
+    // Phase A: two-click Align Faces (fixed first face, then moving second face; Shift = flush, else touch)
+    const af = st.sculpt.alignFaces;
+    if (af && st.sculpt.stage === 'shape' && !dim) {
+      const n = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
+      if (!n) return;
+      e.stopPropagation();
+      const hit = { id, p: [e.point.x, e.point.y, e.point.z] as V3, n: [n.x, n.y, n.z] as V3 };
+      if (!af.first) {
+        st.setSculpt({ alignFaces: { first: hit } });
+        return;
+      }
+      if (af.first.id !== id) {
+        const first = af.first;
+        const flush = e.nativeEvent.shiftKey;
+        st.apply((dd) => alignFaces(dd as Design, first, hit, { mode: flush ? 'flush' : 'touch' }));
+        st.setSculpt({ alignFaces: null });
+      }
+      return;
     }
     // W, then a face: the workplane (milestone 121); Shift takes the face's other side
     if (st.sculpt.picking) {
@@ -686,8 +927,18 @@ function SculptScene() {
           </mesh>
         </group>
       )}
-      {ui.stage === 'shape' && tool === 'select' && !!ids.length && !ghostIds.length && ui.xform !== 'size' && <ShapeGizmo d={d} ids={ids} mode={ui.xform} />}
-      {ui.stage === 'shape' && tool === 'select' && !!ids.length && !ghostIds.length && ui.xform === 'size' && <ScaleFrame d={d} ids={ids} />}
+      {ui.stage === 'shape' && tool === 'select' && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && ui.xform !== 'size' && <ShapeGizmo d={d} ids={ids} mode={ui.xform} />}
+      {ui.stage === 'shape' && tool === 'select' && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && ui.xform === 'size' && <ScaleFrame d={d} ids={ids} />}
+      {ui.stage === 'shape' && ui.carrying && !!ids.length && !ghostIds.length && <CarryLayer ids={ids} />}
+      {ui.stage === 'shape' && ui.alignMode && ids.length >= 2 && !ghostIds.length && (
+        <AlignOverlay3D d={d} ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
+      )}
+      {ui.stage === 'shape' && ui.alignFaces?.first && (
+        <mesh position={ui.alignFaces.first.p} renderOrder={22} raycast={() => null}>
+          <sphereGeometry args={[2.5, 12, 10]} />
+          <meshBasicMaterial color="#2f6feb" depthTest={false} transparent opacity={0.9} />
+        </mesh>
+      )}
       {ui.dragKind && <TileDrag kind={ui.dragKind} />}
       {ghostIds.length === 1 && <ShapeGhostBar d={d} id={ghostIds[0]} />}
       {ui.stage === 'shape' && <SketchLayer />}
@@ -697,12 +948,62 @@ function SculptScene() {
       {/* U3 item 4: a lid's edges, tapped to hinge it there, while its card is open */}
       {facePick && ui.stage === 'shape' && <LidHinges d={d} faceKey={facePick.key} />}
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
+      {ui.stage === 'shape' && ui.split && sc.shapes[ui.split.id] && <SplitPreview3D d={d} split={ui.split} work={ui.work} />}
+      {ui.stage === 'shape' && ui.pattern && <PatternPreview3D d={d} ids={ui.pattern.ids} spec={ui.pattern.spec} />}
       {ui.stage === 'shape' && <SnapMarks />}
     </>
   );
 }
 
-type Rig = { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number } };
+/** Live translucent cutting plane preview for the Split tool (Phase C). */
+function SplitPreview3D({ d, split, work }: { d: Design; split: NonNullable<ReturnType<typeof useStore.getState>['sculpt']['split']>; work?: { o: V3; n: V3 } | null }) {
+  const sc = d.sculpt;
+  const plane = sc ? splitPlaneOf(d, split.id, split.axis, split.offset, work) : null;
+  const box = sc ? worldBox(sc, split.id) : null;
+  const size = box ? Math.max(80, Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) * 1.4) : 140;
+  const q = useMemo(() => {
+    if (!plane) return new THREE.Quaternion();
+    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...plane.n).normalize());
+  }, [plane?.n[0], plane?.n[1], plane?.n[2]]);
+  if (!plane) return null;
+  return (
+    <group position={plane.o} quaternion={q} raycast={NO_RAYCAST}>
+      <mesh renderOrder={15} raycast={NO_RAYCAST}>
+        <planeGeometry args={[size, size]} />
+        <meshBasicMaterial color="#0ea5a4" transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Live ghost bounding-box previews for Linear / Grid / Circle pattern copies (Phase C). */
+function PatternPreview3D({ d, ids, spec }: { d: Design; ids: string[]; spec: PatternSpec }) {
+  const sc = d.sculpt;
+  if (!sc) return null;
+  const live = ids.filter((id) => sc.shapes[id]);
+  if (!live.length) return null;
+  const box = unionBox(live.map((id) => worldBox(sc, id)));
+  const sz: V3 = box ? [Math.max(4, box.max[0] - box.min[0]), Math.max(4, box.max[1] - box.min[1]), Math.max(4, box.max[2] - box.min[2])] : [30, 30, 30];
+  const center = selectionCenter(sc, live);
+  const copies = patternCopies(sc, live, spec);
+  return (
+    <group raycast={NO_RAYCAST}>
+      {copies.map((c, idx) => {
+        const pos: V3 = [center[0] + c.shift[0], center[1] + c.shift[1], center[2] + c.shift[2]];
+        const q = c.rot ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...c.rot.axis), (c.rot.deg * Math.PI) / 180) : new THREE.Quaternion();
+        return (
+          <mesh key={idx} position={pos} quaternion={q} renderOrder={14} raycast={NO_RAYCAST}>
+            <boxGeometry args={sz} />
+            <meshBasicMaterial color="#0ea5a4" transparent opacity={0.18} depthWrite={false} />
+            <Edges color="#0ea5a4" />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+type Rig = { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; set: (s: { camera: THREE.Camera }) => void; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number } };
 
 /** The box of some shapes (or of the whole sculpture). */
 function boxOf(d: Design, ids: string[] | null): Box3 | null {
@@ -712,18 +1013,44 @@ function boxOf(d: Design, ids: string[] | null): Box3 | null {
 }
 
 /** Move the camera so a box fills the view (keeping the direction it looks from); `fill` is the share of the view's smaller side the box takes. */
-function frameBox(rig: Rig, box: Box3 | null, o: { fill: number; dir?: THREE.Vector3; animate?: boolean }) {
+function frameBox(rig: Rig, box: Box3 | null, o: { fill: number; dir?: THREE.Vector3; animate?: boolean; targetOverride?: THREE.Vector3 }) {
   const { camera, controls, invalidate, size } = rig;
   const min = box?.min ?? [-100, 0, -100], max = box?.max ?? [100, 60, 100];
-  const c = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+  const c = o.targetOverride?.clone() ?? new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
   const from = controls?.target ?? new THREE.Vector3();
-  const dir = o.dir ?? camera.position.clone().sub(from).normalize();
-  // the distance at which every corner of the box is inside `fill` of the view
+  const dir = (o.dir ?? camera.position.clone().sub(from)).clone().normalize();
+  if (dir.lengthSq() < 1e-9) dir.set(0.55, 0.62, 1).normalize();
   const fwd = dir.clone().negate();
   const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
   if (right.lengthSq() < 1e-9) right.set(1, 0, 0);
   right.normalize();
   const up = new THREE.Vector3().crossVectors(right, fwd);
+  if (camera instanceof THREE.OrthographicCamera) {
+    let maxRight = 25, maxUp = 25;
+    for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+      const v = new THREE.Vector3(x, y, z).sub(c);
+      maxRight = Math.max(maxRight, Math.abs(v.dot(right)));
+      maxUp = Math.max(maxUp, Math.abs(v.dot(up)));
+    }
+    const z1 = Math.max(0.05, Math.min((size.width * o.fill) / (2 * maxRight), (size.height * o.fill) / (2 * maxUp)));
+    const dist = Math.max(2000, camera.position.distanceTo(from));
+    const p1 = c.clone().addScaledVector(dir, dist);
+    const p0 = camera.position.clone(), t0 = from.clone(), z0 = camera.zoom;
+    const put = (k: number) => {
+      camera.position.lerpVectors(p0, p1, k);
+      camera.zoom = z0 + (z1 - z0) * k;
+      camera.updateProjectionMatrix();
+      if (controls) {
+        controls.target.lerpVectors(t0, c, k);
+        controls.update();
+      } else camera.lookAt(c);
+      invalidate();
+    };
+    if (!o.animate) return put(1);
+    glide(220, put);
+    return;
+  }
+  // the distance at which every corner of the box is inside `fill` of the view
   const tanV = Math.tan((camera.fov * Math.PI) / 360) * o.fill, tanH = tanV * (size.width / Math.max(1, size.height));
   let dist = 40;
   for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
@@ -778,8 +1105,58 @@ function FitRig({ signal }: { signal: number }) {
   const ready = !!three.controls;
   const follow = useStore((s) => s.viewPrefs.follow !== false);
   const stage = useStore((s) => s.sculpt.stage);
+  const ortho = useStore((s) => !!s.sculpt.ortho);
+  const lookPlane = useStore((s) => s.sculpt.lookPlane ?? 0);
   const selKey = useStore((s) => selectedShapeIds(s.selection).join(','));
   const first = useRef(true);
+  const firstOrtho = useRef(true);
+  useEffect(() => {
+    if (firstOrtho.current) {
+      firstOrtho.current = false;
+      if (!ortho) return;
+    }
+    const r = rig.current;
+    const cam = r.camera;
+    const target = r.controls?.target ?? new THREE.Vector3();
+    const dir = new THREE.Vector3().subVectors(cam.position, target).normalize();
+    const fov = 45;
+    const tanH = Math.tan((fov * Math.PI) / 360);
+    if (ortho && cam instanceof THREE.PerspectiveCamera) {
+      const dist = cam.position.distanceTo(target);
+      const visH = 2 * dist * tanH;
+      const c = new THREE.OrthographicCamera(-r.size.width / 2, r.size.width / 2, r.size.height / 2, -r.size.height / 2, -20000, 20000);
+      c.position.copy(target).addScaledVector(dir, Math.max(dist, 2000));
+      c.quaternion.copy(cam.quaternion);
+      c.up.copy(cam.up);
+      c.zoom = r.size.height / Math.max(1e-3, visH);
+      c.updateProjectionMatrix();
+      r.set({ camera: c });
+    } else if (!ortho && cam instanceof THREE.OrthographicCamera) {
+      const visH = r.size.height / Math.max(1e-3, cam.zoom);
+      const dist = visH / (2 * tanH);
+      const c = new THREE.PerspectiveCamera(fov, r.size.width / Math.max(1, r.size.height), 1, 20000);
+      c.position.copy(target).addScaledVector(dir, dist);
+      c.quaternion.copy(cam.quaternion);
+      c.up.copy(cam.up);
+      c.updateProjectionMatrix();
+      r.set({ camera: c });
+    }
+  }, [ortho]);
+  useEffect(() => {
+    if (!ready || lookPlane <= 0) return;
+    const st = useStore.getState();
+    const w = st.sculpt.work;
+    const n: V3 = w?.n ?? [0, 1, 0];
+    const dir = new THREE.Vector3(n[0], n[1], n[2] + (Math.hypot(n[0], n[2]) < 1e-4 ? 1e-4 : 0)).normalize();
+    const ids = selectedShapeIds(st.selection);
+    const box = boxOf(st.design, ids.length ? ids : null);
+    frameBox(rig.current, box, {
+      fill: 0.65,
+      dir,
+      animate: true,
+      ...(w ? { targetOverride: new THREE.Vector3(...w.o) } : {}),
+    });
+  }, [lookPlane, ready]);
   useEffect(() => {
     if (!ready) return;
     const st = useStore.getState();
@@ -850,6 +1227,44 @@ function ProjectHook() {
   return null;
 }
 
+const EMPTY_CLIP: THREE.Plane[] = [];
+
+/** Applies Three.js renderer clipping plane for Section View and draws an unclipped visual guide plane. */
+function SectionRig() {
+  const { gl, invalidate } = useThree();
+  const section = useStore((s) => s.sculpt.section);
+  useEffect(() => {
+    gl.localClippingEnabled = true;
+    if (!section) {
+      gl.clippingPlanes = [];
+      invalidate();
+      return;
+    }
+    const { normal, constant } = sectionPlaneValues(section);
+    gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(...normal), constant)];
+    invalidate();
+    return () => {
+      gl.clippingPlanes = [];
+    };
+  }, [gl, invalidate, section?.axis, section?.pos, section?.flip]);
+
+  if (!section) return null;
+  const pos: V3 =
+    section.axis === 'x' ? [section.pos, 0, 0]
+      : section.axis === 'y' ? [0, section.pos, 0]
+        : [0, 0, section.pos];
+  const rot: V3 =
+    section.axis === 'x' ? [0, Math.PI / 2, 0]
+      : section.axis === 'y' ? [Math.PI / 2, 0, 0]
+        : [0, 0, 0];
+  return (
+    <mesh position={pos} rotation={rot} renderOrder={18} raycast={NO_RAYCAST}>
+      <planeGeometry args={[280, 280]} />
+      <meshBasicMaterial color="#0ea5a4" transparent opacity={0.12} side={THREE.DoubleSide} depthWrite={false} clippingPlanes={EMPTY_CLIP} />
+    </mesh>
+  );
+}
+
 function Invalidate() {
   const { invalidate, camera, controls, gl } = useThree() as unknown as { invalidate: () => void; camera: THREE.Camera; controls: { target: THREE.Vector3 } | null; gl: THREE.WebGLRenderer };
   useFrame(() => {
@@ -871,6 +1286,7 @@ function Invalidate() {
 
 export function SculptView3D() {
   const t = useT();
+  const rtl = useStore((s) => s.lang === 'he');
   const ready = useStore((s) => s.sculpt.ready);
   const failed = useStore((s) => s.sculpt.failed);
   const tool = useStore((s) => s.tool);
@@ -883,9 +1299,47 @@ export function SculptView3D() {
   const [fit, setFit] = useState(0);
   const follow = useStore((s) => s.viewPrefs.follow !== false);
   const colours = useStore((s) => !!s.viewPrefs.shapeColours);
+  const seeThrough = useStore((s) => !!s.viewPrefs.seeThrough);
+  const ortho = useStore((s) => !!s.sculpt.ortho);
+  const localAxes = useStore((s) => !!s.sculpt.localAxes);
+  const section = useStore((s) => s.sculpt.section ?? null);
+  const design = useStore((s) => s.design);
+  const secLimits = useMemo(
+    () => (section ? sectionBounds(ready ? boxOf(design, null) : null, section.axis) : null),
+    [section?.axis, design, ready],
+  );
+  const toggleSection = () => {
+    const st = useStore.getState();
+    if (st.sculpt.section) {
+      st.setSculpt({ section: null });
+      return;
+    }
+    const b = sectionBounds(ready ? boxOf(st.design, null) : null, 'y');
+    st.setSculpt({ section: { axis: 'y', pos: b.mid, flip: false } });
+  };
+  const setSectionAxis = (ax: SectionAxis) => {
+    const st = useStore.getState();
+    const b = sectionBounds(ready ? boxOf(st.design, null) : null, ax);
+    st.setSculpt({ section: { axis: ax, pos: b.mid, flip: !!st.sculpt.section?.flip } });
+  };
+  const carrying = useStore((s) => !!s.sculpt.carrying);
+  const alignFacesState = useStore((s) => s.sculpt.alignFaces);
+  const alignMode = useStore((s) => !!s.sculpt.alignMode);
   const hasSel = useStore((s) => selectedShapeIds(s.selection).length > 0 && s.sculpt.stage === 'shape');
   const xform = useStore((s) => s.sculpt.xform);
   const nSel = useStore((s) => selectedShapeIds(s.selection).length);
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState>(null);
+  const ctxPress = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const touchTimer = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const clearTouch = () => {
+    if (touchTimer.current !== null) {
+      window.clearTimeout(touchTimer.current);
+      touchTimer.current = null;
+    }
+    touchStart.current = null;
+  };
+  useEffect(() => () => clearTouch(), []);
   // Home frames the selection, or everything
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -917,9 +1371,38 @@ export function SculptView3D() {
     if (!sc || ids.length !== 1 || sc.shapes[ids[0]]?.hole) return false;
     return sc.order.length + (parentOf(sc, ids[0]) ? 1 : 0) > 1;
   });
-  const hint = sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
-    <div className="view3d sculpt-view" dir="ltr" data-testid="sculpt-view">
+    <div
+      className="view3d sculpt-view"
+      dir="ltr"
+      data-testid="sculpt-view"
+      onPointerDown={(e) => {
+        if (e.button === 2) ctxPress.current = { x: e.clientX, y: e.clientY, moved: false };
+        if (e.pointerType === 'touch' && e.button === 0 && stage === 'shape') {
+          clearTouch();
+          const x = e.clientX, y = e.clientY;
+          touchStart.current = { x, y };
+          touchTimer.current = window.setTimeout(() => {
+            touchTimer.current = null;
+            setCtxMenu({ x, y });
+          }, 550);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (ctxPress.current && Math.hypot(e.clientX - ctxPress.current.x, e.clientY - ctxPress.current.y) > 4) ctxPress.current.moved = true;
+        if (touchStart.current && Math.hypot(e.clientX - touchStart.current.x, e.clientY - touchStart.current.y) > 8) clearTouch();
+      }}
+      onPointerUp={clearTouch}
+      onPointerCancel={clearTouch}
+      onContextMenu={(e) => {
+        if (stage !== 'shape') return;
+        e.preventDefault();
+        const p = ctxPress.current;
+        ctxPress.current = null;
+        if (!p || !p.moved) setCtxMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
       <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>
         <color attach="background" args={[STAGE.bg]} />
         <hemisphereLight args={['#ffffff', '#cfd6e0', 1.35]} />
@@ -928,7 +1411,19 @@ export function SculptView3D() {
         <Grid position={[0, -0.08, 0]} args={[2, 2]} cellSize={10} cellThickness={0.6} cellColor={STAGE.gridMinor} sectionSize={50} sectionThickness={1} sectionColor={STAGE.gridMajor} fadeDistance={2600} fadeStrength={1.4} infiniteGrid raycast={() => null} />
         <OverlayContext.Provider value={overlay}>{ready && <SculptScene />}</OverlayContext.Provider>
         <OrbitControls makeDefault enableDamping={false} />
+        <GizmoHelper alignment={rtl ? 'bottom-left' : 'bottom-right'} margin={[82, 112]} renderPriority={1}>
+          <GizmoViewcube
+            faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]}
+            font='600 26px "Rubik UI", system-ui, sans-serif'
+            color="#ffffff"
+            hoverColor="#bdeee8"
+            textColor="#334155"
+            strokeColor="#94a3b8"
+            opacity={1}
+          />
+        </GizmoHelper>
         {ready && <FitRig signal={fit} />}
+        <SectionRig />
         <Invalidate />
         <ProjectHook />
       </Canvas>
@@ -950,21 +1445,92 @@ export function SculptView3D() {
       {/* the empty workbench's one first action (ONE_FRAME_PLAN.md U5) */}
       {ready && empty && stage === 'shape' && tool === 'select' && !focus && !tour && <FirstShapeCard />}
       <div className="view-dock" dir="auto">
-        <div className="cluster">
-          <button className={`txt ${follow ? 'on' : ''}`} aria-pressed={follow} onClick={() => useStore.getState().setPrefs({ follow: !follow })} title={t('view.followHelp')} data-testid="follow-view">
-            <Icon name="solo" size={16} /> {t('view.follow')}
-          </button>
-          <button className={`txt ${colours ? 'on' : ''}`} aria-pressed={colours} onClick={() => useStore.getState().setPrefs({ shapeColours: !colours })} title={t('view.coloursHelp')} data-testid="shape-colours">
-            {t('view.colours')}
-          </button>
+        <div className="view-stack">
+          <div className="cube-slot" aria-hidden />
+          <div className="cluster">
+            <button className={ortho ? 'on' : ''} aria-pressed={ortho} onClick={toggleSculptOrtho} title={`${t(ortho ? 'view.ortho' : 'view.persp')} (O)`} aria-label={t(ortho ? 'view.ortho' : 'view.persp')} data-testid="sculpt-toggle-ortho">
+              <Icon name={ortho ? 'ortho' : 'persp'} />
+            </button>
+            {stage === 'shape' && (
+              <>
+                <button className={seeThrough ? 'on' : ''} aria-pressed={seeThrough} onClick={toggleSeeThrough} title={`${t('sculpt.seeThrough')} (T)`} aria-label={t('sculpt.seeThrough')} data-testid="sculpt-see-through">
+                  <Icon name="seeThrough" />
+                </button>
+                <button onClick={lookAtWorkplane} title={`${t('sculpt.lookPlane')} (Shift+W)`} aria-label={t('sculpt.lookPlane')} data-testid="sculpt-look-plane">
+                  <Icon name="grid" />
+                </button>
+                <button className={localAxes ? 'on' : ''} aria-pressed={localAxes} onClick={toggleLocalAxes} title={`${t('sculpt.localAxes')} (J)`} aria-label={t('sculpt.localAxes')} data-testid="sculpt-local-axes">
+                  <Icon name="axes" />
+                </button>
+              </>
+            )}
+            <button className={section ? 'on' : ''} aria-pressed={!!section} onClick={toggleSection} title={t('section.toggle')} aria-label={t('section.toggle')} data-testid="sculpt-section-toggle">
+              <Icon name="section" />
+            </button>
+            <button className={follow ? 'on' : ''} aria-pressed={follow} onClick={() => useStore.getState().setPrefs({ follow: !follow })} title={t('view.followHelp')} data-testid="follow-view">
+              <Icon name="solo" size={16} />
+            </button>
+            <button className={`txt ${colours ? 'on' : ''}`} aria-pressed={colours} onClick={() => useStore.getState().setPrefs({ shapeColours: !colours })} title={t('view.coloursHelp')} data-testid="shape-colours">
+              {t('view.colours')}
+            </button>
+            <button className="frame-btn" onClick={() => setFit((f) => f + 1)} title={`${t(hasSel ? 'view.frameSel' : 'view.frameAll')} (Home)`} data-testid="fit-view">
+              <Icon name="fit" /> {t('view.frame')}
+            </button>
+          </div>
         </div>
-        <button className="frame-btn" onClick={() => setFit((f) => f + 1)} title={`${t(hasSel ? 'view.frameSel' : 'view.frameAll')} (Home)`} data-testid="fit-view">
-          <Icon name="fit" /> {t('view.frame')}
-        </button>
       </div>
       <div className="view-hint" dir="auto" data-testid="sculpt-hint">
         {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
       </div>
+      {section && secLimits && (
+        <div className="card section-bar" dir="auto" data-testid="section-bar">
+          <div className="section-axes" role="group" aria-label={t('section.axis')}>
+            {(['x', 'y', 'z'] as const).map((ax) => (
+              <button
+                key={ax}
+                type="button"
+                className={section.axis === ax ? 'on' : 'ghost'}
+                aria-pressed={section.axis === ax}
+                onClick={() => setSectionAxis(ax)}
+                data-testid={`section-axis-${ax}`}
+              >
+                {ax.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <input
+            type="range"
+            min={secLimits.min}
+            max={secLimits.max}
+            step={0.5}
+            value={section.pos}
+            onChange={(e) => useStore.getState().setSculpt({ section: { ...section, pos: Number(e.target.value) } })}
+            aria-label={t('section.pos')}
+            data-testid="section-slider"
+          />
+          <span className="section-val" dir="ltr">{fmtNum(Math.round(section.pos * 10) / 10)} {t('unit.mm')}</span>
+          <button
+            type="button"
+            className={section.flip ? 'on' : 'ghost'}
+            aria-pressed={!!section.flip}
+            onClick={() => useStore.getState().setSculpt({ section: { ...section, flip: !section.flip } })}
+            data-testid="section-flip"
+          >
+            {t('section.flip')}
+          </button>
+          <button
+            type="button"
+            className="ghost icon-btn"
+            onClick={() => useStore.getState().setSculpt({ section: null })}
+            aria-label={t('section.close')}
+            title={t('section.close')}
+            data-testid="section-close"
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      )}
+      <SculptContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} onFrame={() => setFit((f) => f + 1)} />
     </div>
   );
 }

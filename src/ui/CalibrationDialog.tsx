@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calibrationPreview } from '../calibration/apply';
-import { fitCoupon, kerfCoupon } from '../calibration/coupons';
-import { initialDraft, libraryJson, loadLibrary, measured, parseLibrary, readDraft, readNumber, saveLibrary, selectedFit, writeDraft, type CalibrationDraft, type CalibrationRecord } from '../calibration/sessions';
+import { bendTestSheet } from '../export/bendTest';
+import { fitCoupon, kerfCoupon, runningFitCoupon } from '../calibration/coupons';
+import { calibratedBend, initialDraft, libraryJson, loadLibrary, measured, parseLibrary, readDraft, readNumber, saveLibrary, selectedFit, selectedRunningFit, writeDraft, type CalibrationDraft, type CalibrationRecord } from '../calibration/sessions';
 import { sheetsToDxf } from '../export/dxf';
 import type { KerfMode, Prepared } from '../export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
@@ -55,11 +56,22 @@ export function CalibrationDialog({ close }: { close: () => void }) {
   const coupon = useMemo(() => draft.page === 2 && measuredProfile
     ? fitCoupon(measuredProfile, draft, readNumber(draft.start), readNumber(draft.step), draft.mode) : undefined,
   [draft, measuredProfile?.id, measuredProfile?.thickness, measuredProfile?.kerf, measuredProfile?.sheetW, measuredProfile?.sheetH]);
+  const runningStart = draft.runningStart ?? '0.2';
+  const runningStep = draft.runningStep ?? '0.1';
+  const runningCoupon = useMemo(() => draft.page === 2 && measuredProfile
+    ? runningFitCoupon(measuredProfile, draft, readNumber(runningStart), readNumber(runningStep), draft.mode) : undefined,
+  [draft, measuredProfile?.id, measuredProfile?.thickness, measuredProfile?.kerf, measuredProfile?.sheetW, measuredProfile?.sheetH, runningStart, runningStep]);
   const fit = measuredProfile && selectedFit(draft, measuredProfile);
+  const runningFit = measuredProfile && selectedRunningFit(draft, measuredProfile);
+  const bendCal = base && calibratedBend(draft, base);
   const library = records.find((r) => r.id === libraryId);
   const candidate: MaterialProfile | undefined = measuredProfile && fit ? {
     ...measuredProfile, id: recordId, nameKey: draft.name.trim() || t('cal.measuredProfile'),
-    clearance: fit.clearance, ...(draft.setup.trim() ? { setup: draft.setup.trim() } : {}),
+    clearance: fit.clearance,
+    ...(runningFit ? { runningClearance: runningFit.clearance } : {}),
+    ...(bendCal?.bend ? { bend: bendCal.bend } : {}),
+    ...(bendCal?.foldAllowance !== undefined ? { foldAllowance: bendCal.foldAllowance } : {}),
+    ...(draft.setup.trim() ? { setup: draft.setup.trim() } : {}),
   } : undefined;
   const profile = library?.profile ?? candidate;
   const save = () => {
@@ -164,6 +176,35 @@ export function CalibrationDialog({ close }: { close: () => void }) {
         <button disabled={coupon.id !== draft.tested} onClick={() => update({ tested: '', chosen: 0 })}>{t('cal.repeat')}</button>
       </fieldset>}
       {coupon?.id === draft.tested && [-1, 1, 5].includes(draft.chosen) && <p role="status">{t('cal.retryRange')}</p>}
+      <details data-testid="cal-optional">
+        <summary>{t('cal.optionalFitBend')}</summary>
+        <h4>{t('cal.runningFit')}</h4>
+        {field('cal.firstGap', runningStart, (v) => update({ runningStart: v }), true)}
+        {field('cal.increment', runningStep, (v) => update({ runningStep: v }), true)}
+        <button disabled={!runningCoupon} onClick={() => {
+          if (!runningCoupon) return;
+          download(runningCoupon.id, 'running-fit', runningCoupon.output);
+          update({ runningTested: runningCoupon.id, runningChosen: 0, runningStart, runningStep });
+        }}>{t('cal.downloadRunning')}</button>
+        {runningCoupon && <fieldset><legend>{t('cal.slotMap', { id: runningCoupon.id })}</legend>
+          {runningCoupon.entries.map((entry) => <label className="check" key={entry.number}>
+            <input type="radio" name="cal-running" disabled={runningCoupon.id !== draft.runningTested}
+              checked={runningCoupon.id === draft.runningTested && draft.runningChosen === entry.number}
+              onChange={() => update({ runningChosen: entry.number, runningStart, runningStep })} />
+            {t('cal.runningSlot', { n: entry.number, gap: entry.clearance, bore: entry.bore, slot: entry.slot })}
+          </label>)}
+          <label className="check"><input type="radio" name="cal-running" disabled={runningCoupon.id !== draft.runningTested}
+            checked={runningCoupon.id === draft.runningTested && draft.runningChosen === -1}
+            onChange={() => update({ runningChosen: -1, runningStart, runningStep })} />{t('cal.noneFit')}</label>
+        </fieldset>}
+        <h4>{t('cal.bendStep')}</h4>
+        {measuredProfile && <button type="button" onClick={() => {
+          const sheet = bendTestSheet(measuredProfile, (r) => `${r} ${t('unit.mm')}`);
+          downloadText(`cutforge-${measuredProfile.id}-bend-test.svg`, sheetToSvg(sheet), 'image/svg+xml');
+        }}>{t('mat.bendTest')}</button>}
+        {field('cal.bendRadius', draft.bendR ?? '', (bendR) => update({ bendR }), true)}
+        {base?.kind !== 'plywood' && field('mat.foldAllowance', draft.foldAllowance ?? '', (foldAllowance) => update({ foldAllowance }), true)}
+      </details>
     </>}
     {(draft.page === 3 || library) && <>
       <h3>{t('cal.review')}</h3>
@@ -172,6 +213,8 @@ export function CalibrationDialog({ close }: { close: () => void }) {
         <button disabled={!candidate || !draft.name.trim()} onClick={save}>{t('cal.save')}</button>
       </>}
       {profile && <p>{profile.nameKey} · {t('cal.values', { t: profile.thickness, k: profile.kerf, c: profile.clearance })}</p>}
+      {profile?.runningClearance !== undefined && <p className="note">{t('cal.runningValue', { r: profile.runningClearance, f: profile.foldAllowance })}</p>}
+      {profile?.bend && <p className="note">{t('cal.bendRadius')}: {profile.bend.patternR} {t('unit.mm')}</p>}
       {owner(productionMode, (mode) => { setProductionMode(mode); setPreview(undefined); })}
       <div className="row">
         <button disabled={!profile || !base || locked} onClick={() => {

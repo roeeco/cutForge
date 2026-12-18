@@ -18,8 +18,10 @@ import { isHoleRef, isOpenKey, lidOfKey, lidRefs, openRefs, refsOf, setFaceLid, 
 import { faceIsRect } from '../../model/reassemble';
 import { faceNames } from '../../model/names';
 import { freeStage, mmPerPx, StageHtml } from '../../views/widgets';
-import { useStore, useT } from '../../store/store';
+import { shapeSel, useStore, useT } from '../../store/store';
 import { Icon } from '../../ui/icons';
+import { NumField, Segmented } from '../../ui/NumField';
+import { pushPullFace } from '../faceOps';
 
 const cache: { key: string; P: Polyhedron | null } = { key: '', P: null };
 
@@ -76,7 +78,7 @@ export function refOf(f: PFace, shapeId: string): FaceRef {
   return refs.find((r) => shapeOfRef(r) === shapeId) ?? refs[0];
 }
 
-export type FacePickState = { key: string; ref: FaceRef; at: V3; hole: boolean };
+export type FacePickState = { key: string; ref: FaceRef; at: V3; hole: boolean; shapeId?: string };
 
 /** A face's outline in world space. */
 const outline = (f: PFace, lift: number): V3[] => {
@@ -281,6 +283,24 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
   const makeLid = (hinge: FaceRef | null) => useStore.getState().apply((x) => void setFaceLid(x as Design, lid?.ref ?? pick.ref, hinge, lid?.lid.closure));
   const lidWhy = pick.hole ? null : holed ? t('face.lidShape') : null;
   const boards = (d.make?.as ?? (canMake('fold', d.material) ? 'fold' : 'boards')) === 'boards';
+  const [ppOpen, setPpOpen] = useState(false);
+  const [ppMode, setPpMode] = useState<'out' | 'in'>('out');
+  const [ppDepth, setPpDepth] = useState(15);
+  const hostId = pick.shapeId ?? shapeOfRef(pick.ref);
+  const host = d.sculpt?.shapes[hostId];
+  const canFaceModel = !pick.hole && !lid && !!f && !!host && !host.locked && !host.hole;
+  const applyPushPull = () => {
+    if (!f || !host) return;
+    let res: string | null = null;
+    useStore.getState().apply((x) => void (res = pushPullFace(x as Design, host.id, f, ppDepth, ppMode)));
+    if (res) useStore.getState().select(shapeSel([res]));
+    onClose();
+  };
+  const openFaceSketch = () => {
+    if (!f || !host) return;
+    useStore.getState().openSketchOnFace(host.id, f);
+    onClose();
+  };
   return (
     <StageHtml position={lid && side ? side : pick.at} zIndexRange={[70, 60]} keepInStage={{ ref: box, place: lid && side ? 'center' : 'above' }}>
       <div ref={box} className={`ghost-bar face-card${lid ? ' lid' : ''}${lid && side ? ' mid' : ''}`} dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
@@ -326,6 +346,37 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
           <span className="note" data-testid="face-lid-why">
             {lidWhy}
           </span>
+        )}
+        {canFaceModel && (
+          <>
+            <div className="row-buttons">
+              <button type="button" className={ppOpen ? 'on' : ''} aria-pressed={ppOpen} onClick={() => setPpOpen((v) => !v)} data-testid="face-pushpull">
+                {t('face.pushPull')}
+              </button>
+              <button type="button" onClick={openFaceSketch} data-testid="face-sketch">
+                <Icon name="sketch" size={14} /> {t('face.sketchOn')}
+              </button>
+            </div>
+            {ppOpen && (
+              <div className="face-pp" data-testid="face-pp">
+                <Segmented
+                  label={t('face.pushPull')}
+                  value={ppMode}
+                  options={[
+                    { value: 'out', label: t('face.pushOut'), testId: 'face-pp-out' },
+                    { value: 'in', label: t('face.pullIn'), testId: 'face-pp-in' },
+                  ]}
+                  onChange={(v) => setPpMode(v as 'out' | 'in')}
+                />
+                <div className="face-pp-row">
+                  <NumField label={t('face.depth')} value={ppDepth} unit={t('unit.mm')} min={0.5} onCommit={setPpDepth} testId="face-pp-depth" />
+                  <button type="button" className="primary" onClick={applyPushPull} data-testid="face-pp-apply">
+                    {t('common.apply')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
         <button className="cancel" onClick={onClose} aria-label={t('ghost.cancel')} title={t('ghost.cancel')} data-testid="face-card-x">
           <Icon name="close" size={16} />

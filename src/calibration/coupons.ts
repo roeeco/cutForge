@@ -5,7 +5,7 @@ import { pieceLabel } from '../export/label';
 import type { PieceCopy } from '../model/pack';
 import { minWeb } from '../model/materials';
 import type { MaterialProfile } from '../model/types';
-import { mm, slotSeries } from './measure';
+import { mm, runningSeries, slotSeries } from './measure';
 
 export type CouponSetup = { setup: string; stock: string; face: string; grain: MaterialProfile['grain'] };
 
@@ -15,7 +15,7 @@ function fingerprint(values: unknown[]) {
   return (hash >>> 0).toString(36);
 }
 
-export function couponId(type: 'kerf' | 'fit', material: MaterialProfile, setup: CouponSetup, extra: unknown[] = []) {
+export function couponId(type: 'kerf' | 'fit' | 'running', material: MaterialProfile, setup: CouponSetup, extra: unknown[] = []) {
   return fingerprint([1, type, material.id, material.kind, material.thickness, material.sheetW, material.sheetH,
     setup.setup, setup.stock, setup.face, setup.grain, ...extra]);
 }
@@ -69,4 +69,33 @@ export function fitCoupon(m: MaterialProfile, setup: CouponSetup, from: number, 
   if (output.errors.length || expected.some((w, i) => Math.abs(w - (widths[i] ?? Infinity)) > 0.002)
     || holes.length !== slots.length || width + 10 > m.sheetW || height + 10 > m.sheetH) return undefined;
   return { id, slots, mode, output, pathWidths: widths };
+}
+
+export function runningFitCoupon(m: MaterialProfile, setup: CouponSetup, from: number, step: number, mode: KerfMode) {
+  const entries = runningSeries(m.thickness, from, step);
+  if (!entries || !Number.isFinite(m.kerf) || m.kerf < 0 || m.kerf > 2) return undefined;
+  const maxSlot = entries.at(-1)!.slot;
+  const useSelfAxle = m.thickness >= 3 - 1e-6;
+  const pitch = Math.max(maxSlot + Math.max(6, minWeb(m) * 2) + m.kerf, 16);
+  const width = pitch * 5 + 8, height = 46;
+  const design = createDesign({ ...m, grain: setup.grain });
+  design.sheetMargin = 5;
+  design.sheetSpacing = 4;
+  const panel = addRootPanel(design, 0, 0, width, height);
+  design.placements[panel + '#0'] = { x: 5, y: 5, sheet: 0, rot: 0, manual: true };
+  const id = couponId('running', m, setup, [m.kerf, from, step, mode]);
+  const labels: Label[] = [[id, width / 2, 43]];
+  for (const entry of entries) {
+    const x = 4 + (entry.number - 0.5) * pitch;
+    const boreD = useSelfAxle ? mm(m.thickness * Math.SQRT2 + entry.clearance) : entry.bore;
+    design.panels[panel].details.push(
+      { id: `run-slot-${entry.number}`, shape: 'rect', op: 'cut', cx: x, cy: 14, w: entry.slot, h: 12 },
+      { id: `run-bore-${entry.number}`, shape: 'circle', op: 'cut', cx: x, cy: 32, w: boreD, h: boreD },
+    );
+    labels.push([String(entry.number), x, 5]);
+  }
+  const tongue = addRootPanel(design, 0, 0, 12, 30);
+  const output = prepareExport(design, mode, undefined, (c) => [...notes(panel, labels, c), ...notes(tongue, [['R', 6, 15]], c)]);
+  if (output.errors.length || width + 10 > m.sheetW || height + 10 > m.sheetH) return undefined;
+  return { id, entries, mode, output };
 }

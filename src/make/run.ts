@@ -6,7 +6,7 @@ import { useStore } from '../store/store';
 import type { Design, MakeSpec, MaterialProfile } from '../model/types';
 import { kernelNow } from '../sculpt/kernel';
 import { autoFacets, DEFAULT_FACETS, shapePolyhedron, splitPolyhedra, type Facets } from '../sculpt/polyhedron';
-import { lostCount, reassemble, unfoldFlaps, unfoldSpecOf, type Lost, type MakeIssue } from '../model/reassemble';
+import { lostCount, offsetPolyForInside, reassemble, unfoldFlaps, unfoldSpecOf, type Lost, type MakeIssue } from '../model/reassemble';
 import { solidKey } from '../sculpt/build';
 import { unfold, type Unfolding, type UnfoldSpec } from '../model/unfold';
 import { setMaterial } from '../model/ops';
@@ -181,9 +181,10 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
     // E2: the made model must cover the shape; what it leaves out is kept with it, a problem until it is made again
     const m = (d as Design).make;
     if (m) {
-      const c = coverage(d as Design, P, m);
+      const covP = spec.as === 'boards' && (d as Design).sizeAs === 'inside' ? offsetPolyForInside(P, (d as Design).material.thickness, open) : P;
+      const c = coverage(d as Design, covP, m);
       cover = c.pct;
-      const left = uncoveredOf(P, c);
+      const left = uncoveredOf(covP, c);
       if (left) m.uncovered = left;
       else delete m.uncovered;
     }

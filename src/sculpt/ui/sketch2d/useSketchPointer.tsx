@@ -104,12 +104,12 @@ export function useSketchPointer(view: View): Ptr {
       const s = ref.current;
       const k = st().sketch;
       if (!k || e.ctrlKey || e.metaKey) return false;
-      const routed = ['Enter', 'Escape', 'Backspace', 'Tab', '<'];
+      const routed = ['Enter', 'Escape', 'Backspace', 'Tab', '<', '@'];
       const typing = s.typed && /^[0-9.+\-*/()]$/.test(e.key);
       const startTyping = s.chain && /^[0-9.]$/.test(e.key);
       if ((routed.includes(e.key) && (busy(s) || (e.key === 'Escape' && s.tool !== 'select'))) || typing || startTyping) {
         e.preventDefault();
-        run({ t: 'key', key: e.key });
+        run({ t: 'key', key: e.key === '@' ? '<' : e.key });
         return true;
       }
       if (busy(s) || e.altKey) return false;

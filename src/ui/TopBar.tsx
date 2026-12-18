@@ -31,6 +31,19 @@ export function TopBar() {
   // narrow windows (BUGFIX_PLAN U1): the less-used items move into a ⋯ menu
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const [histOpen, setHistOpen] = useState(false);
+  const histRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!histOpen) return;
+    const close = (e: PointerEvent) => !histRef.current?.contains(e.target as Node) && setHistOpen(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setHistOpen(false);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', key);
+    };
+  }, [histOpen]);
   useEffect(() => {
     if (!more) return;
     const close = (e: PointerEvent) => !moreRef.current?.contains(e.target as Node) && setMore(false);
@@ -63,12 +76,21 @@ export function TopBar() {
   };
   const saveIcon = s.saveState === 'failed' || s.saveState === 'paused' ? 'alert' : s.saveState === 'saving' ? 'saving' : 'saved';
   const saveText = s.saveState === 'saving' ? t('top.saving') : s.saveState === 'failed' ? t('top.saveFailed') : s.saveState === 'paused' ? t('top.savePaused') : t('top.saved');
+  const undoLabel = s.pastLabels[s.pastLabels.length - 1];
+  const redoLabel = s.futureLabels[0];
+  const curIdx = s.past.length;
+  const totalSteps = curIdx + 1 + s.future.length;
+  const hasHistory = totalSteps > 1;
+  const allLabels = [...s.pastLabels, ...s.futureLabels];
+  const undoTitle = undoLabel ? `${t('top.undo')}: ${undoLabel} (Ctrl+Z)` : 'Ctrl+Z';
+  const redoTitle = redoLabel ? `${t('top.redo')}: ${redoLabel} (Ctrl+Shift+Z)` : 'Ctrl+Shift+Z';
   return (
     // one bar at every level (ONE_FRAME_PLAN.md U6): logo, name, material, level, steps, badge, undo and redo, Download
     <header className={guided ? 'topbar g-topbar' : 'topbar'} inert={s.needsMaterial || undefined} data-testid={guided ? 'g-topbar' : 'topbar'}>
       {/* the logo takes you to the welcome screen, as in Guided; the open design stays open and saved */}
       <button className="ghost brand brand-home" onClick={() => useStore.setState({ needsMaterial: true })} title={t('g.home')} aria-label={t('g.home')} data-testid="brand-home">
         <Logo />
+        <span className="brand-word">{t('app.name')}</span>
       </button>
       <span className="sep" />
       <div className="proj" ref={menuRef}>
@@ -180,15 +202,64 @@ export function TopBar() {
         <EditNote />
       </span>
       {!sketching && (
-        <span className="undo-pair">
-          <button className="ghost icon-btn" onClick={s.undo} disabled={!s.past.length} title="Ctrl+Z" aria-label={t('top.undo')} data-testid="undo">
+        <span className="undo-pair" ref={histRef}>
+          <button className="ghost icon-btn" onClick={s.undo} disabled={!s.past.length} title={undoTitle} aria-label={t('top.undo')} data-testid="undo">
             <Icon name="undo" />
             {guided && <span className="word">{t('g.undo')}</span>}
           </button>
-          <button className="ghost icon-btn" onClick={s.redo} disabled={!s.future.length} title="Ctrl+Shift+Z" aria-label={t('top.redo')} data-testid="redo">
+          <button className="ghost icon-btn" onClick={s.redo} disabled={!s.future.length} title={redoTitle} aria-label={t('top.redo')} data-testid="redo">
             <Icon name="redo" />
             {guided && <span className="word">{t('g.redo')}</span>}
           </button>
+          <button
+            className={`ghost icon-btn${histOpen ? ' on' : ''}`}
+            onClick={() => setHistOpen((v) => !v)}
+            disabled={!hasHistory}
+            aria-expanded={histOpen}
+            aria-label={t('hist.title')}
+            title={t('hist.title')}
+            data-testid="history-toggle"
+          >
+            <Icon name="history" />
+          </button>
+          {histOpen && hasHistory && (
+            <div className="menu history-pop" role="dialog" aria-label={t('hist.title')} dir="auto" data-testid="history-popover">
+              <div className="history-head">
+                <strong>{t('hist.title')}</strong>
+                <span className="note">{t('hist.stepOf', { cur: curIdx + 1, total: totalSteps })}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={totalSteps - 1}
+                value={curIdx}
+                onChange={(e) => s.jumpHistory(Number(e.target.value))}
+                aria-label={t('hist.scrubber')}
+                data-testid="history-scrubber"
+              />
+              <ol className="history-list">
+                {Array.from({ length: totalSteps }, (_, i) => {
+                  const active = i === curIdx;
+                  const isFuture = i - curIdx >= 1;
+                  const label = i === 0 ? t('hist.start') : allLabels[i - 1] || t('hist.edit');
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        className={`${active ? 'on' : ''}${isFuture ? ' future' : ''}`}
+                        aria-current={active ? 'step' : undefined}
+                        onClick={() => s.jumpHistory(i)}
+                        data-testid={`history-step-${i}`}
+                      >
+                        <span className="hist-idx">{i + 1}</span>
+                        <span className="hist-lbl">{label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
         </span>
       )}
       <span className={`save-state ${s.saveState}`} role="status" title={saveText} aria-label={saveText} data-testid="save-state">

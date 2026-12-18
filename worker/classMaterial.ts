@@ -10,12 +10,14 @@ const pair = (v: unknown): v is [number, number] =>
 /** Snapshot accepted by the classroom API. History stays in the teacher's local library. */
 export function classMaterial(value: unknown): MaterialProfile | undefined {
   if (!object(value) || new TextEncoder().encode(JSON.stringify(value)).length > 5000) return undefined;
-  const { id, nameKey, kind, thickness, kerf, clearance, foldAllowance, sheetW, sheetH, grain, setup, bend, lines } = value;
+  const { id, nameKey, kind, thickness, kerf, clearance, runningClearance, foldAllowance, sheetW, sheetH, grain, setup, bend, lines } = value;
   if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || typeof nameKey !== 'string' || !nameKey.trim() || nameKey.length > 80
     || (kind !== 'card' && kind !== 'corrugated' && kind !== 'plywood') || (grain !== 'x' && grain !== 'y' && grain !== 'none')
     || !number(thickness, 0.1, 20) || !number(kerf, 0, 2) || !number(clearance, 0, 2) || !number(foldAllowance, 0, 20)
+    || (runningClearance !== undefined && !number(runningClearance, 0, 2.5))
     || !number(sheetW, 50, 3000) || !number(sheetH, 50, 3000) || (setup !== undefined && (typeof setup !== 'string' || setup.length > 80))) return undefined;
   const snapshot: MaterialProfile = { id, nameKey, kind, thickness, kerf, clearance, foldAllowance, sheetW, sheetH, grain };
+  if (runningClearance !== undefined) snapshot.runningClearance = runningClearance;
   if (setup !== undefined) snapshot.setup = setup;
   if (bend !== undefined) {
     if (!object(bend)) return undefined;

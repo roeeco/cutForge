@@ -19,6 +19,7 @@ import { fmtNum, type MsgKey } from '../i18n';
 import type { Design } from '../model/types';
 import type { PreparedSheet } from '../export/prepare';
 import { askConfirm } from '../ui/AppDialog';
+import { loadLibrary } from '../calibration/sessions';
 
 export function TeacherApp() {
   const t = useT();
@@ -117,6 +118,9 @@ function Login({ onDone }: { onDone: () => void }) {
 function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]; current: string | null; onPick: (id: string) => void; reload: () => void }) {
   const t = useT();
   const [name, setName] = useState('');
+  const calibrated = useMemo(() => {
+    try { return loadLibrary(); } catch { return []; }
+  }, [classes.length]);
   return (
     <section className="card classes" data-testid="classes">
       <h2>{t('teach.classes')}</h2>
@@ -176,7 +180,9 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                   id={`prof-${c.id}`}
                   value={c.material?.id ?? ''}
                   onChange={async (e) => {
-                    const m = profileById(e.target.value) ?? null;
+                    const m = profileById(e.target.value)
+                      ?? calibrated.find((r) => r.profile.id === e.target.value)?.profile
+                      ?? null;
                     await api.patchClass(c.id, { material: m });
                     reload();
                   }}
@@ -196,7 +202,18 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                       </option>
                     ))}
                   </optgroup>
-                  {c.material && !profileById(c.material.id) && <option value={c.material.id}>{c.material.id}</option>}
+                  {calibrated.length > 0 && (
+                    <optgroup label={t('cal.library')}>
+                      {calibrated.map((r) => (
+                        <option key={r.profile.id} value={r.profile.id}>
+                          {r.profile.nameKey} · {fmtNum(r.profile.thickness, 2)} {t('unit.mm')} · {fmtNum(r.profile.clearance, 2)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {c.material && !profileById(c.material.id) && !calibrated.some((r) => r.profile.id === c.material?.id) && (
+                    <option value={c.material.id}>{c.material.nameKey || c.material.id}</option>
+                  )}
                 </select>
               </div>
             )}

@@ -788,4 +788,97 @@ export function stamp(sk: Sketch, kind: StampKind, at: P2, opts: { size?: number
   return out;
 }
 
+/**
+ * Convert selected open polyline chain(s) into closed constant-thickness wall polygons
+ * of `width` mm (left/right mitered offset around the chain); skips closed loops and
+ * refuses locked points. Returns the created selection, or null if no open chain exists.
+ */
+export function strokeWall(sk: Sketch, segIds: string[], width: number): SkSel | null {
+  if (!(width > 0.05)) return null;
+  const want = segIds.filter((g) => {
+    const s = sk.segs[g];
+    return s && !s.cons && sk.pts[s.a] && sk.pts[s.b];
+  });
+  if (!want.length) return null;
+  const wantSet = new Set(want);
+  const adj = new Map<string, string[]>();
+  for (const g of want) {
+    const s = sk.segs[g];
+    if (sk.pts[s.a].lock || sk.pts[s.b].lock) return null;
+    adj.set(s.a, [...(adj.get(s.a) ?? []), g]);
+    adj.set(s.b, [...(adj.get(s.b) ?? []), g]);
+  }
+  const used = new Set<string>();
+  const chains: { segs: string[]; pts: P2[] }[] = [];
+  const walkFrom = (startPt: string, firstSeg: string) => {
+    const chainSegs: string[] = [];
+    const pts: P2[] = [];
+    let curPt = startPt;
+    let curSeg: string | undefined = firstSeg;
+    while (curSeg && !used.has(curSeg)) {
+      used.add(curSeg);
+      chainSegs.push(curSeg);
+      const s = sk.segs[curSeg];
+      const forward = s.a === curPt;
+      const raw = segPoints(sk, curSeg, 0.2);
+      const ordered = forward ? raw : [...raw].reverse();
+      for (const p of ordered) {
+        const prev = pts[pts.length - 1];
+        if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 1e-6) pts.push({ x: p.x, y: p.y });
+      }
+      curPt = forward ? s.b : s.a;
+      const next = (adj.get(curPt) ?? []).filter((g) => !used.has(g) && wantSet.has(g));
+      curSeg = next.length === 1 && (adj.get(curPt)?.length ?? 0) === 2 ? next[0] : undefined;
+    }
+    if (pts.length >= 2) chains.push({ segs: chainSegs, pts });
+  };
+  // Walk only degree-1 starts inside the selection so closed loops stay untouched.
+  for (const [pt, gs] of adj) {
+    if (gs.length !== 1 || used.has(gs[0])) continue;
+    walkFrom(pt, gs[0]);
+  }
+  if (!chains.length) return null;
+
+  const half = width / 2;
+  const outPts: string[] = [];
+  const outSegs: string[] = [];
+  const segNormal = (a: P2, b: P2): P2 => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    return { x: -dy / l, y: dx / l };
+  };
+  for (const ch of chains) {
+    const p = ch.pts;
+    const left: P2[] = [];
+    const right: P2[] = [];
+    for (let i = 0; i < p.length; i++) {
+      let off: P2;
+      if (i === 0) {
+        off = mul(segNormal(p[0], p[1]), half);
+      } else if (i === p.length - 1) {
+        off = mul(segNormal(p[i - 1], p[i]), half);
+      } else {
+        const n1 = segNormal(p[i - 1], p[i]);
+        const n2 = segNormal(p[i], p[i + 1]);
+        const bx = n1.x + n2.x, by = n1.y + n2.y;
+        const bl = Math.hypot(bx, by);
+        if (bl < 1e-6) {
+          off = mul(n1, half);
+        } else {
+          const u = { x: bx / bl, y: by / bl };
+          const d = u.x * n1.x + u.y * n1.y;
+          const mLen = Math.min(half * 4, half / Math.max(0.25, d));
+          off = mul(u, mLen);
+        }
+      }
+      left.push(add(p[i], off));
+      right.push(sub(p[i], off));
+    }
+    for (const g of ch.segs) eraseSeg(sk, g);
+    const made = polyOutline(sk, [...left, ...right.reverse()]);
+    outPts.push(...made.pts);
+    outSegs.push(...made.segs);
+  }
+  return outSegs.length ? { pts: outPts, segs: outSegs } : null;
+}
+
 export { bezAt };

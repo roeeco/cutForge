@@ -212,7 +212,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     else
       x.lines = x.lines.filter(
         (l: any) =>
-          isObj(l) && typeof l.id === 'string' && ['cut', 'crease', 'perf', 'cutcrease', 'guide'].includes(l.type) && Array.isArray(l.pts) && l.pts.length >= 2 && l.pts.length <= 500 &&
+          isObj(l) && typeof l.id === 'string' && ['cut', 'crease', 'perf', 'cutcrease', 'guide', 'engrave'].includes(l.type) && Array.isArray(l.pts) && l.pts.length >= 2 && l.pts.length <= 500 &&
           l.pts.every((q: any) => ptOk(q) && (q.bulge === undefined || (Number.isFinite(q.bulge) && Math.abs(q.bulge) <= 10))),
       );
     // milestone 183: a puzzle's lines cut the board into pieces on purpose

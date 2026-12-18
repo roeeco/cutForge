@@ -324,7 +324,7 @@ export function clearShapeCache() {
 }
 export const shapeCacheSize = () => cache.size;
 
-const GEOM_FIELDS = ['kind', 'size', 'n', 'top', 'tube', 'corners', 'sketch', 'height', 'angle', 'axis', 'stretch', 'facets', 'taper', 'crown', 'table', 'hull', 'chamfers', 'n2'] as const;
+const GEOM_FIELDS = ['kind', 'size', 'n', 'top', 'tube', 'corners', 'sketch', 'height', 'angle', 'axis', 'stretch', 'facets', 'taper', 'crown', 'table', 'hull', 'intersect', 'chamfers', 'n2'] as const;
 
 /** The stable key of a shape's geometry in its parent's frame (its subtree for a group). */
 export function shapeKey(sc: Sculpt, id: string, seen = new Set<string>()): string {
@@ -353,6 +353,12 @@ export function buildShape(k: Kernel, sc: Sculpt, id: string): Manifold {
         const body = k.Manifold.hull(solids).asOriginal();
         originals.set(body.originalID(), s.id);
         return body.transform(poseMatrix(s) as never);
+      }
+      // Phase C: boolean intersection of its solid members (kept editable/ungroupable)
+      if (s.intersect && solids.length) {
+        let m = solids.length >= 2 ? k.Manifold.intersection(solids) : solids[0];
+        if (holes.length) m = m.subtract(k.Manifold.union(holes));
+        return m.transform(poseMatrix(s) as never);
       }
       // a group of holes only is one complex hole: its holes joined
       let m = solids.length ? k.Manifold.union(solids) : holes.length ? k.Manifold.union(holes) : k.Manifold.ofMesh(emptyMesh(k));

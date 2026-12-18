@@ -22,6 +22,8 @@ export type MaterialProfile = {
   /** Machine or setup label used for production compatibility. */
   setup?: string;
   clearance: number; // joint fit clearance (mm)
+  /** Calibrated running-fit clearance (mm) for moving mechanisms (slides, bores, pull-tabs); absent falls back to existing defaults. */
+  runningClearance?: number;
   /** Extra length a real crease takes up, beyond folding about the middle of the corner (mm, a calibration; 0 by default). Before schema 11: a strip added outside every fold. */
   foldAllowance: number;
   sheetW: number;
@@ -854,6 +856,8 @@ export type Shape3 = {
   kind: ShapeKind;
   /** Tinkercad's Hole: inside a group it is subtracted from the group's solids; outside one it cuts nothing. */
   hole?: true;
+  /** Phase B: locked against accidental move/turn/scale/delete and preferred as Align anchor. */
+  locked?: true;
   /** Position of its local origin (mm, world; a member's is in its group's frame) and its turn. */
   at: V3;
   q: Quat;
@@ -876,6 +880,8 @@ export type Shape3 = {
   n2?: number;
   /** Group (milestone 121): the hull of its solid members, not their union. */
   hull?: true;
+  /** Group (Phase C): the intersection (overlap only) of its solid members. */
+  intersect?: true;
   /**
    * The shape it stands on (ONE_FRAME_PLAN.md U5), in the same list: it stays on that shape's top when the shape's
    * height changes, until it is dragged off it or lifted. Absent: it stands where it was put.

@@ -1,3 +1,5 @@
+import { SPLIT_PIN_SHAFT_D } from '../kinematics/fastener';
+
 export const mm = (n: number) => Math.round(n * 1000) / 1000;
 
 export function thicknessReading(samples: readonly number[]) {
@@ -24,4 +26,27 @@ export function slotSeries(thickness: number, from: number, increment: number) {
   return Array.from({ length: 5 }, (_, i) => ({
     number: i + 1, clearance: mm(from + i * increment), width: mm(thickness + from + i * increment),
   }));
+}
+
+export function runningSeries(thickness: number, from: number, increment: number) {
+  if (!thicknessReading([thickness]) || !Number.isFinite(from) || from < 0 ||
+    !Number.isFinite(increment) || increment < 0.01 || mm(from + 4 * increment) > 2.5) return undefined;
+  return Array.from({ length: 5 }, (_, i) => {
+    const c = mm(from + i * increment);
+    return {
+      number: i + 1,
+      clearance: c,
+      bore: mm(SPLIT_PIN_SHAFT_D + c),
+      slot: mm(thickness + 2 * c),
+    };
+  });
+}
+
+export function bendLimitReading(patternR: number, foldAllowance?: number) {
+  if (!Number.isFinite(patternR) || patternR < 0.5 || patternR > 5000) return undefined;
+  if (foldAllowance !== undefined && (!Number.isFinite(foldAllowance) || foldAllowance < 0 || foldAllowance > 20)) return undefined;
+  return {
+    patternR: mm(patternR),
+    ...(foldAllowance !== undefined ? { foldAllowance: mm(foldAllowance) } : {}),
+  };
 }

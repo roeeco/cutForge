@@ -35,9 +35,9 @@ export function selectionFrame(d: Design, ids: string[]): FrameBox | null {
 }
 
 /** Scale a selection by f (frame axes) about a frame point: one shape along its own axes, several along the world's. */
-export function scaleSelection(d: Design, fr: FrameBox, ids: string[], f: V3, anchor: V3): boolean {
+export function scaleSelection(d: Design, fr: FrameBox, ids: string[], f: V3, anchor: V3, opts?: { smartGroup?: boolean }): boolean {
   if (fr.one) {
-    scaleShape(d, fr.one, f, anchor);
+    scaleShape(d, fr.one, f, anchor, opts);
     return true;
   }
   return scaleShapes(d, ids, f, anchor);
@@ -119,6 +119,7 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   const t = useT();
   const ray = useRayFromScreen();
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
+  const smartGroup = useStore((s) => !!s.viewPrefs.smartGroupResize);
   const { invalidate, camera, size } = useThree();
   const fr = selectionFrame(d, ids);
   const stretchable = !!fr && (!!fr.one || canStretch(d.sculpt!, ids));
@@ -159,7 +160,7 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
       }
       showSnap(marks);
       const { f, anchor } = dragScale(b, g.h, p, { ratio: ev.shiftKey || keepRatio || !stretchable, centre: ev.altKey && g.h.kind !== 'top', snap: (x, i) => (held.has(i) ? Math.round(x * 100) / 100 : gridSnap(x, ev)) });
-      st().preview((dd) => void scaleSelection(dd as Design, g.fr, ids, f, anchor));
+      st().preview((dd) => void scaleSelection(dd as Design, g.fr, ids, f, anchor, { smartGroup }));
       invalidate();
     },
     end: (cancel) => {
@@ -200,7 +201,7 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
     if (!(L > 0)) return;
     const k = Math.max(1, v) / L;
     const f: V3 = keepRatio || !stretchable ? [k, k, k] : (i === 0 ? [k, 1, 1] : i === 1 ? [1, k, 1] : [1, 1, k]);
-    st().apply((dd) => void scaleSelection(dd as Design, fr, ids, f, [mid(b, 0), b.min[1], mid(b, 2)]));
+    st().apply((dd) => void scaleSelection(dd as Design, fr, ids, f, [mid(b, 0), b.min[1], mid(b, 2)], { smartGroup }));
   };
   const P = (p: V3) => m4Apply(fr.M, p);
   return (

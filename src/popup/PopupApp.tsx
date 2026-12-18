@@ -7,7 +7,7 @@ import type { P2 } from '../model/types';
 import { BookScene, ArtImage, ArtworkImage, ClosedFootprintView, SideView } from './BookScene';
 import { DEFAULT_CAMERA, pointerIn, projection, turnCamera, vslotWingFrame, type Camera } from './camera';
 import { chooseStepSupport, closedReach, fitMechanism, mechanismConflicts, MAX_MECHANISMS, newStep, resizeSpread, stepRise, type Mechanism, type Step } from './mechanisms';
-import { MakeDialog, ModeDialog, OutlineDialog, SizeDialog, TextDialog, WheelDialog } from './PopupDialogs';
+import { MakeDialog, ModeDialog, OutlineDialog, PullTabDialog, SizeDialog, TextDialog, WheelDialog } from './PopupDialogs';
 import {
   CLEARANCE, MAX_LAYERS, STAND_H_MAX, STEP_D_MAX, STEP_D_MIN, STEP_EDGE, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STEP_W_MIN, TAB,
   alignLayer, alignmentRoom, artLeft, artPositionLimits, artworkSizeLimits, attachStep, bookMode, bookOrientation, changeSurface, clamp,
@@ -20,7 +20,10 @@ import { advanceLesson, isLessonReady, rewindLesson, startLesson, updateLessonFr
 import { sample, sampleKind, sampleVSlot } from './sample';
 import { finishWelcome, loadBook, recoveryBook, saveBook, sawWelcome } from './session';
 import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotAlpha, vslotBeta, vslotBetaLimits, vslotDir, vslotFitX, vslotFold, vslotLayout, vslotMount } from './vslot';
-import { MAX_WHEELS, placeWheel, wheelFits, wheelFromLayer, wheelGeometry, wheelInBounds, wheelsFor, type Wheel } from './attachments';
+import {
+  MAX_ATTACHMENTS, MAX_WHEELS, placePullTab, placeWheel, pullTabFits, pullTabFromLayer, pullTabGeometry, pullTabInBounds, pullTabsFor,
+  wheelFits, wheelFromLayer, wheelGeometry, wheelInBounds, wheelsFor, type PullTab, type Wheel,
+} from './attachments';
 import { downloadText } from '../ui/download';
 import './popup.css';
 
@@ -58,6 +61,7 @@ type Drag =
   | { kind: 'mechanism'; pointer: number; mechanism: Mechanism; start: number; latest?: Mechanism }
   | { kind: 'resize'; pointer: number; layer: Layer; corner: ArtCorner; start: P2; frame: { local: (p: P2) => P2 | null }; latest?: Layer }
   | { kind: 'wheel'; pointer: number; wheel: Wheel; start: number; value: number }
+  | { kind: 'pulltab'; pointer: number; tab: PullTab; start: number; value: number }
   | { kind: 'orbit'; pointer: number; camera: Camera; start: P2; moved: boolean; clear: boolean };
 
 function useArtworkMissing(art?: Art) {
@@ -77,6 +81,8 @@ export function PopupApp() {
   const [lesson, setLesson] = useState<Lesson | null>(() => recoveryBook() || wheelsFor(state.book).length || sawWelcome() || bookMode(state.book) === 'vslot' || state.book.layers.length || state.book.mechanisms.length ? null : startLesson(false));
   const [wheelDraft, setWheelDraft] = useState<Wheel>();
   const [wheelAngles, setWheelAngles] = useState<Record<string, number>>({});
+  const [pullTabDraft, setPullTabDraft] = useState<PullTab>();
+  const [pullAmounts, setPullAmounts] = useState<Record<string, number>>({});
   const [allowWheels, setAllowWheels] = useState(true);
   const [dialog, setDialog] = useState<'make' | 'outline' | 'text' | 'size' | 'mode'>();
   const [pendingMode, setPendingMode] = useState<BookMode>();
@@ -99,8 +105,11 @@ export function PopupApp() {
   const size = book.size;
   const recovered = recoveryBook();
   const wheels = wheelsFor(book);
+  const pullTabs = pullTabsFor(book);
   const selectedWheel = !lesson ? wheels.find((w) => w.id === selectedId) : undefined;
+  const selectedPullTab = !lesson ? pullTabs.find((p) => p.id === selectedId) : undefined;
   const wheelProblem = !lesson && wheels.some((w) => !wheelFits(book, w));
+  const pullTabProblem = !lesson && pullTabs.some((p) => !pullTabFits(book, p));
   const displayTitle = (['en', 'he'] as const).some((locale) => book.title === translate(locale, 'popup.untitled'))
     ? t('popup.untitled') : book.title;
   const printBook = useMemo(() => displayTitle === book.title ? book : { ...book, title: displayTitle }, [book, displayTitle]);
@@ -127,7 +136,7 @@ export function PopupApp() {
   const selected = shown.layers.find((l) => l.id === (lesson ? 'cabin' : selectedId));
   const selectedMechanism = shown.mechanisms.find((m) => m.id === selectedId);
   const foldArt = selectedMechanism?.kind === 'vfold' ? selectedMechanism.art : undefined;
-  const missing = useArtworkMissing(selected?.art ?? foldArt ?? selectedWheel?.art);
+  const missing = useArtworkMissing(selected?.art ?? foldArt ?? selectedWheel?.art ?? selectedPullTab?.art);
   const { supports, conflicts, stepMounts } = useMemo(() => supportLayout(shown), [shown]);
   const vslots = useMemo(() => vslotLayout(shown), [shown]);
   const blockedMechanisms = useMemo(() => mechanismConflicts(shown, supports), [shown, supports]);
@@ -136,7 +145,7 @@ export function PopupApp() {
   const stepFix = overflowingStep ? Math.floor((shown.size.depth - CLEARANCE - stepRise(overflowingStep)) * 10) / 10 : 0;
   const view = projection(currentAngle, lesson ? DEFAULT_CAMERA : camera, shown.size, lesson ? 'horizontal' : orientation);
   const clearance = (layer: Layer) => remaining(layer, shown.size);
-  const empty = !book.layers.length && !book.mechanisms.length && !wheels.length;
+  const empty = !book.layers.length && !book.mechanisms.length && !wheels.length && !pullTabs.length;
   const worst = shown.layers.filter((l) => mode === 'vslot' ? l.surface === 'vslot' : l.surface === 'stand').reduce<Layer | undefined>((a, l) => !a || clearance(l) < clearance(a) ? l : a, undefined);
   const invalid = worst && clearance(worst) < CLEARANCE;
   const fix = invalid ? worst : undefined;
@@ -210,7 +219,12 @@ export function PopupApp() {
     if (!arts.length) return;
     if (replaceId) {
       if (wheels.some((w) => w.id === replaceId)) {
-        edit((b) => ({ ...b, attachments: wheelsFor(b).map((w) => w.id === replaceId ? { ...w, art: arts[0] } : w) }));
+        edit((b) => ({ ...b, attachments: (b.attachments ?? []).map((a) => a.id === replaceId && a.kind === 'wheel' ? { ...a, art: arts[0] } : a) }));
+        select(replaceId);
+        return;
+      }
+      if (pullTabs.some((p) => p.id === replaceId)) {
+        edit((b) => ({ ...b, attachments: (b.attachments ?? []).map((a) => a.id === replaceId && a.kind === 'pulltab' ? { ...a, art: arts[0] } : a) }));
         select(replaceId);
         return;
       }
@@ -415,12 +429,31 @@ export function PopupApp() {
     drag.current = { kind: 'wheel', pointer: e.pointerId, wheel, start, value: wheelAngles[wheel.id] ?? 0 };
     svg.current?.setPointerCapture(e.pointerId);
   };
+  const setPullAmount = (id: string, value: number) => setPullAmounts((m) => ({ ...m, [id]: clamp(Math.round(value), 0, 100) }));
+  const startPullTab = (e: ReactPointerEvent<SVGGElement>, tab: PullTab) => {
+    if (closing || lesson || wantsOrbit(e)) return;
+    e.stopPropagation();
+    select(tab.id);
+    const p = point(e, tab.host.face);
+    if (!p) return;
+    drag.current = { kind: 'pulltab', pointer: e.pointerId, tab, start: p.x, value: pullAmounts[tab.id] ?? 100 };
+    svg.current?.setPointerCapture(e.pointerId);
+  };
   const dragTo = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
     if (d.kind === 'wheel') {
       const current = wheelPointer(e, d.wheel);
       if (current !== null) turnWheel(d.wheel.id, ((d.value + (current - d.start) * 180 / Math.PI) % 360 + 360) % 360);
+      return;
+    }
+    if (d.kind === 'pulltab') {
+      const p = point(e, d.tab.host.face);
+      if (p) {
+        const sign = d.tab.direction === 'right' ? 1 : -1;
+        const deltaPct = ((p.x - d.start) * sign / d.tab.travel) * 100;
+        setPullAmount(d.tab.id, d.value + deltaPct);
+      }
       return;
     }
     if (d.kind === 'orbit') {
@@ -478,6 +511,10 @@ export function PopupApp() {
       if (!commit) turnWheel(d.wheel.id, d.value);
       return;
     }
+    if (d.kind === 'pulltab') {
+      if (!commit) setPullAmount(d.tab.id, d.value);
+      return;
+    }
     if (d.kind === 'orbit') {
       if (!commit && d.moved) setCamera(d.camera);
       if (commit && !d.moved && d.clear) select(undefined);
@@ -504,7 +541,7 @@ export function PopupApp() {
   };
 
   const applyMode = (nextMode: BookMode, keepArt: boolean) => {
-    if (keepArt && wheels.length && nextMode !== 'parallel') {
+    if (keepArt && (wheels.length || pullTabs.length) && nextMode !== 'parallel') {
       setHint('wheelBlocked');
       setDialog(undefined);
       return;
@@ -677,6 +714,7 @@ export function PopupApp() {
           </div>
           <BookScene book={shown} angle={currentAngle} camera={lesson ? DEFAULT_CAMERA : camera} selected={selected} supports={supports}
             activeWheel={selectedWheel?.id} wheelAngles={wheelAngles} onWheel={startWheel}
+            activePullTab={selectedPullTab?.id} pullAmounts={pullAmounts} onPullTab={startPullTab}
             vslotGeoms={vslots.geoms} vslotConflicts={vslots.conflicts}
             mechanismId={drop && 'mechanismId' in drop ? drop.mechanismId : selectedMechanism?.id} blockedMechanisms={blockedMechanisms} lesson={!!lesson} closing={closing}
             sceneRef={svg} label={sceneLabel} drop={drop && 'surface' in drop ? drop : undefined} onSelect={startDrag} onMechanism={startMechanismDrag} onResize={startResize}
@@ -723,6 +761,26 @@ export function PopupApp() {
             {!fix && !conflict && !vslotConflict && !mechanismProblem && !overflowingStep && <p>{t('popup.checkClear')}</p>}
             {wheels.length > 0 && <p>{t('popup.wheelClosing', { n: Math.max(...wheels.map((w) => wheelGeometry(w, size.depth).closureGap)) })}</p>}
             {wheelProblem && <p className="popup-warning">{t('popup.wheelBlocked')}</p>}
+            {pullTabs.length > 0 && <p>{t('popup.pullTabClosing', { n: Math.max(...pullTabs.map((pt) => pullTabGeometry(pt, size.depth, book.material?.thickness ?? 0.5).closureGap)) })}</p>}
+            {pullTabProblem && <p className="popup-warning">{t('popup.pullTabBlocked')}</p>}
+          </section>) : selectedPullTab ? (<section className="popup-card popup-inspector" key={selectedPullTab.id}>
+            <h2 dir="auto">{selectedPullTab.art.name}</h2>
+            <p>{t('popup.pullTabTitle')}</p>
+            {missing && <p className="popup-warning">{t('popup.artMissing')}</p>}
+            <label className="popup-inline"><span>{t('popup.pullTabAmount')}</span>
+              <input dir="ltr" type="range" min="0" max="100" value={Math.round(pullAmounts[selectedPullTab.id] ?? 100)}
+                onChange={(e) => setPullAmount(selectedPullTab.id, Number(e.target.value))} />
+              <output dir="ltr">{Math.round(pullAmounts[selectedPullTab.id] ?? 100)}%</output>
+            </label>
+            {!pullTabFits(book, selectedPullTab) && <p className="popup-warning" role="status">{t('popup.pullTabBlocked')}</p>}
+            <div className="row">
+              <button onClick={() => setPullTabDraft(selectedPullTab)}>{t('popup.placement')}</button>
+              <button disabled={importing} onClick={() => pick(selectedPullTab.id)}>{t('popup.replace')}</button>
+              <button aria-label={t('popup.removeMechanism')} onClick={() => {
+                edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((a) => a.id !== selectedPullTab.id) }));
+                select(undefined);
+              }}><Icon name="trash" /></button>
+            </div>
           </section>) : selectedWheel ? (<section className="popup-card popup-inspector" key={selectedWheel.id}>
             <h2 dir="auto">{selectedWheel.art.name}</h2>
             <p>{t('popup.wheelTitle')}</p>
@@ -739,7 +797,7 @@ export function PopupApp() {
               <button onClick={() => setWheelDraft(selectedWheel)}>{t('popup.placement')}</button>
               <button disabled={importing} onClick={() => pick(selectedWheel.id)}>{t('popup.replace')}</button>
               <button aria-label={t('popup.removeMechanism')} onClick={() => {
-                edit((b) => ({ ...b, attachments: wheelsFor(b).filter((w) => w.id !== selectedWheel.id) }));
+                edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((w) => w.id !== selectedWheel.id) }));
                 select(undefined);
               }}><Icon name="trash" /></button>
             </div>
@@ -748,8 +806,12 @@ export function PopupApp() {
             <div className="popup-image-row"><span className="popup-thumb"><ArtImage layer={selected} thumbnail /></span>
               <span><small>{t('popup.artwork')}</small><strong dir="auto">{selected.art.name}</strong></span>
             </div>
-            {mode === 'parallel' && allowWheels && !lesson && <button type="button" disabled={wheels.length >= MAX_WHEELS}
-              onClick={() => setWheelDraft(wheelFromLayer(book, selected))}>{t('popup.makeTurn')}</button>}
+            {mode === 'parallel' && allowWheels && !lesson && <div className="row">
+              <button type="button" disabled={wheels.length + pullTabs.length >= MAX_ATTACHMENTS}
+                onClick={() => setWheelDraft(wheelFromLayer(book, selected))}>{t('popup.makeTurn')}</button>
+              <button type="button" data-testid="popup-make-pulltab" disabled={wheels.length + pullTabs.length >= MAX_ATTACHMENTS}
+                onClick={() => setPullTabDraft(pullTabFromLayer(book, selected))}>{t('popup.makePullTab')}</button>
+            </div>}
             {missing && <div className="popup-warning" role="status">{t('popup.artMissing')} <button onClick={() => pick(selected.id)}>{t('popup.replace')}</button></div>}
             {mode === 'vslot' ? (
               <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
@@ -887,6 +949,9 @@ export function PopupApp() {
             {wheels.map((wheel) => <button key={wheel.id} aria-pressed={selectedId === wheel.id} onClick={() => select(wheel.id)}>
               <span className="popup-layer-thumb"><ArtworkImage art={wheel.art} thumbnail /></span><span dir="auto">{wheel.art.name}</span>
             </button>)}
+            {pullTabs.map((pt) => <button key={pt.id} aria-pressed={selectedId === pt.id} onClick={() => select(pt.id)}>
+              <span className="popup-layer-thumb"><ArtworkImage art={pt.art} thumbnail /></span><span dir="auto">{pt.art.name}</span>
+            </button>)}
             {book.mechanisms.map((m) => <button key={m.id} aria-pressed={selectedId === m.id} onClick={() => select(m.id)} title={mechanismName(m)}>
               <span className="popup-layer-thumb"><MechanismIcon kind={m.kind} size={15} /></span><span>{mechanismName(m)}</span>
             </button>)}
@@ -945,14 +1010,20 @@ export function PopupApp() {
         select(wheel.id);
         setWheelDraft(undefined);
       }} />}
+      {pullTabDraft && <PullTabDialog book={book} initial={pullTabDraft} close={() => setPullTabDraft(undefined)} save={(tab) => {
+        edit((b) => placePullTab(b, tab));
+        select(tab.id);
+        setPullTabDraft(undefined);
+      }} />}
       {dialog === 'size' && <SizeDialog size={size} close={() => setDialog(undefined)} save={(next) => {
         const resized = resizeSpread(book, next);
-        if (wheels.some((w) => !wheelInBounds(resized, w))) setHint('wheelBlocked');
+        if (wheels.some((w) => !wheelInBounds(resized, w)) || pullTabs.some((p) => !pullTabInBounds(resized, p))) setHint('wheelBlocked');
         else { edit(() => resized); setHint(undefined); }
         setDialog(undefined);
       }} />}
       {dialog === 'mode' && pendingMode && <ModeDialog nextMode={pendingMode} close={() => { setDialog(undefined); setPendingMode(undefined); }} apply={(keepArt) => applyMode(pendingMode, keepArt)} />}
-      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || !!vslotConflict || mechanismProblem || wheelProblem || !!overflowingStep} close={() => setDialog(undefined)} />}
+      {dialog === 'make' && <MakeDialog book={printBook} blocked={!!invalid || !!conflict || !!vslotConflict || mechanismProblem || wheelProblem || pullTabProblem || !!overflowingStep}
+        onMaterial={(m) => edit((b) => ({ ...b, material: m }))} close={() => setDialog(undefined)} />}
       {dialog === 'outline' && selected && <OutlineDialog layer={selected} mode={mode} save={(next) => { put({ ...selected, ...next }); setDialog(undefined); }} close={() => setDialog(undefined)} />}
       {dialog === 'text' && <TextDialog close={() => setDialog(undefined)} save={(text) => void addText(text)} />}
     </div>

@@ -8,22 +8,25 @@ import type { Issue } from './validate';
 import { matOf, minWeb, tOf } from './materials';
 import { matDir, toWorld } from './frame';
 import { constructionSet } from './place';
-import { SELF_BORE_PLAY, SPLIT_PIN_HOST_PLAY, SPLIT_PIN_ROTOR_PLAY, SPLIT_PIN_SHAFT_D } from './motion';
+import { borePlay, SPLIT_PIN_SHAFT_D } from './motion';
+import { splitPinBores } from '../kinematics/fastener';
 import { v3dot, v3len, v3norm, v3sub } from '../geom/v3';
-import { motionDelta, motionGraph, motionTransforms } from './motionGraph';
+import { ancestorMotions, motionDelta, motionGraph, motionTransforms } from './motionGraph';
 import { resolveTrialValues } from './trialValues';
 import { point, poseFrame } from '../kinematics/pose';
 import { boundsOf, sweptOverlap, sweepInputs, type Bounds } from '../kinematics/sweep';
 import { hull } from './seams';
 
 function cutHalfSpan(d: Design, m: NonNullable<Design['motions']>[string], isAnchor: boolean): number {
+  const mA = matOf(d, m.anchorId);
   if (m.kind === 'spin') {
     if (m.fastener === 'self') {
       const t = Math.max(tOf(d, m.anchorId), tOf(d, m.moverId));
-      return isAnchor ? t / 2 : (m.sharedShaft ? t : t * Math.SQRT2 + SELF_BORE_PLAY) / 2;
+      return isAnchor ? t / 2 : (m.sharedShaft ? t : t * Math.SQRT2 + borePlay(mA)) / 2;
     }
     const shaft = m.shaftD ?? SPLIT_PIN_SHAFT_D;
-    return (shaft + (isAnchor ? SPLIT_PIN_HOST_PLAY : SPLIT_PIN_ROTOR_PLAY)) / 2;
+    const bores = splitPinBores(shaft, mA.runningClearance);
+    return (isAnchor ? bores.host : bores.rotor) / 2;
   }
   return Math.max(tOf(d, isAnchor ? m.anchorId : m.moverId), 2) / 2;
 }
@@ -133,7 +136,8 @@ export function motionIssues(d: Design): Issue[] {
       }
     } else if (m.kind === 'swing' && m.style === 'knuckle') {
       const t = Math.max(tOf(d, A.id), tOf(d, B.id));
-      const boreD = m.fastener === 'self' ? t * Math.SQRT2 + SELF_BORE_PLAY : (SPLIT_PIN_SHAFT_D + SPLIT_PIN_ROTOR_PLAY);
+      const mA = matOf(d, A.id);
+      const boreD = m.fastener === 'self' ? t * Math.SQRT2 + borePlay(mA) : splitPinBores(SPLIT_PIN_SHAFT_D, mA.runningClearance).rotor;
       const minBoardSpan = boreD + 2 * minWeb(matOf(d, B.id)) + 1;
       if (B.w < minBoardSpan - 1e-4 || B.h < minBoardSpan - 1e-4) {
         out.push({ key: 'val.motionWeb', vars: { panel: B.name }, target: { kind: 'panel', id: B.id } });
@@ -171,68 +175,88 @@ export function motionIssues(d: Design): Issue[] {
   for (const { motion: driver } of graph.ordered) {
     const turning = driver.kind === 'spin' || driver.kind === 'swing';
     const [lo, hi] = turning ? driver.limits ?? (driver.kind === 'spin' ? [0, 360] : [-105, 105]) : driver.travel;
-    const states = new Map<number, ReturnType<typeof evaluate>>();
-    function evaluate(q: number) {
-      const values = resolveTrialValues(d, { [driver.id]: q });
-      const transforms = motionTransforms(d, values);
-      const posed = new Map(panels.map((p) => {
-        const transform = transforms.get(p.id);
-        const points = transform ? vertices.get(p.id)!.map((v) => point(transform, v)) : vertices.get(p.id)!;
-        const panel = transform ? { ...p, frame: poseFrame(p.frame, transform) } : p;
-        return [p.id, { points, panel, bounds: boundsOf(points) }];
-      }));
-      return { values, posed };
-    }
-    function at(q: number) {
-      let state = states.get(q);
-      if (!state) { state = evaluate(q); states.set(q, state); }
-      return state;
+    const hostPresets: Record<string, number>[] = [{}];
+    const seenPresets = new Set<string>(['{}']);
+    for (const anc of ancestorMotions(d, driver.id)) {
+      const ancTurning = anc.kind === 'spin' || anc.kind === 'swing';
+      const [alo, ahi] = ancTurning ? anc.limits ?? (anc.kind === 'spin' ? [0, 360] : [-105, 105]) : anc.travel;
+      const clampVal = (v: number) => Math.max(alo, Math.min(ahi, v));
+      const cands = anc.kind === 'spin'
+        ? [clampVal(90), clampVal(180)].filter((v) => Math.abs(v) > 1e-6)
+        : [alo, ahi].filter((v) => Math.abs(v) > 1e-6);
+      for (const v of cands.slice(0, 2)) {
+        const preset = { [anc.id]: v };
+        const key = JSON.stringify(preset);
+        if (!seenPresets.has(key)) {
+          seenPresets.add(key);
+          hostPresets.push(preset);
+        }
+      }
     }
     const samples = sweepInputs(lo, hi, turning ? 8 : 4);
-    for (let i = 0; i < samples.length - 1; i++) {
-      const start = samples[i], end = samples[i + 1];
-      const s0 = at(start), s1 = at(end);
-      const moving = new Set(graph.ordered.filter(({ motion }) => s0.values[motion.id] !== 0 || s1.values[motion.id] !== 0).map(({ motion }) => motion));
-      for (const [aIndex, a] of panels.entries()) for (const b of panels.slice(aIndex + 1)) {
-        const pair = [a.id, b.id].sort().join(':');
-        if (hit.has(pair) || joints.has(a.id + ':' + b.id) || graph.parents.get(a.id) === b.id || graph.parents.get(b.id) === a.id) continue;
-        const aMotions = groups.get(a.id)!, bMotions = groups.get(b.id)!;
-        const participating = [...new Set([...aMotions, ...bMotions])].filter((m) => moving.has(m));
-        if (participating.every((m) => aMotions.includes(m) && bMotions.includes(m))) continue;
-        const bounds = (q: number, p: Panel) => at(q).posed.get(p.id)!.bounds;
-        const pad = (a: number, b: number): Bounds['min'] => {
-          const start = at(a), end = at(b);
-          const axes: Bounds['min'] = [0, 0, 0];
-          for (const m of participating) {
-            const change = Math.abs(end.values[m.id] - start.values[m.id]);
-            // If the piece also rotates, enclose the translation in every axis.
-            if ('travel' in m && participating.every((m) => 'travel' in m)) {
-              const dv = motionDelta(d, m, change).o;
-              for (let i = 0; i < 3; i++) axes[i] += Math.abs(dv[i]);
-            } else {
-              const movement = 'travel' in m ? change : radiusBound * change * Math.PI / 180;
-              for (let i = 0; i < 3; i++) axes[i] += movement;
+    for (const preset of hostPresets) {
+      const states = new Map<number, ReturnType<typeof evaluate>>();
+      function evaluate(q: number) {
+        const values = resolveTrialValues(d, { ...preset, [driver.id]: q });
+        const transforms = motionTransforms(d, values);
+        const posed = new Map(panels.map((p) => {
+          const transform = transforms.get(p.id);
+          const points = transform ? vertices.get(p.id)!.map((v) => point(transform, v)) : vertices.get(p.id)!;
+          const panel = transform ? { ...p, frame: poseFrame(p.frame, transform) } : p;
+          return [p.id, { points, panel, bounds: boundsOf(points) }];
+        }));
+        return { values, posed };
+      }
+      function at(q: number) {
+        let state = states.get(q);
+        if (!state) { state = evaluate(q); states.set(q, state); }
+        return state;
+      }
+      for (let i = 0; i < samples.length - 1; i++) {
+        const start = samples[i], end = samples[i + 1];
+        const s0 = at(start), s1 = at(end);
+        const moving = new Set(graph.ordered.filter(({ motion }) => motion.id === driver.id || Math.abs(s0.values[motion.id] ?? 0) > 1e-6 || Math.abs(s1.values[motion.id] ?? 0) > 1e-6).map(({ motion }) => motion));
+        for (const [aIndex, a] of panels.entries()) for (const b of panels.slice(aIndex + 1)) {
+          const pair = [a.id, b.id].sort().join(':');
+          if (hit.has(pair) || joints.has(a.id + ':' + b.id) || graph.parents.get(a.id) === b.id || graph.parents.get(b.id) === a.id) continue;
+          const aMotions = groups.get(a.id)!, bMotions = groups.get(b.id)!;
+          const participating = [...new Set([...aMotions, ...bMotions])].filter((m) => moving.has(m));
+          if (participating.every((m) => aMotions.includes(m) && bMotions.includes(m))) continue;
+          const bounds = (q: number, p: Panel) => at(q).posed.get(p.id)!.bounds;
+          const pad = (a: number, b: number): Bounds['min'] => {
+            const start = at(a), end = at(b);
+            const axes: Bounds['min'] = [0, 0, 0];
+            for (const m of participating) {
+              const change = Math.abs(end.values[m.id] - start.values[m.id]);
+              // If the piece also rotates, enclose the translation in every axis.
+              if ('travel' in m && participating.every((m) => 'travel' in m)) {
+                const dv = motionDelta(d, m, change).o;
+                for (let i = 0; i < 3; i++) axes[i] += Math.abs(dv[i]);
+              } else {
+                const movement = 'travel' in m ? change : radiusBound * change * Math.PI / 180;
+                for (let i = 0; i < 3; i++) axes[i] += movement;
+              }
             }
-          }
-          return axes;
-        };
-        const search = (from: number, to: number, depth: number): number | undefined => {
-          if (!sweptOverlap(bounds(from, a), bounds(to, a), bounds(from, b), bounds(to, b), pad(from, to))) return undefined;
-          const mid = (from + to) / 2;
-          for (const q of [from, mid, to]) {
-            const posed = at(q).posed;
-            if (slabsOverlap(posed.get(a.id)!.points, posed.get(b.id)!.panel, shapes.get(b.id)!, tOf(d, b.id))) return q;
-          }
-          if (depth) return search(from, mid, depth - 1) ?? search(mid, to, depth - 1);
-          uncertain.set(pair, { key: 'val.motionClearance', vars: { a: a.name, b: b.name }, target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
-          return undefined;
-        };
-        const q = search(start, end, 2);
-        if (q === undefined) continue;
-        hit.add(pair);
-        uncertain.delete(pair);
-        out.push({ key: 'val.motionClash', vars: { a: a.name, b: b.name, at: `${Math.round(q * 10) / 10}${turning ? '°' : ' mm'}` },
-          target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
+            return axes;
+          };
+          const search = (from: number, to: number, depth: number): number | undefined => {
+            if (!sweptOverlap(bounds(from, a), bounds(to, a), bounds(from, b), bounds(to, b), pad(from, to))) return undefined;
+            const mid = (from + to) / 2;
+            for (const q of [from, mid, to]) {
+              const posed = at(q).posed;
+              if (slabsOverlap(posed.get(a.id)!.points, posed.get(b.id)!.panel, shapes.get(b.id)!, tOf(d, b.id))) return q;
+            }
+            if (depth) return search(from, mid, depth - 1) ?? search(mid, to, depth - 1);
+            uncertain.set(pair, { key: 'val.motionClearance', vars: { a: a.name, b: b.name }, target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
+            return undefined;
+          };
+          const q = search(start, end, 2);
+          if (q === undefined) continue;
+          hit.add(pair);
+          uncertain.delete(pair);
+          out.push({ key: 'val.motionClash', vars: { a: a.name, b: b.name, at: `${Math.round(q * 10) / 10}${turning ? '°' : ' mm'}` },
+            target: { kind: 'panel', id: a.id }, pair: [a.id, b.id] });
+        }
       }
     }
   }

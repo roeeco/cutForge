@@ -1,6 +1,6 @@
 import { v3add, v3mul, v3norm, v3sub } from '../geom/v3';
 import { descendants, mountGraph, type GraphIssue } from '../kinematics/graph';
-import { compose, identity, rotation, type Rigid } from '../kinematics/pose';
+import { compose, identity, inverse, rotation, type Rigid } from '../kinematics/pose';
 import { findEdge } from './edges';
 import { matDir, toWorld } from './frame';
 import { tOf } from './materials';
@@ -36,7 +36,13 @@ function buildMotionGraph(d: Design) {
   const graph = mountGraph(Object.keys(d.panels).map((id) => ({ id, host: parents.get(id) })));
   const ordered = graph.ordered.flatMap((id) => {
     const motion = motions.get(id);
-    return motion ? [{ root: id, motion, riders: descendants(graph.children, id).filter((rid) => !d.panels[rid].mechHelper || d.panels[rid].mechHelper?.customized || rid === motion.moverId) }] : [];
+    return motion ? [{
+      root: id, motion,
+      riders: descendants(graph.children, id).filter((rid) => {
+        const p = d.panels[rid];
+        return !p.mechHelper || p.mechHelper.customized || rid === motion.moverId || !!p.place?.host || !!p.mate;
+      }),
+    }] : [];
   });
   return { parents: graph.parents, ordered, issues: [...issues, ...graph.issues] };
 }
@@ -68,14 +74,34 @@ export function motionDelta(d: Design, m: MotionSpec, value: number): Rigid {
   return rotation(pivot, v3norm(edgeA ? v3sub(pivot, end) : v3sub(end, pivot)), value);
 }
 
-/** Relative transforms applied to authored world points in the solved rest design. */
-export function motionTransforms(d: Design, values: Readonly<Record<string, number>>) {
+/** Ancestor motions whose riders carry `motionId`'s anchor board, ordered root-to-parent. */
+export function ancestorMotions(d: Design, motionId: string): MotionSpec[] {
+  const m = d.motions?.[motionId];
+  if (!m) return [];
   const graph = motionGraph(d);
-  const transforms = new Map<string, Rigid>();
+  const visited = new Set<string>();
+  const chain = new Set<string>();
+  let cur: string | undefined = m.anchorId;
+  while (cur && !visited.has(cur)) {
+    visited.add(cur);
+    chain.add(cur);
+    cur = graph.parents.get(cur);
+  }
+  return graph.ordered
+    .filter(({ motion, riders }) => motion.id !== motionId && (chain.has(motion.moverId) || riders.includes(m.anchorId)))
+    .map(({ motion }) => motion);
+}
+
+/** Relative transforms applied to authored world points in the solved rest design. */
+export function motionTransforms(d: Design, values: Readonly<Record<string, number>>, base?: ReadonlyMap<string, Rigid>) {
+  const graph = motionGraph(d);
+  const transforms = new Map<string, Rigid>(base);
   for (const { motion, riders } of graph.ordered) {
     const delta = motionDelta(d, motion, values[motion.id] ?? 0);
     if (delta === identity) continue;
-    for (const id of riders) transforms.set(id, compose(transforms.get(id) ?? identity, delta));
+    const anchor = transforms.get(motion.anchorId) ?? identity;
+    const world = anchor === identity ? delta : compose(compose(anchor, delta), inverse(anchor));
+    for (const id of riders) transforms.set(id, compose(world, transforms.get(id) ?? identity));
   }
   return transforms;
 }

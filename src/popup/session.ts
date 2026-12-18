@@ -2,7 +2,8 @@ import { DEPTH, MAX_LAYERS, STAND_H_MAX, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STE
 import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotBetaLimits } from './vslot';
 
 import { fitMechanism, MAX_MECHANISMS, stepRise, type Mechanism } from './mechanisms';
-import { MAX_WHEELS, wheelInBounds, type Wheel } from './attachments';
+import { MAX_ATTACHMENTS, pullTabInBounds, wheelInBounds, type BookAttachment, type PullTab, type Wheel } from './attachments';
+import type { MaterialProfile } from '../model/types';
 import { DEFAULT_SPREAD, validSpread, type SpreadSize } from './sizes';
 
 const KEY = 'cutforge.popup.book.v1';
@@ -56,6 +57,17 @@ function validMechanism(m: Mechanism, size: SpreadSize) {
 
 type SavedBook = (Omit<Book, 'size'> & { size?: SpreadSize }) | { version: 1; title: string; layers: Layer[] };
 
+function validBookMaterial(m: MaterialProfile) {
+  return !!m && typeof m === 'object' && typeof m.id === 'string' && /^[\w-]{1,80}$/.test(m.id)
+    && typeof m.nameKey === 'string' && m.nameKey.trim().length > 0 && m.nameKey.length <= 80
+    && m.kind === 'card' && ['x', 'y', 'none'].includes(m.grain)
+    && [m.thickness, m.kerf, m.clearance, m.foldAllowance, m.sheetW, m.sheetH].every(Number.isFinite)
+    && m.thickness >= 0.1 && m.thickness <= 2 && m.kerf >= 0 && m.kerf <= 2 && m.clearance >= 0 && m.clearance <= 2
+    && m.foldAllowance >= 0 && m.foldAllowance <= 20 && m.sheetW >= 50 && m.sheetW <= 3000 && m.sheetH >= 50 && m.sheetH <= 3000
+    && (m.setup === undefined || (typeof m.setup === 'string' && m.setup.length <= 80))
+    && (m.runningClearance === undefined || (Number.isFinite(m.runningClearance) && m.runningClearance >= 0 && m.runningClearance <= 2.5));
+}
+
 function decodeBook(text: string): Book | undefined {
   const book = JSON.parse(text) as SavedBook;
   if (!book || ![1, 2, 3].includes(book.version) || typeof book.title !== 'string' || book.title.length > 80
@@ -64,18 +76,24 @@ function decodeBook(text: string): Book | undefined {
   const size = modern?.size ?? DEFAULT_SPREAD;
   const mechanisms = modern ? modern.mechanisms : [];
   const mode = modern?.mode, orientation = modern?.orientation;
+  const material = book.version === 3 ? book.material : undefined;
   const attachments = book.version === 3 ? book.attachments ?? [] : [];
   if (!validSpread(size) || !book.layers.every((l) => validLayer(l, size)) ||
     (mode !== undefined && mode !== 'parallel' && mode !== 'vslot') ||
     (orientation !== undefined && orientation !== 'vertical' && orientation !== 'horizontal') ||
+    (material !== undefined && !validBookMaterial(material)) ||
     !Array.isArray(mechanisms) || mechanisms.length > MAX_MECHANISMS || !mechanisms.every((m) => validMechanism(m, size)) ||
-    !Array.isArray(attachments) || attachments.length > MAX_WHEELS) return undefined;
-  const next: Book = { ...book, version: 3, mechanisms, size, mode, orientation, attachments };
+    !Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS) return undefined;
+  const next: Book = { ...book, version: 3, mechanisms, size, mode, orientation, attachments, ...(material ? { material } : {}) };
   const validWheel = (w: Wheel) => w && w.kind === 'wheel' && typeof w.id === 'string' && w.id.length > 0 && w.id.length <= 80
     && validArt(w.art) && w.host?.kind === 'page' && ['back', 'floor'].includes(w.host.face) && w.centre
     && Number.isFinite(w.radius) && w.fastener?.kind === 'splitPin' && Number.isFinite(w.fastener.shaft)
     && w.fastener.shaft >= 2 && w.fastener.shaft <= 5 && wheelInBounds(next, w);
-  if (!attachments.every(validWheel)) return undefined;
+  const validPullTab = (p: PullTab) => p && p.kind === 'pulltab' && typeof p.id === 'string' && p.id.length > 0 && p.id.length <= 80
+    && validArt(p.art) && p.host?.kind === 'page' && ['back', 'floor'].includes(p.host.face)
+    && (p.direction === 'left' || p.direction === 'right') && pullTabInBounds(next, p);
+  const validAttachment = (a: BookAttachment) => a && (a.kind === 'wheel' ? validWheel(a) : a.kind === 'pulltab' ? validPullTab(a) : false);
+  if (!attachments.every(validAttachment)) return undefined;
   const ids = [...book.layers, ...mechanisms, ...attachments].map((part) => part.id);
   return new Set(ids).size === ids.length ? next : undefined;
 }

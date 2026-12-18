@@ -18,7 +18,7 @@ import { MissionPanel } from './easy/InsideUI';
 import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
-import { LazySculptView, LazySketchView } from './sculpt/ui/lazy';
+import { LazySculptView, LazyShapesOutliner, LazySketchView } from './sculpt/ui/lazy';
 import { isSculpture, shapeViewHosts } from './sculpt/ops';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
 import { wantsPhone } from './phone/route';
@@ -190,6 +190,7 @@ export function App() {
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
           <div className="stage-corner">
             {view === '3d' && <MissionPanel />}
+            {view === '3d' && sculpture && shapeStage && <LazyShapesOutliner />}
             {(view === '2d' || (view === '3d' && !(sculpture && shapeStage))) && (
               <Gate f="parts.nav">
                 <PartsNav />

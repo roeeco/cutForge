@@ -176,6 +176,18 @@ const P: Record<string, ReactElement> = {
       <circle cx="12" cy="12" r="2.8" />
     </>
   ),
+  padlock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />
+    </>
+  ),
   persp: (
     <>
       <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
@@ -230,6 +242,7 @@ const P: Record<string, ReactElement> = {
   play: <path d="M8 5.5v13l10-6.5z" />,
   pause: <path d="M8 5.5h3v13H8zM13 5.5h3v13h-3z" />,
   magnet: <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" />,
+  axes: <path d="M12 4v9M12 13l-7 4.5M12 13l7 4.5M9.5 6.5 12 4l2.5 2.5" />,
   grid: <path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />,
   curve: <path d="M4 18c3-9 13-9 16 0" />,
   ruler: <path d="M3.5 15.5 15.5 3.5l5 5-12 12zM7 12l2 2M10 9l2 2M13 6l2 2" />,
@@ -331,6 +344,20 @@ const P: Record<string, ReactElement> = {
       <path d="M16 4h4v4M4 20l16-16M16 20h4v-4M15 15l5 5M4 4l5 5" />
     </>
   ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  section: (
+    <>
+      <path d="M12 3v18" strokeDasharray="3 2" />
+      <rect x="4" y="6" width="5" height="12" rx="1" />
+      <path d="M15 6h4a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-4" />
+    </>
+  ),
 };
 
 export function Icon({ name, size }: { name: string; size?: number }) {
@@ -343,13 +370,16 @@ export function Icon({ name, size }: { name: string; size?: number }) {
 
 export const jointIcon = (k: ConnectionKind) => k;
 
-/** CutForge mark: a panel with a finger-jointed edge. */
+/** CutForge mark (Mockup 1): open two-wall folded isometric box. */
 export function Logo() {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden>
-      <rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor" />
-      <path d="M9 23V9h14v5h-3v4h3v5H9z" fill="none" stroke="white" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M13 13h3" stroke="#7fe0d6" strokeWidth="2.4" strokeLinecap="round" />
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {/* open bottom floor */}
+      <path d="M15.5 16.5 25 22l-9.5 5.5Z" fill="#ebe6dc" />
+      {/* back-right inner shaded wall */}
+      <path d="M15.5 3.5 25 9v13l-9.5-5.5Z" fill="#d6d0c4" />
+      {/* front-left crisp paper wall */}
+      <path d="M6 9 15.5 14.5v13L6 22Z" fill="#faf8f4" />
     </svg>
   );
 }

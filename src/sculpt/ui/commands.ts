@@ -5,7 +5,7 @@ import type { Design, V3 } from '../../model/types';
 import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
 
-import { combineAs, deleteShapes, duplicateShapes, groupShapes, hullShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
+import { combineAs, deleteShapes, duplicateShapes, groupShapes, hullShapes, intersectShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
 
 const st = () => useStore.getState();
 
@@ -34,6 +34,15 @@ export function hullSelected() {
   if (!canGroup(st().design, ids) || ids.some((id) => st().design.sculpt?.shapes[id]?.hole)) return;
   let g: string | null = null;
   st().apply((d) => void (g = hullShapes(d as Design, ids)));
+  if (g) st().select(shapeSel([g]));
+}
+/** Keep only where the selected shapes overlap (Phase C boolean intersection). */
+export function intersectSelected() {
+  const ids = selectedShapeIds(st().selection);
+  if (!canGroup(st().design, ids) || ids.some((id) => st().design.sculpt?.shapes[id]?.hole)) return;
+  let g: string | null = null;
+  st().setSculpt({ previewHole: null });
+  st().apply((d) => void (g = intersectShapes(d as Design, ids)));
   if (g) st().select(shapeSel([g]));
 }
 export function ungroupSelected() {
@@ -151,6 +160,51 @@ export function toggleMagnet() {
   st().setSculpt({ magnet: !st().sculpt.magnet });
 }
 
+export function toggleAlignMode() {
+  const ids = selectedShapeIds(st().selection);
+  const next = ids.length >= 2 ? !st().sculpt.alignMode : false;
+  st().setSculpt({ alignMode: next, carrying: false, alignFaces: null });
+}
+
+export function toggleAlignFaces() {
+  const cur = st().sculpt.alignFaces;
+  st().setSculpt({ alignFaces: cur ? null : {}, alignMode: false, carrying: false });
+}
+
+export function toggleCarry() {
+  const ids = selectedShapeIds(st().selection);
+  const next = ids.length >= 1 ? !st().sculpt.carrying : false;
+  st().setSculpt({ carrying: next, alignMode: false, alignFaces: null });
+}
+
+export function toggleLocalAxes() {
+  st().setSculpt({ localAxes: !st().sculpt.localAxes });
+}
+
+export function toggleSculptOrtho() {
+  st().setSculpt({ ortho: !st().sculpt.ortho });
+}
+
+export function toggleSeeThrough() {
+  st().setPrefs({ seeThrough: !st().viewPrefs.seeThrough });
+}
+
+export function lookAtWorkplane() {
+  st().setSculpt({ lookPlane: (st().sculpt.lookPlane ?? 0) + 1 });
+}
+
+export function startSplit(id?: string) {
+  const target = id ?? selectedShapeIds(st().selection)[0];
+  if (!target || st().design.sculpt?.shapes[target]?.locked) return;
+  st().setSculpt({ split: { id: target, axis: 'x', offset: 0, gap: 0 }, pattern: null, alignMode: false, carrying: false, alignFaces: null });
+}
+
+export function startPattern(ids?: string[]) {
+  const list = (ids ?? selectedShapeIds(st().selection)).filter((x) => st().design.sculpt?.shapes[x]);
+  if (!list.length) return;
+  st().setSculpt({ pattern: { ids: list, spec: { kind: 'linear', count: 3, axis: 0, spacing: 50 } }, split: null, alignMode: false, carrying: false, alignFaces: null });
+}
+
 /** Leave the group being worked inside, the group selected: the card and the gizmo show it, not the member last picked (exploratory test report, finding 10). */
 export function leaveGroup() {
   const g = st().sculpt.focus;
@@ -210,6 +264,14 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (e.key === 'Escape') {
     if (s.txnBase || s.pending) return true;
+    if (s.sculpt.split || s.sculpt.pattern) {
+      s.setSculpt({ split: null, pattern: null });
+      return true;
+    }
+    if (s.sculpt.carrying || s.sculpt.alignFaces || s.sculpt.alignMode) {
+      s.setSculpt({ carrying: false, alignFaces: null, alignMode: false });
+      return true;
+    }
     if (activePartner(s)) return void stopPartner(), true;
     if (s.steps !== null) return void useStore.setState({ steps: null }), true;
     if (s.tool !== 'select') s.setTool('select');
@@ -236,9 +298,10 @@ export function sculptKey(e: KeyboardEvent): boolean {
     s.setSculpt({ protractor: s.sculpt.protractor ? null : {} });
     return true;
   }
-  // the workplane (milestone 121): W picks a face, D drops the selection onto it
+  // the workplane (milestone 121): W picks a face, Shift+W looks straight at it, D drops the selection onto it
   if (!mod && key === 'w' && s.sculpt.stage === 'shape') {
-    s.setSculpt({ picking: !s.sculpt.picking });
+    if (e.shiftKey) lookAtWorkplane();
+    else s.setSculpt({ picking: !s.sculpt.picking });
     return true;
   }
   if (!mod && key === 'd' && s.selection?.kind === 'shape') {
@@ -246,7 +309,27 @@ export function sculptKey(e: KeyboardEvent): boolean {
     return true;
   }
   if (e.altKey || e.key.length !== 1) return false;
+  if (key === 'o') {
+    toggleSculptOrtho();
+    return true;
+  }
   if (s.sculpt.stage !== 'shape') return false;
+  if (key === 't') {
+    toggleSeeThrough();
+    return true;
+  }
+  if (key === 'l' && selectedShapeIds(s.selection).length >= 2) {
+    toggleAlignMode();
+    return true;
+  }
+  if (key === 'c' && selectedShapeIds(s.selection).length >= 1) {
+    toggleCarry();
+    return true;
+  }
+  if (key === 'j') {
+    toggleLocalAxes();
+    return true;
+  }
   const keys: Record<string, 'select' | 'shapes' | 'sketch' | 'radius'> = { v: 'select', s: 'shapes', k: 'sketch', f: 'radius' };
   if (keys[key] && (tools || key === 'v' || key === 's')) {
     if (s.view !== '3d' && key !== 'v') s.setView('3d');

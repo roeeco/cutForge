@@ -9,7 +9,7 @@ import type { SketchGraph } from '../../../model/types';
 import { NumField, Segmented } from '../../../ui/NumField';
 import { Icon } from '../../../ui/icons';
 import { bounds, selPts, type SkSel } from '../../../sketch/model';
-import { align, curveThrough, mirror, movePts, setCons, setCorner, setLength, setLock, setSegKind, setSmooth, type AlignMode } from '../../../sketch/ops';
+import { align, curveThrough, mirror, movePts, setCons, setCorner, setLength, setLock, setSegKind, setSmooth, strokeWall, type AlignMode } from '../../../sketch/ops';
 import { copySel, deleteSel, outlinesIn, pasteClip, pasteOffset, scaleSelection, typedSize } from '../../../sketch/select';
 import { segLength } from '../../../sketch/dims';
 import { sketchState } from '../../../sketch/regions';
@@ -40,6 +40,7 @@ function Selection() {
   const radius = useStore((s) => s.sculptRadius);
   const [r, setR] = useState(radius || 5);
   const [ch, setCh] = useState(3);
+  const [wallW, setWallW] = useState(4);
   const [note, setNote] = useState<string | null>(null);
   const [mirrorOpen, setMirrorOpen] = useState(false);
   useEffect(() => {
@@ -85,6 +86,7 @@ function Selection() {
   const curvy = sk.order.some((g) => sk.segs[g].k === 'bez' && (ids.includes(sk.segs[g].a) || ids.includes(sk.segs[g].b)));
   const allSmooth = ids.length > 0 && ids.every((id) => sk.pts[id]?.smooth);
   const handle = sel.handle && sk.segs[sel.handle.seg]?.k === 'bez' ? sel.handle : null;
+  const canStroke = !handle && segs.length > 0 && !allCons;
   const hv = handle ? (() => {
     const s = sk.segs[handle.seg];
     return s.k === 'bez' ? (handle.end === 'a' ? s.ha : s.hb) : null;
@@ -222,6 +224,22 @@ function Selection() {
           <label className="check" title={t('sketch.guideHelp')}>
             <input type="checkbox" checked={allCons} onChange={(e) => edit((x) => void setCons(x, segs, e.target.checked))} data-testid="sk-cons-set" /> {t('sketch.guide')}
           </label>
+          {canStroke && (
+            <div className="sk-wall-row" data-testid="sk-wall-row">
+              <NumField label={t('sketch.wallWidth')} value={wallW} unit={mm} min={0.5} onCommit={setWallW} testId="sk-wall-w" />
+              <button
+                onClick={() => {
+                  let made: SkSel | null = null;
+                  edit((x) => void (made = strokeWall(x, segs, wallW)));
+                  if (made) st().setSketch({ sel: made });
+                  else setNote(t('sketch.wallNeedOpen'));
+                }}
+                data-testid="sk-stroke-wall"
+              >
+                {t('sketch.strokeWall')}
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>
