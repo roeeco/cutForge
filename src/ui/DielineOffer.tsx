@@ -296,9 +296,8 @@ export function DielineOffer({ trayId }: { trayId: string; freehand?: boolean })
   return (
     <div className="dieline-offer" data-testid="dieline-offer" data-fresh={res?.fresh ? 'true' : 'false'} data-tray={trayId} data-better={better.length} data-others={rest.length}>
       {list.length > 0 && (
-        <button className={`dieline-badge${better.length ? ' better' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="dieline-badge" data-n={better.length || rest.length}>
-          <Icon name="box" size={16} />
-          <span>{better.length ? t('dl.badgeBetter', { n: better.length }) : t('dl.badge', { n: rest.length })}</span>
+        <button className={`dieline-badge dieline-row${better.length ? ' better' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="dieline-badge" data-n={better.length || rest.length}>
+          <span className="dieline-badge-summary">{better.length ? t('dl.badgeBetter', { n: better.length }) : t('dl.badge', { n: rest.length })}</span>
           <span className="dieline-open">{t(open ? 'dl.hide' : 'dl.compare')}</span>
         </button>
       )}

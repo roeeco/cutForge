@@ -273,8 +273,10 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
 // ONE_FRAME_PLAN.md U3 item 5: a lid by a cut on boards gets a lip inside the box's walls, so it locates
 test('a lid by a cut on boards: a lip glued inside each wall, said on the Make card; too shallow, none', async ({ page }) => {
   await madeBox(page, 'ply-3');
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('make-settings-section').getByRole('button').first().click();
   await page.getByTestId('make-lid').check();
   await expect(page.getByTestId('make-lid-lip')).toHaveText('A strip glued inside each wall stands up into the lid, so it sits in place', { timeout: 20_000 });
   const lips = () => S<string[]>(page, () => {

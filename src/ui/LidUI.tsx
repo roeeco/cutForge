@@ -10,6 +10,7 @@ import { HASP_HOLES } from '../model/lid';
 import { matOf } from '../model/materials';
 import { autoStyle, boxLid, HINGE_STYLES, hingeStyleOf, hingeStyleWhy, hingeWhyVars, locksWhy, boxOfPanel, capRimOf, lidParts, lidStyleWhy, lidWhy, lidWhyVars, LID_STYLES, setBoxLid, setCapRim, type BoxLid, type CapRim, type HingeStyle, type LidChoice, type LidStyle } from '../easy/lid';
 import { Segmented } from './NumField';
+import { Section } from './Section';
 import { shown, useFeature } from '../easy/features';
 import { PictureChoice, type PictureOption } from './Pictures';
 import { fmtNum, type MsgKey } from '../i18n';
@@ -37,6 +38,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   const apply = useStore((s) => s.apply);
   const f = shown(useFeature('lid'));
   const adv = shown(useFeature('lid.advanced'));
+  const workshop = shown(useFeature('rail.tools'));
   const [dropped, setDropped] = useState(0);
   const [failed, setFailed] = useState<LidChoice | null>(null);
   // a lid that made the walls taller to keep the inside (6 December 2026: Hinged raised the box 40 → 43, unsaid)
@@ -104,16 +106,45 @@ export function LidSection({ panelId }: { panelId: string }) {
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
   const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
-  return (
-    <div className="subsection lid-section" data-testid="lid-section" data-lid={lid.kind}>
-      <h4>{t('lid.title')}</h4>
-      {onLid && <p className="note" data-testid="tray-is-lid">{t('tray.isLid')}</p>}
-      <PictureChoice label={t('lid.title')} hideLabel value={value} options={options} onChange={choose} testId="lid-kind" />
+  const fixed = !workshop || onLid;
+  const lidSummary = lid.kind === 'liftoff' ? `${t('lid.kind.liftoff')} · ${t(`lid.style.${lid.style}`)}` : t(`lid.kind.${lid.kind}` as MsgKey);
+  const hasLidWarn = !!(failed && failed !== lid.kind) || !!(grew && grew.design === d) || dropped > 0;
+  const lidWarning = hasLidWarn ? (
+    <>
       {failed && failed !== lid.kind && (
         <p className="note warn" data-testid="lid-failed">
           {t(whys[failed] ?? (failed === 'arched' ? 'lid.why.arch' : 'lid.why.cannot'), lidWhyVars(d, tray.id, failed))}
         </p>
       )}
+      {grew && grew.design === d && (
+        <p className="note" role="status" data-testid="lid-grew">
+          {t(grew.by > 0 ? 'lid.grew' : 'lid.shrank', { by: fmtNum(Math.abs(grew.by), 1), h: fmtNum(grew.h, 1), inside: fmtNum(grew.inside, 1) })}
+        </p>
+      )}
+      {dropped > 0 && (
+        <p className="note warn-text" data-testid="lid-dropped">
+          {t(dropped === 1 ? 'lid.dropped1' : 'lid.dropped', { n: dropped })}
+        </p>
+      )}
+    </>
+  ) : undefined;
+  return (
+    <Section
+      id="workshop.base.lid"
+      revealKey="lid"
+      icon="closure"
+      title={t('lid.title')}
+      summary={lidSummary}
+      warning={lidWarning}
+      fixed={fixed}
+      className="subsection lid-section"
+      testId="lid-section"
+      headTestId="lid-head"
+      dataAttrs={{ 'data-lid': lid.kind }}
+    >
+      {fixed && <h4>{t('lid.title')}</h4>}
+      {onLid && <p className="note" data-testid="tray-is-lid">{t('tray.isLid')}</p>}
+      <PictureChoice label={t('lid.title')} hideLabel value={value} options={options} onChange={choose} testId="lid-kind" />
       {best && (
         // Best fit: picks among the lids above, adapted to this box (a lid that follows sloped, gabled or curved tops)
         <div className="field lid-best" data-testid="lid-best" data-best={best.make === 'liftoff' ? best.style : best.make} data-have={haveBest}>
@@ -200,22 +231,12 @@ export function LidSection({ panelId }: { panelId: string }) {
           </button>
         </div>
       )}
-      {grew && grew.design === d && (
-        <p className="note" role="status" data-testid="lid-grew">
-          {t(grew.by > 0 ? 'lid.grew' : 'lid.shrank', { by: fmtNum(Math.abs(grew.by), 1), h: fmtNum(grew.h, 1), inside: fmtNum(grew.inside, 1) })}
-        </p>
-      )}
-      {dropped > 0 && (
-        <p className="note warn-text" data-testid="lid-dropped">
-          {t(dropped === 1 ? 'lid.dropped1' : 'lid.dropped', { n: dropped })}
-        </p>
-      )}
       {top && !onLid && (
         <button className="link" onClick={() => useStore.getState().select({ kind: 'panel', id: top })} data-testid="lid-select">
           {t('lid.select')}
         </button>
       )}
-    </div>
+    </Section>
   );
 }
 

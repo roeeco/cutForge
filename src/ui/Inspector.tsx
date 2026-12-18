@@ -4,9 +4,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
-import { canMatch, copyOutlineFrom, leaderOf, matchWall, ownOutline } from '../model/ops';
+import { canMatch, convertToPoints, copyOutlineFrom, curveBlocked, deleteDetail, deletePanel, findDetail, leaderOf, matchWall, normDeg, ownOutline, panelYaw, parentConnection, pointCurve, setCornerRadius, setPanelSize, setPanelYaw, setPointCurve, setPointRound, setRoundShape, setTrayHeight, updateDetail } from '../model/ops';
 import { followersOf } from '../model/match';
-import { convertToPoints, curveBlocked, deleteDetail, deletePanel, edgeConnection, findDetail, normDeg, panelYaw, parentConnection, pointCurve, setCornerRadius, setPanelSize, setPanelYaw, setPointCurve, setPointRound, setRoundShape, updateDetail } from '../model/ops';
+import { findOpenSeams } from '../model/seams';
 import { pieceKeyOf, pieceRoot, placementPiece } from '../model/pieces';
 import { matOf } from '../model/materials';
 import { CardModes } from './CardModes';
@@ -14,7 +14,9 @@ import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
-import { Section } from './Section';
+import { Section, ActionTile } from './Section';
+import { DrawToolCard } from './DrawToolCard';
+import { shapeOf } from './Toolbar';
 import { CutCard } from '../easy/CutCard';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
 import { ClearSizes, JointsAdvanced, PanelHinge } from './Connections';
@@ -26,7 +28,8 @@ import { roundedMin } from '../easy/recipes';
 import type { DetailOp } from '../model/types';
 import { fmtNum } from '../i18n';
 import { edgeLabel, isAutoName, panelLabel } from '../model/names';
-import { frameNormal } from '../model/frame';
+import { isHoleRef, refsOf } from '../make/faces';
+import { makeNow } from '../make/run';
 import { liesLevel, openBases } from '../model/place';
 import { sketchFillets, sketchMaxRadius } from '../model/edges';
 import { KEEP_STRAIGHT } from '../geom/fillet';
@@ -39,9 +42,9 @@ import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
-import { ExtrudeSection, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
+import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
-import { ActiveTool, PartTools } from './PartTools';
+import { ActiveTool, faceTowardCamera, PartTools } from './PartTools';
 import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
 import { Gate } from '../easy/Gate';
@@ -146,7 +149,13 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
   const edgesOpen = useStore((s) => s.viewPrefs.edgesOpen);
   const partMore = useStore((s) => s.viewPrefs.partMore);
-  // Workshop folds a part's rarer rows under *More for this part*; Quick build shows its few inline (it has its own More…)
+  const drawTool = useStore((s) => s.tool);
+  const polyMode = useStore((s) => s.polyMode);
+  const shapeBoard = useStore((s) => s.shapeBoard);
+  const railShown = shown(useFeature('rail.tools'));
+  const partActionsShown = shown(useFeature('part.actions'));
+  const drawActive = railShown && (!!shapeOf(drawTool, polyMode, shapeBoard) || drawTool === 'text');
+  // Workshop folds a part's rarer rows under disclosures; Quick build shows its few inline (it has its own More…)
   const foldRare = useMode() === 'workshop';
   const opsAll = shown(useFeature('op.scoreAdd'));
   const freehandOk = shown(useFeature('dieline.freehand'));
@@ -160,6 +169,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [selKey]);
   const mm = t('unit.mm');
+  const inCut = step === 'cut' && view === '2d';
+  const drawCard = drawActive && !picking ? <DrawToolCard hasDetailSel={sel?.kind === 'detail'} /> : null;
   // milestone 113: also in the cut plan's Nets, where edges are picked in the flat
   if (sel?.kind === 'edge' && !picking) return view === '3d' || (view === '2d' && planNets) ? <EdgeBar panelId={sel.panelId} edge={sel.edge} /> : null;
 
@@ -167,18 +178,28 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   if (picking && pick!.purpose === 'connect') {
     body = <MatePickCard d={d} />;
   } else if (sel?.kind === 'detail' && sel.ids.length > 1) {
-    body = <MultiSelection ids={sel.ids} />;
+    body = (
+      <>
+        {inCut && <CutCard />}
+        {drawCard}
+        <MultiSelection ids={sel.ids} />
+      </>
+    );
   } else if (sel?.kind === 'detail') {
     const f = findDetail(d, sel.id);
     if (f) {
       const { panel, detail: dt } = f;
       const isCircle = dt.shape === 'circle';
+      const selDetailName = dt.part ? t(partTitle(dt.part)) : t(`shape.${dt.shape}`);
       body = (
+        <>
+        {inCut && <CutCard />}
+        {drawCard}
         <section data-testid="inspector-detail">
           <div className="card-pin" data-testid="card-pin">
           <p className="kicker">{t('insp.shapeOn', { panel: panelLabel(d, panel.id, t) })}</p>
           <div className="card-head">
-            <h3>{dt.part ? t(partTitle(dt.part)) : t(`shape.${dt.shape}`)}</h3>
+            <h3>{drawActive ? t('draw.selectedShape', { shape: selDetailName }) : selDetailName}</h3>
             <button className="ghost icon-btn danger" onClick={() => apply((x) => deleteDetail(x, dt.id))} aria-label={t('insp.delete')} title={t('insp.delete')}>
               <Icon name="trash" />
             </button>
@@ -250,39 +271,175 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             <ArraySection dt={dt} />
           </Gate>
         </section>
+        </>
       );
     }
   } else if (sel?.kind === 'panel' && (sel.ids?.length ?? 0) > 1) {
-    body = <MultiPanel ids={sel.ids!} />;
+    body = (
+      <>
+        {inCut && <CutCard />}
+        {drawCard}
+        <MultiPanel ids={sel.ids!} />
+      </>
+    );
   } else if (sel?.kind === 'panel') {
     const id = sel.id;
     const p = d.panels[id];
     if (p) {
+      if (inCut) {
+        body = (
+          <>
+            <CutCard />
+            {drawCard}
+            <section className="cut-sheet-sel" data-testid="inspector-panel" key={id}>
+              <div className="card-pin" data-testid="card-pin">
+                <p className="kicker">{t('cut.sheetSel')}</p>
+                <div className="card-head">
+                  <PartTitle panelId={id} />
+                  <button className="ghost icon-btn" onClick={() => useStore.getState().select(null)} aria-label={t('pin.done')} title={t('pin.done')} data-testid="cut-deselect">
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+              </div>
+              <SheetPlacementControls panelId={id} />
+              <Gate f="copies">
+                <Stepper
+                  label={t('insp.quantity')}
+                  value={d.pieces[quantityRoot(d, pieceKeyOf(d, id))]?.quantity ?? 1}
+                  min={1}
+                  max={500}
+                  slider={false}
+                  onCommit={(v) => apply((x) => void (x.pieces[quantityRoot(x, pieceKeyOf(x, id))] = { quantity: Math.round(v) }))}
+                  testId="panel-qty"
+                />
+              </Gate>
+            </section>
+            <DesignSettings inCut />
+          </>
+        );
+      } else {
       const pc = parentConnection(d, id);
       const parent = pc ? d.panels[pc.a.panelId] : undefined;
-      // a carton's or sleeve's open base is no board (never cut, not drawn): one of its folding walls carries the box's
-      // settings instead (the owner, 7 December 2026), and the base's own card, reached only by an old link, is just those
       const guides = openBases(d);
       const guideBase = guides.has(id);
       const role = baseRoleOf(d, id);
       const cardBase = role ?? id;
       const boxTray = boxOfBase(d, cardBase);
+      const topTray = boxTray ? d.trays?.[boxTray] : undefined;
+      const isBase = boxTray !== null || (role !== null && !p.divider);
+      const hasTopHeight = foldRare && isBase && !!topTray && topTray.baseId === cardBase && !topTray.lidOf;
+      const soloOr2d = view === 'solo' || view === '2d';
       const growable = guideBase ? [] : growableEdges(d, id).map((key) => ({ key }));
+      const wField = boxTray ? statedField(d, boxTray, 'w') : null;
+      const dField = boxTray ? statedField(d, boxTray, 'd') : null;
+      const hField = boxTray && !topTray?.lidOf ? statedField(d, boxTray, 'h') : null;
+      const wallOf = (() => {
+        const tr = trayOf(d, id);
+        return !!tr && tr.baseId !== id && !p.divider && !tr.lidOf;
+      })();
+      const depthLbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
+      const connectCount =
+        Object.values(d.connections).filter((c) => c.a.panelId === id || c.b.panelId === id).length +
+        (p.mate ? 1 : 0) +
+        Object.values(d.motions ?? {}).filter((m) => m.anchorId === id || m.moverId === id).length;
+      const connectSummary = connectCount > 0 ? t('base.connectCount', { n: connectCount }) : t('base.none');
+      const surfaceCount = (p.lines?.length ?? 0) + (p.prints?.length ?? 0) + (p.cellGrid ? 1 : 0);
+      const surfaceSummary = surfaceCount > 0 ? t('base.surfaceSummary', { n: surfaceCount }) : t('base.none');
+      const openSeamsN = findOpenSeams(d, id).length;
+      const showSketch = railShown && !guideBase && partActionsShown;
+      const showOutline = !guideBase && !outlineWhy(d, id) && view === '3d';
+      const faceSrc = p.src?.face;
+      const holeFace = !!faceSrc && refsOf(faceSrc).every(isHoleRef);
+      const showMadeOpen = !!faceSrc && !!d.make && partActionsShown;
+      const showActions = showSketch || showOutline || showMadeOpen;
+      const bm = matOf(d, cardBase);
+      const growCount = growable.length;
+
+      const sizeFields = (
+        <div className={foldRare ? 'dim-grid' : undefined}>
+          {p.divider ? (
+            <NumField label={t('insp.width')} value={p.w} unit={mm} min={5} disabled onCommit={() => undefined} testId="panel-w" />
+          ) : wField ? (
+            <NumField label={t(wField.label ?? 'insp.width')} value={wField.value} unit={mm} min={5} onCommit={(v) => apply((x) => wField.commit(x, v))} testId="panel-w" />
+          ) : (
+            <NumField label={t('insp.width')} value={p.w} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, v, undefined))} testId="panel-w" />
+          )}
+          {dField ? (
+            <NumField label={t(dField.label ?? depthLbl)} value={dField.value} unit={mm} min={5} onCommit={(v) => apply((x) => dField.commit(x, v))} testId="panel-h" />
+          ) : (
+            <NumField label={t(depthLbl)} value={p.h} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, undefined, v))} testId="panel-h" />
+          )}
+          {hasTopHeight && topTray && (
+            hField && hField.label ? (
+              <NumField label={t(hField.label)} value={hField.value} unit={mm} min={5} max={1000} onCommit={(v) => apply((x) => hField.commit(x, v))} testId="tray-height" />
+            ) : (
+              <NumField label={t('tray.height')} value={topTray.height} unit={mm} min={5 + bm.thickness} max={1000} onCommit={(v) => apply((x) => setTrayHeight(x, topTray.id, v))} testId="tray-height" />
+            )
+          )}
+        </div>
+      );
+
+      const coreActions = showActions && (
+        <div className={foldRare ? 'action-row' : 'part-actions part-tools'} role="group" aria-label={t('part.tools')} data-testid="part-tools">
+          {showSketch && (
+            <ActionTile
+              icon="skBezier"
+              label={t('part.sketchFace')}
+              onClick={() => {
+                const st = useStore.getState();
+                if (st.view !== '3d') st.setView('3d');
+                useStore.getState().openBoardSketch(id, faceTowardCamera(useStore.getState().design, id));
+              }}
+              testId="part-sketch"
+            />
+          )}
+          {showOutline && (
+            <ActionTile
+              icon="outlineEdit"
+              label={t(outlineMode || editOutline === id ? 'outline.done' : 'outline.edit')}
+              pressed={editOutline === id || outlineMode}
+              onClick={() => (outlineMode ? useStore.getState().setPrefs({ outlineMode: false }) : useStore.getState().set({ editOutline: editOutline === id ? null : id, selVertex: null }))}
+              testId="edit-outline"
+            />
+          )}
+          {showMadeOpen && d.make && faceSrc && (
+            <ActionTile
+              icon="box"
+              label={t('face.open')}
+              disabled={holeFace}
+              title={holeFace ? t('face.hole') : undefined}
+              onClick={() => void makeNow(d.make!.as, { open: [...(d.make!.open ?? []), faceSrc] }, { play: false })}
+              testId="made-leave-open"
+            />
+          )}
+        </div>
+      );
+
+      const boxLink = (() => {
+        const b0 = boxBaseOf(d, id);
+        const b = b0 && boxCardOf(d, b0);
+        return b && b !== id && !role ? (
+          <button className="link box-link" onClick={() => useStore.getState().select({ kind: 'panel', id: b })} title={t('box.linkHelp')} data-testid="box-link">
+            {t('box.link')}
+          </button>
+        ) : null;
+      })();
+
+      const dieline = (() => {
+        const tr = trayOf(d, cardBase);
+        if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return <DielineOffer trayId={tr.id} />;
+        if (freehandOk) {
+          const fb = recogniseFreehandBox(d);
+          if (fb && fb.panelIds.includes(id)) return <DielineOffer trayId={fb.baseId} freehand />;
+        }
+        return null;
+      })();
+
       body = (
         <section data-testid="inspector-panel" key={id}>
-          {/* the Workshop brief, milestone 3: the part's identity and the tool at work stay in view while the card scrolls */}
           <div className="card-pin" data-testid="card-pin">
           <p className="kicker" data-testid="panel-kicker">{guideBase ? t('box.kicker') : (placedWhere(d, id, t) ?? t('insp.part'))}</p>
-          {/* a box's settings are on its base's card: every other board of the box links there (the owner, 5 December 2026) */}
-          {(() => {
-            const b0 = boxBaseOf(d, id);
-            const b = b0 && boxCardOf(d, b0);
-            return b && b !== id && !role ? (
-              <button className="link box-link" onClick={() => useStore.getState().select({ kind: 'panel', id: b })} title={t('box.linkHelp')} data-testid="box-link">
-                {t('box.link')}
-              </button>
-            ) : null;
-          })()}
+          {boxLink}
           <div className="card-head">
             <PartTitle panelId={id} />
             {!guideBase && <button className="ghost icon-btn" onClick={() => useStore.getState().openSolo(id)} aria-label={t('solo.open')} title={t('solo.open')} data-testid="open-solo">
@@ -294,139 +451,114 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </div>
           <ActiveTool />
           </div>
-          {/* known packaging styles that fit the box, at the top of its card where they are seen (6 December 2026: under
-              the tray's heading, far down the card, they were missed) */}
-          {(() => {
-            const tr = trayOf(d, cardBase);
-            if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return <DielineOffer trayId={tr.id} />;
-            if (freehandOk) {
-              const fb = recogniseFreehandBox(d);
-              if (fb && fb.panelIds.includes(id)) return <DielineOffer trayId={fb.baseId} freehand />;
-            }
-            return null;
-          })()}
+          {drawCard}
+          {dieline}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
-          {p.divider ? (
-            // a divider's length comes from its ends (milestone 44)
-            <NumField label={t('insp.width')} value={p.w} unit={mm} min={5} disabled onCommit={() => undefined} testId="panel-w" />
-          ) : (
-            (() => {
-              // a box's base shows its sizes as the design states them (milestone 93)
-              const f = boxTray ? statedField(d, boxTray, 'w') : null;
-              return f ? (
-                <NumField label={t(f.label ?? 'insp.width')} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-w" />
-              ) : (
-                <NumField label={t('insp.width')} value={p.w} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, v, undefined))} testId="panel-w" />
-              );
-            })()
-          )}
+          {sizeFields}
           {parent && !role && <p className="note">{guides.has(parent.id) ? t('insp.widthOwnedBox') : t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
-          {(() => {
-            const f = boxTray ? statedField(d, boxTray, 'd') : null;
-            // Quick build says Depth for any board that does not stand; the Workshop for one lying level (the
-            // Workshop brief, 5 December 2026: its first board is typed as Width and Depth)
-            // a box's wall is its board's height, the box's height outside less the base (6 December 2026: "40 mm high"
-            // on the box and 39.5 on its wall read as two answers to one question)
-            const wallOf = (() => {
-              const tr = trayOf(d, id);
-              return !!tr && tr.baseId !== id && !p.divider && !tr.lidOf;
-            })();
-            const lbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
-            return f ? (
-              <NumField label={t(f.label ?? lbl)} value={f.value} unit={mm} min={5} onCommit={(v) => apply((x) => f.commit(x, v))} testId="panel-h" />
-            ) : (
-              <NumField label={t(lbl)} value={p.h} unit={mm} min={5} onCommit={(v) => apply((x) => setPanelSize(x, id, undefined, v))} testId="panel-h" />
-            );
-          })()}
-          {/* a tray wall's height is shared: said here, before it is changed (the Workshop brief, milestone 3) */}
+          {hasTopHeight && topTray && <FlatNote baseId={cardBase} height={topTray.height} tray={topTray} />}
           <TrayWallNote panelId={id} />
-          {/* the Workshop brief, milestone 2: adding boards from this one, beside its title and sizes */}
-          <GrowEntry panelId={id} />
-          {/* milestone 3: the rail's tools for this board, as an action row */}
-          <PartTools panelId={id} />
-          <ExtrudeSection panelId={id} />
-          <RoundSection panelId={id} />
-          {p.divider && <DividerSection panelId={id} />}
-          {!parent && !p.divider && (
-            <NumField label={t('insp.rotation')} value={panelYaw(p)} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, id, v))} testId="panel-yaw" />
-          )}
-          {role && <NumField label={t('insp.rotation')} value={panelYaw(d.panels[role])} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, role, v))} testId="panel-yaw" />}
-          {!parent && !p.divider && p.place && <TurnFields panelId={id} />}
-          {/* a wall standing on an open base is not hinged to anything real */}
-          {!(parent && guides.has(parent.id)) && (
+          <DividerSection panelId={id} />
+          {!isBase && !(parent && guides.has(parent.id)) && (
             <Gate f="hinge">
               <PanelHinge panelId={id} />
             </Gate>
           )}
-          {/* milestone 161: how each edge of a grown board ends, right under its fold (✓ selects the new board) */}
-          <EndingsSection panelId={id} />
-          <Gate f="hinge">
-            {pc?.kind === 'fold' && !guides.has(pc.a.panelId) && <BendSection c={pc} />}
-            {pc && !guides.has(pc.a.panelId) && <CutChoice c={pc} />}
-          </Gate>
-          {/* how a lid closes its box is on the lid's card in Quick build too (PACKAGING_PLAN.md decision 8); it was behind More… */}
-          <ClosureSection panelId={id} />
-          {/* one rule for which outlines can be edited (milestone 101), shared with outline mode */}
-          {!guideBase && !outlineWhy(d, id) && view === '3d' && (
-            <button
-              className={editOutline === id || outlineMode ? 'on' : ''}
-              aria-pressed={editOutline === id || outlineMode}
-              // one way out of outline editing (milestone 140, REPORT.md §8): in outline mode this is its *Done* too
-              onClick={() => (outlineMode ? useStore.getState().setPrefs({ outlineMode: false }) : useStore.getState().set({ editOutline: editOutline === id ? null : id, selVertex: null }))}
-              data-testid="edit-outline"
-            >
-              <Icon name="outlineEdit" size={16} /> {t(outlineMode || editOutline === id ? 'outline.done' : 'outline.edit')}
-            </button>
+          {foldRare ? (
+            coreActions
+          ) : (
+            <>
+              <GrowEntry panelId={id} />
+              <PartTools panelId={id} />
+            </>
           )}
+          {foldRare && <GrowEntry panelId={id} />}
+          <ExtrudeSection panelId={id} />
+          <RoundSection panelId={id} />
           {editOutline === id && (
             <Gate f="curves">
               <PointCurve panelId={id} />
             </Gate>
           )}
-          <TraySection panelId={cardBase} />
-          <LidSection panelId={id} />
-          {!guideBase && <MateBoardSection panelId={id} />}
-          {!guideBase && <MotionSection panelId={id} />}
-          {!guideBase && <LinesSection panelId={id} />}
-          {/* cut and print: pictures printed on this board */}
-          {!guideBase && <PrintsSection panelId={id} />}
+          {!isBase && (
+            <>
+              <EndingsSection panelId={id} />
+              <Gate f="hinge">
+                {pc?.kind === 'fold' && !guides.has(pc.a.panelId) && <BendSection c={pc} />}
+                {pc && !guides.has(pc.a.panelId) && <CutChoice c={pc} />}
+              </Gate>
+              <ClosureSection panelId={id} />
+            </>
+          )}
+          {!soloOr2d && <TraySection panelId={cardBase} omitHeight={hasTopHeight} />}
+          {!soloOr2d && <LidSection panelId={id} />}
           {!guideBase && (
-            <Gate f="cellGrid">
-              <CellGridSection panelId={id} />
-            </Gate>
+            <Section
+              id="workshop.base.connect"
+              testId="base-connect-section"
+              headTestId="base-connect-head"
+              icon="connect"
+              title={t('base.connect')}
+              summary={connectSummary}
+              fixed={!foldRare}
+            >
+              <>
+                {!parent && !p.divider && (
+                  <NumField label={t('insp.rotation')} value={panelYaw(p)} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, id, v))} testId="panel-yaw" />
+                )}
+                {role && <NumField label={t('insp.rotation')} value={panelYaw(d.panels[role])} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => setPanelYaw(x, role, v))} testId="panel-yaw" />}
+                {!parent && !p.divider && p.place && <TurnFields panelId={id} />}
+                {isBase && (
+                  <>
+                    {!(parent && guides.has(parent.id)) && (
+                      <Gate f="hinge">
+                        <PanelHinge panelId={id} />
+                      </Gate>
+                    )}
+                    <EndingsSection panelId={id} />
+                    <Gate f="hinge">
+                      {pc?.kind === 'fold' && !guides.has(pc.a.panelId) && <BendSection c={pc} />}
+                      {pc && !guides.has(pc.a.panelId) && <CutChoice c={pc} />}
+                    </Gate>
+                    <ClosureSection panelId={id} />
+                  </>
+                )}
+                {!soloOr2d && <MateBoardSection panelId={id} />}
+                {!soloOr2d && <MotionSection panelId={id} />}
+                <InsideSection panelId={id} />
+                <ClearSizes panelId={id} />
+              </>
+            </Section>
           )}
-          <InsideSection panelId={id} />
-          <ClearSizes panelId={id} />
-          {/* only the edges a board can still grow from: a row of greyed buttons for the walled ones was noise */}
-          {growable.length > 0 && (
-            <div className="subsection" data-testid="edges-section">
-              {/* milestone 78: closed by default, with its count (remembered per browser) */}
-              <button className="sub-toggle" aria-expanded={!!edgesOpen} onClick={() => useStore.getState().setPrefs({ edgesOpen: !edgesOpen })} data-testid="edges-toggle">
-                <Icon name={edgesOpen ? 'chevDown' : 'chevRight'} size={14} /> {t('insp.edges')} <span className="count">{growable.length}</span>
-              </button>
-              {edgesOpen && <div className="edge-buttons">
-                {growable.map(({ key: e }) => (
-                  <button
-                    key={e}
-                    onClick={() => {
-                      useStore.getState().select({ kind: 'edge', panelId: id, edge: e });
-                      useStore.getState().setView('3d');
-                    }}
-                    data-testid={`grow-from-${e.replace(/^e(\d+)$/, '$1')}`}
-                  >
-                    {t('insp.growFrom', { edge: edgeLabel(d, id, e, t) })}
-                  </button>
-                ))}
-              </div>}
-            </div>
+          {!guideBase && (
+            <Section
+              id="workshop.base.surface"
+              revealKey="surface"
+              testId="base-surface-section"
+              headTestId="base-surface-head"
+              icon="surface"
+              title={t('base.surface')}
+              summary={surfaceSummary}
+              fixed={!foldRare}
+            >
+              <>
+                <LinesSection panelId={id} />
+                <PrintsSection panelId={id} />
+                <Gate f="cellGrid">
+                  <CellGridSection panelId={id} />
+                </Gate>
+              </>
+            </Section>
           )}
-          {/* the editor review (21 November): what a part rarely needs, folded under one header (remembered per browser) */}
           {!guideBase && <Section
             id="partMore"
             className="subsection part-more"
             testId="part-more"
             headTestId="part-more-toggle"
-            title={t('insp.partMore')}
+            icon="sliders"
+            title={t('base.settings')}
+            summary={materialName(t, matOf(d, id))}
+            warning={openSeamsN > 0 ? <p className="note warn-text">{t('seam.pending', { n: openSeamsN })}</p> : undefined}
             legacy={partMore}
             fixed={!foldRare}
           >
@@ -458,22 +590,69 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                 <Gate f="joints">
                   <JointsAdvanced panelId={id} />
                 </Gate>
+                {foldRare && growCount > 0 && (
+                  <div className="subsection" data-testid="edges-section">
+                    <button className="sub-toggle" aria-expanded={!!edgesOpen} onClick={() => useStore.getState().setPrefs({ edgesOpen: !edgesOpen })} data-testid="edges-toggle">
+                      <Icon name={edgesOpen ? 'chevDown' : 'chevRight'} size={14} /> {t('insp.edges')} <span className="count">{growCount}</span>
+                    </button>
+                    {edgesOpen && <div className="edge-buttons">
+                      {growable.map(({ key: e }) => (
+                        <button
+                          key={e}
+                          onClick={() => {
+                            useStore.getState().select({ kind: 'edge', panelId: id, edge: e });
+                            useStore.getState().setView('3d');
+                          }}
+                          data-testid={`grow-from-${e.replace(/^e(\d+)$/, '$1')}`}
+                        >
+                          {t('insp.growFrom', { edge: edgeLabel(d, id, e, t) })}
+                        </button>
+                      ))}
+                    </div>}
+                  </div>
+                )}
               </>
           </Section>}
+          {!foldRare && growCount > 0 && (
+            <div className="subsection" data-testid="edges-section">
+              <button className="sub-toggle" aria-expanded={!!edgesOpen} onClick={() => useStore.getState().setPrefs({ edgesOpen: !edgesOpen })} data-testid="edges-toggle">
+                <Icon name={edgesOpen ? 'chevDown' : 'chevRight'} size={14} /> {t('insp.edges')} <span className="count">{growCount}</span>
+              </button>
+              {edgesOpen && <div className="edge-buttons">
+                {growable.map(({ key: e }) => (
+                  <button
+                    key={e}
+                    onClick={() => {
+                      useStore.getState().select({ kind: 'edge', panelId: id, edge: e });
+                      useStore.getState().setView('3d');
+                    }}
+                    data-testid={`grow-from-${e.replace(/^e(\d+)$/, '$1')}`}
+                  >
+                    {t('insp.growFrom', { edge: edgeLabel(d, id, e, t) })}
+                  </button>
+                ))}
+              </div>}
+            </div>
+          )}
         </section>
       );
+      }
     }
   } else if (!sel) {
     // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
     body = picking && pick!.purpose === 'relocate' ? (
       <RelocateBanner d={d} />
-    ) : step === 'cut' && view === '2d' ? (
+    ) : inCut ? (
         <>
           <CutCard />
-          <DesignSettings />
+          {drawCard}
+          <DesignSettings inCut />
         </>
       ) : (
-        <DesignSettings />
+        <>
+          {drawCard}
+          <DesignSettings />
+        </>
       );
   }
 

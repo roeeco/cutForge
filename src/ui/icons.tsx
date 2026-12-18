@@ -358,6 +358,79 @@ const P: Record<string, ReactElement> = {
       <path d="M15 6h4a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-4" />
     </>
   ),
+  move: (
+    <>
+      <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+    </>
+  ),
+  turn: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4v5h-5" />
+    </>
+  ),
+  scale: (
+    <>
+      <rect x="4" y="10" width="10" height="10" rx="1" />
+      <path d="M14 10 20 4M15 4h5v5" />
+    </>
+  ),
+  split: (
+    <>
+      <path d="M12 3v18" strokeDasharray="2.5 2" />
+      <rect x="4" y="6" width="5" height="12" rx="1" />
+      <rect x="15" y="6" width="5" height="12" rx="1" />
+    </>
+  ),
+  pattern: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <rect x="14" y="14" width="6" height="6" rx="1" />
+    </>
+  ),
+  connect: (
+    <>
+      <circle cx="7" cy="12" r="3" />
+      <circle cx="17" cy="12" r="3" />
+      <path d="M10 12h4" />
+    </>
+  ),
+  surface: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="1.5" />
+      <path d="M4 13l4-4 3 3 3-2 6 4" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+      <circle cx="9" cy="7" r="1.8" fill="currentColor" />
+      <circle cx="15" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="10" cy="17" r="1.8" fill="currentColor" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 4 8 4-8 4-8-4Z" />
+      <path d="m4 12 8 4 8-4M4 16l8 4 8-4" />
+    </>
+  ),
+  pickFace: (
+    <>
+      <path d="M4 9.5 12 5l8 4.5v5L12 19l-8-4.5Z" />
+      <path d="m4 9.5 8 4.5 8-4.5" />
+      <circle cx="12" cy="9.5" r="2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  stepPlus: (
+    <>
+      <path d="M4 18h6v-6h6V6" />
+      <path d="M17 13v6M14 16h6" />
+    </>
+  ),
+  back: <path d="m15 6-6 6 6 6" />,
 };
 
 export function Icon({ name, size }: { name: string; size?: number }) {

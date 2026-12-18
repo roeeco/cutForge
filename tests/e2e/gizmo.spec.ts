@@ -322,6 +322,7 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   expect((await design(page)).material.clearance).toBe(0.15);
   await page.getByTestId('open-drawer').click();
   await expect(page.getByTestId('material-drawer')).toBeVisible();
+  await page.getByTestId('drawer-calibration-head').click();
   await expect(page.getByTestId('mat-clearance')).toHaveValue('0.15');
   await page.getByTestId('drawer-close').click();
 

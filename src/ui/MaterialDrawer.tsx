@@ -6,6 +6,7 @@ import { KerfField } from './KerfField';
 import { useEffect, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
+import { Disclosure } from './Section';
 import { bendOf, MATERIALS, materialsInUse, mixedMaterials } from '../model/materials';
 import { materialName } from './materialName';
 import { editMaterial, setMaterial, solve } from '../model/ops';
@@ -114,30 +115,30 @@ export function MaterialDrawer() {
         )}
         <p className="note">{m.kind === 'plywood' ? t('mat.joints.ply') : t('mat.joints.paper')}</p>
         <div className="subsection" data-testid="drawer-calibration">
-          <h4>{t('drawer.calibration')}</h4>
-          {calibrated && <p dir="auto"><strong>{materialName(t, m)}</strong> · {fmtNum(m.thickness, 2)} {mm}</p>}
-          {calibrated && !ro && <button onClick={() => showCalibration(true)}>{t('cal.edit')}</button>}
-          <div hidden={calibrated}>
-
-          <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} onCommit={(v) => setM({ thickness: v })} testId="mat-thickness" />
-          <KerfField value={m.kerf} base={defaultKerf(m)} disabled={ro} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
-          <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
-          {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
-          <p className="note">{t('mat.calibrate')}</p>
-          {!calibrated && !ro && <button disabled={!d.order.length} onClick={() => showCalibration(true)}>{t('cal.title')}</button>}
-          </div>
-          {/* E7: the design's own joints at this clearance and a step either side, to cut before the whole design */}
-          <button
-            onClick={() => {
-              const d = useStore.getState().design;
-              const sheet = fitTestSheet({ connections: d.connections, material: m, outcome: d.outcome }, (k, c) => t('export.fitTestC', { joint: t(`conn.short.${k}` as 'conn.short.finger'), c: fmtNum(c, 2) }));
-              downloadText(`${safeName(materialName(t, m))}-fit-test.svg`, sheetToSvg(sheet), 'image/svg+xml');
-            }}
-            data-testid="mat-fit-test"
-          >
-            {t('mat.fitTest')}
-          </button>
-          <p className="note">{t('mat.fitTestHelp')}</p>
+          <Disclosure icon="sliders" title={t('drawer.calibration')} summary={`${fmtNum(m.thickness, 2)} ${mm} · ${fmtNum(m.kerf, 2)} ${mm}`} headTestId="drawer-calibration-head">
+            {calibrated && <p dir="auto"><strong>{materialName(t, m)}</strong> · {fmtNum(m.thickness, 2)} {mm}</p>}
+            {calibrated && !ro && <button onClick={() => showCalibration(true)}>{t('cal.edit')}</button>}
+            <div hidden={calibrated}>
+              <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} onCommit={(v) => setM({ thickness: v })} testId="mat-thickness" />
+              <KerfField value={m.kerf} base={defaultKerf(m)} disabled={ro} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
+              <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
+              {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
+              <p className="note">{t('mat.calibrate')}</p>
+              {!calibrated && !ro && <button disabled={!d.order.length} onClick={() => showCalibration(true)}>{t('cal.title')}</button>}
+            </div>
+            {/* E7: the design's own joints at this clearance and a step either side, to cut before the whole design */}
+            <button
+              onClick={() => {
+                const d = useStore.getState().design;
+                const sheet = fitTestSheet({ connections: d.connections, material: m, outcome: d.outcome }, (k, c) => t('export.fitTestC', { joint: t(`conn.short.${k}` as 'conn.short.finger'), c: fmtNum(c, 2) }));
+                downloadText(`${safeName(materialName(t, m))}-fit-test.svg`, sheetToSvg(sheet), 'image/svg+xml');
+              }}
+              data-testid="mat-fit-test"
+            >
+              {t('mat.fitTest')}
+            </button>
+            <p className="note">{t('mat.fitTestHelp')}</p>
+          </Disclosure>
         </div>
         <div className="subsection" data-testid="drawer-bend">
           {/* how tightly it bends (milestone 62): starting points, to check with a test strip */}

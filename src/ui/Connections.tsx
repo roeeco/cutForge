@@ -314,6 +314,7 @@ export function PanelHinge({ panelId }: { panelId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const [refused, setRefused] = useState<string | undefined>();
+  const [dialOpen, setDialOpen] = useState(false);
   const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === panelId);
   const p = d.panels[panelId];
   if (!c || !p) return null;
@@ -333,22 +334,36 @@ export function PanelHinge({ panelId }: { panelId: string }) {
     } else s2.commit();
   };
   const { angle, dir } = fromHinge(h);
+  const statusMsg = refused ?? (check.reason === 'needsWalls' || !held ? undefined : hingeText(t, check));
   return (
     <>
-      <div className="field dial-field" data-testid="panel-hinge-field">
+      <div className="field dial-compact" data-testid="panel-hinge-field">
         <span className="label" title={t('edge.angleNote')}>
           {t('edge.angle')}
         </span>
-        <AngleDial
-          value={h}
-          label={t('edge.angle')}
-          title={t('edge.angleNote')}
-          testIdPrefix="conn-angle-"
-          zoneAt={(a) => checkHinge(d, c.a.panelId, c.a.edge, a, p.h).zone}
-          message={refused ?? (check.reason === 'needsWalls' || !held ? undefined : hingeText(t, check))}
-          onChange={set}
-        />
+        <span className="hinge-compact-val">
+          <strong className={check.zone === 'bad' ? 'warn-text' : check.zone === 'support' ? 'support-text' : ''} dir="ltr">
+            {fmtNum(h, 0)}{t('unit.deg')}
+          </strong>
+          <button type="button" className="link" aria-expanded={dialOpen} onClick={() => setDialOpen((v) => !v)} data-testid="panel-hinge-expand">
+            {t(dialOpen ? 'hinge.hideDial' : 'hinge.edit')}
+          </button>
+        </span>
       </div>
+      {dialOpen && (
+        <div className="field dial-field">
+          <AngleDial
+            value={h}
+            label={t('edge.angle')}
+            title={t('edge.angleNote')}
+            testIdPrefix="conn-angle-"
+            zoneAt={(a) => checkHinge(d, c.a.panelId, c.a.edge, a, p.h).zone}
+            message={statusMsg}
+            onChange={set}
+          />
+        </div>
+      )}
+      {!dialOpen && statusMsg && <p className="note">{statusMsg}</p>}
       {((check.sideWalls && c.kind === 'lean') || !held) && (
         <div className="warn" data-testid="hinge-support">
           <strong>{held ? hingeText(t, check) : t('lean.unsupported')}</strong>

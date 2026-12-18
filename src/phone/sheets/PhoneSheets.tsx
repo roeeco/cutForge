@@ -134,6 +134,7 @@ export function PlanButton({ d }: { d: Design }) {
  * size of each space as built. */
 export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?: boolean }) {
   const t = useT();
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const by = String(w.params.spacesBy ?? 'none');
   const opts = (shownKeys(w, ['spacesBy']).length ? listOf(w.def, w.m, w.params, 'spacesBy') : []).filter((v) => none || v !== 'none' || by === 'none');
   const ks = spaces(d);
@@ -141,6 +142,8 @@ export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?:
   const r1 = (v: number) => fmtNum(Math.round(v * 10) / 10);
   const same = ks.length > 0 && Math.max(...ws) - Math.min(...ws) < 0.11 && Math.max(...ds) - Math.min(...ds) < 0.11;
   const pick = (v: Value) => (v === 'none' ? removeAddon('spacesBy') : setWord('spacesBy', v));
+  const spaceKeys = shownKeys(w, by === 'size' ? ['sx', 'sy'] : ['nx', 'ny']);
+  const currentActive = activeKey && spaceKeys.includes(activeKey) ? activeKey : null;
   return (
     <>
       {opts.length > 1 && (
@@ -155,8 +158,8 @@ export function SpacesBody({ w, d, none = false }: { w: Words; d: Design; none?:
       {by !== 'none' && (
         <div className="ph-spaces">
           <div className="ph-spaces-rows">
-            {shownKeys(w, by === 'size' ? ['sx', 'sy'] : ['nx', 'ny']).map((k) => (
-              <NumRowFor key={k} w={w} k={k} collapse />
+            {spaceKeys.map((k) => (
+              <NumRowFor key={k} w={w} k={k} active={currentActive === k} onActive={() => setActiveKey((cur) => (cur === k ? null : k))} collapse />
             ))}
           </div>
           {ks.length > 1 ? <PlanButton d={d} /> : <MiniGrid d={d} />}

@@ -3602,7 +3602,7 @@ function freeStageX(width: number): { left: number; right: number } {
   keep('.card-dock', 80);
   keep('.parts-nav.open', 120);
   // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
-  keep('.shape-card', 80);
+  keep('.quick-card.shape-card', 80);
   // Guided's first-use demo card stands in the corner
   keep('.g-demo', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };

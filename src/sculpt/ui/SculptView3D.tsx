@@ -692,7 +692,13 @@ function SculptScene() {
     const st = useStore.getState();
     if (st.sculpt.split || st.sculpt.pattern) st.setSculpt({ split: null, pattern: null });
   }, [selKey, ui.stage]);
-  const sidesOn = (id: string) => ui.stage === 'shape' && tool === 'select' && ids.length === 1 && ids[0] === id && !ghostIds.length && !ui.picking && !ui.protractor;
+  const sidesOn = (id: string) =>
+    ui.stage === 'shape' &&
+    tool === 'select' &&
+    !ghostIds.length &&
+    !ui.picking &&
+    !ui.protractor &&
+    (ui.facePickMode === id || (ids.length === 1 && ids[0] === id));
   /** The side a hit on a shape is on: its face of the graph Make builds, the part of it that is this shape's. */
   const sideAt = (e: ThreeEvent<PointerEvent>, id: string): FacePickState | null => {
     const n0 = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
@@ -866,13 +872,16 @@ function SculptScene() {
     // P2: picking a second shape with a click, no key held
     if (pickPartner(id)) return;
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
-    // the selected shape, clicked again: its side's card (U2), on release where it was pressed (a drag turns the view)
-    if (!additive && sidesOn(id)) {
+    // explicitly picking a face or clicking an already-selected shape opens its FaceCard
+    if ((ui.facePickMode === id || (!additive && sidesOn(id)))) {
       const pick = sideAt(e, id);
       const x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY;
       const up = (ev: PointerEvent) => {
         window.removeEventListener('pointerup', up);
-        if (pick && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) setFacePick(pick);
+        if (pick && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) {
+          setFacePick(pick);
+          if (useStore.getState().sculpt.facePickMode) useStore.getState().setSculpt({ facePickMode: null });
+        }
       };
       window.addEventListener('pointerup', up);
       return;
@@ -1328,6 +1337,23 @@ export function SculptView3D() {
   const hasSel = useStore((s) => selectedShapeIds(s.selection).length > 0 && s.sculpt.stage === 'shape');
   const xform = useStore((s) => s.sculpt.xform);
   const nSel = useStore((s) => selectedShapeIds(s.selection).length);
+  const [viewSettingsOpen, setViewSettingsOpen] = useState(false);
+  const viewDockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!viewSettingsOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!viewDockRef.current?.contains(e.target as Node)) setViewSettingsOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewSettingsOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [viewSettingsOpen]);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState>(null);
   const ctxPress = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const touchTimer = useRef<number | null>(null);
@@ -1363,7 +1389,12 @@ export function SculptView3D() {
     const sh = p ? s.design.sculpt?.shapes[p.from] : undefined;
     return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
   });
-  const sideHint = useStore((s) => !!s.sculpt.sideHint && selectedShapeIds(s.selection).length === 1 && s.selection?.kind === 'shape' && s.selection.id === s.sculpt.sideHint);
+  const facePickMode = useStore((s) => s.sculpt.facePickMode);
+  const facePickName = useStore((s) => {
+    const fpm = s.sculpt.facePickMode;
+    const sh = fpm ? s.design.sculpt?.shapes[fpm] : undefined;
+    return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
+  });
   // the move hint names the card's *Combine with another shape*, shown only when there is another shape to combine with (S1)
   const combinable = useStore((s) => {
     const sc = s.design.sculpt;
@@ -1371,7 +1402,7 @@ export function SculptView3D() {
     if (!sc || ids.length !== 1 || sc.shapes[ids[0]]?.hole) return false;
     return sc.order.length + (parentOf(sc, ids[0]) ? 1 : 0) > 1;
   });
-  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : sideHint && tool === 'select' ? 'face.openHelp' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
     <div
       className="view3d sculpt-view"
@@ -1441,10 +1472,18 @@ export function SculptView3D() {
           </button>
         </div>
       )}
+      {stage === 'shape' && facePickMode && (
+        <div className="card face-pick-banner" dir="auto" role="status" data-testid="face-pick-banner">
+          <span>{t('face.pickBanner', { name: facePickName })}</span>
+          <button type="button" className="ghost" onClick={() => useStore.getState().setSculpt({ facePickMode: null })} data-testid="face-pick-cancel">
+            {t('face.pickCancel')}
+          </button>
+        </div>
+      )}
       {stage === 'make' && <OutcomeBar />}
       {/* the empty workbench's one first action (ONE_FRAME_PLAN.md U5) */}
       {ready && empty && stage === 'shape' && tool === 'select' && !focus && !tour && <FirstShapeCard />}
-      <div className="view-dock" dir="auto">
+      <div className="view-dock" dir="auto" ref={viewDockRef}>
         <div className="view-stack">
           <div className="cube-slot" aria-hidden />
           <div className="cluster">
@@ -1452,32 +1491,56 @@ export function SculptView3D() {
               <Icon name={ortho ? 'ortho' : 'persp'} />
             </button>
             {stage === 'shape' && (
-              <>
-                <button className={seeThrough ? 'on' : ''} aria-pressed={seeThrough} onClick={toggleSeeThrough} title={`${t('sculpt.seeThrough')} (T)`} aria-label={t('sculpt.seeThrough')} data-testid="sculpt-see-through">
-                  <Icon name="seeThrough" />
-                </button>
-                <button onClick={lookAtWorkplane} title={`${t('sculpt.lookPlane')} (Shift+W)`} aria-label={t('sculpt.lookPlane')} data-testid="sculpt-look-plane">
-                  <Icon name="grid" />
-                </button>
-                <button className={localAxes ? 'on' : ''} aria-pressed={localAxes} onClick={toggleLocalAxes} title={`${t('sculpt.localAxes')} (J)`} aria-label={t('sculpt.localAxes')} data-testid="sculpt-local-axes">
-                  <Icon name="axes" />
-                </button>
-              </>
+              <button className={seeThrough ? 'on' : ''} aria-pressed={seeThrough} onClick={toggleSeeThrough} title={`${t('sculpt.seeThrough')} (T)`} aria-label={t('sculpt.seeThrough')} data-testid="sculpt-see-through">
+                <Icon name="seeThrough" />
+              </button>
             )}
-            <button className={section ? 'on' : ''} aria-pressed={!!section} onClick={toggleSection} title={t('section.toggle')} aria-label={t('section.toggle')} data-testid="sculpt-section-toggle">
-              <Icon name="section" />
-            </button>
-            <button className={follow ? 'on' : ''} aria-pressed={follow} onClick={() => useStore.getState().setPrefs({ follow: !follow })} title={t('view.followHelp')} data-testid="follow-view">
-              <Icon name="solo" size={16} />
-            </button>
-            <button className={`txt ${colours ? 'on' : ''}`} aria-pressed={colours} onClick={() => useStore.getState().setPrefs({ shapeColours: !colours })} title={t('view.coloursHelp')} data-testid="shape-colours">
-              {t('view.colours')}
+            <button
+              className={viewSettingsOpen ? 'on' : ''}
+              aria-pressed={viewSettingsOpen}
+              aria-expanded={viewSettingsOpen}
+              onClick={() => setViewSettingsOpen((v) => !v)}
+              title={t('viewset.title')}
+              aria-label={t('viewset.title')}
+              data-testid="sculpt-view-settings"
+            >
+              <Icon name="settings" />
+              {(localAxes || !!section || !follow || colours) && <span className="dot-active" aria-hidden />}
             </button>
             <button className="frame-btn" onClick={() => setFit((f) => f + 1)} title={`${t(hasSel ? 'view.frameSel' : 'view.frameAll')} (Home)`} data-testid="fit-view">
-              <Icon name="fit" /> {t('view.frame')}
+              <Icon name="fit" /> <span className="frame-word">{t('view.frame')}</span>
             </button>
           </div>
         </div>
+        {viewSettingsOpen && (
+          <div className="popover sculpt-view-popover" role="dialog" aria-label={t('viewset.title')} data-testid="sculpt-view-settings-popover">
+            <h4>{t('viewset.title')}</h4>
+            {stage === 'shape' && (
+              <>
+                <button type="button" className="pop-row" onClick={lookAtWorkplane} title={`${t('sculpt.lookPlane')} (Shift+W)`} data-testid="sculpt-look-plane">
+                  <Icon name="grid" size={16} />
+                  <span>{t('sculpt.lookPlane')}</span>
+                </button>
+                <label className="check">
+                  <input type="checkbox" checked={localAxes} onChange={toggleLocalAxes} data-testid="sculpt-local-axes" />
+                  <span>{t('sculpt.localAxes')}</span>
+                </label>
+              </>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={!!section} onChange={toggleSection} data-testid="sculpt-section-toggle" />
+              <span>{t('section.toggle')}</span>
+            </label>
+            <label className="check" title={t('view.followHelp')}>
+              <input type="checkbox" checked={follow} onChange={() => useStore.getState().setPrefs({ follow: !follow })} data-testid="follow-view" />
+              <span>{t('view.follow')}</span>
+            </label>
+            <label className="check" title={t('view.coloursHelp')}>
+              <input type="checkbox" checked={colours} onChange={() => useStore.getState().setPrefs({ shapeColours: !colours })} data-testid="shape-colours" />
+              <span>{t('view.colours')}</span>
+            </label>
+          </div>
+        )}
       </div>
       <div className="view-hint" dir="auto" data-testid="sculpt-hint">
         {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}

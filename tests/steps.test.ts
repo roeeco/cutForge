@@ -96,23 +96,25 @@ describe('a shapes design: Shape is the workbench, Details the made model', () =
     expect(s().past.length).toBe(past);
   });
 
-  it('Details after the shapes changed makes it again, as the kind it was made as', async () => {
+  it('Details when shapes changed opens the Make chooser without changing geometry or undo history', async () => {
     const id = shapes();
     await makeNow('fold', {}, { play: false });
     goStep('shape');
     s().apply((d) => updateShape(d as Design, id, { size: [60, 80, 60] }));
     const past = s().past.length;
     goStep('details');
-    await vi.waitFor(() => expect(s().past.length).toBeGreaterThan(past), { timeout: 20000 });
-    expect(s()).toMatchObject({ step: 'details', sculpt: { stage: 'make' } });
-    expect(s().design.outcome).toBe('fold');
+    expect(s().past.length).toBe(past);
+    expect(s().step).toBe('shape');
+    expect(s().sculpt.makeChooserOpen).toBe(true);
   });
 
-  it('never made: Details makes it, Fold it on a board that folds', async () => {
+  it('never made: Details opens the Make chooser without auto-generating', () => {
     shapes();
+    const past = s().past.length;
     goStep('details');
-    await vi.waitFor(() => expect(s().design.outcome).toBe('fold'), { timeout: 20000 });
-    expect(s().step).toBe('details');
+    expect(s().past.length).toBe(past);
+    expect(s().step).toBe('shape');
+    expect(s().sculpt.makeChooserOpen).toBe(true);
   });
 });
 

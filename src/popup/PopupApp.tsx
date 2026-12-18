@@ -1,28 +1,34 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type DragEvent } from 'react';
-import { isImageFile, putImage, usePreview } from '../io/images';
+import { isImageFile, putImage } from '../io/images';
 import { translate } from '../i18n';
 import { useStore, useT } from '../store/store';
 import { Icon, Logo } from '../ui/icons';
 import type { P2 } from '../model/types';
-import { BookScene, ArtImage, ArtworkImage, ClosedFootprintView, SideView } from './BookScene';
+import { BookScene, SideView } from './BookScene';
 import { DEFAULT_CAMERA, pointerIn, projection, turnCamera, vslotWingFrame, type Camera } from './camera';
 import { chooseStepSupport, closedReach, fitMechanism, mechanismConflicts, MAX_MECHANISMS, newStep, resizeSpread, stepRise, type Mechanism, type Step } from './mechanisms';
 import { MakeDialog, ModeDialog, OutlineDialog, PullTabDialog, SizeDialog, TextDialog, WheelDialog } from './PopupDialogs';
+import { PopupArtworkEditor } from './PopupArtworkEditor';
+import { PopupAttachmentEditor } from './PopupAttachmentEditor';
+import { PopupClosingPanel } from './PopupClosingPanel';
+import { BookIcon, MechanismIcon, useArtworkMissing } from './PopupIcons';
+import { PopupLayersDrawer } from './PopupLayersDrawer';
+import { PopupMechanismEditor } from './PopupMechanismEditor';
 import {
-  CLEARANCE, MAX_LAYERS, STAND_H_MAX, STEP_D_MAX, STEP_D_MIN, STEP_EDGE, STEP_H_MAX, STEP_H_MIN, STEP_W_MAX, STEP_W_MIN, TAB,
-  alignLayer, alignmentRoom, artLeft, artPositionLimits, artworkSizeLimits, attachStep, bookMode, bookOrientation, changeSurface, clamp,
-  convertBookMode, fitDepth, hasStep, maxOpenAngle, moveArtLeft, moveLayer, newLayer, remaining, resizeFromCorner, resizeLayer, resizeStep, round,
-  standHeight, stepHeight, supportLayout, surfaceMax, surfaceMin, validOutline, type Art, type ArtCorner, type Book, type BookMode, type Layer, type Surface,
+  CLEARANCE, MAX_LAYERS, STEP_D_MIN,
+  artPositionLimits, artworkSizeLimits, attachStep, bookMode, bookOrientation, changeSurface, clamp,
+  convertBookMode, fitDepth, hasStep, maxOpenAngle, moveLayer, newLayer, remaining, resizeFromCorner,
+  supportLayout, surfaceMax, surfaceMin, validOutline, type Art, type ArtCorner, type Book, type BookMode, type Layer, type Surface,
 } from './model';
 import { traceImage } from '../trace';
 import { DimensionSlider } from './DimensionSlider';
 import { advanceLesson, isLessonReady, rewindLesson, startLesson, updateLessonFrame, type Lesson } from './lesson';
-import { sample, sampleKind, sampleVSlot } from './sample';
+import { sample, sampleVSlot } from './sample';
 import { finishWelcome, loadBook, recoveryBook, saveBook, sawWelcome } from './session';
-import { VSLOT_ALPHA_MAX, VSLOT_ALPHA_MIN, VSLOT_FOLD_MAX, VSLOT_FOLD_MIN, vslotAlpha, vslotBeta, vslotBetaLimits, vslotDir, vslotFitX, vslotFold, vslotLayout, vslotMount } from './vslot';
+import { vslotFitX, vslotFold, vslotLayout } from './vslot';
 import {
-  MAX_ATTACHMENTS, MAX_WHEELS, placePullTab, placeWheel, pullTabFits, pullTabFromLayer, pullTabGeometry, pullTabInBounds, pullTabsFor,
-  wheelFits, wheelFromLayer, wheelGeometry, wheelInBounds, wheelsFor, type PullTab, type Wheel,
+  MAX_WHEELS, placePullTab, placeWheel, pullTabFits, pullTabInBounds, pullTabsFor,
+  wheelFits, wheelInBounds, wheelsFor, type PullTab, type Wheel,
 } from './attachments';
 import { downloadText } from '../ui/download';
 import './popup.css';
@@ -38,22 +44,8 @@ function history(state: History, action: Command): History {
   return next === book ? state : { past: [...past.slice(-49), book], book: next, future: [] };
 }
 
-function BookIcon({ size = 22 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 5.5C9 3.2 5.4 3.1 2.5 4.5v14.6c3-1.6 6.3-1.5 9.5.8 3.2-2.3 6.5-2.4 9.5-.8V4.5C18.6 3.1 15 3.2 12 5.5Zm0 0v14.4" />
-  </svg>;
-}
-
-function MechanismIcon({ kind, size = 23 }: { kind: Mechanism['kind'] | 'orbit'; size?: number }) {
-  const paths = {
-    step: 'M3 18h6v-5h6V8h6M3 14h4v-4h6V5h8',
-    vfold: 'M3 18 12 5l9 13-9-3-9 3Zm9-13v10',
-    orbit: 'M20 12c0 3-3.6 5-8 5s-8-2-8-5 3.6-5 8-5 8 2 8 5Zm-3-3 3 3 1-4M10 20c-2.2-1.5-2.4-5.6-1-9.9 1.5-4.3 4.2-7.3 6.4-6.5',
-  };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>;
-}
-
 type PageDrop = { x: number; y: number; surface: 'stand' | 'back' | 'vslot' };
+
 type ArtworkDrop = PageDrop | { mechanismId: string; kind: Mechanism['kind'] };
 
 type Drag =
@@ -63,10 +55,6 @@ type Drag =
   | { kind: 'wheel'; pointer: number; wheel: Wheel; start: number; value: number }
   | { kind: 'pulltab'; pointer: number; tab: PullTab; start: number; value: number }
   | { kind: 'orbit'; pointer: number; camera: Camera; start: P2; moved: boolean; clear: boolean };
-
-function useArtworkMissing(art?: Art) {
-  return usePreview(art && !sampleKind(art.id) ? art.id : undefined) === 'missing';
-}
 
 export function PopupApp() {
   const t = useT();
@@ -663,7 +651,7 @@ export function PopupApp() {
           <button className={orbit ? 'is-active' : undefined} aria-pressed={orbit} onClick={() => setOrbit(!orbit)}><MechanismIcon kind="orbit" /><span>{t('popup.orbit')}</span></button>
           <button disabled={importing} onClick={() => pick()}><Icon name="image" size={23} /><span>{t('popup.artwork')}</span></button>
           <button disabled={importing} onClick={() => setDialog('text')}><Icon name="text" size={23} /><span>{t('popup.text')}</span></button>
-          {mode === 'parallel' && <button aria-label={t('popup.addStep')} title={t('popup.addStep')} onClick={() => selected ? mountOnStep(selected) : addStep()}><MechanismIcon kind="step" /><span>{t('popup.stepTool')}</span></button>}
+          {mode === 'parallel' && <button aria-label={t('popup.addStep')} title={t('popup.addStep')} onClick={addStep}><Icon name="stepPlus" size={23} /><span>{t('popup.stepTool')}</span></button>}
         </nav>}
 
         <section className={`popup-stage${drop ? ' is-dropping' : ''}${orbit || closing ? ' is-orbiting' : ''}`} aria-label={sceneLabel} tabIndex={lesson ? undefined : 0}
@@ -744,218 +732,51 @@ export function PopupApp() {
             {step >= 2 && <span className={clearance(section) < 0 ? 'popup-warning' : 'popup-good'} role="status">
               {t(clearance(section) < 0 ? 'popup.outside' : clearance(section) < CLEARANCE ? 'popup.tight' : 'popup.clear', { n: Math.abs(clearance(section)) })}
             </span>}
-          </section>) : closing ? (<section className="popup-card popup-side-card">
-            <h2 className={fix || conflict || vslotConflict || mechanismProblem || overflowingStep ? 'popup-warning' : 'popup-good'}>{fix ? t(clearance(fix) < 0 ? 'popup.sticks' : 'popup.tightFit', { name: fix.art.name }) : overflowingStep ? t('popup.stepOutside') : conflict ? t('popup.support') : vslotConflict ? t('popup.vslot') : mechanismProblem ? t('popup.closingMechanism') : t('popup.closeFit')}</h2>
-            {fix && <p>{t(canFix ? 'popup.moveCloser' : 'popup.noDepth', { name: fix.art.name })}</p>}
-            {mode === 'vslot' && <ClosedFootprintView book={shown} selected={selected} label={t('popup.closedFootprint')} />}
-            {mode !== 'vslot' && section && <SideView angle={angle} layer={section} support={supports.get(section.id)} name={t('popup.sideOf', { name: section.art.name, angle })} paper={t('popup.support')} size={shown.size} />}
-            {fix && <p className="popup-warning" role="status">{t(clearance(fix) < 0 ? 'popup.outside' : 'popup.tight', { n: Math.abs(clearance(fix)) })}</p>}
-            {fix && canFix && <button className="popup-primary popup-full" onClick={() => put(fix.surface === 'vslot' ? moveLayer(fix, nextFit, 0, size) : moveLayer(fix, fix.x, nextFit, size))}>{t('popup.fix', { n: nextFit })}</button>}
-            {overflowingStep && !fix && <div className="popup-warning" role="status">
-              <p>{t('popup.stepClosingHint')}</p>
-              {stepFix >= STEP_D_MIN && <button onClick={() => patchMechanism(overflowingStep.id, (m) => ({ ...m, depth: stepFix }))}>{t('popup.fix', { n: stepFix })}</button>}
-            </div>}
-            {conflict && <p className="popup-warning">{t(hasStep(conflict) && !stepMounts.has(conflict.id) ? 'popup.stepContact' : 'popup.conflict', { name: conflict.art.name })}</p>}
-            {vslotConflict && <p className="popup-warning">{t(vslots.contactConflicts.has(vslotConflict.id) ? 'popup.vslotContact' : 'popup.vslotConflict', { name: vslotConflict.art.name })}</p>}
-            {mechanismProblem && <p className="popup-warning">{t('popup.mechanismConflict')}</p>}
-            {!fix && !conflict && !vslotConflict && !mechanismProblem && !overflowingStep && <p>{t('popup.checkClear')}</p>}
-            {wheels.length > 0 && <p>{t('popup.wheelClosing', { n: Math.max(...wheels.map((w) => wheelGeometry(w, size.depth).closureGap)) })}</p>}
-            {wheelProblem && <p className="popup-warning">{t('popup.wheelBlocked')}</p>}
-            {pullTabs.length > 0 && <p>{t('popup.pullTabClosing', { n: Math.max(...pullTabs.map((pt) => pullTabGeometry(pt, size.depth, book.material?.thickness ?? 0.5).closureGap)) })}</p>}
-            {pullTabProblem && <p className="popup-warning">{t('popup.pullTabBlocked')}</p>}
-          </section>) : selectedPullTab ? (<section className="popup-card popup-inspector" key={selectedPullTab.id}>
-            <h2 dir="auto">{selectedPullTab.art.name}</h2>
-            <p>{t('popup.pullTabTitle')}</p>
-            {missing && <p className="popup-warning">{t('popup.artMissing')}</p>}
-            <label className="popup-inline"><span>{t('popup.pullTabAmount')}</span>
-              <input dir="ltr" type="range" min="0" max="100" value={Math.round(pullAmounts[selectedPullTab.id] ?? 100)}
-                onChange={(e) => setPullAmount(selectedPullTab.id, Number(e.target.value))} />
-              <output dir="ltr">{Math.round(pullAmounts[selectedPullTab.id] ?? 100)}%</output>
-            </label>
-            {!pullTabFits(book, selectedPullTab) && <p className="popup-warning" role="status">{t('popup.pullTabBlocked')}</p>}
-            <div className="row">
-              <button onClick={() => setPullTabDraft(selectedPullTab)}>{t('popup.placement')}</button>
-              <button disabled={importing} onClick={() => pick(selectedPullTab.id)}>{t('popup.replace')}</button>
-              <button aria-label={t('popup.removeMechanism')} onClick={() => {
-                edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((a) => a.id !== selectedPullTab.id) }));
-                select(undefined);
-              }}><Icon name="trash" /></button>
-            </div>
-          </section>) : selectedWheel ? (<section className="popup-card popup-inspector" key={selectedWheel.id}>
-            <h2 dir="auto">{selectedWheel.art.name}</h2>
-            <p>{t('popup.wheelTitle')}</p>
-            {missing && <p className="popup-warning">{t('popup.artMissing')}</p>}
-            <label className="popup-inline"><span>{t('popup.wheelTurn')}</span>
-              <input dir="ltr" type="range" min="0" max="360" value={Math.round(wheelAngles[selectedWheel.id] ?? 0)}
-                onChange={(e) => turnWheel(selectedWheel.id, Number(e.target.value))} />
-              <input dir="ltr" type="number" min="0" max="360" aria-label={t('popup.wheelAngle')}
-                value={Math.round(wheelAngles[selectedWheel.id] ?? 0)}
-                onChange={(e) => turnWheel(selectedWheel.id, clamp(Number(e.target.value), 0, 360))} />
-            </label>
-            {!wheelFits(book, selectedWheel) && <p className="popup-warning" role="status">{t('popup.wheelBlocked')}</p>}
-            <div className="row">
-              <button onClick={() => setWheelDraft(selectedWheel)}>{t('popup.placement')}</button>
-              <button disabled={importing} onClick={() => pick(selectedWheel.id)}>{t('popup.replace')}</button>
-              <button aria-label={t('popup.removeMechanism')} onClick={() => {
-                edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((w) => w.id !== selectedWheel.id) }));
-                select(undefined);
-              }}><Icon name="trash" /></button>
-            </div>
-          </section>) : selected ? (<section className="popup-card popup-inspector" key={selected.id}>
-            <h2 dir="auto">{selected.art.name}</h2>
-            <div className="popup-image-row"><span className="popup-thumb"><ArtImage layer={selected} thumbnail /></span>
-              <span><small>{t('popup.artwork')}</small><strong dir="auto">{selected.art.name}</strong></span>
-            </div>
-            {mode === 'parallel' && allowWheels && !lesson && <div className="row">
-              <button type="button" disabled={wheels.length + pullTabs.length >= MAX_ATTACHMENTS}
-                onClick={() => setWheelDraft(wheelFromLayer(book, selected))}>{t('popup.makeTurn')}</button>
-              <button type="button" data-testid="popup-make-pulltab" disabled={wheels.length + pullTabs.length >= MAX_ATTACHMENTS}
-                onClick={() => setPullTabDraft(pullTabFromLayer(book, selected))}>{t('popup.makePullTab')}</button>
-            </div>}
-            {missing && <div className="popup-warning" role="status">{t('popup.artMissing')} <button onClick={() => pick(selected.id)}>{t('popup.replace')}</button></div>}
-            {mode === 'vslot' ? (
-              <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
-                <button aria-pressed={selected.surface === 'vslot'} onClick={() => put(changeSurface(selected, 'vslot', size))}>{t('popup.mountSlot')}</button>
-                <button aria-pressed={selected.surface === 'back'} onClick={() => put(changeSurface(selected, 'back', size))}>{t(orientation === 'vertical' ? 'popup.leftPage' : 'popup.topPage')}</button>
-                <button aria-pressed={selected.surface === 'floor'} onClick={() => put(changeSurface(selected, 'floor', size))}>{t(orientation === 'vertical' ? 'popup.rightPage' : 'popup.bottomPage')}</button>
-              </div>
-            ) : (
-              <div className="popup-segments" role="group" aria-label={t('popup.placement')}>
-                <button aria-pressed={selected.surface === 'stand' && !stepMounted && !selected.lift} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: 0 })}>{t('popup.stand')}</button>
-                <button aria-pressed={selected.surface === 'stand' && !stepMounted && selected.lift > 0} onClick={() => put({ ...changeSurface(selected, 'stand', size), stepWidth: undefined, stepHeight: undefined, lift: selected.lift || 15 })}>{t('popup.raise')}</button>
-                <button aria-pressed={stepMounted} onClick={() => mountOnStep(selected)}>{t('popup.stepTool')}</button>
-              </div>
-            )}
-            {selected.surface === 'stand' && <details className="popup-alignment">
-              <summary>{t('popup.alignment')}</summary>
-              <div className="popup-field">
-                <span>{t('popup.horizontalAlignment')}</span>
-                <div className="popup-segments" role="group" aria-label={t('popup.horizontalAlignment')} dir="ltr">
-                  {(['left', 'center', 'right'] as const).map((horizontal) => <button key={horizontal} aria-pressed={(selected.horizontal ?? 'center') === horizontal}
-                    onClick={() => put(alignLayer(selected, { horizontal }, size))}>{t(`popup.align.${horizontal}`)}</button>)}
-                </div>
-              </div>
-              <div className="popup-field">
-                <span>{t('popup.verticalAlignment')}</span>
-                <div className="popup-segments" role="group" aria-label={t('popup.verticalAlignment')}>
-                  {(['bottom', 'middle', 'top'] as const).map((vertical) => <button key={vertical} aria-pressed={(selected.vertical ?? 'bottom') === vertical}
-                    onClick={() => put(alignLayer(selected, { vertical }, size))}>{t(`popup.align.${vertical}`)}</button>)}
-                </div>
-              </div>
-              {selected.vertical && selected.vertical !== 'bottom' && alignmentRoom(selected) < 0.05 && <p>{t('popup.alignNeedsRoom')}</p>}
-            </details>}
-            {stepMounted && lastingLayer && changeDimension(t('popup.stepWidth'), selected.stepWidth!, STEP_W_MIN, STEP_W_MAX,
-              (n) => resizeStep(lastingLayer, n, size))}
-            {stepMounted && lastingLayer && changeDimension(t('popup.stepHeight'), stepHeight(selected), STEP_H_MIN, STEP_H_MAX,
-              (n) => ({ ...lastingLayer, stepHeight: round(clamp(n, STEP_H_MIN, STEP_H_MAX)) }))}
-            {depthControl}
-            {!stepMounted && selected.surface === 'stand' && lastingLayer && changeDimension(t('popup.standHeight'), standHeight(selected), TAB, STAND_H_MAX,
-              (n) => ({ ...lastingLayer, riserHeight: round(clamp(n, TAB, STAND_H_MAX)) }))}
-            {selected.surface === 'stand' && selected.lift > 0 && lastingLayer && changeDimension(t('popup.lift'), selected.lift, 0, 42,
-              (n) => ({ ...lastingLayer, lift: round(clamp(n, 0, 42)) }))}
-            {selected.surface !== 'stand' && selected.surface !== 'vslot' && lastingLayer && changeDimension(
-              mode === 'vslot' ? t('popup.distance') : t(selected.surface === 'back' ? 'popup.elevation' : 'popup.distance'),
-              selected.depth, surfaceMin(selected), surfaceMax(selected, size), (n) => moveLayer(lastingLayer, lastingLayer.x, n, size))}
-            {selected.surface === 'vslot' && lastingLayer && <>
-              <div className="popup-field">
-                <span>{t('popup.vslotMount')}</span>
-                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotMount')}>
-                  <button aria-pressed={vslotMount(selected) === 'slot'} onClick={() => put({ ...lastingLayer, mount: 'slot' })}>{t('popup.mountSlot')}</button>
-                  <button aria-pressed={vslotMount(selected) === 'tab'} onClick={() => put({ ...lastingLayer, mount: 'tab' })}>{t('popup.mountTab')}</button>
-                </div>
-              </div>
-              <div className="popup-field">
-                <span>{t('popup.vslotFacing')}</span>
-                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotFacing')}>
-                  <button aria-pressed={vslotDir(selected) === 1} onClick={() => put({ ...lastingLayer, dir: 1 })}>{t('popup.facingForward')}</button>
-                  <button aria-pressed={vslotDir(selected) === -1} onClick={() => put({ ...lastingLayer, dir: -1 })}>{t('popup.facingReverse')}</button>
-                </div>
-              </div>
-              {changeDimension(t('popup.spinePosition'), selected.x, STEP_EDGE, size.width - STEP_EDGE,
-                (n) => moveLayer(lastingLayer, n, 0, size))}
-              {changeDimension(t('popup.vslotFold'), Math.round(vslotFold(selected) * 100), Math.round(VSLOT_FOLD_MIN * 100), Math.round(VSLOT_FOLD_MAX * 100),
-                (n) => ({ ...lastingLayer, fold: Math.round(clamp(n, VSLOT_FOLD_MIN * 100, VSLOT_FOLD_MAX * 100)) / 100 }), '%')}
-              {changeDimension(t('popup.vslotAngle'), vslotAlpha(selected), VSLOT_ALPHA_MIN, VSLOT_ALPHA_MAX,
-                (n) => {
-                  const alpha = round(clamp(n, VSLOT_ALPHA_MIN, VSLOT_ALPHA_MAX));
-                  const limits = vslotBetaLimits(alpha);
-                  const beta = round(clamp(vslotBeta(lastingLayer), limits.min, limits.max));
-                  return { ...lastingLayer, alpha, beta };
-                }, t('popup.deg'))}
-              {(() => {
-                const limits = vslotBetaLimits(vslotAlpha(selected));
-                return changeDimension(t('popup.vslotLean'), vslotBeta(selected), limits.min, limits.max,
-                  (n) => ({ ...lastingLayer, beta: round(clamp(n, limits.min, limits.max)) }), t('popup.deg'));
-              })()}
-            </>}
-            {selected.surface !== 'vslot' && lastingLayer && artPosition && changeDimension(t('popup.position'), round(artLeft(selected)), artPosition.min, artPosition.max,
-              (n) => moveArtLeft(lastingLayer, n, size))}
-            {lastingLayer && widthLimits && changeDimension(t('popup.width'), selected.w, widthLimits.min, widthLimits.max,
-              (n) => resizeLayer(lastingLayer, n, 'w', size))}
-            {lastingLayer && heightLimits && changeDimension(t('popup.height'), selected.h, heightLimits.min, heightLimits.max,
-              (n) => resizeLayer(lastingLayer, n, 'h', size))}
-            {mode === 'parallel' && <label className="popup-field popup-field-row">{t('popup.placement')}<select value={stepMounted ? 'step' : selected.surface} onChange={(e) => {
-              if (e.target.value === 'step') mountOnStep(selected);
-              else put(changeSurface({ ...selected, stepWidth: undefined, stepHeight: undefined }, e.target.value as Surface, size));
-            }}>
-              <option value="stand">{t('popup.stand')}</option><option value="step">{t('popup.stepTool')}</option><option value="back">{t('popup.back')}</option><option value="floor">{t('popup.floor')}</option>
-            </select></label>}
-            {selected.surface === 'stand' && conflicts.has(selected.id) && <p className="popup-warning" role="status">{t(stepMounted && !stepMounts.has(selected.id) ? 'popup.stepContact' : 'popup.conflict', { name: selected.art.name })}</p>}
-            {selected.surface === 'vslot' && vslots.contactConflicts.has(selected.id) && <p className="popup-warning" role="status">{t('popup.vslotContact', { name: selected.art.name })}</p>}
-            {selected.surface === 'vslot' && vslots.slotConflicts.has(selected.id) && <p className="popup-warning" role="status">{t('popup.vslotConflict', { name: selected.art.name })}</p>}
-            {stepMounted && blockedMechanisms.has(selected.id) && <p className="popup-warning" role="status">{t('popup.mechanismConflict')}</p>}
-            <div className="popup-inspector-actions">
-              {(selected.surface === 'stand' || selected.surface === 'vslot') && <button className="popup-outline-action" onClick={() => setDialog('outline')}>{t('popup.outline')}</button>}
-              {(selected.surface === 'stand' || selected.surface === 'vslot') && (selected.outline || selected.holes?.length || selected.engraves?.length) && (
-                <button className="popup-quiet" onClick={() => put({ ...selected, outline: undefined, holes: undefined, engraves: undefined })}>{t('popup.resetShort')}</button>
-              )}
-              <button className="popup-icon" aria-label={t('popup.remove')} title={t('popup.remove')} onClick={() => remove(selected)}><Icon name="trash" /></button>
-            </div>
-          </section>) : selectedMechanism ? (<section className="popup-card popup-inspector" key={selectedMechanism.id}>
-            <h2>{mechanismName(selectedMechanism)}</h2>
-            <p>{t(selectedMechanism.kind === 'step' ? 'popup.stepHint' : 'popup.vFoldHint')}</p>
-            {foldArt && <div className="popup-image-row"><span className="popup-thumb"><ArtworkImage art={foldArt} thumbnail /></span><strong dir="auto">{foldArt.name}</strong></div>}
-            {changeDimension(t('popup.position'), selectedMechanism.x, STEP_EDGE,
-              size.width - STEP_EDGE - (selectedMechanism.kind === 'step' ? selectedMechanism.width : selectedMechanism.size),
-              (x) => fitMechanism({ ...selectedMechanism, x }, size))}
-            {stockStep && selectedMechanism.kind === 'step' && <>
-              {changeDimension(t('popup.stepWidth'), selectedMechanism.width, STEP_W_MIN, STEP_W_MAX,
-                (width) => fitMechanism({ ...stockStep, width }, size))}
-              {changeDimension(t('popup.stepHeight'), stepRise(selectedMechanism), STEP_H_MIN, STEP_H_MAX,
-                (height) => fitMechanism({ ...stockStep, height }, size))}
-              {changeDimension(t('popup.stepDepth'), selectedMechanism.depth, STEP_D_MIN, STEP_D_MAX,
-                (depth) => fitMechanism({ ...stockStep, depth, height: stepRise(stockStep) }, size))}
-              {overflowingStep?.id === selectedMechanism.id && <p className="popup-warning">{t('popup.stepClosingHint')}</p>}
-            </>}
-            {selectedMechanism.kind === 'vfold' && changeDimension(t('popup.foldSize'), selectedMechanism.size, 24, 68,
-              (foldSize) => fitMechanism({ ...selectedMechanism, size: foldSize }, size))}
-            {missing && <p className="popup-warning" role="status">{t('popup.artMissing')}</p>}
-            {blockedMechanisms.has(selectedMechanism.id) && <p className="popup-warning" role="status">{t('popup.mechanismConflict')}</p>}
-            <div className="popup-inspector-actions">
-              <button className="popup-outline-action" disabled={importing} onClick={() => pick(selectedMechanism.id)}>{t(foldArt ? 'popup.replace' : 'popup.add')}</button>
-              <button className="popup-icon" aria-label={t('popup.removeMechanism')} title={t('popup.removeMechanism')} onClick={() => removeMechanism(selectedMechanism.id)}><Icon name="trash" /></button>
-            </div>
-          </section>) : empty ? (<section className="popup-card popup-side-card popup-blank-side">
-            <BookIcon size={27} /><h2>{t('popup.scope')}</h2><p>{t('popup.floorHint')}</p>
-            <button className="popup-quiet" onClick={() => setLesson(startLesson(true))}>{t('popup.help')}</button>
-          </section>) : <section className="popup-card popup-side-card"><h2>{t('popup.scope')}</h2><p>{t('popup.noSelection')}</p></section>}
-          {!lesson && !closing && !empty && mode === 'parallel' && <label className="check popup-experiments">
-            <input type="checkbox" checked={allowWheels} onChange={(e) => setAllowWheels(e.target.checked)} />{t('popup.wheelExperiment')}
-          </label>}
-          {!lesson && !closing && !empty && <div className="popup-layers" aria-label={t('popup.scope')}>
-            {book.layers.map((layer) => <button key={layer.id} aria-pressed={selectedId === layer.id} onClick={() => select(layer.id)} title={layer.art.name}>
-              <span className="popup-layer-thumb"><ArtImage layer={layer} thumbnail /></span><span dir="auto">{layer.art.name}</span>
-            </button>)}
-            {wheels.map((wheel) => <button key={wheel.id} aria-pressed={selectedId === wheel.id} onClick={() => select(wheel.id)}>
-              <span className="popup-layer-thumb"><ArtworkImage art={wheel.art} thumbnail /></span><span dir="auto">{wheel.art.name}</span>
-            </button>)}
-            {pullTabs.map((pt) => <button key={pt.id} aria-pressed={selectedId === pt.id} onClick={() => select(pt.id)}>
-              <span className="popup-layer-thumb"><ArtworkImage art={pt.art} thumbnail /></span><span dir="auto">{pt.art.name}</span>
-            </button>)}
-            {book.mechanisms.map((m) => <button key={m.id} aria-pressed={selectedId === m.id} onClick={() => select(m.id)} title={mechanismName(m)}>
-              <span className="popup-layer-thumb"><MechanismIcon kind={m.kind} size={15} /></span><span>{mechanismName(m)}</span>
-            </button>)}
-          </div>}
+          </section>) : closing ? (
+            <PopupClosingPanel
+              book={book} shown={shown} mode={mode} angle={angle} section={section} selected={selected}
+              supports={supports} stepMounts={stepMounts} vslots={vslots} fix={fix} canFix={canFix} nextFit={nextFit}
+              conflict={conflict} vslotConflict={vslotConflict} mechanismProblem={mechanismProblem}
+              overflowingStep={overflowingStep} stepFix={stepFix} wheels={wheels} pullTabs={pullTabs}
+              wheelProblem={wheelProblem} pullTabProblem={pullTabProblem} put={put}
+              patchStepDepth={(id, depth) => patchMechanism(id, (m) => ({ ...m, depth }))} t={t} />
+          ) : selectedPullTab || selectedWheel ? (
+            <PopupAttachmentEditor
+              book={book} selectedWheel={selectedWheel} selectedPullTab={selectedPullTab} missing={missing} importing={importing}
+              wheelAngles={wheelAngles} pullAmounts={pullAmounts} turnWheel={turnWheel} setPullAmount={setPullAmount}
+              setWheelDraft={setWheelDraft} setPullTabDraft={setPullTabDraft} pick={pick}
+              removeWheel={(id) => { edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((w) => w.id !== id) })); select(undefined); }}
+              removePullTab={(id) => { edit((b) => ({ ...b, attachments: (b.attachments ?? []).filter((a) => a.id !== id) })); select(undefined); }}
+              t={t} />
+          ) : selected ? (
+            <PopupArtworkEditor
+              book={book} size={size} mode={mode} orientation={orientation} selected={selected} lastingLayer={lastingLayer}
+              missing={missing} importing={importing} lesson={!!lesson} allowWheels={allowWheels} setAllowWheels={setAllowWheels}
+              wheels={wheels} pullTabs={pullTabs} conflicts={conflicts} stepMounts={stepMounts} vslots={vslots}
+              blockedMechanisms={blockedMechanisms} depthControl={depthControl} artPosition={artPosition}
+              widthLimits={widthLimits} heightLimits={heightLimits}
+              changeDimension={(label, value, min, max, next, unitLabel) => changeDimension(label, value, min, max, next, unitLabel)}
+              put={put} remove={remove} mountOnStep={mountOnStep} pick={pick} openOutline={() => setDialog('outline')}
+              setWheelDraft={setWheelDraft} setPullTabDraft={setPullTabDraft} t={t} />
+          ) : selectedMechanism ? (
+            <PopupMechanismEditor
+              selectedMechanism={selectedMechanism} stockStep={stockStep} size={size} missing={missing} importing={importing}
+              blockedMechanisms={blockedMechanisms} overflowingStep={overflowingStep} mechanismName={mechanismName}
+              changeDimension={(label, value, min, max, next, unitLabel) => changeDimension(label, value, min, max, next, unitLabel)}
+              pick={pick} removeMechanism={removeMechanism} t={t} />
+          ) : empty ? (
+            <section className="popup-card popup-side-card popup-blank-side">
+              <BookIcon size={27} /><h2>{t('popup.scope')}</h2><p>{t('popup.floorHint')}</p>
+              <button className="popup-quiet" onClick={() => setLesson(startLesson(true))}>{t('popup.help')}</button>
+            </section>
+          ) : (
+            <section className="popup-card popup-side-card"><h2>{t('popup.scope')}</h2><p>{t('popup.noSelection')}</p></section>
+          )}
+          {!lesson && !closing && !empty && (
+            <PopupLayersDrawer
+              layers={book.layers} wheels={wheels} pullTabs={pullTabs} mechanisms={book.mechanisms}
+              selectedId={selectedId} select={select} mechanismName={mechanismName} t={t} />
+          )}
         </aside>
 
         <div className="popup-bottom">

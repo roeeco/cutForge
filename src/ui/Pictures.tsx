@@ -131,6 +131,23 @@ const PICS = {
   lipRight: 'M8 4 L28 4 L28 26 L8 26 Z M28 7 L33 7 Q35 7 35 9 L35 21 Q35 23 33 23 L28 23 M12 4 L12 1 M24 4 L24 1',
   lipLeft: 'M14 4 L34 4 L34 26 L14 26 Z M14 7 L9 7 Q7 7 7 9 L7 21 Q7 23 9 23 L14 23 M18 4 L18 1 M30 4 L30 1',
   jointLiving: 'M4 8 L38 8 L38 28 L4 28 Z M17 10 L17 17 M17 20 L17 26 M21 8 L21 14 M21 17 L21 23 M25 10 L25 17 M25 20 L25 26',
+  /** Boolean diagrams for two selected shapes: Join, A minus B, B minus A, Intersection. */
+  combJoin: 'M5 10 H21 V26 H5 Z M21 10 A8 8 0 1 1 21 22',
+  combCutA: 'M5 10 H23 V26 H5 Z M23 9 A7.5 7.5 0 1 0 23 23 M23 11 L23 21 M26 12 L26 20 M29 14 L29 18',
+  combCutB: 'M7 12 L7 22 M10 12 L10 22 M13 12 L13 22 M25 8 A8 8 0 1 1 25 24 A8 8 0 1 1 25 8 Z',
+  combIntersect: 'M15 10 H23 V22 H15 Z M15 10 A8 8 0 0 1 15 22',
+  /** Pop-up 90° Stage placement diagrams (32x42): Stand, Raised, Step, Backdrop, Floor. */
+  popStand: 'M4 26 H38 M14 26 V8 H28 V26',
+  popRaised: 'M4 26 H38 M18 26 V18 M14 18 V4 H28 V18 Z',
+  popStep: 'M4 26 H16 V19 H26 V26 H38 M16 19 V6 H26 V19',
+  popBackdrop: 'M8 26 V6 H22 V26 M12 10 H18 V22 H12 Z M22 26 H38',
+  popFloor: 'M8 6 V26 H38 M16 26 V23 H30 V26',
+  /** Pop-up 180° V-Slot destinations: Fold, first page, second page. */
+  popVFold: 'M4 22 L21 26 L38 22 M21 26 V10 M14 24 V11 L21 13 L28 11 V24',
+  popVFirst: 'M4 22 L21 26 L38 22 M21 26 V12 M8 23 V13 L17 15 V25 Z',
+  popVSecond: 'M4 22 L21 26 L38 22 M21 26 V12 M25 25 V15 L34 13 V23 Z',
+  /** Waffle crossing slice families. */
+  waffle: 'M6 12 L24 7 L36 12 L18 17 Z M9 18 L27 13 M15 21 L33 16 M12 10 V25 M21 13 V27 M30 10 V25',
 } as const;
 
 export type PicName = keyof typeof PICS;

@@ -2,7 +2,7 @@
 // sizes (if any), then design-wide joint kinds, the material's fit values and snapping. View options stay in View
 // settings. Each section folds (milestone 27), its header summing up what is set; all but the template's sizes start
 // folded, and which are open is kept per viewer with the view options.
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
 import { KerfField } from './KerfField';
@@ -30,9 +30,9 @@ import { templateById } from '../templates/registry';
 import type { Tray } from '../model/types';
 import { shown, useFeature, useMode } from '../easy/features';
 
-const SECTIONS: SettingsSection[] = ['template', 'joints', 'material', 'snapping', 'sizes'];
+const SECTIONS: SettingsSection[] = ['template', 'preset', 'joints', 'material', 'snapping', 'sizes'];
 
-export function DesignSettings() {
+export function DesignSettings({ inCut = false }: { inCut?: boolean } = {}) {
   const fSz = useFeature('sizes');
   const fj = useFeature('settings.joints'), fs = useFeature('settings.snapping'), fm = useFeature('settings.material'), fNoGlue = shown(useFeature('joints.noGlue'));
   const t = useT();
@@ -40,21 +40,28 @@ export function DesignSettings() {
   const apply = useStore((s) => s.apply);
   const prefs = useStore((s) => s.viewPrefs);
   const sizesFirst = useStore((s) => s.sizesFirst);
+  const reveal = useStore((s) => s.revealSection);
+  const [revealUnfold, setRevealUnfold] = useState(false);
   const setPrefs = useStore((s) => s.setPrefs);
   const setM = useMaterialEdit();
   const [result, setResult] = useState<({ group: JointGroup; design: unknown } & JointChange) | null>(null);
   // ONE_FRAME_PLAN.md U7: the design's facts first, then every section folded until the viewer opens it; only the
-  // template's sizes start open, since they are what that card is for
+  // template's sizes start open on Build (while Cut keeps design settings closed independently of Build)
   const ref = useRef<HTMLElement>(null);
+  const [cutSections, setCutSections] = useState<Partial<Record<SettingsSection, boolean>>>({});
   // the viewer's own choice for any of these sections (other cards keep theirs in the same place)
   const saved = SECTIONS.some((k) => prefs.sections?.[k] !== undefined) ? prefs.sections : undefined;
-  const isOpen = (k: SettingsSection) => saved?.[k] ?? k === 'template';
+  const isOpen = (k: SettingsSection) => (inCut ? (cutSections[k] ?? false) : (saved?.[k] ?? k === 'template'));
   const toggle = (k: SettingsSection) => {
+    if (inCut) {
+      setCutSections((prev) => ({ ...prev, [k]: !isOpen(k) }));
+      return;
+    }
     const all = Object.fromEntries(SECTIONS.map((x) => [x, isOpen(x)])) as Record<SettingsSection, boolean>;
     setPrefs({ sections: { ...prefs.sections, ...all, [k]: !all[k] } });
   };
   const section = (k: SettingsSection, title: string, summary: string, body: ReactNode) => (
-    <Section id={k} open={isOpen(k)} onToggle={() => toggle(k)} title={title} summary={summary} testId={`settings-${k}`} headTestId={`settings-head-${k}`} sumTestId={`settings-sum-${k}`}>
+    <Section id={inCut ? `cut.${k}` : k} revealKey={!inCut && k === 'joints' ? 'joints' : undefined} open={isOpen(k)} onToggle={() => toggle(k)} title={title} summary={summary} testId={`settings-${k}`} headTestId={`settings-head-${k}`} sumTestId={`settings-sum-${k}`}>
       <div className="section-body">{body}</div>
     </Section>
   );
@@ -114,11 +121,19 @@ export function DesignSettings() {
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
   // ONE_FRAME_PLAN.md U11: the box the sentence just made shows its sizes, until the card is folded by hand
-  const folded = d.order.length > 0 && !prefs.settingsOpen && !sizesFirst;
+  const folded = !revealUnfold && ((inCut && !cutSections.template && Object.values(cutSections).every((v) => !v)) || (!inCut && d.order.length > 0 && !prefs.settingsOpen && !sizesFirst));
   const foldCard = () => {
+    if (inCut) {
+      setCutSections((prev) => ({ ...prev, template: !(prev.template ?? false) }));
+      return;
+    }
+    if (revealUnfold) setRevealUnfold(false);
     setPrefs({ settingsOpen: folded });
     if (sizesFirst) useStore.setState({ sizesFirst: false });
   };
+  useEffect(() => {
+    if (reveal?.key === 'joints' && !inCut) setRevealUnfold(true);
+  }, [reveal, inCut]);
   const head = (
     <button className="settings-fold" aria-expanded={!folded} onClick={foldCard} data-testid="settings-toggle">
       <span className="kicker">{t('settings.kicker')}</span>

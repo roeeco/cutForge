@@ -10,7 +10,9 @@ test('a Book wheel owns its artwork and trial turning stays out of the saved Boo
     }));
   });
   await page.goto('/#/popup');
+  await page.getByTestId('popup-layers-toggle').click();
   await page.getByRole('button', { name: 'Pine', exact: true }).click();
+  await page.getByTestId('popup-moving-section').getByRole('button').first().click();
   await page.getByRole('button', { name: 'Make it turn' }).click();
   await page.getByRole('button', { name: 'Place wheel' }).click();
   const saved = () => page.evaluate(() => localStorage.getItem('cutforge.popup.book.v1'));
@@ -21,6 +23,7 @@ test('a Book wheel owns its artwork and trial turning stays out of the saved Boo
   await page.getByRole('button', { name: /test closing/i }).click();
   await expect(page.getByText(/pin head and legs/)).toBeVisible();
   await page.reload();
+  await page.getByTestId('popup-layers-toggle').click();
   await page.getByRole('button', { name: 'Pine', exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: 'Wheel angle in degrees' })).toHaveValue('0');
   await page.getByRole('button', { name: 'Make', exact: true }).click();

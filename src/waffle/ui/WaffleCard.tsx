@@ -3,8 +3,10 @@
 import { useStore, useT } from '../../store/store';
 import type { Design, WaffleFamily } from '../../model/types';
 import { NumField, Segmented, Stepper } from '../../ui/NumField';
+import { Section } from '../../ui/Section';
+import { Pic } from '../../ui/Pictures';
 import { Icon } from '../../ui/icons';
-import { fmtNum } from '../../i18n';
+import { fmtNum, type MsgKey } from '../../i18n';
 import { LETTER, type Fam } from '../derive';
 import { addSlice, deleteSlice, ensureSpec, equalSpacing, moveSlice, ROLL_MAX, setAngle, setClearance, setPartnerLines, setRatio, setSliceAngles, setSpacing, setTurn, setWindows, TILT_MAX } from '../ops';
 import { waffleParts } from '../pieces';
@@ -28,9 +30,9 @@ function FamilyFields({ fam }: { fam: Fam }) {
   const n = model.slices.filter((s) => s.fam === fam).length;
   const byHand = !!model.spec[fam].slices;
   const set = (spacing: WaffleFamily['spacing']) => edit((d, m) => setSpacing(d, m, fam, spacing));
+  const summary = byHand ? t('waffle.byHand') : sp.by === 'count' ? t('waffle.count') : `${fmtNum(sp.mm, 0)} ${t('unit.mm')}`;
   return (
-    <div className="subsection" data-testid={`family-${fam}`}>
-      <p className="kicker">{t('waffle.family', { f: LETTER[fam] })}</p>
+    <Section id={`waffle.family.${fam}`} icon="layers" title={t('waffle.family', { f: LETTER[fam] })} count={n} summary={summary} testId={`family-${fam}`}>
       <Segmented
         label={t('waffle.spacing')}
         value={sp.by}
@@ -48,7 +50,7 @@ function FamilyFields({ fam }: { fam: Fam }) {
       <button className="inline-btn" onClick={() => edit((d, m) => void addSlice(d, m, fam))} data-testid={`add-slice-${fam}`}>
         <Icon name="plus" /> {t('waffle.addSlice', { f: LETTER[fam] })}
       </button>
-    </div>
+    </Section>
   );
 }
 
@@ -117,9 +119,9 @@ function SliceFinish() {
   const lines = useStore((s) => !!s.design.waffle?.partnerLines);
   const split = useStore((s) => !!s.design.waffle?.splitBig);
   const big = useStore((s) => waffleParts(s.design).problems.some((p) => p.kind === 'big'));
+  const styleKey = `waffle.win.${win?.style ?? 'none'}` as MsgKey;
   return (
-    <div className="subsection" data-testid="slice-finish">
-      <h4>{t('waffle.windows')}</h4>
+    <Section id="waffle.finish" icon="pattern" title={t('waffle.windows')} summary={t(styleKey)} testId="slice-finish">
       <Segmented
         value={win?.style ?? 'none'}
         options={WIN_STYLES.map((k) => ({ value: k, label: t(`waffle.win.${k}`), testId: `windows-${k}` }))}
@@ -140,7 +142,7 @@ function SliceFinish() {
           <input type="checkbox" checked={split} onChange={(e) => edit((d, m) => void (ensureSpec(d, m).splitBig = e.target.checked || undefined))} data-testid="split-big" /> {t('waffle.splitBig')}
         </label>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -151,39 +153,27 @@ export function WaffleCard() {
   const clearance = useStore((s) => s.design.waffle?.clearance);
   if (!model) return <p className="note">{t('sculpt.loading')}</p>;
   const byHand = !!(model.spec.a.slices || model.spec.b.slices);
+  const countA = model.slices.filter((s) => s.fam === 'a').length;
+  const countB = model.slices.filter((s) => s.fam === 'b').length;
+  const angleVal = model.spec.angle ?? 90;
+  const angleWarn = angleVal < 75 && mat.kind !== 'plywood';
+  const hasTiny = model.tiny > 0;
+  const slotsSummary = `${angleVal}° · ${fmtNum(clearance ?? mat.clearance, 2)} ${t('unit.mm')}`;
   return (
     <section data-testid="waffle-card">
-      <div className="card-head">
-        <h3>{t('stage.waffle')}</h3>
+      <div className="card-head waffle-head">
+        <span className="head-title-row">
+          <Pic name="waffle" size={28} />
+          <h3>{t('waffle.slicesTitle')}</h3>
+        </span>
       </div>
-      <SliceFields />
-      <FamilyFields fam="a" />
-      <FamilyFields fam="b" />
-      {byHand && (
-        <button onClick={() => edit((d, m) => equalSpacing(d, m))} data-testid="equal-spacing">
-          {t('waffle.equal')}
-        </button>
-      )}
-      <NumField label={t('waffle.turn')} value={model.spec.turn} unit="°" min={0} max={90} onCommit={(v) => edit((d, m) => setTurn(d, m, v))} testId="waffle-turn-field" />
-      <NumField label={t('waffle.angle')} value={model.spec.angle ?? 90} unit="°" min={60} max={90} onCommit={(v) => edit((d, m) => setAngle(d, m, v))} testId="waffle-angle" />
-      {(model.spec.angle ?? 90) < 75 && mat.kind !== 'plywood' && (
-        <p className="note" data-testid="waffle-angle-card">
-          {t('waffle.angleCard')}
-        </p>
-      )}
-      <NumField label={t('waffle.clearance')} value={clearance ?? mat.clearance} unit={t('unit.mm')} decimals={2} onCommit={(v) => edit((d, m) => setClearance(d, m, v))} testId="waffle-clearance" />
-      {clearance !== undefined && (
-        <button className="link" onClick={() => edit((d, m) => setClearance(d, m, undefined))} data-testid="clearance-reset">
-          {t('waffle.clearanceReset', { mm: fmtNum(mat.clearance, 2) })}
-        </button>
-      )}
-      <SliceFinish />
-      <PlateFields />
-      {model.tiny > 0 && (
+      <p className="note" data-testid="waffle-counts">{t('waffle.counts', { a: countA, b: countB })}</p>
+      {hasTiny && (
         <p className="note" data-testid="tiny-note">
           {t('waffle.tiny', { n: model.tiny })}
         </p>
       )}
+      <SliceFields />
       <WaffleChecks />
       <div className="row-buttons">
         <button className="inline-btn" onClick={() => useStore.setState({ steps: 0 })} data-testid="steps-open">
@@ -193,6 +183,32 @@ export function WaffleCard() {
           {t('sculpt.toShape')}
         </button>
       </div>
+      <FamilyFields fam="a" />
+      <FamilyFields fam="b" />
+      <Section
+        id="waffle.slots"
+        icon="sliders"
+        title={t('waffle.slotsTitle')}
+        summary={slotsSummary}
+        warning={angleWarn ? <p className="note warn" data-testid="waffle-angle-card">{t('waffle.angleCard')}</p> : undefined}
+        testId="waffle-slots-section"
+      >
+        {byHand && (
+          <button onClick={() => edit((d, m) => equalSpacing(d, m))} data-testid="equal-spacing">
+            {t('waffle.equal')}
+          </button>
+        )}
+        <NumField label={t('waffle.turn')} value={model.spec.turn} unit="°" min={0} max={90} onCommit={(v) => edit((d, m) => setTurn(d, m, v))} testId="waffle-turn-field" />
+        <NumField label={t('waffle.angle')} value={angleVal} unit="°" min={60} max={90} onCommit={(v) => edit((d, m) => setAngle(d, m, v))} testId="waffle-angle" />
+        <NumField label={t('waffle.clearance')} value={clearance ?? mat.clearance} unit={t('unit.mm')} decimals={2} onCommit={(v) => edit((d, m) => setClearance(d, m, v))} testId="waffle-clearance" />
+        {clearance !== undefined && (
+          <button className="link" onClick={() => edit((d, m) => setClearance(d, m, undefined))} data-testid="clearance-reset">
+            {t('waffle.clearanceReset', { mm: fmtNum(mat.clearance, 2) })}
+          </button>
+        )}
+      </Section>
+      <SliceFinish />
+      <PlateFields />
     </section>
   );
 }

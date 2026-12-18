@@ -26,9 +26,12 @@ for (const lang of ['en', 'he'] as const) {
     await expect(page.getByTestId('standards')).toBeVisible();
     // every package listed, twelve drawn
     await expect(page.locator('[data-testid^="std-card-"]')).toHaveCount(12);
+    await page.getByTestId('std-head-traits').click();
     await page.getByTestId('std-chip-traits-noGlue').click();
+    await page.getByTestId('std-head-kinds').click();
     await page.getByTestId('std-chip-kinds-corrugated').click();
     // ECMA (card only) cannot be ticked with corrugated: greyed with its count at 0, kept in its place
+    await page.getByTestId('std-head-catalogues').click();
     await expect(page.getByTestId('std-chip-catalogues-ECMA')).toBeDisabled();
     // the filters ticked, as tags to remove
     await expect(page.locator('[data-testid^="std-tag-"]')).toHaveCount(2);

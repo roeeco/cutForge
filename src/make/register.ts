@@ -7,5 +7,5 @@ import { MakeCard } from './MakeCard';
 import { makeAsked, makeWithLid } from './run';
 
 const Nothing = () => null;
-registerOutcomeUi({ id: 'fold', nameKey: 'make.fold', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('fold'), makeLid: () => void makeWithLid('fold') });
-registerOutcomeUi({ id: 'boards', nameKey: 'make.boards', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: () => void makeAsked('boards'), makeLid: () => void makeWithLid('boards') });
+registerOutcomeUi({ id: 'fold', nameKey: 'make.fold', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: (over) => void makeAsked('fold', over), makeLid: () => void makeWithLid('fold') });
+registerOutcomeUi({ id: 'boards', nameKey: 'make.boards', Layer: Nothing, Card: MakeCard, load: () => Promise.resolve(), make: (over) => void makeAsked('boards', over), makeLid: () => void makeWithLid('boards') });

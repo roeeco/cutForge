@@ -1,16 +1,10 @@
-// The add bar under the 3D view (ONE_FRAME_PLAN.md U6; LEAN_LEVELS_PLAN.md): Quick build's only toolbar, the step's
-// tools as words, as Guided's own bar is. Workshop has its rail instead, and shows this bar only on a shapes design's
-// workbench, where the two ways to make it live. A tool pressed again goes back to Select.
-//   Build:  Box, Board, Wall, Divider, Lid.     A shapes design's workbench: Shape, Hole, Open a side, Make a lid,
-//   Shapes: Rectangle, Rounded, Circle, Text, Sticker, and what they do (Cut out · Engrave).      and its two ways.
-// Cut has none (the Cut plan, the badge and Download). Guided fills its own (its steps' sheets).
+// The add bar under the 3D view (ONE_FRAME_PLAN.md U6; LEAN_LEVELS_PLAN.md; EDITOR_CLARITY_PLAN.md §4):
+// Quick build's only toolbar, and on a shapes workbench either a single Make… button (Workshop) or
+// Select · Add shape · Magnet | Make… (Quick build). A tool pressed again goes back to Select.
 import type { ReactNode } from 'react';
-import { selectedShapeIds, shapeSel, useStore, useT, type Tool } from '../store/store';
-import type { Design } from '../model/types';
+import { useStore, useT, type Tool } from '../store/store';
 import type { MsgKey } from '../i18n';
-import { isSculpture, setHole } from '../sculpt/ops';
-import { outcomeUi } from '../sculpt/outcomes';
-import { canMake } from '../make/can';
+import { isSculpture } from '../sculpt/ops';
 import { startAction, startShapeTool, setQuickOp } from '../easy/QuickRail';
 import { Segmented } from './NumField';
 import { shown, useFeature } from '../easy/features';
@@ -18,7 +12,6 @@ import { mainTray } from '../templates/structures/box';
 import { addEdgeFlap } from '../model/ops';
 import { edgeFeatureKind } from '../model/edgeFeatures';
 import { AddBar } from './AddBar';
-import { MakeButtons } from './MakeButtons';
 import { Icon } from './icons';
 
 function Btn({ icon, label, on, title, disabled, onClick, testId }: { icon: string; label: string; on?: boolean; title?: string; disabled?: boolean; onClick: () => void; testId: string }) {
@@ -43,33 +36,8 @@ function addLid() {
   if (!base) return startAction('wall');
   s.setTool('select');
   s.select({ kind: 'panel', id: base });
-  requestAnimationFrame(() => document.querySelector('[data-testid="lid-section"]')?.scrollIntoView({ block: 'nearest' }));
+  s.requestRevealSection('lid');
 }
-
-/** *Open a side*: the selected shape (or the last one), whose sides are then picked on the stage (U2). */
-function openSide() {
-  const s = st();
-  const sc = s.design.sculpt;
-  if (!sc) return;
-  const sel = selectedShapeIds(s.selection);
-  const id = sel.length === 1 ? sel[0] : [...sc.order].reverse().find((x) => !sc.shapes[x]?.hole && sc.shapes[x]?.kind !== 'group') ?? sc.order[sc.order.length - 1];
-  if (!id) return;
-  s.setTool('select');
-  s.select(shapeSel([id]));
-  s.setSculpt({ sideHint: id });
-}
-
-/** *Hole*: the selected shapes become holes (or solids again), or the next shape is one. */
-function toggleHole() {
-  const s = st();
-  const ids = selectedShapeIds(s.selection);
-  if (!ids.length) return s.setSculpt({ nextHole: !s.sculpt.nextHole });
-  const all = ids.every((id) => s.design.sculpt?.shapes[id]?.hole);
-  s.apply((d) => setHole(d as Design, ids, !all));
-}
-
-/** The kind a shapes design is made as when nothing chose one: its own, else Fold it when its board folds. */
-const kindOf = (d: Design) => (d.outcome === 'fold' || d.outcome === 'boards' ? d.outcome : canMake('fold', d.material) ? 'fold' : 'boards');
 
 export function StepAddBar() {
   const t = useT();
@@ -81,35 +49,65 @@ export function StepAddBar() {
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
   const stage = useStore((s) => s.sculpt.stage);
-  const nextHole = useStore((s) => s.sculpt.nextHole);
+  const magnet = useStore((s) => !!s.sculpt.magnet);
+  const makeChooserOpen = useStore((s) => !!s.sculpt.makeChooserOpen);
   const workshop = useStore((s) => (s.viewPrefs.mode ?? 'workshop') === 'workshop');
   const hidden = useStore((s) => s.needsMaterial || !!s.tour || !!s.exactBoard);
   const flaps = shown(useFeature('edgeFlap'));
   const on = shown(useFeature('addbar'));
-  // the face-on view of one board (solo) is about its face: Details' shapes there, whatever the step
   const solo = view === 'solo';
   if (!on || hidden || (view !== '3d' && !solo) || (step === 'cut' && !solo)) return null;
   const sculpture = isSculpture(d);
   const workbench = sculpture && (stage === 'shape' || !d.outcome);
-  // a sliced waffle's stage 2: its card and steps bar are its own (W0)
   if (sculpture && stage === 'make' && d.outcome === 'waffle') return null;
-  // Workshop's tools are its rail's; only the workbench's ways to make the form are here
   if (workshop && (!workbench || solo)) return null;
+
   let body: ReactNode;
   if (workbench && !solo) {
-    const ids = selectedShapeIds(sel);
-    const holes = ids.length ? ids.every((id) => d.sculpt?.shapes[id]?.hole) : nextHole;
     const empty = !d.sculpt?.order.length;
-    body = (
-      <>
-        <Btn icon="shapes" label={t('add.shape')} on={tool === 'shapes'} onClick={() => toggle(tool === 'shapes', () => st().setTool('shapes'))} testId="add-shape" />
-        <Btn icon="hole" label={t('add.hole')} on={holes} title={t('sculpt.tool.hole')} onClick={toggleHole} testId="add-hole" />
-        <Btn icon="box" label={t('add.openSide')} title={t('face.openHelp')} disabled={empty} onClick={openSide} testId="add-open-side" />
-        <Btn icon="closure" label={t('add.makeLid')} title={t('add.makeLidHelp')} disabled={empty || !outcomeUi(kindOf(d))?.makeLid} onClick={() => outcomeUi(kindOf(d))?.makeLid?.()} testId="add-make-lid" />
-        <span className="addbar-sep" aria-hidden />
-        <MakeButtons />
-      </>
-    );
+    const toggleChooser = () => {
+      if (empty) return;
+      st().setSculpt({ makeChooserOpen: !st().sculpt.makeChooserOpen });
+    };
+    if (workshop) {
+      body = (
+        <button
+          type="button"
+          className={`make-btn${makeChooserOpen ? ' on' : ''}`}
+          aria-pressed={makeChooserOpen}
+          aria-expanded={makeChooserOpen}
+          disabled={empty}
+          title={empty ? t('make.openEmpty') : t('make.open')}
+          onClick={toggleChooser}
+          data-testid="make-open"
+        >
+          <Icon name="fold" />
+          <span>{t('make.open')}</span>
+        </button>
+      );
+    } else {
+      body = (
+        <>
+          <Btn icon="select" label={t('tool.select')} on={tool === 'select'} onClick={() => st().setTool('select')} testId="add-select" />
+          <Btn icon="shapes" label={t('add.shape')} on={tool === 'shapes'} onClick={() => toggle(tool === 'shapes', () => st().setTool('shapes'))} testId="add-shape" />
+          <Btn icon="magnet" label={t('sculpt.tool.magnet')} on={magnet} onClick={() => st().setSculpt({ magnet: !magnet })} testId="add-magnet" />
+          <span className="addbar-sep" aria-hidden />
+          <button
+            type="button"
+            className={`make-btn${makeChooserOpen ? ' on' : ''}`}
+            aria-pressed={makeChooserOpen}
+            aria-expanded={makeChooserOpen}
+            disabled={empty}
+            title={empty ? t('make.openEmpty') : t('make.open')}
+            onClick={toggleChooser}
+            data-testid="make-open"
+          >
+            <Icon name="fold" />
+            <span>{t('make.open')}</span>
+          </button>
+        </>
+      );
+    }
   } else if (step === 'shape' && !sculpture && !solo) {
     const is = (x: Tool) => tool === x;
     body = (
@@ -142,8 +140,8 @@ export function StepAddBar() {
           <Segmented
             value={op === 'engrave' ? 'engrave' : 'cut'}
             options={[
-              { value: 'cut', label: t('quick.cutOut'), testId: 'add-op-cut' },
-              { value: 'engrave', label: t('quick.engrave'), testId: 'add-op-engrave' },
+              { value: 'cut', label: <><Icon name="opCut" size={14} /> {t('quick.cutOut')}</>, testId: 'add-op-cut' },
+              { value: 'engrave', label: <><Icon name="opEngrave" size={14} /> {t('quick.engrave')}</>, testId: 'add-op-engrave' },
             ]}
             onChange={(o) => setQuickOp(o as 'cut' | 'engrave')}
           />

@@ -8,6 +8,7 @@ import { useKindWhys } from './useKindWhys';
 import { KindWhyNote } from './KindWhyNote';
 import { statedField } from './BoxSizeUI';
 import { NumField, Segmented, Stepper } from './NumField';
+import { Section } from './Section';
 import { allFoldOvers, foldOverDims } from '../model/foldover';
 import { validate } from '../model/validate';
 import { Icon } from './icons';
@@ -83,12 +84,13 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
 }
 
 /** The tray part of its base's card. */
-export function TraySection({ panelId }: { panelId: string }) {
+export function TraySection({ panelId, omitHeight = false }: { panelId: string; omitHeight?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
   const tray = trayOf(d, panelId);
   const quickWords = useMode() === 'quick';
+  const workshop = shown(useFeature('rail.tools'));
   if (!tray || tray.baseId !== panelId) return null;
   const mm = t('unit.mm');
   const bm = matOf(d, panelId);
@@ -110,19 +112,49 @@ export function TraySection({ panelId }: { panelId: string }) {
   const cornerKinds = [...new Set([...seamKinds(bm, 'corner'), ...cornerNow.map(([k]) => k)])];
   const short = shortEdges(d, tray);
   const open = tray.openEdges.filter((k) => panelEdges(d.panels[panelId]).some((e) => e.key === k));
+  const wallSumKind = wallNow.length > 1 ? t('settings.mixedShort') : wallNow[0]?.[0] ? t(`conn.short.${wallNow[0][0]}` as 'conn.short.fold') : t(`conn.short.${tray.wallKind}` as 'conn.short.fold');
+  const warning = (
+    <>
+      {short.length > 0 && <p className="note" data-testid="tray-short">{t('tray.short', { n: short.length })}</p>}
+      {open.length > 0 && (
+        <div className="tray-open" data-testid="tray-open">
+          <p className="note">{t('tray.open', { n: open.length })}</p>
+          {open.map((k) => (
+            <button key={k} onClick={() => apply((x) => wallIt(x, tray.id, k))} data-testid={`wall-it-${k}`}>
+              {t('tray.wallIt', { edge: edgeLabel(d, panelId, k, t) })}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
   return (
-    <div className="subsection tray-card" data-testid="tray-card">
-      <h4>{t('tray.title')}</h4>
-      {(() => {
-        // the height as the design states it (milestone 93)
-        const f = !tray.lidOf ? statedField(d, tray.id, 'h') : null;
-        return f && f.label ? (
-          <NumField label={t(f.label)} value={f.value} unit={mm} min={5} max={1000} onCommit={(v) => apply((x) => f.commit(x, v))} testId="tray-height" />
-        ) : (
-          <NumField label={t(quickWords ? 'insp.height' : 'tray.height')} value={tray.height} unit={mm} min={5 + bm.thickness} max={1000} onCommit={(v) => apply((x) => setTrayHeight(x, tray.id, v))} testId="tray-height" />
-        );
-      })()}
-      <FlatNote baseId={panelId} height={tray.height} tray={tray} />
+    <Section
+      id="workshop.base.walls"
+      icon="finger"
+      title={t('base.walls')}
+      summary={wallSumKind}
+      warning={short.length > 0 || open.length > 0 ? warning : undefined}
+      fixed={!workshop}
+      className="subsection tray-card"
+      testId="tray-card"
+      headTestId="tray-head"
+    >
+      {!workshop && <h4>{t('tray.title')}</h4>}
+      {!omitHeight && (
+        <>
+          {(() => {
+            // the height as the design states it (milestone 93)
+            const f = !tray.lidOf ? statedField(d, tray.id, 'h') : null;
+            return f && f.label ? (
+              <NumField label={t(f.label)} value={f.value} unit={mm} min={5} max={1000} onCommit={(v) => apply((x) => f.commit(x, v))} testId="tray-height" />
+            ) : (
+              <NumField label={t(quickWords ? 'insp.height' : 'tray.height')} value={tray.height} unit={mm} min={5 + bm.thickness} max={1000} onCommit={(v) => apply((x) => setTrayHeight(x, tray.id, v))} testId="tray-height" />
+            );
+          })()}
+          <FlatNote baseId={panelId} height={tray.height} tray={tray} />
+        </>
+      )}
       <RoundCorners trayId={tray.id} />
       <Gate f="tray.joints">
       <TrayKindSelect tray={tray} which="wallKind" label={t('tray.wallJoint')} kinds={wallKinds} now={wallNow} testId="tray-wall-kind" />
@@ -156,18 +188,7 @@ export function TraySection({ panelId }: { panelId: string }) {
       <TrayCorners tray={tray} />
       <TrayEnds tray={tray} />
       <CartonBottom tray={tray} />
-      {short.length > 0 && <p className="note" data-testid="tray-short">{t('tray.short', { n: short.length })}</p>}
-      {open.length > 0 && (
-        <div className="tray-open" data-testid="tray-open">
-          <p className="note">{t('tray.open', { n: open.length })}</p>
-          {open.map((k) => (
-            <button key={k} onClick={() => apply((x) => wallIt(x, tray.id, k))} data-testid={`wall-it-${k}`}>
-              {t('tray.wallIt', { edge: edgeLabel(d, panelId, k, t) })}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    </Section>
   );
 }
 

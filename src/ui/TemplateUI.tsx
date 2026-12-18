@@ -89,6 +89,7 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
   // milestone 151: the other ways of the same thing (the card's variants), as pictures, the one it is picked
   const siblings = siblingsOf(d);
   const current = variantOfWords(tpl, params);
+  const [variantsOpen, setVariantsOpen] = useState(false);
   const pick = (to: Record<string, number | string>, id = tpl.id) => {
     const st = useStore.getState();
     // (a plywood card's kind on another structure, PLYWOOD_PRESETS_PLAN.md P1)
@@ -100,10 +101,35 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
     setNotes([]);
     setRefused(null);
   };
+  const currentVariant = siblings.find((s) => s.v.id === current?.v.id) ?? siblings[0];
+  const currentVariantName = currentVariant
+    ? currentVariant.v.style
+      ? t(styleName(styleById(currentVariant.v.style)!))
+      : t(templateById(currentVariant.id)?.word ?? tpl.word ?? tpl.name)
+    : '';
   return (
     <div data-testid="template-section">
       <StdCode />
       {siblings.length > 0 && (
+        <div className="field variant-summary-row">
+          <div className="variant-current">
+            {currentVariant && (
+              <PresetThumb
+                src={presetAssetUrl(d.material.id, `v:${currentVariant.v.id}`) ?? variantPicture(currentVariant.id, d.material, currentVariant.params)}
+                matId={d.material.id}
+                cutPlanKey={`v:${currentVariant.v.id}`}
+                width={54}
+                height={36}
+              />
+            )}
+            <span>{currentVariantName}</span>
+          </div>
+          <button type="button" className="link" aria-expanded={variantsOpen} onClick={() => setVariantsOpen((v) => !v)} data-testid="variant-change">
+            {t(variantsOpen ? 'tpl.hideKinds' : 'tpl.changeKind')}
+          </button>
+        </div>
+      )}
+      {siblings.length > 0 && variantsOpen && (
         <div className="field pictures-field">
           <span className="label">{t('tpl.variant')}</span>
           <span className={`pictures n${Math.min(4, siblings.length)}`} role="radiogroup" aria-label={t('tpl.variant')} data-testid="variant-switch">

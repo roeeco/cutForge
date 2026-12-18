@@ -41,6 +41,7 @@ test('start screen, drawer, stage widgets, seam pills and folding', async ({ pag
   await expect(page.getByTestId('material-drawer')).toBeVisible();
   await page.getByTestId('drawer-mat-ply-3').click();
   // the kerf: Default or Custom, a slider of ten stops committed when let go (18 December 2026)
+  await page.getByTestId('drawer-calibration-head').click();
   await page.getByTestId('mat-kerf-custom').click();
   await page.getByTestId('mat-kerf-slider').fill('0.2');
   await page.getByTestId('mat-kerf-slider').press('Tab');

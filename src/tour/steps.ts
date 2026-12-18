@@ -264,7 +264,7 @@ export const TOUR_STEPS: TourStep[] = [
     prepare: (s) => {
       if (s.viewPrefs.joints) s.setPrefs({ joints: false });
       s.select(null);
-      s.setPrefs({ sections: { ...(s.viewPrefs.sections ?? {}), joints: true } });
+      s.requestRevealSection('joints');
     },
     done: (s, entry) => jointsOf(s.design)?.corner !== jointsOf(entry)?.corner && s.design.material.kind === entry.material.kind,
     skip: (d) => {

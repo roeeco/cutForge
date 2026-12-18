@@ -19,6 +19,7 @@ import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, s
 import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
 import { Icon } from '../../ui/icons';
+import { Disclosure } from '../../ui/Section';
 import { SideSheet } from '../SideSheet';
 import { AddBar } from '../../ui/AddBar';
 import { Bare, BareBar } from './Decorate';
@@ -275,15 +276,17 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
           )}
           {less !== null && <p className="note">{t('g.send.lessDone', { n: less })}</p>}
         </div>
-        <Mission d={d} />
         <div className="subsection" data-testid="g-send-section">
           <SendButton ready={ready} share={bare} />
           {printable && (
-            <button className="link g-print" onClick={() => printPlan(useStore.getState().design, 'A4', t, lang)} data-testid="g-print">
-              {t('g.send.print')}
-            </button>
+            <Disclosure icon="spec" title={t('g.send.morePrint')} testId="g-print-disclosure">
+              <button className="link g-print" onClick={() => printPlan(useStore.getState().design, 'A4', t, lang)} data-testid="g-print">
+                {t('g.send.print')}
+              </button>
+            </Disclosure>
           )}
         </div>
+        <Mission d={d} />
       </Wrap>
       {!bare && <AddBar>{addButtons()}</AddBar>}
     </>

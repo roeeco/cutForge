@@ -144,6 +144,7 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   const kept: Partial<MakeSpec> = d0.make && !prev ? { ...(d0.make.lid ? { lid: d0.make.lid } : {}) } : {};
   // the shapes' key when made (milestone 129): Update from shape shows when it changes
   const spec: MakeSpec = { ...(prev ?? kept), ...over, as, shapeKey: solidKey(d0.sculpt) };
+  if ('lid' in spec && spec.lid === undefined) delete spec.lid;
   // the faces left open (ONE_FRAME_PLAN.md U2): an `open` list asked for in this call is the whole list, and becomes
   // the design's faces; otherwise the design's faces, opened before Make on the shape or after it on a board
   const faces = over.open ? facesFromKeys(over.open) : d0.faces;

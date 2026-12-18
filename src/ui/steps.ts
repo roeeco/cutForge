@@ -4,8 +4,7 @@
 // Guided keeps its own steps' sheets; its ready shapes are made by Guided itself.
 import { useStore, type Step } from '../store/store';
 import { isSculpture } from '../sculpt/ops';
-import { outcomeUi } from '../sculpt/outcomes';
-import { canMake, shapesChanged } from '../make/can';
+import { shapesChanged } from '../make/can';
 
 export const STEPS: Step[] = ['shape', 'details', 'cut'];
 /** The tabs' test ids: Shape and Cut keep the two view tabs' (`view-3d`, `view-2d`). */
@@ -24,21 +23,21 @@ export function goStep(s: Step) {
   if (isSculpture(d) && st.viewPrefs.mode !== 'guided') {
     if (s === 'shape') {
       st.setStep('shape');
-      st.setSculpt({ stage: 'shape' });
+      st.setSculpt({ stage: 'shape', makeChooserOpen: false });
       st.select(null);
       return;
     }
     if (s === 'details') {
       if (!stepOpen('details', st)) return;
-      // made, and the shapes as they were: the made model
+      // made, and the shapes as they were: open the made model straight away
       if (d.outcome && !shapesChanged(d)) {
         st.setStep('details');
-        st.setSculpt({ stage: 'make' });
+        st.setSculpt({ stage: 'make', makeChooserOpen: false });
         st.select(null);
         return;
       }
-      // made now, or again (the Make shows the model and turns the step to Details)
-      outcomeUi(d.outcome ?? (canMake('fold', d.material) ? 'fold' : 'boards'))?.make?.();
+      // unmade or changed: open the Make chooser without regenerating or mutating history
+      st.setSculpt({ stage: 'shape', makeChooserOpen: true });
       return;
     }
   }

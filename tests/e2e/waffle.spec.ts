@@ -44,6 +44,7 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   ]);
 
   // until it is grouped the hole cuts nothing, and the waffle's check says so
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-waffle').click();
   await expect(page.getByTestId('waffle-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('waffle-issue').first()).toContainText(/hole/i);
@@ -55,6 +56,7 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   expect((await shapes(page)).filter((s) => s.kind === 'group').length).toBe(1);
 
   // Slice it again: the shown waffle follows the shapes; nothing to fix
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-waffle').click();
   await expect(page.getByTestId('waffle-card')).toBeVisible();
   await expect(page.getByTestId('waffle-ok')).toBeVisible();
@@ -83,6 +85,7 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   await S(page, () => (window as any).__cutforge.store.getState().select(null));
 
   // W2: ring windows keep every part whole and held; then solid again, so the parts counted below are the plain ones
+  await page.getByTestId('slice-finish').getByRole('button').first().click();
   await page.getByTestId('windows-ring').click();
   await expect(page.getByTestId('waffle-ok')).toBeVisible();
   await page.getByTestId('windows-none').click();

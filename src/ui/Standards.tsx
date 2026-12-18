@@ -15,6 +15,7 @@ import { generate } from '../templates/registry';
 import type { Params } from '../templates/types';
 import type { Trait } from '../templates/dielines';
 import { Icon } from './icons';
+import { Disclosure } from './Section';
 import { packshotOf } from '../standards/packshots';
 import { NumField } from './NumField';
 
@@ -107,6 +108,7 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
   const [f, setF] = useState<StdFilter>(() => ({ ...NO_FILTER }));
   const [more, setMore] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const words = (e: StdEntry) => `${stdText(t, e.name, e.vars)} ${stdText(t, e.desc, e.vars)} ${t(famKey(e.family))}`;
   const list = useMemo(() => filterStd(STD_ORDER, f, words), [f, t]);
   const facets = useMemo(() => facetCounts(STD_ORDER, f, words), [f, t]);
@@ -121,28 +123,37 @@ export function Standards(props: { m: MaterialProfile; onBack: () => void }) {
   const ticked = pickedOf(f);
 
   /** A group of boxes to tick in the sidebar: its title, *Clear* while something in it is ticked, each option and its count. */
-  const group = <R extends Exclude<StdRow, 'families'>>(row: R, title: MsgKey) => (
-    <div className="std-group" role="group" aria-labelledby={`std-g-${row}`} data-testid={`std-row-${row}`}>
-      <div className="std-group-head">
-        <span id={`std-g-${row}`}>{t(title)}</span>
-        {f[row].length > 0 && (
-          <button type="button" className="std-clear" onClick={() => change({ ...f, [row]: [] })} data-testid={`std-clear-${row}`}>
-            {t('std.clear')}
-          </button>
-        )}
+  const group = <R extends Exclude<StdRow, 'families'>>(row: R, title: MsgKey) => {
+    const activeCount = f[row].length;
+    const isOpen = openGroups[row] ?? activeCount > 0;
+    return (
+      <div className="std-group" role="group" aria-label={t(title)} data-testid={`std-row-${row}`}>
+        <Disclosure
+          title={t(title)}
+          count={activeCount || undefined}
+          open={isOpen}
+          onToggle={() => setOpenGroups((prev) => ({ ...prev, [row]: !isOpen }))}
+          headTestId={`std-head-${row}`}
+        >
+          {activeCount > 0 && (
+            <button type="button" className="std-clear" onClick={() => change({ ...f, [row]: [] })} data-testid={`std-clear-${row}`}>
+              {t('std.clear')}
+            </button>
+          )}
+          {(facets[row] as { value: string; n: number }[]).map(({ value, n }) => {
+            const checked = on(row, value);
+            return (
+              <label key={value} className={`std-opt${!checked && n === 0 ? ' none' : ''}`}>
+                <input type="checkbox" checked={checked} disabled={!checked && n === 0} onChange={() => change(toggle(f, row, value as StdFilter[R][number]))} data-testid={`std-chip-${row}-${value}`} />
+                <span className="std-opt-name">{label(row, value)}</span>
+                <span className="std-opt-n">{n}</span>
+              </label>
+            );
+          })}
+        </Disclosure>
       </div>
-      {(facets[row] as { value: string; n: number }[]).map(({ value, n }) => {
-        const checked = on(row, value);
-        return (
-          <label key={value} className={`std-opt${!checked && n === 0 ? ' none' : ''}`}>
-            <input type="checkbox" checked={checked} disabled={!checked && n === 0} onChange={() => change(toggle(f, row, value as StdFilter[R][number]))} data-testid={`std-chip-${row}-${value}`} />
-            <span className="std-opt-name">{label(row, value)}</span>
-            <span className="std-opt-n">{n}</span>
-          </label>
-        );
-      })}
-    </div>
-  );
+    );
+  };
 
   return (
     <section className="std" aria-labelledby="std-title" data-testid="standards">

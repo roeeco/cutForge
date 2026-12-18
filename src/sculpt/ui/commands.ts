@@ -94,11 +94,20 @@ export function combineSelectedAs(solids: string[], holes: string[]) {
   if (g) st().select(shapeSel([g]));
 }
 
-/** H: the selected shapes switch Solid ↔ Hole; with none selected, the next shape does. */
+/** H: in shapes placement always toggles next shape's Solid/Hole; with selection toggles selection; with none opens Shapes + Hole. */
 export function toggleHole() {
-  const ids = selectedShapeIds(st().selection);
-  if (ids.length) st().apply((d) => setHole(d as Design, ids));
-  else st().setSculpt({ nextHole: !st().sculpt.nextHole });
+  const s = st();
+  if (s.tool === 'shapes') {
+    s.setSculpt({ nextHole: !s.sculpt.nextHole });
+    return;
+  }
+  const ids = selectedShapeIds(s.selection);
+  if (ids.length) {
+    s.apply((d) => setHole(d as Design, ids));
+    return;
+  }
+  s.setTool('shapes');
+  s.setSculpt({ nextHole: true });
 }
 export function duplicateSelected() {
   const ids = selectedShapeIds(st().selection);
@@ -264,6 +273,14 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (e.key === 'Escape') {
     if (s.txnBase || s.pending) return true;
+    if (s.sculpt.makeChooserOpen) {
+      s.setSculpt({ makeChooserOpen: false });
+      return true;
+    }
+    if (s.sculpt.facePickMode) {
+      s.setSculpt({ facePickMode: null });
+      return true;
+    }
     if (s.sculpt.split || s.sculpt.pattern) {
       s.setSculpt({ split: null, pattern: null });
       return true;

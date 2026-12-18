@@ -7,6 +7,7 @@ import { useStore, useT } from '../store/store';
 import type { MsgKey } from '../i18n';
 import type { Design, MakeSpec } from '../model/types';
 import { Segmented, NumField } from '../ui/NumField';
+import { Section } from '../ui/Section';
 import { Icon } from '../ui/icons';
 import { buildPieces } from '../model/pieces';
 import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeAsked, makeNow, matKey, polyOf, shapesChanged, useMake } from './run';
@@ -226,6 +227,16 @@ export function MakeCard() {
   const wrongMaterial = !canMake(spec.as, d.material);
   const redo = (over: Partial<MakeSpec>) => void makeNow(spec.as, over, { play: false });
   const problems = issues.filter((i) => !(i.kind === 'unfold' && i.issue.kind === 'split'));
+  const splitIssues = issues.filter((i) => i.kind === 'unfold' && i.issue.kind === 'split');
+  const openFaces = (spec.open ?? []).filter((k) => !LID_OPEN.includes(k));
+  const manyFlaps = spec.as === 'fold' && curved && nFlaps + nLocks > MANY_FLAPS;
+  const lidLip = !!spec.lid && spec.as === 'boards' && !!d.make?.lid;
+  const hasSettingsContent = spec.as === 'fold' || curved || openFaces.length > 0 || true;
+  const settingsBits: string[] = [];
+  if (spec.as === 'fold') settingsBits.push(t(`make.seams.${spec.seams ?? 'auto'}` as MsgKey));
+  if (spec.lid) settingsBits.push(t('make.lid'));
+  if (openFaces.length > 0) settingsBits.push(t('sculpt.openSidesCount', { n: openFaces.length }));
+  const settingsSummary = settingsBits.join(' · ') || undefined;
   return (
     <section data-testid="make-card">
       <div className="card-head">
@@ -257,7 +268,7 @@ export function MakeCard() {
       <p className="note" data-testid="make-summary">
         {spec.as === 'fold' ? t('make.summaryFold', { pieces, flaps: nFlaps }) + (nLocks ? t('make.summaryLocks', { n: nLocks }) : '') : t('make.summaryBoards', { pieces })}
       </p>
-      {spec.as === 'fold' && curved && nFlaps + nLocks > MANY_FLAPS && (
+      {manyFlaps && (
         <div className="combine-box" data-testid="make-many-flaps">
           <p className="note">{t('make.manyFlaps', { n: nFlaps + nLocks })}</p>
           <button onClick={() => fewerFaces(d, spec)} data-testid="make-fewer">
@@ -283,77 +294,10 @@ export function MakeCard() {
           testId="make-size-as"
         />
       )}
-      {spec.as === 'fold' && (
-        <>
-          <Segmented
-            label={t('make.seams')}
-            value={spec.seams ?? 'auto'}
-            options={(['auto', 'glue', 'lock', 'tabslot'] as const).map((v) => ({ value: v, label: t(`make.seams.${v}`), testId: `make-seams-${v}` }))}
-            onChange={(v) => redo({ seams: v === 'auto' ? undefined : (v as MakeSpec['seams']) })}
-          />
-          <Segmented
-            label={t('make.pieces')}
-            value={spec.prefer ?? 'pieces'}
-            options={(['pieces', 'cuts'] as const).map((v) => ({ value: v, label: t(`make.prefer.${v}`), testId: `make-prefer-${v}` }))}
-            onChange={(v) => redo({ prefer: v === 'pieces' ? undefined : 'cuts' })}
-          />
-        </>
-      )}
-      {curved && (
-        <>
-          <NumField
-            label={t('make.facets')}
-            value={facetsFor(spec, d.material).set ?? Math.max(...counts)}
-            min={4}
-            max={64}
-            decimals={0}
-            onCommit={(v) => redo({ facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.round(v) } })}
-            testId="make-facets"
-          />
-          {facetsFor(spec, d.material).set === undefined ? (
-            <p className="note" data-testid="make-facets-auto">{t('make.facetsAuto', { n: counts.join(', ') })}</p>
-          ) : (
-            <button
-              className="link"
-              onClick={() => {
-                const f = { ...(spec.facets ?? {}) };
-                delete f[spec.as === 'fold' ? 'card' : 'boards'];
-                redo({ facets: f });
-              }}
-              data-testid="make-facets-reset"
-            >
-              {t('make.facetsReset')}
-            </button>
-          )}
-        </>
-      )}
-      {/* milestone 130: openings and a lid by a cut */}
-      {(spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length > 0 && (
-        <div className="make-open" data-testid="make-open">
-          <p className="note">{t('make.openFaces', { n: (spec.open ?? []).filter((k) => !LID_OPEN.includes(k)).length })}</p>
-          {/* ONE_FRAME_PLAN.md U2: each open side by its name, with its own Close */}
-          <OpenSides spec={spec} />
-          <button className="link" onClick={() => redo({ open: (spec.open ?? []).filter((k) => LID_OPEN.includes(k)) })} data-testid="make-close-all">
-            {t('make.closeAll')}
-          </button>
-        </div>
-      )}
-      <label className="check">
-        <input type="checkbox" checked={!!spec.lid} onChange={(e) => redo({ lid: e.target.checked ? 20 : undefined })} data-testid="make-lid" /> {t('make.lid')}
-      </label>
-      {!!spec.lid && <NumField label={t('make.lidDepth')} value={spec.lid} unit={t('unit.mm')} min={2} onCommit={(v) => redo({ lid: v })} testId="make-lid-depth" />}
-      {/* U3 item 5: on boards, a lip inside the walls locates the lid, unless it is too shallow for one */}
-      {!!spec.lid && spec.as === 'boards' && d.make?.lid && (
-        <p className="note" data-testid="make-lid-lip">
-          {t(d.order.some((id) => d.panels[id]?.src?.face.startsWith(LIP_FACE)) ? 'make.lidLip' : 'make.lidNoLip')}
-        </p>
-      )}
       <MadeLidPose />
       {busy && <p className="note">{t('make.working')}</p>}
-      {/* milestone 131: the seams in the order they close */}
-      <StepsSection />
       {/* how the net was split is said, not listed as a problem: it cuts and folds as it is */}
-      {issues.map((i, k) =>
+      {splitIssues.map((i, k) =>
         i.kind === 'unfold' && i.issue.kind === 'split' ? (
           <p key={k} className="note" data-testid="make-split">
             {t(i.issue.why === 'sheet' ? 'make.p.splitSheet' : i.issue.why === 'fixed' ? 'make.p.splitFixed' : 'make.p.split', { n: i.issue.n })}
@@ -376,21 +320,95 @@ export function MakeCard() {
           {t('make.lost', { n: lostCount(lost) })}
         </p>
       )}
+      {/* milestone 131: the seams in the order they close */}
+      <StepsSection />
       {!changedShape && (
         <button onClick={() => void makeNow(spec.as, {})} data-testid="make-again">
           {t('make.again')}
         </button>
       )}
-      <button
-        className="link"
-        onClick={async () => {
-          if (!(await askConfirm(t('make.detachAsk')))) return;
-          useStore.getState().apply((x) => detach(x as Design));
-        }}
-        data-testid="make-detach"
-      >
-        {t('make.detach')}
-      </button>
+      {hasSettingsContent && (
+        <Section id="make.settings" icon="sliders" title={t('make.settings')} summary={settingsSummary} testId="make-settings-section">
+          {spec.as === 'fold' && (
+            <>
+              <Segmented
+                label={t('make.seams')}
+                value={spec.seams ?? 'auto'}
+                options={(['auto', 'glue', 'lock', 'tabslot'] as const).map((v) => ({ value: v, label: t(`make.seams.${v}`), testId: `make-seams-${v}` }))}
+                onChange={(v) => redo({ seams: v === 'auto' ? undefined : (v as MakeSpec['seams']) })}
+              />
+              <Segmented
+                label={t('make.pieces')}
+                value={spec.prefer ?? 'pieces'}
+                options={(['pieces', 'cuts'] as const).map((v) => ({ value: v, label: t(`make.prefer.${v}`), testId: `make-prefer-${v}` }))}
+                onChange={(v) => redo({ prefer: v === 'pieces' ? undefined : 'cuts' })}
+              />
+            </>
+          )}
+          {curved && (
+            <>
+              <NumField
+                label={t('make.facets')}
+                value={facetsFor(spec, d.material).set ?? Math.max(...counts)}
+                min={4}
+                max={64}
+                decimals={0}
+                onCommit={(v) => redo({ facets: { ...(spec.facets ?? {}), [spec.as === 'fold' ? 'card' : 'boards']: Math.round(v) } })}
+                testId="make-facets"
+              />
+              {facetsFor(spec, d.material).set === undefined ? (
+                <p className="note" data-testid="make-facets-auto">{t('make.facetsAuto', { n: counts.join(', ') })}</p>
+              ) : (
+                <button
+                  className="link"
+                  onClick={() => {
+                    const f = { ...(spec.facets ?? {}) };
+                    delete f[spec.as === 'fold' ? 'card' : 'boards'];
+                    redo({ facets: f });
+                  }}
+                  data-testid="make-facets-reset"
+                >
+                  {t('make.facetsReset')}
+                </button>
+              )}
+            </>
+          )}
+          {/* milestone 130: openings and a lid by a cut */}
+          {openFaces.length > 0 && (
+            <div className="make-open" data-testid="make-open">
+              <p className="note">{t('make.openFaces', { n: openFaces.length })}</p>
+              {/* ONE_FRAME_PLAN.md U2: each open side by its name, with its own Close */}
+              <OpenSides spec={spec} />
+              <button className="link" onClick={() => redo({ open: (spec.open ?? []).filter((k) => LID_OPEN.includes(k)) })} data-testid="make-close-all">
+                {t('make.closeAll')}
+              </button>
+            </div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={!!spec.lid} onChange={(e) => redo({ lid: e.target.checked ? 20 : undefined })} data-testid="make-lid" /> {t('make.lid')}
+          </label>
+          {!!spec.lid && <NumField label={t('make.lidDepth')} value={spec.lid} unit={t('unit.mm')} min={2} onCommit={(v) => redo({ lid: v })} testId="make-lid-depth" />}
+          {/* U3 item 5: on boards, a lip inside the walls locates the lid, unless it is too shallow for one */}
+          {lidLip && (
+            <p className="note" data-testid="make-lid-lip">
+              {t(d.order.some((id) => d.panels[id]?.src?.face.startsWith(LIP_FACE)) ? 'make.lidLip' : 'make.lidNoLip')}
+            </p>
+          )}
+        </Section>
+      )}
+      <Section id="make.detach" icon="split" title={t('make.detachTitle')} testId="make-detach-section">
+        <p className="note">{t('make.detachNote')}</p>
+        <button
+          className="link"
+          onClick={async () => {
+            if (!(await askConfirm(t('make.detachAsk')))) return;
+            useStore.getState().apply((x) => detach(x as Design));
+          }}
+          data-testid="make-detach"
+        >
+          {t('make.detach')}
+        </button>
+      </Section>
     </section>
   );
 }

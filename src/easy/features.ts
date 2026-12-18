@@ -329,6 +329,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   'clear-sizes': null,
   'sheet-placement': null,
   'edges-section': null,
+  'base-connect-section': null,
+  'base-surface-section': null,
   // the part card's *More for this part* (the editor review, 21 November): its rows keep their own features
   'part-more': null,
   // an edge (the grow card)
@@ -356,9 +358,16 @@ export const SECTIONS: Record<string, Feature | null> = {
   'slice-card': null,
   'slice-finish': null,
   'plate-fields': null,
+  'waffle-slots-section': null,
   'waffle-checks': null,
+  // MakeCard disclosures
+  'make-settings-section': null,
+  'make-detach-section': null,
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
+  'shape-transform-section': null,
+  'shape-tools-section': null,
+  'shape-corners-section': null,
   // milestone 104: the outline being edited in the 2D view
   'edit2d-section': 'edit2d',
   // milestone 77: a grow that closes the box, what ✓ makes (Workshop; Quick build makes the box's lid)
