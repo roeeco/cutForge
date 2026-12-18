@@ -24,7 +24,7 @@ import { MATERIALS } from '../src/model/materials';
 import { lookupClass, profileMismatch, submitDesign, switchToClassMaterial, errKeyOf } from '../src/net/submit';
 import { GUIDED_MISSIONS, PLAIN } from '../src/guided/things';
 import { blockers } from '../src/guided/steps/Send';
-import { nominalSvgs } from '../src/export/files';
+import { cutSvgs } from '../src/export/files';
 
 const mat = (id: string) => MATERIALS.find((m) => m.id === id)!;
 const err = (code: string) => Object.assign(new Error(code), { code });
@@ -77,9 +77,9 @@ describe('sending to a class', () => {
     failSubmit = err('network');
     const d = PLAIN[0].start(mat('ply-3'));
     expect(await submitDesign({ code: 'ABC', name: 'Maya', title: '', design: d })).toEqual({ ok: false, error: 'network' });
-    const files = nominalSvgs(d, kiss);
+    const files = cutSvgs(d, kiss);
     expect(files.length).toBe(1);
-    expect(files[0].name).toMatch(/nominal.*\.svg$/);
+    expect(files[0].name).toMatch(/compensated-kerf.*\.svg$/);
     expect(files[0].svg).toContain('<svg');
   });
 });

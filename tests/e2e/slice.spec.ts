@@ -120,7 +120,7 @@ test('vertical slice', async ({ page }) => {
   await page.getByTestId('export-go').click();
   const svgPath = join(dir, (await dl).suggestedFilename());
   await (await dl).saveAs(svgPath);
-  expect(svgPath).toMatch(/nominal-kerf0\.15mm\.svg$/);
+  expect(svgPath).toMatch(/compensated-kerf0\.15mm\.svg$/); // the kerf taken off in the file by default (18 December 2026)
   await page.getByTestId('open-export').click();
   await exportOptions(page);
   await page.getByTestId('fmt-dxf').check();

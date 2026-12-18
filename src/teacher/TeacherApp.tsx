@@ -348,9 +348,10 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
     try {
       const base = `${safeName(s.displayName)}-${safeName(s.title)}`;
       if (fmt === 'json') return downloadText(`${base}.cutforge.json`, await api.project(s.id), 'application/json');
-      const p = prepareExport(await loadDesign(s.id));
-      if (fmt === 'svg') downloadText(`${base}-nominal.svg`, p.sheets.length === 1 ? sheetToSvg(p.sheets[0]) : sheetsToSvg(p.sheets), 'image/svg+xml');
-      else downloadText(`${base}-nominal.dxf`, sheetsToDxf(p.sheets), 'application/dxf');
+      // the kerf taken off in the file, as the students' own downloads (owner, 18 December 2026)
+      const p = prepareExport(await loadDesign(s.id), 'compensated');
+      if (fmt === 'svg') downloadText(`${base}-compensated.svg`, p.sheets.length === 1 ? sheetToSvg(p.sheets[0]) : sheetsToSvg(p.sheets), 'image/svg+xml');
+      else downloadText(`${base}-compensated.dxf`, sheetsToDxf(p.sheets), 'application/dxf');
     } catch {
       setMsg(t('teach.loadFailed'));
     }
@@ -369,7 +370,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
         failed.push(s.id);
       }
     }
-    const batches = productionBatches(items);
+    const batches = productionBatches(items, 'compensated');
     if (batches.some(({ result }) => 'error' in result)) return setMsg(t('batch.mixedDesign'));
     const left = new Set(failed);
     const groups = batches.flatMap(({ result, material, number }) => {
@@ -378,7 +379,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number }] : [];
     });
     if (left.size) setMsg(t('teach.skipped', { names: chosen.filter((s) => left.has(s.id)).map((s) => s.displayName).join(', ') }));
-    if (groups.length) setBatch({ groups, split: productionDifferences(items.map((item) => item.design)), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
+    if (groups.length) setBatch({ groups, split: productionDifferences(items.map((item) => item.design), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
 
   };
   const mark = async (ids: string[], status: 'new' | 'cut') => {
@@ -505,7 +506,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
           <p>{t('teach.batchReady', { n: batch.groups.reduce((n, group) => n + group.sheets.length, 0), p: batch.pieces })}</p>
           {batch.groups.length > 1 && <p role="status">{t('batch.split')} {batch.split.map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
           {batch.groups.map((group) => {
-            const base = `batch-${safeName(cls.name)}-${group.number}-nominal-kerf${group.kerf}mm`;
+            const base = `batch-${safeName(cls.name)}-${group.number}-compensated-kerf${group.kerf}mm`;
             return <section key={group.number}>
               <p className="note" data-testid="batch-kerf">{group.number}. {t('teach.batchKerf', { kerf: group.kerf })}</p>
               <div className="row">

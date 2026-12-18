@@ -51,3 +51,17 @@ export const PLY_SHEETS = [
 ] as const;
 
 export const profileById = (id: string): MaterialProfile | undefined => ALL_PROFILES.find((m) => m.id === id);
+
+/** The kerf slider's stops (owner, 18 December 2026): ten, 0.05 to 0.50 mm in steps of 0.05. */
+export const KERF_STOPS: readonly number[] = Array.from({ length: 10 }, (_, i) => Math.round((i + 1) * 5) / 100);
+
+/**
+ * A material's default kerf: its built-in's or its grade's (an edited `…-custom` copy keeps its base's); a board of
+ * no known grade (one made with *Custom…*) is scaled from the nearest built-in of its kind by √(t / its t), as grades are.
+ */
+export function defaultKerf(m: Pick<MaterialProfile, 'id' | 'kind' | 'thickness' | 'kerf'>): number {
+  const own = profileById(m.id.replace(/-custom$/, ''));
+  if (own && own.kind === m.kind && Math.abs(own.thickness - m.thickness) < 1e-6) return own.kerf;
+  const near = MATERIALS.filter((x) => x.kind === m.kind).sort((a, b) => Math.abs(a.thickness - m.thickness) - Math.abs(b.thickness - m.thickness))[0];
+  return near ? r05(near.kerf * Math.sqrt(m.thickness / near.thickness)) : m.kerf;
+}

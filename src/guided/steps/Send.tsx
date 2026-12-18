@@ -14,7 +14,7 @@ import { playAssembly } from '../../easy/assemble';
 import { workshopOnly, setMode } from '../../easy/mode';
 import { lessBoard } from '../../ui/SplitUI';
 import { printPlan } from '../../ui/printPlan';
-import { downloadNominalSvg, shareNominalSvg } from '../../export/files';
+import { downloadCutSvg, shareCutSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
 import type { ClassInfo } from '../../net/api';
 import { MATERIALS } from '../../model/materials';
@@ -139,7 +139,7 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
       disabled={!ready}
       onClick={async () => {
         // on a phone the share sheet, where it is offered (to save the file or send it on), else a download
-        const how = share ? await shareNominalSvg(useStore.getState().design, kiss) : (downloadNominalSvg(useStore.getState().design, kiss), 'downloaded');
+        const how = share ? await shareCutSvg(useStore.getState().design, kiss) : (downloadCutSvg(useStore.getState().design, kiss), 'downloaded');
         if (how !== 'cancelled') setState({ kind: 'downloaded' });
       }}
       data-testid="g-download"

@@ -1,7 +1,8 @@
 // Material & sheet drawer: the material, its calibration values and the sheet
 // settings. This is the only place these appear, so the inspector stays about
 // the thing that is selected.
-import { ALL_PROFILES, BOARD_GRADES, FAMILIES, PLY_SHEETS } from '../model/boards';
+import { ALL_PROFILES, BOARD_GRADES, defaultKerf, FAMILIES, PLY_SHEETS } from '../model/boards';
+import { KerfField } from './KerfField';
 import { useEffect, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
@@ -119,7 +120,7 @@ export function MaterialDrawer() {
           <div hidden={calibrated}>
 
           <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} onCommit={(v) => setM({ thickness: v })} testId="mat-thickness" />
-          <NumField label={t('mat.kerf')} value={m.kerf} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
+          <KerfField value={m.kerf} base={defaultKerf(m)} disabled={ro} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
           <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
           {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
           <p className="note">{t('mat.calibrate')}</p>
@@ -215,7 +216,7 @@ function MaterialsInUse() {
       {others.map((m) => (
         <div className="mat-row" key={m.id} data-testid={`drawer-mat-row-${m.id}`}>
           <strong>{t('drawer.inUseRow', { name: materialName(t, m.profile), n: m.count })}</strong>
-          <NumField label={t('mat.kerf')} value={m.profile.kerf} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => apply((x) => editMaterial(x, m.id, { kerf: v }))} testId={`drawer-kerf-${m.id}`} />
+          <KerfField value={m.profile.kerf} base={defaultKerf(m.profile)} onCommit={(v) => apply((x) => editMaterial(x, m.id, { kerf: v }))} testId={`drawer-kerf-${m.id}`} />
           <NumField label={t('mat.clearance')} value={m.profile.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => apply((x) => editMaterial(x, m.id, { clearance: v }))} testId={`drawer-clearance-${m.id}`} />
         </div>
       ))}

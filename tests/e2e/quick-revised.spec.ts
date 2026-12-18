@@ -128,7 +128,7 @@ for (const lang of ['en', 'he'])
     await page.getByTestId('use-less').click();
     await expect(page.getByTestId('less-text')).toBeVisible();
     await page.getByTestId('less-close').click();
-    // the download: nominal, and where the kerf is set
+    // the download: the kerf taken off in the file, no Nominal choice unless a piece cannot be compensated
     await page.getByTestId('open-export').click();
     await exportOptions(page);
     await expect(page.getByTestId('kerf-choice')).toHaveCount(0);

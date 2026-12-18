@@ -22,7 +22,7 @@ export function CalibrationDialog({ close }: { close: () => void }) {
   const base = targets.find((item) => item.id === draft.target)?.profile;
   const [preview, setPreview] = useState<ReturnType<typeof calibrationPreview>>();
   const [format, setFormat] = useState<'svg' | 'dxf'>('svg');
-  const [productionMode, setProductionMode] = useState<KerfMode>('nominal');
+  const [productionMode, setProductionMode] = useState<KerfMode>('compensated');
   const [message, setMessage] = useState<MsgKey>();
   const [storageOk, setStorageOk] = useState(true);
   const [records, setRecords] = useState<CalibrationRecord[]>([]);

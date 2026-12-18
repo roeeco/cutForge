@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { addRootPanel, addTray, autoConnect, createDesign, setConnection, setTrayKinds, solve } from '../src/model/ops';
 import { boxRecipe, dividerLine } from '../src/easy/recipes';
 import { MATERIALS } from '../src/model/materials';
-import { buildPieces, creaseOf, faceOf } from '../src/model/pieces';
+import { buildPieces, creaseOf, faceOf, scoresBothWays } from '../src/model/pieces';
+import { profileById } from '../src/model/boards';
 import { creaseDepths } from '../src/model/crease';
 import { flattenContour, IDENTITY } from '../src/geom/vec';
 import { migrateDesign } from '../src/model/serialize';
@@ -158,7 +159,7 @@ describe('a glue flap folds about the middle of its corner too', () => {
 describe('a lid folds its rims the other way: perforated, not mirrored', () => {
   const pentagon = { kind: 'regular' as const, x0: 0, z0: 0, x1: 120, z1: 120, sides: 5 };
   for (const m of FOLDING)
-    it(`${m.id}: the box's folds are scored, the lid's are perforated`, () => {
+    it(`${m.id}: the box's folds are scored, the lid's are ${scoresBothWays(m) ? 'scored too (thin card folds both ways)' : 'perforated'}`, () => {
       const d = createDesign(m);
       boxRecipe(d, pentagon, 50, 'lid');
       solve(d);
@@ -167,8 +168,14 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
       const pieces = buildPieces(d);
       const lid = pieces.find((p) => p.panels.some((q) => q.panelId === lidTray.baseId))!;
       const box = pieces.find((p) => p.panels.some((q) => q.panelId === d.trays[lidTray.lidOf!].baseId))!;
-      expect(lid.contours.filter((c) => c.op === 'score')).toHaveLength(0);
-      expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length).toBeGreaterThan(10);
+      if (scoresBothWays(m)) {
+        // the owner, 18 December 2026: a laser score in thin card folds either way, so the lid's rims are scored
+        expect(lid.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
+        expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
+      } else {
+        expect(lid.contours.filter((c) => c.op === 'score')).toHaveLength(0);
+        expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length).toBeGreaterThan(10);
+      }
       expect(box.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
       expect(box.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
       // the lid's board lies with its material on the sheet's other face
@@ -197,7 +204,7 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
   });
 
   it('the student can still ask for a score (or anything else) on a lid\'s fold', () => {
-    const d = createDesign(CARD);
+    const d = createDesign(CORR16);
     boxRecipe(d, { kind: 'rect', x0: 0, z0: 0, x1: 120, z1: 80 }, 40, 'lid');
     solve(d);
     autoConnect(d);
@@ -210,6 +217,20 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
     expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('cutcrease');
     setConnection(d, fold.id, { crease: undefined });
     expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
+  });
+
+  it('thin card scores a fold either way unless the student asks otherwise; greyboard perforates as corrugated does', () => {
+    for (const [m, auto] of [[CARD, null], [profileById('card-0.6')!, null], [profileById('grey-1')!, 'perf']] as const) {
+      const d = createDesign(m);
+      boxRecipe(d, { kind: 'rect', x0: 0, z0: 0, x1: 120, z1: 80 }, 40, 'lid');
+      solve(d);
+      autoConnect(d);
+      const lidTray = Object.values(d.trays).find((x) => x.lidOf)!;
+      const fold = Object.values(d.connections).find((c) => c.grown && c.trayId === lidTray.id)!;
+      expect(creaseOf(d, fold, IDENTITY)).toBe(auto);
+      setConnection(d, fold.id, { crease: 'perf' });
+      expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
+    }
   });
 });
 
