@@ -121,7 +121,7 @@ function validRecord(r?: CalibrationRecord): r is CalibrationRecord {
     || !['x', 'y', 'none'].includes(m.grain) || !number(m.thickness, 0.1, 20) || !number(m.clearance, 0, 2)
     || (m.runningClearance !== undefined && !number(m.runningClearance, 0, 2.5))
     || !number(m.kerf, 0, 2) || !number(m.foldAllowance, 0, 20) || !number(m.sheetW, 50, 3000) || !number(m.sheetH, 50, 3000)
-    || (m.setup !== undefined && !text(m.setup))) return false;
+    || (m.setup !== undefined && !text(m.setup)) || (m.density !== undefined && !number(m.density, 0.01, 25))) return false;
   if (m.bend && (![m.bend.smoothR, m.bend.patternR, m.bend.pitch].every((x) => number(x, 0.001, 5000))
     || !number(m.bend.k, 0, 1) || (m.bend.strain !== undefined && !number(m.bend.strain, 0, 1)))) return false;
   if (m.lines && ![m.lines.perf, m.lines.crease].every((a) => Array.isArray(a) && a.length === 2 && a.every((v) => number(v, 0.001, 5000)))) return false;
@@ -140,10 +140,11 @@ export function parseLibrary(raw: string): CalibrationRecord[] {
     || !data.records.every(validRecord) || new Set(data.records.map((r: CalibrationRecord) => r.id)).size !== data.records.length) throw new Error('invalid library');
   // Only accepted fields travel with a profile when it is copied into a design.
   return data.records.map((r: CalibrationRecord) => {
-    const { id, kind, nameKey, thickness, clearance, runningClearance, kerf, grain, sheetW, sheetH, foldAllowance, setup, bend, lines } = r.profile;
+    const { id, kind, nameKey, thickness, clearance, runningClearance, kerf, grain, sheetW, sheetH, foldAllowance, setup, bend, lines, density } = r.profile;
     return { id: r.id, version: 1 as const, revision: r.revision, timestamp: r.timestamp, source: r.source, draft: r.draft, profile: { id, kind, nameKey, thickness, clearance,
       ...(runningClearance !== undefined ? { runningClearance } : {}),
       kerf, grain, sheetW, sheetH, foldAllowance, setup,
+      ...(density !== undefined ? { density } : {}),
       bend: bend && { smoothR: bend.smoothR, patternR: bend.patternR, pitch: bend.pitch, k: bend.k, strain: bend.strain },
       lines: lines && { perf: lines.perf, crease: lines.crease } } };
   });
