@@ -1,6 +1,6 @@
 // On-stage guided mission card for Build-from-shapes math missions.
 // Renders in `.stage-corner` across 3D, Make, and Cut Plan views.
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { produce } from 'immer';
 import { useStore, useT } from '../../store/store';
 import { translate } from '../../i18n';
@@ -101,13 +101,56 @@ export function ShapesMissionCard() {
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2 | 3>(0);
   const [input, setInput] = useState(() => live.mission?.answers?.math ?? '');
   const [feedback, setFeedback] = useState<{ ok: boolean; key: string } | null>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  const missionId = live.mission?.id;
+
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    const mainEl = el?.closest('.main');
+    if (!mainEl) return;
+    const measure = () => {
+      const main = mainEl.getBoundingClientRect();
+      const rail = document.querySelector('.rail')?.getBoundingClientRect();
+      const sidebar = document.querySelector('.shapes-sidebar')?.getBoundingClientRect();
+      const outliner = document.querySelector('.shapes-outliner')?.getBoundingClientRect();
+      const topEnd = Math.max(
+        rail?.height ? rail.bottom : main.top,
+        sidebar?.height ? sidebar.bottom : main.top,
+      );
+      const outlinerH = outliner?.height ? outliner.height + 8 : 0;
+      setRoom(Math.max(150, main.bottom - 16 - outlinerH - (topEnd + 12)));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(mainEl);
+    const observePeers = () => {
+      const rail = document.querySelector('.rail');
+      const sidebar = document.querySelector('.shapes-sidebar');
+      const outliner = document.querySelector('.shapes-outliner');
+      if (rail) ro?.observe(rail);
+      if (sidebar) ro?.observe(sidebar);
+      if (outliner) ro?.observe(outliner);
+    };
+    observePeers();
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      observePeers();
+      measure();
+    });
+    mo?.observe(mainEl, { childList: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [open, switcherOpen, missionId]);
 
   useEffect(() => {
     if (ready) return;
     return onKernel(() => setReady(true));
   }, [ready]);
 
-  const missionId = live.mission?.id;
   // Reset local card UI when switching missions
   useEffect(() => {
     setHintLevel(0);
@@ -181,7 +224,9 @@ export function ShapesMissionCard() {
 
   return (
     <aside
+      ref={cardRef}
       className="card shapes-mission-card"
+      style={room ? ({ '--mission-room': `${room}px` } as React.CSSProperties) : undefined}
       aria-label={t('mission.label')}
       data-testid="shapes-mission-card"
       data-mission={mission.id}

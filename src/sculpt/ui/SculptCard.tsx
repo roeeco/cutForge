@@ -8,23 +8,21 @@ import { Icon } from '../../ui/icons';
 import { Pic } from '../../ui/Pictures';
 import { ActionTile, Section } from '../../ui/Section';
 import { clampSides } from '../build';
-import { kernelNow, onKernel } from '../kernel';
-import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, setShapeRotationEuler, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
+import { kernelNow } from '../kernel';
+import { moveShapes, parentOf, resetTurn, setHole, setLocked, setShapeRotationEuler, shapeNumber, updateShape, worldPose } from '../ops';
 import { quatToEulerDeg } from '../xform';
 import { canStretch } from '../scale';
 import { scaleSelection, selectionFrame } from './ScaleFrame';
-import { placePrimitive } from './SculptView3D';
 import { MakeChooser } from './MakeChooser';
 import { lidRefs, openRefs, shapeOfRef } from '../../make/faces';
 import { overlapOf, shapeColor, worldBox } from './geom';
 import { materialTint } from './colors';
-import { shapeTile } from './tiles';
 import {
   activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected,
   intersectSelected, selectAllShapes, startPartner, startPattern, startSplit, stopPartner, toggleAlignFaces,
   toggleAlignMode, toggleCarry, ungroupSelected,
 } from './commands';
-import { RadiusToolCard, SketchShapeFields, SketchToolCard, stageCamera } from './SketchCard';
+import { RadiusToolCard, SketchShapeFields, SketchToolCard } from './SketchCard';
 import { outcomeOf, outcomeUi } from '../outcomes';
 import { alignShapes, distributeGaps, mirrorShapes, turnQuarter } from '../arrange';
 import { splitPlaneOf, splitShape, type SplitAxis } from '../split';
@@ -43,21 +41,6 @@ export function shapeLabel(d: Design, id: string, t: T): string {
   if (!s) return '';
   if (s.name) return s.name;
   return t('sculpt.named', { kind: t(`sculpt.kind.${s.kind}` as 'sculpt.kind.box'), n: shapeNumber(d.sculpt!, id) });
-}
-
-function SolidHole({ hole, onChange, testId }: { hole: boolean; onChange: (h: boolean) => void; testId: string }) {
-  const t = useT();
-  return (
-    <Segmented
-      label={t('sculpt.tool.hole')}
-      value={hole ? 'hole' : 'solid'}
-      options={[
-        { value: 'solid', label: t('sculpt.solid'), title: t('sculpt.solidHelp'), testId: `${testId}-solid` },
-        { value: 'hole', label: <><Icon name="hole" size={14} /> {t('sculpt.hole')}</>, title: t('sculpt.holeHelp'), testId: `${testId}-hole` },
-      ]}
-      onChange={(v) => onChange(v === 'hole')}
-    />
-  );
 }
 
 /**
@@ -179,74 +162,6 @@ function RotationFields({ id }: { id: string }) {
         </button>
       )}
     </div>
-  );
-}
-
-/**
- * A tile clicked: its shape is placed near the middle of the view, on a free spot; or, while one shape is selected that
- * another can stand on, in the middle of its top, standing on it (ONE_FRAME_PLAN.md U5).
- */
-function clickTile(k: Primitive) {
-  const s = st();
-  s.setSculpt({ next: k });
-  const sc = s.design.sculpt ?? { shapes: {}, order: [] };
-  const sel = selectedShapeIds(s.selection);
-  const under = sel.length === 1 && !s.sculpt.focus && !s.sculpt.work && parentOf(sc, sel[0]) === null ? sc.shapes[sel[0]] : undefined;
-  const top = under ? standTop(under) : null;
-  if (top) return placePrimitive(k, top, sel[0]);
-  const [tx, , tz] = stageCamera.target;
-  const spot = freeSpot(sc, 40, 40, { x: tx, z: tz }, s.viewPrefs.gridStep > 0 ? s.viewPrefs.gridStep : 1);
-  placePrimitive(k, [spot.x, 0, spot.z]);
-}
-/** Pointer down on a tile: up within 4 px is a click; further is a drag onto the stage. */
-function tileDown(e: React.PointerEvent, k: Primitive) {
-  if (e.button !== 0) return;
-  e.preventDefault();
-  const x0 = e.clientX, y0 = e.clientY;
-  st().setSculpt({ next: k });
-  const done = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', up);
-  };
-  const move = (ev: PointerEvent) => {
-    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) <= 4) return;
-    done();
-    st().setSculpt({ dragKind: k });
-  };
-  const up = () => {
-    done();
-    clickTile(k);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-}
-
-function ShapesToolCard() {
-  const t = useT();
-  const next = useStore((s) => s.sculpt.next);
-  const nextHole = useStore((s) => s.sculpt.nextHole);
-  const [, bump] = useState(0);
-  useEffect(() => onKernel(() => bump((n) => n + 1)), []);
-  return (
-    <section data-testid="shapes-card">
-      <div className="card-head">
-        <h3>{t('sculpt.shapesCard')}</h3>
-      </div>
-      <div className="shape-tiles" role="group" aria-label={t('sculpt.shapesCard')}>
-        {PRIMITIVES.map((k, i) => {
-          const src = shapeTile(k, nextHole ? '#9aa3ad' : shapeColor(i));
-          return (
-            <button key={k} type="button" aria-pressed={next === k} className={`shape-tile ${next === k ? 'on' : ''}`} title={t('sculpt.tile', { kind: t(`sculpt.kind.${k}`) })} onPointerDown={(e) => tileDown(e, k)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), clickTile(k))} data-testid={`shape-tile-${k}`}>
-              {src ? <img src={src} alt="" draggable={false} /> : <Icon name="box" />}
-              <span>{t(`sculpt.kind.${k}`)}</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="note">{t('sculpt.tile.hint')}</p>
-      <p className="step-label">{t('sculpt.nextAs')}</p>
-      <SolidHole hole={nextHole} onChange={(h) => st().setSculpt({ nextHole: h })} testId="next" />
-    </section>
   );
 }
 
@@ -930,7 +845,6 @@ export function SculptCard() {
   else if (split && shapes?.[split.id]) body = <SplitToolCard split={split} />;
   else if (pattern && pattern.ids.some((id) => shapes?.[id])) body = <PatternToolCard pattern={pattern} />;
   else if (ghost && ids.length === 1) body = <ShapeCard id={ids[0]} />;
-  else if (tool === 'shapes') body = <ShapesToolCard />;
   else if (tool === 'sketch') body = <SketchToolCard />;
   else if (tool === 'radius') body = <RadiusToolCard />;
   else if (ids.length === 1) body = <ShapeCard id={ids[0]} />;

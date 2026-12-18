@@ -25,14 +25,39 @@ export function ShapesOutliner() {
   const ref = useRef<HTMLElement>(null);
   const [room, setRoom] = useState<number | null>(null);
   useLayoutEffect(() => {
+    const mainEl = ref.current?.closest('.main');
     const measure = () => {
-      const main = ref.current?.closest('.main')?.getBoundingClientRect();
+      const main = mainEl?.getBoundingClientRect();
+      if (!main) return;
       const rail = document.querySelector('.rail')?.getBoundingClientRect();
-      if (main) setRoom(Math.max(160, main.bottom - 16 - ((rail?.height ? rail.bottom : main.top) + 12)));
+      const sidebar = document.querySelector('.shapes-sidebar')?.getBoundingClientRect();
+      const topEnd = Math.max(
+        rail?.height ? rail.bottom : main.top,
+        sidebar?.height ? sidebar.bottom : main.top,
+      );
+      setRoom(Math.max(160, main.bottom - 16 - (topEnd + 12)));
     };
     measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (mainEl) ro?.observe(mainEl);
+    const observeSide = () => {
+      const sidebar = document.querySelector('.shapes-sidebar');
+      const rail = document.querySelector('.rail');
+      if (sidebar) ro?.observe(sidebar);
+      if (rail) ro?.observe(rail);
+    };
+    observeSide();
+    const mo = typeof MutationObserver === 'undefined' || !mainEl ? null : new MutationObserver(() => {
+      observeSide();
+      measure();
+    });
+    if (mainEl && mo) mo.observe(mainEl, { childList: true });
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [open, stage]);
 
   const first = sel[0];

@@ -22,12 +22,21 @@ export function AddBar({ children, testId = 'g-addbar', className }: { children?
       const rtl = getComputedStyle(main).direction === 'rtl' || document.documentElement.dir === 'rtl';
       const corner = main.querySelector('.stage-corner') as HTMLElement | null;
       const dock = main.querySelector('.view-dock') as HTMLElement | null;
+      const sidebar = main.querySelector('.shapes-sidebar') as HTMLElement | null;
 
       let startOcc = 0;
       if (corner && corner.offsetParent !== null) {
         const cr = corner.getBoundingClientRect();
         if (cr.width > 0 && cr.height > 0) {
           startOcc = rtl ? Math.max(0, m.right - cr.left) : Math.max(0, cr.right - m.left);
+        }
+      }
+      const br = el.getBoundingClientRect();
+      if (sidebar && sidebar.offsetParent !== null) {
+        const sr = sidebar.getBoundingClientRect();
+        if (sr.width > 0 && sr.height > 0 && sr.bottom > m.bottom - (br.height || 64) - 24) {
+          const sOcc = rtl ? Math.max(0, m.right - sr.left) : Math.max(0, sr.right - m.left);
+          startOcc = Math.max(startOcc, sOcc);
         }
       }
       let endOcc = 0;
@@ -38,7 +47,6 @@ export function AddBar({ children, testId = 'g-addbar', className }: { children?
         }
       }
 
-      const br = el.getBoundingClientRect();
       const layout = computeAddBarLayout({
         stageW: m.width,
         barW: br.width || 300,

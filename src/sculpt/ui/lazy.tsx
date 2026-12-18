@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 
 const View = lazy(() => import('./SculptView3D').then((m) => ({ default: m.SculptView3D })));
 const Rail = lazy(() => import('./SculptRail').then((m) => ({ default: m.SculptRail })));
+const ShapesSidebar = lazy(() => import('./ShapesSidebar').then((m) => ({ default: m.ShapesSidebar })));
 const Sketch = lazy(() => import('./SketchView2D').then((m) => ({ default: m.SketchView2D })));
 const Card = lazy(() => import('./SculptCard').then((m) => ({ default: m.SculptCard })));
 const Outliner = lazy(() => import('./ShapesOutliner').then((m) => ({ default: m.ShapesOutliner })));
@@ -18,6 +19,11 @@ export const LazySculptView = () => (
 export const LazySculptRail = () => (
   <Suspense fallback={null}>
     <Rail />
+  </Suspense>
+);
+export const LazyShapesSidebar = () => (
+  <Suspense fallback={null}>
+    <ShapesSidebar />
   </Suspense>
 );
 export const LazySculptCard = () => (
