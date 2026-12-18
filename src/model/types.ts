@@ -450,7 +450,7 @@ export type Connection = {
   flap: number | null;
   /** Fold direction seen from the material side of the parent. */
   foldDir: 'valley' | 'mountain';
-  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score where it folds towards the scored face and a perforation where it folds away from it (a lid's rims, the overhaul of 19 November). */
+  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score where it folds towards the scored face and a perforation where it folds away from it (a lid's rims, the overhaul of 19 November); thin card is scored either way (`scoresBothWays`, 18 December 2026). */
   crease?: 'score' | 'perf' | 'cutcrease';
   /**
    * The joint the student (or the template) asked for. When the angle or
@@ -591,7 +591,7 @@ export type EdgeFlap = {
   r?: number;
   /** How far it is folded in the model (degrees; 0: flat beside its board). */
   angle?: number;
-  /** Folded towards the board's material side (`in`) or away from it (`out`, cut as a perforation). */
+  /** Folded towards the board's material side (`in`) or away from it (`out`, cut as a perforation, except on thin card: `scoresBothWays`). */
   dir?: 'in' | 'out';
   /** A hang tab's hole. */
   hole?: 'round' | 'euro';

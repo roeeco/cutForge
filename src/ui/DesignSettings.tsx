@@ -5,6 +5,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { refusedOn, useStore, useT, whenKept, type SettingsSection } from '../store/store';
 import { NumField } from './NumField';
+import { KerfField } from './KerfField';
+import { defaultKerf } from '../model/boards';
 import { setAllJoints, setDefaultFlap, setDividerFeet } from '../model/ops';
 import { crossesAnother } from '../model/dividerJoints';
 import { groupKinds, groupMix, groupShown, inactiveChoice, jointsOf, noGlueOn, type JointGroup } from '../model/jointDefaults';
@@ -216,7 +218,7 @@ export function DesignSettings() {
         <>
           <p className="note">{t(m.nameKey as 'mat.ply3')}</p>
           <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} disabled={matRO} onCommit={(v) => setM({ thickness: v })} testId="settings-thickness" />
-          <NumField label={t('mat.kerf')} value={m.kerf} decimals={2} unit={mm} min={0} max={2} disabled={matRO} onCommit={(v) => setM({ kerf: v })} testId="settings-kerf" />
+          <KerfField value={m.kerf} base={defaultKerf(m)} disabled={matRO} onCommit={(v) => setM({ kerf: v })} testId="settings-kerf" />
           <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} disabled={matRO} onCommit={(v) => setM({ clearance: v })} testId="settings-clearance" />
           <button onClick={() => useStore.getState().set({ drawerOpen: true })} data-testid="open-drawer">
             {t('settings.changeMaterial')}

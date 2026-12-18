@@ -141,9 +141,10 @@ describe('shaped flaps', () => {
     }
   });
 
-  it('a flap folding out is cut as a perforation; one folding in is scored', () => {
-    const count = (dir: 'in' | 'out') => {
-      const { d, id } = board();
+  it('a flap folding out is cut as a perforation; one folding in is scored (thin card: scored both ways)', () => {
+    const count = (dir: 'in' | 'out', m = MATERIALS[1]) => {
+      const d = createDesign(m);
+      const id = addRootPanel(d, 0, 0, 60, 40);
       addEdgeFlap(d, id, 'e2', { shape: 'glue' });
       if (dir === 'out') setEdgeFlap(d, id, 'e2', { dir: 'out' });
       const cs = buildPieces(d)[0].contours;
@@ -152,6 +153,8 @@ describe('shaped flaps', () => {
     const a = count('in'), b = count('out');
     expect([a.scores, b.scores].sort()).toEqual([0, 1]);
     expect(b.scores === 0 ? b.cuts : a.cuts).toBeGreaterThan(2);
+    // the owner, 18 December 2026: a laser score in thin card folds either way
+    expect([count('in', CARD), count('out', CARD)].map((x) => [x.scores, x.cuts])).toEqual([[1, 0], [1, 0]]);
   });
 
   it('one feature per edge: a fold-over refuses a flap, a flap refuses a fold-over', () => {

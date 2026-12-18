@@ -3,7 +3,7 @@
 import { dashes, lineContours, lineDashes } from './lines';
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { safeDifference, safeUnion } from '../geom/clip';
-import type { Connection, Design, P2, Panel } from './types';
+import type { Connection, Design, MaterialProfile, P2, Panel } from './types';
 import type { EdgeArg } from './edges';
 import type { TaggedContour, Xform2 } from '../geom/types';
 import { applyX, composeX, flattenContour, IDENTITY, pointInPolygon, polygonArea, polygonContour, xformContour, L } from '../geom/vec';
@@ -361,7 +361,16 @@ export function foldToward(d: Design, parentId: string, childId: string): 1 | -1
   return v3dot(v3sub(cc, P.frame.o), matDir(P.frame)) >= tOf(d, parentId) / 2 ? 1 : -1;
 }
 
-/** How a fold's crease is cut: the student's choice, else a perforation where it folds away from the scored face (null: a score). */
+/**
+ * Does a board's laser score fold both ways? Thin card does (owner, 18 December 2026: a carton's, sleeve's and drawer
+ * shell's corners and a ring box's sloped front came out perforated, laid outside up, while their flaps were scored);
+ * greyboard and corrugated fold only towards their score, and are perforated where they fold away from it.
+ */
+export const scoresBothWays = (m: Pick<MaterialProfile, 'kind' | 'thickness'>) => m.kind === 'card' && m.thickness <= SCORE_BOTH_MAX + 1e-9;
+/** The thickest card (mm) whose score folds both ways: boxboard up to 0.6 and the 0.5 card, not 1 mm greyboard. */
+export const SCORE_BOTH_MAX = 0.8;
+
+/** How a fold's crease is cut: the student's choice, else a perforation where it folds away from the scored face (null: a score), unless the board's score folds both ways. */
 export function creaseOf(d: Design, c: Connection, parentXf: Xform2): 'perf' | 'cutcrease' | null {
   if (c.kind !== 'fold') return null;
   if (c.crease === 'score') return null;
@@ -369,6 +378,7 @@ export function creaseOf(d: Design, c: Connection, parentXf: Xform2): 'perf' | '
   if (c.wing || bandOf(d, c)) return null;
   const parent = c.grown ? c.a.panelId : c.hingeOf === c.a.panelId ? c.b.panelId : c.a.panelId;
   const child = c.grown ? c.b.panelId : c.hingeOf!;
+  if (scoresBothWays(matOf(d, parent)) && scoresBothWays(matOf(d, child))) return null;
   return foldToward(d, parent, child) * faceOf(d, parent, parentXf) < 0 ? 'perf' : null;
 }
 
@@ -403,8 +413,9 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const h of own.holes) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const h of [...ex.holes, ...ex.linerHoles]) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const s of ex.scores) {
-        // a flap that folds away from the scored face (a lid's): perforated so it folds that way (the overhaul of 19 November)
-        if (s.toward && s.toward * faceOf(d, panelId, xf) < 0) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
+        // a flap that folds away from the scored face (a lid's): perforated so it folds that way (the overhaul of 19
+        // November), unless the board's score folds both ways (thin card, 18 December 2026)
+        if (s.toward && s.toward * faceOf(d, panelId, xf) < 0 && !scoresBothWays(matOf(d, panelId))) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
         else contours.push({ op: 'score', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });
       }
       for (const s of ex.lines) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });

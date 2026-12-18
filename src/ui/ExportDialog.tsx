@@ -40,7 +40,8 @@ export function ExportDialog() {
   useEscape(close);
   const [format, setFormat] = useState<'svg' | 'dxf'>('svg');
   const [split, setSplit] = useState(false);
-  const [mode, setMode] = useState<KerfMode>('nominal');
+  // the kerf is taken off in the file (owner, 18 December 2026): the material's kerf is what tightens a fit, with the laser's offset at 0
+  const [mode, setMode] = useState<KerfMode>('compensated');
   // milestone 89: names, blank sizes and glue areas on the GUIDE layer, when asked (off: the file is as before)
   const [annotate, setAnnotate] = useState(false);
   // E8: holding bridges in plywood outlines, so pieces stay in the sheet until it is all cut
@@ -59,11 +60,13 @@ export function ExportDialog() {
   const noFix = useNoFix();
   const more = useStore((s) => !!s.viewPrefs.exportMore);
   const setMore = (v: boolean) => useStore.getState().setPrefs({ exportMore: v });
-  // Quick build: nominal, the kerf set on the laser (LIDS_LINES_PROJECTS_PLAN.md §10.6)
-  const kerfChoice = shown(useFeature('export.kerf'));
+  // Workshop chooses Nominal or Compensated; elsewhere the file is compensated, and the choice shows only when a piece
+  // is too narrow to compensate (its download is blocked until it is made bigger or cut at nominal size)
+  const kerfF = shown(useFeature('export.kerf'));
   // what is cut, counted as the cut plan counts it (it summed every board's copies: a five-board net was "5 pieces")
   const pieces = useMemo(() => pieceCopies(d).length, [d]);
   const blocked = prepared.errors.length > 0;
+  const kerfChoice = kerfF || mode === 'nominal' || blocked;
   // one file per material (milestone 36), each with its own kerf; one material keeps the old names
   const files = exportFiles(d.name, prepared, mode);
   // milestone 87: the open design's project, when it has other designs: cut it all, one batch per material
@@ -250,7 +253,7 @@ export function ExportDialog() {
           <span className="settings-title">
             {t('export.more')} <Icon name={more ? 'chevDown' : 'chevRight'} size={16} />
           </span>
-          <span className="sub">{format.toUpperCase()} · {!kerfChoice || mode === 'nominal' ? t('export.kerfShort', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfCompShort')}</span>
+          <span className="sub">{format.toUpperCase()} · {mode === 'nominal' ? t('export.kerfShort', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfCompShort', { k: fmtNum(d.material.kerf, 2) })}</span>
         </button>
         {more && (
           <div className="export-options" data-testid="export-options">
@@ -344,7 +347,7 @@ export function ExportDialog() {
           </div>
         )}
         <div className="kerf-box" data-testid="kerf-box">
-          <strong>{!kerfChoice ? t('export.kerfQuick', { k: fmtNum(d.material.kerf, 2) }) : mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { h: fmtNum(d.material.kerf / 2, 3) })}</strong>
+          <strong>{mode === 'nominal' ? t('export.kerf', { k: fmtNum(d.material.kerf, 2) }) : t('export.kerfComp', { k: fmtNum(d.material.kerf, 2), h: fmtNum(d.material.kerf / 2, 3) })}</strong>
           {mode === 'nominal' && <p className="note">{t('export.kerfNote')}</p>}
           <p className="note">{t('export.layers')}</p>
           <p className="note">{t('export.offline')}</p>

@@ -366,7 +366,8 @@ test('Quick build: the material can be changed (its kerf and clearance stay read
   await expect.poll(() => S<string>(page, () => (window as any).__cutforge.store.getState().design.material.id)).toBe('card-0.5');
   await page.getByTestId('drawer-close').click();
   await page.getByTestId('settings-head-material').click();
-  await expect(page.getByTestId('settings-kerf')).toBeDisabled();
+  await expect(page.getByTestId('settings-kerf-default')).toBeDisabled();
+  await expect(page.getByTestId('settings-kerf-custom')).toBeDisabled();
 });
 
 test.describe('a new browser', () => {

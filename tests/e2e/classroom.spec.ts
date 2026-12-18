@@ -89,7 +89,7 @@ test('submit to class, teacher batches, downloads and marks as cut', async ({ br
   // a single submission downloads as files regenerated from its project
   const dl2 = page.waitForEvent('download');
   await row('Maya').getByTestId('sub-svg').click();
-  expect((await dl2).suggestedFilename()).toMatch(/Maya-Card-box-nominal\.svg$/);
+  expect((await dl2).suggestedFilename()).toMatch(/Maya-Card-box-compensated\.svg$/);
   for (const s of [a, b, c]) await s.ctx.close();
 });
 
