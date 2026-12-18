@@ -88,6 +88,8 @@ import { EdgeMenu } from './EdgeMenu';
 import { isBoxBase, quickWallHeight } from '../easy/recipes';
 import { keepOutZones } from '../easy/guard';
 import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
+import { EMPTY_FEATURES_3D, extractBoardFeatures3D, type SharpFeatures3D } from '../model/ruler';
+import { Ruler3DHud, Ruler3DLayer } from './Ruler3D';
 import { bundleSize, contentFit, objectById } from '../easy/objects';
 import { assembleLift, playAssembly } from '../easy/assemble';
 import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
@@ -513,6 +515,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   };
 
   const onPanelDown = (p: Panel) => (e: ThreeEvent<PointerEvent>) => {
+    if (tool === 'ruler') return;
     if (useMatePick.getState().pick && !folded && e.button === 0) {
       e.stopPropagation();
       pickOnBoard(design, p, e.point, display.xf.get(p.id));
@@ -867,6 +870,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const selLocked = locked(selPanel);
   const shapeLocked = sel?.kind === 'detail' && locked(findDetail(design, sel.id)?.panel.id);
 
+  const rulerFeatures = useMemo<SharpFeatures3D>(() => {
+    if (tool !== 'ruler' || folded) return EMPTY_FEATURES_3D;
+    try {
+      return extractBoardFeatures3D(design);
+    } catch {
+      return EMPTY_FEATURES_3D;
+    }
+  }, [design, tool, folded]);
   return (
     <>
       <StageLights shadows />
@@ -1013,6 +1024,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {outlineMode && tool === 'select' && !folded && outlineHover && outlineHover !== editOutline && design.panels[outlineHover] && !outlineWhy(design, outlineHover) && !locked(outlineHover) && (
         <OutlineHandles key={outlineHover} p={design.panels[outlineHover]} m={display.xf.get(outlineHover) ?? IDM} t={design.material.thickness} faint />
       )}
+      <Ruler3DLayer features={rulerFeatures} />
       {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
       {/* milestone 163: the grown fold's handles on each of the board's edge endings */}
       {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
@@ -4103,6 +4115,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
       {first === 'idle' && <FirstBoardCard />}
       {!inPreview && <PolygonToolCard />}
       {!inPreview && tile && <NetTile />}
+      {!inPreview && <Ruler3DHud />}
       <span hidden data-testid="quality" data-quality={quality} />
     </div>
   );

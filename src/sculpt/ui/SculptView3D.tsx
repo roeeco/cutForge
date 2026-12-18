@@ -8,7 +8,9 @@ import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Quat, Sculpt, Shape3, V3 } from '../../model/types';
 import { newId } from '../../model/ops';
-import { buildShape, shapeMatrix } from '../build';
+import { buildShape, buildSolid, meshArrays, shapeMatrix } from '../build';
+import { EMPTY_FEATURES_3D, extractSharpFeatures3D, type SharpFeatures3D } from '../../model/ruler';
+import { Ruler3DHud, Ruler3DLayer } from '../../views/Ruler3D';
 import { kernelNow, type Manifold } from '../kernel';
 import { addShape, defaultPrimitive, duplicateShapes, HEIGHT_KINDS, moveShapes, parentMatrix, parentOf, primitiveHeightArg, primitiveShape, shapeNumber, standBase, startHeight, turnShapes, updateShape, worldPose, type Primitive } from '../ops';
 import { alignFaces, carryShapesOntoFace } from '../arrange';
@@ -17,6 +19,7 @@ import { patternCopies, selectionCenter, type PatternSpec } from '../pattern';
 import { sectionBounds, sectionPlaneValues, type SectionAxis } from '../section';
 import { ScaleFrame } from './ScaleFrame';
 import { AlignOverlay3D } from './AlignOverlay3D';
+import { RotateGizmo3D } from './RotateGizmo3D';
 import { SculptContextMenu, type ContextMenuState } from './SculptContextMenu';
 import { isIdQ, m4, m4Mul, qConj, qMul, qRot, Q_ID } from '../xform';
 import { boxesMeet, holeMaterial, overlapMaterial, overlapOf, shapeColor, toGeometry, toMatrix, unionBox, worldBox, type Box3 } from './geom';
@@ -33,7 +36,7 @@ import { SketchLayer } from './SketchLayer';
 import { SketchMode, stageCamera } from './SketchCard';
 import { revolveBlocked } from '../sketch';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { activePartner, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
+import { activePartner, canGroup, groupSelected, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
@@ -187,6 +190,14 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
   const localAxes = useStore((s) => !!s.sculpt.localAxes);
   const st = useStore.getState;
   const startBox = useRef<Box3 | null>(null);
+  const startAxes = useRef<{
+    planeAx: V3;
+    planeAy: V3;
+    planeN: V3;
+    liftAx: V3;
+    liftAy: V3;
+    liftN: V3;
+  } | null>(null);
   const dragDelta = useRef<V3>([0, 0, 0]);
   const cloneIds = useRef<string[] | null>(null);
   const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
@@ -202,21 +213,28 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
   // P5: what the moving shapes snap with and to, read where the drag started
   const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
+  if (mode === 'turn') return <RotateGizmo3D d={d} ids={ids} />;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
   const at: V3 = [centre[0], box.min[1], centre[2]];
   const singleQ = localAxes && ids.length === 1 && sc.shapes[ids[0]] ? worldPose(sc, ids[0]).q : null;
-  const planeAx: V3 = singleQ ? qRot(singleQ, [1, 0, 0]) : [1, 0, 0];
-  const planeAy: V3 = singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1];
-  const planeN: V3 = singleQ ? qRot(singleQ, [0, 1, 0]) : [0, 1, 0];
-  const liftAx: V3 = singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1];
-  const liftAy: V3 = planeN;
-  const liftN: V3 = planeAx;
+  const planeAx: V3 = startAxes.current?.planeAx ?? (singleQ ? qRot(singleQ, [1, 0, 0]) : [1, 0, 0]);
+  const planeAy: V3 = startAxes.current?.planeAy ?? (singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1]);
+  const planeN: V3 = startAxes.current?.planeN ?? (singleQ ? qRot(singleQ, [0, 1, 0]) : [0, 1, 0]);
+  const liftAx: V3 = startAxes.current?.liftAx ?? (singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1]);
+  const liftAy: V3 = startAxes.current?.liftAy ?? planeN;
+  const liftN: V3 = startAxes.current?.liftN ?? planeAx;
   const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
     setLastMove(null);
     dragDelta.current = [0, 0, 0];
     cloneIds.current = ev?.altKey && mode === 'move' ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
+    const bq = localAxes && ids.length === 1 && base.sculpt?.shapes[ids[0]] ? worldPose(base.sculpt, ids[0]).q : null;
+    const pAx: V3 = bq ? qRot(bq, [1, 0, 0]) : [1, 0, 0];
+    const pAy: V3 = bq ? qRot(bq, [0, 0, -1]) : [0, 0, -1];
+    const pN: V3 = bq ? qRot(bq, [0, 1, 0]) : [0, 1, 0];
+    const lAx: V3 = bq ? qRot(bq, [0, 0, -1]) : [0, 0, -1];
+    startAxes.current = { planeAx: pAx, planeAy: pAy, planeN: pN, liftAx: lAx, liftAy: pN, liftN: pAx };
     startBox.current = unionBox(ids.map((id) => worldBox(base.sculpt!, id)));
     sets.current = snapSets(base.sculpt!, ids);
   };
@@ -225,6 +243,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     const created = cloneIds.current;
     dragDelta.current = [0, 0, 0];
     startBox.current = null;
+    startAxes.current = null;
     sets.current = null;
     cloneIds.current = null;
     showSnap(null);
@@ -277,7 +296,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
         ax={planeAx}
         ay={planeAy}
         n={planeN}
-        modes={mode === 'move' ? ['pad', 'x', 'y'] : ['ring']}
+        modes={['pad', 'x', 'y']}
         onMove={(du, dv, ev) => {
           begin(ev);
           let su = du, sv = dv;
@@ -297,11 +316,6 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
           applyOff(off);
           return { du: dot(off, planeAx), dv: dot(off, planeAy) };
         }}
-        onRotate={(deg) => {
-          begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, planeN, deg, centre));
-        }}
-        turnSnap={turnSnap(planeN)}
         onEnd={end}
         testId="shape-gizmo"
         ringColor="#3a9a4a"
@@ -311,7 +325,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
         ax={liftAx}
         ay={liftAy}
         n={liftN}
-        modes={mode === 'move' ? ['y'] : ['ring']}
+        modes={['y']}
         onMove={(_du, dv, ev) => {
           begin(ev);
           const gv = gridSnap(dv, ev);
@@ -321,30 +335,10 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
           applyOff(off);
           return { du: 0, dv: dot(off, liftAy) };
         }}
-        onRotate={(deg) => {
-          begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, liftN, deg, centre));
-        }}
-        turnSnap={turnSnap(liftN)}
         onEnd={end}
         testId="shape-lift"
         ringColor="#d4543c"
       />
-      {mode === 'turn' && <Gizmo
-        at={at}
-        ax={planeAx}
-        ay={liftAy}
-        n={liftAx}
-        modes={['ring']}
-        onRotate={(deg) => {
-          begin();
-          st().preview((dd) => turnShapes(dd as Design, ids, liftAx, deg, centre));
-        }}
-        turnSnap={turnSnap(liftAx)}
-        onEnd={end}
-        testId="shape-turn-z"
-        ringColor="#2f6feb"
-      />}
       {showDelta && (
         <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
           <div className="move-delta-bar" dir="ltr" data-testid="move-delta-bar" onPointerDown={(e) => e.stopPropagation()}>
@@ -665,7 +659,203 @@ function WorkplaneMark({ o, n }: { o: V3; n: V3 }) {
   );
 }
 
-function SculptScene() {
+export type MarqueeRect = { x0: number; y0: number; x1: number; y1: number };
+
+/** Pure screen-space marquee hit test: returns ids whose 2D bounding box overlaps `rect`. */
+export function marqueeBoxHits(
+  rect: MarqueeRect,
+  items: { id: string; minX: number; minY: number; maxX: number; maxY: number }[],
+): string[] {
+  const rx0 = Math.min(rect.x0, rect.x1);
+  const rx1 = Math.max(rect.x0, rect.x1);
+  const ry0 = Math.min(rect.y0, rect.y1);
+  const ry1 = Math.max(rect.y0, rect.y1);
+  return items
+    .filter((it) => it.maxX >= rx0 && it.minX <= rx1 && it.maxY >= ry0 && it.minY <= ry1)
+    .map((it) => it.id);
+}
+
+/** Floating Combine button positioned between selected solid(s) and hole(s). */
+function FloatingHoleCombine({ d, ids }: { d: Design; ids: string[] }) {
+  const t = useT();
+  const sc = d.sculpt;
+  const pos = useMemo<V3 | null>(() => {
+    if (!sc) return null;
+    const solidIds = ids.filter((id) => sc.shapes[id] && !sc.shapes[id].hole);
+    const holeIds = ids.filter((id) => sc.shapes[id] && !!sc.shapes[id].hole);
+    if (!solidIds.length || !holeIds.length) return null;
+    const solidBox = unionBox(solidIds.map((id) => worldBox(sc, id)));
+    const holeBox = unionBox(holeIds.map((id) => worldBox(sc, id)));
+    if (!solidBox || !holeBox) return null;
+    const cs: V3 = [
+      (solidBox.min[0] + solidBox.max[0]) * 0.5,
+      (solidBox.min[1] + solidBox.max[1]) * 0.5,
+      (solidBox.min[2] + solidBox.max[2]) * 0.5,
+    ];
+    const ch: V3 = [
+      (holeBox.min[0] + holeBox.max[0]) * 0.5,
+      (holeBox.min[1] + holeBox.max[1]) * 0.5,
+      (holeBox.min[2] + holeBox.max[2]) * 0.5,
+    ];
+    return [
+      (cs[0] + ch[0]) * 0.5,
+      Math.max((cs[1] + ch[1]) * 0.5, Math.max(solidBox.max[1], holeBox.max[1]) + 10),
+      (cs[2] + ch[2]) * 0.5,
+    ];
+  }, [sc, ids.join(',')]);
+  if (!pos) return null;
+  return (
+    <StageHtml position={pos} zIndexRange={HTML_Z}>
+      <button
+        type="button"
+        className="primary stage-combine-btn"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={groupSelected}
+        title={`${t('sculpt.combineCut')} (Ctrl+G)`}
+        data-testid="stage-combine-hole"
+      >
+        <Icon name="group" size={14} /> {t('sculpt.combineSimple')}
+      </button>
+    </StageHtml>
+  );
+}
+
+/** Shift + left-drag marquee box selection inside the 3D viewport. */
+function MarqueeSelect({
+  shown,
+  sc,
+  onMarquee,
+  suppressClickRef,
+}: {
+  shown: { id: string; dim: boolean }[];
+  sc: Sculpt | undefined;
+  onMarquee: (r: MarqueeRect | null) => void;
+  suppressClickRef: React.MutableRefObject<boolean>;
+}) {
+  const { gl, camera, controls } = useThree() as unknown as {
+    gl: THREE.WebGLRenderer;
+    camera: THREE.Camera;
+    controls: { enabled: boolean } | null;
+  };
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const scRef = useRef(sc);
+  scRef.current = sc;
+  const onMarqueeRef = useRef(onMarquee);
+  onMarqueeRef.current = onMarquee;
+
+  useEffect(() => {
+    const dom = gl.domElement;
+    let active: {
+      x0: number;
+      y0: number;
+      rect: DOMRect;
+      moved: boolean;
+      wasControlsEnabled: boolean;
+    } | null = null;
+
+    const end = (ev?: PointerEvent) => {
+      if (!active) return;
+      const cur = active;
+      active = null;
+      if (controls) controls.enabled = cur.wasControlsEnabled;
+      onMarqueeRef.current(null);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (cur.moved && ev && scRef.current) {
+        const x1 = ev.clientX;
+        const y1 = ev.clientY;
+        const boxRect: MarqueeRect = {
+          x0: cur.x0 - cur.rect.left,
+          y0: cur.y0 - cur.rect.top,
+          x1: x1 - cur.rect.left,
+          y1: y1 - cur.rect.top,
+        };
+        const projected: { id: string; minX: number; minY: number; maxX: number; maxY: number }[] = [];
+        const v = new THREE.Vector3();
+        for (const item of shownRef.current) {
+          if (item.dim) continue;
+          const b = worldBox(scRef.current, item.id);
+          if (!b) continue;
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (const x of [b.min[0], b.max[0]]) {
+            for (const y of [b.min[1], b.max[1]]) {
+              for (const z of [b.min[2], b.max[2]]) {
+                v.set(x, y, z).project(camera);
+                const sx = ((v.x + 1) * 0.5) * cur.rect.width;
+                const sy = ((1 - v.y) * 0.5) * cur.rect.height;
+                if (sx < minX) minX = sx;
+                if (sx > maxX) maxX = sx;
+                if (sy < minY) minY = sy;
+                if (sy > maxY) maxY = sy;
+              }
+            }
+          }
+          projected.push({ id: item.id, minX, minY, maxX, maxY });
+        }
+        const matched = marqueeBoxHits(boxRect, projected);
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+        const st = useStore.getState();
+        const prev = selectedShapeIds(st.selection);
+        const next = prev.length ? [...new Set([...prev, ...matched])] : matched;
+        if (next.length) st.select(shapeSel(next));
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active) return;
+      const dist = Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0);
+      if (!active.moved && dist <= 5) return;
+      active.moved = true;
+      onMarqueeRef.current({
+        x0: active.x0 - active.rect.left,
+        y0: active.y0 - active.rect.top,
+        x1: ev.clientX - active.rect.left,
+        y1: ev.clientY - active.rect.top,
+      });
+    };
+
+    const onUp = (ev: PointerEvent) => end(ev);
+    const onCancel = () => end();
+
+    const onDown = (ev: PointerEvent) => {
+      if (ev.button !== 0 || !ev.shiftKey) return;
+      const st = useStore.getState();
+      const u = st.sculpt;
+      if (u.stage !== 'shape' || st.tool !== 'select' || u.carrying || u.alignFaces || u.picking || u.protractor) return;
+      const rect = dom.getBoundingClientRect();
+      active = {
+        x0: ev.clientX,
+        y0: ev.clientY,
+        rect,
+        moved: false,
+        wasControlsEnabled: controls ? controls.enabled : true,
+      };
+      if (controls) controls.enabled = false;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    };
+
+    dom.addEventListener('pointerdown', onDown, true);
+    return () => {
+      dom.removeEventListener('pointerdown', onDown, true);
+      end();
+    };
+  }, [gl, camera, controls, suppressClickRef]);
+
+  return null;
+}
+
+function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void }) {
+  const suppressFloorClickRef = useRef(false);
   const d = useStore((s) => s.design);
   const sel = useStore((s) => s.selection);
   const tool = useStore((s) => s.tool);
@@ -795,14 +985,28 @@ function SculptScene() {
    * finding 9).
    */
   const pickedOf = (e: ThreeEvent<PointerEvent>) => {
-    const sc = useStore.getState().design.sculpt;
-    if (tool === 'select' && !useStore.getState().sculpt.protractor && !useStore.getState().sculpt.picking && useStore.getState().sculpt.focus && sc) {
-      const hole = e.intersections.find((h) => sc.shapes[h.object.userData?.shapeId as string]?.hole);
-      if (hole) return hole.object;
+    const s = useStore.getState();
+    const sc = s.design.sculpt;
+    if (tool === 'select' && !s.sculpt.protractor && !s.sculpt.picking && sc) {
+      if (s.sculpt.focus) {
+        const hole = e.intersections.find((h) => sc.shapes[h.object.userData?.shapeId as string]?.hole);
+        if (hole) return hole.object;
+      } else {
+        const selIds = selectedShapeIds(s.selection);
+        const firstId = e.intersections[0]?.object.userData?.shapeId as string | undefined;
+        if (firstId && selIds.includes(firstId) && !sc.shapes[firstId]?.hole) {
+          const hole = e.intersections.find((h) => {
+            const hid = h.object.userData?.shapeId as string | undefined;
+            return !!hid && !selIds.includes(hid) && !!sc.shapes[hid]?.hole;
+          });
+          if (hole) return hole.object;
+        }
+      }
     }
     return e.intersections[0]?.object;
   };
   const onShapeDown = (id: string, dim: boolean) => (e: ThreeEvent<PointerEvent>) => {
+    if (tool === 'ruler') return;
     if (pickedOf(e) !== e.object) return;
     if (e.button === 2) {
       if (tool === 'select' && !dim && ui.stage === 'shape') {
@@ -903,12 +1107,28 @@ function SculptScene() {
     useStore.getState().select(null);
   };
 
+  const rulerFeatures = useMemo<SharpFeatures3D>(() => {
+    const k = kernelNow();
+    if (!k || !sc || tool !== 'ruler') return EMPTY_FEATURES_3D;
+    try {
+      const m = buildSolid(k, sc);
+      if (m.isEmpty()) return EMPTY_FEATURES_3D;
+      const ma = meshArrays(m);
+      return extractSharpFeatures3D([{ pos: ma.pos, idx: ma.idx }], 25);
+    } catch {
+      return EMPTY_FEATURES_3D;
+    }
+  }, [sc, tool]);
   if (!sc || !kernelNow()) return null;
   const single = ids.length === 1 && !ghostIds.length ? sc.shapes[ids[0]] : undefined;
   const footBox = draw && draw.moved ? { x0: Math.min(draw.a.x, draw.b.x), x1: Math.max(draw.a.x, draw.b.x), z0: Math.min(draw.a.z, draw.b.z), z1: Math.max(draw.a.z, draw.b.z) } : null;
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} visible={false} onPointerDown={(e) => tool === 'shapes' && e.intersections[0]?.object === e.object && startDraw(e, 0)} onClick={(e) => {
+          if (suppressFloorClickRef.current) {
+            suppressFloorClickRef.current = false;
+            return;
+          }
           if (e.delta >= 4 || e.intersections[0]?.object !== e.object) return;
           // picking a workplane: the floor puts it back on the floor (milestone 121)
           if (useStore.getState().sculpt.picking) return void useStore.getState().setSculpt({ picking: false, work: null });
@@ -959,7 +1179,12 @@ function SculptScene() {
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
       {ui.stage === 'shape' && ui.split && sc.shapes[ui.split.id] && <SplitPreview3D d={d} split={ui.split} work={ui.work} />}
       {ui.stage === 'shape' && ui.pattern && <PatternPreview3D d={d} ids={ui.pattern.ids} spec={ui.pattern.spec} />}
+      {ui.stage === 'shape' && tool === 'select' && !ghostIds.length && canGroup(d, ids) && ids.some((id) => !sc.shapes[id]?.hole) && ids.some((id) => !!sc.shapes[id]?.hole) && (
+        <FloatingHoleCombine d={d} ids={ids} />
+      )}
       {ui.stage === 'shape' && <SnapMarks />}
+      <MarqueeSelect shown={shown} sc={sc} onMarquee={onMarquee} suppressClickRef={suppressFloorClickRef} />
+      <Ruler3DLayer features={rulerFeatures} />
     </>
   );
 }
@@ -1355,6 +1580,7 @@ export function SculptView3D() {
     };
   }, [viewSettingsOpen]);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState>(null);
+  const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
   const ctxPress = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const touchTimer = useRef<number | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -1402,7 +1628,13 @@ export function SculptView3D() {
     if (!sc || ids.length !== 1 || sc.shapes[ids[0]]?.hole) return false;
     return sc.order.length + (parentOf(sc, ids[0]) ? 1 : 0) > 1;
   });
-  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? 'sculpt.hint.multi' : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const mixedHoleSel = useStore((s) => {
+    const sc = s.design.sculpt;
+    const ids = selectedShapeIds(s.selection);
+    if (!sc || ids.length < 2) return false;
+    return ids.some((id) => sc.shapes[id] && !sc.shapes[id].hole) && ids.some((id) => sc.shapes[id] && !!sc.shapes[id].hole);
+  });
+  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
     <div
       className="view3d sculpt-view"
@@ -1416,7 +1648,7 @@ export function SculptView3D() {
           touchStart.current = { x, y };
           touchTimer.current = window.setTimeout(() => {
             touchTimer.current = null;
-            setCtxMenu({ x, y });
+            if (selectedShapeIds(useStore.getState().selection).length > 0) setCtxMenu({ x, y });
           }, 550);
         }
       }}
@@ -1431,7 +1663,9 @@ export function SculptView3D() {
         e.preventDefault();
         const p = ctxPress.current;
         ctxPress.current = null;
-        if (!p || !p.moved) setCtxMenu({ x: e.clientX, y: e.clientY });
+        if (!p || !p.moved) {
+          if (selectedShapeIds(useStore.getState().selection).length > 0) setCtxMenu({ x: e.clientX, y: e.clientY });
+        }
       }}
     >
       <Canvas frameloop="demand" camera={{ position: [0, 260, 330], fov: 45, near: 1, far: 20000 }} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} className={`tool-${tool}`}>
@@ -1440,7 +1674,7 @@ export function SculptView3D() {
         <directionalLight position={[300, 600, 400]} intensity={1.5} />
         <directionalLight position={[-400, 250, -300]} intensity={0.45} />
         <Grid position={[0, -0.08, 0]} args={[2, 2]} cellSize={10} cellThickness={0.6} cellColor={STAGE.gridMinor} sectionSize={50} sectionThickness={1} sectionColor={STAGE.gridMajor} fadeDistance={2600} fadeStrength={1.4} infiniteGrid raycast={() => null} />
-        <OverlayContext.Provider value={overlay}>{ready && <SculptScene />}</OverlayContext.Provider>
+        <OverlayContext.Provider value={overlay}>{ready && <SculptScene onMarquee={setMarquee} />}</OverlayContext.Provider>
         <OrbitControls makeDefault enableDamping={false} />
         <GizmoHelper alignment={rtl ? 'bottom-left' : 'bottom-right'} margin={[82, 112]} renderPriority={1}>
           <GizmoViewcube
@@ -1459,6 +1693,18 @@ export function SculptView3D() {
         <ProjectHook />
       </Canvas>
       <div className="stage-overlay" ref={overlay} />
+      {marquee && (
+        <div
+          className="sculpt-marquee"
+          data-testid="sculpt-marquee"
+          style={{
+            left: Math.min(marquee.x0, marquee.x1),
+            top: Math.min(marquee.y0, marquee.y1),
+            width: Math.abs(marquee.x1 - marquee.x0),
+            height: Math.abs(marquee.y1 - marquee.y0),
+          }}
+        />
+      )}
       {!ready && (
         <div className="sculpt-loading" role="status" data-testid="sculpt-loading">
           {failed ? t('sculpt.failed') : t('sculpt.loading')}
@@ -1545,6 +1791,7 @@ export function SculptView3D() {
       <div className="view-hint" dir="auto" data-testid="sculpt-hint">
         {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
       </div>
+      <Ruler3DHud />
       {section && secLimits && (
         <div className="card section-bar" dir="auto" data-testid="section-bar">
           <div className="section-axes" role="group" aria-label={t('section.axis')}>

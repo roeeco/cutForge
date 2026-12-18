@@ -89,6 +89,7 @@ export function StepAddBar() {
       body = (
         <>
           <Btn icon="select" label={t('tool.select')} on={tool === 'select'} onClick={() => st().setTool('select')} testId="add-select" />
+          <Btn icon="ruler" label={t('tool.ruler')} on={tool === 'ruler'} onClick={() => toggle(tool === 'ruler', () => st().setTool('ruler'))} testId="add-ruler" />
           <Btn icon="shapes" label={t('add.shape')} on={tool === 'shapes'} onClick={() => toggle(tool === 'shapes', () => st().setTool('shapes'))} testId="add-shape" />
           <Btn icon="magnet" label={t('sculpt.tool.magnet')} on={magnet} onClick={() => st().setSculpt({ magnet: !magnet })} testId="add-magnet" />
           <span className="addbar-sep" aria-hidden />
@@ -117,6 +118,7 @@ export function StepAddBar() {
         <Btn icon="wall" label={t('add.wall')} title={t('quick.wallHelp')} on={is('wall')} onClick={() => toggle(is('wall'), () => startAction('wall'))} testId="add-wall" />
         <Btn icon="divider" label={t('quick.divider')} on={is('divider')} onClick={() => toggle(is('divider'), () => startAction('divider'))} testId="add-divider-tool" />
         <Btn icon="closure" label={t('add.lid')} title={t('add.lidHelp')} onClick={addLid} testId="add-lid" />
+        <Btn icon="ruler" label={t('tool.ruler')} on={is('ruler')} onClick={() => toggle(is('ruler'), () => st().setTool('ruler'))} testId="add-ruler" />
       </>
     );
   } else {
@@ -134,6 +136,7 @@ export function StepAddBar() {
         {shapeBtn('circle', 'circle', t('tool.circle'), 'add-circle')}
         {shapeBtn('text', 'text', t('quick.text'), 'add-text')}
         {shapeBtn('sticker', 'sticker', t('add.sticker'), 'add-sticker')}
+        <Btn icon="ruler" label={t('tool.ruler')} on={tool === 'ruler'} onClick={() => toggle(tool === 'ruler', () => st().setTool('ruler'))} testId="add-ruler" />
         <span className="addbar-sep" aria-hidden />
         {/* what the next shape does: the same shape cuts a hole or engraves (Workshop's operations, two of them) */}
         <div className="addbar-op" title={t('add.opHelp')} data-testid="add-op">

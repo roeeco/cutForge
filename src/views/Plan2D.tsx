@@ -52,6 +52,8 @@ import { snapAngle } from './widgets';
 import { ConfirmBarHtml, PendingBarHtml } from './panelTool';
 import { Icon } from '../ui/icons';
 import { askConfirm, tellUser } from '../ui/AppDialog';
+import { EMPTY_FEATURES_2D, type Features2D, type SnapResult2D } from '../model/ruler';
+import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, snapAt2D } from './Ruler2D';
 
 const GAP = 40;
 const grid = (x: number, ev?: { altKey: boolean } | null) => gridSnap(x, ev);
@@ -619,6 +621,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   };
   const onPieceDown = (pl: Placed) => (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;
+    if (tool === 'ruler') return;
     ev.stopPropagation();
     if (useStore.getState().pasting) return useStore.getState().set({ pasting: false });
     const panelId = panelAt(pl, svgPoint(ev));
@@ -647,6 +650,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   };
   const onDetailDown = (pl: Placed, dt: Detail, panelId: string) => (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;
+    if (tool === 'ruler') return;
     if (shapeTool || tool === 'text' || useStore.getState().pasting || (!solo && !planEdit)) return onPieceDown(pl)(ev);
     ev.stopPropagation();
     const st = useStore.getState();
@@ -659,7 +663,20 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     const box = { minX: Math.min(...boxes.map((b) => b.minX)), maxX: Math.max(...boxes.map((b) => b.maxX)), minY: Math.min(...boxes.map((b) => b.minY)), maxY: Math.max(...boxes.map((b) => b.maxY)) };
     drag.current = { kind: 'move', ids: group, placed: pl, panelId, start: toLocal(pl, panelId, svgPoint(ev)), startSvg: svgPoint(ev), box };
   };
+  const [rulerHover, setRulerHover] = useState<SnapResult2D | null>(null);
+  const rulerFeatures = useMemo<Features2D>(() => {
+    if (tool !== 'ruler') return EMPTY_FEATURES_2D;
+    return buildPlacedFeatures2D(layout.placed);
+  }, [tool, layout.placed]);
+  useEffect(() => {
+    if (tool !== 'ruler' && rulerHover) setRulerHover(null);
+  }, [tool, rulerHover]);
   const onBackDown = (ev: React.PointerEvent) => {
+    if (tool === 'ruler' && ev.button === 0) {
+      ev.stopPropagation();
+      handleRuler2DClick(snapAt2D(svgPoint(ev), rulerFeatures, px));
+      return;
+    }
     if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && tool !== 'select')) {
       drag.current = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, vb };
       return;
@@ -784,6 +801,10 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         preserveAspectRatio="xMidYMid meet"
         onWheel={onWheel}
         onPointerDown={onBackDown}
+        onPointerMove={(ev) => {
+          if (tool === 'ruler') setRulerHover(snapAt2D(svgPoint(ev), rulerFeatures, px));
+        }}
+        onPointerLeave={() => rulerHover && setRulerHover(null)}
         onContextMenu={(e) => e.preventDefault()}
         // a picture dropped on a piece is printed on the board under it (cut and print), at every level
         onDragOver={(e) => {
@@ -1200,6 +1221,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
             {label.text} {t('unit.mm')}
           </text>
         )}
+        <Ruler2DLayer hover={rulerHover} px={px} />
       </svg>
       {edit2d && <Edit2DCard t={edit2d} />}
       {pendingAt && <PendingBarHtml x={pendingAt.x} y={pendingAt.y} />}
@@ -1268,6 +1290,16 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
             {t('ann.dims')}
           </button>
         )}
+        <button
+          type="button"
+          className={tool === 'ruler' ? 'on' : ''}
+          aria-pressed={tool === 'ruler'}
+          onClick={() => useStore.getState().setTool(tool === 'ruler' ? 'select' : 'ruler')}
+          title={`${t('tool.ruler')} (I)`}
+          data-testid="plan-ruler-btn"
+        >
+          <Icon name="ruler" size={14} /> {t('tool.ruler')}
+        </button>
         {/* cut and print: the printed pictures, see-through, on or off */}
         {hasPrints(d) && (
           <button className={printsOn ? 'on' : ''} aria-pressed={printsOn} onClick={() => useStore.getState().setPrefs({ printsPlan: printsOn ? false : undefined })} data-testid="plan-prints-toggle">
@@ -1304,6 +1336,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       {/* the legend above the hint, in one stack: two floating pills crossed when the hint wrapped (exploratory test
           report, 20) */}
       {(fLegend || fHint) && <div className="plan-bottom">
+      <Ruler2DHud />
       {/* milestone 89: what each colour and dash means, always (Guided names no layers, milestone 108) */}
       {fLegend && <div className="plan-legend" dir={uiDir()} data-testid="plan-legend">
         {(['cut', 'score', 'engrave', 'guide'] as const).map((op) => (

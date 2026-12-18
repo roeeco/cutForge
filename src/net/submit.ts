@@ -28,10 +28,17 @@ export function remember(k: string, v?: string): string {
 export const rememberedCode = () => remember(CODE_KEY);
 export const rememberedName = () => remember(NAME_KEY);
 
-/** A mission's goals met, for the teacher (milestone 40). */
+let shapesGoalsFn: ((d: Design) => { goalsMet?: number; goalsTotal?: number }) | null = null;
+/** Register a lazy evaluator for Shapes math mission goals so submit.ts stays WASM-free. */
+export function registerShapesGoals(fn: (d: Design) => { goalsMet?: number; goalsTotal?: number }) {
+  shapesGoalsFn = fn;
+}
+
+/** A mission's goals met, for the teacher (milestone 40 + Shapes math missions). */
 export function goalsOf(d: Design): { goalsMet?: number; goalsTotal?: number } {
   const s = missionState(d);
-  return s ? { goalsMet: s.goals.filter((g) => g.ok).length, goalsTotal: s.goals.length } : {};
+  if (s) return { goalsMet: s.goals.filter((g) => g.ok).length, goalsTotal: s.goals.length };
+  return shapesGoalsFn?.(d) ?? {};
 }
 
 /** Does the class's board differ from the design's (kind, thickness, kerf or clearance)? */

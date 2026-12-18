@@ -36,7 +36,7 @@ export function shapeOf(tool: Tool, polyMode: 'click' | 'ngon' | 'round' | 'roun
 }
 
 /** Single-key tool shortcuts (outside text fields): the Shapes tool's footprints, Divider and Text (milestone 75). */
-export const TOOL_KEYS: Record<string, Tool | ShapeFoot> = { v: 'select', p: 'panel', r: 'rect', u: 'rounded', c: 'circle', g: 'polygon', l: 'line', d: 'divider', t: 'text', k: 'sketch' };
+export const TOOL_KEYS: Record<string, Tool | ShapeFoot> = { v: 'select', i: 'ruler', p: 'panel', r: 'rect', u: 'rounded', c: 'circle', g: 'polygon', l: 'line', d: 'divider', t: 'text', k: 'sketch' };
 
 /** The tool rail: Workshop's tools, or Quick build's five actions (milestone 37). */
 export function Toolbar() {
@@ -76,6 +76,7 @@ function WorkshopRail() {
   return (
     <nav className="rail" aria-label={t('tool.title')}>
       {railBtn('select', 'tool.select', 'select', 'V')}
+      {railBtn('ruler', 'tool.ruler', 'ruler', 'I')}
       {/* one Shapes tool: a footprint drawn as a board, or as a shape on one (milestone 75) */}
       <button className={inShapes ? 'on' : ''} aria-pressed={inShapes} aria-expanded={inShapes} aria-label={t('step.details')} onClick={() => (inShapes ? setTool('select') : useStore.getState().chooseShape(view === '3d' ? lastFoot : lastFoot === 'polygon' || lastFoot === 'regular' || lastFoot === 'part' ? 'rect' : lastFoot))} data-testid="tool-shapes">
         <Icon name={FEET.find((f) => f.id === foot)!.icon} />

@@ -4,6 +4,7 @@ import { deriveWaffle } from '../waffle/derive';
 import { buildSolid } from '../sculpt/build';
 import { kernel } from '../sculpt/kernel';
 import { shapePolyhedron } from '../sculpt/polyhedron';
+import { computeSculptStats } from '../sculpt/stats';
 import type { GeoWorkerReq, GeoWorkerRes } from './geoWorkerTypes';
 
 self.onmessage = async (ev: MessageEvent<GeoWorkerReq>) => {
@@ -15,6 +16,8 @@ self.onmessage = async (ev: MessageEvent<GeoWorkerReq>) => {
       result = shapePolyhedron(k, req.sculpt, req.facets, req.byShape);
     } else if (req.op === 'waffle') {
       result = deriveWaffle(k, req.design);
+    } else if (req.op === 'solidStats') {
+      result = computeSculptStats(k, req.design, req.selectedIds);
     } else if (req.op === 'solidBox') {
       const m = buildSolid(k, req.sculpt);
       if (m.isEmpty()) result = null;

@@ -32,8 +32,30 @@ export type MaterialProfile = {
   grain: 'x' | 'y' | 'none';
   /** How tightly it bends (milestone 62, PACKAGING_PLAN.md §6.2); absent: its kind's defaults (`bendDefaults`). */
   bend?: BendLimits;
+  /** Volumetric density (g/cm³) for solid mass estimation; absent falls back to `defaultDensity`. */
+  density?: number;
   /** Dash lengths of a drawn perforation and cut-crease, [cut, tie] mm (milestone 83); absent: its kind's (`lineDashes`). */
   lines?: { perf: [number, number]; crease: [number, number] };
+};
+
+export type MissionRulerReading3D = { dist: number; a: V3; b: V3 };
+export type MissionRulerReading2D = { dist: number; a: P2; b: P2 };
+export type MissionProgress = {
+  id: string;
+  version: number;
+  /** Persisted math check-in answers, keyed by check id (e.g. 'math'). */
+  answers?: Record<string, string>;
+  /** Check ids verified correct (e.g. 'math' unlocks masked stats). */
+  solved?: string[];
+  /** Physical "Fold & Test" self-check completed by the student after folding the real object. */
+  foldTested?: boolean;
+  /** Recorded ruler readings for ruler-based missions. */
+  ruler?: {
+    max3d?: number;
+    max2d?: number;
+    readings3d?: MissionRulerReading3D[];
+    readings2d?: MissionRulerReading2D[];
+  };
 };
 
 /**
@@ -692,8 +714,8 @@ export type Design = {
   sizeAs?: 'inside' | 'crease';
   /** Sizes of the design (milestone 88): each the master with these numbers applied, worked out on demand, never stored. */
   sizes?: BoxSize[];
-  /** The Quick build mission this design was started from (milestone 40), so a submission shows which. */
-  mission?: { id: string; version: number };
+  /** The mission this design was started from (milestone 40 + Shapes math missions), with optional saved progress. */
+  mission?: MissionProgress;
   /** Objects placed in its compartments (milestone 40): view state kept with the design, ignored by pieces, packing and export. */
   contents?: Content[];
   /**

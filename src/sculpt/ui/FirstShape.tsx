@@ -10,6 +10,8 @@ import { freeMiddle } from '../../views/FirstBoard';
 import type { Design } from '../../model/types';
 import type { MsgKey } from '../../i18n';
 import { addStarter, STARTERS, type StarterId } from '../starters';
+import { isShapesMissionId } from '../missionDefs';
+import { ShapesMissionPicker, switchToShapesMission } from './ShapesMissionCard';
 
 /** A starter pressed: its group on the stage, selected and in view. */
 export function placeStarter(id: StarterId, name: string) {
@@ -49,6 +51,8 @@ export function addFirstShape() {
 export function FirstShapeCard() {
   const t = useT();
   const material = useStore((s) => s.design.material);
+  const inMission = useStore((s) => isShapesMissionId(s.design.mission?.id));
+  const [missionsOpen, setMissionsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [x, setX] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -75,15 +79,41 @@ export function FirstShapeCard() {
         {t('first.shape')}
       </button>
       <p className="fb-line">{t('first.shapeLine')}</p>
-      <div className="fb-or">{t('starter.or')}</div>
-      <div className="starters" data-testid="starters">
-        {STARTERS.map((id) => (
-          <button key={id} className="starter" title={t('starter.help')} onClick={() => placeStarter(id, t(`starter.${id}` as MsgKey))} data-testid={`starter-${id}`}>
-            <StarterArt id={id} />
-            <span>{t(`starter.${id}` as MsgKey)}</span>
+      {!inMission && (
+        <>
+          <div className="fb-or">{t('starter.or')}</div>
+          <div className="starters" data-testid="starters">
+            {STARTERS.map((id) => (
+              <button key={id} className="starter" title={t('starter.help')} onClick={() => placeStarter(id, t(`starter.${id}` as MsgKey))} data-testid={`starter-${id}`}>
+                <StarterArt id={id} />
+                <span>{t(`starter.${id}` as MsgKey)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {!inMission && (
+        <div className="fb-missions">
+          <button
+            type="button"
+            className="link"
+            onClick={() => setMissionsOpen((v) => !v)}
+            aria-expanded={missionsOpen}
+            data-testid="open-shapes-mission-switcher"
+          >
+            <Icon name="ruler" size={14} /> {t('sm.tryMission')}
           </button>
-        ))}
-      </div>
+          {missionsOpen && (
+            <ShapesMissionPicker
+              compact
+              onPick={(id) => {
+                setMissionsOpen(false);
+                void switchToShapesMission(id);
+              }}
+            />
+          )}
+        </div>
+      )}
       <button className="link fb-mat" onClick={() => useStore.getState().set({ drawerOpen: true })} title={t('drawer.open')} data-testid="first-shape-material">
         {t('first.in', { material: materialName(t, material) })}
       </button>

@@ -109,11 +109,29 @@ export function ShapesOutliner() {
           ) : (
             <span className="outliner-pad" aria-hidden />
           )}
-          <span
-            className={`sh-swatch small ${s.hole ? 'hole' : ''}`}
-            style={s.hole ? undefined : { background: swatchOf(id, idx) }}
-            aria-hidden
-          />
+          {sc.order.length >= 2 ? (
+            <button
+              type="button"
+              className={`outliner-multi-btn${isSel ? ' on' : ''}`}
+              aria-pressed={isSel}
+              aria-label={t('outliner.toggleMulti')}
+              title={t('outliner.toggleMulti')}
+              onClick={() => st().clickShape(id, true)}
+              data-testid={`outliner-multi-${id}`}
+            >
+              <span
+                className={`sh-swatch small ${s.hole ? 'hole' : ''}`}
+                style={s.hole ? undefined : { background: swatchOf(id, idx) }}
+                aria-hidden
+              />
+            </button>
+          ) : (
+            <span
+              className={`sh-swatch small ${s.hole ? 'hole' : ''}`}
+              style={s.hole ? undefined : { background: swatchOf(id, idx) }}
+              aria-hidden
+            />
+          )}
           {renaming?.id === id ? (
             <input
               autoFocus

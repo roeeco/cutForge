@@ -18,8 +18,9 @@ import { MissionPanel } from './easy/InsideUI';
 import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
-import { LazySculptView, LazyShapesOutliner, LazySketchView } from './sculpt/ui/lazy';
+import { LazySculptView, LazyShapesMissionCard, LazyShapesOutliner, LazySketchView, LazySolidStatsBar } from './sculpt/ui/lazy';
 import { isSculpture, shapeViewHosts } from './sculpt/ops';
+import { isShapesMissionId } from './sculpt/missionDefs';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
 import { wantsPhone } from './phone/route';
 
@@ -89,6 +90,7 @@ export function App() {
   useAutosave(() => setLoaded(true));
   // a sculpture design loads the shape kernel (milestone 120); box designs never do
   const sculpture = useStore((s) => isSculpture(s.design));
+  const shapesMission = useStore((s) => isShapesMissionId(s.design.mission?.id));
   const sketching = useStore((s) => !!s.sketch);
   // a made sculpture's stage 2 is the Workshop's own 3D view of its boards (a waffle's is the shape view's, W0)
   const shapeStage = useStore((s) => shapeViewHosts(s.design, s.sculpt.stage));
@@ -185,11 +187,12 @@ export function App() {
             )}
           </main>
           <Toolbar />
+          {sculpture && view !== 'sketch' && <LazySolidStatsBar />}
           <StepAddBar />
           <Inspector />
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
           <div className="stage-corner">
-            {view === '3d' && <MissionPanel />}
+            {sculpture && shapesMission && view !== 'sketch' ? <LazyShapesMissionCard /> : view === '3d' && <MissionPanel />}
             {view === '3d' && sculpture && shapeStage && <LazyShapesOutliner />}
             {(view === '2d' || (view === '3d' && !(sculpture && shapeStage))) && (
               <Gate f="parts.nav">

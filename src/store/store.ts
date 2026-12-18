@@ -14,7 +14,7 @@ import { releaseBox } from '../model/adoptBox';
 import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
-import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, SketchGraph, V3, WallSketch } from '../model/types';
+import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, P2, SketchGraph, V3, WallSketch } from '../model/types';
 import type { PartKind } from '../model/parts';
 import type { DividerClip } from '../easy/dividerTools';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
@@ -39,6 +39,8 @@ import type { PatternSpec } from '../sculpt/pattern';
 import type { SketchPlane } from '../sculpt/sketch';
 import { draftOf, finishBlock, planeFrame, shapeFrame, writeSketch } from '../sculpt/session';
 import type { SectionState } from '../sculpt/section';
+import { isShapesMissionId } from '../sculpt/missionDefs';
+import type { RulerPin2D, RulerPin3D, RulerSnapKind } from '../model/ruler';
 import { describeEdit } from './history';
 
 export type Selection =
@@ -107,7 +109,7 @@ export type ShapeFoot = 'rect' | 'rounded' | 'circle' | 'polygon' | 'regular' | 
 /** Tools the Shapes tool drives: a footprint drawn as a board or as a shape on one. */
 export const SHAPE_DRAW_TOOLS = new Set<string>(['panel', 'rect', 'roundrect', 'circle', 'polygon']);
 
-export type Tool = 'select' | 'panel' | 'text' | 'part' | 'svg' | Exclude<DetailShape, 'text' | 'path'> | QuickTool | SculptTool;
+export type Tool = 'select' | 'ruler' | 'panel' | 'text' | 'part' | 'svg' | Exclude<DetailShape, 'text' | 'path'> | QuickTool | SculptTool;
 /** Sculpture designs' tools (milestone 120): place shapes, sketch an outline, round corners. */
 export type SculptTool = 'shapes' | 'sketch' | 'radius';
 /** Ids of the selected 3D shapes (empty when none). */
@@ -510,6 +512,8 @@ export type SculptUi = {
   carrying?: boolean;
   /** Phase A: move gizmo along the selected shape's own rotated axes (`J`). */
   localAxes?: boolean;
+  /** Turn gizmo and card controls in world axes instead of the single shape's local axes. */
+  rotateWorld?: boolean;
   /** Phase B: IDs temporarily hidden on Stage 1. */
   hiddenIds?: string[];
   /** Phase C: active Split tool configuration and live plane preview. */
@@ -799,6 +803,19 @@ type State = {
   /** Commit an immutable LayoutPreview (L1) in one undo step only when source object identity and mode still match. */
   commitCalibration: (preview: { source: Design; result: Design; ok: boolean }) => boolean;
   commitLayoutPreview: (p: LayoutPreview) => boolean;
+  /** Transient snapping ruler measurements (3D workspace + Cut Plan). Not saved directly to the cut file. */
+  ruler: {
+    pins3d: RulerPin3D[];
+    pins2d: RulerPin2D[];
+    draft3d: { p: V3; kind: RulerSnapKind } | null;
+    draft2d: { p: P2; kind: RulerSnapKind } | null;
+  };
+  setRulerDraft3D: (d: { p: V3; kind: RulerSnapKind } | null) => void;
+  setRulerDraft2D: (d: { p: P2; kind: RulerSnapKind } | null) => void;
+  addRulerPin3D: (pin: RulerPin3D) => void;
+  addRulerPin2D: (pin: RulerPin2D) => void;
+  removeRulerPin: (dim: '3d' | '2d', id: string) => void;
+  clearRulerPins: (dim?: '3d' | '2d') => void;
   /** End the tour (finished or not): the design stays, and the welcome screen offers the tour as a link from now on. */
   endTour: () => void;
 };
@@ -839,6 +856,52 @@ export const useStore = create<State>()((set, get) => ({
   design: createDesign(),
   sculpt: { stage: 'shape', xform: 'move', next: 'box', nextHole: false, dragKind: null, heights: {}, focus: null, ready: false, failed: false, plane: { kind: 'floor' } },
   sculptRadius: 5,
+  ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null },
+  setRulerDraft3D: (d) => set({ ruler: { ...get().ruler, draft3d: d } }),
+  setRulerDraft2D: (d) => set({ ruler: { ...get().ruler, draft2d: d } }),
+  addRulerPin3D: (pin) => {
+    const s = get();
+    const ruler = { ...s.ruler, pins3d: [...s.ruler.pins3d, pin], draft3d: null };
+    if (s.design.mission && isShapesMissionId(s.design.mission.id)) {
+      const nextDesign = produce(s.design, (x) => {
+        if (!x.mission) return;
+        const r = (x.mission.ruler ??= {});
+        r.max3d = Math.max(r.max3d ?? 0, pin.dist);
+        const list = [...(r.readings3d ?? []), { dist: pin.dist, a: pin.a, b: pin.b }];
+        r.readings3d = list.slice(-30);
+      });
+      set({ ruler, design: nextDesign });
+    } else {
+      set({ ruler });
+    }
+  },
+  addRulerPin2D: (pin) => {
+    const s = get();
+    const ruler = { ...s.ruler, pins2d: [...s.ruler.pins2d, pin], draft2d: null };
+    if (s.design.mission && isShapesMissionId(s.design.mission.id)) {
+      const nextDesign = produce(s.design, (x) => {
+        if (!x.mission) return;
+        const r = (x.mission.ruler ??= {});
+        r.max2d = Math.max(r.max2d ?? 0, pin.dist);
+        const list = [...(r.readings2d ?? []), { dist: pin.dist, a: pin.a, b: pin.b }];
+        r.readings2d = list.slice(-30);
+      });
+      set({ ruler, design: nextDesign });
+    } else {
+      set({ ruler });
+    }
+  },
+  removeRulerPin: (dim, id) => {
+    const r = get().ruler;
+    if (dim === '3d') set({ ruler: { ...r, pins3d: r.pins3d.filter((p) => p.id !== id) } });
+    else set({ ruler: { ...r, pins2d: r.pins2d.filter((p) => p.id !== id) } });
+  },
+  clearRulerPins: (dim) => {
+    const r = get().ruler;
+    if (dim === '3d') set({ ruler: { ...r, pins3d: [], draft3d: null } });
+    else if (dim === '2d') set({ ruler: { ...r, pins2d: [], draft2d: null } });
+    else set({ ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null } });
+  },
   sketch: null,
   openSketch: (shapeId) => {
     const st = get();
@@ -1428,7 +1491,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, facePickMode: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, facePickMode: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1448,7 +1511,8 @@ export const useStore = create<State>()((set, get) => ({
     // another tool drops what the last one made and was not confirmed
     if (get().pending) get().cancelPending();
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
-    set({ tool: t, motionTrial: {}, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
+    const r = get().ruler;
+    set({ tool: t, motionTrial: {}, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(t !== 'ruler' && (r.draft3d || r.draft2d) ? { ruler: { ...r, draft3d: null, draft2d: null } } : {}), ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
   },
   setShapeOp: (o) => {
     set({ shapeOp: o });
@@ -1549,6 +1613,7 @@ export const useStore = create<State>()((set, get) => ({
       step: 'shape',
       soloPanel: null,
       sketch: null,
+      ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null },
       tool: 'select',
       selection: null,
       panelGhost: null,

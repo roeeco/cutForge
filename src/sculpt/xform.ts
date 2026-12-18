@@ -30,6 +30,42 @@ export function qRot(q: Quat, v: V3): V3 {
 }
 export const isIdQ = (q: Quat) => Math.abs(q[0]) < 1e-12 && Math.abs(q[1]) < 1e-12 && Math.abs(q[2]) < 1e-12;
 
+const RAD_TO_DEG = 180 / Math.PI;
+const cleanZero = (n: number) => (Math.abs(n) < 1e-9 ? 0 : n);
+
+/** Convert intrinsic XYZ Euler angles (degrees) into a unit quaternion. */
+export function eulerDegToQuat(deg: V3): Quat {
+  const qx = qAxis([1, 0, 0], deg[0]);
+  const qy = qAxis([0, 1, 0], deg[1]);
+  const qz = qAxis([0, 0, 1], deg[2]);
+  return qNorm(qMul(qMul(qx, qy), qz));
+}
+
+/** Convert a unit quaternion into intrinsic XYZ Euler angles (degrees). */
+export function quatToEulerDeg(q: Quat): V3 {
+  const [x, y, z, w] = qNorm(q);
+  // Row-major entries of rotation matrix R = Rx(rx) * Ry(ry) * Rz(rz)
+  const r02 = 2 * (x * z + w * y);
+  const sinY = Math.max(-1, Math.min(1, r02));
+  const ry = Math.asin(sinY);
+  let rx: number;
+  let rz: number;
+  if (Math.abs(sinY) < 0.999999) {
+    const r12 = 2 * (y * z - w * x);
+    const r22 = 1 - 2 * (x * x + y * y);
+    const r01 = 2 * (x * y - w * z);
+    const r00 = 1 - 2 * (y * y + z * z);
+    rx = Math.atan2(-r12, r22);
+    rz = Math.atan2(-r01, r00);
+  } else {
+    const r10 = 2 * (x * y + w * z);
+    const r11 = 1 - 2 * (x * x + z * z);
+    rx = Math.atan2(r10, r11);
+    rz = 0;
+  }
+  return [cleanZero(rx * RAD_TO_DEG), cleanZero(ry * RAD_TO_DEG), cleanZero(rz * RAD_TO_DEG)];
+}
+
 /** Translation by `at` after the turn `q`. */
 export function m4(at: V3, q: Quat): M4 {
   const [x, y, z, w] = q;

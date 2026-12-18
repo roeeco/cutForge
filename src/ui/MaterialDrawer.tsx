@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
 import { Disclosure } from './Section';
-import { bendOf, MATERIALS, materialsInUse, mixedMaterials } from '../model/materials';
+import { bendOf, densityOf, MATERIALS, materialsInUse, mixedMaterials } from '../model/materials';
 import { materialName } from './materialName';
 import { editMaterial, setMaterial, solve } from '../model/ops';
 import { changeMaterial } from '../templates/registry';
@@ -122,6 +122,7 @@ export function MaterialDrawer() {
               <NumField label={t('mat.thickness')} value={m.thickness} decimals={2} unit={mm} min={0.1} max={20} onCommit={(v) => setM({ thickness: v })} testId="mat-thickness" />
               <KerfField value={m.kerf} base={defaultKerf(m)} disabled={ro} onCommit={(v) => setM({ kerf: v })} testId="mat-kerf" />
               <NumField label={t('mat.clearance')} value={m.clearance} decimals={2} unit={mm} min={0} max={2} onCommit={(v) => setM({ clearance: v })} testId="mat-clearance" />
+              <NumField label={t('mat.density')} value={densityOf(m)} decimals={2} unit={t('unit.gcm3')} min={0.05} max={20} onCommit={(v) => setM({ density: v })} testId="mat-density" />
               {m.kind !== 'plywood' && <NumField label={t('mat.foldAllowance')} value={m.foldAllowance} decimals={2} unit={mm} min={0} max={20} onCommit={(v) => setM({ foldAllowance: v })} />}
               <p className="note">{t('mat.calibrate')}</p>
               {!calibrated && !ro && <button disabled={!d.order.length} onClick={() => showCalibration(true)}>{t('cal.title')}</button>}

@@ -7,6 +7,7 @@ import { deriveWaffle, type WaffleModel } from '../waffle/derive';
 import { buildSolid } from '../sculpt/build';
 import { kernel } from '../sculpt/kernel';
 import { shapePolyhedron } from '../sculpt/polyhedron';
+import { computeSculptStats, type SculptStats } from '../sculpt/stats';
 import type { GeoWorkerReq, GeoWorkerRes } from './geoWorkerTypes';
 
 export type GeoResult<T> = { cancelled: true } | { cancelled: false; value: T };
@@ -22,6 +23,7 @@ export async function runGeoLocal(req: GeoWorkerReq): Promise<unknown> {
   const k = await kernel();
   if (req.op === 'stagePoly') return shapePolyhedron(k, req.sculpt, req.facets, req.byShape);
   if (req.op === 'waffle') return deriveWaffle(k, req.design);
+  if (req.op === 'solidStats') return computeSculptStats(k, req.design, req.selectedIds);
   const m = buildSolid(k, req.sculpt);
   if (m.isEmpty()) return null;
   const bb = m.boundingBox();
@@ -76,7 +78,8 @@ export class GeoWorkerClient {
     channel: string,
     payload: Omit<Extract<GeoWorkerReq, { op: 'stagePoly' }>, 'seq'>
       | Omit<Extract<GeoWorkerReq, { op: 'waffle' }>, 'seq'>
-      | Omit<Extract<GeoWorkerReq, { op: 'solidBox' }>, 'seq'>,
+      | Omit<Extract<GeoWorkerReq, { op: 'solidBox' }>, 'seq'>
+      | Omit<Extract<GeoWorkerReq, { op: 'solidStats' }>, 'seq'>,
   ): Promise<GeoResult<T>> {
     const seq = ++this.nextSeq;
     const prevSeq = this.latestByChannel.get(channel);
@@ -123,6 +126,10 @@ export class GeoWorkerClient {
 
   solidBox(sculpt: Sculpt): Promise<GeoResult<{ min: V3; max: V3 } | null>> {
     return this.request<{ min: V3; max: V3 } | null>('solidBox', { op: 'solidBox', sculpt });
+  }
+
+  solidStats(design: Design, selectedIds: string[] = []): Promise<GeoResult<SculptStats>> {
+    return this.request<SculptStats>('solidStats', { op: 'solidStats', design, selectedIds });
   }
 
   dispose() {

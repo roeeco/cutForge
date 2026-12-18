@@ -91,6 +91,7 @@ function material(m: unknown, where: string) {
   num(p.sheetW, `${where}.sheetW`, { min: 1, max: COORD_LIMIT });
   num(p.sheetH, `${where}.sheetH`, { min: 1, max: COORD_LIMIT });
   oneOf(p.grain, ['x', 'y', 'none'] as const, `${where}.grain`);
+  if (p.density !== undefined) num(p.density, `${where}.density`, { min: 0.01, max: 30 });
   if (p.bend !== undefined) {
     if (!isObj(p.bend)) fail(`${where}.bend`, 'not bend limits');
     for (const k of ['smoothR', 'patternR', 'pitch', 'k'] as const) num(p.bend[k], `${where}.bend.${k}`, { min: 0, max: COORD_LIMIT });
@@ -579,7 +580,82 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   }
   if (d.joints !== undefined && !isObj(d.joints)) delete d.joints;
   if (d.template !== undefined && !(isObj(d.template) && typeof d.template.id === 'string' && isObj(d.template.params))) delete d.template;
-  if (d.mission !== undefined && !(isObj(d.mission) && typeof d.mission.id === 'string')) delete d.mission;
+  if (d.mission !== undefined) {
+    if (!isObj(d.mission) || typeof d.mission.id !== 'string' || !Number.isInteger(d.mission.version ?? 1)) {
+      delete d.mission;
+    } else {
+      const m = d.mission;
+      if (m.version === undefined) m.version = 1;
+      if (m.answers !== undefined) {
+        if (!isObj(m.answers)) delete m.answers;
+        else {
+          const clean: Record<string, string> = {};
+          for (const k of Object.keys(m.answers).slice(0, 20)) {
+            if (!badId(k) && typeof m.answers[k] === 'string') clean[k] = m.answers[k].slice(0, 200);
+          }
+          if (Object.keys(clean).length) m.answers = clean;
+          else delete m.answers;
+        }
+      }
+      if (m.solved !== undefined) {
+        if (!Array.isArray(m.solved)) delete m.solved;
+        else {
+          const uniq = [...new Set(m.solved.filter((x: unknown): x is string => typeof x === 'string' && x.length > 0).map((x: string) => x.slice(0, 64)))].slice(0, 20);
+          if (uniq.length) m.solved = uniq;
+          else delete m.solved;
+        }
+      }
+      if (m.foldTested !== undefined && typeof m.foldTested !== 'boolean') delete m.foldTested;
+      if (m.ruler !== undefined) {
+        if (!isObj(m.ruler)) delete m.ruler;
+        else {
+          const r = m.ruler;
+          const okFin = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= COORD_LIMIT;
+          if (r.max3d !== undefined && !(okFin(r.max3d) && r.max3d >= 0)) delete r.max3d;
+          if (r.max2d !== undefined && !(okFin(r.max2d) && r.max2d >= 0)) delete r.max2d;
+          if (r.readings3d !== undefined) {
+            r.readings3d = Array.isArray(r.readings3d)
+              ? r.readings3d
+                  .filter(
+                    (x: any) =>
+                      isObj(x) &&
+                      okFin(x.dist) &&
+                      x.dist >= 0 &&
+                      Array.isArray(x.a) &&
+                      x.a.length === 3 &&
+                      x.a.every(okFin) &&
+                      Array.isArray(x.b) &&
+                      x.b.length === 3 &&
+                      x.b.every(okFin),
+                  )
+                  .slice(-30)
+              : undefined;
+            if (!r.readings3d?.length) delete r.readings3d;
+          }
+          if (r.readings2d !== undefined) {
+            r.readings2d = Array.isArray(r.readings2d)
+              ? r.readings2d
+                  .filter(
+                    (x: any) =>
+                      isObj(x) &&
+                      okFin(x.dist) &&
+                      x.dist >= 0 &&
+                      isObj(x.a) &&
+                      okFin(x.a.x) &&
+                      okFin(x.a.y) &&
+                      isObj(x.b) &&
+                      okFin(x.b.x) &&
+                      okFin(x.b.y),
+                  )
+                  .slice(-30)
+              : undefined;
+            if (!r.readings2d?.length) delete r.readings2d;
+          }
+          if (r.max3d === undefined && r.max2d === undefined && !r.readings3d?.length && !r.readings2d?.length) delete m.ruler;
+        }
+      }
+    }
+  }
   if (d.motions !== undefined) {
     if (!isObj(d.motions)) fail('motions', 'not a map of motions');
     for (const k of Object.keys(d.motions)) {

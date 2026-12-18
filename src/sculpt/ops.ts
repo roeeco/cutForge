@@ -4,7 +4,7 @@ import type { Design, Quat, Sculpt, Shape3, ShapeKind, V3 } from '../model/types
 import type { MaterialProfile } from '../model/types';
 import { createDesign, newId } from '../model/ops';
 import { DEFAULT_MATERIAL } from '../model/materials';
-import { m4, m4Apply, m4InvAffine, m4Mul, m4Quat, m4Unscaled, qAxis, qConj, qMul, qNorm, qRot, Q_ID } from './xform';
+import { m4, m4Apply, m4InvAffine, m4Mul, m4Quat, m4Unscaled, eulerDegToQuat, qAxis, qConj, qMul, qNorm, qRot, Q_ID } from './xform';
 import { poseMatrix, stretchOf } from './build';
 import { parentMatrix, parentOf, worldPose } from './tree';
 import { alignedAxes, scaleShape } from './scale';
@@ -296,10 +296,29 @@ export function turnShapes(d: Design, ids: string[], axis: V3, deg: number, pivo
     const W = m4Mul(P, m4(s.at, s.q));
     const T = m4Mul(m4(pivot, Q_ID), m4Mul(m4([0, 0, 0], R), m4([-pivot[0], -pivot[1], -pivot[2]], Q_ID)));
     const L = m4Mul(Pinv, m4Mul(T, W));
+    // tilting/turning a stacked shape off its base's height frees it so restack() won't yank it back
+    if (s.on && !ids.includes(s.on) && Math.abs(L[13] - s.at[1]) > 1e-6) delete s.on;
     s.at = [round6(L[12]), round6(L[13]), round6(L[14])];
     // inside a stretched group the turn is the nearest rigid one
     s.q = qNorm(m4Quat(m4Unscaled(L)));
   }
+}
+
+/** Set a shape's world/parent-frame orientation to intrinsic XYZ Euler degrees, pivoting around `pivot`. */
+export function setShapeRotationEuler(d: Design, id: string, deg: V3, pivot: V3) {
+  const sc = d.sculpt;
+  const s = sc?.shapes[id];
+  if (!sc || !s || s.locked) return;
+  const targetQ = eulerDegToQuat(deg);
+  const curQ = worldPose(sc, id).q;
+  let dQ = qNorm(qMul(targetQ, qConj(curQ)));
+  if (dQ[3] < 0) dQ = [-dQ[0], -dQ[1], -dQ[2], -dQ[3]];
+  const w = Math.max(-1, Math.min(1, dQ[3]));
+  const angleDeg = (2 * Math.acos(w) * 180) / Math.PI;
+  if (angleDeg < 1e-5) return;
+  const sinHalf = Math.sqrt(Math.max(0, 1 - w * w));
+  const axis: V3 = sinHalf > 1e-8 ? [dQ[0] / sinHalf, dQ[1] / sinHalf, dQ[2] / sinHalf] : [0, 1, 0];
+  turnShapes(d, [id], axis, angleDeg, pivot);
 }
 
 export function resetTurn(d: Design, ids: string[]) {

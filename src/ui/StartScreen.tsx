@@ -12,7 +12,7 @@ import { defaults, templateById } from '../templates/registry';
 import { SpecSheet } from '../sentence/SpecSheet';
 import { chooseMaterial, type Change } from '../sentence/resolve';
 import type { SentenceValue } from '../sentence/model';
-import { DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
+import { CARDSTOCK_MATERIAL, DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
 import { Library, openFromLibrary } from './Library';
 import { MyPresets } from './PresetEditor';
 import type { MaterialProfile } from '../model/types';
@@ -25,6 +25,8 @@ import { PresetThumb } from './PresetThumb';
 import { listDesigns, loadDesign, type DesignMeta } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
 import { missionById, startMission, type Mission } from '../easy/missions';
+import { filterShapesMissions, type ShapesMissionLevel, type ShapesMissionMeta } from '../sculpt/missionDefs';
+import { MissionArtSvg } from '../sculpt/ui/MissionArtSvg';
 import { CATALOGUE, catalogueMissions } from '../templates/catalogue';
 import { shown, useFeature, useMode } from '../easy/features';
 import { Standards, StdWayArt } from './Standards';
@@ -65,6 +67,8 @@ export function StartScreen() {
   const [notes, setNotes] = useState<Change[]>([]);
   // Quick build's *Follow a mission*: the mission shown in the composer until Start mission or *Back to the sentence*
   const [missionId, setMissionId] = useState<string | null>(null);
+  // Build-from-shapes math missions gallery inside the composer
+  const [shapesMissionId, setShapesMissionId] = useState<string | null>(null);
   // opened from the project menu over a design: *Continue* goes back to it
   const open = useStore((s) => (s.design.order.length > 0 ? s.design : null));
   // the first-use tour (milestone 43): offered until it was taken or ended; not when the class locks Quick build
@@ -79,6 +83,8 @@ export function StartScreen() {
   const mission = missions.find((m) => m.id === missionId);
   // milestone 120: a sculpture design (Workshop only)
   const shapesOk = shown(useFeature('start.shapes'));
+  const shapesMissions = shapesOk ? filterShapesMissions(offered, mat.kind) : [];
+  const shapesMission = shapesMissions.find((m) => m.id === shapesMissionId);
   const popupOk = useStore((s) => !s.viewPrefs.modeLocked);
   // STANDARD_LIBRARY_PLAN.md L3: the library of standard packages (Workshop only)
   const standardsOk = shown(useFeature('start.standards'));
@@ -228,7 +234,16 @@ export function StartScreen() {
 
         <div className="cs-top">
         <section className="composer" aria-labelledby="start-title" data-testid="sentence-row">
-          {mission ? (
+          {shapesMission ? (
+            <ShapesMissionView
+              m={shapesMission}
+              all={shapesMissions}
+              onPick={setShapesMissionId}
+              onStart={() => start(`shapes-mission:${shapesMission.id}`)}
+              onFree={() => start('shapes')}
+              onBack={() => setShapesMissionId(null)}
+            />
+          ) : mission ? (
             <MissionView m={mission} all={missions} mat={mat} onPick={setMissionId} onStart={() => start(`mission:${mission.id}`)} onBack={() => setMissionId(null)} />
           ) : (
             <SpecSheet
@@ -251,8 +266,9 @@ export function StartScreen() {
           {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''))}
           {popupOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; })}
           {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'))}
+          {shapesMissions.length > 0 && way('start-shapes-missions', <span className="way-icon-art" aria-hidden><Icon name="ruler" size={28} /></span>, t('start.shapesMissionsWay'), t('start.shapesMissionsLine'), () => { pickMaterial(CARDSTOCK_MATERIAL.id); setMissionId(null); setShapesMissionId(shapesMissions[0].id); })}
           {standardsOk && way('start-standards', <StdWayArt m={mat} />, t('std.way'), t('std.wayLine'), () => setLibrary(true))}
-          {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => setMissionId(missions[0].id))}
+          {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => { setShapesMissionId(null); setMissionId(missions[0].id); })}
         </div>
         </div>
         </>
@@ -334,6 +350,122 @@ function MissionView(props: { m: Mission; all: Mission[]; mat: MaterialProfile; 
 function MissionArt({ id, mat }: { id: string; mat: MaterialProfile }) {
   const src = useMemo(() => missionThumb(id, mat, 520, 380), [id, mat]);
   return <PresetThumb src={src} matId={mat.id} cutPlanKey={`mission:${id}`} />;
+}
+
+function ShapesMissionView(props: {
+  m: ShapesMissionMeta;
+  all: ShapesMissionMeta[];
+  onPick: (id: string) => void;
+  onStart: () => void;
+  onFree: () => void;
+  onBack: () => void;
+}) {
+  const t = useT();
+  const { m } = props;
+  const [levelFilter, setLevelFilter] = useState<'all' | 'elementary' | 'juniorHigh'>('all');
+  const [showMore, setShowMore] = useState(() => m.tier === 'more');
+  const defaultMissions = props.all.filter((x) => x.tier === 'default' && (levelFilter === 'all' || x.level === levelFilter));
+  const moreMissions = props.all.filter((x) => x.tier === 'more');
+  const levelKey = (lv: ShapesMissionLevel) => `sm.level.${lv}` as 'sm.level.elementary';
+  return (
+    <div className="sentence mission-view shapes-mission-view" data-testid="start-shapes-mission-panel" data-mission={m.id}>
+      <div className="sen-picture sm-hero-frame" role="img" aria-label={t(m.title)}>
+        <MissionArtSvg id={m.id} className="sm-hero-svg" />
+        <span className={`sm-level-badge lv-${m.level}`}>{t(levelKey(m.level))}</span>
+      </div>
+      <div className="sen-body sm-gallery-body">
+        <div className="sm-gallery-head">
+          <h2 className="cs-way-title">{t('start.shapesMissionsWay')}</h2>
+          <div className="sm-level-tabs" role="tablist" aria-label={t('sm.level.filter')}>
+            {(['all', 'elementary', 'juniorHigh'] as const).map((lv) => (
+              <button
+                key={lv}
+                type="button"
+                role="tab"
+                aria-selected={levelFilter === lv}
+                className={levelFilter === lv ? 'on' : ''}
+                onClick={() => setLevelFilter(lv)}
+                data-testid={`sm-filter-${lv}`}
+              >
+                {t(`sm.level.${lv}` as 'sm.level.all')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="sm-mission-grid" role="radiogroup" aria-label={t('start.shapesMissionsWay')}>
+          {defaultMissions.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              className="sm-mission-chip"
+              role="radio"
+              aria-checked={x.id === m.id}
+              onClick={() => props.onPick(x.id)}
+              data-testid={`shapes-mission-${x.id}`}
+            >
+              <MissionArtSvg id={x.id} className="sm-chip-svg" />
+              <span className="sm-chip-text">{t(x.title)}</span>
+            </button>
+          ))}
+        </div>
+
+        {moreMissions.length > 0 && (
+          <div className="sm-more-wrap">
+            <button
+              type="button"
+              className="link sm-more-btn"
+              aria-expanded={showMore}
+              onClick={() => setShowMore((v) => !v)}
+              data-testid="shapes-more-missions"
+            >
+              {showMore ? t('sm.lessMissions') : t('sm.moreMissions', { n: moreMissions.length })}
+            </button>
+            {showMore && (
+              <div className="sm-mission-grid sm-more-grid" role="radiogroup" aria-label={t('sm.level.advanced')}>
+                {moreMissions.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="sm-mission-chip"
+                    role="radio"
+                    aria-checked={x.id === m.id}
+                    onClick={() => props.onPick(x.id)}
+                    data-testid={`shapes-mission-${x.id}`}
+                  >
+                    <MissionArtSvg id={x.id} className="sm-chip-svg" />
+                    <span className="sm-chip-text">{t(x.title)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <h3 className="sm-detail-title">{t(m.title)}</h3>
+        <p>{t(m.description)}</p>
+        <ul className="goal-list" aria-label={t('start.missionGoals')}>
+          {m.goalLabels.map((gk) => (
+            <li key={gk}>{t(gk)}</li>
+          ))}
+        </ul>
+        <p className="sm-fold-preview">
+          <strong>{t('sm.foldTest.title')}</strong> {t(m.foldTest)}
+        </p>
+        <div className="composer-actions">
+          <button className="primary go" onClick={props.onStart} data-testid="start-shapes-mission">
+            {t('start.startMission')}
+          </button>
+          <button type="button" onClick={props.onFree} data-testid="start-shapes-free">
+            {t('start.buildFreelyShapes')}
+          </button>
+          <button type="button" className="link" onClick={props.onBack} data-testid="start-shapes-mission-back">
+            <span className="back-chev"><Icon name="chevRight" size={14} /></span> {t('start.backToSentence')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The card a mission is a challenge on (milestone 153). */

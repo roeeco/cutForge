@@ -16,7 +16,7 @@ function scaled(from: string, id: string, t: number, family: BoardFamily, extra:
   return { ...b, id, thickness: t, kerf: r05(b.kerf * Math.sqrt(t / b.thickness)), clearance: b.kind === 'plywood' ? 0.1 : b.clearance, foldAllowance: 0, nameKey: `mat.grade.${id.replace(/[.-]/g, '')}`, family, ...extra };
 }
 /** Greyboard bends far less tightly than thin card (starting values, unverified). */
-const grey = (t: number) => ({ bend: { smoothR: 20 * t, patternR: 6 * t, pitch: 2.5, k: 0.5 } });
+const grey = (t: number) => ({ bend: { smoothR: 20 * t, patternR: 6 * t, pitch: 2.5, k: 0.5 }, density: 0.75 });
 
 export const BOARD_GRADES: BoardGrade[] = [
   scaled('card-0.5', 'card-0.3', 0.3, 'boxboard'),

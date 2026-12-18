@@ -9,7 +9,8 @@ import { Pic } from '../../ui/Pictures';
 import { ActionTile, Section } from '../../ui/Section';
 import { clampSides } from '../build';
 import { kernelNow, onKernel } from '../kernel';
-import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
+import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, setShapeRotationEuler, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
+import { quatToEulerDeg } from '../xform';
 import { canStretch } from '../scale';
 import { scaleSelection, selectionFrame } from './ScaleFrame';
 import { placePrimitive } from './SculptView3D';
@@ -29,6 +30,8 @@ import { alignShapes, distributeGaps, mirrorShapes, turnQuarter } from '../arran
 import { splitPlaneOf, splitShape, type SplitAxis } from '../split';
 import { patternShapes, type PatternSpec } from '../pattern';
 import { OpenSidesList } from './FacePick';
+import { isShapesMissionId } from '../missionDefs';
+import { ShapesMissionPicker, switchToShapesMission } from './ShapesMissionCard';
 
 type T = ReturnType<typeof useT>;
 const st = () => useStore.getState();
@@ -108,13 +111,14 @@ function XformMode() {
   );
 }
 
-/** The handles on Turn: a quarter turn about each ring's axis (S1: the S0 run could not stand a torus on its side from the card). */
+/** The handles on Turn: a quarter turn about each ring's axis (local by default for 1 shape, or world). */
 function QuarterTurns({ ids }: { ids: string[] }) {
   const t = useT();
+  const rotateWorld = useStore((s) => !!s.sculpt.rotateWorld);
   // the rings' colours: red tips about x, green spins about up, blue tips about z
   const axes = [
     [0, 'sculpt.quarter.x', '#d4543c'],
-    [1, 'sculpt.quarter.y', '#3a9a4a'],
+    [1, 'sculpt.quarter.y', '#2e9d63'],
     [2, 'sculpt.quarter.z', '#2f6feb'],
   ] as const;
   return (
@@ -122,11 +126,58 @@ function QuarterTurns({ ids }: { ids: string[] }) {
       <span className="quarter-label">{t('sculpt.quarter')}</span>
       <div className="row-buttons">
         {axes.map(([ax, key, colour]) => (
-          <button key={ax} onClick={() => edit((x) => turnQuarter(x, ids, ax))} data-testid={`shape-quarter-${'xyz'[ax]}`}>
+          <button key={ax} onClick={() => edit((x) => turnQuarter(x, ids, ax, 90, { local: !rotateWorld }))} data-testid={`shape-quarter-${'xyz'[ax]}`}>
             <span className="ring-dot" style={{ background: colour }} aria-hidden /> {t(key)}
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Layerling-inspired rotation panel: Local/World toggle, exact X/Y/Z degree fields, quarter turns & reset. */
+function RotationFields({ id }: { id: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const rotateWorld = useStore((s) => !!s.sculpt.rotateWorld);
+  const s = d.sculpt?.shapes[id];
+  if (!s) return null;
+  const pose = worldPose(d.sculpt!, id);
+  const euler = quatToEulerDeg(pose.q);
+  const turned = Math.abs(s.q[0]) + Math.abs(s.q[1]) + Math.abs(s.q[2]) > 1e-9;
+  const box = worldBox(d.sculpt!, id);
+  const centre: V3 = box
+    ? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2]
+    : pose.at;
+  const degUnit = t('unit.deg');
+  const setAxis = (ax: 0 | 1 | 2, v: number) => {
+    const next: V3 = [euler[0], euler[1], euler[2]];
+    next[ax] = v;
+    edit((x) => setShapeRotationEuler(x, id, next, centre));
+  };
+  return (
+    <div className="rot-fields" data-testid="shape-rotation-fields">
+      <Segmented
+        label={t('sculpt.turnSpace')}
+        value={rotateWorld ? 'world' : 'local'}
+        options={[
+          { value: 'local', label: t('sculpt.spaceLocal'), testId: 'turn-space-local' },
+          { value: 'world', label: t('sculpt.spaceWorld'), testId: 'turn-space-world' },
+        ]}
+        onChange={(v) => st().setSculpt({ rotateWorld: v === 'world' })}
+        testId="turn-space"
+      />
+      <div className="dim-grid">
+        <NumField label={t('sculpt.rotX')} value={Math.round(euler[0] * 10) / 10} unit={degUnit} decimals={1} onCommit={(v) => setAxis(0, v)} testId="shape-rot-x" />
+        <NumField label={t('sculpt.rotY')} value={Math.round(euler[1] * 10) / 10} unit={degUnit} decimals={1} onCommit={(v) => setAxis(1, v)} testId="shape-rot-y" />
+        <NumField label={t('sculpt.rotZ')} value={Math.round(euler[2] * 10) / 10} unit={degUnit} decimals={1} onCommit={(v) => setAxis(2, v)} testId="shape-rot-z" />
+      </div>
+      <QuarterTurns ids={[id]} />
+      {turned && (
+        <button type="button" onClick={() => edit((x) => resetTurn(x, [id]))} data-testid="shape-reset-turn">
+          {t('sculpt.resetTurn')}
+        </button>
+      )}
     </div>
   );
 }
@@ -356,6 +407,7 @@ function ShapeCard({ id }: { id: string }) {
   const facePickMode = useStore((x) => x.sculpt.facePickMode);
   const carrying = useStore((x) => !!x.sculpt.carrying);
   const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
+  const xform = useStore((x) => x.sculpt.xform);
   const s = d.sculpt!.shapes[id];
   if (!s) return null;
   const pose = worldPose(d.sculpt!, id);
@@ -394,7 +446,7 @@ function ShapeCard({ id }: { id: string }) {
         s.hole && !parentOf(d.sculpt!, id) && <p className="note warn" data-testid="hole-alone">{t('sculpt.holeAlone')}</p>
       )}
       <XformMode />
-      <ScaleFields ids={[id]} torus={s.kind === 'torus'} />
+      {xform === 'turn' ? <RotationFields id={id} /> : <ScaleFields ids={[id]} torus={s.kind === 'torus'} />}
       {(canPickFace || canPickPartner) && (
         <div className="action-row">
           {canPickFace && (
@@ -431,7 +483,18 @@ function ShapeCard({ id }: { id: string }) {
         summary={`${Math.round(pose.at[0])}, ${Math.round(-pose.at[2])}, ${Math.round(pose.at[1])} ${t('unit.mm')}`}
       >
         <div className="section-body">
-          <QuarterTurns ids={[id]} />
+          {xform !== 'turn' && <QuarterTurns ids={[id]} />}
+          <div className="quarter-turns mirror-row" data-testid="shape-mirror">
+            <span className="quarter-label">{t('sculpt.mirror')}</span>
+            <div className="row-buttons">
+              <button type="button" onClick={() => edit((x) => mirrorShapes(x, [id], 0))} title={t('sculpt.mirrorX')} data-testid="shape-mirror-x">
+                {'⇋'} {t('sculpt.mirrorX')}
+              </button>
+              <button type="button" onClick={() => edit((x) => mirrorShapes(x, [id], 2))} title={t('sculpt.mirrorZ')} data-testid="shape-mirror-z">
+                {'⇋'} {t('sculpt.mirrorZ')}
+              </button>
+            </div>
+          </div>
           <div className="row-buttons">
             <button className={carrying ? 'on' : ''} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
               {t('sculpt.carry')}
@@ -537,7 +600,7 @@ function AlignMirror({ ids, anchor }: { ids: string[]; anchor: string }) {
                 ⇄
               </button>
             )}
-            <button className="ghost" onClick={() => edit((x) => mirrorShapes(x, ids, ax))} title={t('sculpt.mirror')} data-testid={`mirror-${name}`}>
+            <button className="ghost" onClick={() => edit((x) => mirrorShapes(x, ids, ax))} title={`${t('sculpt.mirror')} ${name.toUpperCase()}`} aria-label={`${t('sculpt.mirror')} ${name.toUpperCase()}`} data-testid={`mirror-${name}`}>
               ⇋
             </button>
           </div>
@@ -622,7 +685,7 @@ function MultiCard({ ids }: { ids: string[] }) {
   const d = useStore((s) => s.design);
   const holes = ids.every((id) => d.sculpt?.shapes[id]?.hole);
   const anyHole = ids.some((id) => d.sculpt?.shapes[id]?.hole);
-  const two = ids.length === 2 && canGroup(d, ids);
+  const twoSolids = ids.length === 2 && canGroup(d, ids) && !anyHole;
   const carrying = useStore((x) => !!x.sculpt.carrying);
   const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
   return (
@@ -637,8 +700,8 @@ function MultiCard({ ids }: { ids: string[] }) {
         </button>
       </div>
       <SelectionList ids={ids} />
-      {two && <TwoShapeChoices ids={ids as [string, string]} />}
-      {!two && canGroup(d, ids) && (
+      {twoSolids && <TwoShapeChoices ids={ids as [string, string]} />}
+      {!twoSolids && canGroup(d, ids) && (
         <div className="combine-box" data-testid="combine-box">
           <p className="note">{t(anyHole && !holes ? 'sculpt.combineCut' : 'sculpt.combineJoin')}</p>
           <button className="primary" onClick={groupSelected} title={`${t('sculpt.tool.group')} (Ctrl+G)`} data-testid="multi-group">
@@ -653,7 +716,7 @@ function MultiCard({ ids }: { ids: string[] }) {
           <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
             {t('sculpt.hull')}
           </button>
-          {!two && (
+          {!twoSolids && (
             <button onClick={intersectSelected} title={t('sculpt.intersectHelp')} data-testid="multi-intersect">
               {t('sculpt.intersect')}
             </button>
@@ -683,6 +746,8 @@ function Overview() {
   const t = useT();
   const n = useStore((s) => s.design.sculpt?.order.length ?? 0);
   const name = useStore((s) => s.design.name.trim());
+  const inMission = useStore((s) => isShapesMissionId(s.design.mission?.id));
+  const [missionsOpen, setMissionsOpen] = useState(false);
   const many = n > 1;
   return (
     <section data-testid="sculpt-overview">
@@ -694,6 +759,28 @@ function Overview() {
         <button onClick={selectAllShapes} title={t('sculpt.selectAllHelp')} data-testid="select-all">
           {t('sculpt.selectAll')}
         </button>
+      )}
+      {!inMission && (
+        <div className="sm-card-entry">
+          <button
+            type="button"
+            className="link"
+            onClick={() => setMissionsOpen((v) => !v)}
+            aria-expanded={missionsOpen}
+            data-testid="sculpt-card-missions"
+          >
+            <Icon name="ruler" size={14} /> {t('sm.tryMission')}
+          </button>
+          {missionsOpen && (
+            <ShapesMissionPicker
+              compact
+              onPick={(id) => {
+                setMissionsOpen(false);
+                void switchToShapesMission(id);
+              }}
+            />
+          )}
+        </div>
       )}
     </section>
   );

@@ -15,6 +15,7 @@ import { productionBatches, productionDifferences, type BatchItem } from '../exp
 import { downloadText, safeName } from '../ui/download';
 import { MATERIALS } from '../model/materials';
 import { MISSIONS, missionById } from '../easy/missions';
+import { SHAPES_MISSION_IDS, SHAPES_MISSION_METAS, shapesMissionMetaById } from '../sculpt/missionDefs';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { Design } from '../model/types';
 import type { PreparedSheet } from '../export/prepare';
@@ -225,7 +226,7 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                     type="checkbox"
                     checked={!c.missions}
                     onChange={async (e) => {
-                      await api.patchClass(c.id, { missions: e.target.checked ? null : [...MISSIONS.map((m) => m.id), ...PLAIN_IDS] });
+                      await api.patchClass(c.id, { missions: e.target.checked ? null : [...MISSIONS.map((m) => m.id), ...SHAPES_MISSION_METAS.map((m) => m.id), ...PLAIN_IDS] });
                       reload();
                     }}
                     data-testid="class-missions-all"
@@ -248,6 +249,32 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                       {t(m.title)}
                     </label>
                   ))}
+                {/* Shapes math missions (backwards-compatible: a list naming none offers all) */}
+                {c.missions &&
+                  SHAPES_MISSION_METAS.map((m) => {
+                    const hasShapes = c.missions!.some((k) => SHAPES_MISSION_IDS.has(k));
+                    const checked = !hasShapes || c.missions!.includes(m.id);
+                    return (
+                      <label key={m.id} className="check">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={async (e) => {
+                            const others = c.missions!.filter((k) => !SHAPES_MISSION_IDS.has(k));
+                            const curShapes = hasShapes ? c.missions!.filter((k) => SHAPES_MISSION_IDS.has(k)) : SHAPES_MISSION_METAS.map((x) => x.id);
+                            const nextShapes = e.target.checked ? [...new Set([...curShapes, m.id])] : curShapes.filter((x) => x !== m.id);
+                            await api.patchClass(c.id, { missions: [...others, ...nextShapes] });
+                            reload();
+                          }}
+                          data-testid={`class-mission-${m.id}`}
+                        />
+                        {t(m.title)}{' '}
+                        <span className={`sm-level-badge mini lv-${m.level}`}>
+                          {t(`sm.level.${m.level}` as 'sm.level.elementary')}
+                        </span>
+                      </label>
+                    );
+                  })}
                 {/* Guided's plain things (milestone 106); a list from before names none and offers them all */}
                 {c.missions &&
                   PLAIN_THINGS.map((x) => (
@@ -439,11 +466,11 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
                   <td dir="auto">
                     {s.title}
                     {s.superseded ? ` (${t('teach.replaced')})` : ''}
-                    {s.mission && missionById(s.mission) && (
-                      // the mission it was started from, and its goals met (milestone 40)
+                    {s.mission && (missionById(s.mission) ?? shapesMissionMetaById(s.mission)) && (
+                      // the mission it was started from, and its goals met (milestone 40 + Shapes math missions)
                       <small className="sub-mission" data-testid="sub-mission">
                         <br />
-                        {t(missionById(s.mission)!.title)}
+                        {t((missionById(s.mission) ?? shapesMissionMetaById(s.mission))!.title)}
                         {s.goalsTotal ? ` · ${t('teach.goals', { met: s.goalsMet ?? 0, total: s.goalsTotal })}` : ''}
                       </small>
                     )}

@@ -7,16 +7,19 @@ import { useStore } from '../store/store';
 import { generate, templateById } from '../templates/registry';
 import { createDesign, setMaterial } from '../model/ops';
 import { createWaffleDesign, isSculpture } from '../sculpt/ops';
+import { startShapesMission } from '../sculpt/missionDefs';
 import { missionById, startMission } from '../easy/missions';
 import type { MaterialProfile } from '../model/types';
 import type { SentenceValue } from '../sentence/model';
 
-/** `what`: '' (blank), 'shapes', 'sentence' or 'mission:<id>'. */
+/** `what`: '' (blank), 'shapes', 'shapes-mission:<id>', 'sentence' or 'mission:<id>'. */
 export function startWay(what: string, mat: MaterialProfile, sentence: Pick<SentenceValue, 'id' | 'params'>) {
   const s = useStore.getState();
+  const sm = what.startsWith('shapes-mission:') ? what.slice(15) : undefined;
   const ms = what.startsWith('mission:') ? missionById(what.slice(8)) : undefined;
   const tp = what === 'sentence' ? templateById(sentence.id) : null;
-  if (what === 'shapes') s.replaceDesign(createWaffleDesign(mat), false);
+  if (sm) s.replaceDesign(startShapesMission(sm, mat), false);
+  else if (what === 'shapes') s.replaceDesign(createWaffleDesign(mat), false);
   else if (ms) s.replaceDesign(startMission(ms, mat), false);
   else if (tp) s.replaceDesign(generate(tp, mat, sentence.params), false);
   else if (s.design.order.length || isSculpture(s.design)) {

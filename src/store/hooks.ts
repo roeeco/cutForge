@@ -240,6 +240,12 @@ export function handleKey(e: KeyboardEvent) {
         if (s.txnBase) return; // views cancel their own gestures
         // a board being drawn: the stage drops it (the tool stays)
         if (s.panelGhost?.drawing) return;
+        // ruler draft cancelled before exiting the tool
+        if (s.tool === 'ruler' && (s.ruler.draft3d || s.ruler.draft2d)) {
+          s.setRulerDraft3D(null);
+          s.setRulerDraft2D(null);
+          return;
+        }
         // *Add from an edge* (the Workshop brief, milestone 2): back to the board, still selected
         if (s.edgePick) return void s.set({ edgePick: null });
         // *Divide box…* open: closed, the Divider tool kept
@@ -247,6 +253,9 @@ export function handleKey(e: KeyboardEvent) {
         if (s.tool !== 'select') s.setTool('select');
         else if (s.selection) s.select(null);
         else if (s.view === 'solo') s.closeSolo();
+      } else if (!mod && !e.altKey && e.key.toLowerCase() === 'i') {
+        // Snapping Ruler shortcut works in both Quick build and Workshop across 3D, 2D, and solo
+        s.setTool(s.tool === 'ruler' ? 'select' : 'ruler');
       } else if (s.viewPrefs.mode === 'quick' && !mod && !e.altKey && e.key.length === 1 && QUICK_KEYS[e.key.toLowerCase()]) {
         // Quick build's actions (milestone 37)
         const a = QUICK_KEYS[e.key.toLowerCase()];
@@ -260,7 +269,8 @@ export function handleKey(e: KeyboardEvent) {
         const k = TOOL_KEYS[e.key.toLowerCase()];
         // the Shapes tool (milestone 75): P is a rectangle that makes a board, P again flat ↔ standing;
         // R, U, C and G choose the footprint and keep the operator
-        if (k === 'panel') {
+        if (k === 'ruler') s.setTool(s.tool === 'ruler' ? 'select' : 'ruler');
+        else if (k === 'panel') {
           if (s.view !== '3d') return;
           if (s.tool === 'panel') s.setBoardPose(s.panelPose === 'standing' ? 'flat' : 'standing');
           else {

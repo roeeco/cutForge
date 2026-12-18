@@ -64,16 +64,33 @@ export function alignShapes(d: Design, ids: string[], anchor: string, axis: 0 | 
 
 /**
  * Mirror the shapes across the middle of their box on `axis`: each one's position is reflected
- * and its turn reflected (S R S, a turn again); an extrusion's sketch is reflected too. Shapes
- * symmetric in their own axes (boxes, cylinders, prisms) come out exactly mirrored.
+ * and its turn reflected (S R S, a turn again); an extrusion's sketch is reflected too. Groups
+ * are expanded to their leaf descendants so mirroring a grouped half-sculpture reflects every
+ * member cleanly across the shared midpoint.
  */
 export function mirrorShapes(d: Design, ids: string[], axis: 0 | 1 | 2) {
   const sc = d.sculpt;
   if (!sc) return;
-  const box = unionBox(ids.map((id) => worldBox(sc, id)));
+  const targets: string[] = [];
+  const collect = (id: string) => {
+    const s = sc.shapes[id];
+    if (!s || s.locked) return;
+    if (s.kind === 'group') {
+      const unrotated = Math.abs(s.q[0]) + Math.abs(s.q[1]) + Math.abs(s.q[2]) < 1e-6;
+      const unstretched = !s.stretch || s.stretch.every((x) => Math.abs(x - 1) < 1e-6);
+      if (unrotated && unstretched && s.children?.length) {
+        for (const cid of s.children) collect(cid);
+        return;
+      }
+    }
+    if (!targets.includes(id)) targets.push(id);
+  };
+  for (const id of ids) collect(id);
+  if (!targets.length) return;
+  const box = unionBox(targets.map((id) => worldBox(sc, id)));
   if (!box) return;
   const mid = (box.min[axis] + box.max[axis]) / 2;
-  for (const id of ids) {
+  for (const id of targets) {
     const s = sc.shapes[id];
     if (!s) continue;
     const before = worldBox(sc, id);
@@ -105,16 +122,17 @@ export function mirrorShapes(d: Design, ids: string[], axis: 0 | 1 | 2) {
 
 /**
  * A quarter turn from the card (SHAPES_STUDIO_PLAN.md S1, the S0 run's torus that could not stand on its side): the
- * selection turned 90° about a world axis through its box's middle, its lowest point kept where it was, so a shape on
- * the floor stays on the floor.
+ * selection turned `deg`° about a world (or single-shape local) axis through its box's middle, its lowest point kept
+ * where it was, so a shape on the floor stays on the floor.
  */
-export function turnQuarter(d: Design, ids: string[], axis: 0 | 1 | 2, deg = 90) {
+export function turnQuarter(d: Design, ids: string[], axis: 0 | 1 | 2, deg = 90, opts?: { local?: boolean }) {
   const sc = d.sculpt;
   if (!sc || !ids.length) return;
   const b = unionBox(ids.map((id) => worldBox(sc, id)));
   if (!b) return;
   const centre: V3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-  const ax: V3 = axis === 0 ? [1, 0, 0] : axis === 1 ? [0, 1, 0] : [0, 0, 1];
+  const baseAx: V3 = axis === 0 ? [1, 0, 0] : axis === 1 ? [0, 1, 0] : [0, 0, 1];
+  const ax: V3 = opts?.local && ids.length === 1 && sc.shapes[ids[0]] ? qRot(worldPose(sc, ids[0]).q, baseAx) : baseAx;
   turnShapes(d, ids, ax, deg, centre);
   const after = unionBox(ids.map((id) => worldBox(sc, id)));
   if (after && Math.abs(after.min[1] - b.min[1]) > 1e-6) moveShapes(d, ids, [0, b.min[1] - after.min[1], 0]);

@@ -24,7 +24,7 @@ export function SculptRail() {
       aria-label={t(key)}
       onClick={() => {
         const s = useStore.getState();
-        if (s.view !== '3d') s.setView('3d');
+        if (s.view !== '3d' && id !== 'ruler') s.setView('3d');
         s.setTool(tool === id && id !== 'select' ? 'select' : id);
       }}
       data-testid={`sculpt-tool-${id}`}
@@ -39,20 +39,25 @@ export function SculptRail() {
   return (
     <nav className="rail" aria-label={t('tool.title')} data-testid="sculpt-rail">
       {btn('select', 'tool.select', 'select', 'V')}
+      {btn('ruler', 'tool.ruler', 'ruler', 'I')}
       {stage === 'shape' && (
         <>
           {btn('shapes', 'sculpt.tool.shapes', 'shapes', 'S')}
           {tools && btn('sketch', 'sculpt.tool.sketch', 'polygon', 'K')}
-          {tools && btn('radius', 'sculpt.tool.radius', 'curve', 'F')}
-          <div className="rail-sep" />
-          {/* P7: the magnet: new shapes stick to any face, turned to it */}
-          <button className={magnet ? 'on' : ''} aria-pressed={magnet} aria-label={t('sculpt.tool.magnet')} onClick={toggleMagnet} data-testid="sculpt-magnet">
-            <Icon name="magnet" />
-            <span className="tip" aria-hidden>
-              {t('sculpt.tool.magnet')}
-              <kbd>{'M'}</kbd>
-            </span>
-          </button>
+          {tools && ids.length > 0 && btn('radius', 'sculpt.tool.radius', 'curve', 'F')}
+          {(ids.length > 0 || tool === 'shapes') && (
+            <>
+              <div className="rail-sep" />
+              {/* P7: the magnet: new shapes stick to any face, turned to it */}
+              <button className={magnet ? 'on' : ''} aria-pressed={magnet} aria-label={t('sculpt.tool.magnet')} onClick={toggleMagnet} data-testid="sculpt-magnet">
+                <Icon name="magnet" />
+                <span className="tip" aria-hidden>
+                  {t('sculpt.tool.magnet')}
+                  <kbd>{'M'}</kbd>
+                </span>
+              </button>
+            </>
+          )}
           {canGroup(d, ids) && (
             <button aria-label={t('sculpt.tool.group')} onClick={groupSelected} data-testid="sculpt-group">
               <Icon name="group" />

@@ -6,6 +6,7 @@ import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
 
 import { combineAs, deleteShapes, duplicateShapes, groupShapes, hullShapes, intersectShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
+import { turnQuarter } from '../arrange';
 
 const st = () => useStore.getState();
 
@@ -176,6 +177,7 @@ export function toggleAlignMode() {
 }
 
 export function toggleAlignFaces() {
+  if (selectedShapeIds(st().selection).length === 0) return;
   const cur = st().sculpt.alignFaces;
   st().setSculpt({ alignFaces: cur ? null : {}, alignMode: false, carrying: false });
 }
@@ -273,6 +275,10 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   if (e.key === 'Escape') {
     if (s.txnBase || s.pending) return true;
+    if (s.tool === 'ruler' && s.ruler.draft3d) {
+      s.setRulerDraft3D(null);
+      return true;
+    }
     if (s.sculpt.makeChooserOpen) {
       s.setSculpt({ makeChooserOpen: false });
       return true;
@@ -311,12 +317,13 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   // Sketch, Radius and the protractor are Workshop's (ONE_FRAME_PLAN.md U5)
   const tools = featureState('sculpt.tools') === 'show';
-  if (!mod && key === 'p' && s.sculpt.stage === 'shape' && tools) {
+  const hasSel = selectedShapeIds(s.selection).length > 0;
+  if (!mod && key === 'p' && s.sculpt.stage === 'shape' && tools && hasSel) {
     s.setSculpt({ protractor: s.sculpt.protractor ? null : {} });
     return true;
   }
   // the workplane (milestone 121): W picks a face, Shift+W looks straight at it, D drops the selection onto it
-  if (!mod && key === 'w' && s.sculpt.stage === 'shape') {
+  if (!mod && key === 'w' && s.sculpt.stage === 'shape' && hasSel) {
     if (e.shiftKey) lookAtWorkplane();
     else s.setSculpt({ picking: !s.sculpt.picking });
     return true;
@@ -330,7 +337,17 @@ export function sculptKey(e: KeyboardEvent): boolean {
     toggleSculptOrtho();
     return true;
   }
+  if (key === 'i') {
+    s.setTool(s.tool === 'ruler' ? 'select' : 'ruler');
+    return true;
+  }
   if (s.sculpt.stage !== 'shape') return false;
+  if (key === 'r' && s.sculpt.stage === 'shape' && hasSel) {
+    const ids = selectedShapeIds(s.selection);
+    const deg = e.shiftKey ? -45 : 45;
+    s.apply((dd) => turnQuarter(dd as Design, ids, 1, deg, { local: !s.sculpt.rotateWorld }));
+    return true;
+  }
   if (key === 't') {
     toggleSeeThrough();
     return true;
@@ -349,15 +366,16 @@ export function sculptKey(e: KeyboardEvent): boolean {
   }
   const keys: Record<string, 'select' | 'shapes' | 'sketch' | 'radius'> = { v: 'select', s: 'shapes', k: 'sketch', f: 'radius' };
   if (keys[key] && (tools || key === 'v' || key === 's')) {
+    if (key === 'f' && !hasSel) return false;
     if (s.view !== '3d' && key !== 'v') s.setView('3d');
     s.setTool(keys[key]);
     return true;
   }
-  if (key === 'h') {
+  if (key === 'h' && (s.tool === 'shapes' || hasSel)) {
     toggleHole();
     return true;
   }
-  if (key === 'm') {
+  if (key === 'm' && (s.tool === 'shapes' || hasSel)) {
     toggleMagnet();
     return true;
   }
