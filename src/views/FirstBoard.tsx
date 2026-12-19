@@ -62,7 +62,7 @@ export function freeMiddle(stage: HTMLElement): number | null {
   const c = stage.getBoundingClientRect();
   if (!c.width) return null;
   let left = 0, right = c.width;
-  for (const el of document.querySelectorAll('.rail, .shapes-sidebar, .card-dock .card')) {
+  for (const el of document.querySelectorAll('.rail, .card-dock .card')) {
     const b = el.getBoundingClientRect();
     if (!b.width || b.bottom < c.top || b.top > c.bottom) continue;
     if ((b.left + b.right) / 2 - c.left < c.width / 2) left = Math.max(left, b.right - c.left);

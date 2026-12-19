@@ -93,6 +93,7 @@ export function StartScreen() {
   // the newest design kept in this browser, for *Keep working* when no design is open
   const [recent, setRecent] = useState<DesignMeta | null>(null);
   const [hasLibrary, setHasLibrary] = useState(false);
+  const [designsOpen, setDesignsOpen] = useState(false);
   useEffect(() => {
     listDesigns()
       .then((l) => {
@@ -135,7 +136,10 @@ export function StartScreen() {
   };
   const start = (what: string) => startWay(what, mat, sentence);
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
-  const toLibrary = () => document.getElementById('start-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const toLibrary = () => {
+    setDesignsOpen(true);
+    requestAnimationFrame(() => document.getElementById('start-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   const chips = (
     <div className="mat-chips" role="radiogroup" aria-label={t('start.material')}>
@@ -198,28 +202,6 @@ export function StartScreen() {
 
         <StartModes />
 
-        {/* keep working: the design open now (opened from the project menu), else the newest one kept here */}
-        {(open || recent) && (
-          <div className="keep-strip" data-testid="keep-strip">
-            <span className="art" aria-hidden>
-              {keepImg && <img src={keepImg} alt="" />}
-            </span>
-            <span className="cap">
-              <strong dir="auto">{(open ? open.name : recent!.name) || t('top.untitled')}</strong>
-              <small>{open ? t('start.openNow', { material: t(open.material.nameKey as 'mat.ply3') }) : t('start.edited', { date: date(recent!.updatedAt) })}</small>
-            </span>
-            {open ? (
-              <button className="primary" onClick={() => useStore.setState({ needsMaterial: false })} data-testid="lib-back">
-                {t('start.continue')}
-              </button>
-            ) : (
-              <button className="primary" onClick={() => void openFromLibrary(recent!.id)} data-testid="keep-open">
-                {t('start.continue')}
-              </button>
-            )}
-          </div>
-        )}
-
         {library && standardsOk ? (
           <Standards m={mat} onBack={() => setLibrary(false)} />
         ) : (
@@ -277,9 +259,31 @@ export function StartScreen() {
         {/* milestone 158: the presets saved in this browser, each a card of its own, started in the board chosen above */}
         {!quick && <MyPresets material={mat} />}
 
+        {/* keep working: the design open now (opened from the project menu), else the newest one kept here */}
+        {(open || recent) && (
+          <div className="keep-strip" data-testid="keep-strip">
+            <span className="art" aria-hidden>
+              {keepImg && <img src={keepImg} alt="" />}
+            </span>
+            <span className="cap">
+              <strong dir="auto">{(open ? open.name : recent!.name) || t('top.untitled')}</strong>
+              <small>{open ? t('start.openNow', { material: t(open.material.nameKey as 'mat.ply3') }) : t('start.edited', { date: date(recent!.updatedAt) })}</small>
+            </span>
+            {open ? (
+              <button className="primary" onClick={() => useStore.setState({ needsMaterial: false })} data-testid="lib-back">
+                {t('start.continue')}
+              </button>
+            ) : (
+              <button className="primary" onClick={() => void openFromLibrary(recent!.id)} data-testid="keep-open">
+                {t('start.continue')}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* milestone 86: the designs kept in this browser; *Your designs* in the header scrolls here */}
         <div id="start-library" className="cs-library">
-          <Library />
+          <Library open={designsOpen} onOpenChange={setDesignsOpen} />
         </div>
 
         <div className="start-foot">

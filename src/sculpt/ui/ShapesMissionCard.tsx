@@ -112,12 +112,8 @@ export function ShapesMissionCard() {
     const measure = () => {
       const main = mainEl.getBoundingClientRect();
       const rail = document.querySelector('.rail')?.getBoundingClientRect();
-      const sidebar = document.querySelector('.shapes-sidebar')?.getBoundingClientRect();
       const outliner = document.querySelector('.shapes-outliner')?.getBoundingClientRect();
-      const topEnd = Math.max(
-        rail?.height ? rail.bottom : main.top,
-        sidebar?.height ? sidebar.bottom : main.top,
-      );
+      const topEnd = rail?.height ? rail.bottom : main.top;
       const outlinerH = outliner?.height ? outliner.height + 8 : 0;
       setRoom(Math.max(150, main.bottom - 16 - outlinerH - (topEnd + 12)));
     };
@@ -126,10 +122,8 @@ export function ShapesMissionCard() {
     ro?.observe(mainEl);
     const observePeers = () => {
       const rail = document.querySelector('.rail');
-      const sidebar = document.querySelector('.shapes-sidebar');
       const outliner = document.querySelector('.shapes-outliner');
       if (rail) ro?.observe(rail);
-      if (sidebar) ro?.observe(sidebar);
       if (outliner) ro?.observe(outliner);
     };
     observePeers();

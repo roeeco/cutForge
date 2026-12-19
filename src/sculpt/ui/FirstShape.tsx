@@ -63,24 +63,12 @@ export function FirstShapeCard() {
     const raf = requestAnimationFrame(place);
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     ro?.observe(stage);
-    const observeFlanks = () => {
-      const dock = document.querySelector('.card-dock');
-      const sidebar = document.querySelector('.shapes-sidebar');
-      if (dock) ro?.observe(dock);
-      if (sidebar) ro?.observe(sidebar);
-    };
-    observeFlanks();
-    const main = stage.closest('.main');
-    const mo = typeof MutationObserver === 'undefined' || !main ? null : new MutationObserver(() => {
-      observeFlanks();
-      place();
-    });
-    if (main && mo) mo.observe(main, { childList: true });
+    const dock = document.querySelector('.card-dock');
+    if (dock) ro?.observe(dock);
     window.addEventListener('resize', place);
     return () => {
       cancelAnimationFrame(raf);
       ro?.disconnect();
-      mo?.disconnect();
       window.removeEventListener('resize', place);
     };
   }, []);

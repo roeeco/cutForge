@@ -30,32 +30,17 @@ export function ShapesOutliner() {
       const main = mainEl?.getBoundingClientRect();
       if (!main) return;
       const rail = document.querySelector('.rail')?.getBoundingClientRect();
-      const sidebar = document.querySelector('.shapes-sidebar')?.getBoundingClientRect();
-      const topEnd = Math.max(
-        rail?.height ? rail.bottom : main.top,
-        sidebar?.height ? sidebar.bottom : main.top,
-      );
+      const topEnd = rail?.height ? rail.bottom : main.top;
       setRoom(Math.max(160, main.bottom - 16 - (topEnd + 12)));
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (mainEl) ro?.observe(mainEl);
-    const observeSide = () => {
-      const sidebar = document.querySelector('.shapes-sidebar');
-      const rail = document.querySelector('.rail');
-      if (sidebar) ro?.observe(sidebar);
-      if (rail) ro?.observe(rail);
-    };
-    observeSide();
-    const mo = typeof MutationObserver === 'undefined' || !mainEl ? null : new MutationObserver(() => {
-      observeSide();
-      measure();
-    });
-    if (mainEl && mo) mo.observe(mainEl, { childList: true });
+    const rail = document.querySelector('.rail');
+    if (rail) ro?.observe(rail);
     window.addEventListener('resize', measure);
     return () => {
       ro?.disconnect();
-      mo?.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [open, stage]);

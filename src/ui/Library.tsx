@@ -59,11 +59,26 @@ export async function openFromLibrary(id: string) {
   useStore.getState().replaceDesign(migrateDesign(raw), false);
 }
 
-export function Library() {
+export function Library({
+  defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+} = {}) {
   const t = useT();
   const lang = useStore((s) => s.lang);
   const [list, setList] = useState<{ live: DesignMeta[]; deleted: DesignMeta[] } | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const isOpen = controlledOpen ?? innerOpen;
+  const toggleOpen = () => {
+    const next = !isOpen;
+    if (controlledOpen === undefined) setInnerOpen(next);
+    onOpenChange?.(next);
+  };
   // the design open in the editor (it cannot be deleted while it is open)
   const openId = useStore((s) => (s.design.order.length ? s.design.id : null));
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
@@ -155,45 +170,61 @@ export function Library() {
   };
   return (
     <section className="library" data-testid="library">
-      <p className="step-label">{t('lib.title')}</p>
-      {/* milestone 87: grouped by project, then the designs in none */}
-      {projects
-        .filter((p) => list.live.some((m) => m.projectId === p.id))
-        .map((p) => (
-          <div key={p.id} className="lib-project" data-testid={`lib-project-${p.name}`}>
-            <p className="lib-project-name">
-              <Icon name="open" size={14} /> {p.name}
-            </p>
-            <div className="lib-grid">{list.live.map((m, i) => (m.projectId === p.id ? card(m, i) : null))}</div>
-          </div>
-        ))}
-      <div className="lib-grid">{list.live.map((m, i) => (!m.projectId || !projects.some((p) => p.id === m.projectId) ? card(m, i) : null))}</div>
-      <p className="note">{t('lib.whereKept')}</p>
-      {list.deleted.length > 0 && (
-        <>
-          <button className="link" onClick={() => setShowDeleted((v) => !v)} aria-expanded={showDeleted} data-testid="lib-deleted-toggle">
-            {t('lib.deleted', { n: list.deleted.length })}
-          </button>
-          {showDeleted && (
-            <ul className="lib-deleted">
-              {list.deleted.map((m, i) => (
-                <li key={m.id}>
-                  <span dir="auto">{m.name || t('top.untitled')}</span>
-                  <button
-                    className="link"
-                    onClick={async () => {
-                      await setDeleted(m.id, false);
-                      await reload();
-                    }}
-                    data-testid={`lib-restore-${i}`}
-                  >
-                    {t('lib.restore')}
-                  </button>
-                </li>
-              ))}
-            </ul>
+      <button
+        type="button"
+        className="lib-toggle"
+        aria-expanded={isOpen}
+        onClick={toggleOpen}
+        data-testid="lib-toggle"
+      >
+        <span className={isOpen ? 'lib-chev open' : 'lib-chev'} aria-hidden>
+          <Icon name="chevRight" size={16} />
+        </span>
+        <span className="lib-toggle-title">{t('lib.title')}</span>
+        <span className="lib-count">{list.live.length}</span>
+      </button>
+      {isOpen && (
+        <div className="lib-body">
+          {/* milestone 87: grouped by project, then the designs in none */}
+          {projects
+            .filter((p) => list.live.some((m) => m.projectId === p.id))
+            .map((p) => (
+              <div key={p.id} className="lib-project" data-testid={`lib-project-${p.name}`}>
+                <p className="lib-project-name">
+                  <Icon name="open" size={14} /> {p.name}
+                </p>
+                <div className="lib-grid">{list.live.map((m, i) => (m.projectId === p.id ? card(m, i) : null))}</div>
+              </div>
+            ))}
+          <div className="lib-grid">{list.live.map((m, i) => (!m.projectId || !projects.some((p) => p.id === m.projectId) ? card(m, i) : null))}</div>
+          <p className="note">{t('lib.whereKept')}</p>
+          {list.deleted.length > 0 && (
+            <>
+              <button className="link" onClick={() => setShowDeleted((v) => !v)} aria-expanded={showDeleted} data-testid="lib-deleted-toggle">
+                {t('lib.deleted', { n: list.deleted.length })}
+              </button>
+              {showDeleted && (
+                <ul className="lib-deleted">
+                  {list.deleted.map((m, i) => (
+                    <li key={m.id}>
+                      <span dir="auto">{m.name || t('top.untitled')}</span>
+                      <button
+                        className="link"
+                        onClick={async () => {
+                          await setDeleted(m.id, false);
+                          await reload();
+                        }}
+                        data-testid={`lib-restore-${i}`}
+                      >
+                        {t('lib.restore')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
-        </>
+        </div>
       )}
     </section>
   );

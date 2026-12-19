@@ -133,7 +133,7 @@ export function GuidedStart() {
           </button>
         </div>
       )}
-      {all && <Library />}
+      {all && <Library defaultOpen />}
       {hasOpen && !recent.length && (
         <button className="lib-back" onClick={() => useStore.setState({ needsMaterial: false })} data-testid="g-back">
           {t('g.start.back')}

@@ -18,7 +18,7 @@ import { MissionPanel } from './easy/InsideUI';
 import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
-import { LazySculptView, LazyShapesMissionCard, LazyShapesOutliner, LazyShapesSidebar, LazySketchView, LazySolidStatsBar } from './sculpt/ui/lazy';
+import { LazySculptView, LazyShapesMissionCard, LazyShapesOutliner, LazySketchView, LazySolidStatsBar } from './sculpt/ui/lazy';
 import { isSculpture, shapeViewHosts } from './sculpt/ops';
 import { isShapesMissionId } from './sculpt/missionDefs';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
@@ -187,7 +187,6 @@ export function App() {
             )}
           </main>
           <Toolbar />
-          {view === '3d' && sculpture && shapeStage && <LazyShapesSidebar />}
           {sculpture && view !== 'sketch' && <LazySolidStatsBar />}
           <StepAddBar />
           <Inspector />
