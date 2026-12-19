@@ -5,7 +5,7 @@
 // way, the owner's request of 6 December 2026 (STANDARD_LIBRARY_PLAN.md §8, question 1), is the one gallery: the library
 // of standard packages opens in this screen's frame, its header and *Keep working* staying. Guided has its own gallery
 // (GuidedStart).
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TOUR_OFFERED } from '../tour/TourNudge';
 import { tourDone, useStore, useT } from '../store/store';
 import { defaults, templateById } from '../templates/registry';
@@ -16,7 +16,6 @@ import { CARDSTOCK_MATERIAL, DEFAULT_MATERIAL, MATERIALS } from '../model/materi
 import { Library, openFromLibrary } from './Library';
 import { MyPresets } from './PresetEditor';
 import type { MaterialProfile } from '../model/types';
-import type { MsgKey } from '../i18n';
 import { Icon, Logo } from './icons';
 import { startWay } from './startWay';
 import { designPicture, MISSION_PROP } from '../views/picture';
@@ -55,14 +54,14 @@ const pic = (name: string) => `${import.meta.env.BASE_URL}welcome/${name}`;
 /** A material's chip picture: its cut edge close up (*mat.corr16* → mat-corr16.jpg). */
 const chipPic = (m: MaterialProfile) => pic(`${m.nameKey.replace(/^mat\./, 'mat-')}.jpg`);
 
-/** A material's short name for its chip (*Corrugated 1.6*); the full one is its label. */
-const shortName = (m: MaterialProfile) => m.nameKey.replace(/^mat\./, 'mat.short.') as MsgKey;
-
 export function StartScreen() {
   const t = useT();
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   const [matId, setMatId] = useState(DEFAULT_MATERIAL.id);
+  const [matMenuOpen, setMatMenuOpen] = useState(false);
+  const matDropRef = useRef<HTMLDivElement>(null);
+  const matTriggerRef = useRef<HTMLButtonElement>(null);
   const [sentence, setSentence] = useState<SentenceValue>(() => ({ id: 'box', params: defaults(templateById('box')!) }));
   const [notes, setNotes] = useState<Change[]>([]);
   // Quick build's *Follow a mission*: the mission shown in the composer until Start mission or *Back to the sentence*
@@ -126,6 +125,28 @@ export function StartScreen() {
     };
   }, [recent, open]);
 
+  useEffect(() => {
+    if (!matMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (matDropRef.current && !matDropRef.current.contains(e.target as Node)) {
+        setMatMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMatMenuOpen(false);
+        matTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [matMenuOpen]);
+
   // the material sets what the sentence can say: a word this material cannot make becomes what it can, with a note
   const pickMaterial = (id: string) => {
     const m = MATERIALS.find((x) => x.id === id)!;
@@ -133,6 +154,7 @@ export function StartScreen() {
     setMatId(id);
     setSentence({ id: r.def.id, params: r.params });
     setNotes(r.changes);
+    setMatMenuOpen(false);
   };
   const start = (what: string) => startWay(what, mat, sentence);
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
@@ -141,27 +163,61 @@ export function StartScreen() {
     requestAnimationFrame(() => document.getElementById('start-library')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
-  const chips = (
-    <div className="mat-chips" role="radiogroup" aria-label={t('start.material')}>
-      {MATERIALS.map((m) => (
-        <button
-          key={m.id}
-          type="button"
-          className="mat-chip"
-          role="radio"
-          aria-checked={m.id === matId}
-          aria-label={t(m.nameKey as 'mat.ply3')}
-          title={m.kind === 'plywood' ? t('mat.joints.ply') : t('mat.joints.paper')}
-          onClick={() => pickMaterial(m.id)}
-          onDoubleClick={() => start('')}
-          data-testid={`mat-${m.id}`}
-        >
-          <span className="swatch" aria-hidden>
-            <img src={chipPic(m)} alt="" />
-          </span>
-          {t(shortName(m))}
-        </button>
-      ))}
+  const materialDropdown = (
+    <div className="mat-dropdown" ref={matDropRef}>
+      <button
+        ref={matTriggerRef}
+        type="button"
+        className={`mat-dd-trigger${matMenuOpen ? ' open' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={matMenuOpen}
+        aria-label={`${t('start.material')}: ${t(mat.nameKey as 'mat.ply3')}`}
+        onClick={() => setMatMenuOpen((v) => !v)}
+        data-testid="mat-dropdown-trigger"
+      >
+        <span className="mat-dd-thumb" aria-hidden>
+          <img src={chipPic(mat)} alt="" />
+        </span>
+        <span className="mat-dd-text">
+          <span className="mat-dd-kicker">{t('start.material')}</span>
+          <strong>{t(mat.nameKey as 'mat.ply3')}</strong>
+          <small>{t(mat.kind === 'plywood' ? 'mat.joints.ply' : 'mat.joints.paper')}</small>
+        </span>
+        <span className="mat-dd-chev" aria-hidden>
+          <Icon name="chevDown" size={18} />
+        </span>
+      </button>
+      {matMenuOpen && (
+        <div className="mat-dd-menu" role="listbox" aria-label={t('start.material')} data-testid="mat-dropdown-menu">
+          {MATERIALS.map((m) => {
+            const active = m.id === matId;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={`mat-dd-opt${active ? ' on' : ''}`}
+                role="option"
+                aria-selected={active}
+                onClick={() => pickMaterial(m.id)}
+                data-testid={`mat-${m.id}`}
+              >
+                <span className="mat-dd-opt-pic" aria-hidden>
+                  <img src={chipPic(m)} alt="" />
+                </span>
+                <span className="mat-dd-opt-cap">
+                  <strong>{t(m.nameKey as 'mat.ply3')}</strong>
+                  <small>{t(m.kind === 'plywood' ? 'mat.joints.ply' : 'mat.joints.paper')}</small>
+                </span>
+                {active && (
+                  <span className="mat-dd-check" aria-hidden>
+                    <Icon name="check" size={15} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
   // the three ways in, equal: describe it (the composer), start blank, build from shapes (Workshop), all in the material chosen above
@@ -206,12 +262,9 @@ export function StartScreen() {
           <Standards m={mat} onBack={() => setLibrary(false)} />
         ) : (
         <>
-        <h1 id="start-title">{t('start.title')}</h1>
-        <div className="cs-mats">
-          <span className="cs-mats-label" aria-hidden>
-            {t('start.material')}
-          </span>
-          {chips}
+        <div className="cs-hero-row">
+          <h1 id="start-title">{t('start.title')}</h1>
+          {materialDropdown}
         </div>
 
         <div className="cs-top">
