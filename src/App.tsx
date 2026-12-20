@@ -44,6 +44,7 @@ const PopupApp = preloadable(() => import('./popup/PopupApp').then((m) => m.Popu
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
+const PresetShots = lazy(() => import('./dev/PresetShots').then((m) => ({ default: m.PresetShots })));
 const StandardsDev = lazy(() => import('./dev/StandardsDev').then((m) => ({ default: m.StandardsDev })));
 /** What shows while a part loads: the same quiet placeholder as the app's own first load, a spinner if it takes long. */
 const Loading = () => <div className="loading" aria-busy="true" />;
@@ -143,6 +144,13 @@ export function App() {
     return (
       <Suspense fallback={<Loading />}>
         <StandardsDev />
+      </Suspense>
+    );
+  // one preset at a time in the welcome screen's 3D look, for its picture (tools/render-presets.mjs): `?presetshots`
+  if (import.meta.env.DEV && location.search.includes('presetshots'))
+    return (
+      <Suspense fallback={<Loading />}>
+        <PresetShots />
       </Suspense>
     );
   // the presets' contact sheet (milestone 146), in development: `?presets&mat=<id>`
