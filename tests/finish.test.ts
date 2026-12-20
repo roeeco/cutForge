@@ -26,9 +26,10 @@ beforeEach(() => {
 });
 
 describe('ready to cut, worked out once', () => {
-  it('nothing to cut yet: empty, and no badge', () => {
+  it('nothing to cut yet: empty, not ready to cut, and no badge', () => {
     const d = createDesign();
-    expect(readyOf(d)).toMatchObject({ empty: true, ok: true, blockers: [] });
+    // EDITOR_CLARITY_PLAN.md P0 output protection: an empty design has no file to send, so it is not ready
+    expect(readyOf(d)).toMatchObject({ empty: true, ok: false, blockers: [] });
   });
 
   it('a board too big for its sheet stops the cut; its fix makes it ready', () => {
