@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="500mm" height="300mm" viewBox="0 0 500 300">
   <g id="SCORE" fill="none" stroke="#0000FF" stroke-width="0.1">
-    <path d="M5 175.3 L60 175.3"/>
+    <path d="M6 175.3 L58.75 175.3"/>
     <path d="M6.5 75.8 L58.4 75.8"/>
-    <path d="M59.5 175.3 L139.5 175.3"/>
-    <path d="M139 175.3 L194 175.3"/>
+    <path d="M60.25 175.3 L138.75 175.3"/>
+    <path d="M140.25 175.3 L193 175.3"/>
     <path d="M140.6 75.8 L192.5 75.8"/>
-    <path d="M193.5 175.3 L273.5 175.3"/>
+    <path d="M194.25 175.3 L272.75 175.3"/>
     <path d="M272.75 175.3 L272.75 75.8"/>
     <path d="M272.5 21.8 L194.5 21.8"/>
     <path d="M273.5 76.05 L193.5 76.05"/>

@@ -154,30 +154,37 @@ export function PopupArtworkEditor({
 
       {isVSlot && lastingLayer ? (
         <>
-          <div className="popup-vslot-mount">
-            <div className="popup-field">
-              <span>{t('popup.vslotMount')}</span>
-              <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotMount')}>
-                <button type="button" aria-pressed={vslotMount(selected) === 'slot'} onClick={() => put({ ...lastingLayer, mount: 'slot' })}>{t('popup.mountSlot')}</button>
-                <button type="button" aria-pressed={vslotMount(selected) === 'tab'} onClick={() => put({ ...lastingLayer, mount: 'tab' })}>{t('popup.mountTab')}</button>
-              </div>
-            </div>
-            <div className="popup-field">
-              <span>{t('popup.vslotFacing')}</span>
-              <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotFacing')}>
-                <button type="button" aria-pressed={vslotDir(selected) === 1} onClick={() => put({ ...lastingLayer, dir: 1 })}>{t('popup.facingForward')}</button>
-                <button type="button" aria-pressed={vslotDir(selected) === -1} onClick={() => put({ ...lastingLayer, dir: -1 })}>{t('popup.facingReverse')}</button>
-              </div>
-            </div>
-            {changeDimension(t('popup.vslotFold'), Math.round(vslotFold(selected) * 100), Math.round(VSLOT_FOLD_MIN * 100), Math.round(VSLOT_FOLD_MAX * 100),
-              (n) => ({ ...lastingLayer, fold: Math.round(clamp(n, VSLOT_FOLD_MIN * 100, VSLOT_FOLD_MAX * 100)) / 100 }), '%')}
-          </div>
           {changeDimension(t('popup.spinePosition'), selected.x, STEP_EDGE, size.width - STEP_EDGE,
             (n) => moveLayer(lastingLayer, n, 0, size))}
           {widthLimits && changeDimension(t('popup.width'), selected.w, widthLimits.min, widthLimits.max,
             (n) => resizeLayer(lastingLayer, n, 'w', size))}
           {heightLimits && changeDimension(t('popup.height'), selected.h, heightLimits.min, heightLimits.max,
             (n) => resizeLayer(lastingLayer, n, 'h', size))}
+          <Disclosure
+            icon="sliders"
+            title={t('popup.mounting')}
+            summary={`${t(vslotMount(selected) === 'slot' ? 'popup.mountSlot' : 'popup.mountTab')} · ${Math.round(vslotFold(selected) * 100)}%`}
+            testId="popup-mounting-section"
+          >
+            <div className="popup-vslot-mount">
+              <div className="popup-field">
+                <span>{t('popup.vslotMount')}</span>
+                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotMount')}>
+                  <button type="button" aria-pressed={vslotMount(selected) === 'slot'} onClick={() => put({ ...lastingLayer, mount: 'slot' })}>{t('popup.mountSlot')}</button>
+                  <button type="button" aria-pressed={vslotMount(selected) === 'tab'} onClick={() => put({ ...lastingLayer, mount: 'tab' })}>{t('popup.mountTab')}</button>
+                </div>
+              </div>
+              <div className="popup-field">
+                <span>{t('popup.vslotFacing')}</span>
+                <div className="popup-segments is-two" role="group" aria-label={t('popup.vslotFacing')}>
+                  <button type="button" aria-pressed={vslotDir(selected) === 1} onClick={() => put({ ...lastingLayer, dir: 1 })}>{t('popup.facingForward')}</button>
+                  <button type="button" aria-pressed={vslotDir(selected) === -1} onClick={() => put({ ...lastingLayer, dir: -1 })}>{t('popup.facingReverse')}</button>
+                </div>
+              </div>
+              {changeDimension(t('popup.vslotFold'), Math.round(vslotFold(selected) * 100), Math.round(VSLOT_FOLD_MIN * 100), Math.round(VSLOT_FOLD_MAX * 100),
+                (n) => ({ ...lastingLayer, fold: Math.round(clamp(n, VSLOT_FOLD_MIN * 100, VSLOT_FOLD_MAX * 100)) / 100 }), '%')}
+            </div>
+          </Disclosure>
         </>
       ) : (
         <>
@@ -230,7 +237,7 @@ export function PopupArtworkEditor({
               (n) => ({ ...lastingLayer, stepHeight: round(clamp(n, STEP_H_MIN, STEP_H_MAX)) }))}
             {!stepMounted && isStand && changeDimension(t('popup.standHeight'), standHeight(selected), TAB, STAND_H_MAX,
               (n) => ({ ...lastingLayer, riserHeight: round(clamp(n, TAB, STAND_H_MAX)) }))}
-            {isRaised && changeDimension(t('popup.lift'), selected.lift, 0, 42,
+            {(isRaised || Boolean(lastingLayer.lift)) && changeDimension(t('popup.lift'), selected.lift, 0, 42,
               (n) => ({ ...lastingLayer, lift: round(clamp(n, 0, 42)) }))}
             {artPosition && changeDimension(t('popup.position'), round(artLeft(selected)), artPosition.min, artPosition.max,
               (n) => moveArtLeft(lastingLayer, n, size))}

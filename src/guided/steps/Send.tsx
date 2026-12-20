@@ -25,15 +25,19 @@ import { AddBar } from '../../ui/AddBar';
 import { Bare, BareBar } from './Decorate';
 import { guidedApply } from '../apply';
 import { shown, useFeature } from '../../easy/features';
+import { liveReadyOf, readyOf, type Ready } from '../../easy/ready';
+import { isStaleOrUnmade } from '../../make/can';
+import { navigateSculptStep } from '../../ui/steps';
 
 /** The blocking problems now. */
 export const blockers = (d: Design) => validate(d).filter(blocking);
 
-function CheckList({ d }: { d: Design }) {
+function CheckList({ d, readyState }: { d: Design; readyState: Ready }) {
   const t = useT();
   const locked = useStore((s) => !!s.viewPrefs.modeLocked);
   const list = useMemo(() => blockers(d), [d]);
-  if (!list.length)
+  const staleOrUnmade = isStaleOrUnmade(d);
+  if (!list.length && !staleOrUnmade && !readyState.kerfErrors.length)
     return (
       <p className="g-ready ok-text" data-testid="g-ready" data-ok="true">
         {t('g.send.ready')}
@@ -45,6 +49,16 @@ function CheckList({ d }: { d: Design }) {
   };
   return (
     <ul className="g-check" data-testid="g-ready" data-ok="false">
+      {staleOrUnmade && (
+        <li data-testid="g-issue-stale">
+          <span dir="auto">{t(readyState.output === 'empty-shapes' ? 'g.send.emptyShapes' : 'g.send.stale')}</span>
+        </li>
+      )}
+      {readyState.kerfErrors.map((e, k) => (
+        <li key={`kerf-${k}`} data-testid="g-issue-kerf">
+          <span dir="auto">{t('g.send.fitError', { part: d.panels[e.panelId ?? e.pieceKey]?.name ?? e.pieceKey })}</span>
+        </li>
+      ))}
       {list.map((i, k) => (
         <li key={k} data-testid={`g-issue-${i.key}`}>
           <span dir="auto">{words(i)}</span>
@@ -126,6 +140,7 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
     const c = await lookupClass(code.trim().toUpperCase());
     if (!c.ok) return setState({ kind: 'error', key: errKeyOf(c.error) });
     const d = useStore.getState().design;
+    if (isStaleOrUnmade(d)) return;
     if (profileMismatch(c.cls, d)) return setState({ kind: 'switch', cls: c.cls });
     await send(d);
   };
@@ -139,8 +154,10 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
       className={`g-big${code || form ? '' : ' primary'}`}
       disabled={!ready}
       onClick={async () => {
+        const live = liveReadyOf();
+        if (!live.ok || live.empty) return;
         // on a phone the share sheet, where it is offered (to save the file or send it on), else a download
-        const how = share ? await shareCutSvg(useStore.getState().design, kiss) : (downloadCutSvg(useStore.getState().design, kiss), 'downloaded');
+        const how = share ? await shareCutSvg(live.d, kiss) : (downloadCutSvg(live.d, kiss) ? 'downloaded' : 'cancelled');
         if (how !== 'cancelled') setState({ kind: 'downloaded' });
       }}
       data-testid="g-download"
@@ -236,7 +253,7 @@ function SendButton({ ready, share = false }: { ready: boolean; share?: boolean 
             {t('g.send.cancel')}
           </button>
         )}
-        <button className="link" onClick={() => useStore.getState().set({ exportOpen: true })} data-testid="g-more-download">
+        <button className="link" onClick={() => navigateSculptStep('export')} data-testid="g-more-download">
           {t('g.send.moreOptions')}
         </button>
       </div>
@@ -254,7 +271,8 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
   const lang = useStore((s) => s.lang);
   const foldT = useStore((s) => s.foldT);
   const flat = view === '3d' && foldT < 0.5;
-  const ready = useMemo(() => blockers(d).length === 0, [d]);
+  const readyState = useMemo(() => ({ d, ...readyOf(d) }), [d]);
+  const ready = readyState.ok && !readyState.empty;
   const use = useMemo(() => sheetUse(d), [d]);
   const [less, setLess] = useState<number | null>(null);
   const printable = shown(useFeature('export.spec'));
@@ -265,7 +283,7 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
       <Wrap>
         <div className="subsection" data-testid="g-check">
           <h4>{t('g.send.title')}</h4>
-          <CheckList d={d} />
+          <CheckList d={d} readyState={readyState} />
           <p className="note" data-testid="g-sheets">
             {use.sheets === 1 ? t('g.send.sheet1') : t('g.send.sheets', { n: use.sheets })}
           </p>

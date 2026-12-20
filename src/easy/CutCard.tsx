@@ -1,11 +1,10 @@
-// The Cut step's card (ONE_FRAME_PLAN.md U10; milestone 5 of WORKSHOP_UX_PLAN.md): with nothing selected on the Cut
-// plan, the card says first whether the design is ready to cut. Each problem is named by its parts, with *Show* and its
-// one-click fix where there is one (the badge's rows), then Download. The design's settings follow, as on the 3D view.
-// Where folds bend away from the scored face, the card asks how to cut them: Score or Perforate, the board's own
-// preference first (owner, 19 December 2026).
+// The Cut step's card (ONE_FRAME_PLAN.md U10; milestone 5 of WORKSHOP_UX_PLAN.md; EDITOR_CLARITY_PLAN.md §3 & §8.2):
+// says first whether the design is ready to cut, stale after shape edits, unmade/empty, or blocked by kerf compensation.
 import { useMemo } from 'react';
 import { useStore, useT } from '../store/store';
 import { backFoldCount, backFoldOf, scoresBothWays } from '../model/pieces';
+import { navigateSculptStep } from '../ui/steps';
+import { pressOutcome } from '../ui/MakeButtons';
 import { Segmented } from '../ui/NumField';
 import { IssueRows } from './IssueRows';
 import { useNoFix } from './ReadyBadge';
@@ -14,18 +13,87 @@ import { shown, useFeature } from './features';
 
 export function CutCard() {
   const t = useT();
-  const { d, issues, blockers, ok, empty } = useReady();
+  const { d, output, issues, blockers, kerfErrors, checking, ok, empty } = useReady();
   const fallback = useNoFix();
   const on = shown(useFeature('cut.card'));
-  if (!on || empty || !issues) return null;
+  if (!on) return null;
+  if (output === 'empty-shapes') {
+    return (
+      <section className="cut-card" data-testid="cut-card" data-ok={false} data-n={0}>
+        <p className="kicker">{t('step.cut')}</p>
+        <h3>{t('ready.emptyShapes')}</h3>
+        <button className="primary cut-go" onClick={() => navigateSculptStep('shape')} data-testid="cut-add-shape">
+          {t('add.shape')}
+        </button>
+      </section>
+    );
+  }
+  if (output === 'stale') {
+    const prev = d.outcome;
+    return (
+      <section className="cut-card" data-testid="cut-card" data-ok={false} data-stale="true" data-n={blockers.length + 1}>
+        <p className="kicker">{t('step.cut')}</p>
+        <h3 className="cut-warn">{t('ready.stale')}</h3>
+        <div className="cut-stale-actions">
+          {prev && (
+            <button
+              className="primary cut-go"
+              onClick={() => {
+                useStore.getState().setSculpt({ pendingDestination: 'cut' });
+                pressOutcome(prev, { withLid: !!d.make?.lid });
+              }}
+              data-testid="cut-update-prev"
+            >
+              {t('make.update')}
+            </button>
+          )}
+          <button className="cut-go" onClick={() => navigateSculptStep('cut')} data-testid="cut-choose-method">
+            {t('ready.chooseMethod')}
+          </button>
+          <button className="ghost" onClick={() => navigateSculptStep('shape')} data-testid="cut-back-shape">
+            {t('make.chooserBack')}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  if (empty || !issues) return null;
+  const totalBlockers = blockers.length + kerfErrors.length;
   return (
-    <section className="cut-card" data-testid="cut-card" data-ok={ok} data-n={blockers.length}>
+    <section className="cut-card" data-testid="cut-card" data-ok={ok && !checking} data-checking={checking || undefined} data-n={totalBlockers}>
       <p className="kicker">{t('step.cut')}</p>
-      <h3 className={ok ? 'cut-ok' : 'cut-warn'}>{ok ? t('ready.ok') : blockers.length === 1 ? t('ready.one') : t('ready.many', { n: blockers.length })}</h3>
-      {ok && <p className="note">{t('cut.okLine')}</p>}
+      <h3 className={checking ? 'note' : ok ? 'cut-ok' : 'cut-warn'}>
+        {checking ? t('ready.checking') : ok ? t('ready.ok') : totalBlockers === 1 ? t('ready.one') : t('ready.many', { n: totalBlockers })}
+      </h3>
+      {!checking && ok && <p className="note">{t('cut.okLine')}</p>}
+      {kerfErrors.length > 0 && (
+        <ul className="issue-rows" data-testid="cut-kerf-errors">
+          {kerfErrors.map((e, k) => (
+            <li key={k} className="issue-row">
+              <span>{t('export.compError', { panel: d.panels[e.panelId ?? e.pieceKey]?.name ?? e.pieceKey })}</span>{' '}
+              <button
+                className="link"
+                onClick={() => {
+                  const st = useStore.getState();
+                  st.select({ kind: 'panel', id: e.panelId ?? e.pieceKey });
+                  st.showParts([e.panelId ?? e.pieceKey], 'sheet');
+                }}
+                data-testid="cut-kerf-show"
+              >
+                {t('ready.show')}
+              </button>
+            </li>
+          ))}
+          <li className="note">{t('ready.kerfNominalHint')}</li>
+        </ul>
+      )}
       <IssueRows d={d} issues={issues} prefix="cut" fallback={fallback} />
       <BackFoldChoice />
-      <button className={ok ? 'primary cut-go' : 'cut-go'} onClick={() => useStore.getState().set({ exportOpen: true })} data-testid="cut-download">
+      <button
+        className={ok && !checking ? 'primary cut-go' : 'cut-go'}
+        onClick={() => navigateSculptStep('export')}
+        data-testid="cut-download"
+      >
         {t('top.download')}
       </button>
     </section>

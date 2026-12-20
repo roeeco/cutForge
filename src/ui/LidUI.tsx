@@ -39,10 +39,13 @@ export function LidSection({ panelId }: { panelId: string }) {
   const f = shown(useFeature('lid'));
   const adv = shown(useFeature('lid.advanced'));
   const workshop = shown(useFeature('rail.tools'));
-  const [dropped, setDropped] = useState(0);
-  const [failed, setFailed] = useState<LidChoice | null>(null);
+  const [droppedState, setDroppedState] = useState<{ design: Design; n: number } | null>(null);
+  const [failedState, setFailedState] = useState<{ design: Design; kind: LidChoice } | null>(null);
   // a lid that made the walls taller to keep the inside (6 December 2026: Hinged raised the box 40 → 43, unsaid)
   const [grew, setGrew] = useState<{ design: Design; by: number; h: number; inside: number } | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const dropped = droppedState?.design === d ? droppedState.n : 0;
+  const failed = failedState?.design === d ? failedState.kind : null;
   const trayId = useMemo(() => boxOfPanel(d, panelId), [d, panelId]);
   const tray = trayId ? d.trays[trayId] : undefined;
   // closed second, at every level (the owner, 20 December 2026: a closed box was Workshop only, last)
@@ -76,16 +79,16 @@ export function LidSection({ panelId }: { panelId: string }) {
     const before = useStore.getState().design;
     apply((x) => void (r = setBoxLid(x, tray.id, c)));
     const report = () => {
-      setDropped(r.dropped);
       const now = useStore.getState().design;
+      setDroppedState(r.dropped > 0 ? { design: now, n: r.dropped } : null);
       const h0 = before.trays[tray.id]?.height, h1 = now.trays[tray.id]?.height;
       const inside = now.trays[tray.id] ? boxSize(now, tray.id, 'inside')?.h : undefined;
       setGrew(r.ok && h0 !== undefined && h1 !== undefined && inside !== undefined && Math.abs(h1 - h0) > 0.05 ? { design: now, by: h1 - h0, h: h1, inside } : null);
       // a lid that could not be made says so (milestone 138, REPORT.md I9: an arched lid changed nothing, silently)
-      setFailed(r.ok ? null : c);
+      setFailedState(r.ok ? null : { design: now, kind: c });
     };
     // refused (it would have broken the box): said once it is made
-    if (refusedOn(before)) return setDropped(0), setFailed(null), whenKept(before, report);
+    if (refusedOn(before)) return setDroppedState(null), setFailedState(null), whenKept(before, report);
     report();
   };
   const haveBest = !!best && hasBestLid(d, tray.id, best);
@@ -93,8 +96,9 @@ export function LidSection({ panelId }: { panelId: string }) {
     if (!best) return;
     let ok = false;
     apply((x) => void (ok = applyBestLid(x, tray.id, best)));
-    setDropped(0);
-    setFailed(null);
+    setDroppedState(null);
+    setFailedState(null);
+    setGrew(null);
     const now = boxLid(useStore.getState().design, tray.id);
     const lidId = now.kind === 'liftoff' ? now.top : now.kind === 'none' || now.kind === 'flaps' ? null : now.lid;
     // a lid that follows the walls is selected, as when it is grown: its card says how it closes
@@ -107,7 +111,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   const flatTop = lid.kind === 'liftoff' && lid.style === 'flat' ? lid.top : null;
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
   const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
-  const fixed = !workshop || onLid;
+  const lidSectionId = onLid ? 'workshop.lid.lid' : workshop ? 'workshop.base.lid' : 'quick.base.lid';
   const lidSummary = lid.kind === 'liftoff' ? `${t('lid.kind.liftoff')} · ${t(`lid.style.${lid.style}`)}` : t(`lid.kind.${lid.kind}` as MsgKey);
   const hasLidWarn = !!(failed && failed !== lid.kind) || !!(grew && grew.design === d) || dropped > 0;
   const lidWarning = hasLidWarn ? (
@@ -131,28 +135,53 @@ export function LidSection({ panelId }: { panelId: string }) {
   ) : undefined;
   return (
     <Section
-      id="workshop.base.lid"
+      id={lidSectionId}
+      defaultOpen={onLid}
       revealKey="lid"
       icon="closure"
       title={t('lid.title')}
       summary={lidSummary}
       warning={lidWarning}
-      fixed={fixed}
       className="subsection lid-section"
       testId="lid-section"
       headTestId="lid-head"
       dataAttrs={{ 'data-lid': lid.kind }}
     >
-      {fixed && <h4>{t('lid.title')}</h4>}
       {onLid && <p className="note" data-testid="tray-is-lid">{t('tray.isLid')}</p>}
-      <PictureChoice label={t('lid.title')} hideLabel value={value} options={options} onChange={choose} testId="lid-kind" />
-      {best && (
-        // Best fit: picks among the lids above, adapted to this box (a lid that follows sloped, gabled or curved tops)
-        <div className="field lid-best" data-testid="lid-best" data-best={best.make === 'liftoff' ? best.style : best.make} data-have={haveBest}>
-          {haveBest ? (
-            <p className="note" data-testid="lid-best-have">
-              {t('lid.best.have')}
-            </p>
+      {onLid ? (
+        <>
+          <button type="button" className="link" aria-expanded={galleryOpen} onClick={() => setGalleryOpen((v) => !v)} data-testid="lid-change-type">
+            {t('tpl.changeKind')}: {lidSummary}
+          </button>
+          {galleryOpen && (
+            <>
+              <PictureChoice label={t('lid.title')} hideLabel value={value} options={options} onChange={choose} testId="lid-kind" />
+              {best && (
+                <div className="field lid-best" data-testid="lid-best" data-best={best.make === 'liftoff' ? best.style : best.make} data-have={haveBest}>
+                  {haveBest ? (
+                    <p className="note" data-testid="lid-best-have">
+                      {t('lid.best.have')}
+                    </p>
+                  ) : (
+                    <button className="pill" onClick={goBest} data-testid="lid-best-go">
+                      {t('lid.best.go')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <PictureChoice label={t('lid.title')} hideLabel value={value} options={options} onChange={choose} testId="lid-kind" />
+          {best && (
+            // Best fit: picks among the lids above, adapted to this box (a lid that follows sloped, gabled or curved tops)
+            <div className="field lid-best" data-testid="lid-best" data-best={best.make === 'liftoff' ? best.style : best.make} data-have={haveBest}>
+              {haveBest ? (
+                <p className="note" data-testid="lid-best-have">
+                  {t('lid.best.have')}
+                </p>
           ) : (
             <button className="pill" onClick={goBest} data-testid="lid-best-go">
               {t('lid.best.go')}
@@ -163,6 +192,8 @@ export function LidSection({ panelId }: { panelId: string }) {
             {t(best.why)}
           </p>
         </div>
+      )}
+        </>
       )}
       <p className="note" data-testid="lid-help">
         {t(lidHelp(lid, plywood, carton))}
@@ -187,9 +218,16 @@ export function LidSection({ panelId }: { panelId: string }) {
             options={HINGE_STYLES.map((h) => ({ value: h, label: t(`lid.hinge.${h}`), testId: `lid-hinge-${h}`, disabled: h !== hinge && !!hingeWhys[h], title: h !== hinge && hingeWhys[h] ? t(hingeWhys[h]!, hingeWhyVars(d, tray.id)) : undefined }))}
             onChange={(h) => {
               let r = { ok: true, dropped: 0 };
+              const before = useStore.getState().design;
               apply((x) => void (r = setBoxLid(x, tray.id, 'hinged', undefined, h as HingeStyle)));
-              setDropped(r.dropped);
-              setFailed(r.ok ? null : 'hinged');
+              const report = () => {
+                const now = useStore.getState().design;
+                setDroppedState(r.dropped > 0 ? { design: now, n: r.dropped } : null);
+                setFailedState(r.ok ? null : { design: now, kind: 'hinged' });
+                setGrew(null);
+              };
+              if (refusedOn(before)) return setDroppedState(null), setFailedState(null), setGrew(null), whenKept(before, report);
+              report();
             }}
           />
           {HINGE_STYLES.filter((h) => h !== hinge && hingeWhys[h]).map((h) => (

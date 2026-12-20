@@ -128,19 +128,18 @@ export function TraySection({ panelId, omitHeight = false }: { panelId: string; 
       )}
     </>
   );
+  const modePrefix = workshop ? 'workshop' : 'quick';
   return (
     <Section
-      id="workshop.base.walls"
+      id={`${modePrefix}.base.walls`}
       icon="finger"
       title={t('base.walls')}
       summary={wallSumKind}
       warning={short.length > 0 || open.length > 0 ? warning : undefined}
-      fixed={!workshop}
       className="subsection tray-card"
       testId="tray-card"
       headTestId="tray-head"
     >
-      {!workshop && <h4>{t('tray.title')}</h4>}
       {!omitHeight && (
         <>
           {(() => {

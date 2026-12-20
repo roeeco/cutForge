@@ -260,6 +260,7 @@ export function MotionSection({ panelId }: { panelId: string }) {
                 <button
                   type="button"
                   className="link"
+                  aria-expanded={isAdjusted}
                   onClick={() => setAdjustOpen({ ...adjustOpen, [m.id]: !isAdjusted })}
                   data-testid="motion-adjust-toggle"
                 >

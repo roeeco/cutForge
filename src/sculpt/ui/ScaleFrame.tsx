@@ -88,39 +88,84 @@ export function dragScale(b: Box3, h: Pick<Handle, 'axes'>, p: V3, o: { ratio: b
   return { f, anchor };
 }
 
-function HandleMesh({ h, M, q, onDown }: { h: Handle; M: M4; q: THREE.Quaternion; onDown: (e: any) => void }) {
+function HandleMesh({
+  h,
+  M,
+  q,
+  unified = false,
+  onDown,
+  onHoverChange,
+}: {
+  h: Handle;
+  M: M4;
+  q: THREE.Quaternion;
+  unified?: boolean;
+  onDown: (e: any) => void;
+  onHoverChange?: (hover: boolean) => void;
+}) {
   const [hover, setHover] = useState(false);
   const at = m4Apply(M, h.at);
-  const color = hover ? '#0f5d59' : h.kind === 'side' ? '#1f2937' : '#ffffff';
+  const innerColor = hover ? '#22c55e' : h.kind === 'side' ? '#1f2937' : '#ffffff';
+  const borderColor = hover ? '#15803d' : '#16a34a';
+  const innerSz = unified ? (h.kind === 'top' ? 9 : 8.5) : 10;
+  const outerSz = unified ? (h.kind === 'top' ? 12 : 11.5) : 14;
   return (
     <ScreenSized position={at} quaternion={q}>
-      <group onPointerOver={(e) => (e.stopPropagation(), setHover(true))} onPointerOut={() => setHover(false)} onPointerDown={onDown} userData={{ noAO: true, testId: `scale-${h.id}` }}>
-        {h.kind === 'top' ? (
+      <group
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHover(true);
+          onHoverChange?.(true);
+        }}
+        onPointerOut={() => {
+          setHover(false);
+          onHoverChange?.(false);
+        }}
+        onPointerDown={onDown}
+        userData={{ noAO: true, testId: `scale-${h.id}` }}
+      >
+        {h.kind === 'top' && !unified ? (
           <mesh position={[0, 10, 0]} renderOrder={21} raycast={priorityRaycast}>
             <coneGeometry args={[7, 14, 18]} />
-            <meshBasicMaterial color={hover ? '#0f5d59' : '#ffffff'} {...onTop} />
+            <meshBasicMaterial color={hover ? '#16a34a' : '#ffffff'} {...onTop} />
           </mesh>
         ) : (
           <mesh renderOrder={21} raycast={priorityRaycast}>
-            <boxGeometry args={[10, 10, 10]} />
-            <meshBasicMaterial color={color} {...onTop} />
+            <boxGeometry args={[innerSz, innerSz, innerSz]} />
+            <meshBasicMaterial color={innerColor} {...onTop} />
           </mesh>
         )}
         <mesh renderOrder={20} raycast={priorityRaycast}>
-          <boxGeometry args={[14, 14, 14]} />
-          <meshBasicMaterial color="#0f5d59" opacity={0.9} {...onTop} />
+          <boxGeometry args={[outerSz, outerSz, outerSz]} />
+          <meshBasicMaterial color={borderColor} opacity={0.92} {...onTop} />
         </mesh>
       </group>
     </ScreenSized>
   );
 }
 
-export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
+export function ScaleFrame({
+  d,
+  ids,
+  unified = false,
+  showDims = true,
+  hidden = false,
+  onActiveChange,
+}: {
+  d: Design;
+  ids: string[];
+  unified?: boolean;
+  showDims?: boolean;
+  hidden?: boolean;
+  onActiveChange?: (active: boolean) => void;
+}) {
   const t = useT();
   const ray = useRayFromScreen();
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
   const smartGroup = useStore((s) => !!s.viewPrefs.smartGroupResize);
   const { invalidate, camera, size } = useThree();
+  const [dragging, setDragging] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const fr = selectionFrame(d, ids);
   const stretchable = !!fr && (!!fr.one || canStretch(d.sculpt!, ids));
   const drag = useRef<{ h: Handle; fr: FrameBox; inv: M4; tgts: Features[] } | null>(null);
@@ -165,6 +210,8 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
     },
     end: (cancel) => {
       drag.current = null;
+      setDragging(false);
+      onActiveChange?.(false);
       showSnap(null);
       if (cancel) st().cancel();
       else st().commit();
@@ -193,9 +240,10 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   // the measurements stand clear of the box, outside the side handles they used to cover: a fixed gap on screen
   const centre: V3 = fr ? m4Apply(fr.M, [mid(fr.box, 0), mid(fr.box, 1), mid(fr.box, 2)]) : [0, 0, 0];
   const gap = 44 * useMmPerPx(centre);
-  if (!fr || !lines) return null;
+  if (!fr || !lines || (hidden && !dragging)) return null;
   const b = fr.box;
   const handles = handlesOf(b, stretchable);
+  const showDimLabels = showDims || dragging || hovered;
   const commitDim = (i: number, v: number) => {
     const L = len(b, i);
     if (!(L > 0)) return;
@@ -207,7 +255,7 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   return (
     <>
       <lineSegments geometry={lines} raycast={() => null} renderOrder={18}>
-        <lineBasicMaterial color="#0f5d59" opacity={0.7} {...onTop} />
+        <lineBasicMaterial color="#16a34a" opacity={dragging ? 0.85 : hovered ? 0.55 : unified ? 0.28 : 0.7} {...onTop} />
       </lineSegments>
       {handles.map((h) => (
         <HandleMesh
@@ -215,15 +263,23 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
           h={h}
           M={fr.M}
           q={q}
+          unified={unified}
+          onHoverChange={setHovered}
           onDown={(e) => {
             drag.current = { h, fr, inv: m4InvAffine(fr.M), tgts: snapSets(d.sculpt!, ids)?.tgts ?? [] };
+            setDragging(true);
+            onActiveChange?.(true);
             down(e);
           }}
         />
       ))}
-      <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
-      <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
-      <DimLabel at={P([b.max[0] + gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
+      {showDimLabels && (
+        <>
+          <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
+          <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
+          <DimLabel at={P([b.max[0] + gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
+        </>
+      )}
       {!stretchable && (
         <StageHtml position={P([mid(b, 0), b.max[1], mid(b, 2)])}>
           <span className="w-dim note" data-testid="scale-group-first">

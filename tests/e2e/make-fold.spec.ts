@@ -2,6 +2,7 @@
 // gable end), one click on *Fold it*, and the export: as many pieces in the SVG as the
 // design cuts, the made model on the Workshop's 3D stage, no problems.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -21,7 +22,7 @@ test('a house from shapes, Fold it, one click: it exports as card with no proble
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   // a house: its gable end drawn on an upright plane and pulled out 60 mm
@@ -146,7 +147,7 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   const id: string = await S(page, async () => {
@@ -160,6 +161,7 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
   const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
+  await page.getByTestId('toggle-faces').click();
   await page.mouse.click(at.x, at.y);
   const card = page.getByTestId('face-card');
   await expect(card).toContainText('Top');
@@ -217,7 +219,7 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   const id: string = await S(page, async () => {
@@ -244,6 +246,7 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
     await page.mouse.click(p.x, p.y);
   };
   // the gable's card: a lid can be made of it, and it says what it will be
+  await page.getByTestId('toggle-faces').click();
   await tap(40, 15, 5);
   await expect(page.getByTestId('face-card')).toHaveAttribute('data-face', `${id}:+x`);
   await expect(page.getByTestId('face-lid')).toBeEnabled();

@@ -68,7 +68,7 @@ export function startPartner(mode: 'select' | 'cut') {
   const ids = selectedShapeIds(st().selection);
   if (ids.length !== 1) return;
   if (st().tool !== 'select') st().setTool('select');
-  st().setSculpt({ partner: { from: ids[0], mode } });
+  st().setSculpt({ partner: { from: ids[0], mode }, faceMode: false, facePick: null });
 }
 export const stopPartner = () => st().setSculpt({ partner: null, previewHole: null });
 /** A shape clicked while picking: true when the click was taken by the pick. */
@@ -173,19 +173,19 @@ export function toggleMagnet() {
 export function toggleAlignMode() {
   const ids = selectedShapeIds(st().selection);
   const next = ids.length >= 2 ? !st().sculpt.alignMode : false;
-  st().setSculpt({ alignMode: next, carrying: false, alignFaces: null });
+  st().setSculpt({ alignMode: next, carrying: false, alignFaces: null, ...(next ? { faceMode: false, facePick: null } : {}) });
 }
 
 export function toggleAlignFaces() {
   if (selectedShapeIds(st().selection).length === 0) return;
   const cur = st().sculpt.alignFaces;
-  st().setSculpt({ alignFaces: cur ? null : {}, alignMode: false, carrying: false });
+  st().setSculpt({ alignFaces: cur ? null : {}, alignMode: false, carrying: false, ...(!cur ? { faceMode: false, facePick: null } : {}) });
 }
 
 export function toggleCarry() {
   const ids = selectedShapeIds(st().selection);
   const next = ids.length >= 1 ? !st().sculpt.carrying : false;
-  st().setSculpt({ carrying: next, alignMode: false, alignFaces: null });
+  st().setSculpt({ carrying: next, alignMode: false, alignFaces: null, ...(next ? { faceMode: false, facePick: null } : {}) });
 }
 
 export function toggleLocalAxes() {
@@ -207,13 +207,13 @@ export function lookAtWorkplane() {
 export function startSplit(id?: string) {
   const target = id ?? selectedShapeIds(st().selection)[0];
   if (!target || st().design.sculpt?.shapes[target]?.locked) return;
-  st().setSculpt({ split: { id: target, axis: 'x', offset: 0, gap: 0 }, pattern: null, alignMode: false, carrying: false, alignFaces: null });
+  st().setSculpt({ split: { id: target, axis: 'x', offset: 0, gap: 0 }, pattern: null, alignMode: false, carrying: false, alignFaces: null, faceMode: false, facePick: null });
 }
 
 export function startPattern(ids?: string[]) {
   const list = (ids ?? selectedShapeIds(st().selection)).filter((x) => st().design.sculpt?.shapes[x]);
   if (!list.length) return;
-  st().setSculpt({ pattern: { ids: list, spec: { kind: 'linear', count: 3, axis: 0, spacing: 50 } }, split: null, alignMode: false, carrying: false, alignFaces: null });
+  st().setSculpt({ pattern: { ids: list, spec: { kind: 'linear', count: 3, axis: 0, spacing: 50 } }, split: null, alignMode: false, carrying: false, alignFaces: null, faceMode: false, facePick: null });
 }
 
 /** Leave the group being worked inside, the group selected: the card and the gizmo show it, not the member last picked (exploratory test report, finding 10). */
@@ -236,13 +236,13 @@ export function sculptKey(e: KeyboardEvent): boolean {
   const s = st();
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (mod && key === 'g') {
+  if (mod && key === 'g' && s.sculpt.stage === 'shape') {
     e.preventDefault();
     if (e.shiftKey) ungroupSelected();
     else groupSelected();
     return true;
   }
-  if (mod && key === 'd') {
+  if (mod && key === 'd' && s.sculpt.stage === 'shape') {
     e.preventDefault();
     duplicateSelected();
     return true;
@@ -280,11 +280,21 @@ export function sculptKey(e: KeyboardEvent): boolean {
       return true;
     }
     if (s.sculpt.makeChooserOpen) {
-      s.setSculpt({ makeChooserOpen: false });
+      const ret = s.sculpt.returnSelection;
+      s.setSculpt({ makeChooserOpen: false, pendingDestination: null, returnSelection: null });
+      if (ret !== undefined && ret !== null) s.select(ret);
       return true;
     }
-    if (s.sculpt.facePickMode) {
-      s.setSculpt({ facePickMode: null });
+    if (s.sculpt.picking || s.sculpt.protractor) {
+      s.setSculpt({ picking: false, protractor: null });
+      return true;
+    }
+    if (s.sculpt.facePick) {
+      s.setSculpt({ facePick: null });
+      return true;
+    }
+    if (s.sculpt.faceMode) {
+      s.setSculpt({ faceMode: false, facePick: null });
       return true;
     }
     if (s.sculpt.split || s.sculpt.pattern) {
@@ -310,7 +320,7 @@ export function sculptKey(e: KeyboardEvent): boolean {
     return true;
   }
   // milestone 132: E edits a group in place, P measures the angle between two faces
-  if (!mod && key === 'e' && s.selection?.kind === 'shape' && s.design.sculpt?.shapes[s.selection.id]?.kind === 'group') {
+  if (!mod && key === 'e' && s.sculpt.stage === 'shape' && s.selection?.kind === 'shape' && s.selection.ids.length === 1 && s.design.sculpt?.shapes[s.selection.id]?.kind === 'group') {
     s.setSculpt({ focus: s.selection.id });
     s.select(null);
     return true;
@@ -371,7 +381,8 @@ export function sculptKey(e: KeyboardEvent): boolean {
     s.setTool(keys[key]);
     return true;
   }
-  if (key === 'h' && (s.tool === 'shapes' || hasSel)) {
+  if (key === 'h') {
+    if (s.sculpt.makeChooserOpen) s.setSculpt({ makeChooserOpen: false, pendingDestination: null });
     toggleHole();
     return true;
   }

@@ -38,7 +38,7 @@ export function PopupClosingPanel({ book, shown, mode, angle, section, selected,
         : vslotConflict ? t('popup.vslot')
           : mechanismProblem ? t('popup.closingMechanism')
             : t('popup.closeFit');
-  const hasProblem = !!(fix || conflict || vslotConflict || mechanismProblem || overflowingStep);
+  const hasProblem = !!(fix || conflict || vslotConflict || mechanismProblem || overflowingStep || wheelProblem || pullTabProblem);
   return (
     <section className="popup-card popup-side-card" data-testid="popup-closing-panel">
       <h2 className={hasProblem ? 'popup-warning' : 'popup-good'}>{heading}</h2>

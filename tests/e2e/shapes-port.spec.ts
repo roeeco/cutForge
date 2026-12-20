@@ -3,7 +3,7 @@
 // and *Build from boards* are greyed while there is nothing to make (since 126 they work
 // once there is a shape).
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shapes = (page: Page) => S<{ kind: string; hole?: boolean }[]>(page, () => Object.values((window as any).__cutforge.store.getState().design.sculpt?.shapes ?? {}).map((s: any) => ({ kind: s.kind, hole: s.hole })));
@@ -12,7 +12,7 @@ test('shapes: a box with a cylinder hole, combined; the two Make buttons wait fo
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('step-tabs')).toBeVisible();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
@@ -57,7 +57,7 @@ test('open a side on the shape: click its top, Open this side, Fold it leaves it
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   const id: string = await S(page, async () => {
@@ -68,10 +68,11 @@ test('open a side on the shape: click its top, Open this side, Fold it leaves it
     st.select({ kind: 'shape', id: sid, ids: [sid] });
     return sid;
   });
-  await expect(page.getByTestId('open-sides-help')).toBeVisible();
+  await expect(page.getByTestId('toggle-faces')).toBeVisible();
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
-  // the top's middle, clicked: its card
+  // the top's middle, clicked in Face Edit mode: its card
+  await page.getByTestId('toggle-faces').click();
   const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
   await page.mouse.click(at.x, at.y);
   await expect(page.getByTestId('face-card')).toBeVisible();
@@ -106,7 +107,7 @@ test.describe('Quick build', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('tpl-shapes').click();
     await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
     await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
@@ -174,7 +175,7 @@ test('S1, S3: a starter on the empty stage is one group of plain shapes, selecte
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await expect(page.getByTestId('starters')).toBeVisible();

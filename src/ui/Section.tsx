@@ -190,9 +190,13 @@ export function Section({
 
   const open = fixed || ((ctrl ?? kept) || revealed);
   const handleToggle = () => {
-    if (revealed && open && !ctrl) {
+    if (revealed && open) {
       setRevealed(false);
-      if (kept) setSectionOpen(id, false);
+      if (ctrl === undefined) {
+        if (kept) setSectionOpen(id, false);
+        return;
+      }
+      if (onToggle && ctrl) onToggle();
       return;
     }
     if (onToggle) onToggle();

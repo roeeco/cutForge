@@ -148,7 +148,7 @@ export function PopupApp() {
   }, [lesson?.step]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (lesson || dialog || wheelDraft || e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
+      if (lesson || dialog || wheelDraft || pullTabDraft || e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         edit(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo');
@@ -156,7 +156,7 @@ export function PopupApp() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [lesson, dialog, wheelDraft]);
+  }, [lesson, dialog, wheelDraft, pullTabDraft]);
 
   const patch = (id: string, transform: (layer: Layer) => Layer) => {
     edit((b) => {
@@ -742,6 +742,7 @@ export function PopupApp() {
               patchStepDepth={(id, depth) => patchMechanism(id, (m) => ({ ...m, depth }))} t={t} />
           ) : selectedPullTab || selectedWheel ? (
             <PopupAttachmentEditor
+              key={selectedPullTab?.id ?? selectedWheel?.id}
               book={book} selectedWheel={selectedWheel} selectedPullTab={selectedPullTab} missing={missing} importing={importing}
               wheelAngles={wheelAngles} pullAmounts={pullAmounts} turnWheel={turnWheel} setPullAmount={setPullAmount}
               setWheelDraft={setWheelDraft} setPullTabDraft={setPullTabDraft} pick={pick}
@@ -750,6 +751,7 @@ export function PopupApp() {
               t={t} />
           ) : selected ? (
             <PopupArtworkEditor
+              key={selected.id}
               book={book} size={size} mode={mode} orientation={orientation} selected={selected} lastingLayer={lastingLayer}
               missing={missing} importing={importing} lesson={!!lesson} allowWheels={allowWheels} setAllowWheels={setAllowWheels}
               wheels={wheels} pullTabs={pullTabs} conflicts={conflicts} stepMounts={stepMounts} vslots={vslots}
@@ -760,6 +762,7 @@ export function PopupApp() {
               setWheelDraft={setWheelDraft} setPullTabDraft={setPullTabDraft} t={t} />
           ) : selectedMechanism ? (
             <PopupMechanismEditor
+              key={selectedMechanism.id}
               selectedMechanism={selectedMechanism} stockStep={stockStep} size={size} missing={missing} importing={importing}
               blockedMechanisms={blockedMechanisms} overflowingStep={overflowingStep} mechanismName={mechanismName}
               changeDimension={(label, value, min, max, next, unitLabel) => changeDimension(label, value, min, max, next, unitLabel)}

@@ -8,13 +8,14 @@ import { polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
 import { compensatePiece, kissPanels, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
+import { isStaleOrUnmade } from '../make/can';
 import { lineDashes } from '../model/lines';
 import { pieceLabel } from './label';
 import { refitArcs } from '../geom/arcfit';
 
 export type BatchItem = { design: Design; label: string; id: string };
 /** `skipped`: the items (by id) that could not be included, e.g. a damaged submission. */
-export type BatchResult = { sheets: PreparedSheet[]; errors: PrepError[]; skipped: string[] } | { error: 'mixed' | 'mixedDesign' | 'empty' };
+export type BatchResult = { sheets: PreparedSheet[]; errors: PrepError[]; skipped: string[] } | { error: 'mixed' | 'mixedDesign' | 'empty' } | { error: 'stale'; stale: { id: string; label: string }[] };
 
 function settings(d: Design, mode: KerfMode) {
   const m = d.material;
@@ -82,6 +83,8 @@ function label(text: string, w: number, h: number): TaggedContour[] {
 export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'): BatchResult {
   if (!items.length) return { error: 'empty' };
   if (items.some((it) => mixedMaterials(it.design))) return { error: 'mixedDesign' };
+  const stale = items.filter((it) => isStaleOrUnmade(it.design)).map((it) => ({ id: it.id, label: it.label }));
+  if (stale.length) return { error: 'stale', stale };
   const key = productionKey(items[0].design, kerfMode);
   if (items.some((it) => productionKey(it.design, kerfMode) !== key)) return { error: 'mixed' };
   const first = items[0].design;

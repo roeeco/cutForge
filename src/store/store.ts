@@ -457,6 +457,15 @@ export function tourDone(): boolean {
   }
 }
 
+/** A selected face on a shape while Face Edit mode is active. */
+export type SculptFacePick = {
+  key: string;
+  ref: import('../make/faces').FaceRef;
+  at: V3;
+  hole: boolean;
+  shapeId?: string;
+};
+
 /** Sculpture designs' editor state (milestone 120): not saved with the design. */
 export type SculptUi = {
   /** The stage: 1 Shape, or 2 Make (what the design's outcome makes). */
@@ -485,8 +494,14 @@ export type SculptUi = {
   protractor?: { n1?: V3; read?: { deg: number; kind: ConnectionKind } } | null;
   /** Make… outcome chooser temporarily open inside the right card while retaining selection. */
   makeChooserOpen?: boolean;
-  /** Explicit Pick-a-face mode for one selected shape id (replaces bottom Open a side shortcut). */
-  facePickMode?: string | null;
+  /** Destination requested while opening Make… from a step tab or Download (cleared on completion/cancel). */
+  pendingDestination?: 'details' | 'cut' | 'export' | null;
+  /** Selection to restore when dismissing Make… without making. */
+  returnSelection?: Selection;
+  /** Persistent Face Edit mode (toggled under the Shapes card, mirroring Workshop Outlines). */
+  faceMode?: boolean;
+  /** Currently selected face while Face Edit mode is active. */
+  facePick?: SculptFacePick | null;
   /**
    * A second shape being picked with a click, no key held (SHAPES_STUDIO_PLAN.md P2): `select` adds it to `from`'s
    * selection; `cut` combines `from` (a hole) with it at once.
@@ -1030,7 +1045,9 @@ export const useStore = create<State>()((set, get) => ({
       sculpt: {
         ...get().sculpt,
         ...p,
-        ...(p.stage === 'make' ? { makeChooserOpen: false, facePickMode: null } : {}),
+        ...(p.stage === 'make' ? { makeChooserOpen: false, faceMode: false, facePick: null } : {}),
+        ...(p.faceMode === false ? { facePick: null } : {}),
+        ...(p.faceMode === true ? { makeChooserOpen: false, split: null, pattern: null, picking: false, protractor: null, alignFaces: null, carrying: false, partner: null } : {}),
       },
       ...(p.stage ? { steps: null } : {}),
       ...(p.stage && get().view !== '2d' && get().viewPrefs.mode !== 'guided' ? { step: p.stage === 'make' ? ('details' as Step) : ('shape' as Step) } : {}),
@@ -1491,7 +1508,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, facePickMode: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1503,16 +1520,40 @@ export const useStore = create<State>()((set, get) => ({
     const nextSel = validSelection(get().design, s);
     const rev = get().revealSection;
     const clearRev = rev && rev.selKey !== JSON.stringify(nextSel ?? null) ? { revealSection: null } : {};
-    const fpm = get().sculpt.facePickMode;
-    const clearFpm = fpm && !(nextSel?.kind === 'shape' && selectedShapeIds(nextSel).length === 1 && nextSel.id === fpm);
-    set({ selection: nextSel, ...clearRev, ...(clearFpm ? { sculpt: { ...get().sculpt, facePickMode: null } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    const scNow = get().sculpt;
+    const fp = scNow.facePick;
+    const selShapeIds = nextSel?.kind === 'shape' ? selectedShapeIds(nextSel) : [];
+    const clearFp = !!fp && (!fp.shapeId || !selShapeIds.includes(fp.shapeId));
+    const clearChooser = scNow.makeChooserOpen && nextSel?.kind === 'shape';
+    set({ selection: nextSel, ...clearRev, ...(clearFp || clearChooser ? { sculpt: { ...scNow, ...(clearFp ? { facePick: null } : {}), ...(clearChooser ? { makeChooserOpen: false, pendingDestination: null } : {}) } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed
     if (get().pending) get().cancelPending();
     const act = t === 'circle' || t === 'rect' || t === 'roundrect' ? 'hole' : t === 'text' || t === 'sticker' ? 'text' : null;
     const r = get().ruler;
-    set({ tool: t, motionTrial: {}, editOutline: null, selVertex: null, panelGhost: null, exactBoard: null, edgePick: null, divideBox: null, ...(t !== 'ruler' && (r.draft3d || r.draft2d) ? { ruler: { ...r, draft3d: null, draft2d: null } } : {}), ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}) });
+    const sc = get().sculpt;
+    set({
+      tool: t,
+      motionTrial: {},
+      editOutline: null,
+      selVertex: null,
+      panelGhost: null,
+      exactBoard: null,
+      edgePick: null,
+      divideBox: null,
+      ...(sc.makeChooserOpen || (t !== 'select' && (sc.faceMode || sc.facePick))
+        ? {
+            sculpt: {
+              ...sc,
+              ...(sc.makeChooserOpen ? { makeChooserOpen: false, pendingDestination: null } : {}),
+              ...(t !== 'select' ? { faceMode: false, facePick: null } : {}),
+            },
+          }
+        : {}),
+      ...(t !== 'ruler' && (r.draft3d || r.draft2d) ? { ruler: { ...r, draft3d: null, draft2d: null } } : {}),
+      ...(act ? { quickLast: { ...get().quickLast, [act]: t } } : {}),
+    });
   },
   setShapeOp: (o) => {
     set({ shapeOp: o });
@@ -1633,16 +1674,7 @@ export const useStore = create<State>()((set, get) => ({
       openJoint: null,
       stepSel: null,
       sheetCopy: null,
-  revealSection: null,
-  requestRevealSection: (key) =>
-    set({
-      revealSection: { key, selKey: JSON.stringify(get().selection ?? null), nonce: ++revealN },
-    }),
-  clearRevealSection: (nonce) => {
-    const cur = get().revealSection;
-    if (!cur || (nonce !== undefined && cur.nonce !== nonce)) return;
-    set({ revealSection: null });
-  },
+      revealSection: null,
       hoverPart: null,
       litParts: null,
       litPinned: null,
@@ -1658,6 +1690,7 @@ export const useStore = create<State>()((set, get) => ({
       foldT: 1,
       motionTrial: {},
       viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false },
+      sculpt: { ...get().sculpt, faceMode: false, facePick: null },
     });
   },
   drawFirstBoard: () => {

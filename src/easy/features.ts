@@ -340,7 +340,6 @@ export const SECTIONS: Record<string, Feature | null> = {
   'endings-section': 'endings',
   'drawer-grades': 'drawer.grades',
   // milestone 120: the shape stage's cards (a sculpture design; Workshop and Quick build, by 'start.shapes')
-  'sculpt-combine-section': null,
   'sketch-plane-section': null,
   'sketch-bar': null,
   'sketch-tool-help': null,
@@ -366,7 +365,6 @@ export const SECTIONS: Record<string, Feature | null> = {
   // milestone 132: the shape stage's line-up and mirror
   'shapes-align': null,
   'shape-transform-section': null,
-  'shape-tools-section': null,
   'shape-corners-section': null,
   // milestone 104: the outline being edited in the 2D view
   'edit2d-section': 'edit2d',
@@ -377,6 +375,8 @@ export const SECTIONS: Record<string, Feature | null> = {
   // shapes and several boards
   'array-section': 'arrays',
   'array-new': 'arrays',
+  'divider-more-section': null,
+  'detail-position-section': null,
   'multi-size': null,
   'multi-align': 'align',
   'multi-distribute': 'align',

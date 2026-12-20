@@ -88,11 +88,17 @@ function ShapeMesh({ d, id, index, dim, pickable = true, selected, ghost, hovere
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
       <mesh geometry={geo} raycast={pickable ? THREE.Mesh.prototype.raycast : NO_RAYCAST} onPointerDown={onDown} onDoubleClick={onDouble} onPointerMove={onMove} onPointerOut={onOut} userData={{ shapeId: id }} renderOrder={hole ? 5 : 0}>
-        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={translucent ? 'see-through' : 'solid'} color={color} roughness={rough} transparent={translucent} opacity={matOpacity} depthWrite={!translucent} emissive={selected ? STAGE.selected : hovered ? STAGE.hover : '#000000'} emissiveIntensity={selected ? 0.18 : hovered ? 0.12 : 0} />}
+        {mat ? <primitive object={mat} attach="material" /> : <meshStandardMaterial key={translucent ? 'see-through' : 'solid'} color={color} roughness={rough} transparent={translucent} opacity={matOpacity} depthWrite={!translucent} emissive={selected && !ghost ? '#16a34a' : hovered ? '#22c55e' : '#000000'} emissiveIntensity={selected && !ghost ? 0.12 : hovered ? 0.1 : 0} />}
       </mesh>
-      {/* every shape shows its edges (owner, 2026-12-17), drawn after the overlap's stripes so the forms read through
-          them; stronger when selected, teal when a click would pick it */}
-      <Edges geometry={geo} threshold={30} lineWidth={selected || hovered ? 2.2 : 1.4} color={ghost ? STAGE.ghostEdge : selected ? '#0b4f4a' : hovered ? STAGE.selected : '#2b2722'} transparent opacity={selected || ghost ? 1 : hovered ? 0.9 : dim ? 0.15 : 0.75} depthWrite={false} renderOrder={10} raycast={NO_RAYCAST} />
+      {/* Selected object gets a subtle two-pass glowing green outline; hovered gets green, resting stays crisp charcoal */}
+      {selected && !ghost ? (
+        <>
+          <Edges geometry={geo} threshold={30} lineWidth={5.5} color="#4ade80" transparent opacity={0.28} depthWrite={false} renderOrder={9} raycast={NO_RAYCAST} />
+          <Edges geometry={geo} threshold={30} lineWidth={2.4} color="#16a34a" transparent opacity={0.96} depthWrite={false} renderOrder={10} raycast={NO_RAYCAST} />
+        </>
+      ) : (
+        <Edges geometry={geo} threshold={30} lineWidth={hovered ? 2.2 : 1.4} color={ghost ? STAGE.ghostEdge : hovered ? '#22c55e' : '#2b2722'} transparent opacity={ghost ? 1 : hovered ? 0.9 : dim ? 0.15 : 0.75} depthWrite={false} renderOrder={10} raycast={NO_RAYCAST} />
+      )}
     </group>
   );
 }
@@ -182,8 +188,12 @@ function MoveDeltaInput({ label, value, onCommit, testId }: { label: string; val
   );
 }
 
-/** The 3D gizmo for the selected shapes: a square and two arrows on the floor, a lift arrow, and three rings. */
-function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' | 'turn' }) {
+/**
+ * Layerling-inspired unified 3D transform gizmo: floor move pad + X/Z arrows, lift arrow above top center,
+ * scale corner/side/top handles, and outer perimeter rotation handles all live together. Dragging any one
+ * family temporarily hides the other two for an uncluttered view.
+ */
+function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]; focusMode: 'move' | 'turn' | 'size' }) {
   const { camera, size } = useThree();
   const sc = d.sculpt!;
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
@@ -200,9 +210,13 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
   } | null>(null);
   const dragDelta = useRef<V3>([0, 0, 0]);
   const cloneIds = useRef<string[] | null>(null);
+  const [activeOp, setActiveOp] = useState<null | 'move' | 'rotate' | 'scale'>(null);
   const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
   const selKey = ids.join(',');
-  useEffect(() => setLastMove(null), [selKey, mode]);
+  useEffect(() => {
+    setLastMove(null);
+    setActiveOp(null);
+  }, [selKey]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLastMove(null);
@@ -210,10 +224,8 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // P5: what the moving shapes snap with and to, read where the drag started
   const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
-  if (mode === 'turn') return <RotateGizmo3D d={d} ids={ids} />;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
   const at: V3 = [centre[0], box.min[1], centre[2]];
   const singleQ = localAxes && ids.length === 1 && sc.shapes[ids[0]] ? worldPose(sc, ids[0]).q : null;
@@ -223,11 +235,19 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
   const liftAx: V3 = startAxes.current?.liftAx ?? (singleQ ? qRot(singleQ, [0, 0, -1]) : [0, 0, -1]);
   const liftAy: V3 = startAxes.current?.liftAy ?? planeN;
   const liftN: V3 = startAxes.current?.liftN ?? planeAx;
+  const topAnchor: V3 = [centre[0], box.max[1], centre[2]];
+  const liftGap = 18 * mmPerPx(camera, size.height, new THREE.Vector3(...topAnchor));
+  const liftAt: V3 = [
+    topAnchor[0] + planeN[0] * liftGap,
+    topAnchor[1] + planeN[1] * liftGap,
+    topAnchor[2] + planeN[2] * liftGap,
+  ];
   const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
     setLastMove(null);
+    setActiveOp('move');
     dragDelta.current = [0, 0, 0];
-    cloneIds.current = ev?.altKey && mode === 'move' ? ids.map(() => newId('s')) : null;
+    cloneIds.current = ev?.altKey ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
     const bq = localAxes && ids.length === 1 && base.sculpt?.shapes[ids[0]] ? worldPose(base.sculpt, ids[0]).q : null;
     const pAx: V3 = bq ? qRot(bq, [1, 0, 0]) : [1, 0, 0];
@@ -246,6 +266,7 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     startAxes.current = null;
     sets.current = null;
     cloneIds.current = null;
+    setActiveOp(null);
     showSnap(null);
     if (cancel) st().cancel();
     else {
@@ -270,7 +291,6 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     setLastMove({ ...lastMove, [axis === 0 ? 'dx' : axis === 1 ? 'dy' : 'dz']: nextWorld });
   };
   const tol = () => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...at));
-  /** Snap a move (P5): corners, edges and faces of the shapes round it; grid only with Alt or smart snapping off. */
   const snapped = (t: V3, free: V3[], ev: PointerEvent | null): V3 => {
     const S = sets.current;
     if (!S || !ev || noSmartSnap(ev)) return void showSnap(null), t;
@@ -278,66 +298,79 @@ function ShapeGizmo({ d, ids, mode }: { d: Design; ids: string[]; mode: 'move' |
     showSnap(r.marks);
     return r.t;
   };
-  /** Snap a turn (P5): a face turned parallel to another shape's face or to the floor, within 4°. */
-  const turnSnap = (axis: V3) => (deg: number, raw: number, ev: PointerEvent) => {
-    const S = sets.current;
-    if (!S || noSmartSnap(ev)) return deg;
-    const r = snapTurn(S.mov, S.tgts, axis, raw, 4, { floor: true });
-    showSnap(r ? [r.mark] : null);
-    return r ? r.deg : deg;
-  };
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const showDelta = !!(lastMove && lastMove.key === selKey && mode === 'move');
+  const hideMove = activeOp === 'rotate' || activeOp === 'scale';
+  const showDelta = !!(lastMove && lastMove.key === selKey && !activeOp);
   const showDy = showDelta && Math.abs(lastMove.dy) > 1e-4;
   return (
     <>
-      <Gizmo
-        at={at}
-        ax={planeAx}
-        ay={planeAy}
-        n={planeN}
-        modes={['pad', 'x', 'y']}
-        onMove={(du, dv, ev) => {
-          begin(ev);
-          let su = du, sv = dv;
-          let free: V3[] = [planeAx, planeAy];
-          if (ev?.shiftKey) {
-            if (Math.abs(su) >= Math.abs(sv)) { sv = 0; free = [planeAx]; }
-            else { su = 0; free = [planeAy]; }
-          }
-          const gu = gridSnap(su, ev), gv = gridSnap(sv, ev);
-          const raw: V3 = [
-            gu * planeAx[0] + gv * planeAy[0],
-            gu * planeAx[1] + gv * planeAy[1],
-            gu * planeAx[2] + gv * planeAy[2],
-          ];
-          const off = snapped(raw, free, ev);
-          dragDelta.current = off;
-          applyOff(off);
-          return { du: dot(off, planeAx), dv: dot(off, planeAy) };
-        }}
-        onEnd={end}
-        testId="shape-gizmo"
-        ringColor="#3a9a4a"
+      {!hideMove && (
+        <>
+          <Gizmo
+            at={at}
+            ax={planeAx}
+            ay={planeAy}
+            n={planeN}
+            modes={['pad', 'x', 'y']}
+            onMove={(du, dv, ev) => {
+              begin(ev);
+              let su = du, sv = dv;
+              let free: V3[] = [planeAx, planeAy];
+              if (ev?.shiftKey) {
+                if (Math.abs(su) >= Math.abs(sv)) { sv = 0; free = [planeAx]; }
+                else { su = 0; free = [planeAy]; }
+              }
+              const gu = gridSnap(su, ev), gv = gridSnap(sv, ev);
+              const raw: V3 = [
+                gu * planeAx[0] + gv * planeAy[0],
+                gu * planeAx[1] + gv * planeAy[1],
+                gu * planeAx[2] + gv * planeAy[2],
+              ];
+              const off = snapped(raw, free, ev);
+              dragDelta.current = off;
+              applyOff(off);
+              return { du: dot(off, planeAx), dv: dot(off, planeAy) };
+            }}
+            onEnd={end}
+            testId="shape-gizmo"
+            ringColor="#3a9a4a"
+          />
+          <Gizmo
+            at={liftAt}
+            ax={liftAx}
+            ay={liftAy}
+            n={liftN}
+            modes={['y']}
+            onMove={(_du, dv, ev) => {
+              begin(ev);
+              const gv = gridSnap(dv, ev);
+              const raw: V3 = [gv * liftAy[0], gv * liftAy[1], gv * liftAy[2]];
+              const off = snapped(raw, [liftAy], ev);
+              dragDelta.current = off;
+              applyOff(off);
+              return { du: 0, dv: dot(off, liftAy) };
+            }}
+            onEnd={end}
+            testId="shape-lift"
+            ringColor="#d4543c"
+          />
+        </>
+      )}
+      <RotateGizmo3D
+        d={d}
+        ids={ids}
+        unified
+        emphasized={focusMode === 'turn'}
+        hidden={activeOp === 'move' || activeOp === 'scale'}
+        onActiveChange={(on) => setActiveOp(on ? 'rotate' : null)}
       />
-      <Gizmo
-        at={at}
-        ax={liftAx}
-        ay={liftAy}
-        n={liftN}
-        modes={['y']}
-        onMove={(_du, dv, ev) => {
-          begin(ev);
-          const gv = gridSnap(dv, ev);
-          const raw: V3 = [gv * liftAy[0], gv * liftAy[1], gv * liftAy[2]];
-          const off = snapped(raw, [liftAy], ev);
-          dragDelta.current = off;
-          applyOff(off);
-          return { du: 0, dv: dot(off, liftAy) };
-        }}
-        onEnd={end}
-        testId="shape-lift"
-        ringColor="#d4543c"
+      <ScaleFrame
+        d={d}
+        ids={ids}
+        unified
+        showDims={focusMode === 'size'}
+        hidden={activeOp === 'move' || activeOp === 'rotate'}
+        onActiveChange={(on) => setActiveOp(on ? 'scale' : null)}
       />
       {showDelta && (
         <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
@@ -872,23 +905,33 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
   const hiddenSet = new Set(ui.stage === 'shape' ? (ui.hiddenIds ?? []) : []);
   const shown = visibleShapes(d, ui.focus).filter((x) => !hiddenSet.has(x.id));
   const anyUnlocked = ids.some((id) => sc?.shapes[id] && !sc.shapes[id].locked);
-  // ONE_FRAME_PLAN.md U2: the side of the selected shape under the pointer, and the one clicked (its card)
-  const [facePick, setFacePick] = useState<FacePickState | null>(null);
+  // Persistent Face Edit mode (mirrors Workshop's Outlines): face hover/picking only works while toggled on.
+  const faceMode = !!ui.faceMode;
+  const facePick = ui.facePick ?? null;
   const [faceHover, setFaceHover] = useState<string | null>(null);
   const selKey = ids.join(',');
   useEffect(() => {
-    setFacePick(null);
     setFaceHover(null);
     const st = useStore.getState();
     if (st.sculpt.split || st.sculpt.pattern) st.setSculpt({ split: null, pattern: null });
   }, [selKey, ui.stage]);
+  useEffect(() => {
+    if (!faceMode || ui.stage !== 'shape') setFaceHover(null);
+  }, [faceMode, ui.stage]);
+  useEffect(() => {
+    if (facePick?.shapeId && !sc?.shapes[facePick.shapeId]) {
+      useStore.getState().setSculpt({ facePick: null });
+    }
+  }, [facePick, sc]);
   const sidesOn = (id: string) =>
     ui.stage === 'shape' &&
     tool === 'select' &&
+    faceMode &&
     !ghostIds.length &&
     !ui.picking &&
     !ui.protractor &&
-    (ui.facePickMode === id || (ids.length === 1 && ids[0] === id));
+    !ui.alignFaces &&
+    !sc?.shapes[id]?.hole;
   /** The side a hit on a shape is on: its face of the graph Make builds, the part of it that is this shape's. */
   const sideAt = (e: ThreeEvent<PointerEvent>, id: string): FacePickState | null => {
     const n0 = e.face?.normal.clone().transformDirection(e.object.matrixWorld).normalize();
@@ -1076,15 +1119,17 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
     // P2: picking a second shape with a click, no key held
     if (pickPartner(id)) return;
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
-    // explicitly picking a face or clicking an already-selected shape opens its FaceCard
-    if ((ui.facePickMode === id || (!additive && sidesOn(id)))) {
+    // Face Edit mode: clicking any solid shape's face selects that face (highlighting it) and opens FaceCard.
+    if (sidesOn(id)) {
       const pick = sideAt(e, id);
       const x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY;
       const up = (ev: PointerEvent) => {
         window.removeEventListener('pointerup', up);
         if (pick && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) {
-          setFacePick(pick);
-          if (useStore.getState().sculpt.facePickMode) useStore.getState().setSculpt({ facePickMode: null });
+          const cur = useStore.getState();
+          const curIds = selectedShapeIds(cur.selection);
+          if (curIds.length !== 1 || curIds[0] !== id) cur.select(shapeSel([id]));
+          cur.setSculpt({ facePick: pick });
         }
       };
       window.addEventListener('pointerup', up);
@@ -1134,7 +1179,10 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
           if (useStore.getState().sculpt.picking) return void useStore.getState().setSculpt({ picking: false, work: null });
           // P2: the floor ends a pick of a second shape, and keeps the first selected
           if (activePartner(useStore.getState())) return void stopPartner();
-          if (tool === 'select') useStore.getState().select(null);
+          if (tool === 'select') {
+            if (useStore.getState().sculpt.facePick) return void useStore.getState().setSculpt({ facePick: null });
+            useStore.getState().select(null);
+          }
         }} data-testid="sculpt-floor">
         <planeGeometry args={[6000, 6000]} />
         <meshBasicMaterial />
@@ -1156,8 +1204,9 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
           </mesh>
         </group>
       )}
-      {ui.stage === 'shape' && tool === 'select' && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && ui.xform !== 'size' && <ShapeGizmo d={d} ids={ids} mode={ui.xform} />}
-      {ui.stage === 'shape' && tool === 'select' && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && ui.xform === 'size' && <ScaleFrame d={d} ids={ids} />}
+      {ui.stage === 'shape' && tool === 'select' && !faceMode && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && (
+        <UnifiedTransformGizmo d={d} ids={ids} focusMode={ui.xform} />
+      )}
       {ui.stage === 'shape' && ui.carrying && !!ids.length && !ghostIds.length && <CarryLayer ids={ids} />}
       {ui.stage === 'shape' && ui.alignMode && ids.length >= 2 && !ghostIds.length && (
         <AlignOverlay3D d={d} ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
@@ -1172,10 +1221,10 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
       {ghostIds.length === 1 && <ShapeGhostBar d={d} id={ghostIds[0]} />}
       {ui.stage === 'shape' && <SketchLayer />}
       {ui.stage === 'make' && <OutcomeLayer />}
-      {ui.stage === 'shape' && (d.faces || faceHover) && <OpenFaces d={d} hover={faceHover} />}
-      {facePick && ui.stage === 'shape' && <FaceCard pick={facePick} onClose={() => setFacePick(null)} />}
+      {ui.stage === 'shape' && (d.faces || faceHover || facePick) && <OpenFaces d={d} hover={faceHover} selected={facePick?.key ?? null} />}
+      {facePick && faceMode && ui.stage === 'shape' && <FaceCard pick={facePick} onClose={() => useStore.getState().setSculpt({ facePick: null })} />}
       {/* U3 item 4: a lid's edges, tapped to hinge it there, while its card is open */}
-      {facePick && ui.stage === 'shape' && <LidHinges d={d} faceKey={facePick.key} />}
+      {facePick && faceMode && ui.stage === 'shape' && <LidHinges d={d} faceKey={facePick.key} />}
       {ui.work && ui.stage === 'shape' && <WorkplaneMark o={ui.work.o} n={ui.work.n} />}
       {ui.stage === 'shape' && ui.split && sc.shapes[ui.split.id] && <SplitPreview3D d={d} split={ui.split} work={ui.work} />}
       {ui.stage === 'shape' && ui.pattern && <PatternPreview3D d={d} ids={ui.pattern.ids} spec={ui.pattern.spec} />}
@@ -1615,12 +1664,7 @@ export function SculptView3D() {
     const sh = p ? s.design.sculpt?.shapes[p.from] : undefined;
     return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
   });
-  const facePickMode = useStore((s) => s.sculpt.facePickMode);
-  const facePickName = useStore((s) => {
-    const fpm = s.sculpt.facePickMode;
-    const sh = fpm ? s.design.sculpt?.shapes[fpm] : undefined;
-    return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
-  });
+  const faceMode = useStore((s) => !!s.sculpt.faceMode);
   // the move hint names the card's *Combine with another shape*, shown only when there is another shape to combine with (S1)
   const combinable = useStore((s) => {
     const sc = s.design.sculpt;
@@ -1634,7 +1678,7 @@ export function SculptView3D() {
     if (!sc || ids.length < 2) return false;
     return ids.some((id) => sc.shapes[id] && !sc.shapes[id].hole) && ids.some((id) => sc.shapes[id] && !!sc.shapes[id].hole);
   });
-  const hint = carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const hint = faceMode && stage === 'shape' ? 'face.editBanner' : carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
     <div
       className="view3d sculpt-view"
@@ -1718,11 +1762,11 @@ export function SculptView3D() {
           </button>
         </div>
       )}
-      {stage === 'shape' && facePickMode && (
+      {stage === 'shape' && faceMode && (
         <div className="card face-pick-banner" dir="auto" role="status" data-testid="face-pick-banner">
-          <span>{t('face.pickBanner', { name: facePickName })}</span>
-          <button type="button" className="ghost" onClick={() => useStore.getState().setSculpt({ facePickMode: null })} data-testid="face-pick-cancel">
-            {t('face.pickCancel')}
+          <span>{t('face.editBanner')}</span>
+          <button type="button" className="ghost" onClick={() => useStore.getState().setSculpt({ faceMode: false, facePick: null })} data-testid="face-pick-cancel">
+            {t('outline.done')}
           </button>
         </div>
       )}
@@ -1788,9 +1832,11 @@ export function SculptView3D() {
           </div>
         )}
       </div>
-      <div className="view-hint" dir="auto" data-testid="sculpt-hint">
-        {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
-      </div>
+      {tool !== 'ruler' && (
+        <div className="view-hint" dir="auto" data-testid="sculpt-hint">
+          {partner ? t(partner.mode === 'cut' ? 'sculpt.hint.pickCut' : 'sculpt.hint.pickPartner', { name: partnerName }) : prot?.read ? t('sculpt.protractorRead', { deg: Math.round(prot.read.deg), joint: t(`make.step.${prot.read.kind === 'tabslot' ? 'tabs' : prot.read.kind === 'finger' ? 'fingers' : prot.read.kind === 'lock' ? 'lock' : prot.read.kind === 'butt' ? 'butt' : 'glue'}`) }) : t(hint as 'sculpt.empty')}
+        </div>
+      )}
       <Ruler3DHud />
       {section && secLimits && (
         <div className="card section-bar" dir="auto" data-testid="section-bar">

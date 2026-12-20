@@ -231,7 +231,7 @@ export function MakeCard() {
   const openFaces = (spec.open ?? []).filter((k) => !LID_OPEN.includes(k));
   const manyFlaps = spec.as === 'fold' && curved && nFlaps + nLocks > MANY_FLAPS;
   const lidLip = !!spec.lid && spec.as === 'boards' && !!d.make?.lid;
-  const hasSettingsContent = spec.as === 'fold' || curved || openFaces.length > 0 || true;
+  const hasSettingsContent = true;
   const settingsBits: string[] = [];
   if (spec.as === 'fold') settingsBits.push(t(`make.seams.${spec.seams ?? 'auto'}` as MsgKey));
   if (spec.lid) settingsBits.push(t('make.lid'));

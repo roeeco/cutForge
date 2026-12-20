@@ -32,7 +32,7 @@ import { shown, useFeature, useMode } from '../easy/features';
 
 const SECTIONS: SettingsSection[] = ['template', 'preset', 'joints', 'material', 'snapping', 'sizes'];
 
-export function DesignSettings({ inCut = false }: { inCut?: boolean } = {}) {
+export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?: boolean; hasSelection?: boolean } = {}) {
   const fSz = useFeature('sizes');
   const fj = useFeature('settings.joints'), fs = useFeature('settings.snapping'), fm = useFeature('settings.material'), fNoGlue = shown(useFeature('joints.noGlue'));
   const t = useT();
@@ -49,6 +49,9 @@ export function DesignSettings({ inCut = false }: { inCut?: boolean } = {}) {
   // template's sizes start open on Build (while Cut keeps design settings closed independently of Build)
   const ref = useRef<HTMLElement>(null);
   const [cutSections, setCutSections] = useState<Partial<Record<SettingsSection, boolean>>>({});
+  // Independent outer open/closed state in Cut mode (EDITOR_CLARITY_PLAN §4) so opening/closing
+  // Cut settings never mutates or gets trapped open by `cutSections.template`.
+  const [cutOpen, setCutOpen] = useState(false);
   // the viewer's own choice for any of these sections (other cards keep theirs in the same place)
   const saved = SECTIONS.some((k) => prefs.sections?.[k] !== undefined) ? prefs.sections : undefined;
   const isOpen = (k: SettingsSection) => (inCut ? (cutSections[k] ?? false) : (saved?.[k] ?? k === 'template'));
@@ -121,10 +124,10 @@ export function DesignSettings({ inCut = false }: { inCut?: boolean } = {}) {
   const sizesNo = sizesWhy(d);
   // milestone 78 (UI_CLEANUP_PLAN.md Part 6.1): once there is a board on the stage, the card folds to its header until opened
   // ONE_FRAME_PLAN.md U11: the box the sentence just made shows its sizes, until the card is folded by hand
-  const folded = !revealUnfold && ((inCut && !cutSections.template && Object.values(cutSections).every((v) => !v)) || (!inCut && d.order.length > 0 && !prefs.settingsOpen && !sizesFirst));
+  const folded = !revealUnfold && (inCut ? !cutOpen : d.order.length > 0 && !prefs.settingsOpen && !sizesFirst);
   const foldCard = () => {
     if (inCut) {
-      setCutSections((prev) => ({ ...prev, template: !(prev.template ?? false) }));
+      setCutOpen((v) => !v);
       return;
     }
     if (revealUnfold) setRevealUnfold(false);
@@ -133,10 +136,11 @@ export function DesignSettings({ inCut = false }: { inCut?: boolean } = {}) {
   };
   useEffect(() => {
     if (reveal?.key === 'joints' && !inCut) setRevealUnfold(true);
+    else if (!reveal) setRevealUnfold(false);
   }, [reveal, inCut]);
   const head = (
     <button className="settings-fold" aria-expanded={!folded} onClick={foldCard} data-testid="settings-toggle">
-      <span className="kicker">{t('settings.kicker')}</span>
+      {!(inCut && hasSelection) && <span className="kicker">{t('settings.kicker')}</span>}
       <span className="settings-title">
         {t('settings.title')} <Icon name={folded ? 'chevRight' : 'chevDown'} size={16} />
       </span>

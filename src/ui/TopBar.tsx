@@ -10,6 +10,8 @@ import { serializeProject, serializeProjectGroup } from '../model/serialize';
 import { downloadText, safeName } from './download';
 import { Icon, Logo } from './icons';
 import { ReadyBadge } from '../easy/ReadyBadge';
+import { navigateSculptStep } from './steps';
+import { isStaleOrUnmade } from '../make/can';
 import { EditNote } from './EditNote';
 import { useFeature } from '../easy/features';
 import { TOUR_OFFERED, startTourConfirmed } from '../tour/TourNudge';
@@ -266,7 +268,7 @@ export function TopBar() {
         {s.saveState !== 'idle' && <Icon name={saveIcon} />}
         <span className="sr-only">{s.saveState !== 'idle' ? saveText : ''}</span>
       </span>
-      <button className="primary dl-btn" onClick={() => s.set({ exportOpen: true })} title={t('top.download')} aria-label={t('top.download')} data-testid="open-export">
+      <button className="primary dl-btn" onClick={() => navigateSculptStep('export')} title={t('top.download')} aria-label={t('top.download')} data-testid="open-export">
         <span className="full">{t('top.download')}</span>
         <span className="short">{t('top.downloadShort')}</span>
       </button>
@@ -278,7 +280,7 @@ export function TopBar() {
         </button>
         {more && (
           <div className="menu more-menu" role="menu">
-            <button role="menuitem" onClick={() => (setMore(false), setSubmitOpen(true))} data-testid="open-submit">
+            <button role="menuitem" onClick={() => { setMore(false); if (isStaleOrUnmade(s.design)) navigateSculptStep('export'); else setSubmitOpen(true); }} data-testid="open-submit">
               <Icon name="send" /> {t('sub.button')}
             </button>
             <hr />

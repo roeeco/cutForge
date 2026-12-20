@@ -431,6 +431,96 @@ const P: Record<string, ReactElement> = {
     </>
   ),
   back: <path d="m15 6-6 6 6 6" />,
+  sketch: (
+    <>
+      <path d="M5 19h4l10-10-4-4L5 15v4Z" />
+      <path d="m13 7 4 4" />
+    </>
+  ),
+  faceOpen: (
+    <>
+      <path d="M4 11.5 12 15.5l8-4V16l-8 4-8-4v-4.5Z" />
+      <path d="M4 11.5 12 7.5l8 4" strokeDasharray="2.5 2" />
+      <path d="M12 9V3.5M9.5 6 12 3.5 14.5 6" />
+    </>
+  ),
+  faceClose: (
+    <>
+      <path d="M4 9.5 12 5.5l8 4v6l-8 4-8-4v-6Z" />
+      <path d="M4 9.5 12 13.5l8-4M12 13.5v6" />
+      <path d="M9.5 9.5h5" />
+    </>
+  ),
+  faceLid: (
+    <>
+      <path d="M4 13.5 12 17.5l8-4v4L12 21.5l-8-4v-4Z" />
+      <path d="M4 13.5 12 9.5l8 4" strokeDasharray="2.2 2" />
+      <path d="M12 9.5 6.5 5l8-3 5.5 4.5" />
+      <path d="M12 17.5v4" />
+    </>
+  ),
+  pushPull: (
+    <>
+      <path d="M5 14.5 11.5 11l7.5 3.5L12.5 18 5 14.5Z" />
+      <path d="M12 14.5V4M9.5 6.5 12 4l2.5 2.5" />
+      <path d="M12 18v3M10 19.5l2 1.5 2-1.5" />
+    </>
+  ),
+  mirrorX: (
+    <>
+      <path d="M12 3.5v17" strokeDasharray="2.2 2.2" />
+      <path d="M9 7 4 17h5V7Z" />
+      <path d="m15 7 5 10h-5V7Z" fill="currentColor" fillOpacity={0.22} />
+    </>
+  ),
+  mirrorZ: (
+    <>
+      <path d="M3.5 12h17" strokeDasharray="2.2 2.2" />
+      <path d="M7 9 17 4v5H7Z" />
+      <path d="m7 15 10 5v-5H7Z" fill="currentColor" fillOpacity={0.22} />
+    </>
+  ),
+  carry: (
+    <>
+      <path d="M4 18.5 12 21l8-2.5" />
+      <rect x="8.5" y="4" width="7" height="6" rx="1" />
+      <path d="M12 10v6.5M9.5 14l2.5 2.5 2.5-2.5" />
+    </>
+  ),
+  alignFaces: (
+    <>
+      <path d="M12 4v16" />
+      <path d="M4 12h5M6.5 9.5 9 12l-2.5 2.5" />
+      <path d="M20 12h-5M17.5 9.5 15 12l2.5 2.5" />
+    </>
+  ),
+  resetTurn: (
+    <>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4 9" />
+      <path d="M4 4v5h5" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  hull: (
+    <>
+      <path d="M5 10 10 5h7l3 6-4 8H8l-3-9Z" strokeDasharray="2.5 2" />
+      <circle cx="10" cy="11" r="2.2" />
+      <rect x="13" y="10" width="4" height="4" rx="0.8" />
+    </>
+  ),
+  intersect: (
+    <>
+      <rect x="4" y="4" width="11" height="11" rx="1.5" />
+      <rect x="9" y="9" width="11" height="11" rx="1.5" />
+      <rect x="9" y="9" width="6" height="6" fill="currentColor" fillOpacity={0.28} stroke="none" />
+    </>
+  ),
+  enterGroup: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" strokeDasharray="3 2.5" />
+      <path d="M7.5 12h8.5M12.5 8.5 16 12l-3.5 3.5" />
+    </>
+  ),
 };
 
 export function Icon({ name, size }: { name: string; size?: number }) {

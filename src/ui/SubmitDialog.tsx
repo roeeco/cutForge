@@ -14,6 +14,9 @@ import type { Design } from '../model/types';
 import { matIdOf, matOf, mixedMaterials } from '../model/materials';
 import { materialName } from './materialName';
 import { issueVars, panelLabel } from '../model/names';
+import { isStaleOrUnmade } from '../make/can';
+import { readyOf } from '../easy/ready';
+import { navigateSculptStep } from './steps';
 import { CODE_KEY, NAME_KEY, differs, errKeyOf, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../net/submit';
 
 export function SubmitDialog({ onClose }: { onClose: () => void }) {
@@ -27,6 +30,8 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
   const issues = useMemo(() => validate(d), [d]);
   // what is cut: boards, or a sculpture's own parts (a waffle's slices have no boards)
   const nothing = useMemo(() => !pieceCopies(d).length, [d]);
+  const needsRebuild = isStaleOrUnmade(d);
+  const kerfErrors = useMemo(() => readyOf(d).kerfErrors, [d]);
 
   const send = async (design: Design) => {
     setState({ kind: 'sending' });
@@ -35,6 +40,7 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
   };
 
   const start = async () => {
+    if (isStaleOrUnmade(useStore.getState().design)) return;
     if (!code.trim() || !name.trim()) return setState({ kind: 'error', error: 'badRequest' });
     remember(CODE_KEY, code.trim().toUpperCase());
     remember(NAME_KEY, name.trim());
@@ -86,6 +92,20 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
               <input id="sub-design" dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
             </div>
             <p className="note">{t('sub.privacy')}</p>
+            {needsRebuild && (
+              <div className="issues" role="alert" data-testid="submit-stale">
+                <p>{t('ready.stale')}</p>
+              </div>
+            )}
+            {kerfErrors.length > 0 && (
+              <div className="issues" role="alert" data-testid="submit-kerf-errors">
+                <ul>
+                  {kerfErrors.map((e, k) => (
+                    <li key={k}>{t('export.compError', { panel: d.panels[e.panelId ?? e.pieceKey]?.name ?? e.pieceKey })}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {issues.length > 0 && (
               <div className="issues">
                 <strong>{t('sub.issues')}</strong>
@@ -138,7 +158,7 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
               className="primary"
               onClick={() => {
                 onClose();
-                useStore.getState().set({ exportOpen: true });
+                navigateSculptStep('export');
               }}
               data-testid="submit-fallback-download"
             >
@@ -149,7 +169,7 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
         <div className="modal-actions">
           <button onClick={onClose}>{t('sub.close')}</button>
           {state.kind !== 'done' && state.kind !== 'profile' && (
-            <button className="primary" onClick={start} disabled={state.kind === 'sending' || nothing} data-testid="submit-go">
+            <button className="primary" onClick={start} disabled={state.kind === 'sending' || nothing || needsRebuild} data-testid="submit-go">
               {state.kind === 'sending' ? t('sub.sending') : t('sub.send')}
             </button>
           )}

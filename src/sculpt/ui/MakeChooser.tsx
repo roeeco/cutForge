@@ -1,6 +1,6 @@
 // Whole-model Make chooser inside the right card (EDITOR_CLARITY_PLAN.md §4).
 // Keeps active shape selection in memory while letting the learner inspect and compare Fold it, Build from boards, and Slice it.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore, useT } from '../../store/store';
 import { PLANNED_OUTCOMES, outcomeUi, type OutcomeId } from '../outcomes';
 import { shapesChanged } from '../../make/can';
@@ -19,10 +19,19 @@ export function MakeChooser() {
   const lang = useStore((s) => s.lang);
   const previews = useOutcomePreviews(d);
   const [withLid, setWithLid] = useState(() => !!d.make?.lid);
+  useEffect(() => {
+    setWithLid(!!d.make?.lid);
+  }, [d.make?.lid]);
+  const hasLidCapableOutcome = PLANNED_OUTCOMES.some((id) => id !== 'waffle' && previews[id].ready);
   const count = d.sculpt?.order.length ?? 0;
   const changed = shapesChanged(d);
   const prevOutcome = d.outcome ?? null;
-  const close = () => useStore.getState().setSculpt({ makeChooserOpen: false });
+  const close = () => {
+    const st = useStore.getState();
+    const ret = st.sculpt.returnSelection;
+    st.setSculpt({ makeChooserOpen: false, pendingDestination: null, returnSelection: null });
+    if (ret !== undefined && ret !== null) st.select(ret);
+  };
   const pick = (id: OutcomeId) => pressOutcome(id, { withLid: id === 'waffle' ? undefined : withLid });
 
   return (
@@ -40,15 +49,20 @@ export function MakeChooser() {
         </div>
       </div>
 
-      {prevOutcome && changed && outcomeUi(prevOutcome)?.make && (
-        <button
-          type="button"
-          className="primary full chooser-update"
-          onClick={() => pick(prevOutcome)}
-          data-testid="make-update-prev"
-        >
-          {t('make.updatePrev', { method: t(NAME[prevOutcome]) })}
-        </button>
+      {prevOutcome && changed && (
+        <div className="issues" role="status" data-testid="make-stale-note">
+          <p>{t('ready.stale')}</p>
+          {outcomeUi(prevOutcome)?.make && (
+            <button
+              type="button"
+              className="primary full chooser-update"
+              onClick={() => pick(prevOutcome)}
+              data-testid="make-update-prev"
+            >
+              {t('make.updatePrev', { method: t(NAME[prevOutcome]) })}
+            </button>
+          )}
+        </div>
       )}
 
       <div className="subsection choice-cards make-outcomes" data-testid="make-outcomes">
@@ -85,15 +99,17 @@ export function MakeChooser() {
         })}
       </div>
 
-      <label className="check make-with-lid">
-        <input
-          type="checkbox"
-          checked={withLid}
-          onChange={(e) => setWithLid(e.target.checked)}
-          data-testid="make-with-lid-check"
-        />
-        <span>{t('make.withLid')}</span>
-      </label>
+      {hasLidCapableOutcome && (
+        <label className="check make-with-lid">
+          <input
+            type="checkbox"
+            checked={withLid}
+            onChange={(e) => setWithLid(e.target.checked)}
+            data-testid="make-with-lid-check"
+          />
+          <span>{t('make.withLid')}</span>
+        </label>
+      )}
     </section>
   );
 }

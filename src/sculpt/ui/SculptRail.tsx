@@ -24,6 +24,7 @@ export function SculptRail() {
       aria-label={t(key)}
       onClick={() => {
         const s = useStore.getState();
+        if (s.sculpt.makeChooserOpen) s.setSculpt({ makeChooserOpen: false, pendingDestination: null });
         if (s.view !== '3d' && id !== 'ruler') s.setView('3d');
         s.setTool(tool === id && id !== 'select' ? 'select' : id);
       }}

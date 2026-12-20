@@ -296,7 +296,21 @@ type FrozenDrag = {
   startPointer: { x: number; y: number };
 };
 
-export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
+export function RotateGizmo3D({
+  d,
+  ids,
+  unified = false,
+  emphasized = false,
+  hidden = false,
+  onActiveChange,
+}: {
+  d: Design;
+  ids: string[];
+  unified?: boolean;
+  emphasized?: boolean;
+  hidden?: boolean;
+  onActiveChange?: (active: boolean) => void;
+}) {
   const t = useT();
   const { camera, gl, size } = useThree();
   const ray = useRayFromScreen();
@@ -341,7 +355,9 @@ export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
     if (!centre || dragRef.current) return;
     const cVec = new THREE.Vector3(...centre);
     const mmpp = mmPerPx(camera, size.height, cVec);
-    const nextR = Math.max(40 * mmpp, Math.min(68 * mmpp, shapeRadius * 0.85));
+    const nextR = unified
+      ? Math.max(48 * mmpp, Math.min(Math.max(shapeRadius * 1.25, 96 * mmpp), shapeRadius * 1.16))
+      : Math.max(40 * mmpp, Math.min(68 * mmpp, shapeRadius * 0.85));
     if (Math.abs(nextR - radius) > nextR * 0.03) setRadius(nextR);
 
     const viewDir: V3 = camera instanceof THREE.OrthographicCamera
@@ -448,6 +464,7 @@ export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
       setActiveState(null);
       setTypedBoth(null);
       showSnap(null);
+      onActiveChange?.(false);
       if (cancel) st().cancel();
       else st().commit();
     },
@@ -542,10 +559,11 @@ export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
       frame,
       radius,
     });
+    onActiveChange?.(true);
     drag(e);
   };
 
-  if (!centre) return null;
+  if (!centre || (hidden && !activeState)) return null;
 
   const shownPivot = activeState?.pivot ?? centre;
   const shownFrame = activeState?.frame ?? liveFrame;
@@ -568,10 +586,21 @@ export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
         const isHover = !activeState && hoverAxis === axis;
         const lit = isActive || isHover;
         const dimEdge = edgeOn[axis] && !lit;
-        const color = lit ? '#0f5d59' : AXIS_COLOR[axis];
-        const opacity = otherActive ? 0.15 : dimEdge ? 0.22 : lit ? 1 : 0.85;
+        const ringOnlyHandle = unified && !emphasized && !lit;
+        const color = lit ? '#16a34a' : AXIS_COLOR[axis];
+        const opacity = otherActive
+          ? (unified ? 0.08 : 0.15)
+          : ringOnlyHandle
+            ? (dimEdge ? 0.06 : 0.14)
+            : dimEdge
+              ? 0.22
+              : lit
+                ? 1
+                : 0.85;
         const q = ringQuat(axis);
         const showDial = isActive || isHover;
+        const handleAngle = isActive ? activeState!.grabRad + activeState!.deg * DEG_TO_RAD : handleAng[axis];
+        const hitSpan = 0.22 * 3.0;
         return (
           <group key={axis} position={shownPivot} quaternion={q}>
             {/* Hit torus & resting ring */}
@@ -585,18 +614,25 @@ export function RotateGizmo3D({ d, ids }: { d: Design; ids: string[] }) {
               userData={{ testId: AXIS_TEST_ID[axis] }}
             >
               <mesh renderOrder={22} raycast={() => null}>
-                <torusGeometry args={[shownR, lit ? tubeR * 1.45 : tubeR, 8, 72]} />
+                <torusGeometry args={[shownR, lit ? tubeR * 1.45 : ringOnlyHandle ? tubeR * 0.75 : tubeR, 8, 72]} />
                 <meshBasicMaterial color={color} opacity={opacity} transparent depthTest={false} depthWrite={false} />
               </mesh>
-              <mesh renderOrder={20} raycast={priorityRaycast}>
+              <mesh renderOrder={20} raycast={ringOnlyHandle ? () => null : priorityRaycast}>
                 <torusGeometry args={[shownR, hitTubeR, 8, 48]} />
                 <meshBasicMaterial color="white" opacity={0} transparent depthTest={false} depthWrite={false} />
               </mesh>
+              {/* In unified idle mode, only the curved double-arrow handle intercepts clicks */}
+              {ringOnlyHandle && (
+                <mesh rotation={[0, 0, handleAngle - hitSpan * 0.5]} renderOrder={23} raycast={priorityRaycast}>
+                  <torusGeometry args={[shownR, hitTubeR * 1.25, 8, 16, hitSpan]} />
+                  <meshBasicMaterial color="white" opacity={0} transparent depthTest={false} depthWrite={false} />
+                </mesh>
+              )}
             </group>
 
             {/* Layerling curved double-arrow handle on camera-facing side */}
             {!otherActive && (
-              <CurvedArrowHandle radius={shownR} ang={isActive ? activeState!.grabRad + activeState!.deg * DEG_TO_RAD : handleAng[axis]} color={AXIS_COLOR[axis]} lit={lit} />
+              <CurvedArrowHandle radius={shownR} ang={handleAngle} color={AXIS_COLOR[axis]} lit={lit} />
             )}
 
             {/* Protractor dial shown while hovering or dragging this axis */}

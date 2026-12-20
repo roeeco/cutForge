@@ -398,6 +398,10 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       }
     }
     const batches = productionBatches(items, 'compensated');
+    const staleBatch = batches.find((b) => 'error' in b.result && b.result.error === 'stale');
+    if (staleBatch && 'error' in staleBatch.result && staleBatch.result.error === 'stale') {
+      return setMsg(t('batch.stale', { names: staleBatch.result.stale.map((x) => x.label).join(', ') }));
+    }
     if (batches.some(({ result }) => 'error' in result)) return setMsg(t('batch.mixedDesign'));
     const left = new Set(failed);
     const groups = batches.flatMap(({ result, material, number }) => {

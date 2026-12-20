@@ -18,7 +18,7 @@ import { isHoleRef, isOpenKey, lidOfKey, lidRefs, openRefs, refsOf, setFaceLid, 
 import { faceIsRect } from '../../model/reassemble';
 import { faceNames } from '../../model/names';
 import { freeStage, mmPerPx, StageHtml } from '../../views/widgets';
-import { shapeSel, useStore, useT } from '../../store/store';
+import { shapeSel, useStore, useT, type SculptFacePick } from '../../store/store';
 import { Icon } from '../../ui/icons';
 import { NumField, Segmented } from '../../ui/NumField';
 import { pushPullFace } from '../faceOps';
@@ -78,7 +78,7 @@ export function refOf(f: PFace, shapeId: string): FaceRef {
   return refs.find((r) => shapeOfRef(r) === shapeId) ?? refs[0];
 }
 
-export type FacePickState = { key: string; ref: FaceRef; at: V3; hole: boolean; shapeId?: string };
+export type FacePickState = SculptFacePick;
 
 /** A face's outline in world space. */
 const outline = (f: PFace, lift: number): V3[] => {
@@ -86,7 +86,21 @@ const outline = (f: PFace, lift: number): V3[] => {
   return [...pts, pts[0]];
 };
 
-function FaceFill({ f }: { f: PFace }) {
+function FaceOverlay({
+  f,
+  color,
+  opacity = 1,
+  lift = 0.4,
+  renderOrder = 7,
+  name,
+}: {
+  f: PFace;
+  color: string;
+  opacity?: number;
+  lift?: number;
+  renderOrder?: number;
+  name?: string;
+}) {
   const geo = useMemo(() => {
     const shape = new THREE.Shape(f.outer.map((p) => new THREE.Vector2(p.x, p.y)));
     for (const h of f.holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, p.y))));
@@ -95,12 +109,21 @@ function FaceFill({ f }: { f: PFace }) {
   useEffect(() => () => geo.dispose(), [geo]);
   const matrix = useMemo(() => {
     const { o, u, v } = f.frame;
-    const lift = 0.4;
     return new THREE.Matrix4().makeBasis(new THREE.Vector3(...u), new THREE.Vector3(...v), new THREE.Vector3(...f.n)).setPosition(o[0] + f.n[0] * lift, o[1] + f.n[1] * lift, o[2] + f.n[2] * lift);
-  }, [f]);
+  }, [f, lift]);
+  const transparent = opacity < 1;
   return (
-    <mesh geometry={geo} matrixAutoUpdate={false} matrix={matrix} raycast={() => null} renderOrder={7}>
-      <meshBasicMaterial color="#b9b4aa" side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+    <mesh name={name} geometry={geo} matrixAutoUpdate={false} matrix={matrix} raycast={() => null} renderOrder={renderOrder}>
+      <meshBasicMaterial
+        color={color}
+        side={THREE.DoubleSide}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+        transparent={transparent}
+        opacity={opacity}
+        depthWrite={!transparent}
+      />
     </mesh>
   );
 }
@@ -126,9 +149,9 @@ export function backNeighbour(P: Polyhedron, key: string): FaceRef | null {
 
 /**
  * The sides left open, drawn as outlines over a shadowed fill; the sides made lids, outlined with their hinge drawn
- * solid (U3); and the side under the pointer of the selected shape.
+ * solid (U3); the hovered face (amber tint + outline); and the selected face (teal fill + bold outline).
  */
-export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
+export function OpenFaces({ d, hover, selected }: { d: Design; hover: string | null; selected?: string | null }) {
   const P = stagePoly(d);
   if (!P) return null;
   const open = d.faces ? Object.values(P.faces).filter((f) => isOpenKey(d, f.key)) : [];
@@ -137,7 +160,8 @@ export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
     const h = l && faceNeighbours(P, f.key).find((x) => refsOf(x.key).includes(l.lid.hinge));
     return l ? [{ f, hinge: h ?? null }] : [];
   }) : [];
-  const h = hover ? P.faces[hover] : undefined;
+  const h = hover && hover !== selected ? P.faces[hover] : undefined;
+  const sel = selected ? P.faces[selected] : undefined;
   return (
     <group data-testid="open-faces">
       {lids.map(({ f, hinge }) => (
@@ -148,11 +172,23 @@ export function OpenFaces({ d, hover }: { d: Design; hover: string | null }) {
       ))}
       {open.map((f) => (
         <group key={f.key}>
-          <FaceFill f={f} />
+          <FaceOverlay f={f} color="#b9b4aa" opacity={1} lift={0.4} renderOrder={7} />
           <Line points={outline(f, 0.5)} color="#0f5d59" lineWidth={2.5} dashed dashSize={4} gapSize={3} raycast={() => null} />
         </group>
       ))}
-      {h && <Line points={outline(h, 0.6)} color="#e0a21b" lineWidth={3} raycast={() => null} depthTest={false} renderOrder={8} />}
+      {h && (
+        <group name="hovered-face">
+          <FaceOverlay f={h} color="#f59e0b" opacity={0.22} lift={0.48} renderOrder={8} />
+          <Line points={outline(h, 0.6)} color="#d97706" lineWidth={3} raycast={() => null} depthTest={false} renderOrder={9} />
+        </group>
+      )}
+      {sel && (
+        <group name="selected-face" userData={{ selectedFace: sel.key }}>
+          <FaceOverlay f={sel} color="#22c55e" opacity={0.26} lift={0.55} renderOrder={9} name="selected-face-fill" />
+          <Line points={outline(sel, 0.68)} color="#4ade80" lineWidth={8} transparent opacity={0.34} raycast={() => null} depthTest={false} renderOrder={10} />
+          <Line points={outline(sel, 0.72)} color="#16a34a" lineWidth={3.2} raycast={() => null} depthTest={false} renderOrder={11} />
+        </group>
+      )}
     </group>
   );
 }
@@ -191,7 +227,7 @@ export function LidHinges({ d, faceKey }: { d: Design; faceKey: string }) {
         const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize());
         return (
           <group key={n.key}>
-            <Line points={[n.p, n.q]} color={on ? '#0f5d59' : hover === n.key ? '#e0a21b' : '#c77d12'} lineWidth={on ? 6 : hover === n.key ? 5 : 3} dashed={!on} dashSize={4} gapSize={3} raycast={() => null} depthTest={false} renderOrder={9} />
+            <Line points={[n.p, n.q]} color={on ? '#0f5d59' : hover === n.key ? '#e0a21b' : '#c77d12'} lineWidth={on ? 6 : hover === n.key ? 5 : 3} dashed={!on} dashSize={4} gapSize={3} raycast={() => null} depthTest={false} renderOrder={12} />
             <mesh
               ref={(m) => void (hits.current[i] = m)}
               position={mid}
@@ -269,8 +305,13 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
   });
   // a side with a hole in it cannot be a lid; any other outline is a hinged flap (U3 item 3)
   const holed = !!f && f.holes.length > 0;
+  // Escape inside an input in FaceCard (e.g. push/pull depth) closes the card; outside inputs commands.ts handles it.
   useEffect(() => {
-    const key = (ev: KeyboardEvent) => ev.key === 'Escape' && onClose();
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') onClose();
+    };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
@@ -303,61 +344,115 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
   };
   return (
     <StageHtml position={lid && side ? side : pick.at} zIndexRange={[70, 60]} keepInStage={{ ref: box, place: lid && side ? 'center' : 'above' }}>
-      <div ref={box} className={`ghost-bar face-card${lid ? ' lid' : ''}${lid && side ? ' mid' : ''}`} dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
-        {name && <span className="face-name">{name(t)}</span>}
+      <div ref={box} className={`face-card${lid ? ' lid' : ''}${lid && side ? ' mid' : ''}`} dir="auto" data-testid="face-card" data-face={pick.key} data-lid={lid ? lid.lid.hinge : undefined} onPointerDown={(e) => e.stopPropagation()}>
+        <div className="face-card-head">
+          <span className="face-head">
+            <span className="face-sel-dot" aria-hidden />
+            {name && <span className="face-name">{name(t)}</span>}
+            {(open || lid) && (
+              <span className={`face-badge${lid ? ' is-lid' : ' is-open'}`}>
+                {t(lid ? 'face.statusLid' : 'face.statusOpen')}
+              </span>
+            )}
+          </span>
+          <button type="button" className="ghost icon-btn face-close-btn" onClick={onClose} aria-label={t('ghost.cancel')} title={t('ghost.cancel')} data-testid="face-card-x">
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+
         {lid ? (
-          <>
-            <span className="note" id="face-hinge-label">
+          <div className="face-lid-body">
+            <span className="note face-sub-lbl" id="face-hinge-label">
               {t('face.lidOn')}
             </span>
             <div className="face-hinges" role="radiogroup" aria-labelledby="face-hinge-label" data-testid="face-hinges">
               {nbrs.map((n, i) => (
-                <button key={n.key} role="radio" aria-checked={refsOf(n.key).includes(lid.lid.hinge)} className={refsOf(n.key).includes(lid.lid.hinge) ? 'on' : ''} onClick={() => makeLid(n.ref)} data-testid={`face-hinge-${i}`} data-face={n.key}>
+                <button key={n.key} type="button" role="radio" aria-checked={refsOf(n.key).includes(lid.lid.hinge)} className={refsOf(n.key).includes(lid.lid.hinge) ? 'on' : ''} onClick={() => makeLid(n.ref)} data-testid={`face-hinge-${i}`} data-face={n.key}>
                   {names?.get(n.key)?.(t) ?? n.key}
                 </button>
               ))}
             </div>
-            <span className="note" data-testid="face-lid-tap">
+            <p className="note face-hint" data-testid="face-lid-tap">
               {t('face.lidTap')}
-            </span>
+            </p>
             {!rect && (
-              <span className="note" data-testid="face-lid-flap">
+              <p className="note face-hint" data-testid="face-lid-flap">
                 {t(boards ? 'face.lidFlapBoards' : 'face.lidFlap')}
-              </span>
+              </p>
             )}
-            <button className="link" onClick={() => makeLid(null)} data-testid="face-lid-off">
-              {t('face.lidOff')}
-            </button>
-          </>
-        ) : (
-          <>
-            <button className="primary" disabled={pick.hole} onClick={toggle} data-testid={open ? 'face-close' : 'face-open'}>
-              {t(open ? 'face.close' : 'face.open')}
-            </button>
-            {!open && (
-              <button disabled={pick.hole || holed || !nbrs.length} title={lidWhy ?? undefined} onClick={() => P && f && makeLid(backNeighbour(P, f.key))} data-testid="face-lid">
-                {t('face.makeLid')}
+            <div className="face-lid-foot">
+              <button type="button" className="link" onClick={() => makeLid(null)} data-testid="face-lid-off">
+                {t('face.lidOff')}
               </button>
-            )}
-          </>
-        )}
-        {pick.hole && <span className="note">{t('face.hole')}</span>}
-        {!pick.hole && !lid && !open && lidWhy && (
-          <span className="note" data-testid="face-lid-why">
-            {lidWhy}
-          </span>
-        )}
-        {canFaceModel && (
-          <>
-            <div className="row-buttons">
-              <button type="button" className={ppOpen ? 'on' : ''} aria-pressed={ppOpen} onClick={() => setPpOpen((v) => !v)} data-testid="face-pushpull">
-                {t('face.pushPull')}
-              </button>
-              <button type="button" onClick={openFaceSketch} data-testid="face-sketch">
-                <Icon name="sketch" size={14} /> {t('face.sketchOn')}
+              <button type="button" className="primary face-done-btn" onClick={onClose}>
+                {t('outline.done')}
               </button>
             </div>
-            {ppOpen && (
+          </div>
+        ) : (
+          <>
+            <div className="face-ops">
+              <button
+                type="button"
+                className="face-op-btn primary"
+                disabled={pick.hole}
+                onClick={toggle}
+                title={t(open ? 'face.close' : 'face.open')}
+                aria-label={t(open ? 'face.close' : 'face.open')}
+                data-testid={open ? 'face-close' : 'face-open'}
+              >
+                <Icon name={open ? 'faceClose' : 'faceOpen'} size={17} />
+                <span>{t(open ? 'face.closeShort' : 'face.openShort')}</span>
+              </button>
+              {!open && (
+                <button
+                  type="button"
+                  className="face-op-btn"
+                  disabled={pick.hole || holed || !nbrs.length}
+                  title={lidWhy ?? t('face.makeLid')}
+                  aria-label={t('face.makeLid')}
+                  onClick={() => P && f && makeLid(backNeighbour(P, f.key))}
+                  data-testid="face-lid"
+                >
+                  <Icon name="faceLid" size={17} />
+                  <span>{t('face.lidShort')}</span>
+                </button>
+              )}
+              {canFaceModel && (
+                <button
+                  type="button"
+                  className={`face-op-btn${ppOpen ? ' on' : ''}`}
+                  aria-pressed={ppOpen}
+                  title={t('face.pushPull')}
+                  aria-label={t('face.pushPull')}
+                  onClick={() => setPpOpen((v) => !v)}
+                  data-testid="face-pushpull"
+                >
+                  <Icon name="pushPull" size={17} />
+                  <span>{t('face.pushPullShort')}</span>
+                </button>
+              )}
+              {canFaceModel && (
+                <button
+                  type="button"
+                  className="face-op-btn"
+                  title={t('face.sketchOn')}
+                  aria-label={t('face.sketchOn')}
+                  onClick={openFaceSketch}
+                  data-testid="face-sketch"
+                >
+                  <Icon name="sketch" size={17} />
+                  <span>{t('face.sketchShort')}</span>
+                </button>
+              )}
+            </div>
+            {pick.hole && <p className="note face-hint">{t('face.hole')}</p>}
+            {!pick.hole && !open && lidWhy && (
+              <p className="note face-hint" data-testid="face-lid-why">
+                {lidWhy}
+              </p>
+            )}
+            {canFaceModel && ppOpen && (
               <div className="face-pp" data-testid="face-pp">
                 <Segmented
                   label={t('face.pushPull')}
@@ -378,9 +473,6 @@ export function FaceCard({ pick, onClose }: { pick: FacePickState; onClose: () =
             )}
           </>
         )}
-        <button className="cancel" onClick={onClose} aria-label={t('ghost.cancel')} title={t('ghost.cancel')} data-testid="face-card-x">
-          <Icon name="close" size={16} />
-        </button>
       </div>
     </StageHtml>
   );

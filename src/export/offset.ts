@@ -154,18 +154,18 @@ export function offsetContour(input: Contour, d: number): Contour | null {
     const i = r.collapsed;
     if (i === undefined || src.length <= 3) return null;
     const n = src.length, prev = src[(i + n - 1) % n], s = src[i], next = src[(i + 1) % n];
-    if (s.k !== 'L' || prev.k !== 'L' || next.k !== 'L') return null;
-    // both its corners close for this offset (trimmed, not rounded): the offset neighbours then meet
-    // where the neighbours' own lines do, offset; the segment had no part in the result
+    if (s.k !== 'L') return null;
+    const lenS = segLen(s);
     const closing = (a: Seg, b: Seg) => {
       const cr = cross(tangentAt(a, true), tangentAt(b, false));
       return d > 0 ? cr < -1e-9 : cr > 1e-9;
     };
     const hits = carrierHits(prev, next);
-    if (!hits.length && segLen(s) <= 2 * Math.abs(d)) {
+    const microNoise = lenS < 0.02 && lenS <= Math.abs(d) * 0.5;
+    if (prev.k === 'L' && next.k === 'L' && !hits.length && lenS <= 2 * Math.abs(d)) {
       // a jog between parallel lines, smaller than the kerf: taper it into a shallow slope the offset can follow
       const back = Math.min(segLen(prev) / 2, 4 * Math.abs(d));
-      if (back < 4 * segLen(s)) return null;
+      if (back < 4 * lenS) return null;
       const u = norm(sub(prev.b, prev.a));
       src = src.map((x) => ({ ...x }) as Seg);
       const pb = sub(prev.b, mul(u, back));
@@ -173,12 +173,20 @@ export function offsetContour(input: Contour, d: number): Contour | null {
       src[i] = { k: 'L', a: pb, b: next.a };
       continue;
     }
-    // a short line both of whose corners are trimmed: the offset neighbours meet across it
-    if (segLen(s) > 4 * Math.abs(d) || !(closing(prev, s) && closing(s, next))) return null;
-    if (!hits.length || dist(hits[0], s.a) > Math.abs(d) * 50 + segLen(s) + 1) return null;
+    if (!hits.length) return null;
+    const midS = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+    const hit = hits.reduce((best, h) => (dist(h, midS) < dist(best, midS) ? h : best));
+    if (prev.k === 'L' && next.k === 'L') {
+      // a short line whose corners are trimmed (or a <0.02 mm clipping sliver at a corner): neighbours meet across it
+      const canDrop = (lenS <= 4 * Math.abs(d) && closing(prev, s) && closing(s, next)) || (microNoise && dist(hit, midS) <= Math.max(0.05, Math.abs(d) * 2));
+      if (!canDrop || dist(hit, s.a) > Math.abs(d) * 50 + lenS + 1) return null;
+    } else {
+      // microscopic clipping sliver adjacent to an arc (e.g. pillow pack 0.006 mm seam): join neighbours at closest carrier hit
+      if (!microNoise || dist(hit, midS) > Math.max(0.02, Math.abs(d) * 2 + lenS)) return null;
+    }
     src = src.map((x) => ({ ...x }) as Seg);
-    (src[(i + n - 1) % n] as Seg).b = hits[0];
-    (src[(i + 1) % n] as Seg).a = hits[0];
+    src[(i + n - 1) % n] = { ...src[(i + n - 1) % n], b: hit } as Seg;
+    src[(i + 1) % n] = { ...src[(i + 1) % n], a: hit } as Seg;
     src.splice(i, 1);
   }
   return null;

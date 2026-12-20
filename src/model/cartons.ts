@@ -566,7 +566,21 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
     const at = (q: P2): P2 => ({ x: e.a.x + sx * q.x, y: e.a.y + sy * q.x + out * q.y });
     const poly = shape.map(at);
     g.adds.push({ panelId: P.id, poly });
-    g.scores.push({ panelId: P.id, a: at({ x: 0, y: 0 }), b: at({ x: L, y: 0 }) });
+    // Score only the foldable root interval where the flap actually meets the edge (y <= 0),
+    // clipped to [0, L], so inset flaps never score along exposed cut shoulders.
+    const rootXs: number[] = [];
+    const nS = shape.length;
+    for (let i = 0; i < nS; i++) {
+      const p0 = shape[i], p1 = shape[(i + 1) % nS];
+      if (p0.y <= 1e-6) rootXs.push(p0.x);
+      if ((p0.y < -1e-6 && p1.y > 1e-6) || (p0.y > 1e-6 && p1.y < -1e-6)) {
+        const u = (0 - p0.y) / (p1.y - p0.y);
+        rootXs.push(p0.x + (p1.x - p0.x) * u);
+      }
+    }
+    const rMin = rootXs.length ? Math.max(0, Math.min(...rootXs)) : 0;
+    const rMax = rootXs.length ? Math.min(L, Math.max(...rootXs)) : L;
+    if (rMax - rMin > 1e-4) g.scores.push({ panelId: P.id, a: at({ x: rMin, y: 0 }), b: at({ x: rMax, y: 0 }) });
     // folded in across the end: from the edge, along the wall's material direction (into the box)
     const mP = matDir(P.frame);
     const folded = fold3d.map((q) => {

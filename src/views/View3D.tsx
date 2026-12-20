@@ -3848,9 +3848,19 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: PointerEvent) => !ref.current?.parentElement?.contains(e.target as Node) && onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
     window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, []);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
   return (
     <div className="popover" ref={ref} role="dialog" aria-label={t('viewset.title')} data-testid="view-settings">
       <h4>{t('viewset.title')}</h4>
@@ -3924,14 +3934,10 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const inPreview = useContext(StagePreview);
   const tile = useNetTile();
   const fDock = shown(useFeature('stage.dock')) && shown(useFeature('viewSettings')), fFoldBar = shown(useFeature('stage.foldBar')) && shown(useFeature('foldSlider')), fHint = shown(useFeature('stage.hint'));
-  // Quick build calls the joints view "How it's built" (milestone 37)
-  const jointsKey = shown(useFeature('joints')) ? 'view.joints' : 'quick.howBuilt';
-  const fOutlineMode = useFeature('outline.mode');
   const tool = useStore((s) => s.tool);
   const empty = useStore((s) => s.design.order.length === 0);
   const prefs = useStore((s) => s.viewPrefs);
   const foldT = useStore((s) => s.foldT);
-  const motionTrial = useStore((s) => s.motionTrial);
   // the empty Workshop stage's first board (the Workshop brief, 5 December 2026); never on the preview beside the nets
   const firstStage = useFirstBoardStage();
   const first = inPreview ? null : firstStage;
@@ -4083,7 +4089,14 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
             <Icon name="play" />
           </button>
           <SeeThroughButton />
-          <button className={settings ? 'on' : ''} onClick={() => setSettings((s) => !s)} title={t('viewset.title')} aria-label={t('viewset.title')} aria-expanded={settings} data-testid="open-view-settings">
+          <button
+            className={`${settings ? 'on' : ''}${prefs.joints || prefs.dims || prefs.prints3d === false || prefs.netTile === false || !prefs.outlines ? ' has-override' : ''}`}
+            onClick={() => setSettings((s) => !s)}
+            title={t('viewset.title')}
+            aria-label={t('viewset.title')}
+            aria-expanded={settings}
+            data-testid="open-view-settings"
+          >
             <Icon name="settings" />
           </button>
         </div>
@@ -4099,6 +4112,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
         ) : (
           fHint &&
           !first &&
+          tool !== 'ruler' &&
           (() => {
             const k = stageHintKey(empty, tool, prefs.mode ?? 'workshop', hint);
             // the next gesture replaces the tool's own help only while the tool's help is what would show

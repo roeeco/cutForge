@@ -224,7 +224,7 @@ export function MatePickCard({ d }: { d: Design }) {
             >
               {t('mate.swap')}
             </button>
-            <button type="button" className="link" onClick={() => setShowListFallback(!showListFallback)} data-testid="mate-list-toggle">
+            <button type="button" className="link" aria-expanded={showListFallback} onClick={() => setShowListFallback(!showListFallback)} data-testid="mate-list-toggle">
               {t('motion.adjust')}
             </button>
           </div>

@@ -161,13 +161,25 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const freehandOk = shown(useFeature('dieline.freehand'));
   // Quick build's words (LIDS_LINES_PROJECTS_PLAN.md §10.7): a footprint is Width · Depth, a box's walls rise to its Height
   const quickWords = useMode() === 'quick';
-  // the Workshop brief, milestone 3: a new selection opens its card at the top (its name and first fields); edits to
-  // the same selection keep the card where it was scrolled
+  // Scroll restoration keyed to (selection, task) (EDITOR_CLARITY_PLAN.md §4):
+  // Entering a new tool/task starts at scrollTop 0; returning restores the previous scrollTop.
   const scroller = useRef<HTMLElement>(null);
+  const scrollMap = useRef<Map<string, number>>(new Map());
   const selKey = JSON.stringify(sel ?? null);
+  const activeTool = useStore((s) => s.tool);
+  const taskKey = `${step}::${view}::${drawActive ? activeTool : ''}`;
+  const compositeKey = `${selKey}::${taskKey}`;
+  const prevKeyRef = useRef(compositeKey);
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = 0;
-  }, [selKey]);
+    const el = scroller.current;
+    if (!el) return;
+    const prevKey = prevKeyRef.current;
+    if (prevKey !== compositeKey) {
+      scrollMap.current.set(prevKey, el.scrollTop);
+      el.scrollTop = scrollMap.current.get(compositeKey) ?? 0;
+      prevKeyRef.current = compositeKey;
+    }
+  }, [compositeKey]);
   const mm = t('unit.mm');
   const inCut = step === 'cut' && view === '2d';
   const drawCard = drawActive && !picking ? <DrawToolCard hasDetailSel={sel?.kind === 'detail'} /> : null;
@@ -204,8 +216,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <Icon name="trash" />
             </button>
           </div>
-          {/* a shape just drawn is selected: the tool that drew it is still at work */}
-          <ActiveTool />
+          {/* a shape just drawn is selected: suppress ActiveTool when DrawToolCard is shown to avoid duplicate Done */}
+          <ActiveTool suppressed={!!drawCard} />
           </div>
           {opsAll ? (
             <Segmented
@@ -260,13 +272,21 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               </Gate>
             </>
           )}
-          {dt.shape === 'roundrect' && <NumField label={t('insp.radius')} value={dt.r ?? 0} unit={mm} min={0} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { r: v }))} />}
-          {!isCircle && (
-            <NumField label={t('insp.rotation')} value={dt.rot ?? 0} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { rot: normDeg(v) || undefined }))} testId="detail-rot" />
-          )}
-          <NumField label={t('insp.x')} value={dt.cx} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cx: v }))} testId="detail-x" />
-          <NumField label={t('insp.y')} value={dt.cy} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cy: v }))} testId="detail-y" />
-          <p className="note">{t('insp.coordsNote')}</p>
+          {!isCircle && dt.shape === 'roundrect' && <NumField label={t('insp.radius')} value={dt.r ?? 0} unit={mm} min={0} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { r: v }))} />}
+          <Section
+            id="workshop.detail.position"
+            title={t('insp.position')}
+            summary={`${fmtNum(dt.cx, 1)}, ${fmtNum(dt.cy, 1)}${!isCircle && dt.rot ? ` · ${fmtNum(dt.rot, 0)}°` : ''}`}
+            testId="detail-position-section"
+            headTestId="detail-position-head"
+          >
+            {!isCircle && (
+              <NumField label={t('insp.rotation')} value={dt.rot ?? 0} unit={t('unit.deg')} min={-360} max={360} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { rot: normDeg(v) || undefined }))} testId="detail-rot" />
+            )}
+            <NumField label={t('insp.x')} value={dt.cx} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cx: v }))} testId="detail-x" />
+            <NumField label={t('insp.y')} value={dt.cy} unit={mm} onCommit={(v) => apply((x) => updateDetail(x, dt.id, { cy: v }))} testId="detail-y" />
+            <p className="note">{t('insp.coordsNote')}</p>
+          </Section>
           <Gate f="arrays">
             <ArraySection dt={dt} />
           </Gate>
@@ -314,7 +334,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                 />
               </Gate>
             </section>
-            <DesignSettings inCut />
+            <DesignSettings inCut hasSelection />
           </>
         );
       } else {
@@ -327,7 +347,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const boxTray = boxOfBase(d, cardBase);
       const topTray = boxTray ? d.trays?.[boxTray] : undefined;
       const isBase = boxTray !== null || (role !== null && !p.divider);
-      const hasTopHeight = foldRare && isBase && !!topTray && topTray.baseId === cardBase && !topTray.lidOf;
+      const hasTopHeight = isBase && !!topTray && topTray.baseId === cardBase && !topTray.lidOf;
+      const roleTr = trayOf(d, id);
+      const roleKey = p.divider ? 'divider' : isBase ? 'base' : p.lidOf ? 'lid' : roleTr && roleTr.baseId !== id && !roleTr.lidOf ? 'wall' : 'board';
+      const secPrefix = `${foldRare ? 'workshop' : 'quick'}.${roleKey}`;
       const soloOr2d = view === 'solo' || view === '2d';
       const growable = guideBase ? [] : growableEdges(d, id).map((key) => ({ key }));
       const wField = boxTray ? statedField(d, boxTray, 'w') : null;
@@ -356,7 +379,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const growCount = growable.length;
 
       const sizeFields = (
-        <div className={foldRare ? 'dim-grid' : undefined}>
+        <div className={hasTopHeight ? 'dim-grid' : 'dim-grid two'}>
           {p.divider ? (
             <NumField label={t('insp.width')} value={p.w} unit={mm} min={5} disabled onCommit={() => undefined} testId="panel-w" />
           ) : wField ? (
@@ -449,10 +472,11 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <Icon name="trash" />
             </button>
           </div>
-          <ActiveTool />
+          <ActiveTool suppressed={!!drawCard} />
           </div>
-          {drawCard}
-          {dieline}
+          {drawCard ? drawCard : (
+          <>
+          {isBase ? <div className="compare-slot">{dieline}</div> : dieline}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {sizeFields}
           {parent && !role && <p className="note">{guides.has(parent.id) ? t('insp.widthOwnedBox') : t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
@@ -494,13 +518,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {!soloOr2d && <LidSection panelId={id} />}
           {!guideBase && (
             <Section
-              id="workshop.base.connect"
+              id={`${secPrefix}.connect`}
               testId="base-connect-section"
               headTestId="base-connect-head"
               icon="connect"
               title={t('base.connect')}
               summary={connectSummary}
-              fixed={!foldRare}
             >
               <>
                 {!parent && !p.divider && (
@@ -532,14 +555,13 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           )}
           {!guideBase && (
             <Section
-              id="workshop.base.surface"
+              id={`${secPrefix}.surface`}
               revealKey="surface"
               testId="base-surface-section"
               headTestId="base-surface-head"
               icon="surface"
               title={t('base.surface')}
               summary={surfaceSummary}
-              fixed={!foldRare}
             >
               <>
                 <LinesSection panelId={id} />
@@ -551,7 +573,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </Section>
           )}
           {!guideBase && <Section
-            id="partMore"
+            id={foldRare ? `${secPrefix}.settings` : 'quick.base.settings'}
             className="subsection part-more"
             testId="part-more"
             headTestId="part-more-toggle"
@@ -559,8 +581,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             title={t('base.settings')}
             summary={materialName(t, matOf(d, id))}
             warning={openSeamsN > 0 ? <p className="note warn-text">{t('seam.pending', { n: openSeamsN })}</p> : undefined}
-            legacy={partMore}
-            fixed={!foldRare}
+            legacy={foldRare ? partMore : undefined}
           >
               <>
                 <Gate f="copies">
@@ -633,6 +654,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                 ))}
               </div>}
             </div>
+          )}
+          </>
           )}
         </section>
       );

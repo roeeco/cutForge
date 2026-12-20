@@ -114,13 +114,15 @@ export function TemplateSection({ bare = false }: { bare?: boolean }) {
         <div className="field variant-summary-row">
           <div className="variant-current">
             {currentVariant && (
-              <PresetThumb
-                src={presetAssetUrl(d.material.id, `v:${currentVariant.v.id}`) ?? variantPicture(currentVariant.id, d.material, currentVariant.params)}
-                matId={d.material.id}
-                cutPlanKey={`v:${currentVariant.v.id}`}
-                width={54}
-                height={36}
-              />
+              <span className="variant-current-thumb">
+                <PresetThumb
+                  src={presetAssetUrl(d.material.id, `v:${currentVariant.v.id}`) ?? variantPicture(currentVariant.id, d.material, currentVariant.params)}
+                  matId={d.material.id}
+                  cutPlanKey={`v:${currentVariant.v.id}`}
+                  width={54}
+                  height={36}
+                />
+              </span>
             )}
             <span>{currentVariantName}</span>
           </div>

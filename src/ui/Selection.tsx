@@ -110,16 +110,18 @@ export function MultiSelection({ ids }: { ids: string[] }) {
   );
 }
 
+import { Section } from './Section';
+
 export function ArraySection({ dt }: { dt: Detail }) {
   const t = useT();
   const apply = useStore((s) => s.apply);
   const a = dt.array;
   const mm = t('unit.mm');
   const step = Math.round(Math.max(dt.w, dt.h) * 1.5);
+  const count = a ? detailInstances(dt).length : 0;
   if (!a)
     return (
-      <div className="subsection" data-testid="array-new">
-        <h4>{t('array.title')}</h4>
+      <Section id="workshop.detail.array" title={t('array.title')} testId="array-new" headTestId="array-new-head">
         <div className="btn-grid">
           <button onClick={() => apply((x) => setArray(x, dt.id, { nx: 3, ny: 1, dx: step, dy: step }))} data-testid="array-linear">
             {t('array.linear')}
@@ -128,13 +130,10 @@ export function ArraySection({ dt }: { dt: Detail }) {
             {t('array.grid')}
           </button>
         </div>
-      </div>
+      </Section>
     );
   return (
-    <div className="subsection" data-testid="array-section">
-      <h4>
-        {t('array.title')} · {t('array.count', { n: detailInstances(dt).length })}
-      </h4>
+    <Section id="workshop.detail.array" title={t('array.title')} summary={t('array.count', { n: count })} defaultOpen={false} testId="array-section" headTestId="array-section-head">
       <Stepper label={t('array.nx')} value={a.nx} min={1} max={200} slider={false} onCommit={(v) => apply((x) => setArray(x, dt.id, { ...a, nx: v }))} testId="array-nx" />
       <Stepper label={t('array.ny')} value={a.ny} min={1} max={200} slider={false} onCommit={(v) => apply((x) => setArray(x, dt.id, { ...a, ny: v }))} testId="array-ny" />
       <NumField label={t('array.dx')} value={a.dx} unit={mm} onCommit={(v) => apply((x) => setArray(x, dt.id, { ...a, dx: v }))} testId="array-dx" />
@@ -153,7 +152,7 @@ export function ArraySection({ dt }: { dt: Detail }) {
         </button>
         <button onClick={() => apply((x) => setArray(x, dt.id, null))}>{t('array.remove')}</button>
       </div>
-    </div>
+    </Section>
   );
 }
 

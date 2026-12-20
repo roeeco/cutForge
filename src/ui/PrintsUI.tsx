@@ -7,6 +7,7 @@ import { addPrint, deletePrint, fitPrint, newPrintAt, reorderPrint, updatePrint 
 import { IMAGE_TYPES, isImageFile, putImage, retryMissing, usePreview } from '../io/images';
 import type { Print } from '../model/types';
 import { NumField } from './NumField';
+import { Disclosure } from './Section';
 import { Icon } from './icons';
 import { tellUser } from './AppDialog';
 import { fmtNum } from '../i18n';
@@ -118,17 +119,6 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
               ))}
             </span>
           </div>
-          <NumField label={t('print.x')} value={pr.cx} unit={mm} decimals={1} onCommit={(v) => set({ cx: v })} testId="print-x" />
-          <NumField label={t('print.y')} value={pr.cy} unit={mm} decimals={1} onCommit={(v) => set({ cy: v })} testId="print-y" />
-          <NumField label={t('print.w')} value={pr.w} unit={mm} min={0.5} decimals={1} onCommit={(v) => set(keep ? { w: v, h: v / ratio } : { w: v })} testId="print-w" />
-          <NumField label={t('print.h')} value={pr.h} unit={mm} min={0.5} decimals={1} onCommit={(v) => set(keep ? { h: v, w: v * ratio } : { h: v })} testId="print-h" />
-          <label className="check">
-            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} data-testid="print-keep" /> {t('print.keepRatio')}
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={!!pr.only} onChange={(e) => set({ only: e.target.checked })} data-testid="print-only" /> {t('print.only')}
-          </label>
-          <NumField label={t('print.rot')} value={pr.rot ?? 0} unit={t('unit.deg')} min={-360} max={360} decimals={1} onCommit={(v) => set({ rot: v })} testId="print-rot" />
           <div className="edge-buttons">
             <button onClick={() => apply((d) => fitPrint(d, pr.id, 'contain'))} data-testid="print-fit">
               {t('print.fit')}
@@ -140,6 +130,29 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
               {t('print.piece')}
             </button>
           </div>
+          <NumField label={t('print.w')} value={pr.w} unit={mm} min={0.5} decimals={1} onCommit={(v) => set(keep ? { w: v, h: v / ratio } : { w: v })} testId="print-w" />
+          <NumField label={t('print.h')} value={pr.h} unit={mm} min={0.5} decimals={1} onCommit={(v) => set(keep ? { h: v, w: v * ratio } : { h: v })} testId="print-h" />
+          <label className="check">
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} data-testid="print-keep" /> {t('print.keepRatio')}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={!!pr.only} onChange={(e) => set({ only: e.target.checked })} data-testid="print-only" /> {t('print.only')}
+          </label>
+          <Disclosure title={t('insp.position')} summary={`${fmtNum(pr.cx, 0)}, ${fmtNum(pr.cy, 0)}${pr.rot ? ` · ${fmtNum(pr.rot, 0)}°` : ''}`} testId="print-position-section">
+            <NumField label={t('print.x')} value={pr.cx} unit={mm} decimals={1} onCommit={(v) => set({ cx: v })} testId="print-x" />
+            <NumField label={t('print.y')} value={pr.cy} unit={mm} decimals={1} onCommit={(v) => set({ cy: v })} testId="print-y" />
+            <NumField label={t('print.rot')} value={pr.rot ?? 0} unit={t('unit.deg')} min={-360} max={360} decimals={1} onCommit={(v) => set({ rot: v })} testId="print-rot" />
+            {n > 1 && (
+              <div className="part-actions">
+                <button disabled={i === n - 1} onClick={() => apply((d) => reorderPrint(d, pr.id, 1))} data-testid="print-up">
+                  {t('print.up')}
+                </button>
+                <button disabled={i === 0} onClick={() => apply((d) => reorderPrint(d, pr.id, -1))} data-testid="print-down">
+                  {t('print.down')}
+                </button>
+              </div>
+            )}
+          </Disclosure>
           <p className="note" data-testid="print-dpi">
             {t('print.px', { w: String(pr.px[0]), h: String(pr.px[1]), dpi: fmtNum(dpi, 0) })}
           </p>
@@ -152,16 +165,6 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
             </div>
           )}
           <div className="part-actions">
-            {n > 1 && (
-              <>
-                <button disabled={i === n - 1} onClick={() => apply((d) => reorderPrint(d, pr.id, 1))} data-testid="print-up">
-                  {t('print.up')}
-                </button>
-                <button disabled={i === 0} onClick={() => apply((d) => reorderPrint(d, pr.id, -1))} data-testid="print-down">
-                  {t('print.down')}
-                </button>
-              </>
-            )}
             <button className="danger" onClick={() => apply((d) => deletePrint(d, pr.id))} data-testid="print-delete">
               <Icon name="trash" size={16} /> {t('print.delete')}
             </button>

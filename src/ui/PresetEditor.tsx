@@ -78,12 +78,12 @@ export function PresetEditor() {
   const d = useStore((s) => s.design);
   const rec = useMemo(() => customOf(d), [d]);
   const sizes = useMemo(() => sizesOf(d), [d]);
-  const [open, setOpen] = useState<Slot>('body');
+  const [open, setOpen] = useState<Slot | null>(null);
   const [why, setWhy] = useState<{ slot: Slot; text: string } | null>(null);
   const [name, setName] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
   const m = d.material;
-  const choices = useMemo(() => (rec ? choicesFor(m, rec, sizes, open) : []), [m, rec, sizes, open]);
+  const choices = useMemo(() => (rec && open ? choicesFor(m, rec, sizes, open) : []), [m, rec, sizes, open]);
   const named = useMemo(() => (rec ? nameOf(m, rec, sizes) : null), [m, rec, sizes]);
   if (!rec) return null;
   const pick = (slot: Slot, c: Choice) => {
@@ -131,7 +131,7 @@ export function PresetEditor() {
         const isOpen = open === slot;
         return (
           <div className="field pictures-field" key={slot} data-testid={`preset-slot-${slot}`}>
-            <button type="button" className="link preset-slot-head" aria-expanded={isOpen} onClick={() => setOpen(slot)} data-testid={`preset-head-${slot}`}>
+            <button type="button" className="link preset-slot-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : slot)} data-testid={`preset-head-${slot}`}>
               <span className="label">{t(`custom.slot.${slot}` as MsgKey)}</span> <span className="head-sum">{cur !== undefined ? valueText(t, slot, cur) : ''}</span>
             </button>
             {isOpen && (

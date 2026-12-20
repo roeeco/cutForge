@@ -2,6 +2,7 @@
 // face*), Flat or Standing, Flip side for a standing one (milestone 42), and
 // Construction for any panel's net.
 import { useState } from 'react';
+import { Section } from './Section';
 import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { NumField, Segmented } from './NumField';
 import { dividerCrossing, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
@@ -101,34 +102,33 @@ export function DividerSection({ panelId }: { panelId: string }) {
   const p = d.panels[panelId];
   const row = dividerRow(d, panelId);
   const ends = dividerEnds(d, panelId);
-  const [noRoom, setNoRoom] = useState(false);
+  const [noRoomFor, setNoRoomFor] = useState<Design | null>(null);
   if (!p?.divider || !row) return null;
+  const noRoom = noRoomFor === d;
   const nRow = rowCompartments(d, panelId), maxRow = rowMaxCompartments(d, panelId);
-  const [behind] = rowGaps(row);
+  const [behind, ahead] = rowGaps(row);
+  const totalGap = Math.max(1, behind + ahead);
+  const gapFrac = Math.min(0.92, Math.max(0.08, behind / totalGap));
   const mm = t('unit.mm');
   // shown 0–180°: a line has no sense
   const shown = Math.round(((((p.divider.rot % 180) + 180) % 180) * 10)) / 10;
+  const tilt = p.place?.tilt ?? 0;
+  const hasMoreNonDefault = Math.abs(tilt) > 0.05 || (shown > 0.05 && Math.abs(shown - 90) > 0.05);
+  const moreSummary = hasMoreNonDefault ? `${shown}°${tilt ? ` · ${tilt}°` : ''}` : undefined;
   const name = (id: string | null, band?: boolean) => (id ? t(band ? 'div.end.band' : 'div.end.board', { name: panelLabel(d, id, t as never) }) : t('div.end.edge'));
   return (
     <div className="subsection divider" data-testid="divider-section">
       <h4>{t('div.card.title')}</h4>
-      <NumField label={t('div.position')} value={behind} unit={mm} min={0.5} onCommit={(v) => apply((x) => setDividerOffset(x, panelId, row.pos - behind + v))} testId="div-behind" />
-      <NumField
-        label={t('div.angle')}
-        value={shown}
-        unit={t('unit.deg')}
-        min={-360}
-        max={360}
-        onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
-        testId="div-angle"
-      />
-      {/* the owner, 5 December 2026: leaning on its bottom line (the red ring); one crossing another stands upright */}
-      <NumField label={t('div.lean')} value={p.place?.tilt ?? 0} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!p.place?.tilt && dividerCrossing(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
-      {!p.place?.tilt && dividerCrossing(d, panelId) && (
-        <p className="note" data-testid="div-tilt-crossing">
-          {t('div.leanCrossing')}
-        </p>
-      )}
+      <div className="div-pos-row">
+        <svg className="div-gap-diagram" viewBox="0 0 48 32" width={48} height={32} aria-hidden>
+          <rect x={2} y={2} width={44} height={28} rx={2} fill="none" stroke="currentColor" strokeOpacity={0.35} strokeWidth={1.5} />
+          <rect x={3} y={3} width={Math.max(2, gapFrac * 42)} height={26} fill="var(--accent-bright)" fillOpacity={0.2} />
+          <line x1={3 + gapFrac * 42} y1={2} x2={3 + gapFrac * 42} y2={30} stroke="var(--accent-bright)" strokeWidth={2.5} />
+        </svg>
+        <div className="div-pos-field">
+          <NumField label={t('div.position')} value={behind} unit={mm} min={0.5} onCommit={(v) => apply((x) => setDividerOffset(x, panelId, row.pos - behind + v))} testId="div-behind" />
+        </div>
+      </div>
       {/* the owner, 5 December 2026: what a divider can do that a board cannot */}
       <div className="field div-row" data-testid="div-row">
         <span className="label">{t('div.row')}</span>
@@ -144,57 +144,72 @@ export function DividerSection({ panelId }: { panelId: string }) {
           </button>
         </span>
       </div>
-      <div className="field">
-        <button
-          className="pill"
-          title={t('div.repeatHelp')}
-          onClick={() => {
-            let id: string | null = null;
-            apply((x) => void (id = duplicateDivider(x, panelId)));
-            setNoRoom(!id);
-            if (id) useStore.getState().select({ kind: 'panel', id });
-          }}
-          data-testid="div-repeat"
-        >
-          {t('div.repeat')}
-        </button>
-        {noRoom && (
-          <span className="note warn-text" data-testid="div-repeat-no">
-            {t('div.repeatNo')}
-          </span>
-        )}
-      </div>
-      {ends && (
-        <div className="div-ends" data-testid="div-ends">
-          <span className="label">{t('div.ends')}</span>
-          {ends.map((e, k) => (
-            <div className="div-end" key={k} data-testid={`div-end-${k}`}>
-              <button className="ghost icon-btn" disabled={!e.less} onClick={() => apply((x) => (stepDividerEnd(x, panelId, k as 0 | 1, -1), solve(x)))} title={t('div.end.less')} aria-label={t('div.end.less')} data-testid={`div-end-${k}-less`}>
-                ‹
-              </button>
-              <span dir="auto" data-testid={`div-end-${k}-name`}>
-                {t('div.end', { n: k + 1 })}: {name(e.board, e.band)}
-              </span>
-              <button className="ghost icon-btn" disabled={!e.more} onClick={() => apply((x) => (stepDividerEnd(x, panelId, k as 0 | 1, 1), solve(x)))} title={t('div.end.more')} aria-label={t('div.end.more')} data-testid={`div-end-${k}-more`}>
-                ›
-              </button>
-            </div>
-          ))}
-        </div>
+      {!p.place?.tilt && dividerCrossing(d, panelId) && (
+        <p className="note" data-testid="div-tilt-crossing">
+          {t('div.leanCrossing')}
+        </p>
       )}
-      {/* a divider meets upright walls only: an end that stops at the base's edge beside a slanted wall says why
-          (exploratory test report, finding 14) */}
+      {noRoom && (
+        <p className="note warn-text" data-testid="div-repeat-no">
+          {t('div.repeatNo')}
+        </p>
+      )}
       {ends?.some((e) => !e.board) &&
         Object.values(d.connections).some((c) => c.grown && c.a.panelId === p.place?.host && c.dir === 'up' && Math.abs(c.angle - 90) > 1e-6 && !d.panels[c.b.panelId]?.divider) && (
           <p className="note warn" data-testid="div-slanted">
             {t('div.slanted')}
           </p>
         )}
-      {fJoints && <DividerJoints />}
-      <p className="note">{t('div.note')}</p>
-      <p className="note" data-testid="div-keys">
-        {t('div.keys')}
-      </p>
+      <Section id="workshop.divider.more" title={t('base.settings')} summary={moreSummary} testId="divider-more-section" headTestId="divider-more-head">
+        <NumField
+          label={t('div.angle')}
+          value={shown}
+          unit={t('unit.deg')}
+          min={-360}
+          max={360}
+          onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
+          testId="div-angle"
+        />
+        <NumField label={t('div.lean')} value={tilt} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!tilt && dividerCrossing(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
+        <div className="field">
+          <button
+            className="pill"
+            title={t('div.repeatHelp')}
+            onClick={() => {
+              let id: string | null = null;
+              apply((x) => void (id = duplicateDivider(x, panelId)));
+              setNoRoomFor(id ? null : useStore.getState().design);
+              if (id) useStore.getState().select({ kind: 'panel', id });
+            }}
+            data-testid="div-repeat"
+          >
+            {t('div.repeat')}
+          </button>
+        </div>
+        {ends && (
+          <div className="div-ends" data-testid="div-ends">
+            <span className="label">{t('div.ends')}</span>
+            {ends.map((e, k) => (
+              <div className="div-end" key={k} data-testid={`div-end-${k}`}>
+                <button className="ghost icon-btn" disabled={!e.less} onClick={() => apply((x) => (stepDividerEnd(x, panelId, k as 0 | 1, -1), solve(x)))} title={t('div.end.less')} aria-label={t('div.end.less')} data-testid={`div-end-${k}-less`}>
+                  ‹
+                </button>
+                <span dir="auto" data-testid={`div-end-${k}-name`}>
+                  {t('div.end', { n: k + 1 })}: {name(e.board, e.band)}
+                </span>
+                <button className="ghost icon-btn" disabled={!e.more} onClick={() => apply((x) => (stepDividerEnd(x, panelId, k as 0 | 1, 1), solve(x)))} title={t('div.end.more')} aria-label={t('div.end.more')} data-testid={`div-end-${k}-more`}>
+                  ›
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {fJoints && <DividerJoints />}
+        <p className="note">{t('div.note')}</p>
+        <p className="note" data-testid="div-keys">
+          {t('div.keys')}
+        </p>
+      </Section>
     </div>
   );
 }

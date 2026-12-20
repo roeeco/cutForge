@@ -10,6 +10,7 @@ import type { Lang } from '../i18n';
 import { heldCode } from '../standards/name';
 import { motionHardwareSummary } from '../model/motion';
 import { outcomeHooks } from '../model/pieces';
+import { isStaleOrUnmade } from '../make/can';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
@@ -49,13 +50,15 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
   };
 }
 
-/** Open the plan in a print window. */
-export function printPlan(d: Design, paper: Paper, t: T, lang: Lang) {
+/** Open the plan in a print window (refuses stale/unmade sculpture designs). */
+export function printPlan(d: Design, paper: Paper, t: T, lang: Lang): boolean {
+  if (isStaleOrUnmade(d)) return false;
   const pages = specPages(d, paper, specText(d, t, lang));
   const w = window.open('', '_blank');
-  if (!w) return;
+  if (!w) return false;
   w.document.write(specHtml(pages, paper, d.name || 'CutForge', lang === 'he' ? 'rtl' : 'ltr'));
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 300);
+  return true;
 }

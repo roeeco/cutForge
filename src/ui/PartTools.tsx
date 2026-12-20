@@ -69,6 +69,31 @@ export function PartTools({ panelId }: { panelId: string }) {
 /** At most four pictures or buttons in a row (ONE_FRAME_PLAN.md decision 7). */
 export const MAX_ACTIONS = 4;
 
+import { shapeOf } from './Toolbar';
+import type { Tool } from '../store/store';
+
+type ShapeOfTool = Parameters<typeof shapeOf>[0];
+type ShapeOfPoly = Parameters<typeof shapeOf>[1];
+
+/**
+ * Resolve the effective operation for the active drawing tool (shared between DrawToolCard and ActiveTool
+ * so the header, chosen action, and next gesture always agree for Board, Cut, Engrave, Score, Add, Line, Part, and SVG).
+ */
+export function resolveActiveDrawOp(
+  tool: Tool,
+  polyMode: string,
+  shapeBoard: boolean,
+  shapeOp: 'add' | 'cut' | 'engrave' | 'score',
+  view: string,
+): { foot: string; effOp: 'board' | 'cut' | 'engrave' | 'score' | 'add' | 'line' | 'svg' } | null {
+  const cur = shapeOf(tool as ShapeOfTool, polyMode as ShapeOfPoly, shapeBoard);
+  if (!cur) return null;
+  if (cur.foot === 'line') return { foot: 'line', effOp: 'line' };
+  if (cur.foot === 'svg') return { foot: 'svg', effOp: cur.board && view === '3d' ? 'board' : 'svg' };
+  if (cur.board && view === '3d') return { foot: cur.foot, effOp: 'board' };
+  return { foot: cur.foot, effOp: shapeOp };
+}
+
 /** The tool a card's pinned header names, as a word of the rail (null: none to name). */
 function toolWord(tool: string): 'tool.panel' | 'tool.text' | 'tool.divider' | 'tool.sketch' | 'tool.shapes' | 'tool.part' | null {
   if (tool === 'panel' || tool === 'text' || tool === 'divider' || tool === 'sketch') return `tool.${tool}`;
@@ -77,15 +102,29 @@ function toolWord(tool: string): 'tool.panel' | 'tool.text' | 'tool.divider' | '
   return null;
 }
 
-/** Under the card's title, pinned with it: the tool at work (and a shape tool's operation), with Done back to Select. */
-export function ActiveTool() {
+/** Under the card's title, pinned with it: the tool at work (and its effective operation), with Done back to Select.
+ * Hidden when DrawToolCard is shown so there is never a duplicate Done button. */
+export function ActiveTool({ suppressed }: { suppressed?: boolean } = {}) {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const op = useStore((s) => s.shapeOp);
+  const polyMode = useStore((s) => s.polyMode);
+  const shapeBoard = useStore((s) => s.shapeBoard);
+  const view = useStore((s) => s.view);
   const rail = shown(useFeature('rail.tools'));
+  if (suppressed) return null;
+  const resolved = resolveActiveDrawOp(tool, polyMode, shapeBoard, op, view);
   const w = toolWord(tool);
-  if (!rail || !w) return null;
-  const label = w === 'tool.shapes' ? t('pin.toolOp', { tool: t(w), op: t(`op.name.${op}`) }) : t('pin.tool', { tool: t(w) });
+  if (!rail || (!w && !resolved)) return null;
+  const label = resolved
+    ? resolved.effOp === 'line'
+      ? t('pin.tool', { tool: t('tool.line') })
+      : resolved.effOp === 'svg'
+        ? t('pin.tool', { tool: t('tool.import') })
+        : resolved.effOp === 'board'
+          ? t('pin.toolOp', { tool: t(`tool.${resolved.foot === 'rounded' ? 'roundrect' : resolved.foot}` as 'tool.rect'), op: t('op.name.board') })
+          : t('pin.toolOp', { tool: t(`tool.${resolved.foot === 'rounded' ? 'roundrect' : resolved.foot}` as 'tool.rect'), op: t(`op.name.${resolved.effOp}`) })
+    : t('pin.tool', { tool: t(w!) });
   return (
     <p className="pin-action" role="status" data-testid="active-action">
       <span>{label}</span>

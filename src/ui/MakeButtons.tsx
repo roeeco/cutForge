@@ -22,7 +22,19 @@ export function pressOutcome(id: OutcomeId, opts?: { withLid?: boolean }) {
   const wantLid = !!opts?.withLid;
   const lidMatches = id === 'waffle' || opts?.withLid === undefined || hadLid === wantLid;
   if (d.outcome === id && !shapesChanged(d) && lidMatches) {
-    st().setSculpt({ stage: 'make', makeChooserOpen: false });
+    const pendingDest = st().sculpt.pendingDestination ?? null;
+    st().setSculpt({ stage: 'make', makeChooserOpen: false, pendingDestination: null, returnSelection: null });
+    if (pendingDest === 'cut') {
+      st().select(null);
+      st().setStep('cut');
+      return;
+    }
+    if (pendingDest === 'export') {
+      st().select(null);
+      st().setStep('cut');
+      st().set({ exportOpen: true });
+      return;
+    }
     st().setView('3d');
     st().select(null);
     return;

@@ -140,6 +140,16 @@ export async function quickShape(page: Page, tool: 'rect' | 'rounded' | 'circle'
   await page.getByTestId(`add-${tool}`).click();
 }
 
+/** Select a material from the Welcome screen material dropdown (opening it if closed). */
+export async function pickMaterial(page: Page, id: string) {
+  const opt = page.getByTestId(`mat-${id}`);
+  if (!(await opt.isVisible().catch(() => false))) {
+    await page.getByTestId('mat-dropdown-trigger').click();
+    await expect(opt).toBeVisible();
+  }
+  await opt.click();
+}
+
 /**
  * Choose a word's option on the start screen's spec sheet (DESKTOP_SPEC_PLAN.md): its row opened (unless it is open
  * already, as a row is when *Add* has just put it on), then the option's card. `ids`: the settings card's `tp`.

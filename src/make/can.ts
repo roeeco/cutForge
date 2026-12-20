@@ -20,3 +20,24 @@ export function materialFor(as: 'fold' | 'boards', m: Pick<MaterialProfile, 'kin
 
 /** The shapes changed since they were made, or a side was opened or closed on them (U2): *Update from shape* (milestone 129), and a Make button remakes (U1, T2). */
 export const shapesChanged = (d: Design) => (!!d.make && !!d.sculpt && d.make.shapeKey !== undefined && d.make.shapeKey !== solidKey(d.sculpt)) || facesChanged(d);
+
+export type OutputStatus = 'plain' | 'empty-shapes' | 'unmade' | 'waffle' | 'stale' | 'current';
+
+/**
+ * Shared result status for every navigation, badge, Cut card, export, submit, print, and batch entry point
+ * (EDITOR_CLARITY_PLAN.md §3). Kernel-free so board sessions and lightweight shells can call it directly.
+ */
+export function outputStatus(d: Design): OutputStatus {
+  if (d.kind !== 'waffle') return 'plain';
+  if (!d.sculpt?.order.length) return 'empty-shapes';
+  if (d.outcome === 'waffle') return 'waffle';
+  if (!d.outcome || (!d.order.length && !d.make)) return 'unmade';
+  if (shapesChanged(d)) return 'stale';
+  return 'current';
+}
+
+/** True when a sculpture design cannot produce up-to-date manufacturing output yet. */
+export function isStaleOrUnmade(d: Design): boolean {
+  const s = outputStatus(d);
+  return s === 'empty-shapes' || s === 'unmade' || s === 'stale';
+}

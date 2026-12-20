@@ -24,6 +24,26 @@ export function CellGridSection({ panelId }: { panelId: string }) {
   const summary = g ? `${t(`cellGrid.shape.${g.shape}`)} · ${t(`cellGrid.op.${g.op}`)}` : undefined;
   const set = (patch: Partial<PanelCellGrid>) => apply((x) => updatePanelCellGrid(x, panelId, patch));
 
+  const warnNode = g && (res?.tooDense || (res && !res.tooDense && (res.emptyFrame || res.count === 0)) || (g.op === 'cut' && g.web < minW - 1e-6)) ? (
+    <>
+      {res?.tooDense && (
+        <p className="note warn-text" data-testid="cell-grid-dense">
+          {t('cellGrid.tooDense')}
+        </p>
+      )}
+      {res && !res.tooDense && (res.emptyFrame || res.count === 0) && (
+        <p className="note warn-text" data-testid="cell-grid-empty">
+          {t('cellGrid.empty')}
+        </p>
+      )}
+      {g.op === 'cut' && g.web < minW - 1e-6 && (
+        <p className="note warn-text" data-testid="cell-grid-thin">
+          {t('cellGrid.thinWeb', { min: minW })}
+        </p>
+      )}
+    </>
+  ) : undefined;
+
   return (
     <Section
       id="cellGrid"
@@ -32,6 +52,7 @@ export function CellGridSection({ panelId }: { panelId: string }) {
       title={t('cellGrid.title')}
       summary={summary}
       count={res && res.count > 0 ? res.count : undefined}
+      warning={warnNode}
       defaultOpen={!!g}
     >
       {!g ? (
@@ -180,21 +201,6 @@ export function CellGridSection({ panelId }: { panelId: string }) {
             onCommit={(y) => set({ anchor: { x: g.anchor?.x ?? 0, y } })}
             testId="cell-grid-offset-y"
           />
-          {res?.tooDense && (
-            <p className="note warn-text" data-testid="cell-grid-dense">
-              {t('cellGrid.tooDense')}
-            </p>
-          )}
-          {res && !res.tooDense && (res.emptyFrame || res.count === 0) && (
-            <p className="note warn-text" data-testid="cell-grid-empty">
-              {t('cellGrid.empty')}
-            </p>
-          )}
-          {g.op === 'cut' && g.web < minW - 1e-6 && (
-            <p className="note warn-text" data-testid="cell-grid-thin">
-              {t('cellGrid.thinWeb', { min: minW })}
-            </p>
-          )}
           <div className="card-actions">
             <button
               className="ghost danger"

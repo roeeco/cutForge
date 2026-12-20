@@ -643,8 +643,8 @@
   margin-top: 8px;
   border-top: 1px solid #e6e5d9;
 }
-.popup-disclosures .disclosure { border-bottom: 1px solid #ecebe0; padding: 2px 0; }
-.popup-disclosures .disclosure-head {
+.popup-disclosures .subsection { border-bottom: 1px solid #ecebe0; padding: 2px 0; }
+.popup-disclosures .collapse-head {
   width: 100%;
   border: 0;
   border-radius: 8px;
@@ -655,26 +655,20 @@
   font-weight: 600;
   color: var(--teal-dark);
 }
-.popup-disclosures .disclosure-head:hover { background: #f2f1e6; }
-.popup-disclosures .disclosure-body { padding: 4px 2px 10px; }
+.popup-disclosures .collapse-head:hover { background: #f2f1e6; }
+.popup-disclosures .subsection > div:not(.section-warn) { padding: 4px 2px 10px; }
 .popup-alignment-group .popup-field { margin-bottom: 6px; }
 .popup-alignment-group .popup-segments { margin-bottom: 0; }
 .popup-align-note { margin: 4px 0 0; font-size: 11px; color: #8c4d19; }
 
 .popup-layers-dock {
+  flex: 0 0 auto;
   margin-top: 8px;
   background: #fcfaf1;
   border: 1px solid #dcdbc9;
   border-radius: 13px;
   box-shadow: 0 3px 12px #283f3210;
   overflow: hidden;
-}
-@media (min-width: 621px) {
-  .popup-layers-dock {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-  }
 }
 .popup-app .popup-layers-trigger {
   width: 100%;

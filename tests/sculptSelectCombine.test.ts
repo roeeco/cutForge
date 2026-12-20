@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 describe('Build-from-shapes selection gating and Solid+Hole combining', () => {
-  it('ignores advanced shortcuts (p, w, f, m, h) in select mode when no shape is selected', () => {
+  it('ignores advanced shortcuts (p, w, f, m) in select mode when no shape is selected, and h opens Hole placement', () => {
     const d = createWaffleDesign(CARDSTOCK_MATERIAL);
     useStore.getState().replaceDesign(d, false);
     useStore.getState().enterBlank();
@@ -39,7 +39,7 @@ describe('Build-from-shapes selection gating and Solid+Hole combining', () => {
       alignFaces: null,
     });
 
-    for (const k of ['p', 'w', 'f', 'm', 'h']) {
+    for (const k of ['p', 'w', 'f', 'm']) {
       expect(sculptKey(fakeKey(k)), `key ${k} should be ignored with no selection`).toBe(false);
     }
     const st = useStore.getState();
@@ -52,6 +52,11 @@ describe('Build-from-shapes selection gating and Solid+Hole combining', () => {
     // toggleAlignFaces is also a no-op with 0 shapes selected
     toggleAlignFaces();
     expect(useStore.getState().sculpt.alignFaces).toBeNull();
+
+    // EDITOR_CLARITY_PLAN §1: H with no selection opens Hole placement
+    expect(sculptKey(fakeKey('h'))).toBe(true);
+    expect(useStore.getState().tool).toBe('shapes');
+    expect(useStore.getState().sculpt.nextHole).toBe(true);
   });
 
   it('allows advanced shortcuts once a shape is selected', () => {

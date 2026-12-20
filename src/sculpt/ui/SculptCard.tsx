@@ -1,12 +1,13 @@
 // The waffle design's card (WAFFLE_MODE.md §5): the Shapes tool's tiles, the
 // selected shape's numbers, several shapes, or the sculpture as a whole.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Shape3, V3 } from '../../model/types';
 import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { Pic } from '../../ui/Pictures';
-import { ActionTile, Section } from '../../ui/Section';
+import { Section } from '../../ui/Section';
+import { FocusedCard } from '../../ui/CardShell';
 import { clampSides } from '../build';
 import { kernelNow, onKernel } from '../kernel';
 import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, setShapeRotationEuler, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
@@ -62,23 +63,23 @@ function SolidHole({ hole, onChange, testId }: { hole: boolean; onChange: (h: bo
 }
 
 /**
- * Solid or Hole for the selected shapes as two large tiles near the top of the card (SHAPES_STUDIO_PLAN.md P4): a
- * solid swatch in the shape's colour, a striped one for a hole. `mixed`: some of them are holes.
+ * Compact 1-row Solid / Hole toggle bar (Layerling-inspired): colour or hatched swatch + concise label,
+ * with the full explanation moved into hover tooltips.
  */
 function SolidHoleTiles({ hole, mixed, color, onChange, testId }: { hole: boolean; mixed?: boolean; color: string; onChange: (h: boolean) => void; testId: string }) {
   const t = useT();
   const tile = (h: boolean) => {
     const on = !mixed && hole === h;
+    const tip = `${t(h ? 'sculpt.holeShort' : 'sculpt.solidShort')} — ${t(h ? 'sculpt.holeHelp' : 'sculpt.solidHelp')}`;
     return (
-      <button type="button" className={`sh-tile ${on ? 'on' : ''}`} aria-pressed={on} title={t(h ? 'sculpt.holeHelp' : 'sculpt.solidHelp')} onClick={() => onChange(h)} data-testid={`${testId}-${h ? 'hole' : 'solid'}`}>
-        <span className={`sh-swatch ${h ? 'hole' : ''}`} style={h ? undefined : { background: color }} aria-hidden />
-        <span className="sh-name">{t(h ? 'sculpt.hole' : 'sculpt.solid')}</span>
-        <span className="sh-help">{t(h ? 'sculpt.holeShort' : 'sculpt.solidShort')}</span>
+      <button type="button" className={`sh-bar-btn${on ? ' on' : ''}`} aria-pressed={on} title={tip} onClick={() => onChange(h)} data-testid={`${testId}-${h ? 'hole' : 'solid'}`}>
+        <span className={`sh-swatch small ${h ? 'hole' : ''}`} style={h ? undefined : { background: color }} aria-hidden />
+        <span>{t(h ? 'sculpt.hole' : 'sculpt.solid')}</span>
       </button>
     );
   };
   return (
-    <div className="sh-tiles" role="group" aria-label={t('sculpt.tool.hole')} data-testid={`${testId}-solid-hole`}>
+    <div className="sh-bar" role="group" aria-label={t('sculpt.tool.hole')} data-testid={`${testId}-solid-hole`}>
       {tile(false)}
       {tile(true)}
     </div>
@@ -93,44 +94,73 @@ function colorOf(d: Design, id: string): string {
   return st().viewPrefs.shapeColours ? own : materialTint(d.material.kind, own);
 }
 
-/** Move | Turn | Size: which handles the selection shows on the stage. */
+/** Move | Turn | Size: compact 1-row Layerling-style bar controlling which gizmo handles show. */
 function XformMode() {
   const t = useT();
   const mode = useStore((s) => s.sculpt.xform);
+  const opts = [
+    { value: 'move', icon: 'move', label: t('xform.move'), title: t('sculpt.hint.move'), testId: 'xform-move' },
+    { value: 'turn', icon: 'turn', label: t('xform.turn'), title: t('sculpt.hint.turn'), testId: 'xform-turn' },
+    { value: 'size', icon: 'scale', label: t('xform.size'), title: t('sculpt.hint.size'), testId: 'xform-size' },
+  ] as const;
   return (
-    <Segmented
-      label={t('xform.label')}
-      value={mode}
-      options={[
-        { value: 'move', label: <><Icon name="move" size={14} /> {t('xform.move')}</>, title: t('sculpt.hint.move'), testId: 'xform-move' },
-        { value: 'turn', label: <><Icon name="turn" size={14} /> {t('xform.turn')}</>, title: t('sculpt.hint.turn'), testId: 'xform-turn' },
-        { value: 'size', label: <><Icon name="scale" size={14} /> {t('xform.size')}</>, title: t('sculpt.hint.size'), testId: 'xform-size' },
-      ]}
-      onChange={(v) => st().setSculpt({ xform: v as 'move' | 'turn' | 'size' })}
-      testId="xform-mode"
-    />
+    <div className="xform-bar" role="group" aria-label={t('xform.label')} data-testid="xform-mode">
+      {opts.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          className={mode === o.value ? 'on' : ''}
+          aria-pressed={mode === o.value}
+          title={o.title}
+          onClick={() => st().setSculpt({ xform: o.value })}
+          data-testid={o.testId}
+        >
+          <Icon name={o.icon} size={15} />
+          <span>{o.label}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
-/** The handles on Turn: a quarter turn about each ring's axis (local by default for 1 shape, or world). */
-function QuarterTurns({ ids }: { ids: string[] }) {
+/** Compact inline 90° turn row with optional icon-only reset button. */
+function QuarterTurns({ ids, onReset }: { ids: string[]; onReset?: () => void }) {
   const t = useT();
   const rotateWorld = useStore((s) => !!s.sculpt.rotateWorld);
-  // the rings' colours: red tips about x, green spins about up, blue tips about z
   const axes = [
-    [0, 'sculpt.quarter.x', '#d4543c'],
-    [1, 'sculpt.quarter.y', '#2e9d63'],
-    [2, 'sculpt.quarter.z', '#2f6feb'],
+    [0, 'sculpt.quarter.x', '#d4543c', 'X'],
+    [1, 'sculpt.quarter.y', '#2e9d63', 'Y'],
+    [2, 'sculpt.quarter.z', '#2f6feb', 'Z'],
   ] as const;
   return (
-    <div className="quarter-turns" title={t('sculpt.quarterHelp')} data-testid="shape-quarter">
-      <span className="quarter-label">{t('sculpt.quarter')}</span>
-      <div className="row-buttons">
-        {axes.map(([ax, key, colour]) => (
-          <button key={ax} onClick={() => edit((x) => turnQuarter(x, ids, ax, 90, { local: !rotateWorld }))} data-testid={`shape-quarter-${'xyz'[ax]}`}>
-            <span className="ring-dot" style={{ background: colour }} aria-hidden /> {t(key)}
+    <div className="quarter-inline" title={t('sculpt.quarterHelp')} data-testid="shape-quarter">
+      <span className="quarter-label">90°</span>
+      <div className="quarter-btns">
+        {axes.map(([ax, key, colour, short]) => (
+          <button
+            key={ax}
+            type="button"
+            title={`${t('sculpt.quarter')} · ${t(key)}`}
+            aria-label={`${t('sculpt.quarter')} ${t(key)}`}
+            onClick={() => edit((x) => turnQuarter(x, ids, ax, 90, { local: !rotateWorld }))}
+            data-testid={`shape-quarter-${'xyz'[ax]}`}
+          >
+            <span className="ring-dot" style={{ background: colour }} aria-hidden />
+            <span>{short}</span>
           </button>
         ))}
+        {onReset && (
+          <button
+            type="button"
+            className="ghost icon-btn quarter-reset"
+            title={t('sculpt.resetTurn')}
+            aria-label={t('sculpt.resetTurn')}
+            onClick={onReset}
+            data-testid="shape-reset-turn"
+          >
+            <Icon name="resetTurn" size={14} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -173,12 +203,7 @@ function RotationFields({ id }: { id: string }) {
         <NumField label={t('sculpt.rotY')} value={Math.round(euler[1] * 10) / 10} unit={degUnit} decimals={1} onCommit={(v) => setAxis(1, v)} testId="shape-rot-y" />
         <NumField label={t('sculpt.rotZ')} value={Math.round(euler[2] * 10) / 10} unit={degUnit} decimals={1} onCommit={(v) => setAxis(2, v)} testId="shape-rot-z" />
       </div>
-      <QuarterTurns ids={[id]} />
-      {turned && (
-        <button type="button" onClick={() => edit((x) => resetTurn(x, [id]))} data-testid="shape-reset-turn">
-          {t('sculpt.resetTurn')}
-        </button>
-      )}
+      <QuarterTurns ids={[id]} onReset={turned ? () => edit((x) => resetTurn(x, [id])) : undefined} />
     </div>
   );
 }
@@ -463,7 +488,6 @@ function ShapeCard({ id }: { id: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const partner = useStore((x) => activePartner(x));
-  const facePickMode = useStore((x) => x.sculpt.facePickMode);
   const carrying = useStore((x) => !!x.sculpt.carrying);
   const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
   const xform = useStore((x) => x.sculpt.xform);
@@ -475,7 +499,7 @@ function ShapeCard({ id }: { id: string }) {
   const canPickFace = !s.hole && s.kind !== 'group';
   const canPickPartner = !s.hole && d.sculpt!.order.length + (parentOf(d.sculpt!, id) ? 1 : 0) > 1;
   const openCount = canPickFace ? openRefs(d).filter((r) => shapeOfRef(r) === id).length + lidRefs(d).filter((r) => shapeOfRef(r) === id).length : 0;
-  const cornersRelevant = canPickFace || s.kind === 'prism' || s.kind === 'pyramid' || s.kind === 'cone' || s.kind === 'box' || s.kind === 'gem' || s.kind === 'loft' || s.kind === 'extrude' || s.kind === 'revolve';
+  const cornersRelevant = s.kind === 'prism' || s.kind === 'pyramid' || s.kind === 'cone' || s.kind === 'box' || s.kind === 'gem' || s.kind === 'loft' || s.kind === 'extrude' || s.kind === 'revolve';
   const emptyGroupWarn = s.kind === 'group' && kernelNow() && !worldBox(d.sculpt!, id);
   return (
     <section data-testid="shape-card">
@@ -506,28 +530,104 @@ function ShapeCard({ id }: { id: string }) {
       )}
       <XformMode />
       {xform === 'turn' ? <RotationFields id={id} /> : <ScaleFields ids={[id]} torus={s.kind === 'torus'} />}
-      {(canPickFace || canPickPartner) && (
-        <div className="action-row">
-          {canPickFace && (
-            <ActionTile
-              icon="pickFace"
-              label={t(facePickMode === id ? 'face.pickCancel' : 'face.pickA')}
-              pressed={facePickMode === id}
-              onClick={() => st().setSculpt({ facePickMode: facePickMode === id ? null : id })}
-              testId="pick-a-face"
-            />
-          )}
-          {canPickPartner && (
-            <ActionTile
-              icon="group"
-              label={t(partner?.mode === 'select' ? 'sculpt.pickCancel' : 'sculpt.pickPartner')}
-              pressed={partner?.mode === 'select'}
-              onClick={() => (partner?.mode === 'select' ? stopPartner() : startPartner('select'))}
-              testId="shape-partner"
-            />
-          )}
-        </div>
-      )}
+      <div className="sculpt-icon-bar" role="toolbar" aria-label={t('sculpt.toolsSec')} data-testid="sculpt-combine-section">
+        {canPickPartner && (
+          <button
+            type="button"
+            className={partner?.mode === 'select' ? 'on' : ''}
+            aria-pressed={partner?.mode === 'select'}
+            title={t(partner?.mode === 'select' ? 'sculpt.pickCancel' : 'sculpt.pickPartner')}
+            aria-label={t(partner?.mode === 'select' ? 'sculpt.pickCancel' : 'sculpt.pickPartner')}
+            onClick={() => (partner?.mode === 'select' ? stopPartner() : startPartner('select'))}
+            data-testid="shape-partner"
+          >
+            <Icon name="group" size={16} />
+          </button>
+        )}
+        {s.kind === 'group' && (
+          <>
+            <button
+              type="button"
+              title={t('sculpt.enterGroup')}
+              aria-label={t('sculpt.enterGroup')}
+              onClick={() => (st().setSculpt({ focus: id }), st().select(null))}
+              data-testid="group-enter"
+            >
+              <Icon name="enterGroup" size={16} />
+            </button>
+            <button
+              type="button"
+              title={t('sculpt.ungroupBtn')}
+              aria-label={t('sculpt.ungroupBtn')}
+              onClick={ungroupSelected}
+              data-testid="group-ungroup"
+            >
+              <Icon name="ungroup" size={16} />
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className={carrying ? 'on' : ''}
+          aria-pressed={carrying}
+          title={`${t('sculpt.carry')} (C)`}
+          aria-label={t('sculpt.carry')}
+          onClick={toggleCarry}
+          data-testid="shape-carry"
+        >
+          <Icon name="carry" size={16} />
+        </button>
+        {hasOtherShapes && (
+          <button
+            type="button"
+            className={aligningFaces ? 'on' : ''}
+            aria-pressed={aligningFaces}
+            title={t('sculpt.alignFaces')}
+            aria-label={t('sculpt.alignFaces')}
+            onClick={toggleAlignFaces}
+            data-testid="shape-align-faces"
+          >
+            <Icon name="alignFaces" size={16} />
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!!s.locked}
+          title={`${t('sculpt.split')} — ${t('sculpt.splitHelp')}`}
+          aria-label={t('sculpt.split')}
+          onClick={() => startSplit(id)}
+          data-testid="shape-split"
+        >
+          <Icon name="split" size={16} />
+        </button>
+        <button
+          type="button"
+          title={`${t('sculpt.pattern')} — ${t('sculpt.patternHelp')}`}
+          aria-label={t('sculpt.pattern')}
+          onClick={() => startPattern([id])}
+          data-testid="shape-pattern"
+        >
+          <Icon name="pattern" size={16} />
+        </button>
+        <button
+          type="button"
+          title={`${t('sculpt.mirror')}: ${t('sculpt.mirrorX')}`}
+          aria-label={`${t('sculpt.mirror')} ${t('sculpt.mirrorX')}`}
+          onClick={() => edit((x) => mirrorShapes(x, [id], 0))}
+          data-testid="shape-mirror-x"
+        >
+          <Icon name="mirrorX" size={16} />
+        </button>
+        <button
+          type="button"
+          title={`${t('sculpt.mirror')}: ${t('sculpt.mirrorZ')}`}
+          aria-label={`${t('sculpt.mirror')} ${t('sculpt.mirrorZ')}`}
+          onClick={() => edit((x) => mirrorShapes(x, [id], 2))}
+          data-testid="shape-mirror-z"
+        >
+          <Icon name="mirrorZ" size={16} />
+        </button>
+      </div>
       {emptyGroupWarn && (
         <p className="note warn" data-testid="group-empty">
           {t('sculpt.groupEmpty')}
@@ -542,67 +642,12 @@ function ShapeCard({ id }: { id: string }) {
         summary={`${Math.round(pose.at[0])}, ${Math.round(-pose.at[2])}, ${Math.round(pose.at[1])} ${t('unit.mm')}`}
       >
         <div className="section-body">
-          {xform !== 'turn' && <QuarterTurns ids={[id]} />}
-          <div className="quarter-turns mirror-row" data-testid="shape-mirror">
-            <span className="quarter-label">{t('sculpt.mirror')}</span>
-            <div className="row-buttons">
-              <button type="button" onClick={() => edit((x) => mirrorShapes(x, [id], 0))} title={t('sculpt.mirrorX')} data-testid="shape-mirror-x">
-                {'⇋'} {t('sculpt.mirrorX')}
-              </button>
-              <button type="button" onClick={() => edit((x) => mirrorShapes(x, [id], 2))} title={t('sculpt.mirrorZ')} data-testid="shape-mirror-z">
-                {'⇋'} {t('sculpt.mirrorZ')}
-              </button>
-            </div>
+          <div className="dim-grid">
+            <NumField label={t('sculpt.posX')} value={Math.round(pose.at[0] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [v - pose.at[0], 0, 0]))} testId="shape-x-field" />
+            <NumField label={t('sculpt.posZ')} value={Math.round(-pose.at[2] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [0, 0, -v - pose.at[2]]))} testId="shape-z-field" />
+            <NumField label={t('sculpt.lift')} value={Math.round(pose.at[1] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [0, v - pose.at[1], 0]))} testId="shape-lift-field" />
           </div>
-          <div className="row-buttons">
-            <button className={carrying ? 'on' : ''} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
-              {t('sculpt.carry')}
-            </button>
-            {hasOtherShapes && (
-              <button className={aligningFaces ? 'on' : ''} aria-pressed={aligningFaces} onClick={toggleAlignFaces} title={t('sculpt.alignFaces')} data-testid="shape-align-faces">
-                {t('sculpt.alignFaces')}
-              </button>
-            )}
-          </div>
-          <NumField label={t('sculpt.posX')} value={Math.round(pose.at[0] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [v - pose.at[0], 0, 0]))} testId="shape-x-field" />
-          <NumField label={t('sculpt.posZ')} value={Math.round(-pose.at[2] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [0, 0, -v - pose.at[2]]))} testId="shape-z-field" />
-          <NumField label={t('sculpt.lift')} value={Math.round(pose.at[1] * 10) / 10} unit={t('unit.mm')} onCommit={(v) => edit((x) => moveShapes(x, [id], [0, v - pose.at[1], 0]))} testId="shape-lift-field" />
-          {turned && (
-            <button onClick={() => edit((x) => resetTurn(x, [id]))} data-testid="shape-reset-turn">
-              {t('sculpt.resetTurn')}
-            </button>
-          )}
-        </div>
-      </Section>
-      <Section
-        id="sculpt.shape.tools"
-        testId="shape-tools-section"
-        headTestId="shape-tools-head"
-        icon="split"
-        title={t('sculpt.toolsSec')}
-      >
-        <div className="section-body">
-          <div className="row-buttons">
-            <button disabled={!!s.locked} onClick={() => startSplit(id)} title={t('sculpt.splitHelp')} data-testid="shape-split">
-              {t('sculpt.split')}
-            </button>
-            <button onClick={() => startPattern([id])} title={t('sculpt.patternHelp')} data-testid="shape-pattern">
-              {t('sculpt.pattern')}
-            </button>
-          </div>
-          {s.kind === 'group' && (
-            <div className="subsection" data-testid="sculpt-combine-section">
-              <p className="note">{t('sculpt.members', { n: s.children?.length ?? 0 })}</p>
-              <div className="row-buttons">
-                <button onClick={() => (st().setSculpt({ focus: id }), st().select(null))} data-testid="group-enter">
-                  {t('sculpt.enterGroup')}
-                </button>
-                <button onClick={ungroupSelected} data-testid="group-ungroup">
-                  <Icon name="ungroup" /> {t('sculpt.ungroupBtn')}
-                </button>
-              </div>
-            </div>
-          )}
+          {xform !== 'turn' && <QuarterTurns ids={[id]} onReset={turned ? () => edit((x) => resetTurn(x, [id])) : undefined} />}
         </div>
       </Section>
       {cornersRelevant && (
@@ -696,44 +741,82 @@ function SelectionList({ ids }: { ids: string[] }) {
 }
 
 /**
- * Two shapes: three plain choices (P3). *Join them*, or cut one out of the other, each naming the shapes. Hovering a cut
- * draws its cutter as a hole on the stage first; the design changes only on the click.
+ * Two shapes: focused Combine choices with memoized overlap check, miniature diagrams,
+ * reversible preview on selection/keyboard/touch (no hover required), and explicit Apply.
  */
-function TwoShapeChoices({ ids }: { ids: [string, string] }) {
+type TwoOp = 'join' | 'overlap' | 'cut0' | 'cut1';
+function TwoShapeChoices({ ids, meet, onDone }: { ids: [string, string]; meet: boolean | null; onDone?: () => void }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const [a, b] = ids;
+  const [chosen, setChosen] = useState<TwoOp>('cut0');
+  const [previewOn, setPreviewOn] = useState(true);
   const name = (id: string) => shapeLabel(d, id, t);
-  const preview = (hole: string[] | null) => st().setSculpt({ previewHole: hole });
-  const k = kernelNow();
-  const meet = k ? !!overlapOf(k, d.sculpt!, a, b) : null;
-  useEffect(() => () => preview(null), []);
+  const setPreview = (hole: string[] | null) => st().setSculpt({ previewHole: hole });
+  useEffect(() => {
+    if (!previewOn) setPreview(null);
+    else if (chosen === 'cut0') setPreview([b]);
+    else if (chosen === 'cut1') setPreview([a]);
+    else setPreview(null);
+    return () => setPreview(null);
+  }, [chosen, previewOn, a, b]);
   const sw = (id: string, hole = false) => <span className={`sh-swatch small ${hole ? 'hole' : ''}`} style={hole ? undefined : { background: colorOf(d, id) }} aria-hidden />;
-  const cut = (cutter: string, from: string, i: number) => (
-    <button type="button" className="combine-choice" onPointerEnter={() => preview([cutter])} onPointerLeave={() => preview(null)} onFocus={() => preview([cutter])} onBlur={() => preview(null)} onClick={() => combineSelectedAs([from], [cutter])} data-testid={`multi-cut-${i}`}>
-      <span className="cc-icons"><Pic name={i === 0 ? 'combCutA' : 'combCutB'} size={28} />{sw(from)}{sw(cutter, true)}</span>
-      <span dir="auto">{t('sculpt.cutOutOf', { cutter: name(cutter), from: name(from) })}</span>
-    </button>
-  );
+  const applyOp = (op: TwoOp) => {
+    setPreview(null);
+    if (op === 'join') combineSelectedAs([a, b], []);
+    else if (op === 'cut0') combineSelectedAs([a], [b]);
+    else if (op === 'cut1') combineSelectedAs([b], [a]);
+    else intersectSelected();
+    onDone?.();
+  };
+  const instruction =
+    chosen === 'join'
+      ? t('sculpt.joinThem')
+      : chosen === 'overlap'
+        ? t('sculpt.intersectThem')
+        : chosen === 'cut0'
+          ? t('sculpt.cutOutOf', { cutter: name(b), from: name(a) })
+          : t('sculpt.cutOutOf', { cutter: name(a), from: name(b) });
   return (
     <div className="combine-box" data-testid="combine-box">
-      <p className="note">{t('sculpt.twoChoices')}</p>
-      {/* P3: the amber stripes on the stage are the overlap a Combine works on; or there is none */}
       {meet !== null && (
         <p className={`note overlap-note ${meet ? '' : 'none'}`} data-testid="overlap-note">
           {meet && <span className="sh-swatch small overlap" aria-hidden />} {t(meet ? 'sculpt.overlapNote' : 'sculpt.noOverlap')}
         </p>
       )}
-      <button type="button" className="combine-choice" onClick={() => combineSelectedAs([a, b], [])} data-testid="multi-join">
-        <span className="cc-icons"><Pic name="combJoin" size={28} />{sw(a)}{sw(b)}</span>
-        <span dir="auto">{t('sculpt.joinThem')}</span>
-      </button>
-      {cut(b, a, 0)}
-      {cut(a, b, 1)}
-      <button type="button" className="combine-choice" disabled={meet === false} onClick={intersectSelected} data-testid="multi-intersect">
-        <span className="cc-icons"><Pic name="combIntersect" size={28} /><span className="sh-swatch small overlap" aria-hidden /></span>
-        <span dir="auto">{t('sculpt.intersectThem')}</span>
-      </button>
+      <div className="combine-grid">
+        <button type="button" className={`combine-choice${chosen === 'join' ? ' on' : ''}`} aria-pressed={chosen === 'join'} onClick={() => setChosen('join')} onDoubleClick={() => applyOp('join')} data-testid="multi-join">
+          <span className="cc-icons"><Pic name="combJoin" size={28} />{sw(a)}{sw(b)}</span>
+          <span dir="auto">{t('sculpt.joinThem')}</span>
+        </button>
+        <button type="button" className={`combine-choice${chosen === 'overlap' ? ' on' : ''}`} aria-pressed={chosen === 'overlap'} disabled={meet === false} onClick={() => setChosen('overlap')} onDoubleClick={() => meet !== false && applyOp('overlap')} data-testid="multi-intersect">
+          <span className="cc-icons"><Pic name="combIntersect" size={28} /><span className="sh-swatch small overlap" aria-hidden /></span>
+          <span dir="auto">{t('sculpt.intersectThem')}</span>
+        </button>
+        <button type="button" className={`combine-choice${chosen === 'cut0' ? ' on' : ''}`} aria-pressed={chosen === 'cut0'} disabled={meet === false} onClick={() => setChosen('cut0')} onDoubleClick={() => meet !== false && applyOp('cut0')} data-testid="multi-cut-0">
+          <span className="cc-icons"><Pic name="combCutA" size={28} />{sw(a)}{sw(b, true)}</span>
+          <span dir="auto">{t('sculpt.cutOutOf', { cutter: name(b), from: name(a) })}</span>
+        </button>
+        <button type="button" className={`combine-choice${chosen === 'cut1' ? ' on' : ''}`} aria-pressed={chosen === 'cut1'} disabled={meet === false} onClick={() => setChosen('cut1')} onDoubleClick={() => meet !== false && applyOp('cut1')} data-testid="multi-cut-1">
+          <span className="cc-icons"><Pic name="combCutB" size={28} />{sw(b)}{sw(a, true)}</span>
+          <span dir="auto">{t('sculpt.cutOutOf', { cutter: name(a), from: name(b) })}</span>
+        </button>
+      </div>
+      <p className="note" dir="auto" data-testid="combine-instruction">{instruction}</p>
+      <div className="row-buttons">
+        <button type="button" className={previewOn ? 'on' : ''} aria-pressed={previewOn} onClick={() => setPreviewOn((v) => !v)} data-testid="combine-preview">
+          {t('sculpt.preview')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={meet === false && chosen !== 'join'}
+          onClick={() => applyOp(chosen)}
+          data-testid="combine-apply"
+        >
+          {t('sculpt.apply')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -742,15 +825,95 @@ function MultiCard({ ids }: { ids: string[] }) {
   const t = useT();
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
+  const [task, setTask] = useState<null | 'combine' | 'align' | 'transform'>(null);
+  const [showAll, setShowAll] = useState(false);
   const holes = ids.every((id) => d.sculpt?.shapes[id]?.hole);
   const anyHole = ids.some((id) => d.sculpt?.shapes[id]?.hole);
   const twoSolids = ids.length === 2 && canGroup(d, ids) && !anyHole;
   const carrying = useStore((x) => !!x.sculpt.carrying);
   const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
+  const k = kernelNow();
+  const sculpt = d.sculpt;
+  const pairKey = twoSolids ? `${ids[0]}:${ids[1]}` : '';
+  const meet = useMemo(() => {
+    if (!twoSolids || !k || !sculpt) return null;
+    return !!overlapOf(k, sculpt, ids[0], ids[1]);
+  }, [twoSolids, k, sculpt, pairKey]);
+
+  const idsKey = ids.join(',');
+  useEffect(() => {
+    setTask(null);
+    setShowAll(false);
+  }, [idsKey]);
+
+  const title = t('sculpt.selected', { n: ids.length });
+  if (task === 'combine') {
+    return (
+      <FocusedCard backLabel={title} onBack={() => setTask(null)} icon="group" title={t('sculpt.combineTask')} testId="shapes-combine-card" backTestId="multi-task-back">
+        {twoSolids ? (
+          <TwoShapeChoices ids={ids as [string, string]} meet={meet} onDone={() => setTask(null)} />
+        ) : (
+          <div className="combine-box" data-testid="combine-box">
+            {canGroup(d, ids) && (
+              <>
+                <p className="note">{t(anyHole && !holes ? 'sculpt.combineCut' : 'sculpt.combineJoin')}</p>
+                <button className="primary" onClick={groupSelected} title={`${t('sculpt.tool.group')} (Ctrl+G)`} data-testid="multi-group">
+                  <Icon name="group" /> {t(anyHole && !holes ? 'sculpt.combineCutBtn' : 'sculpt.combineBtn')}
+                </button>
+              </>
+            )}
+            {canGroup(d, ids) && !anyHole && (
+              <div className="row-buttons">
+                <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
+                  <Icon name="hull" size={15} /> {t('sculpt.hull')}
+                </button>
+                <button onClick={intersectSelected} title={t('sculpt.intersectHelp')} data-testid="multi-intersect">
+                  <Icon name="intersect" size={15} /> {t('sculpt.intersect')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </FocusedCard>
+    );
+  }
+  if (task === 'align') {
+    return (
+      <FocusedCard backLabel={title} onBack={() => setTask(null)} icon="align-hcenter" title={t('sculpt.alignTask')} testId="shapes-align-card" backTestId="multi-task-back">
+        <button className={`sculpt-inline-btn${aligningFaces ? ' on' : ''}`} aria-pressed={aligningFaces} onClick={toggleAlignFaces} title={t('sculpt.alignFaces')} data-testid="shape-align-faces">
+          <Icon name="alignFaces" size={15} /> {t('sculpt.alignFaces')}
+        </button>
+        <AlignMirror ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
+      </FocusedCard>
+    );
+  }
+  if (task === 'transform') {
+    return (
+      <FocusedCard backLabel={title} onBack={() => setTask(null)} icon="move" title={t('sculpt.transformSec')} testId="shapes-transform-card" backTestId="multi-task-back">
+        <XformMode />
+        <QuarterTurns ids={ids} />
+        <button className={`sculpt-inline-btn${carrying ? ' on' : ''}`} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
+          <Icon name="carry" size={15} /> {t('sculpt.carry')}
+        </button>
+        <ScaleFields ids={ids} />
+      </FocusedCard>
+    );
+  }
+
+  const visibleIds = showAll || ids.length <= 2 ? ids : ids.slice(0, 2);
+  const tiles = [
+    ...(canGroup(d, ids)
+      ? [{ key: 'combine', icon: 'group', label: t('sculpt.combineTask'), tip: t('sculpt.combineTask'), onClick: () => setTask('combine'), testId: 'multi-open-combine' }]
+      : []),
+    { key: 'align', icon: 'align-hcenter', label: t('sculpt.alignTask'), tip: t('sculpt.alignArrange'), onClick: () => setTask('align'), testId: 'multi-open-align' },
+    { key: 'transform', icon: 'move', label: t('sculpt.transformSec'), tip: t('sculpt.transformSec'), onClick: () => setTask('transform'), testId: 'multi-open-transform' },
+    { key: 'pattern', icon: 'pattern', label: t('sculpt.pattern'), tip: t('sculpt.patternHelp'), onClick: () => startPattern(ids), testId: 'multi-pattern' },
+  ];
+
   return (
     <section data-testid="shapes-multi">
       <div className="card-head">
-        <h3>{t('sculpt.selected', { n: ids.length })}</h3>
+        <h3>{title}</h3>
         <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicate')}>
           <Icon name="copy" />
         </button>
@@ -758,45 +921,28 @@ function MultiCard({ ids }: { ids: string[] }) {
           <Icon name="trash" />
         </button>
       </div>
-      <SelectionList ids={ids} />
-      {twoSolids && <TwoShapeChoices ids={ids as [string, string]} />}
-      {!twoSolids && canGroup(d, ids) && (
-        <div className="combine-box" data-testid="combine-box">
-          <p className="note">{t(anyHole && !holes ? 'sculpt.combineCut' : 'sculpt.combineJoin')}</p>
-          <button className="primary" onClick={groupSelected} title={`${t('sculpt.tool.group')} (Ctrl+G)`} data-testid="multi-group">
-            <Icon name="group" /> {t(anyHole && !holes ? 'sculpt.combineCutBtn' : 'sculpt.combineBtn')}
+      <SelectionList ids={visibleIds} />
+      {ids.length > 2 && !showAll && (
+        <button type="button" className="link" onClick={() => setShowAll(true)} data-testid="multi-view-all">
+          {t('sculpt.viewAll', { n: ids.length })}
+        </button>
+      )}
+      {twoSolids && meet === false && (
+        <div className="overlap-alert" data-testid="overlap-note">
+          <p className="note">{t('sculpt.noOverlap')}</p>
+          <button type="button" className="pill" onClick={() => st().setSculpt({ xform: 'move' })} data-testid="multi-move-closer">
+            {t('sculpt.moveCloser')}
           </button>
-          {!anyHole && <p className="note">{t('sculpt.combineTipList')}</p>}
         </div>
       )}
-      {/* milestone 121: the hull, the quickest way to a low-poly form that folds well */}
-      {canGroup(d, ids) && !anyHole && (
-        <div className="row-buttons">
-          <button onClick={hullSelected} title={t('sculpt.hullHelp')} data-testid="multi-hull">
-            {t('sculpt.hull')}
+      <div className="sculpt-multi-bar" role="toolbar" data-testid="multi-task-tiles">
+        {tiles.map((tl) => (
+          <button key={tl.key} type="button" title={tl.tip} aria-label={tl.tip} onClick={tl.onClick} data-testid={tl.testId}>
+            <Icon name={tl.icon} size={17} />
+            <span>{tl.label}</span>
           </button>
-          {!twoSolids && (
-            <button onClick={intersectSelected} title={t('sculpt.intersectHelp')} data-testid="multi-intersect">
-              {t('sculpt.intersect')}
-            </button>
-          )}
-        </div>
-      )}
-      <XformMode />
-      <QuarterTurns ids={ids} />
-      <div className="row-buttons">
-        <button className={carrying ? 'on' : ''} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
-          {t('sculpt.carry')}
-        </button>
-        <button className={aligningFaces ? 'on' : ''} aria-pressed={aligningFaces} onClick={toggleAlignFaces} title={t('sculpt.alignFaces')} data-testid="shape-align-faces">
-          {t('sculpt.alignFaces')}
-        </button>
-        <button onClick={() => startPattern(ids)} title={t('sculpt.patternHelp')} data-testid="multi-pattern">
-          {t('sculpt.pattern')}
-        </button>
+        ))}
       </div>
-      <ScaleFields ids={ids} />
-      <AlignMirror ids={ids} anchor={sel?.kind === 'shape' ? sel.id : ids[ids.length - 1]} />
     </section>
   );
 }
@@ -969,6 +1115,33 @@ function OutcomeCard() {
   return C ? <C /> : null;
 }
 
+/** Editing mode row underneath the Shapes card, mirroring Workshop's `CardModes` (Joints / Outlines). */
+function SculptCardModes() {
+  const t = useT();
+  const faceMode = useStore((s) => !!s.sculpt.faceMode);
+  const stage = useStore((s) => s.sculpt.stage);
+  const shapeCount = useStore((s) => s.design.sculpt?.order.length ?? 0);
+  if (stage !== 'shape' || shapeCount === 0) return null;
+  return (
+    <div className="card card-modes" role="group" aria-label={t('view.modes')} data-testid="sculpt-card-modes">
+      <button
+        type="button"
+        className={faceMode ? 'on' : ''}
+        aria-pressed={faceMode}
+        onClick={() => {
+          const next = !faceMode;
+          if (next && st().tool !== 'select') st().setTool('select');
+          st().setSculpt({ faceMode: next, facePick: null });
+        }}
+        title={t('face.editModeHelp')}
+        data-testid="toggle-faces"
+      >
+        <Icon name="pickFace" /> {t(faceMode ? 'outline.done' : 'face.editMode')}
+      </button>
+    </div>
+  );
+}
+
 export function SculptCard() {
   const t = useT();
   // the swatches follow the stage's *Colours* (S4)
@@ -1001,6 +1174,7 @@ export function SculptCard() {
       <aside className="card inspector" aria-label={t('insp.title')} data-testid="sculpt-card">
         {body}
       </aside>
+      <SculptCardModes />
     </div>
   );
 }

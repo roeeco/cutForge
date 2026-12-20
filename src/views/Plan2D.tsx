@@ -25,8 +25,8 @@ import { packedOf, pieceCopies, placementXform, quantityOf, sheetGroups, type Pi
 import { netOverlaps, panelPiece, pieceRoot } from '../model/pieces';
 import { isOutlineShape } from '../model/outline';
 import { contourPathD } from '../export/svg';
-import { applyX, flattenContour, IDENTITY, invertPoint, xformContour } from '../geom/vec';
-import { SNAP_PX, type Vec2, type Xform2 } from '../geom/types';
+import { applyX, flattenContour, IDENTITY, invertPoint, xformContour, arcSweep } from '../geom/vec';
+import { SNAP_PX, type Contour, type Vec2, type Xform2 } from '../geom/types';
 import { MIN_PANEL, addDetail, findDetail, newId, parentConnection, rotateDetails, setEdgeFlap, setPanelSize, updateDetail } from '../model/ops';
 import { findEdge, isRectSketch, segInward } from '../model/edges';
 import { edgeHasRoom, heightTargets, snapTo } from '../model/adapt';
@@ -55,6 +55,26 @@ import { askConfirm, tellUser } from '../ui/AppDialog';
 import { EMPTY_FEATURES_2D, type Features2D, type SnapResult2D } from '../model/ruler';
 import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, snapAt2D } from './Ruler2D';
 
+/**
+ * Fit an integer number of dashes between the painted endpoints of a continuous scored fold
+ * (EDITOR_CLARITY_PLAN.md §8.3) so it never ends in a blank gap in the preview.
+ * Returns undefined (solid stroke) for very short spans. Preview-only; exported files are untouched.
+ */
+function scoreDashArray(c: Contour): string | undefined {
+  if (c.closed) return undefined;
+  let L = 0;
+  for (const s of c.segs) {
+    L += s.k === 'L' ? Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) : Math.abs(arcSweep(s)) * s.r;
+  }
+  if (L <= 6) return undefined;
+  const targetPeriod = 5; // ~3 mm dash, ~2 mm gap
+  const n = Math.max(2, Math.round((L + 2) / targetPeriod));
+  const dash = (L * 0.6) / n;
+  const gap = (L - n * dash) / (n - 1);
+  if (dash <= 0.1 || gap <= 0.1) return undefined;
+  return `${dash.toFixed(4)} ${gap.toFixed(4)}`;
+}
+
 const GAP = 40;
 const grid = (x: number, ev?: { altKey: boolean } | null) => gridSnap(x, ev);
 
@@ -82,6 +102,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const t = useT();
   const d = useStore((s) => s.design);
   const sel = useStore((s) => s.selection);
+  const openJoint = useStore((s) => s.openJoint);
   const tool = useStore((s) => s.tool);
   const hoverPart = useStore((s) => s.hoverPart);
   const textDir = useStore((s) => (s.lang === 'he' ? 'rtl' : 'ltr'));
@@ -907,18 +928,31 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
                 const dt = owner?.details.find((x) => x.id === c.ref?.detailId);
                 const dsel = !!dt && idSet.has(dt.id);
                 const fold = !!c.ref?.foldId;
+                const foldSel = fold && openJoint === c.ref?.foldId;
                 const cellGrid = !!c.ref?.detailId?.startsWith('cellgrid:');
+                const scoreDash = c.op === 'score' && !c.contour.closed ? scoreDashArray(c.contour) : undefined;
+                const xc = foldSel ? xformContour(pl.xf, c.contour) : null;
+                const firstSeg = xc?.segs[0];
+                const lastSeg = xc?.segs[xc.segs.length - 1];
                 return (
-                  <path
-                    key={i}
-                    d={dpath}
-                    className={`detail ${dsel ? 'sel' : ''} op-${c.op} ${fold ? 'fold-line' : ''} ${cellGrid ? 'cell-grid' : ''}`}
-                    stroke={dsel ? '#1fb8ac' : LAYERS[c.op].hex}
-                    strokeWidth={px * (dsel ? 2.5 : 1)}
-                    onPointerDown={dt && owner ? onDetailDown(pl, dt, owner.id) : net && fold && pl.copy.copy === 0 ? pickFold(c.ref!.foldId!) : undefined}
-                    pointerEvents={dt || (net && fold) ? undefined : 'none'}
-                    data-testid={dt && pl.copy.copy === 0 ? `detail-${dt.id}` : undefined}
-                  />
+                  <Fragment key={i}>
+                    <path
+                      d={dpath}
+                      className={`detail ${dsel ? 'sel' : ''} ${foldSel ? 'fold-sel' : ''} op-${c.op} ${fold ? 'fold-line' : ''} ${cellGrid ? 'cell-grid' : ''}`}
+                      stroke={dsel || foldSel ? '#1fb8ac' : LAYERS[c.op].hex}
+                      strokeWidth={px * (dsel || foldSel ? 2.5 : 1)}
+                      strokeDasharray={scoreDash}
+                      onPointerDown={dt && owner ? onDetailDown(pl, dt, owner.id) : net && fold && pl.copy.copy === 0 ? pickFold(c.ref!.foldId!) : undefined}
+                      pointerEvents={dt || (net && fold) ? undefined : 'none'}
+                      data-testid={dt && pl.copy.copy === 0 ? `detail-${dt.id}` : undefined}
+                    />
+                    {foldSel && firstSeg && lastSeg && (
+                      <>
+                        <circle cx={pl.ox + firstSeg.a.x} cy={pl.H - firstSeg.a.y} r={px * 3.5} fill="#1fb8ac" stroke="white" strokeWidth={px} pointerEvents="none" data-testid="fold-endpoint-a" />
+                        <circle cx={pl.ox + lastSeg.b.x} cy={pl.H - lastSeg.b.y} r={px * 3.5} fill="#1fb8ac" stroke="white" strokeWidth={px} pointerEvents="none" data-testid="fold-endpoint-b" />
+                      </>
+                    )}
+                  </Fragment>
                 );
               })}
               </Fragment>
@@ -1334,11 +1368,11 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         {!solo && !net && <YieldBar />}
       </div>
       {/* the legend above the hint, in one stack: two floating pills crossed when the hint wrapped (exploratory test
-          report, 20) */}
-      {(fLegend || fHint) && <div className="plan-bottom">
+          report, 20). Ruler2DHud mounts independently and suppresses competing bottom hints while measuring. */}
+      {(tool === 'ruler' || fLegend || fHint) && <div className="plan-bottom">
       <Ruler2DHud />
       {/* milestone 89: what each colour and dash means, always (Guided names no layers, milestone 108) */}
-      {fLegend && <div className="plan-legend" dir={uiDir()} data-testid="plan-legend">
+      {fLegend && tool !== 'ruler' && <div className="plan-legend" dir={uiDir()} data-testid="plan-legend">
         {(['cut', 'score', 'engrave', 'guide'] as const).map((op) => (
           <span key={op}>
             <i style={{ background: LAYERS[op].hex }} /> {t(`ann.legend.${op}`)}
@@ -1350,7 +1384,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           </span>
         )}
       </div>}
-      {fHint && <div className="view-hint" dir={uiDir()}>
+      {fHint && tool !== 'ruler' && <div className="view-hint" dir={uiDir()}>
         {d.order.length === 0 && !layout.placed.length ? t('view.empty2d') : tool === 'text' ? t('tool.hint.text') : shapeTool ? t('tool.hint.shape2d') : solo ? t('tool.hint.select2d') : net ? t(netGhost ? 'net.buildHint' : 'net.hint') : t('pack.hint')}
       </div>}
       </div>}

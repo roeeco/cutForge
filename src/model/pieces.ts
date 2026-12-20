@@ -427,6 +427,73 @@ function perfContours(d: Design, panelId: string, a: P2, b: P2, ref: { panelId: 
   return dashes([a, b], cut, tie, true).map((k) => ({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(k[0], k[k.length - 1])] }, ref }));
 }
 
+/**
+ * Deduplicate collinear overlapping continuous score segments on a single piece so each
+ * foldable span has exactly one owner (zero duplicate score travel in preview, SVG, and DXF).
+ * Leaves perforations, cut-creases, slits, and non-overlapping panel picking refs untouched.
+ */
+function dedupeCollinearScores(contours: TaggedContour[]): TaggedContour[] {
+  type Interval = { s0: number; s1: number };
+  type LineRec = { o: P2; d: P2; taken: Interval[] };
+  const lines: LineRec[] = [];
+  const out: TaggedContour[] = [];
+  const EPS_ANG = 1e-5;
+  const EPS_OFF = 1e-3;
+  const EPS_LEN = 1e-4;
+
+  const findLine = (a: P2, b: P2): { rec: LineRec; s0: number; s1: number; rev: boolean } | null => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < EPS_LEN) return null;
+    const ux = dx / len, uy = dy / len;
+    for (const rec of lines) {
+      const cr = Math.abs(rec.d.x * uy - rec.d.y * ux);
+      if (cr > EPS_ANG) continue;
+      const off = Math.abs((a.x - rec.o.x) * -rec.d.y + (a.y - rec.o.y) * rec.d.x);
+      if (off > EPS_OFF) continue;
+      const sa = (a.x - rec.o.x) * rec.d.x + (a.y - rec.o.y) * rec.d.y;
+      const sb = (b.x - rec.o.x) * rec.d.x + (b.y - rec.o.y) * rec.d.y;
+      return sa <= sb ? { rec, s0: sa, s1: sb, rev: false } : { rec, s0: sb, s1: sa, rev: true };
+    }
+    const rec: LineRec = { o: a, d: { x: ux, y: uy }, taken: [] };
+    lines.push(rec);
+    return { rec, s0: 0, s1: len, rev: false };
+  };
+
+  for (const c of contours) {
+    if (c.op !== 'score' || c.contour.closed || c.contour.segs.length !== 1 || c.contour.segs[0].k !== 'L') {
+      out.push(c);
+      continue;
+    }
+    const seg = c.contour.segs[0];
+    const match = findLine(seg.a, seg.b);
+    if (!match) continue;
+    const { rec, s0, s1 } = match;
+    // Subtract already-taken intervals from [s0, s1]
+    let rem: Interval[] = [{ s0, s1 }];
+    for (const t of rec.taken) {
+      const next: Interval[] = [];
+      for (const r of rem) {
+        if (t.s1 <= r.s0 + EPS_LEN || t.s0 >= r.s1 - EPS_LEN) {
+          next.push(r);
+        } else {
+          if (r.s0 < t.s0 - EPS_LEN) next.push({ s0: r.s0, s1: t.s0 });
+          if (t.s1 < r.s1 - EPS_LEN) next.push({ s0: t.s1, s1: r.s1 });
+        }
+      }
+      rem = next;
+    }
+    for (const r of rem) {
+      if (r.s1 - r.s0 <= EPS_LEN) continue;
+      rec.taken.push(r);
+      const pa: P2 = { x: rec.o.x + rec.d.x * r.s0, y: rec.o.y + rec.d.y * r.s0 };
+      const pb: P2 = { x: rec.o.x + rec.d.x * r.s1, y: rec.o.y + rec.d.y * r.s1 };
+      out.push({ ...c, contour: { closed: false, segs: [L(pa, pb)] } });
+    }
+  }
+  return out;
+}
+
 function groupPieces(d: Design, group: NetPanel[]): Piece[] {
   const folds = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c));
   {
@@ -529,13 +596,14 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       });
       return out;
     };
+    const deduped = dedupeCollinearScores(contours);
     const key = group[0].panelId;
     if (!merged.length) return []; // removed by a cut: flagged, not cut
     if (merged.length < 2) {
       const outer = merged.flatMap(ringContours);
       // the largest outer ring first (packing and selection use contours[0])
       outer.sort((a, b) => (b.role === 'outer' ? 1 : 0) - (a.role === 'outer' ? 1 : 0));
-      return [{ key, panels: group, contours: [...outer, ...contours] }];
+      return [{ key, panels: group, contours: [...outer, ...deduped] }];
     }
     // the panel's cuts split it: one piece per fragment, largest first, each with the lines inside it
     const frags = merged
@@ -543,7 +611,7 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       .filter((f) => f.own.length)
       .sort((a, b) => Math.abs(polygonArea(b.ring)) - Math.abs(polygonArea(a.ring)));
     const parts: Piece[] = frags.map((f, i) => ({ key: i ? `${key}${FRAG_SEP}${i + 1}` : key, panels: group, contours: [...f.own], frag: { i: i + 1, n: frags.length } }));
-    for (const c of contours) {
+    for (const c of deduped) {
       const pts = flattenContour(c.contour, 0.05);
       const q = c.contour.closed && pts.length > 2 ? { x: pts.reduce((s2, v) => s2 + v.x, 0) / pts.length, y: pts.reduce((s2, v) => s2 + v.y, 0) / pts.length } : pts[Math.floor(pts.length / 2)];
       let k = frags.findIndex((f) => pointInPolygon(q, f.ring));

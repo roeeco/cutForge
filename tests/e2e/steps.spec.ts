@@ -1,7 +1,7 @@
 // ONE_FRAME_PLAN.md U6: one top bar and three steps. The level as three segments where they fit, Shape · Details · Cut
 // at every level, and the labelled add bar under the 3D view.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<{ step: string; view: string; tool: string; stage: string; outcome?: string }>(page, () => {
@@ -16,7 +16,7 @@ test('a board design: the level as segments, the three steps, and the add bar of
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-sentence').click();
   await expect(page.getByTestId('view3d')).toBeVisible();
   await expect(page.getByTestId('mode-toggle')).toHaveAttribute('data-kind', 'segments');
@@ -66,7 +66,7 @@ test("Quick build: no rail, Details' shapes cut out or engrave, the grow arrows 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-sentence').click();
   await expect(page.getByTestId('view3d')).toBeVisible();
   await expect(page.locator('nav.rail')).toHaveCount(0);
@@ -123,22 +123,22 @@ test('a shapes design: Details waits for a shape, makes it, and Shape goes back 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await expect(page.getByTestId('step-details')).toBeDisabled();
   const bar = page.getByTestId('add-bar');
-  for (const id of ['add-shape', 'add-hole', 'add-open-side', 'add-make-lid', 'make-fold', 'make-boards']) await expect(bar.getByTestId(id)).toBeVisible();
-  await expect(bar.getByTestId('make-fold')).toBeDisabled();
+  for (const id of ['add-select', 'add-ruler', 'add-shape', 'add-magnet', 'make-open']) await expect(bar.getByTestId(id)).toBeVisible();
+  await expect(bar.getByTestId('make-open')).toBeDisabled();
   await bar.getByTestId('add-shape').click();
   await page.getByTestId('shape-tile-box').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('step-details')).toBeEnabled();
-  // Open a side: the shape selected, its sides to pick
-  await bar.getByTestId('add-open-side').click();
-  await expect(page.getByTestId('sculpt-hint')).toBeVisible();
-  // Details makes it (Fold it, as the board folds)
+  await expect(bar.getByTestId('make-open')).toBeEnabled();
+  // Details opens the Make chooser (no silent auto-Make)
   await page.getByTestId('step-details').click();
+  await expect(page.getByTestId('make-chooser')).toBeVisible();
+  await page.getByTestId('make-fold').click();
   await expect.poll(async () => (await state(page)).outcome, { timeout: 30_000 }).toBe('fold');
   expect(await state(page)).toMatchObject({ step: 'details', stage: 'make' });
   await expect(bar.getByTestId('add-circle')).toBeVisible();
@@ -168,7 +168,7 @@ test('every way in lands on Shape in 3D, Select on, with its first action', asyn
     expect(await state(page)).toMatchObject({ step: 'shape', view: '3d', tool: 'select' });
   };
   // the sentence: the box, its sizes open on the card
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-sentence').click();
   await onShape();
   await expect(page.getByTestId('template-section')).toBeVisible();
@@ -177,13 +177,13 @@ test('every way in lands on Shape in 3D, Select on, with its first action', asyn
   await expect(page.getByTestId('template-section')).toHaveCount(0);
   // blank: Draw your first board
   await leaveOnCut();
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await onShape();
   await expect(page.getByTestId('first-board')).toBeVisible();
   // shapes: Add your first shape
   await page.getByTestId('brand-home').click();
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await onShape();

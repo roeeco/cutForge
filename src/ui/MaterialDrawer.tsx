@@ -142,8 +142,8 @@ export function MaterialDrawer() {
           </Disclosure>
         </div>
         <div className="subsection" data-testid="drawer-bend">
+          <Disclosure title={t('mat.bend')} summary={`${fmtNum(bendOf(m).smoothR, 1)} / ${fmtNum(bendOf(m).patternR, 1)} ${mm}`} headTestId="drawer-bend-head">
           {/* how tightly it bends (milestone 62): starting points, to check with a test strip */}
-          <h4>{t('mat.bend')}</h4>
           <NumField label={t('mat.smoothR')} value={bendOf(m).smoothR} decimals={1} unit={mm} min={0.5} max={5000} onCommit={(v) => setM({ bend: { ...bendOf(m), smoothR: v } })} testId="mat-smoothR" />
           <NumField label={t('mat.patternR')} value={bendOf(m).patternR} decimals={1} unit={mm} min={0.5} max={5000} onCommit={(v) => setM({ bend: { ...bendOf(m), patternR: v } })} testId="mat-patternR" />
           {/* the bend test strip (milestone 63): five zones of its pattern at radii around its limit */}
@@ -164,10 +164,11 @@ export function MaterialDrawer() {
             {t('mat.bendTest')}
           </button>
           <p className="note">{t('mat.bendTestHelp')}</p>
+          </Disclosure>
         </div>
         <MaterialsInUse />
         <div className="subsection" data-testid="drawer-sheet">
-          <h4>{t('drawer.sheet')}</h4>
+          <Disclosure title={t('drawer.sheet')} summary={`${fmtNum(m.sheetW, 0)} × ${fmtNum(m.sheetH, 0)} ${mm}`} headTestId="drawer-sheet-head">
           {m.kind === 'plywood' && (
             // milestone 184: the school's two plywood sheets in one click (the fields below take any other)
             <>
@@ -195,6 +196,7 @@ export function MaterialDrawer() {
           <p className="note" dir="auto">
             {t('drawer.summary', { w: fmtNum(m.sheetW, 0), h: fmtNum(m.sheetH, 0), t: fmtNum(m.thickness, 2) })}
           </p>
+          </Disclosure>
         </div>
       </aside>
       {calibrating && <CalibrationDialog close={() => showCalibration(false)} />}

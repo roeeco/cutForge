@@ -31,6 +31,8 @@ import type { Prepared } from '../export/prepare';
 
 import { exportFiles } from '../export/files';
 import { printPlan } from './printPlan';
+import { isStaleOrUnmade, outputStatus } from '../make/can';
+import { navigateSculptStep } from './steps';
 export { exportFiles };
 
 export function ExportDialog() {
@@ -103,9 +105,14 @@ export function ExportDialog() {
   const batches = useMemo(() => scope === 'project' && project
     ? projectBatches(project.designs.map((part) => part.id === d.id ? d : part), mode) : [], [scope, project, d, mode]);
   const projectBlocked = batches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length);
+  const output = outputStatus(d);
+  const needsRebuild = isStaleOrUnmade(d);
   const goProject = () => {
     if (!project || projectBlocked) return;
-    for (const b of batches) {
+    const live = useStore.getState().design;
+    const liveBatches = projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
+    if (liveBatches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length)) return;
+    for (const b of liveBatches) {
       if ('error' in b.result) return;
       const base = `${safeName(project.name)}-${b.number}-${safeName(b.material.id)}-${mode}-kerf${b.material.kerf}mm`;
       const sheets = b.result.sheets;
@@ -123,28 +130,55 @@ export function ExportDialog() {
         .filter((sz) => sizeOn[sz.id])
         .flatMap((sz) => {
           try {
-            return validate(applySize(d, sz)).map((i) => ({ size: sz.name, text: t(i.key, issueVars(applySize(d, sz), i, t)) }));
+            const x = applySize(d, sz);
+            const valIssues = validate(x).map((i) => ({ size: sz.name, text: t(i.key, issueVars(x, i, t)) }));
+            const p = mode === 'compensated' ? prepareExport(x, mode) : null;
+            const kerfIssues = (p?.errors ?? []).map((e) => ({ size: sz.name, text: t('export.compError', { panel: x.panels[e.panelId ?? e.pieceKey]?.name ?? e.pieceKey }) }));
+            return [...valIssues, ...kerfIssues];
           } catch {
             return [{ size: sz.name, text: t('err.damaged') }];
           }
         }),
-    [d, sizeOn, t],
+    [d, sizeOn, mode, t],
   );
+  const sizeBlocked = sizes.some((sz) => {
+    if (!sizeOn[sz.id]) return false;
+    try {
+      const x = applySize(d, sz);
+      if (isStaleOrUnmade(x)) return true;
+      return mode === 'compensated' && prepareExport(x, mode).errors.length > 0;
+    } catch {
+      return true;
+    }
+  });
   const goSizes = () => {
+    const live = useStore.getState().design;
+    if (isStaleOrUnmade(live)) return false;
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
-      const x = applySize(d, sz);
+      const x = applySize(live, sz);
       const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
-      for (const f of exportFiles(`${d.name || 'cutforge'}-${sz.name}`, p, mode)) {
+      if (p.errors.length > 0) return false;
+    }
+    for (const sz of sizes) {
+      if (!sizeOn[sz.id]) continue;
+      const x = applySize(live, sz);
+      const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
+      for (const f of exportFiles(`${live.name || 'cutforge'}-${sz.name}`, p, mode)) {
         if (format === 'dxf') downloadText(`${f.base}.dxf`, sheetsToDxf(f.sheets), 'application/dxf');
         else downloadText(`${f.base}.svg`, f.sheets.length === 1 ? sheetToSvg(f.sheets[0]) : sheetsToSvg(f.sheets), 'image/svg+xml');
       }
     }
+    return true;
   };
   const specF = shown(useFeature('export.spec'));
   const [paper, setPaper] = useState<Paper>('A4');
   const lang = useStore((s) => s.lang);
-  const printSpec = () => printPlan(d, paper, t, lang);
+  const printSpec = () => {
+    const live = useStore.getState().design;
+    if (isStaleOrUnmade(live)) return;
+    printPlan(live, paper, t, lang);
+  };
   // cut and print: where the printed pictures go, the PNG's resolution, and the registration marks
   const withPrints = hasPrints(d);
   const [printOut, setPrintOut] = useState<'svg' | 'png' | 'both' | 'none'>('svg');
@@ -154,16 +188,35 @@ export function ExportDialog() {
   const anyPrints = printsTo.svg || printsTo.png;
   const backPrints = withPrints && allPrints(d).some((x) => x.print.face === 'back');
   const go = async () => {
+    // Re-check live design right at the final file action so stale or unmade results can never export.
+    const live = useStore.getState().design;
     if (scope === 'project' && project) return goProject();
-    goSizes();
+    if (isStaleOrUnmade(live)) return;
+    if (sizeBlocked) return;
+    const livePrepared = prepareExport(
+      live,
+      mode,
+      { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') },
+      (annotate && annF) || engraveSeamsOn
+        ? (c) => {
+            const all = annotations(live, c, (id) => panelLabel(live, id, t), t('unit.mm')).map((a) => (a.kind === 'glue' ? { ...a, text: t('ann.glue') } : a));
+            const list = annotate && annF ? all : all.filter((a) => a.kind === 'seam');
+            return annotationContours(list, { gluePolys: annotate && annF ? glueAreaPolys(live, c) : undefined, engraveSeams: engraveSeamsOn });
+          }
+        : undefined,
+      { bridges: bridgesOn },
+    );
+    if (livePrepared.errors.length > 0) return;
+    if (!goSizes()) return;
     if (sizes.length && sizeOn.master === false) return close();
+    const liveFiles = exportFiles(live.name, livePrepared, mode);
     // the pictures' files, read once: data: URLs for the SVG, decoded pictures for the PNG
-    const ids = [...new Set(prepared.sheets.flatMap((s) => (s.prints ?? []).map((p) => p.image)))];
+    const ids = [...new Set(livePrepared.sheets.flatMap((s) => (s.prints ?? []).map((p) => p.image)))];
     const svgImages = new Map<string, PrintImage>(), bitmaps = new Map<string, Drawable>();
     const missing = new Set<string>();
     if (anyPrints)
       for (const id of ids) {
-        const name = prepared.sheets.flatMap((s) => s.prints ?? []).find((p) => p.image === id)?.name ?? id;
+        const name = livePrepared.sheets.flatMap((s) => s.prints ?? []).find((p) => p.image === id)?.name ?? id;
         try {
           if (printsTo.svg) {
             const r = await imageDataUrl(id);
@@ -180,7 +233,7 @@ export function ExportDialog() {
         }
       }
     const svgPrints = printsTo.svg ? { images: svgImages, marks } : undefined;
-    for (const f of files) {
+    for (const f of liveFiles) {
       // the cut file carries the marks too (GUIDE layer), at the same places as on the print
       const sheets = anyPrints && marks ? f.sheets.map(withMarks) : f.sheets;
       const base = f.base;
@@ -204,6 +257,21 @@ export function ExportDialog() {
     <div className="modal-back" onClick={close}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="exp-title" onClick={(e) => e.stopPropagation()} data-testid="export-dialog">
         <h2 id="exp-title">{t('export.title')}</h2>
+        {needsRebuild && (
+          <div className="issues" role="alert" data-testid="export-stale">
+            <p>{t(output === 'empty-shapes' ? 'ready.emptyShapes' : 'ready.stale')}</p>
+            <button
+              className="primary"
+              onClick={() => {
+                close();
+                navigateSculptStep('export');
+              }}
+              data-testid="export-update-now"
+            >
+              {t(output === 'empty-shapes' ? 'add.shape' : 'ready.chooseMethod')}
+            </button>
+          </div>
+        )}
         <p className="note">{t('export.sheets', { n: prepared.sheets.length, p: pieces })}</p>
         {files.length > 1 && (
           <p className="note" data-testid="export-per-material">
@@ -378,10 +446,14 @@ export function ExportDialog() {
         )}
         <div className="modal-actions">
           <button onClick={close} data-testid="export-cancel">{t('export.cancel')}</button>
-          {scope === 'project' && (projectBlocked || batches.length > 1) && <p role="status">{t(projectBlocked
-            ? (batches.some(({ result }) => 'error' in result && result.error === 'mixedDesign') ? 'batch.mixedDesign' : 'err.damaged')
-            : 'batch.split')} {!projectBlocked && productionDifferences(batches.map((b) => b.designs[0]), mode).map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
-          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={scope === 'project' ? projectBlocked : !pieces || blocked}>
+          {scope === 'project' && (projectBlocked || batches.length > 1) && <p role="status">{(() => {
+            const staleB = batches.find(({ result }) => 'error' in result && result.error === 'stale');
+            if (staleB && 'error' in staleB.result && staleB.result.error === 'stale') return t('batch.stale', { names: staleB.result.stale.map((x) => x.label).join(', ') });
+            return t(projectBlocked
+              ? (batches.some(({ result }) => 'error' in result && result.error === 'mixedDesign') ? 'batch.mixedDesign' : 'err.damaged')
+              : 'batch.split');
+          })()} {!projectBlocked && productionDifferences(batches.map((b) => b.designs[0]), mode).map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
+          <button className="primary" onClick={() => void go()} data-testid="export-go" disabled={scope === 'project' ? projectBlocked : needsRebuild || !pieces || blocked || sizeBlocked}>
             {issues.length && pieces ? t('export.anyway') : t('export.go')}
           </button>
         </div>

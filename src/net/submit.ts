@@ -10,6 +10,7 @@ import { changeMaterial } from '../templates/registry';
 import { setMaterial } from '../model/ops';
 import { mixedMaterials } from '../model/materials';
 import { missionState } from '../easy/missions';
+import { isStaleOrUnmade } from '../make/can';
 import type { MsgKey } from '../i18n';
 
 export const CODE_KEY = 'cutforge.classCode';
@@ -71,6 +72,7 @@ export async function lookupClass(code: string): Promise<LookupResult> {
 
 /** Upload the design (a second send from this device replaces the first, on the server). */
 export async function submitDesign(o: { code: string; name: string; title: string; design: Design }): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (isStaleOrUnmade(o.design)) return { ok: false, error: 'badProject' };
   try {
     await api.submit(o.code, {
       displayName: o.name.trim(),

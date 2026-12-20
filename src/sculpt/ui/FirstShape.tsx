@@ -65,6 +65,8 @@ export function FirstShapeCard() {
     ro?.observe(stage);
     const dock = document.querySelector('.card-dock');
     if (dock) ro?.observe(dock);
+    const corner = document.querySelector('.stage-corner');
+    if (corner) ro?.observe(corner);
     window.addEventListener('resize', place);
     return () => {
       cancelAnimationFrame(raf);

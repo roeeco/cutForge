@@ -25,7 +25,12 @@ function Btn({ icon, label, on, title, disabled, onClick, testId }: { icon: stri
 
 const st = useStore.getState;
 /** A tool from the bar: on, or back to Select when it was already on. */
-const toggle = (on: boolean, start: () => void) => (on ? st().setTool('select') : start());
+const toggle = (on: boolean, start: () => void) => {
+  const s = st();
+  if (s.sculpt.makeChooserOpen) s.setSculpt({ makeChooserOpen: false, pendingDestination: null });
+  if (on) s.setTool('select');
+  else start();
+};
 
 /** *Lid* on a board design: the box's card, at its Lid section; with no box, the grow that closes it (Wall / lid). */
 function addLid() {

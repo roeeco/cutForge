@@ -30,14 +30,18 @@ export function ShapesOutliner() {
       const main = mainEl?.getBoundingClientRect();
       if (!main) return;
       const rail = document.querySelector('.rail')?.getBoundingClientRect();
+      const mission = document.querySelector('.shapes-mission-card')?.getBoundingClientRect();
       const topEnd = rail?.height ? rail.bottom : main.top;
-      setRoom(Math.max(160, main.bottom - 16 - (topEnd + 12)));
+      const bottomGap = mission?.height ? mission.height + 24 : 16;
+      setRoom(Math.max(120, main.bottom - bottomGap - (topEnd + 12)));
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (mainEl) ro?.observe(mainEl);
     const rail = document.querySelector('.rail');
     if (rail) ro?.observe(rail);
+    const mission = document.querySelector('.shapes-mission-card');
+    if (mission) ro?.observe(mission);
     window.addEventListener('resize', measure);
     return () => {
       ro?.disconnect();
@@ -163,7 +167,12 @@ export function ShapesOutliner() {
               type="button"
               className="outliner-pick"
               dir="auto"
-              onClick={(e) => st().clickShape(id, e.shiftKey || e.ctrlKey || e.metaKey)}
+              onClick={(e) => {
+                const s = st();
+                if (s.sculpt.makeChooserOpen) s.setSculpt({ makeChooserOpen: false, pendingDestination: null });
+                if (s.tool === 'shapes') s.setTool('select');
+                s.clickShape(id, e.shiftKey || e.ctrlKey || e.metaKey);
+              }}
               onDoubleClick={() => {
                 if (isGroup) {
                   st().setSculpt({ focus: id });

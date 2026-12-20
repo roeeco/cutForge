@@ -161,10 +161,21 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   const lids = lidsFor(faces, Object.keys(P.faces).filter((k) => !open.has(k)));
   if (lids) spec.lids = lids;
   else delete spec.lids;
+  const startKey = solidKey(d0.sculpt);
+  const startFaces = JSON.stringify(d0.faces ?? null);
   useMake.setState({ busy: true });
   const u = await unfoldFor(d1, P, spec);
-  // another design opened while it worked: this Make is not for it
-  if (useStore.getState().design.id !== d0.id) return (useMake.setState({ busy: false }), false);
+  // another design opened or shapes/faces changed while it worked: abort commit instead of overwriting newer edits
+  const curAfter = useStore.getState().design;
+  if (
+    curAfter.id !== d0.id ||
+    !curAfter.sculpt ||
+    solidKey(curAfter.sculpt) !== startKey ||
+    JSON.stringify(curAfter.faces ?? null) !== startFaces
+  ) {
+    useMake.setState({ busy: false });
+    return false;
+  }
   let issues: MakeIssue[] = [];
   let lost: Lost | undefined;
   let cover: number | undefined;
@@ -197,14 +208,25 @@ export async function makeNow(as: 'fold' | 'boards', over: Partial<MakeSpec> = {
   useMake.setState({ lost: lost && lostCount(lost) ? lost : null });
   madeWith.set(useStore.getState().design.id, matKey(useStore.getState().design));
   useMake.setState({ busy: false, issues, changed: null, issuesFor: useStore.getState().design.make, cover });
-  useStore.getState().setSculpt({ stage: 'make' });
-  // the made model on the 3D stage, unless the student went to another view while it worked
-  if (useStore.getState().view === view0) useStore.getState().setView('3d');
-  // E3: the camera frames the made model (it framed the shapes, which can be far smaller or larger)
-  if (useStore.getState().view === '3d') useStore.getState().frameAll();
-  useStore.getState().select(null);
-  // folds fold up; boards come in one after another, the one that closes last last (milestone 40's animation)
-  if (opts.play !== false) as === 'fold' ? playFold() : playAssembly();
+  const pendingDest = useStore.getState().sculpt.pendingDestination ?? null;
+  useStore.getState().setSculpt({ stage: 'make', pendingDestination: null, returnSelection: null });
+  // Honor requested destination after a successful build; never auto-download on completion.
+  if (pendingDest === 'cut') {
+    useStore.getState().select(null);
+    useStore.getState().setStep('cut');
+  } else if (pendingDest === 'export') {
+    useStore.getState().select(null);
+    useStore.getState().setStep('cut');
+    useStore.getState().set({ exportOpen: true });
+  } else {
+    // the made model on the 3D stage, unless the student went to another view while it worked
+    if (useStore.getState().view === view0) useStore.getState().setView('3d');
+    // E3: the camera frames the made model (it framed the shapes, which can be far smaller or larger)
+    if (useStore.getState().view === '3d') useStore.getState().frameAll();
+    useStore.getState().select(null);
+    // folds fold up; boards come in one after another, the one that closes last last (milestone 40's animation)
+    if (opts.play !== false) as === 'fold' ? playFold() : playAssembly();
+  }
   return true;
 }
 

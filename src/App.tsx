@@ -195,7 +195,7 @@ export function App() {
             )}
           </main>
           <Toolbar />
-          {sculpture && view !== 'sketch' && <LazySolidStatsBar />}
+          {sculpture && view !== 'sketch' && view !== '2d' && <LazySolidStatsBar />}
           <StepAddBar />
           <Inspector />
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}

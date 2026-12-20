@@ -13,7 +13,19 @@ export function makeWaffle() {
     delete d.make;
     d.outcome = 'waffle';
   });
-  st().setSculpt({ stage: 'make' });
+  const pendingDest = st().sculpt.pendingDestination ?? null;
+  st().setSculpt({ stage: 'make', pendingDestination: null, returnSelection: null });
+  if (pendingDest === 'cut') {
+    st().select(null);
+    st().setStep('cut');
+    return;
+  }
+  if (pendingDest === 'export') {
+    st().select(null);
+    st().setStep('cut');
+    st().set({ exportOpen: true });
+    return;
+  }
   st().setView('3d');
   st().select(null);
   if (st().view === '3d') st().frameAll();
