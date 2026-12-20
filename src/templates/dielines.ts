@@ -620,6 +620,7 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.backFold) d.backFold = old.backFold;
   if (old.split) d.split = old.split;
   if (old.sizes) d.sizes = JSON.parse(JSON.stringify(old.sizes));
   if (old.mission) d.mission = { ...old.mission };

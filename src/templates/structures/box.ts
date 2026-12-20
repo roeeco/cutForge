@@ -193,20 +193,22 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // milestone 184 (boxes.py's ElectronicsBox): *screwed*, a top screwed on corner blocks, on plywood
       // the owner, 6 December 2026 (boxes.py's IntegratedHingeBox, its ChestHinge): *chest*, a shallow box turning on
       // knuckles and discs at the side walls' back corners, on plywood
-      options: (['none', 'liftoff', 'pins', 'hinged', 'arched', 'closed', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      // the owner, 20 December 2026: a closed box was hard to make (Workshop only, several steps): *closed* is second,
+      // right after no lid, on every board (card and corrugated board fix the top on with a glue flap)
+      options: (['none', 'closed', 'liftoff', 'pins', 'hinged', 'arched', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
         if (v === 'pins') return m.kind === 'plywood' && p.shape === 'rect' && pinFits(m, p) && cleanWith(box, m, p, 'lid', v);
         if (v === 'chest') return m.kind === 'plywood' && p.shape === 'rect' && chestFits(m, p) && cleanWith(box, m, p, 'lid', v);
-        if (v === 'closed') return m.kind === 'plywood' && p.shape !== 'round' && p.shape !== 'rounded' && cleanWith(box, m, p, 'lid', v);
+        if (v === 'closed') return p.shape !== 'round' && p.shape !== 'rounded' && cleanWith(box, m, p, 'lid', v);
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
         const tr = mainTray(d);
         return !!tr && !wordLidWhy(d, tr, v as LidChoice) && cleanWith(box, m, p, 'lid', v);
       },
       why: (v, p, m) => {
-        if (v === 'closed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : 'sen.why.closedShape';
+        if (v === 'closed') return p.shape === 'round' || p.shape === 'rounded' ? 'sen.why.closedShape' : 'sen.why.engine';
         if (v === 'screwed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !blockRoom(m.thickness, insideWords(p, m)) ? 'sen.why.blockRoom' : 'sen.why.engine';
         if (v === 'pins') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.pinShape' : !pinFits(m, p) ? 'sen.why.pinRoom' : 'sen.why.engine';
         if (v === 'chest') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !chestFits(m, p) ? 'sen.why.chestRoom' : 'sen.why.engine';
@@ -733,7 +735,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   if (p.stack === 'feet') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall));
   // G4: corner feet alone
   else if (p.boxFeet === 'corner' && d.material.kind === 'plywood') addStack(d, trayRing(d, d.trays[tray]).map((r) => r.wall), undefined, undefined, false);
-  if (kindLid && p.lid === 'closed') addClosedTop(d, tray);
+  // (plywood: the walls' own joint; card and corrugated board: the design card's top fixed on, a glue flap)
+  if (kindLid && p.lid === 'closed') void (d.material.kind === 'plywood' ? addClosedTop(d, tray) : setBoxLid(d, tray, 'fixed'));
   // milestone 184: a top screwed on corner blocks; the dividers stop under the blocks
   else if (kindLid && p.lid === 'screwed') {
     addScrewTop(d, tray);

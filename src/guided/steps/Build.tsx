@@ -317,7 +317,7 @@ export function Build() {
             <PictureChoice<LidChoice>
               label={t('g.add.lid')}
               value={lid === 'flaps' ? 'hinged' : lid}
-              options={(['none', 'liftoff', 'hinged'] as const).map((c) => {
+              options={(['none', 'fixed', 'liftoff', 'hinged'] as const).map((c) => {
                 const why = lidWhyNot(d, c);
                 return { value: c, label: t(`lid.kind.${c}`), pic: c === 'none' ? 'open' : c, testId: `g-lid-${c}`, why: why ? t(why) : undefined };
               })}

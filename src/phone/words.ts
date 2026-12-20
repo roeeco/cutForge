@@ -9,7 +9,7 @@ import type { Params } from '../templates/types';
 import type { MsgKey } from '../i18n';
 import { generate, regenerate, templateById } from '../templates/registry';
 import { choose, type Change, type Value } from '../sentence/resolve';
-import { entryChoice } from '../templates/catalogue';
+import { presetChoice } from '../templates/catalogue';
 import { boxSize } from '../model/boxSize';
 import { mainTray } from '../templates/structures/box';
 import { kindOf } from '../guided/box';
@@ -43,7 +43,7 @@ export function wordChange(w: Words, key: string, value: Value): { params: Param
 
 /** Choose the first word (a structure or a named style): its words, or null. */
 export function entryChange(w: Words, value: Value): { id: string; params: Params; changes: Change[] } | null {
-  return entryChoice(value, w.m, w.params, structureValue(w));
+  return presetChoice(value, w.m);
 }
 
 const SIZE_KEYS = ['width', 'depth', 'height'] as const;

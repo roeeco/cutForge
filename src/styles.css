@@ -1897,8 +1897,23 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
    gap under its button (11 December) */
 .cs-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .cs-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; min-height: 0; }
-@media (min-width: 640px) and (max-width: 1120px) { .cs-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1121px) { .cs-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* the ways in (20 December 2026): Start blank, Pop-up Book and Build from shapes in a row right under the presets, the
+   others in a row below, three to a row on a wide screen and two on a tablet; no slot is left empty: the last card
+   stretches over what its row leaves, and says what it is in full (its long line in place of its short one) */
+.way-card .line-long { display: none; }
+@media (min-width: 701px) and (max-width: 1120px) {
+  .cs-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-ways > :last-child:nth-child(2n + 1) { grid-column: span 2; }
+  .cs-ways > :last-child:nth-child(2n + 1) .line-long { display: block; }
+  .cs-ways > :last-child:nth-child(2n + 1) .line-short { display: none; }
+}
+@media (min-width: 1121px) {
+  .cs-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cs-ways > :last-child:nth-child(3n + 1) { grid-column: span 3; }
+  .cs-ways > :last-child:nth-child(3n + 2) { grid-column: span 2; }
+  .cs-ways > :last-child:nth-child(3n + 1) .line-long, .cs-ways > :last-child:nth-child(3n + 2) .line-long { display: block; }
+  .cs-ways > :last-child:nth-child(3n + 1) .line-short, .cs-ways > :last-child:nth-child(3n + 2) .line-short { display: none; }
+}
 .way-card { flex: 1; display: flex; flex-direction: row; align-items: center; padding: 0; overflow: hidden; text-align: start; font: inherit; color: var(--ink); cursor: pointer;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-soft); position: relative; transition: border-color 0.15s, transform 0.15s; }
 .way-card:hover { border-color: var(--accent); transform: translateY(-1px); }

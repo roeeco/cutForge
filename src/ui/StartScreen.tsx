@@ -221,14 +221,17 @@ export function StartScreen() {
     </div>
   );
   // the three ways in, equal: describe it (the composer), start blank, build from shapes (Workshop), all in the material chosen above
-  const way = (testId: string, art: ReactNode, title: string, line: string, go: () => void) => (
+  // `long`: what it is said in full, shown in place of `line` when the card stretches across a row it does not fill
+  // (the owner, 20 December 2026: no empty slot is left; the wide card says more)
+  const way = (testId: string, art: ReactNode, title: string, line: string, go: () => void, long?: string) => (
     <button type="button" className="way-card" onClick={go} data-testid={testId}>
       <span className="art" aria-hidden>
         {art}
       </span>
       <span className="cap">
         <strong>{title}</strong>
-        <small>{line}</small>
+        <small className="line-short">{line}</small>
+        {long && <small className="line-long">{long}</small>}
       </span>
       <span className="way-go" aria-hidden>
         <Icon name="chevRight" size={18} />
@@ -297,14 +300,20 @@ export function StartScreen() {
             />
           )}
         </section>
-        <div className="cs-ways">
-          {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''))}
-          {popupOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; })}
-          {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'))}
-          {shapesMissions.length > 0 && way('start-shapes-missions', <span className="way-icon-art" aria-hidden><Icon name="ruler" size={28} /></span>, t('start.shapesMissionsWay'), t('start.shapesMissionsLine'), () => { pickMaterial(CARDSTOCK_MATERIAL.id); setMissionId(null); setShapesMissionId(shapesMissions[0].id); })}
-          {standardsOk && way('start-standards', <StdWayArt m={mat} />, t('std.way'), t('std.wayLine'), () => setLibrary(true))}
-          {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => { setShapesMissionId(null); setMissionId(missions[0].id); })}
+        {/* the owner, 20 December 2026: Start blank, Pop-up Book and Build from shapes in one row right under the
+            presets, the other ways in below them */}
+        <div className="cs-ways cs-ways-main" data-testid="start-ways-main">
+          {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''), t('start.blankLong', { material: t(mat.nameKey as 'mat.ply3') }))}
+          {popupOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; }, t('popup.entryLong'))}
+          {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'), t('start.shapesLong'))}
         </div>
+        {(shapesMissions.length > 0 || standardsOk || missions.length > 0) && (
+        <div className="cs-ways" data-testid="start-ways-more">
+          {shapesMissions.length > 0 && way('start-shapes-missions', <span className="way-icon-art" aria-hidden><Icon name="ruler" size={28} /></span>, t('start.shapesMissionsWay'), t('start.shapesMissionsLine'), () => { pickMaterial(CARDSTOCK_MATERIAL.id); setMissionId(null); setShapesMissionId(shapesMissions[0].id); }, t('start.shapesMissionsLong'))}
+          {standardsOk && way('start-standards', <StdWayArt m={mat} />, t('std.way'), t('std.wayLine'), () => setLibrary(true), t('std.wayLong'))}
+          {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => { setShapesMissionId(null); setMissionId(missions[0].id); }, t('start.missionsLong'))}
+        </div>
+        )}
         </div>
         </>
         )}

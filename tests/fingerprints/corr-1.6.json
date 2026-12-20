@@ -189,14 +189,13 @@
  "box/lid=closed": {
   "boards": 6,
   "joints": {
-   "closure": 1,
-   "fold": 5,
-   "glue": 4
+   "fold": 4,
+   "glue": 8
   },
   "issues": [],
   "sheets": 1,
-  "record": "ac6e53d1088ba325",
-  "pieces": "1a1e7b778c4d98c5"
+  "record": "6cb47797d958ca65",
+  "pieces": "1f78dae790407bd0"
  },
  "box/lid=hinged": {
   "boards": 6,
@@ -2055,6 +2054,17 @@
   "sheets": 1,
   "record": "b4ce0aa7755797a2",
   "pieces": "c9f7520ec4048c26"
+ },
+ "style:closedBox": {
+  "boards": 6,
+  "joints": {
+   "fold": 4,
+   "glue": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "6cb47797d958ca65",
+  "pieces": "1f78dae790407bd0"
  },
  "style:counterDisplay": {
   "boards": 5,

@@ -4,10 +4,10 @@
 //  3. The engine kept edges exposed (walls reaching past their neighbours) instead of butting one board's edge under the other.
 //  4. A card lid's rims folded inwards like the box's walls, so the lid came out mirrored and did not fit a box that is not symmetric.
 import { describe, expect, it } from 'vitest';
-import { addRootPanel, addTray, autoConnect, createDesign, setConnection, setTrayKinds, solve } from '../src/model/ops';
+import { addRootPanel, addTray, autoConnect, createDesign, setConnection, setMaterial, setTrayKinds, solve } from '../src/model/ops';
 import { boxRecipe, dividerLine } from '../src/easy/recipes';
 import { MATERIALS } from '../src/model/materials';
-import { buildPieces, creaseOf, faceOf, scoresBothWays } from '../src/model/pieces';
+import { backFoldCount, backFoldOf, buildPieces, creaseOf, faceOf, scoresBothWays } from '../src/model/pieces';
 import { profileById } from '../src/model/boards';
 import { creaseDepths } from '../src/model/crease';
 import { flattenContour, IDENTITY } from '../src/geom/vec';
@@ -231,6 +231,56 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
       setConnection(d, fold.id, { crease: 'perf' });
       expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
     }
+  });
+});
+
+describe("the Cut plan's choice: score or perforate the folds that bend away from the score (owner, 19 December 2026)", () => {
+  const lidBox = (m: (typeof MATERIALS)[number]) => {
+    const d = createDesign(m);
+    boxRecipe(d, { kind: 'rect', x0: 0, z0: 0, x1: 120, z1: 80 }, 40, 'lid');
+    solve(d);
+    autoConnect(d);
+    const lidTray = Object.values(d.trays).find((x) => x.lidOf)!;
+    const fold = Object.values(d.connections).find((c) => c.grown && c.trayId === lidTray.id)!;
+    const lidLines = () => {
+      const lid = buildPieces(d).find((p) => p.panels.some((q) => q.panelId === lidTray.baseId))!;
+      return { scores: lid.contours.filter((c) => c.op === 'score').length, perfs: lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length };
+    };
+    return { d, fold, lidLines };
+  };
+
+  it("each board's preference by default: thin card scored, greyboard and corrugated perforated", () => {
+    expect(backFoldOf(createDesign(CARD))).toBe('score');
+    expect(backFoldOf(createDesign(profileById('grey-1')!))).toBe('perf');
+    expect(backFoldOf(createDesign(CORR16))).toBe('perf');
+  });
+
+  it('perforate on card, score on corrugated: every fold bending away follows, a fold set by hand keeps its own', () => {
+    const card = lidBox(CARD);
+    expect(card.lidLines().perfs).toBe(0);
+    card.d.backFold = 'perf';
+    expect(creaseOf(card.d, card.fold, IDENTITY)).toBe('perf');
+    expect(card.lidLines().scores).toBe(0);
+    expect(card.lidLines().perfs).toBeGreaterThan(10);
+    setConnection(card.d, card.fold.id, { crease: 'score' });
+    expect(creaseOf(card.d, card.d.connections[card.fold.id], IDENTITY)).toBe(null);
+
+    const corr = lidBox(CORR16);
+    expect(corr.lidLines().scores).toBe(0);
+    corr.d.backFold = 'score';
+    expect(creaseOf(corr.d, corr.fold, IDENTITY)).toBe(null);
+    expect(corr.lidLines().perfs).toBe(0);
+    expect(corr.lidLines().scores).toBeGreaterThan(0);
+  });
+
+  it('counts the lines it changes: a lidded box has some, an open tray none; a change of board clears the choice', () => {
+    const { d } = lidBox(CARD);
+    expect(backFoldCount(d)).toBeGreaterThan(0);
+    expect(backFoldCount(tray(CARD).d)).toBe(0);
+    d.backFold = 'perf';
+    setMaterial(d, CORR16);
+    expect(d.backFold).toBeUndefined();
+    expect(backFoldOf(d)).toBe('perf');
   });
 });
 

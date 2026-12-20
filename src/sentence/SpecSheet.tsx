@@ -13,7 +13,7 @@ import type { MsgKey } from '../i18n';
 import { useStore, useT } from '../store/store';
 import { templateById } from '../templates/registry';
 import type { ParamDef } from '../templates/types';
-import { entryChoice, sentenceEntries, variantOfValue } from '../templates/catalogue';
+import { presetChoice, presetEntries, variantOfValue, warmPresets } from '../templates/catalogue';
 import { hasCutPlan, presetAssetUrl } from '../views/presetArt';
 import { CutPlanOf } from '../ui/PresetThumb';
 import { Icon } from '../ui/icons';
@@ -136,7 +136,7 @@ export function SpecRows(props: {
           key={`structure:${m.id}`}
           name={t('sen.structure')}
           value={cur}
-          options={() => sentenceEntries(m, p, cur)}
+          options={() => presetEntries(m, cur)}
           text={(v) => entryTitle(t, v)}
           detail={(v) => entryDetail(t, v, cur)}
           group={(v) => entryGroup(t, v)}
@@ -144,7 +144,7 @@ export function SpecRows(props: {
             const at = variantOfValue(v);
             const staticUrl = at ? presetAssetUrl(m.id, at.card.id) : null;
             if (staticUrl) return staticUrl;
-            const x = entryChoice(v, m, p, cur);
+            const x = presetChoice(v, m);
             return x ? picture(templateById(x.id)!, m, x.params, 160, 112) : null;
           }}
           onHover={props.onPlan && ((v) => props.onPlan!(v === null ? null : variantOfValue(v)?.card.id ?? null))}
@@ -442,8 +442,13 @@ export function SpecSheet(props: Props) {
     change({ id: def.id, params: r.params }, r.changes);
     return null;
   };
+  // each preset at its own sizes (the list hangs on the board alone): worked out ahead, so the menu opens at once
+  useEffect(() => {
+    const h = window.setTimeout(() => void warmPresets(m), 300);
+    return () => clearTimeout(h);
+  }, [m]);
   const onEntry = (v: Value) => {
-    const x = entryChoice(v, m, p, structureValue(w));
+    const x = presetChoice(v, m);
     if (x) change({ id: x.id, params: x.params }, x.changes);
   };
   const undo = () => {

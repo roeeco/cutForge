@@ -2558,6 +2558,8 @@ export function setMaterial(d: Design, m: MaterialProfile) {
     const was = d.material.kind;
     const prev = d.material;
     d.material = { ...m };
+    // a fold bending away from its score goes back to the new board's own preference (the Cut plan's choice)
+    if (m.id !== prev.id) delete d.backFold;
     // boards naming the old working material keep it
     normalizeMaterials(d, prev);
     if (m.kind !== was) toNewBoard(d, m);

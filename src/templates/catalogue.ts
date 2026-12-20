@@ -7,12 +7,13 @@
 import type { Design, MaterialKind, MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { foldsAsCarton } from '../model/materials';
-import { STRUCTURES, templateById } from './registry';
+import { defaults, STRUCTURES, templateById } from './registry';
 import { makes, type Params, type TemplateDef } from './types';
 import { chooseStyle, isAlias, styleById, styleCode, styleListed, styleOf, type StyleDef } from './styles';
 import { chooseStructure, type Change, type Value } from '../sentence/resolve';
 import { MISSIONS, type Mission } from '../easy/missions';
 import { fits, recordOf, specificity, type PresetRecord } from './records';
+import { PRESET_LISTS } from './presetLists';
 
 /** Where a card sits in a list (the sentence's group headings: `style.group.<group>`). */
 export type CardGroup = 'boxes' | 'cartons' | 'flat' | 'more' | 'shapes';
@@ -556,7 +557,7 @@ export type PlyGroup = 'everyday' | 'gift' | 'bent' | 'crates' | 'desk' | 'shelv
  * A card of the plywood list: the catalogue cards it takes in, whole (`cards`, the first its host: its title and its
  * word unless it has its own), and single variants of others (`plus`, taken from their cards; `minus`, left out).
  */
-type PlyCardSpec = { id: string; title?: MsgKey; word?: MsgKey; cards: string[]; plus?: string[]; minus?: string[] };
+type PlyCardSpec = { id: string; title?: MsgKey; word?: MsgKey; cards: string[]; plus?: string[]; minus?: string[]; /** The `plus` variants after the card's own, so its host's first variant leads the list's entry (the open box). */ plusLast?: boolean };
 
 /**
  * The plywood list (the owner, 11 December 2026): 62 cards in two headings became 46 in seven groups (the four new
@@ -566,7 +567,8 @@ type PlyCardSpec = { id: string; title?: MsgKey; word?: MsgKey; cards: string[];
  */
 const PLY_SPEC: { group: PlyGroup; cards: PlyCardSpec[] }[] = [
   { group: 'everyday', cards: [
-    { id: 'openBox', cards: ['openBox', 'frontOpen'], plus: ['slotBox'] },
+    // the open box leads its card (the welcome screen's default must be in the list when another is picked)
+    { id: 'openBox', cards: ['openBox', 'frontOpen'], plus: ['slotBox'], plusLast: true },
     { id: 'liddedBox', cards: ['liddedBox'] },
     { id: 'hingedBox', cards: ['hingedBox', 'diceBox'] },
     { id: 'slideBox', cards: ['slideBox'] },
@@ -644,7 +646,9 @@ export function plyCatalogue(): { group: PlyGroup | 'more'; cards: Card[] }[] {
       for (const c of from) taken.add(c.id);
       const host = from[0] ?? byId.get(cardOfVariantId(spec.plus?.[0] ?? '') ?? '')!;
       const minus = new Set(spec.minus ?? []);
-      const variants = [...(spec.plus ?? []).map((id) => vById.get(id)).filter((v): v is Variant => !!v), ...from.flatMap((c) => c.variants).filter((v) => !moved.has(v.id))].filter((v) => !minus.has(v.id));
+      const plus = (spec.plus ?? []).map((id) => vById.get(id)).filter((v): v is Variant => !!v);
+      const own = from.flatMap((c) => c.variants).filter((v) => !moved.has(v.id));
+      const variants = (spec.plusLast ? [...own, ...plus] : [...plus, ...own]).filter((v) => !minus.has(v.id));
       const live = from.filter((c) => c.status !== 'planned');
       return {
         ...host,
@@ -676,7 +680,7 @@ export function plyCardOf(variantId: string): { card: Card; group: PlyGroup | 'm
   return null;
 }
 
-export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryChoice; key: string; /** Its list's group heading. */ group: MsgKey };
+export type Candidate = { value: Value; card: Card; v: Variant; choice: EntryChoice; key: string; /** Its list's group heading. */ group: MsgKey; /** What makes two entries one (`sameOf`), when known ahead (a shipped list). */ same?: string };
 
 /**
  * The walk behind `sentenceCandidates`, one step at a time: it pushes each entry this material can make onto `out`,
@@ -756,13 +760,174 @@ export async function sentenceEntriesSoon(
   return live() ? entriesOf(out, current) : null;
 }
 
+// ---------------------------------------------------------------------------
+// The presets list, word for word its own (owner, 20 December 2026): the welcome screen no longer builds a
+// sentence, so each preset is listed and picked at its own sizes and words, never the last one's. The list then hangs
+// on the material alone: worked out once a board, kept, and worked out ahead in the background (`warmPresets`), so
+// the What to make menu opens at once.
+
+/** A preset's own words: its structure's defaults, with the words and sizes its variant fixes (a style's own are its choice's). */
+export function presetWords(value: Value): Params | null {
+  const at = variantOfValue(value);
+  const s = String(value).startsWith('style:') ? styleById(String(value).slice(6)) : undefined;
+  const def = templateById(s ? s.structure : String(value));
+  if (!def) return null;
+  return { ...defaults(def), ...(at?.v.words ?? {}), ...(at?.v.own ?? {}) };
+}
+
+/** What picking a preset makes: it at its own sizes and words, as this material settles them. Null when it cannot. */
+export function presetChoice(value: Value, m: MaterialProfile): EntryChoice | null {
+  const p = presetWords(value);
+  return p ? cachedChoice(value, m, p, undefined) : null;
+}
+
+const boardKey = (m: MaterialProfile) => JSON.stringify([m.id, m.kind, m.thickness]);
+
+function* presetSteps(m: MaterialProfile, out: Candidate[]): Generator<void> {
+  const structs = new Set(STRUCTURES().filter((x) => makes(x, m)).map((x) => x.id));
+  for (const { card, group } of listCards(m)) {
+    if (card.status === 'planned') continue;
+    for (const v of card.variants) {
+      if (!inSentence(v)) continue;
+      const value = valueOf(v);
+      if (value === null) continue;
+      const p = presetWords(value);
+      if (!p) continue;
+      if (v.style) {
+        const listed = styleListed(styleById(v.style)!, m, p, templateById);
+        yield;
+        if (!listed) continue;
+      } else if (!structs.has(v.structure!)) continue;
+      const choice = cachedChoice(value, m, p, undefined);
+      if (choice) out.push({ value, card, v, choice, key: choiceKey(choice.id, choice.params), group });
+      yield;
+    }
+  }
+}
+
+/** Each board's presets, once worked out (and the walk under way, so two callers share it). */
+const presetLists = new Map<string, Candidate[]>();
+
+/**
+ * A built-in board's list as the app ships it (`presetLists.ts`, written by `tests/presetLists.test.ts`, which fails
+ * when it no longer matches the catalogue): no design built to open the menu. Null for another board.
+ */
+function shippedList(m: MaterialProfile): Candidate[] | null {
+  const rows = PRESET_LISTS[boardKey(m)];
+  if (!rows) return null;
+  const cards = new Map(listCards(m).map((x) => [x.card.id, x.card]));
+  const out: Candidate[] = [];
+  for (const [vid, cardId, same, group] of rows) {
+    const card = cards.get(cardId), v = card?.variants.find((x) => x.id === vid);
+    const value = v ? valueOf(v) : null;
+    if (!card || !v || value === null) return null;
+    let choice: EntryChoice | null = null;
+    out.push({
+      value, card, v, key: same, same, group: group as MsgKey,
+      get choice() {
+        return (choice ??= presetChoice(value, m)!);
+      },
+    });
+  }
+  return out;
+}
+
+/** A short stand-in for a long key, only ever compared (FNV-1a, 32 bits, base 36). */
+function shortHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/** A board's list kept or shipped, else null (still to be worked out). */
+function keptList(m: MaterialProfile): Candidate[] | null {
+  const k = boardKey(m);
+  let l = presetLists.get(k);
+  if (!l) {
+    const shipped = shippedList(m);
+    if (shipped) presetLists.set(k, (l = shipped));
+  }
+  return l ?? null;
+}
+
+/** The built-in boards' lists as worked out now, in `presetLists.ts`'s form (its test writes and checks it). */
+export function presetListsNow(boards: MaterialProfile[]): Record<string, [string, string, string, string][]> {
+  const out: Record<string, [string, string, string, string][]> = {};
+  for (const m of boards) {
+    const listed: Candidate[] = [];
+    for (const _ of presetSteps(m, listed));
+    out[boardKey(m)] = listed.map((e) => [e.v.id, e.card.id, shortHash(sameOf(e)), e.group]);
+  }
+  return out;
+}
+const presetWalks = new Map<string, Promise<unknown>>();
+
+/**
+ * The What to make list for a material: every preset it can make, each at its own sizes, one entry per card (the one
+ * `current` is, else the card's first). Kept per board: only the first call for a board does the work.
+ */
+export function presetEntries(m: MaterialProfile, current?: Value): Value[] {
+  let listed = keptList(m);
+  if (!listed) {
+    listed = [];
+    for (const _ of presetSteps(m, listed));
+    presetLists.set(boardKey(m), listed);
+  }
+  return entriesOf(listed, current);
+}
+
+/**
+ * `presetEntries`, worked out a little at a time so the page stays live: `some` gets the list so far whenever it has
+ * grown; the promise ends with the whole list, or null once `live` says it is no longer wanted. At once when kept.
+ */
+export async function presetEntriesSoon(
+  m: MaterialProfile,
+  current?: Value,
+  some?: (entries: Value[]) => void,
+  live: () => boolean = () => true,
+): Promise<Value[] | null> {
+  const k = boardKey(m);
+  const kept = keptList(m);
+  if (kept) return entriesOf(kept, current);
+  const out: Candidate[] = [];
+  let since = performance.now(), told = 0;
+  for (const _ of presetSteps(m, out)) {
+    if (presetLists.has(k)) return live() ? entriesOf(presetLists.get(k)!, current) : null;
+    if (performance.now() - since < 12) continue;
+    if (some && out.length > told) {
+      told = out.length;
+      some(entriesOf(out, current));
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    if (!live()) return null;
+    since = performance.now();
+  }
+  if (!presetLists.has(k)) presetLists.set(k, out);
+  return live() ? entriesOf(presetLists.get(k)!, current) : null;
+}
+
+/** Work a board's list out in the background, a little at a time (the welcome screen, as soon as it shows a board). */
+export function warmPresets(m: MaterialProfile): Promise<unknown> {
+  const k = boardKey(m);
+  if (keptList(m)) return Promise.resolve();
+  let walk = presetWalks.get(k);
+  if (!walk) {
+    walk = presetEntriesSoon(m).finally(() => presetWalks.delete(k));
+    presetWalks.set(k, walk);
+  }
+  return walk;
+}
+
+/** What makes two entries one: the same design, or the same named style at other sizes. */
+function sameOf(e: Pick<Candidate, 'choice' | 'key'>): string {
+  const s = styleOf(e.choice.id, e.choice.params);
+  return s && !isAlias(s) ? `style:${s.id}` : e.key;
+}
+
 function entriesOf(listed: Candidate[], current: Value | undefined): Value[] {
   const keep = new Map<string, Candidate>();
   // the same: the same design, or the same named style at other sizes (a carton on 4 mm board is the RSC)
-  const same = (e: Candidate) => {
-    const s = styleOf(e.choice.id, e.choice.params);
-    return s && !isAlias(s) ? `style:${s.id}` : e.key;
-  };
+  const same = (e: Candidate) => e.same ?? sameOf(e);
   for (const e of listed) {
     const had = keep.get(same(e));
     const named = (x: Candidate) => !!x.v.style;

@@ -474,7 +474,7 @@ export type Connection = {
   flap: number | null;
   /** Fold direction seen from the material side of the parent. */
   foldDir: 'valley' | 'mountain';
-  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score where it folds towards the scored face and a perforation where it folds away from it (a lid's rims, the overhaul of 19 November); thin card is scored either way (`scoresBothWays`, 18 December 2026). */
+  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score where it folds towards the scored face and a perforation where it folds away from it (a lid's rims, the overhaul of 19 November); thin card is scored either way (`scoresBothWays`, 18 December 2026), unless the design's `backFold` says otherwise. */
   crease?: 'score' | 'perf' | 'cutcrease';
   /**
    * The joint the student (or the template) asked for. When the angle or
@@ -706,6 +706,12 @@ export type Design = {
   split?: 'must' | 'save' | 'never';
   /** Panel pairs ("idA|idB", sorted) the student unjoined: never connected automatically again. */
   noAutoSeams?: string[];
+  /**
+   * How a fold left automatic is cut where it bends away from the scored face (the Cut plan's choice, owner 19
+   * December 2026): scored too, or perforated. Absent: each board's own preference (`scoresBothWays`: thin card is
+   * scored, greyboard and corrugated perforated). A fold's own `crease` wins over it. Cleared when the board changes.
+   */
+  backFold?: 'score' | 'perf';
   /** Trays: bases extruded into walls on every edge (see src/model/trays.ts). */
   trays: Record<string, Tray>;
   /** The template this design was generated from, with its parameters. */

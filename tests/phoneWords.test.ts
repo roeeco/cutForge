@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MATERIALS } from '../src/model/materials';
 import { defaults, generate, templateById } from '../src/templates/registry';
+import { presetWords } from '../src/templates/catalogue';
 import { useStore } from '../src/store/store';
 import { followSizes, wordsOfDesign } from '../src/phone/words';
 import { removeAddon, setEntry, setMaterial, setWord, startFrom } from '../src/phone/actions';
@@ -22,7 +23,7 @@ const design = () => useStore.getState().design;
 const words = () => wordsOfDesign(design())!;
 
 beforeEach(() => {
-  startFrom('box', ply, defaults(box));
+  startFrom('box', ply);
 });
 
 describe('a word on the phone', () => {
@@ -57,14 +58,14 @@ describe('a word on the phone', () => {
     expect(design().contents?.length).toBe(1);
     expect(spaces(design()).length).toBe(2);
   });
-  it('another structure keeps the words both share', () => {
+  it('another preset starts at its own sizes, not the last one\'s (owner, 20 December 2026)', () => {
     setWord('width', 150);
     setEntry('tray');
     expect(design().template?.id).toBe('tray');
-    expect(words().params.width).toBe(150);
+    expect(words().params.width).toBe(presetWords('tray')!.width);
   });
   it('another material checks the words for it, with a note when the structure changes', () => {
-    startFrom('carton', corr, defaults(templateById('carton')!));
+    startFrom('carton', corr);
     setMaterial(ply);
     expect(design().material.id).toBe(ply.id);
     expect(design().template?.id).not.toBe('carton');

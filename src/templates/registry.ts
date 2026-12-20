@@ -129,6 +129,8 @@ export function regenerate(old: Design, params: Params, material: MaterialProfil
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  // the Cut plan's score or perforate stays on the same board; a new board brings its own preference
+  if (old.backFold && material.id === old.material.id) d.backFold = old.backFold;
   // the mission and what goes inside stay (milestone 40)
   if (old.mission) d.mission = { ...old.mission };
   if (old.contents) d.contents = old.contents.filter((c) => d.panels[c.baseId]).map((c) => ({ ...c }));
@@ -197,6 +199,7 @@ export function restructure(old: Design, id: string, params: Params): { design: 
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.backFold) d.backFold = old.backFold;
   if (old.materials) d.materials = JSON.parse(JSON.stringify(old.materials));
   const lost: Lost[] = [];
   const fresh = was ? generate(was, old.material, old.template!.params) : null;
