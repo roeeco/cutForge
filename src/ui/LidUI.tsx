@@ -45,7 +45,8 @@ export function LidSection({ panelId }: { panelId: string }) {
   const [grew, setGrew] = useState<{ design: Design; by: number; h: number; inside: number } | null>(null);
   const trayId = useMemo(() => boxOfPanel(d, panelId), [d, panelId]);
   const tray = trayId ? d.trays[trayId] : undefined;
-  const choices: LidChoice[] = adv ? ['none', 'liftoff', 'hinged', 'arched', 'fixed'] : ['none', 'liftoff', 'hinged'];
+  // closed second, at every level (the owner, 20 December 2026: a closed box was Workshop only, last)
+  const choices: LidChoice[] = adv ? ['none', 'fixed', 'liftoff', 'hinged', 'arched'] : ['none', 'fixed', 'liftoff', 'hinged'];
   const whys = useMemo(() => (trayId ? Object.fromEntries(choices.map((c) => [c, lidWhy(d, trayId, c)])) : {}), [d, trayId, choices.length]) as Partial<Record<LidChoice, MsgKey | null>>;
   const shut = useStore((s) => (trayId ? !!s.lidShut[trayId] : false));
   const styleWhy = useMemo(() => (trayId ? Object.fromEntries(LID_STYLES.map((st) => [st, lidStyleWhy(d, trayId, st)])) : {}), [d, trayId]) as Partial<Record<LidStyle, MsgKey | null>>;
@@ -68,7 +69,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   }));
   // a lid that follows the walls (5 December 2026): shown, not chosen here (it is grown off a wall's top, or made by Best fit)
   if (lid.kind === 'follow') options.push({ value: 'follow', label: t('lid.kind.follow'), pic: 'hinged', testId: 'lid-follow' });
-  const value = lid.kind === 'flaps' || (lid.kind === 'fixed' && !adv) ? null : lid.kind;
+  const value = lid.kind === 'flaps' ? null : lid.kind;
   const choose = (c: LidChoice | 'follow') => {
     if (c === 'follow') return;
     let r = { ok: true, dropped: 0 };

@@ -10,8 +10,8 @@ export type ThingFacts = {
   inside: BoxDims | null;
   /** Its spaces (compartments). */
   spaces: number;
-  /** Its lid: none, lifts off, hinged or arched; null when the thing is no box. */
-  lid: 'none' | 'liftoff' | 'hinged' | 'arched' | null;
+  /** Its lid: none, closed (fixed), lifts off, hinged or arched; null when the thing is no box. */
+  lid: 'none' | 'fixed' | 'liftoff' | 'hinged' | 'arched' | null;
 };
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -25,6 +25,6 @@ export function thingFacts(d: Design): ThingFacts {
   return {
     inside: { w: r1(size.w), d: r1(size.d), h: r1(size.h) },
     spaces: compartments(d, t.baseId).length,
-    lid: lid.kind === 'liftoff' || lid.kind === 'hinged' || lid.kind === 'arched' ? lid.kind : 'none',
+    lid: lid.kind === 'liftoff' || lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' ? lid.kind : 'none',
   };
 }

@@ -5,7 +5,7 @@ import type { Draft } from 'immer';
 import type { Design, MaterialProfile } from '../model/types';
 import { useStore } from '../store/store';
 import { changeMaterial, generate, templateById } from '../templates/registry';
-import { entryChoice } from '../templates/catalogue';
+import { presetChoice } from '../templates/catalogue';
 import type { Change, Value } from '../sentence/resolve';
 import { guidedApply } from '../guided/apply';
 import { setMode } from '../easy/mode';
@@ -66,9 +66,9 @@ export function removeAddon(key: string) {
   if (d?.addon) setWord(key, d.addon.off);
 }
 
-/** Start a design from a card of the gallery, in a material: Guided's level, the sentence screen. */
-export function startFrom(value: Value, m: MaterialProfile, params: Record<string, string | number>) {
-  const r = entryChoice(value, m, params);
+/** Start a design from a card of the gallery, in a material, at the preset's own sizes: Guided's level, the sentence screen. */
+export function startFrom(value: Value, m: MaterialProfile) {
+  const r = presetChoice(value, m);
   if (!r) return false;
   const def = templateById(r.id)!;
   const st = useStore.getState();

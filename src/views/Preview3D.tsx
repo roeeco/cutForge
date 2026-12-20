@@ -92,10 +92,11 @@ function Model({ d }: { d: Design }) {
 type Controls = { target: THREE.Vector3; update(): void; addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void } | null;
 
 /** Frames the design: the camera on its middle, the whole of it in view from any angle it is turned to. */
-function Rig({ box, home }: { box: THREE.Box3; home: number }) {
+function Rig({ box, home, tight = false, view }: { box: THREE.Box3; home: number; /** Framed to the box as seen, not its turning sphere (a still picture). */ tight?: boolean; view?: readonly [number, number, number] }) {
   const { camera, size, controls, invalidate } = useThree() as unknown as { camera: THREE.OrthographicCamera; size: { width: number; height: number }; controls: Controls; invalidate: () => void };
   const dir = useRef(ISO.clone());
   const frame = () => {
+    if (view) dir.current.set(...view).normalize();
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     // the bounding sphere, so turning it never takes a corner out of the picture
     const radius = box.isEmpty() ? 100 : Math.max(20, box.getSize(new THREE.Vector3()).length() / 2);
@@ -103,6 +104,23 @@ function Rig({ box, home }: { box: THREE.Box3; home: number }) {
     camera.position.copy(center).addScaledVector(dir.current, 1000 + radius * 2);
     camera.zoom = Math.min(size.width, size.height) / (radius * 2.05);
     camera.lookAt(center);
+    if (tight && !box.isEmpty()) {
+      // the box's corners as the camera sees them: centred on them, filling the picture with a small margin
+      camera.updateMatrixWorld();
+      const inv = camera.matrixWorldInverse;
+      const lo = new THREE.Vector2(Infinity, Infinity), hi = new THREE.Vector2(-Infinity, -Infinity);
+      for (let i = 0; i < 8; i++) {
+        const q = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(inv);
+        lo.min(new THREE.Vector2(q.x, q.y));
+        hi.max(new THREE.Vector2(q.x, q.y));
+      }
+      const mid = new THREE.Vector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const shift = right.multiplyScalar(mid.x).add(up.multiplyScalar(mid.y));
+      camera.position.add(shift);
+      controls?.target.copy(center).add(shift);
+      camera.zoom = Math.min(size.width / ((hi.x - lo.x) * 1.12), size.height / ((hi.y - lo.y) * 1.16));
+    }
     camera.updateProjectionMatrix();
     controls?.update();
     invalidate();
@@ -114,7 +132,7 @@ function Rig({ box, home }: { box: THREE.Box3; home: number }) {
     controls.addEventListener('change', keep);
     return () => controls.removeEventListener('change', keep);
   }, [controls, camera]);
-  useEffect(frame, [box, size.width, size.height, controls, camera]);
+  useEffect(frame, [box, size.width, size.height, controls, camera, view?.join()]);
   // back to isometric
   useEffect(() => {
     if (!home) return;
@@ -140,7 +158,8 @@ class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, {
  * phone's stage, PHONE_SENTENCE_PLAN.md §2.5). `dpr`: the most pixels per CSS pixel it draws (a phone's is capped).
  * `home`: a number that, when it changes, turns the view back too (the stage's own button).
  */
-export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeAsk = 0 }: { design: Design | null; fallback?: ReactNode; zoom?: boolean; dpr?: number; home?: number }) {
+export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeAsk = 0, bare = false, view, shadow = 1 }: { design: Design | null; fallback?: ReactNode; zoom?: boolean; dpr?: number; home?: number; /** No floor grid and a see-through background, its shadow kept (the presets' pictures, `src/dev/PresetShots.tsx`). */ bare?: boolean; /** Bare only: how dark the floor's soft shadow is (0: none; lighter pictures). */ shadow?: number; /** Bare only: the way the camera looks from, towards the design (from under the floor too, its shadow then left out: a carton's bottom). */ view?: readonly [number, number, number] }) {
+  const under = bare && !!view && view[1] < 0;
   const box = useMemo(() => (design ? shownBox(design) : new THREE.Box3()), [design]);
   const [home, setHome] = useState(0);
   const lastTap = useRef(0);
@@ -164,13 +183,13 @@ export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeA
         frameloop="demand"
         camera={{ position: ISO.clone().multiplyScalar(1200).toArray(), zoom: 1, near: 1, far: 40000 }}
         dpr={[1, dpr]}
-        gl={{ antialias: true, preserveDrawingBuffer: true, ...STAGE_TONE }}
+        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: bare, ...STAGE_TONE }}
         fallback={fallback}
         data-testid="preview3d"
       >
-        <color attach="background" args={[STAGE.bg]} />
+        {!bare && <color attach="background" args={[STAGE.bg]} />}
         <StageLights shadows />
-        <Grid
+        {!bare && <Grid
           position={[0, -0.08, 0]}
           args={[2, 2]}
           cellSize={10}
@@ -184,12 +203,14 @@ export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeA
           infiniteGrid
           raycast={() => null}
           ref={gridKeepsNoDepth}
-        />
-        <GroundShadow />
+        />}
+        {!under && (!bare || shadow > 0) && <GroundShadow strength={bare ? shadow : 1} />}
+        {/* seen from below, a light from below as well (the stage's own all come from above) */}
+        {under && <directionalLight position={[360, -520, 420]} intensity={0.55 * Math.PI} />}
         {design && <Model d={design} />}
         {/* turned like a turntable: from above down to level with the floor, never from under it */}
-        <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={zoom} minZoom={0.05} maxZoom={60} minPolarAngle={0.05} maxPolarAngle={Math.PI / 2 - 0.02} />
-        <Rig box={box} home={home} />
+        <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={zoom} minZoom={0.05} maxZoom={60} minPolarAngle={0.05} maxPolarAngle={under ? Math.PI - 0.02 : Math.PI / 2 - 0.02} />
+        <Rig box={box} home={home} tight={bare} view={bare ? view : undefined} />
       </Canvas>
     </Fallback>
   );

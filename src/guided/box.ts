@@ -98,7 +98,7 @@ export function removeDivider(d: Design, id: string) {
 export function lidOf(d: Design): LidChoice | 'flaps' {
   const t = boxTrayOf(d);
   const k = t ? boxLid(d, t).kind : 'none';
-  return k === 'liftoff' || k === 'hinged' || k === 'arched' || k === 'flaps' ? k : 'none';
+  return k === 'liftoff' || k === 'hinged' || k === 'arched' || k === 'fixed' || k === 'flaps' ? k : 'none';
 }
 
 /** A lid of the three pictures; its kind stays automatic (no style, no hasps). */

@@ -35,7 +35,7 @@ const same = <T,>(a: Record<string, T>, b: Record<string, T>, shape: (x: T) => u
 };
 
 /** What a design is besides the boards and joints, minus what the settings card, the sheets and its name set. */
-const IGNORED = new Set(['id', 'name', 'template', 'material', 'materials', 'joints', 'placements', 'pieces', 'sheetMargin', 'sheetSpacing', 'allowRotate', 'sizes', 'sizeAs', 'mission', 'contents', 'panels', 'connections']);
+const IGNORED = new Set(['id', 'name', 'template', 'material', 'materials', 'joints', 'placements', 'pieces', 'sheetMargin', 'sheetSpacing', 'allowRotate', 'backFold', 'sizes', 'sizeAs', 'mission', 'contents', 'panels', 'connections']);
 
 /**
  * Did this edit change the design by hand? Not when its template's settings made it (the template record changed:

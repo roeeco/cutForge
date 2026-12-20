@@ -121,10 +121,11 @@ describe('box words from UniversalBox and TwoPiece (milestone 171)', () => {
     expect(capRimOf(r, mainTray(r)!)).toBe('full');
   }, 60_000);
 
-  it('the new words are plywood only: card and corrugated are refused them', () => {
+  it('the new words are plywood only: card and corrugated are refused them (a closed top since on every board)', () => {
     for (const m of MATERIALS.filter((x) => x.kind !== 'plywood')) {
       const p = defaults(box);
-      expect(allowed('box', 'lid', 'closed', p, m), m.id).toBe(false);
+      // the owner, 20 December 2026: *closed* on every board, a glue flap on card and corrugated (tests/closedLid.test.ts)
+      expect(allowed('box', 'lid', 'closed', p, m), m.id).toBe(true);
       expect(allowed('box', 'rim', 'full', { ...p, lid: 'liftoff' }, m), m.id).toBe(false);
       expect(allowed('box', 'handles', 'grips', p, m), m.id).toBe(false);
     }

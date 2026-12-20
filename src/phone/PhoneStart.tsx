@@ -8,7 +8,7 @@ import { useStore, useT } from '../store/store';
 import { MATERIALS, DEFAULT_MATERIAL } from '../model/materials';
 import { fmtNum, type MsgKey } from '../i18n';
 import { defaults, templateById } from '../templates/registry';
-import { entryChoice, sentenceEntriesSoon, variantOfValue } from '../templates/catalogue';
+import { presetChoice, presetEntriesSoon, variantOfValue } from '../templates/catalogue';
 import { presetAssetUrl } from '../views/presetArt';
 import { picture } from '../sentence/picture';
 import type { Value } from '../sentence/resolve';
@@ -32,19 +32,18 @@ export function PhoneStart() {
   const mats = useMemo(() => (cls ? [cls, ...MATERIALS.filter((x) => x.id !== cls.id)] : MATERIALS), [cls]);
   const [matId, setMatId] = useState(() => (open ? open.material.id : (cls?.id ?? useStore.getState().viewPrefs.guidedMaterial ?? DEFAULT_MATERIAL.id)));
   const m = mats.find((x) => x.id === matId) ?? cls ?? DEFAULT_MATERIAL;
-  const base = useMemo(() => defaults(templateById('box')!), []);
   // the cards, as they are found; `done` once the list is whole
   const [found, setFound] = useState<{ mat: string; entries: Value[]; done: boolean }>({ mat: m.id, entries: [], done: false });
   useEffect(() => {
     let live = true;
     setFound({ mat: m.id, entries: [], done: false });
-    void sentenceEntriesSoon(m, base, undefined, (entries) => live && setFound({ mat: m.id, entries, done: false }), () => live).then(
+    void presetEntriesSoon(m, undefined, (entries) => live && setFound({ mat: m.id, entries, done: false }), () => live).then(
       (entries) => live && entries && setFound({ mat: m.id, entries, done: true }),
     );
     return () => {
       live = false;
     };
-  }, [m, base]);
+  }, [m]);
   const entries = found.mat === m.id ? found.entries : [];
   // the cards' pictures, one at a time after the gallery has painted, each drawn once
   const [pics, setPics] = useState<Record<string, string | null>>({});
@@ -59,7 +58,7 @@ export function PhoneStart() {
       drawn.current.add(key);
       const at = variantOfValue(v);
       const staticUrl = at ? presetAssetUrl(m.id, at.card.id) : null;
-      const r = staticUrl ? null : entryChoice(v, m, base);
+      const r = staticUrl ? null : presetChoice(v, m);
       const src = staticUrl ?? (r ? picture(templateById(r.id)!, m, r.params, 200, 130) : null);
       setPics((p) => ({ ...p, [key]: src }));
       h = window.setTimeout(next, 0);
@@ -69,7 +68,7 @@ export function PhoneStart() {
       live = false;
       clearTimeout(h);
     };
-  }, [entries, m, base]);
+  }, [entries, m]);
   const openPic = useMemo(() => {
     if (!open) return null;
     try {
@@ -130,7 +129,7 @@ export function PhoneStart() {
             <h3>{g.name}</h3>
             <div className="ph-grid2">
               {g.items.map((v) => (
-                <button key={String(v)} type="button" className="ph-thing" onClick={() => startFrom(v, m, base)} data-testid={`ph-card-${v}`}>
+                <button key={String(v)} type="button" className="ph-thing" onClick={() => startFrom(v, m)} data-testid={`ph-card-${v}`}>
                   <span className="pic">{pics[`${m.id}:${String(v)}`] ? <img src={pics[`${m.id}:${String(v)}`]!} alt="" /> : null}</span>
                   <b>{entryTitle(t, v)}</b>
                   {entryBlurb(t, v) && <span>{entryBlurb(t, v)}</span>}

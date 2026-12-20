@@ -11,7 +11,7 @@ import { listOf, rangeNow, shownNow, type Value } from '../../sentence/resolve';
 import { ADDON_ICON, extrasOf, moreOf, offText, optionText, shownKeys } from '../../sentence/spec';
 export { ADDON_ICON, moreOf, offText, optionText, shownKeys };
 import { picture } from '../../sentence/picture';
-import { entryChoice, sentenceEntriesSoon } from '../../templates/catalogue';
+import { presetChoice, presetEntriesSoon } from '../../templates/catalogue';
 import { MATERIALS } from '../../model/materials';
 import { fmtNum, type MsgKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
@@ -275,12 +275,12 @@ export function PhoneSheets() {
       <ChoiceSheet
         title={t('sen.structure')}
         value={cur}
-        options={(some, live) => sentenceEntriesSoon(w.m, w.params, cur, some, live)}
+        options={(some, live) => presetEntriesSoon(w.m, cur, some, live)}
         text={(v) => entryText(t, v, cur)}
         detail={(v) => entryDetail(t, v, cur)}
         group={(v) => entryGroup(t, v)}
         picture={(v) => {
-          const r = entryChoice(v, w.m, w.params, cur);
+          const r = presetChoice(v, w.m);
           return r ? picture(templateById(r.id)!, w.m, r.params, 160, 112) : null;
         }}
         onPick={setEntry}
