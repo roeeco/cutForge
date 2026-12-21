@@ -189,11 +189,11 @@ function MoveDeltaInput({ label, value, onCommit, testId }: { label: string; val
 }
 
 /**
- * Layerling-inspired unified 3D transform gizmo: floor move pad + X/Z arrows, lift arrow above top center,
- * scale corner/side/top handles, and outer perimeter rotation handles all live together. Dragging any one
- * family temporarily hides the other two for an uncluttered view.
+ * The selected shapes' handles, one family at a time (Move · Turn · Size beside the rail, or 1, 2 and 3): the floor
+ * pad with its two arrows and the lift arrow; the three rings; or the frame's corners, sides and top with the sizes.
+ * All three at once were some twenty handles on one shape (WORKSHOP_CONTROLS_PLAN.md).
  */
-function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]; focusMode: 'move' | 'turn' | 'size' }) {
+function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMode: 'move' | 'turn' | 'size' }) {
   const { camera, size } = useThree();
   const sc = d.sculpt!;
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
@@ -210,13 +210,13 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
   } | null>(null);
   const dragDelta = useRef<V3>([0, 0, 0]);
   const cloneIds = useRef<string[] | null>(null);
-  const [activeOp, setActiveOp] = useState<null | 'move' | 'rotate' | 'scale'>(null);
+  const [moving, setMoving] = useState(false);
   const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
   const selKey = ids.join(',');
   useEffect(() => {
     setLastMove(null);
-    setActiveOp(null);
-  }, [selKey]);
+    setMoving(false);
+  }, [selKey, focusMode]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLastMove(null);
@@ -245,7 +245,7 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
   const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
     setLastMove(null);
-    setActiveOp('move');
+    setMoving(true);
     dragDelta.current = [0, 0, 0];
     cloneIds.current = ev?.altKey ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
@@ -266,7 +266,7 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
     startAxes.current = null;
     sets.current = null;
     cloneIds.current = null;
-    setActiveOp(null);
+    setMoving(false);
     showSnap(null);
     if (cancel) st().cancel();
     else {
@@ -299,12 +299,11 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
     return r.t;
   };
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const hideMove = activeOp === 'rotate' || activeOp === 'scale';
-  const showDelta = !!(lastMove && lastMove.key === selKey && !activeOp);
+  const showDelta = !!(lastMove && lastMove.key === selKey && !moving);
   const showDy = showDelta && Math.abs(lastMove.dy) > 1e-4;
   return (
     <>
-      {!hideMove && (
+      {focusMode === 'move' && (
         <>
           <Gizmo
             at={at}
@@ -333,7 +332,6 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
             }}
             onEnd={end}
             testId="shape-gizmo"
-            ringColor="#3a9a4a"
           />
           <Gizmo
             at={liftAt}
@@ -352,26 +350,11 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
             }}
             onEnd={end}
             testId="shape-lift"
-            ringColor="#d4543c"
           />
         </>
       )}
-      <RotateGizmo3D
-        d={d}
-        ids={ids}
-        unified
-        emphasized={focusMode === 'turn'}
-        hidden={activeOp === 'move' || activeOp === 'scale'}
-        onActiveChange={(on) => setActiveOp(on ? 'rotate' : null)}
-      />
-      <ScaleFrame
-        d={d}
-        ids={ids}
-        unified
-        showDims={focusMode === 'size'}
-        hidden={activeOp === 'move' || activeOp === 'rotate'}
-        onActiveChange={(on) => setActiveOp(on ? 'scale' : null)}
-      />
+      {focusMode === 'turn' && <RotateGizmo3D d={d} ids={ids} />}
+      {focusMode === 'size' && <ScaleFrame d={d} ids={ids} />}
       {showDelta && (
         <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
           <div className="move-delta-bar" dir="ltr" data-testid="move-delta-bar" onPointerDown={(e) => e.stopPropagation()}>
@@ -1205,7 +1188,7 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
         </group>
       )}
       {ui.stage === 'shape' && tool === 'select' && !faceMode && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && (
-        <UnifiedTransformGizmo d={d} ids={ids} focusMode={ui.xform} />
+        <ShapeHandles d={d} ids={ids} focusMode={ui.xform} />
       )}
       {ui.stage === 'shape' && ui.carrying && !!ids.length && !ghostIds.length && <CarryLayer ids={ids} />}
       {ui.stage === 'shape' && ui.alignMode && ids.length >= 2 && !ghostIds.length && (

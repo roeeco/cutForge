@@ -92,14 +92,12 @@ function HandleMesh({
   h,
   M,
   q,
-  unified = false,
   onDown,
   onHoverChange,
 }: {
   h: Handle;
   M: M4;
   q: THREE.Quaternion;
-  unified?: boolean;
   onDown: (e: any) => void;
   onHoverChange?: (hover: boolean) => void;
 }) {
@@ -107,8 +105,7 @@ function HandleMesh({
   const at = m4Apply(M, h.at);
   const innerColor = hover ? '#22c55e' : h.kind === 'side' ? '#1f2937' : '#ffffff';
   const borderColor = hover ? '#15803d' : '#16a34a';
-  const innerSz = unified ? (h.kind === 'top' ? 9 : 8.5) : 10;
-  const outerSz = unified ? (h.kind === 'top' ? 12 : 11.5) : 14;
+  const innerSz = 10, outerSz = 14;
   return (
     <ScreenSized position={at} quaternion={q}>
       <group
@@ -124,7 +121,7 @@ function HandleMesh({
         onPointerDown={onDown}
         userData={{ noAO: true, testId: `scale-${h.id}` }}
       >
-        {h.kind === 'top' && !unified ? (
+        {h.kind === 'top' ? (
           <mesh position={[0, 10, 0]} renderOrder={21} raycast={priorityRaycast}>
             <coneGeometry args={[7, 14, 18]} />
             <meshBasicMaterial color={hover ? '#16a34a' : '#ffffff'} {...onTop} />
@@ -144,21 +141,7 @@ function HandleMesh({
   );
 }
 
-export function ScaleFrame({
-  d,
-  ids,
-  unified = false,
-  showDims = true,
-  hidden = false,
-  onActiveChange,
-}: {
-  d: Design;
-  ids: string[];
-  unified?: boolean;
-  showDims?: boolean;
-  hidden?: boolean;
-  onActiveChange?: (active: boolean) => void;
-}) {
+export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   const t = useT();
   const ray = useRayFromScreen();
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
@@ -211,7 +194,6 @@ export function ScaleFrame({
     end: (cancel) => {
       drag.current = null;
       setDragging(false);
-      onActiveChange?.(false);
       showSnap(null);
       if (cancel) st().cancel();
       else st().commit();
@@ -240,10 +222,9 @@ export function ScaleFrame({
   // the measurements stand clear of the box, outside the side handles they used to cover: a fixed gap on screen
   const centre: V3 = fr ? m4Apply(fr.M, [mid(fr.box, 0), mid(fr.box, 1), mid(fr.box, 2)]) : [0, 0, 0];
   const gap = 44 * useMmPerPx(centre);
-  if (!fr || !lines || (hidden && !dragging)) return null;
+  if (!fr || !lines) return null;
   const b = fr.box;
   const handles = handlesOf(b, stretchable);
-  const showDimLabels = showDims || dragging || hovered;
   const commitDim = (i: number, v: number) => {
     const L = len(b, i);
     if (!(L > 0)) return;
@@ -255,7 +236,7 @@ export function ScaleFrame({
   return (
     <>
       <lineSegments geometry={lines} raycast={() => null} renderOrder={18}>
-        <lineBasicMaterial color="#16a34a" opacity={dragging ? 0.85 : hovered ? 0.55 : unified ? 0.28 : 0.7} {...onTop} />
+        <lineBasicMaterial color="#16a34a" opacity={dragging ? 0.85 : hovered ? 0.8 : 0.7} {...onTop} />
       </lineSegments>
       {handles.map((h) => (
         <HandleMesh
@@ -263,23 +244,18 @@ export function ScaleFrame({
           h={h}
           M={fr.M}
           q={q}
-          unified={unified}
           onHoverChange={setHovered}
           onDown={(e) => {
             drag.current = { h, fr, inv: m4InvAffine(fr.M), tgts: snapSets(d.sculpt!, ids)?.tgts ?? [] };
             setDragging(true);
-            onActiveChange?.(true);
             down(e);
           }}
         />
       ))}
-      {showDimLabels && (
-        <>
-          <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
-          <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
-          <DimLabel at={P([b.max[0] + gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
-        </>
-      )}
+      {/* each measurement on a side of its own: the height stands at the far corner, clear of the depth */}
+      <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
+      <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
+      <DimLabel at={P([b.min[0] - gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
       {!stretchable && (
         <StageHtml position={P([mid(b, 0), b.max[1], mid(b, 2)])}>
           <span className="w-dim note" data-testid="scale-group-first">

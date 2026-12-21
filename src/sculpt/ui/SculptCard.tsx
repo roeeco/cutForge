@@ -8,6 +8,7 @@ import { Icon } from '../../ui/icons';
 import { Pic } from '../../ui/Pictures';
 import { Section } from '../../ui/Section';
 import { FocusedCard } from '../../ui/CardShell';
+import { shown, useFeature } from '../../easy/features';
 import { clampSides } from '../build';
 import { kernelNow, onKernel } from '../kernel';
 import { PRIMITIVES, freeSpot, moveShapes, parentOf, resetTurn, setHole, setLocked, setShapeRotationEuler, shapeNumber, standTop, updateShape, worldPose, type Primitive } from '../ops';
@@ -87,7 +88,7 @@ function SolidHoleTiles({ hole, mixed, color, onChange, testId }: { hole: boolea
 }
 
 /** A shape's colour on the stage (its own, or its place's), in the material's look unless *Colours* is on (S4). */
-function colorOf(d: Design, id: string): string {
+export function colorOf(d: Design, id: string): string {
   const sc = d.sculpt!;
   const i = sc.order.indexOf(id);
   const own = sc.shapes[id]?.color ?? shapeColor(i >= 0 ? i : 0);
@@ -247,9 +248,13 @@ function tileDown(e: React.PointerEvent, k: Primitive) {
   window.addEventListener('pointerup', up);
 }
 
+/** The Workshop rail is on the page: the tool's tiles, Solid or Hole and Move · Turn · Size are beside it (SculptRail.tsx). */
+const useByRail = () => shown(useFeature('stage.jobs'));
+
 type TileHover = { kind: Primitive; top: number; left?: number; right?: number };
 
-function ShapesToolCard() {
+/** The Shapes tool's tiles: beside the Workshop rail (SculptRail.tsx), or on the card where there is no such flyout (`fly` false). */
+export function ShapesToolCard({ fly }: { fly?: boolean }) {
   const t = useT();
   const next = useStore((s) => s.sculpt.next);
   const nextHole = useStore((s) => s.sculpt.nextHole);
@@ -270,7 +275,8 @@ function ShapesToolCard() {
   const openHover = (kind: Primitive, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const card = el.closest('.card')?.getBoundingClientRect() ?? r;
-    const rtl = document.documentElement.dir === 'rtl';
+    // on the stage's side of the card: the flyout by the rail and the card stand at opposite sides
+    const rtl = (document.documentElement.dir === 'rtl') !== !!fly;
     const top = Math.min(Math.max(12, r.top + r.height / 2), window.innerHeight - 44);
     if (rtl) {
       setHover({ kind, top, left: card.right + 10 });
@@ -285,6 +291,11 @@ function ShapesToolCard() {
     <section className={nextHole ? 'shapes-card hole-mode' : 'shapes-card'} data-testid="shapes-card" data-hole={nextHole ? 'true' : 'false'}>
       <div className="card-head">
         <h3>{t('sculpt.shapesCard')}</h3>
+        {fly && (
+          <button type="button" className="link" onClick={() => st().setTool('select')} data-testid="shapes-tool-done">
+            {t('pin.done')}
+          </button>
+        )}
       </div>
       <div className="shape-tiles" role="group" aria-label={t('sculpt.shapesCard')}>
         {PRIMITIVES.map((k) => {
@@ -314,7 +325,7 @@ function ShapesToolCard() {
         })}
       </div>
       <p className="note">{t('sculpt.tile.hint')}</p>
-      <p className="step-label">{t('sculpt.nextAs')}</p>
+      <p className={fly ? 'strip-head' : 'step-label'}>{t('sculpt.nextAs')}</p>
       <SolidHole hole={nextHole} onChange={(h) => st().setSculpt({ nextHole: h })} testId="next" />
 
       {hover && (
@@ -491,6 +502,7 @@ function ShapeCard({ id }: { id: string }) {
   const carrying = useStore((x) => !!x.sculpt.carrying);
   const aligningFaces = useStore((x) => !!x.sculpt.alignFaces);
   const xform = useStore((x) => x.sculpt.xform);
+  const byRail = useByRail();
   const s = d.sculpt!.shapes[id];
   if (!s) return null;
   const pose = worldPose(d.sculpt!, id);
@@ -517,7 +529,7 @@ function ShapeCard({ id }: { id: string }) {
         </button>
       </div>
       {s.locked && <p className="note" data-testid="shape-locked-note">{t('outliner.lockedNote')}</p>}
-      <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />
+      {!byRail && <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />}
       {s.hole && !parentOf(d.sculpt!, id) && d.sculpt!.order.length > 1 ? (
         <div className="combine-box" data-testid="hole-alone">
           <p className="note">{t('sculpt.holeAloneHelp')}</p>
@@ -528,7 +540,7 @@ function ShapeCard({ id }: { id: string }) {
       ) : (
         s.hole && !parentOf(d.sculpt!, id) && <p className="note warn" data-testid="hole-alone">{t('sculpt.holeAlone')}</p>
       )}
-      <XformMode />
+      {!byRail && <XformMode />}
       {xform === 'turn' ? <RotationFields id={id} /> : <ScaleFields ids={[id]} torus={s.kind === 'torus'} />}
       <div className="sculpt-icon-bar" role="toolbar" aria-label={t('sculpt.toolsSec')} data-testid="sculpt-combine-section">
         {canPickPartner && (
@@ -826,6 +838,7 @@ function MultiCard({ ids }: { ids: string[] }) {
   const sel = useStore((s) => s.selection);
   const d = useStore((s) => s.design);
   const [task, setTask] = useState<null | 'combine' | 'align' | 'transform'>(null);
+  const byRail = useByRail();
   const [showAll, setShowAll] = useState(false);
   const holes = ids.every((id) => d.sculpt?.shapes[id]?.hole);
   const anyHole = ids.some((id) => d.sculpt?.shapes[id]?.hole);
@@ -890,7 +903,7 @@ function MultiCard({ ids }: { ids: string[] }) {
   if (task === 'transform') {
     return (
       <FocusedCard backLabel={title} onBack={() => setTask(null)} icon="move" title={t('sculpt.transformSec')} testId="shapes-transform-card" backTestId="multi-task-back">
-        <XformMode />
+        {!byRail && <XformMode />}
         <QuarterTurns ids={ids} />
         <button className={`sculpt-inline-btn${carrying ? ' on' : ''}`} aria-pressed={carrying} onClick={toggleCarry} title={`${t('sculpt.carry')} (C)`} data-testid="shape-carry">
           <Icon name="carry" size={15} /> {t('sculpt.carry')}
@@ -1156,13 +1169,15 @@ export function SculptCard() {
   const ghost = useStore((s) => s.pending?.kind === 'sculpt');
   const ids = selectedShapeIds(sel);
   const shapeCount = useStore((s) => s.design.sculpt?.order.length ?? 0);
+  const byRail = useByRail();
   let body: React.ReactElement | null;
   if (stage === 'make') body = <OutcomeCard />;
   else if (makeChooserOpen && shapeCount > 0) body = <MakeChooser />;
   else if (split && shapes?.[split.id]) body = <SplitToolCard split={split} />;
   else if (pattern && pattern.ids.some((id) => shapes?.[id])) body = <PatternToolCard pattern={pattern} />;
   else if (ghost && ids.length === 1) body = <ShapeCard id={ids[0]} />;
-  else if (tool === 'shapes') body = <ShapesToolCard />;
+  // beside the Workshop rail the tiles open out of the Shapes tool; the card keeps the selection
+  else if (tool === 'shapes' && !byRail) body = <ShapesToolCard />;
   else if (tool === 'sketch') body = <SketchToolCard />;
   else if (tool === 'radius') body = <RadiusToolCard />;
   else if (ids.length === 1) body = <ShapeCard id={ids[0]} />;

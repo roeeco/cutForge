@@ -1,7 +1,8 @@
 // Waffle commands shared by the rail, the card and the keyboard (WAFFLE_MODE.md §5).
 import { selectedShapeIds, shapeSel, useStore } from '../../store/store';
-import { featureState } from '../../easy/features';
+import { featureState, shown } from '../../easy/features';
 import type { Design, V3 } from '../../model/types';
+import { JOB_KEYS } from '../../ui/jobs';
 import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
 
@@ -379,6 +380,11 @@ export function sculptKey(e: KeyboardEvent): boolean {
     if (key === 'f' && !hasSel) return false;
     if (s.view !== '3d' && key !== 'v') s.setView('3d');
     s.setTool(keys[key]);
+    return true;
+  }
+  // 1, 2 and 3: Move, Turn and Size, as on boards
+  if (hasSel && !s.txnBase && JOB_KEYS[key] && shown(featureState('stage.jobs'))) {
+    s.setSculpt({ xform: JOB_KEYS[key] });
     return true;
   }
   if (key === 'h') {

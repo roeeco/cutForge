@@ -1,12 +1,13 @@
 // SHAPES_STUDIO_PLAN.md P1–P4: two shapes picked with plain clicks (no key held), a cut previewed on the card and made in
 // one click, and a lone hole told what to cut.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 async function boxAndCylinder(page: Page) {
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   const ids = await S<Promise<string[]>>(page, async () => {
@@ -35,7 +36,7 @@ test('two shapes with plain clicks, a cut previewed, then made in one click', as
   const front = await at(page, -30, 35, 40);
   await page.mouse.click(front.x, front.y);
   await expect(page.getByTestId('shape-card')).toBeVisible();
-  await expect(page.getByTestId('shape-solid')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('shape-solid')).toHaveAttribute('aria-checked', 'true');
   // Combine with another shape, then a plain click on the cylinder's top
   await page.getByTestId('shape-partner').click();
   await expect(page.getByTestId('sculpt-hint')).toContainText('Box 1');

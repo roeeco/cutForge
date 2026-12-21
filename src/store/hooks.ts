@@ -2,6 +2,8 @@ import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
 import { isSculpture, shapeViewHosts } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
+import { JOB_KEYS } from '../ui/jobs';
+import { chooseJob } from '../ui/stageJobs';
 import { QUICK_KEYS, startAction } from '../easy/QuickRail';
 import { useEffect } from 'react';
 import { useStore } from './store';
@@ -265,6 +267,9 @@ export function handleKey(e: KeyboardEvent) {
         // P again: the board lies flat or stands (as Workshop's P)
         else if (a === 'board' && s.view === '3d' && s.tool === 'panel') s.setBoardPose(s.panelPose === 'standing' ? 'flat' : 'standing');
         else if (s.view === '3d' || a === 'hole' || a === 'text') startAction(a);
+      } else if (shown(featureState('stage.jobs')) && !mod && !e.altKey && JOB_KEYS[e.key] && chooseJob(JOB_KEYS[e.key])) {
+        // 1, 2 and 3: Move, Turn and Size, for what is selected (chooseJob did it)
+        e.preventDefault();
       } else if (shown(featureState('keys.tools')) && !mod && !e.altKey && e.key.length === 1 && TOOL_KEYS[e.key.toLowerCase()]) {
         const k = TOOL_KEYS[e.key.toLowerCase()];
         // the Shapes tool (milestone 75): P is a rectangle that makes a board, P again flat ↔ standing;

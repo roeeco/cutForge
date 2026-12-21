@@ -42,6 +42,7 @@ import type { SectionState } from '../sculpt/section';
 import { isShapesMissionId } from '../sculpt/missionDefs';
 import type { RulerPin2D, RulerPin3D, RulerSnapKind } from '../model/ruler';
 import { describeEdit } from './history';
+import { FIRST_JOBS, type StageJobs } from '../ui/jobs';
 
 export type Selection =
   /** `ids`: every selected panel (milestone 31), `id` the last clicked; absent: just `id`. */
@@ -735,6 +736,8 @@ type State = {
   divideBox: { host: string; rows: number; cols: number } | null;
   /** The Board tool's pose for the next board (the Board or Standing board button on the rail), and the height a standing board starts at (the last one used). */
   panelPose: 'flat' | 'standing';
+  /** Which of Move, Turn and Size the stage's handles are for, by what is selected (src/ui/jobs.ts). 3D shapes keep theirs in `sculpt.xform`. Not saved. */
+  stageJobs: StageJobs;
   standHeight: number;
   /**
    * Something a drawing tool just made (milestone 30), waiting for ✓: shapes
@@ -789,7 +792,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -1209,6 +1212,7 @@ export const useStore = create<State>()((set, get) => ({
   dividerClip: null,
   divideBox: null,
   panelPose: 'flat',
+  stageJobs: FIRST_JOBS,
   standHeight: 40,
   pending: null,
   clipboard: null,
@@ -1527,7 +1531,9 @@ export const useStore = create<State>()((set, get) => ({
     const selShapeIds = nextSel?.kind === 'shape' ? selectedShapeIds(nextSel) : [];
     const clearFp = !!fp && (!fp.shapeId || !selShapeIds.includes(fp.shapeId));
     const clearChooser = scNow.makeChooserOpen && nextSel?.kind === 'shape';
-    set({ selection: nextSel, ...clearRev, ...(clearFp || clearChooser ? { sculpt: { ...scNow, ...(clearFp ? { facePick: null } : {}), ...(clearChooser ? { makeChooserOpen: false, pendingDestination: null } : {}) } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    // a board just grown from an edge: its height is what comes next
+    const grew = get().selection?.kind === 'edge' && nextSel?.kind === 'panel' ? { stageJobs: { ...get().stageJobs, grown: 'size' as const } } : {};
+    set({ selection: nextSel, ...grew, ...clearRev, ...(clearFp || clearChooser ? { sculpt: { ...scNow, ...(clearFp ? { facePick: null } : {}), ...(clearChooser ? { makeChooserOpen: false, pendingDestination: null } : {}) } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed

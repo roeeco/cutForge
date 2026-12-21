@@ -171,6 +171,8 @@ describe('the feature table (rule 3)', () => {
       'size.as',
       'sizes',
       // STANDARD_LIBRARY_PLAN.md decision 2: the library of standard packages is Workshop's
+      // WORKSHOP_CONTROLS_PLAN.md: Move · Turn · Size beside the Workshop rail
+      'stage.jobs',
       'start.standards',
       'transform.sides',
       'tray.ends',

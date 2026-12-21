@@ -9,9 +9,9 @@ import { Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { V3 } from '../model/types';
 import { evalNumber } from '../ui/NumField';
-import { fmtNum } from '../i18n';
+import { fmtNum, type MsgKey } from '../i18n';
 import { snapHinge } from '../model/hinge';
-import { noSmartSnap, turnStep, useT } from '../store/store';
+import { noSmartSnap, turnStep, uiDir, useT } from '../store/store';
 
 export const HTML_Z: [number, number] = [5, 0];
 
@@ -46,7 +46,7 @@ export function freeStage(canvas: HTMLCanvasElement): Free {
   const c = canvas.getBoundingClientRect();
   let x0 = 0, x1 = c.width, y1 = c.height;
   // the tall chrome at the sides (the rail, the card): either side, as the language puts them
-  for (const el of document.querySelectorAll('.rail, .card-dock .card')) {
+  for (const el of document.querySelectorAll('.rail, .rail-fly, .card-dock .card')) {
     const b = el.getBoundingClientRect();
     if (!b.width || b.bottom < c.top || b.top > c.bottom) continue;
     if ((b.left + b.right) / 2 - c.left < c.width / 2) x0 = Math.max(x0, b.right - c.left);
@@ -464,12 +464,14 @@ export function AngleArc(props: {
   testId?: string;
   /** Angles the knob snaps to within 3° (where the panel would rest on another one); Alt turns them off. */
   targets?: number[];
+  /** Its whole circle shows without the pointer on it: the angle is what is being changed (the *Turn* job). */
+  open?: boolean;
 }) {
   const angleLabel = useRef<HTMLSpanElement>(null);
   const [hover, setHover] = useState(false);
   const [dragging, setDragging] = useState(false);
   const show = hover || dragging;
-  const ring = useMemo(() => (show ? arcLine(props.pointAt, props.zoneAt, 0, 360, dragging ? 0.9 : 0.5) : null), [show, dragging, props.pointAt, props.zoneAt]);
+  const ring = useMemo(() => (show || props.open ? arcLine(props.pointAt, props.zoneAt, 0, 360, dragging ? 0.9 : 0.5) : null), [show, props.open, dragging, props.pointAt, props.zoneAt]);
   const near = useMemo(() => arcLine(props.pointAt, props.zoneAt, props.value - 40, props.value + 40, 0.85), [props.pointAt, props.zoneAt, props.value]);
   useEffect(() => () => void (ring && (ring.geometry.dispose(), (ring.material as THREE.Material).dispose())), [ring]);
   useEffect(() => () => (near.geometry.dispose(), (near.material as THREE.Material).dispose()), [near]);
@@ -740,7 +742,10 @@ export function Gizmo(props: {
   hideEdgeOn?: boolean;
   /** The ring's radius on screen (px; default 64): rings about different axes at one centre nest, each one grabbed alone. */
   ringRadius?: number;
+  /** What this ring does, said while the pointer is over it (default: it turns). */
+  ringHint?: MsgKey;
 }) {
+  const t = useT();
   const { camera, gl } = useThree();
   const [hover, setHover] = useState<GizmoMode | null>(null);
   const [active, setActive] = useState<GizmoMode | null>(null);
@@ -925,8 +930,18 @@ export function Gizmo(props: {
   });
   const R = props.ringRadius ?? 64;
   const shownAt = frozenAt ?? props.at;
+  // what the handle under the pointer does, as the size arrows say theirs: past an arrow's tip, under the pad or the ring
+  const pxmm = useMmPerPx(props.at);
+  const hint = hover && !active ? { key: hover === 'ring' ? (props.ringHint ?? 'stage.gizmo.turn') : hover === 'pad' ? ('stage.gizmo.move' as const) : ('stage.gizmo.slide' as const), at: hover === 'x' || hover === 'y' ? (new THREE.Vector3(...shownAt).addScaledVector(hover === 'x' ? AX : AY, 60 * pxmm).toArray() as V3) : shownAt, under: hover === 'ring' ? R + 14 : hover === 'pad' ? 22 : null } : null;
   return (
     <group userData={{ noAO: true }}>
+      {hint && (
+        <StageHtml position={hint.at} zIndexRange={HTML_Z} style={{ pointerEvents: 'none' }}>
+          <span className={hint.under === null ? 'pp-hint' : 'pp-hint under'} dir={uiDir()} style={hint.under === null ? undefined : { marginTop: hint.under }} data-testid={props.testId ? `${props.testId}-hint` : undefined}>
+            {t(hint.key)}
+          </span>
+        </StageHtml>
+      )}
       {modes.includes('ring') && grazing && !props.hideEdgeOn && (
         <ScreenSized position={shownAt}>
           <CameraFacing>

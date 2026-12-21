@@ -1,19 +1,22 @@
-// Drawing tool operation chooser, mounted inside the right Inspector card so it never floats over the plan thumbnail
-// or 3D stage corner (EDITOR_CLARITY_PLAN.md §3). Keeps all existing shape, line, part and SVG handlers.
-import { useRef } from 'react';
+// A drawing tool's options: what the next shape becomes, with what belongs to that choice under it. Beside the
+// Workshop rail it opens out of the tool's button (Toolbar.tsx, WORKSHOP_CONTROLS_PLAN.md); without a rail (Quick
+// build's More…) it is on the card.
+import { Fragment, useRef } from 'react';
 import { detailSel, useStore, useT, type ShapeFoot, type Tool } from '../store/store';
 import type { P2 } from '../model/types';
 import { importSvg } from '../io/svgImport';
-import { addLine, addPathShape, addPolygonPanel, findDetail } from '../model/ops';
+import { addLine, addPathShape, addPolygonPanel, findDetail, updateDetail } from '../model/ops';
 import type { MsgKey } from '../i18n';
 import { Icon } from './icons';
 import { LINE_TYPES } from '../model/lines';
 import { tellUser } from './AppDialog';
 import { PARTS, type PartKind } from '../model/parts';
 import { NumField } from './NumField';
+import { PolygonToolFields } from './PolygonToolFields';
 import { shapeOf } from './Toolbar';
+import { ChipRow } from './RailStrip';
 
-const OP_ICON = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
+export const OP_ICON = { add: 'opAdd', cut: 'opCut', engrave: 'opEngrave', score: 'opScore' } as const;
 
 const FOOT_KEY: Record<ShapeFoot, MsgKey> = {
   rect: 'tool.rect',
@@ -37,13 +40,16 @@ function targetPanel(): string | null {
   return null;
 }
 
-export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
+export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fly?: boolean }) {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const view = useStore((s) => s.view);
-  const op = useStore((s) => s.shapeOp);
-  const through = useStore((s) => s.shapeThrough);
-  const pose = useStore((s) => s.panelPose);
+  // a shape just drawn waits for its ✓: beside the rail this one choice is about it, and about the ones after it
+  const drawn = useStore((s) => (fly && s.tool !== 'svg' && s.pending?.kind === 'shape' && s.pending.ids.length === 1 ? findDetail(s.design, s.pending.ids[0])?.detail : undefined));
+  const nextOp = useStore((s) => s.shapeOp);
+  const nextThrough = useStore((s) => s.shapeThrough);
+  const op = drawn?.op ?? nextOp;
+  const through = drawn ? !!drawn.through : nextThrough;
   const setTool = useStore((s) => s.setTool);
   const setOp = useStore((s) => s.setShapeOp);
   const polyMode = useStore((s) => s.polyMode);
@@ -61,6 +67,21 @@ export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
   const foot = cur?.foot ?? lastFoot;
   const isBoard = cur ? cur.board : shapeBoard && view === '3d';
   const headText = tool === 'text' ? t('tool.text') : t(FOOT_KEY[foot]);
+
+  type Op = 'board' | keyof typeof OP_ICON;
+  const ops: Op[] = [...(inShapes && view === '3d' ? (['board'] as const) : []), ...(foot === 'part' && inShapes && partKind === 'puzzle' ? [] : (['cut', 'engrave', 'score', 'add'] as const))];
+  const pick = (o: Op) => {
+    if (o === 'board') return useStore.getState().chooseShape(foot, true);
+    setOp(o);
+    if (drawn && drawn.op !== o) useStore.getState().apply((d) => updateDetail(d, drawn.id, { op: o }));
+    if (inShapes && isBoard) useStore.getState().chooseShape(foot, false);
+  };
+
+  const setThrough = (on: boolean) => {
+    useStore.getState().set({ shapeThrough: on });
+    if (drawn) useStore.getState().apply((d) => updateDetail(d, drawn.id, { through: on }));
+  };
+  const heading = t(drawn && !isBoard ? 'tool.thisAndNew' : 'tool.op');
 
   const onFile = async (f: File) => {
     const s = useStore.getState();
@@ -106,10 +127,21 @@ export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
     if (notes.length) void tellUser(t('import.notes', { notes: notes.map((n) => t(`import.${n}` as MsgKey)).join('; ') }));
   };
 
+  // on the cut plan and face-on the sheet starts right beside the rail: the choices are a narrow column clear of it
+  if (fly && view !== '3d' && foot !== 'svg')
+    return (
+      <div className="flat-options" data-testid="shape-card">
+        <OpChips head={heading} op={op} through={op === 'cut' ? through : undefined} onOp={pick} onThrough={setThrough} testId="op" />
+        <button type="button" className="link" onClick={() => setTool('select')} data-testid="draw-tool-done">
+          {t('pin.done')}
+        </button>
+      </div>
+    );
+
   return (
-    <div className="shape-card inline-shape-card" aria-label={t('tool.op')} data-testid="shape-card">
+    <div className={fly ? 'draw-options' : 'shape-card inline-shape-card'} aria-label={t('tool.op')} data-testid="shape-card">
       <div className="draw-tool-head">
-        <strong>{hasDetailSel ? t('draw.nextShape', { shape: headText }) : headText}</strong>
+        <strong>{hasDetailSel && !drawn ? t('draw.nextShape', { shape: headText }) : headText}</strong>
         <button type="button" className="link" onClick={() => setTool('select')} data-testid="draw-tool-done">
           {t('pin.done')}
         </button>
@@ -126,6 +158,11 @@ export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
           e.target.value = '';
         }}
       />
+      {fly && tool === 'polygon' && foot !== 'line' && (
+        <div className="tool-own" data-testid="poly-card" data-mode={polyMode}>
+          <PolygonToolFields />
+        </div>
+      )}
       {foot === 'part' && inShapes && <PartList board={isBoard} />}
       {foot === 'line' && inShapes ? (
         <>
@@ -145,47 +182,35 @@ export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
         </>
       ) : (
         <>
-          <h4>{t('tool.op')}</h4>
-          <div className="op-grid" role="radiogroup" aria-label={t('tool.op')}>
-            {inShapes && view === '3d' && (
-              <button role="radio" aria-checked={isBoard} className={isBoard ? 'on' : ''} data-op="board" onClick={() => useStore.getState().chooseShape(foot, true)} data-testid="op-board">
-                <Icon name="panel" size={18} />
-                <span>{t('op.name.board')}</span>
-              </button>
-            )}
-            {(foot === 'part' && inShapes && partKind === 'puzzle' ? [] : (['cut', 'engrave', 'score', 'add'] as const)).map((o) => {
-              const on = !isBoard && op === o;
-              const pick = () => {
-                setOp(o);
-                if (inShapes && isBoard) useStore.getState().chooseShape(foot, false);
-              };
+          <h4>{heading}</h4>
+          {/* one row for each: the chosen one says what it does, and what belongs to it opens under it */}
+          <div className="op-rows" role="radiogroup" aria-label={heading}>
+            {ops.map((o) => {
+              const on = o === 'board' ? isBoard : !isBoard && op === o;
               return (
-                <button key={o} role="radio" aria-checked={on} className={on ? 'on' : ''} data-op={o} onClick={pick} data-testid={`op-${o}`}>
-                  <Icon name={OP_ICON[o]} size={18} />
-                  <span>{t(`op.name.${o}`)}</span>
-                </button>
+                <Fragment key={o}>
+                  <button role="radio" aria-checked={on} className={on ? 'on' : ''} data-op={o} onClick={() => pick(o)} data-testid={`op-${o}`}>
+                    <Icon name={o === 'board' ? 'panel' : OP_ICON[o]} size={18} />
+                    <span>{t(`op.name.${o}`)}</span>
+                  </button>
+                  {on && (
+                    <div className="op-nest">
+                      <p className="note op-caption" data-testid="draw-op-caption">
+                        {t(`op.desc.${o}`)}
+                      </p>
+                      {o === 'board' && inShapes && foot !== 'svg' && <BoardPose foot={foot} />}
+                      {o === 'cut' && (
+                        <label className="check through-check">
+                          <input type="checkbox" checked={through} onChange={(e) => setThrough(e.target.checked)} data-testid="op-through" />
+                          <Icon name="through" size={16} /> {t('tool.op.through')}
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </Fragment>
               );
             })}
           </div>
-          <p className="note op-caption" data-testid="draw-op-caption">
-            {t(isBoard ? 'op.desc.board' : `op.desc.${op}`)}
-          </p>
-          {inShapes && isBoard && foot !== 'svg' && (
-            <div className="field" data-testid="board-pose">
-              <span>{t('tool.pose')}</span>
-              <div className="seg" role="radiogroup">
-                {(['flat', 'standing'] as const).map((p) => {
-                  const ok = p === 'flat' || foot === 'rect';
-                  const on = foot === 'rect' ? tool === 'panel' && pose === p : p === 'flat';
-                  return (
-                    <button key={p} role="radio" aria-checked={on} className={on ? 'on' : ''} aria-disabled={!ok} title={ok ? undefined : t('tool.pose.rectOnly')} onClick={() => ok && (useStore.getState().setBoardPose(p), useStore.getState().chooseShape('rect', true))} data-testid={`pose-${p}`}>
-                      {t(p === 'flat' ? 'tool.pose.flat' : 'tool.pose.standing')}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
           {inShapes && foot === 'svg' && (
             <>
               <button className="primary full" onClick={() => fileRef.current?.click()} data-testid="import-svg">
@@ -194,15 +219,56 @@ export function DrawToolCard({ hasDetailSel }: { hasDetailSel?: boolean }) {
               <p className="hint" data-testid="svg-import-hint">{t(isBoard ? 'import.svgBoardHint' : 'import.svgPanelHint')}</p>
             </>
           )}
-          {inShapes && !isBoard && foot !== 'svg' && <p className="hint" data-testid="shape-onboard">{t(shapeNote === 'onBoard' ? 'tool.shapeOnBoardNote' : 'tool.shapeOnBoard')}</p>}
-          {!isBoard && op === 'cut' && (
-            <label className="check through-check">
-              <input type="checkbox" checked={through} onChange={() => useStore.getState().set({ shapeThrough: !through })} data-testid="op-through" />
-              <Icon name="through" size={16} /> {t('tool.op.through')}
-            </label>
-          )}
+          {/* beside the rail the stage's own hint says where to draw: only the warning is repeated here */}
+          {inShapes && !isBoard && foot !== 'svg' && (!fly || shapeNote === 'onBoard') && <p className={shapeNote === 'onBoard' ? 'hint warn-text' : 'hint'} data-testid="shape-onboard">{t(shapeNote === 'onBoard' ? 'tool.shapeOnBoardNote' : 'tool.shapeOnBoard')}</p>}
         </>
       )}
+    </div>
+  );
+}
+
+type DetailOpId = keyof typeof OP_ICON;
+
+/** What a shape does to its board, as chips, with *Cut through* where it is a cut: a selected shape's, or the next one's. */
+export function OpChips({ head, op, through, onOp, onThrough, testId, narrow = true }: { head: string; op: DetailOpId; through?: boolean; onOp: (o: DetailOpId) => void; onThrough: (on: boolean) => void; testId: string; narrow?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <ChipRow
+        label={head}
+        head={head}
+        chips={(['cut', 'engrave', 'score', 'add'] as const).map((o) => ({ id: o, icon: OP_ICON[o], tint: o, label: t(`op.short.${o}`), tip: `${t(`op.name.${o}`)}: ${t(`op.desc.${o}`)}`, on: op === o, onClick: () => onOp(o), testId: `${testId}-${o}` }))}
+        testId={testId === 'op' ? 'op-chips' : testId}
+      />
+      {through !== undefined && (
+        <label className="check strip-check" title={`${t('tool.op.through')}: ${t('through.help')}`}>
+          <input type="checkbox" checked={through} onChange={(e) => onThrough(e.target.checked)} data-testid={`${testId === 'op' ? 'op' : 'detail'}-through`} />
+          {narrow ? t('op.short.through') : <><Icon name="through" size={16} /> {t('tool.op.through')}</>}
+        </label>
+      )}
+    </>
+  );
+}
+
+/** How a drawn board stands: flat on what it is drawn on, or up from it (a rectangle only). */
+function BoardPose({ foot }: { foot: ShapeFoot }) {
+  const t = useT();
+  const tool = useStore((s) => s.tool);
+  const pose = useStore((s) => s.panelPose);
+  return (
+    <div className="field" data-testid="board-pose">
+      <span>{t('tool.pose')}</span>
+      <div className="seg" role="radiogroup" aria-label={t('tool.pose')}>
+        {(['flat', 'standing'] as const).map((p) => {
+          const ok = p === 'flat' || foot === 'rect';
+          const on = foot === 'rect' ? tool === 'panel' && pose === p : p === 'flat';
+          return (
+            <button key={p} role="radio" aria-checked={on} className={on ? 'on' : ''} aria-disabled={!ok} title={ok ? undefined : t('tool.pose.rectOnly')} onClick={() => ok && (useStore.getState().setBoardPose(p), useStore.getState().chooseShape('rect', true))} data-testid={`pose-${p}`}>
+              {t(p === 'flat' ? 'tool.pose.flat' : 'tool.pose.standing')}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

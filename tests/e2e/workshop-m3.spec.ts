@@ -4,6 +4,7 @@
 // and a tray wall says before its height is changed that every wall changes; a sketch on a face names its board, with
 // Apply to … and Cancel sketch.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<any>(page, () => {
@@ -16,7 +17,7 @@ const onFace = (page: Page, id: string, x: number, y: number, face: 1 | -1 = 1) 
 async function box(page: Page, lang: 'en' | 'he' = 'en') {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const ids = await S<{ base: string; walls: string[] }>(page, () => {
     const cf = (window as any).__cutforge;
@@ -50,8 +51,11 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('op-cut').click();
     let s = await state(page);
     expect([s.tool, s.shapeOp]).toEqual(['circle', 'cut']);
-    await expect(page.getByTestId('active-action')).toBeVisible();
-    if (lang === 'en') await expect(page.getByTestId('active-action')).toContainText('Tool: Shapes · Cut out');
+    // the tool and what it makes are beside its button (WORKSHOP_CONTROLS_PLAN.md), not on the board's card
+    await expect(page.getByTestId('tool-fly')).toBeVisible();
+    await expect(page.getByTestId('op-cut')).toHaveAttribute('aria-checked', 'true');
+    if (lang === 'en') await expect(page.getByTestId('tool-fly')).toContainText('Circle');
+    await expect(page.locator('aside.inspector').getByTestId('shape-card')).toHaveCount(0);
     // over the base: what a drag does, and where
     const mid = await onFace(page, base, 80, 55);
     await page.mouse.move(mid.x, mid.y);
@@ -75,10 +79,10 @@ for (const lang of ['en', 'he'] as const)
     await expect(page.getByTestId('next-gesture')).toHaveCount(0);
     await expect(page.locator('.view-hint')).toBeVisible();
     // Done: back to Select
-    await page.getByTestId('active-action-done').click();
+    await page.getByTestId('draw-tool-done').click();
     s = await state(page);
     expect(s.tool).toBe('select');
-    await expect(page.getByTestId('active-action')).toHaveCount(0);
+    await expect(page.getByTestId('tool-fly')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -89,7 +93,7 @@ test('the rail\'s Text and Divider; the hint says what a click does on the board
   const name = (await page.getByTestId('panel-title').innerText()).trim();
   await page.getByTestId('tool-text').click();
   expect((await state(page)).tool).toBe('text');
-  await expect(page.getByTestId('active-action')).toContainText('Tool: Text');
+  await expect(page.getByTestId('tool-fly')).toContainText('Text');
   const mid = await onFace(page, base, 80, 55);
   await page.mouse.move(mid.x, mid.y);
   await expect(page.getByTestId('next-gesture')).toHaveText(`Put text on ${name}: click where it goes.`);

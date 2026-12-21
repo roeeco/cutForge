@@ -2,6 +2,7 @@
 // its size from all edges (can be overridden with shift)"): a board lying on another has an arrow on each side; pulled
 // from the left, its right side stays where it is; the side pulled snaps to the host's edge, and with Shift it does not.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -13,7 +14,7 @@ const past = (page: Page) => S<number>(page, () => (window as any).__cutforge.st
 async function boards(page: Page, lang: 'en' | 'he' = 'en') {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const ids = await S<{ base: string; id: string }>(page, () => {
     const cf = (window as any).__cutforge;
@@ -90,11 +91,11 @@ for (const lang of ['en', 'he'] as const)
     expect(errors).toEqual([]);
   });
 
-test("a box's wall keeps its two arrows; a divider has none from its ends", async ({ page }) => {
+test("a box's wall has the arrow of its own height only: its width is the box's", async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const wall = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -109,7 +110,8 @@ test("a box's wall keeps its two arrows; a divider has none from its ends", asyn
   });
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(400);
-  await expect.poll(() => handle(page, 'pp-width')).not.toBeNull();
+  await expect.poll(() => handle(page, 'pp-height')).not.toBeNull();
+  expect(await handle(page, 'pp-width')).toBeNull();
   expect(await handle(page, 'pp-left')).toBeNull();
   expect(await handle(page, 'pp-bottom')).toBeNull();
   void wall;

@@ -1,6 +1,6 @@
 // Panels and dividers round (PANELS_AND_DIVIDERS.md): a material for each
 // board (milestone 36).
-import { boardTool, drawBoard, settle, setNum, shapeTool } from './util';
+import { boardTool, drawBoard, settle, setNum, shapeTool, pickMaterial } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -8,7 +8,7 @@ const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((win
 
 async function start(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
 }
 
@@ -548,6 +548,8 @@ test.describe('the Board tool, joints view and grow bar (follow-ups, milestone 4
     // again; then the card's Flip side and the stage's flip badge move its material, the card's H field its height
     await drawBoard(page, await proj(page, board, 10, 30), await proj(page, board, 60, 30), { standing: true });
     const sid = (await st()).sel.id as string;
+    // (the badge is one of Turn's: WORKSHOP_CONTROLS_PLAN.md)
+    await page.keyboard.press('2');
     await expect(page.getByTestId('placed-flip-badge')).toBeVisible();
     await page.getByTestId('placed-flip').click();
     expect((await design(page)).panels[sid].place.side).toBe(-1);

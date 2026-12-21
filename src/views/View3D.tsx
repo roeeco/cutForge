@@ -41,7 +41,7 @@ import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingH
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
 import { panelCellGrid } from '../model/cellGrid';
-import { AngleArc, DimLabel, DimLine, Gizmo, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
+import { AngleArc, DimLabel, DimLine, Gizmo, type GizmoMode, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { FoldSlider } from '../ui/Inspector';
@@ -77,6 +77,8 @@ import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
 import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
+import type { Job } from '../ui/jobs';
+import { useStageJobs } from '../ui/stageJobs';
 import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
@@ -868,6 +870,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const focus = selPanel;
   const selGrown = selPanel ? parentConnection(design, selPanel) : undefined;
   const selLocked = locked(selPanel);
+  // Workshop: the handles of one job at a time, Move, Turn or Size (null: every handle, as Quick build has them)
+  const job = useStageJobs()?.job ?? null;
+  const does = (j: Job) => !job || job === j;
   const shapeLocked = sel?.kind === 'detail' && locked(findDetail(design, sel.id)?.panel.id);
 
   const rulerFeatures = useMemo<SharpFeatures3D>(() => {
@@ -996,7 +1001,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           away={ghostFar(design, selEdge.panelId, selEdge.edge, grow, display.xf.get(selEdge.panelId) ?? IDM)}
         />
       )}
-      {selPanel && design.panels[selPanel] && tool === 'select' && !picking && !folded && !jointsOn && editOutline !== selPanel && fWidgets && (
+      {selPanel && design.panels[selPanel] && tool === 'select' && !picking && !folded && !jointsOn && editOutline !== selPanel && fWidgets && does('size') && (
         <PanelWidgets d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} dims={prefs.dims} />
       )}
       {activeThrough && (
@@ -1025,31 +1030,31 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         <OutlineHandles key={outlineHover} p={design.panels[outlineHover]} m={display.xf.get(outlineHover) ?? IDM} t={design.material.thickness} faint />
       )}
       <Ruler3DLayer features={rulerFeatures} />
-      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && does('turn') && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} open={job === 'turn'} />}
       {/* milestone 163: the grown fold's handles on each of the board's edge endings */}
-      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} />}
-      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && (
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} job={job} />}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && does('move') && (
         <DividerSlide key="divider-slide" d={design} id={selPanel} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
       )}
       {multi && tool === 'select' && !picking && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
       {selPanel && tool === 'select' && !picking && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
-            <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
-            <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />
-            {design.panels[selPanel].place?.pose === 'standing' && <PlacedFlip d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
+            <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} job={job} />
+            {does('turn') && <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
+            {does('turn') && design.panels[selPanel].place?.pose === 'standing' && <PlacedFlip d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
           </>
         ) : (
           fFloorGizmo && <>
-            <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
-            {design.panels[selPanel].place && <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
+            <FloorGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} job={job} />
+            {does('turn') && design.panels[selPanel].place && <TurnRings d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} />}
           </>
         )
       )}
       {sel?.kind === 'detail' && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && (
-        <ShapeGizmo d={design} ids={sel.ids} m={display.xf.get(findDetail(design, sel.id)?.panel.id ?? '') ?? IDM} tolAt={tolAt} />
+        <ShapeGizmo d={design} ids={sel.ids} m={display.xf.get(findDetail(design, sel.id)?.panel.id ?? '') ?? IDM} tolAt={tolAt} job={job} />
       )}
-      {sel?.kind === 'detail' && sel.ids.length === 1 && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && <ThroughEdit d={design} id={sel.id} tolAt={tolAt} />}
+      {sel?.kind === 'detail' && sel.ids.length === 1 && tool === 'select' && !folded && !jointsOn && !editOutline && !shapeLocked && fShapeGizmo && <ShapeCorners d={design} id={sel.id} tolAt={tolAt} job={job} />}
       {!folded && <ContentsView d={design} xf={display.xf} hidden={hiddenIds} onDown={(c, e) => {
         if (tool !== 'select' || e.button !== 0 || inPreviewStage) return;
         e.stopPropagation();
@@ -2799,7 +2804,7 @@ function cutOnTrayBase(d: Design, sel: ReturnType<typeof useStore.getState>['sel
  * and for a flap a hinge ring about its crease with the grown fold's numbers.
  * Dragging previews; letting go is one undo step.
  */
-function EndingHandles({ d, panelId, xf, foldT }: { d: Design; panelId: string; xf: Map<string, THREE.Matrix4>; foldT: number }) {
+function EndingHandles({ d, panelId, xf, foldT, job }: { d: Design; panelId: string; xf: Map<string, THREE.Matrix4>; foldT: number; job: Job | null }) {
   const t = useT();
   const hs = useMemo(() => endingHandles(d, panelId), [d, panelId]);
   const st = useStore.getState;
@@ -2815,7 +2820,7 @@ function EndingHandles({ d, panelId, xf, foldT }: { d: Design; panelId: string; 
         const id = h.edge.replace('#', '-');
         return (
           <group key={h.edge}>
-            {v3len(axis) > 1e-6 && (
+            {v3len(axis) > 1e-6 && (!job || job === 'size') && (
               <PushPull
                 at={far}
                 axis={v3norm(axis)}
@@ -2828,7 +2833,7 @@ function EndingHandles({ d, panelId, xf, foldT }: { d: Design; panelId: string; 
                 testId={`end-len-${id}`}
               />
             )}
-            {h.hinge && <EndingHinge h={h.hinge} edge={h.edge} panelId={panelId} m={xf.get(h.hinge.panel) ?? IDM} name={t(`endings.ending.${h.ending}` as MsgKey)} testId={`end-hinge-${id}`} />}
+            {h.hinge && (!job || job === 'turn') && <EndingHinge h={h.hinge} edge={h.edge} panelId={panelId} m={xf.get(h.hinge.panel) ?? IDM} name={t(`endings.ending.${h.ending}` as MsgKey)} testId={`end-hinge-${id}`} />}
           </group>
         );
       })}
@@ -2865,7 +2870,7 @@ function EndingHinge({ h, edge, panelId, m, name, testId }: { h: NonNullable<End
 }
 
 /** Selected grown panel: the hinge ring at its parent edge, to turn it in place. */
-function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }) {
+function HingeWidget({ d, c, m, open }: { d: Design; c: Connection; m: THREE.Matrix4; open?: boolean }) {
   const t = useT();
   const parent = d.panels[c.a.panelId], child = d.panels[c.b.panelId];
   const th = tOf(d, c.a.panelId), tc = tOf(d, c.b.panelId);
@@ -2904,15 +2909,16 @@ function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }
       label={`${shownDeg(h)}°`}
       message={refused ?? hingeText(t, check)}
       testId="panel-hinge"
+      open={open}
     />
   );
 }
 
 /** The selected shapes' gizmo (all on one panel): move in the panel's plane with smart snapping, turn about their centre. */
-function ShapeGizmo({ d, ids, m, tolAt }: { d: Design; ids: string[]; m: THREE.Matrix4; tolAt: (p: V3) => number }) {
+function ShapeGizmo({ d, ids, m, tolAt, job }: { d: Design; ids: string[]; m: THREE.Matrix4; tolAt: (p: V3) => number; job: Job | null }) {
   const found = ids.map((id) => findDetail(d, id)).filter((f): f is NonNullable<typeof f> => !!f);
   const panel = found[0]?.panel;
-  if (!panel || found.some((f) => f.panel.id !== panel.id)) return null;
+  if (!panel || job === 'size' || found.some((f) => f.panel.id !== panel.id)) return null;
   const box = shapesBox(found.map((f) => f.detail));
   const c = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
   const th = tOf(d, panel.id);
@@ -2932,6 +2938,7 @@ function ShapeGizmo({ d, ids, m, tolAt }: { d: Design; ids: string[]; m: THREE.M
       ax={Wdir(m, panel.frame.u)}
       ay={Wdir(m, panel.frame.v)}
       n={Wdir(m, frameNormal(panel.frame))}
+      modes={jobModes(job)}
       onMove={(du, dv, ev) => {
         const { base, fs, box: b0 } = start();
         const ctx = !ev || noSmartSnap(ev) ? null : snapContext(base, panel.id, new Set(ids));
@@ -2957,17 +2964,21 @@ function shapesBox(ds: Detail[]) {
   return { minX: Math.min(...boxes.map((b) => b.minX)), maxX: Math.max(...boxes.map((b) => b.maxX)), minY: Math.min(...boxes.map((b) => b.minY)), maxY: Math.max(...boxes.map((b) => b.maxY)) };
 }
 
+/** The gizmo's handles for a job (none chosen: all of them); *Size* has handles of its own. */
+const jobModes = (job: Job | null): GizmoMode[] | undefined => (job === 'move' ? ['pad', 'x', 'y'] : job === 'turn' ? ['ring'] : undefined);
+
 /**
- * A selected through-cut, edited from any panel it reaches: on each of them
- * (and on its own panel) its corners are shown where it cuts and can be
- * dragged to resize it, and on each panel it reaches a gizmo moves and turns
- * it. Every edit changes the one source shape; snapping includes the panels in
- * its path.
+ * A selected shape's corners, dragged to resize it about the corner across (the *Size* job). A through-cut is edited
+ * from any panel it reaches: on each of them (and on its own panel) its corners are shown where it cuts, and on each
+ * panel it reaches a gizmo moves and turns it. Every edit changes the one source shape; snapping includes the panels
+ * in its path. Where no job is chosen (Quick build), only a through-cut has them, all at once.
  */
-function ThroughEdit({ d, id, tolAt }: { d: Design; id: string; tolAt: (p: V3) => number }) {
+function ShapeCorners({ d, id, tolAt, job }: { d: Design; id: string; tolAt: (p: V3) => number; job: Job | null }) {
   const f = findDetail(d, id);
   const reached = useMemo(() => (f && f.detail.op === 'cut' && f.detail.through ? panelsCutBy(d, id) : []), [d, id, f?.detail]);
-  if (!f || f.detail.op !== 'cut' || !f.detail.through || f.detail.shape === 'text') return null;
+  const through = !!f && f.detail.op === 'cut' && !!f.detail.through;
+  if (!f || f.detail.shape === 'text' || (job ? job !== 'size' && !through : !through)) return null;
+  const corners = !job || job === 'size', gizmos = job !== 'size';
   const S = f.panel, dt = f.detail;
   const n = frameNormal(S.frame);
   const thOf = (P: Panel) => tOf(d, P.id);
@@ -2988,15 +2999,16 @@ function ThroughEdit({ d, id, tolAt }: { d: Design; id: string; tolAt: (p: V3) =
     <>
       {panels.map((P, pi) => (
         <group key={P.id}>
-          {cs.map((c, k) => (
+          {corners && cs.map((c, k) => (
             <ThroughCorner key={k} at={onto(P, c)} plane={{ p: onto(P, { x: dt.cx, y: dt.cy }), n: matDir(P.frame) }} S={S} fixed={cs[(k + 2) % 4]} rot={dt.shape === 'circle' ? 0 : (dt.rot ?? 0)} circle={dt.shape === 'circle'} id={id} tolAt={tolAt} testId={`tcorner-${pi}-${k}`} />
           ))}
-          {pi > 0 && (
+          {pi > 0 && gizmos && (
             <Gizmo
               at={onto(P, { x: dt.cx, y: dt.cy })}
               ax={S.frame.u}
               ay={S.frame.v}
               n={n}
+              modes={jobModes(job)}
               onMove={(du, dv, ev) => {
                 const base = st().txnBase ?? st().design;
                 const b0 = detailBBox(findDetail(base, id)!.detail);
@@ -3038,6 +3050,14 @@ function ThroughCorner(props: { at: V3; plane: { p: V3; n: V3 }; S: Panel; fixed
       const lx = rx * c + ry * s2, ly = -rx * s2 + ry * c;
       let w = Math.max(0.5, Math.abs(lx)), h = Math.max(0.5, Math.abs(ly));
       if (props.circle) w = h = Math.max(w, h);
+      else if (st().viewPrefs.keepRatio) {
+        // Keep proportions, as the card, the 2D frame and the 3D shapes' frame do
+        const b = findDetail(base, props.id)?.detail;
+        if (b) {
+          const f = Math.max(w / b.w, h / b.h);
+          [w, h] = [b.w * f, b.h * f];
+        }
+      }
       const hx = ((Math.sign(lx) || 1) * w) / 2, hy = ((Math.sign(ly) || 1) * h) / 2;
       st().preview((dd) => updateDetail(dd, props.id, { cx: props.fixed.x + hx * c - hy * s2, cy: props.fixed.y + hx * s2 + hy * c, w, h }));
     },
@@ -3061,9 +3081,10 @@ function ThroughCorner(props: { at: V3; plane: { p: V3; n: V3 }; S: Panel; fixed
 }
 
 /** A selected floor panel's gizmo: move on the floor (snapping to other floor panels), turn about the vertical with everything grown on it. */
-function FloorGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4; tolAt: (p: V3) => number }) {
+function FloorGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Matrix4; tolAt: (p: V3) => number; job: Job | null }) {
   const th = tOf(d, p.id);
   const st = useStore.getState;
+  if (job === 'size') return null;
   const at = W(m, p.frame, p.w / 2, p.h / 2, th);
   const u = p.frame.u, v = p.frame.v;
   return (
@@ -3072,6 +3093,7 @@ function FloorGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4;
       ax={Wdir(m, u)}
       ay={Wdir(m, v)}
       n={Wdir(m, frameNormal(p.frame))}
+      modes={jobModes(job)}
       onMove={(du, dv, ev) => {
         const base = st().txnBase ?? st().design;
         let dx = u[0] * du + v[0] * dv, dz = u[2] * du + v[2] * dv;
@@ -3113,12 +3135,12 @@ function PlacedFlip({ d, p, m }: { d: Design; p: Panel; m: THREE.Matrix4 }) {
   );
 }
 
-function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4; tolAt: (p: V3) => number }) {
+function PlacedGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Matrix4; tolAt: (p: V3) => number; job: Job | null }) {
   const st = useStore.getState;
   const pl = p.place!;
   const hf = hostFace(d, pl.host, pl.face);
   const targets = useMemo(() => (hf ? faceTargets(d, pl.host, pl.face) : null), [d, pl.host, pl.face]);
-  if (!hf) return null;
+  if (!hf || job === 'size') return null;
   const H = hf.H;
   const th = tOf(d, p.id);
   const at = W(m, p.frame, p.w / 2, pl.pose === 'flat' ? p.h / 2 : p.h / 2, th);
@@ -3133,6 +3155,8 @@ function PlacedGizmo({ d, p, m, tolAt }: { d: Design; p: Panel; m: THREE.Matrix4
       ax={Wdir(m, H.u)}
       ay={Wdir(m, H.v)}
       n={Wdir(m, frameNormal(H))}
+      // a divider slides along its row by its own arrow: the pad alone beside it
+      modes={job === 'move' && p.divider ? ['pad'] : jobModes(job)}
       onMove={(du, dv, ev) => {
         const base = st().txnBase ?? st().design;
         const b = base.panels[p.id] ?? p;
@@ -3188,8 +3212,8 @@ function TurnRings({ d, p, m }: { d: Design; p: Panel; m: THREE.Matrix4 }) {
   const canTilt = !p.divider || !!pl.tilt || !dividerCrossing(d, p.id);
   return (
     <>
-      {canTilt && <Gizmo at={at} ax={Wdir(m, rolled.v)} ay={Wdir(m, k)} n={Wdir(m, v3norm(v3cross(rolled.v, k)))} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="placed-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} />}
-      {!p.divider && <Gizmo at={at} ax={Wdir(m, lay.u)} ay={Wdir(m, out)} n={Wdir(m, v3norm(v3cross(lay.u, out)))} modes={['ring']} onRotate={turn('roll')} onEnd={end} testId="placed-roll" ringColor="#2f6feb" hideEdgeOn ringRadius={94} />}
+      {canTilt && <Gizmo at={at} ax={Wdir(m, rolled.v)} ay={Wdir(m, k)} n={Wdir(m, v3norm(v3cross(rolled.v, k)))} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="placed-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} ringHint="stage.gizmo.lean" />}
+      {!p.divider && <Gizmo at={at} ax={Wdir(m, lay.u)} ay={Wdir(m, out)} n={Wdir(m, v3norm(v3cross(lay.u, out)))} modes={['ring']} onRotate={turn('roll')} onEnd={end} testId="placed-roll" ringColor="#2f6feb" hideEdgeOn ringRadius={94} ringHint="stage.gizmo.lift" />}
     </>
   );
 }
@@ -3377,6 +3401,9 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
   const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, g && !g.shift ? SNAP_PX * g.mmPerPx : 0));
   const any = sides.length > 0;
+  // a board grown on another takes its width from the edge it stands on, and a divider from the boards at its ends: no
+  // arrow or field here that would resize something else than what is selected (the card says where the width is set)
+  const ownWidth = !p.divider && !parentConnection(d, p.id);
   // with arrows on the left and front sides, the size lines stand out past them (an arrow is about 42 px long; the
   // label on the left line is wider than it is tall)
   const k = useMmPerPx(Wv(p.w / 2, p.h / 2));
@@ -3393,7 +3420,7 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   );
   return (
     <>
-      {pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : (w) => resize(w, undefined))}
+      {ownWidth && pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : (w) => resize(w, undefined))}
       {pushPull('pp-height', pp.height, v, p.h, pp.height.y - p.h, any ? pull('top') : (h) => resize(undefined, h))}
       {sides.includes('left') && pushPull('pp-left', pp.left, v3mul(u, -1), p.w, -pp.left.x, pull('left'))}
       {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
@@ -3401,7 +3428,7 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
         <>
           <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
           <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -offB)} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={(w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
+          <DimLabel at={Wv(p.w / 2, -offB)} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={!ownWidth ? undefined : (w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
           <DimLabel at={Wv(-offL, p.h / 2)} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
         </>
@@ -3615,6 +3642,7 @@ function freeStageX(width: number): { left: number; right: number } {
   keep('.parts-nav.open', 120);
   // the Shapes tool's card stands beside the rail while it draws (it grew a Board row and descriptions in milestone 183)
   keep('.quick-card.shape-card', 80);
+  keep('.rail-fly', 80);
   // Guided's first-use demo card stands in the corner
   keep('.g-demo', 80);
   return right - left > 120 ? { left, right } : { left: 0, right: width };
@@ -3969,6 +3997,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // one wall selected: Shift-click the opposite wall for + Divider (milestone 32)
   const picking = useStore((s) => s.selection?.kind === 'panel' && !s.selection.ids && isWallLike(s.design, s.selection.id));
   const boardPose = useStore((s) => s.panelPose);
+  const jobs = useStageJobs();
   // the Workshop brief, milestone 3: over a board, the hint says what the next drag or click does there, naming it
   const gesture = useStore((s) => {
     const g = gestureHint(s.design, { tool: s.tool, shapeOp: s.shapeOp, shapeThrough: s.shapeThrough, shapeBoard: s.shapeBoard, panelPose: s.panelPose, polyMode: s.polyMode, roundShape: s.roundShape, hoverPart: s.hoverPart });
@@ -4122,12 +4151,16 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                   {gesture}
                 </div>
               );
-            return k ? <div className="view-hint" dir={uiDir()}>{t(k)}</div> : null;
+            // the handles on the stage say what they are for, and with a wall selected how a divider starts
+            const own = jobs && (hint === 'tool.hint.select' || hint === 'div.pickHint') ? t(`job.hint.${jobs.set.kind}.${jobs.job}`) : '';
+            const line = [own, k ? t(k) : ''].filter(Boolean).join(' ');
+            return line ? <div className="view-hint" dir={uiDir()}>{line}</div> : null;
           })()
         )}
       </div>
       {first === 'idle' && <FirstBoardCard />}
-      {!inPreview && <PolygonToolCard />}
+      {/* beside the Workshop rail its options are in the tool's own flyout (ui/RailFly.tsx) */}
+      {!inPreview && !shown(featureState('rail.tools')) && <PolygonToolCard />}
       {!inPreview && tile && <NetTile />}
       {!inPreview && <Ruler3DHud />}
       <span hidden data-testid="quality" data-quality={quality} />

@@ -49,7 +49,7 @@ import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
 import { Gate } from '../easy/Gate';
 import { InsideSection } from '../easy/InsideUI';
-import { ModeOverride, shown, useFeature, useMode } from '../easy/features';
+import { featureState, ModeOverride, shown, useFeature, useMode } from '../easy/features';
 import { setMode, workshopOnly } from '../easy/mode';
 import { LazySculptCard } from '../sculpt/ui/lazy';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
@@ -154,6 +154,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const shapeBoard = useStore((s) => s.shapeBoard);
   const railShown = shown(useFeature('rail.tools'));
   const partActionsShown = shown(useFeature('part.actions'));
+  // the Workshop rail itself is on the page (not Quick build's More…): a tool's options, and a selected shape's
+  // operation, are beside it (WORKSHOP_CONTROLS_PLAN.md), and this card keeps the selection
+  const byRail = shown(featureState('rail.tools'));
   const drawActive = railShown && (!!shapeOf(drawTool, polyMode, shapeBoard) || drawTool === 'text');
   // Workshop folds a part's rarer rows under disclosures; Quick build shows its few inline (it has its own More…)
   const foldRare = useMode() === 'workshop';
@@ -167,7 +170,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const scrollMap = useRef<Map<string, number>>(new Map());
   const selKey = JSON.stringify(sel ?? null);
   const activeTool = useStore((s) => s.tool);
-  const taskKey = `${step}::${view}::${drawActive ? activeTool : ''}`;
+  const taskKey = `${step}::${view}::${drawActive && !byRail ? activeTool : ''}`;
   const compositeKey = `${selKey}::${taskKey}`;
   const prevKeyRef = useRef(compositeKey);
   useLayoutEffect(() => {
@@ -182,7 +185,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   }, [compositeKey]);
   const mm = t('unit.mm');
   const inCut = step === 'cut' && view === '2d';
-  const drawCard = drawActive && !picking ? <DrawToolCard hasDetailSel={sel?.kind === 'detail'} /> : null;
+  const drawCard = drawActive && !byRail && !picking ? <DrawToolCard hasDetailSel={sel?.kind === 'detail'} /> : null;
   // milestone 113: also in the cut plan's Nets, where edges are picked in the flat
   if (sel?.kind === 'edge' && !picking) return view === '3d' || (view === '2d' && planNets) ? <EdgeBar panelId={sel.panelId} edge={sel.edge} /> : null;
 
@@ -216,10 +219,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <Icon name="trash" />
             </button>
           </div>
-          {/* a shape just drawn is selected: suppress ActiveTool when DrawToolCard is shown to avoid duplicate Done */}
-          <ActiveTool suppressed={!!drawCard} />
+          {/* a shape just drawn is selected: the tool's own options have its Done */}
+          <ActiveTool suppressed={drawActive} />
           </div>
-          {opsAll ? (
+          {byRail ? null : opsAll ? (
             <Segmented
               label={t('insp.op')}
               value={dt.op}
@@ -243,12 +246,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <strong>{t(`op.name.${dt.op}`)}</strong> · {t(`op.desc.${dt.op}`)}
             </p>
           )}
-          {dt.op === 'cut' && opsAll && (
+          {dt.op === 'cut' && opsAll && (!byRail || dt.through) && (
             <div className="through-row">
-              <label className="check" title={t('through.help')}>
+              {!byRail && <label className="check" title={t('through.help')}>
                 <input type="checkbox" checked={!!dt.through} onChange={(e) => apply((x) => updateDetail(x, dt.id, { through: e.target.checked }))} data-testid="detail-through" />
                 {t('through.label')}
-              </label>
+              </label>}
               {dt.through && <span className="note" data-testid="detail-through-count">{t('through.cuts', { n: panelsCutBy(d, dt.id).length })}</span>}
             </div>
           )}
@@ -472,7 +475,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <Icon name="trash" />
             </button>
           </div>
-          <ActiveTool suppressed={!!drawCard} />
+          <ActiveTool suppressed={drawActive} />
           </div>
           {drawCard ? drawCard : (
           <>

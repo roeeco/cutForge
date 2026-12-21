@@ -2,7 +2,7 @@
 // keeps in step with every edit, the stage's floating labels stay clear of
 // the cards, and the contextual card's controls keep their room.
 import { test, expect, type Page } from '@playwright/test';
-import { answerDialog, boardTool, startTemplate } from './util';
+import { answerDialog, boardTool, startTemplate, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -42,7 +42,7 @@ test('changing a joint redraws the panel and its highlight in 3D, as on the cut 
 
 test('Round and Rounded are footprints of the Shapes tool; G goes back to polygon corners', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await boardTool(page, 'circle');
   await expect(page.getByTestId('foot-circle')).toHaveAttribute('aria-checked', 'true');
@@ -81,7 +81,7 @@ async function cramped(page: Page, selector: string, gap = 6) {
         const name = (el: Element) => (el as HTMLElement).dataset.testid ?? el.textContent?.trim().slice(0, 24) ?? el.tagName;
         const ctl = [...card.querySelectorAll('button, input, select')].filter((el) => {
           const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0 && !el.closest('.segmented, .pictures, .seg, .stepper-row, .num-wrap, .dial, .collapse-head, .conn-row');
+          return r.width > 0 && r.height > 0 && !el.closest('.segmented, .pictures, .seg, .op-rows, .chip-row, .stepper-row, .num-wrap, .dial, .collapse-head, .conn-row');
         });
         for (const el of ctl) {
           const r = el.getBoundingClientRect();
@@ -146,13 +146,13 @@ test('the contextual card keeps its controls inside it and apart', async ({ page
 test('the narrow tool cards keep their pickers inside them, in both languages', async ({ page }) => {
   await page.goto('/');
   // card: the Box card also offers its kinds (open, with a lid, carton) as pictures
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   for (const lang of ['en', 'he']) {
     await page.evaluate((l) => (window as any).__cutforge.store.getState().setLang(l), lang);
     for (const foot of ['polygon', 'circle', 'rounded', 'rect'] as const) {
       await boardTool(page, foot);
-      expect(await cramped(page, '.poly-card, .shape-card'), `${lang} ${foot}`).toEqual([]);
+      expect(await cramped(page, '.fly-card'), `${lang} ${foot}`).toEqual([]);
     }
     await page.evaluate(() => (window as any).__cutforge.store.getState().setPrefs({ mode: 'quick' }));
     await page.getByTestId('add-box').click();
@@ -249,7 +249,7 @@ for (const shape of ['circle', 'oval'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     await boardTool(page, 'circle');
     await page.getByTestId(`round-${shape}`).click();

@@ -1,12 +1,13 @@
 // SHAPES_STUDIO_PLAN.md P5–P7: a move snaps flush to another shape's side and says so; a shape dragged from the
 // library snaps to the middle of a top; with the magnet on, it lands on a side, turned to it.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 async function twoBoxes(page: Page) {
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   const ids = await S<Promise<string[]>>(page, async () => {
