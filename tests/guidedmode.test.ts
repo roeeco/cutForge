@@ -39,14 +39,16 @@ describe('three levels', () => {
     expect(keepsCuttable('workshop')).toBe(false);
   });
 
-  it('the switch offers all three levels (milestone 110); a new browser still starts in Workshop (the owner, 20 November)', () => {
-    expect(levels({})).toEqual(['guided', 'quick', 'workshop']);
-    expect(levels({ mode: 'quick' })).toEqual(['guided', 'quick', 'workshop']);
+  it('only Workshop is offered while Guided and Quick build are hidden (the owner, 21 December 2026)', () => {
+    expect(levels({})).toEqual(['workshop']);
+    expect(levels({ mode: 'quick' })).toEqual(['workshop']);
     expect(defaultPrefs(null).mode).toBe('workshop');
     // an existing browser with prefs but no level keeps Workshop
     expect(defaultPrefs(JSON.stringify({ dims: false })).mode).toBe('workshop');
     expect(defaultPrefs(null, '?guided').guidedPreview).toBe(true);
-    expect(defaultPrefs(JSON.stringify({ mode: 'quick' }), '').mode).toBe('quick');
+    // a browser that saved a hidden level opens in Workshop
+    expect(defaultPrefs(JSON.stringify({ mode: 'quick' }), '').mode).toBe('workshop');
+    expect(defaultPrefs(JSON.stringify({ mode: 'guided' }), '').mode).toBe('workshop');
     expect(defaultPrefs('{broken', '').mode).toBe('workshop');
   });
 
@@ -79,12 +81,12 @@ describe('three levels', () => {
     expect(s().viewPrefs.outlineMode).toBe(false);
   });
 
-  it('a class locked in Guided stays there', () => {
+  it('a class set to Guided opens in Workshop while Guided is hidden, and stays there when locked', () => {
     applyClassMode('guided', true);
+    expect(s().viewPrefs.mode).toBe('workshop');
     setMode('quick');
-    expect(s().viewPrefs.mode).toBe('guided');
-    setMode('workshop');
-    expect(s().viewPrefs.mode).toBe('guided');
+    expect(s().viewPrefs.mode).toBe('workshop');
+    s().setPrefs({ modeLocked: false });
   });
 });
 

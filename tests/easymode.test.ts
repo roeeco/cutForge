@@ -61,13 +61,15 @@ describe('the mode', () => {
     expect(s().past.length).toBe(past);
   });
 
-  it('a locked class mode cannot be switched; an unlocked one can', () => {
-    applyClassMode('quick', true);
-    setMode('workshop');
-    expect(s().viewPrefs.mode).toBe('quick');
-    applyClassMode('quick', false);
-    setMode('workshop');
+  it('a locked class mode cannot be switched; an unlocked one can (a hidden level opens as Workshop)', () => {
+    applyClassMode('workshop', true);
+    setMode('quick');
     expect(s().viewPrefs.mode).toBe('workshop');
+    applyClassMode('quick', true);
+    expect(s().viewPrefs.mode).toBe('workshop');
+    applyClassMode('workshop', false);
+    setMode('quick');
+    expect(s().viewPrefs.mode).toBe('quick');
     applyClassMode(null, false);
     expect(s().viewPrefs.modeLocked).toBe(false);
   });

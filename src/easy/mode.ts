@@ -14,11 +14,20 @@ export const MODE_NAME = { guided: 'mode.guided', quick: 'mode.quick', workshop:
 export const MODE_HELP = { guided: 'mode.guidedHelp', quick: 'mode.quickHelp', workshop: 'mode.workshopHelp' } as const satisfies Record<Mode, MsgKey>;
 
 /**
- * The levels the switch offers: all three for everyone since milestone 110 (the owner, 20 November: Guided is
- * in the switch, Workshop stays a new browser's default). The preview flag of 105 no longer matters.
+ * The levels offered on the desktop. Guided and Quick build are hidden for now (the owner, 21 December 2026: the work
+ * goes into Workshop, presets, pop-up and Build from shapes), so Workshop is the only one and the switches hide. Their
+ * code stays: the phone still works at Guided's level, and adding a level back here brings back the switches, the
+ * class setting and the saved choice.
  */
+export const OFFERED_LEVELS: readonly Mode[] = ['workshop'];
+
 export function levels(_p?: { guidedPreview?: boolean; mode?: Mode }): Mode[] {
-  return ['guided', 'quick', 'workshop'];
+  return [...OFFERED_LEVELS];
+}
+
+/** A level the desktop offers, or Workshop in its place (a saved, class or remembered level that is hidden now). */
+export function offeredLevel(m: Mode | null | undefined): Mode {
+  return m && OFFERED_LEVELS.includes(m) ? m : 'workshop';
 }
 
 export function setMode(m: Mode) {
@@ -55,7 +64,7 @@ export function setMode(m: Mode) {
 /** The class's choice (milestone 37): start in its mode, and keep it when it is locked. */
 export function applyClassMode(mode: Mode | null, locked: boolean) {
   const st = useStore.getState();
-  if (mode) st.setPrefs({ mode, modeLocked: locked });
+  if (mode) st.setPrefs({ mode: offeredLevel(mode), modeLocked: locked });
   else if (st.viewPrefs.modeLocked) st.setPrefs({ modeLocked: false });
 }
 

@@ -41,7 +41,8 @@ export function LevelSwitch() {
       window.removeEventListener('keydown', key);
     };
   }, [open]);
-  if (prefs.modeLocked) return null;
+  // one level offered (easy/mode.ts OFFERED_LEVELS): nothing to switch
+  if (prefs.modeLocked || levels(prefs).length < 2) return null;
   if (wide)
     return (
       <div className="seg mode-seg level-seg" role="radiogroup" aria-label={t('mode.label')} data-testid="mode-toggle" data-kind="segments">

@@ -6,7 +6,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useStore } from '../store/store';
 import { ModeOverride } from '../easy/features';
-import { setMode } from '../easy/mode';
+import { offeredLevel, setMode } from '../easy/mode';
 import type { Mode } from '../easy/features';
 import { usePhone } from './state';
 import { PhoneStart } from './PhoneStart';
@@ -53,7 +53,8 @@ export function PhoneApp() {
       } catch {
         was = null;
       }
-      if (was && was !== 'guided') setMode(was as Mode);
+      // the phone works at Guided's level; the full app opens at a level it offers (Workshop while the others are hidden)
+      setMode(offeredLevel(was as Mode | null));
     };
   }, []);
   return (

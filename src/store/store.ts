@@ -417,6 +417,8 @@ export function defaultPrefs(raw: string | null, search = ''): ViewPrefs {
     /* a broken save: the defaults */
   }
   if (new URLSearchParams(search).has('guided')) p.guidedPreview = true;
+  // Guided and Quick build are hidden for now (easy/mode.ts OFFERED_LEVELS): a browser that saved one opens in Workshop
+  if (p.mode !== 'workshop') p.mode = 'workshop';
   return p;
 }
 function initialPrefs(): ViewPrefs {

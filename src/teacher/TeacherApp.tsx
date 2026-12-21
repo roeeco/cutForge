@@ -4,6 +4,7 @@
 import { BOARD_GRADES, profileById } from '../model/boards';
 import { offered, PLAIN_IDS, PLAIN_THINGS } from '../easy/plainThings';
 import type { Mode } from '../easy/features';
+import { levels, MODE_NAME } from '../easy/mode';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { api, type ApiError, type Submission, type TeacherClass } from '../net/api';
@@ -309,9 +310,11 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                   data-testid="class-mode"
                 >
                   <option value="">{t('class.modeNone')}</option>
-                  <option value="guided">{t('mode.guided')}</option>
-                  <option value="quick">{t('mode.quick')}</option>
-                  <option value="workshop">{t('mode.workshop')}</option>
+                  {/* the levels the desktop offers (Guided and Quick build are hidden for now); a class saved with a
+                      hidden one keeps its value here until the teacher picks again, and opens in Workshop */}
+                  {(c.mode && !levels().includes(c.mode) ? [...levels(), c.mode] : levels()).map((m) => (
+                    <option key={m} value={m}>{t(MODE_NAME[m])}</option>
+                  ))}
                 </select>
                 {c.mode && (
                   <label className="check">
