@@ -626,13 +626,13 @@ textarea { width: 100%; resize: vertical; }
   position: fixed; inset: 0; z-index: 40; background: var(--bg-shell); overflow-y: auto;
   display: flex; flex-direction: column; padding: 22px 32px 28px;
 }
-/* the welcome screen's backdrop (the owner, 21 December 2026): paper noise in two tones of the page's own colour with
-   fine specks, drifting up very slowly; one tile (360 px) every two minutes. Still for anyone who asks for less motion. */
+/* the welcome screen's backdrop (the owner, 21 December 2026): paper noise in two tones of the page's own colour, dense
+   with tiny specks cut like offcuts, drifting up very slowly; one tile (240 px) every 80 seconds. Still for anyone who asks for less motion. */
 .start.cs {
-  background: var(--bg-shell) url('/welcome/backdrop.svg') 0 0 / 360px 360px repeat;
-  animation: start-drift 120s linear infinite;
+  background: var(--bg-shell) url('/welcome/backdrop.svg') 0 0 / 240px 240px repeat;
+  animation: start-drift 80s linear infinite;
 }
-@keyframes start-drift { to { background-position: 0 -360px; } }
+@keyframes start-drift { to { background-position: 0 -240px; } }
 @media (prefers-reduced-motion: reduce) { .start.cs { animation: none; } }
 .start-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; row-gap: 6px; }
 .start-head .spacer { flex: 1; }
