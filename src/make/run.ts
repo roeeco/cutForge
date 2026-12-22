@@ -5,7 +5,7 @@
 import { useStore } from '../store/store';
 import type { Design, MakeSpec, MaterialProfile } from '../model/types';
 import { kernelNow } from '../sculpt/kernel';
-import { autoFacets, DEFAULT_FACETS, shapePolyhedron, splitPolyhedra, type Facets } from '../sculpt/polyhedron';
+import { boardsSculpt, autoFacets, DEFAULT_FACETS, shapePolyhedron, splitPolyhedra, type Facets } from '../sculpt/polyhedron';
 import { lostCount, offsetPolyForInside, reassemble, unfoldFlaps, unfoldSpecOf, type Lost, type MakeIssue } from '../model/reassemble';
 import { solidKey } from '../sculpt/build';
 import { unfold, type Unfolding, type UnfoldSpec } from '../model/unfold';
@@ -70,7 +70,8 @@ export function polyFor(d: Design, spec: Pick<MakeSpec, 'as' | 'facets' | 'lid'>
   const k = kernelNow();
   if (!k || !d.sculpt) return { P: null };
   const f = facetsFor(spec, d.material);
-  const whole = shapePolyhedron(k, d.sculpt, f.n, f.byShape);
+  const sculpt = spec.as === 'boards' ? boardsSculpt(d.sculpt) : d.sculpt;
+  const whole = shapePolyhedron(k, sculpt, f.n, f.byShape);
   if (!spec.lid || !Object.keys(whole.faces).length) return { P: whole };
   const b = polyBounds(whole);
   const cut = b.max[1] - spec.lid;
@@ -79,7 +80,7 @@ export function polyFor(d: Design, spec: Pick<MakeSpec, 'as' | 'facets' | 'lid'>
   const max = Math.max(0, Math.ceil(h - 1) - 1);
   const miss = { max, fit: Math.max(Math.min(2, max), Math.min(max, Math.round(h / 3))) };
   if (!(cut > b.min[1] + 1)) return { P: whole, lidMiss: miss };
-  const parts = splitPolyhedra(k, d.sculpt, cut, f.n, f.byShape);
+  const parts = splitPolyhedra(k, sculpt, cut, f.n, f.byShape);
   if (!parts) return { P: whole, lidMiss: miss };
   // the lid set down beside the box, 20 mm clear (ROADMAP.md §2 decision 1), its cut on the floor
   return { P: mergePoly(parts.box, movePoly(parts.lid, [b.max[0] - b.min[0] + 20, -cut, 0])) };

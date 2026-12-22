@@ -474,7 +474,7 @@ export type Connection = {
   flap: number | null;
   /** Fold direction seen from the material side of the parent. */
   foldDir: 'valley' | 'mountain';
-  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score where it folds towards the scored face and a perforation where it folds away from it (a lid's rims, the overhaul of 19 November); thin card is scored either way (`scoresBothWays`, 18 December 2026), unless the design's `backFold` says otherwise. */
+  /** How a crease is cut (milestone 85): a score, a perforation, or a cut-crease for board a score barely marks. Absent: automatic, a score, or a perforation where it folds away from the scored face (a lid's rims) and the design's `backFold` perforates those. */
   crease?: 'score' | 'perf' | 'cutcrease';
   /**
    * The joint the student (or the template) asked for. When the angle or
@@ -615,7 +615,7 @@ export type EdgeFlap = {
   r?: number;
   /** How far it is folded in the model (degrees; 0: flat beside its board). */
   angle?: number;
-  /** Folded towards the board's material side (`in`) or away from it (`out`, cut as a perforation, except on thin card: `scoresBothWays`). */
+  /** Folded towards the board's material side (`in`) or away from it (`out`: creased too, or perforated by the design's `backFold`). */
   dir?: 'in' | 'out';
   /** A hang tab's hole. */
   hole?: 'round' | 'euro';
@@ -708,8 +708,8 @@ export type Design = {
   noAutoSeams?: string[];
   /**
    * How a fold left automatic is cut where it bends away from the scored face (the Cut plan's choice, owner 19
-   * December 2026): scored too, or perforated. Absent: each board's own preference (`scoresBothWays`: thin card is
-   * scored, greyboard and corrugated perforated). A fold's own `crease` wins over it. Cleared when the board changes.
+   * December 2026): scored too, or perforated. Absent: scored, on every board (owner, 22 December 2026: perforated folds
+   * are too fragile). A fold's own `crease` wins over it. Cleared when the board changes.
    */
   backFold?: 'score' | 'perf';
   /** Trays: bases extruded into walls on every edge (see src/model/trays.ts). */
@@ -897,6 +897,8 @@ export type Shape3 = {
   top?: number;
   /** Torus: tube diameter (mm). */
   tube?: number;
+  /** Torus: its tube square in section (`boardsSculpt`: a ring as it is built from boards). Worked out for Make, never saved. */
+  squareTube?: true;
   /** Box and prism (milestone 121): the top's width and depth as fractions of the base's (a frustum). Absent: [1, 1]. */
   taper?: [number, number];
   /** Diamond (milestone 121): the crown's height (mm, the rest of the height is the pavilion) and the table's width as a fraction of the girdle's. */

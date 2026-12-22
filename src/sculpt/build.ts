@@ -181,7 +181,7 @@ function leafBody(k: Kernel, s: Shape3): Manifold {
       const tube = s.tube ?? h;
       const R = w / 2 - tube / 2;
       if (!ok(tube) || !ok(R) || !ok(d)) return Manifold.ofMesh(emptyMesh(k));
-      const ring = CrossSection.circle(tube / 2, segs(tube / 2))
+      const ring = (s.squareTube ? CrossSection.square([tube, tube], true) : CrossSection.circle(tube / 2, segs(tube / 2)))
         .translate([R, 0])
         .revolve(segs(w / 2));
       return ring.scale([1, d / w, 1]).translate([0, 0, tube / 2]);

@@ -418,7 +418,7 @@ export function defaultPrefs(raw: string | null, search = ''): ViewPrefs {
     /* a broken save: the defaults */
   }
   if (new URLSearchParams(search).has('guided')) p.guidedPreview = true;
-  // Guided and Quick build are hidden for now (easy/mode.ts OFFERED_LEVELS): a browser that saved one opens in Workshop
+  // Guided and Quick build are hidden for now (easy/offered.ts OFFERED_LEVELS): a browser that saved one opens in Workshop
   if (p.mode !== 'workshop') p.mode = 'workshop';
   return p;
 }
@@ -637,6 +637,8 @@ type State = {
   lang: Lang;
   grow: GrowOptions;
   needsMaterial: boolean;
+  /** The welcome screen was asked for its *Your designs* (the design menu): it opens with the list unfolded and in view. */
+  startAtDesigns?: boolean;
   /** `paused`: another tab changed this design, and nothing is saved until the student chooses (milestone 136). */
   saveState: 'idle' | 'saving' | 'saved' | 'failed' | 'paused';
   exportOpen: boolean;

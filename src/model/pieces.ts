@@ -362,21 +362,11 @@ export function foldToward(d: Design, parentId: string, childId: string): 1 | -1
 }
 
 /**
- * Does a board's laser score fold both ways? Thin card does (owner, 18 December 2026: a carton's, sleeve's and drawer
- * shell's corners and a ring box's sloped front came out perforated, laid outside up, while their flaps were scored);
- * greyboard and corrugated fold only towards their score, and are perforated where they fold away from it.
+ * How folds that bend away from the scored face are cut, on every board that folds: creased like the rest, unless the
+ * Cut plan's choice perforates them. (Greyboard and corrugated were perforated there by default until 22 December 2026:
+ * the owner found perforated folds too fragile.)
  */
-export const scoresBothWays = (m: Pick<MaterialProfile, 'kind' | 'thickness'>) => m.kind === 'card' && m.thickness <= SCORE_BOTH_MAX + 1e-9;
-/** The thickest card (mm) whose score folds both ways: boxboard up to 0.6 and the 0.5 card, not 1 mm greyboard. */
-export const SCORE_BOTH_MAX = 0.8;
-
-/** Is a board scored where it folds away from its score, in this design: the Cut plan's choice (`backFold`), else the board's own preference. */
-export function scoresBackIn(d: Pick<Design, 'backFold'>, m: Pick<MaterialProfile, 'kind' | 'thickness'>): boolean {
-  return d.backFold ? d.backFold === 'score' : scoresBothWays(m);
-}
-
-/** The Cut plan's choice as it stands: the design's own, else the working board's preference. */
-export const backFoldOf = (d: Pick<Design, 'backFold' | 'material'>): 'score' | 'perf' => d.backFold ?? (scoresBothWays(d.material) ? 'score' : 'perf');
+export const backFoldOf = (d: Pick<Design, 'backFold'>): 'score' | 'perf' => d.backFold ?? 'score';
 
 /** A fold's parent and child boards (the parent's net carries the fold's strip). */
 function foldEnds(c: Connection): { parent: string; child: string } {
@@ -390,14 +380,12 @@ function foldsBack(d: Design, c: Connection, parentXf: Xform2): boolean {
   return foldToward(d, parent, child) * faceOf(d, parent, parentXf) < 0;
 }
 
-/** How a fold's crease is cut: the student's choice, else a perforation where it folds away from the scored face (null: a score), unless the board is scored that way too (`scoresBackIn`). */
+/** How a fold's crease is cut: the student's own choice for it, else a score (null), or a perforation where it folds away from the scored face and the Cut plan perforates those (`backFoldOf`). */
 export function creaseOf(d: Design, c: Connection, parentXf: Xform2): 'perf' | 'cutcrease' | null {
   if (c.kind !== 'fold') return null;
   if (c.crease === 'score') return null;
   if (c.crease) return c.crease;
-  if (!foldsBack(d, c, parentXf)) return null;
-  const { parent, child } = foldEnds(c);
-  return scoresBackIn(d, matOf(d, parent)) && scoresBackIn(d, matOf(d, child)) ? null : 'perf';
+  return backFoldOf(d) === 'perf' && foldsBack(d, c, parentXf) ? 'perf' : null;
 }
 
 /**
@@ -519,9 +507,8 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const h of own.holes) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const h of [...ex.holes, ...ex.linerHoles]) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const s of ex.scores) {
-        // a flap that folds away from the scored face (a lid's): perforated so it folds that way (the overhaul of 19
-        // November), unless the board is scored that way too (thin card, 18 December 2026; the Cut plan's choice)
-        if (s.toward && s.toward * faceOf(d, panelId, xf) < 0 && !scoresBackIn(d, matOf(d, panelId))) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
+        // a flap that folds away from the scored face (a lid's): perforated where the Cut plan's choice says so
+        if (backFoldOf(d) === 'perf' && s.toward && s.toward * faceOf(d, panelId, xf) < 0) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
         else contours.push({ op: 'score', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });
       }
       for (const s of ex.lines) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });
@@ -557,7 +544,7 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       const tf = (q: P2) => applyX(gx.xf, q);
       if (band.strip) polys.push([toRing(band.strip.map(tf))]);
       // a crease cut as a perforation or a cut-crease (milestone 85): dashes on the CUT layer instead of a score;
-      // left automatic, a fold that turns away from the scored face is perforated (a lid's rims fold outwards)
+      // left automatic, a fold that turns away from the scored face (a lid's rims) follows the Cut plan's choice
       const crease = creaseOf(d, c, gx.xf);
       const dash = crease ? lineDashes(matOf(d, band.child))[crease === 'perf' ? 'perf' : 'crease'] : null;
       for (const ln of band.scores)

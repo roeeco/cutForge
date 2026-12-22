@@ -3943,3 +3943,9 @@ Verification for the first release included English and Hebrew catalog checks, o
   Quick build itself hides are gone with the level.
 - **Fixed, found by them** (`SculptCard.tsx`): a cylinder or a ball has no *Corners & taper*, so a side opened on it was
   neither listed on its card nor closed from there. It is listed now, with a test.
+
+## Creases by default, a ring from boards, and the browser suite caught up (22 December 2026) ✅
+- Folds are creased by default on every board, *Perforate* second (DECISIONS.md). Goldens and fingerprints of corrugated designs changed in their fold marks only.
+- *Your designs* opens its list and scrolls to it. A plywood or corrugated ring is made as a square-sectioned frame (`tests/ringBoards.test.ts`).
+- Browser tests caught up with the welcome screen's materials, the folding card sections, the closed top as first lid and the kerf taken off in the file; Guided's and Quick build's skip while hidden.
+- Open: `preset-sheet.spec.ts` lists pictures that look alike. *Crate* really does show the same picture and name as *Open box*; the rest need a look.

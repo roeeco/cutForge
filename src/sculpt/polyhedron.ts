@@ -38,6 +38,16 @@ function onGrid(s: Shape3): Shape3 {
   return { ...s, at, ...(size ? { size } : {}) };
 }
 
+/**
+ * The shapes as they are built from boards: a ring's tube is made square, a flat frame with a top, a bottom and walls
+ * out and in. With a round tube cut to six faces, the boards leaning in round its hole ran into each other at every
+ * size, so a ring could not be made (the owner, 22 December 2026: a rougher shape will do).
+ */
+export function boardsSculpt(sc: Sculpt): Sculpt {
+  if (!Object.values(sc.shapes).some((s) => s.kind === 'torus')) return sc;
+  return { ...sc, shapes: Object.fromEntries(Object.entries(sc.shapes).map(([id, s]) => [id, s.kind === 'torus' ? { ...s, squareTube: true as const } : s])) };
+}
+
 /** A copy of the shapes with every curved one cut into flat facets: its own count, `byShape`'s, or `facets`. */
 export function facetedCopy(sc: Sculpt, facets: Facets, byShape: Record<string, number> = {}): Sculpt {
   const shapes: Sculpt['shapes'] = {};
@@ -65,7 +75,8 @@ export function facetedCopy(sc: Sculpt, facets: Facets, byShape: Record<string, 
  * Undefined for a shape with no curve.
  */
 export function autoFacets(s: Shape3, as: 'fold' | 'boards', m: { thickness: number }): number | undefined {
-  const r = curveRadius(s);
+  // a ring from boards is a square-sectioned frame (`boardsSculpt`): its sides go round the ring, not the tube
+  const r = as === 'boards' && s.kind === 'torus' ? (s.size?.[0] ?? 40) / 2 : curveRadius(s);
   if (r === undefined || !(r > 0)) return undefined;
   const t = m.thickness;
   const fold = as === 'fold';
@@ -74,7 +85,8 @@ export function autoFacets(s: Shape3, as: 'fold' | 'boards', m: { thickness: num
   const narrow = fold ? Math.max(6 * t, 4) : Math.max(8 * t, 20);
   // a doubly curved face may be wider: its count squares the faces to glue
   const wide = fold ? (doubly ? 35 : 25) : 60;
-  const least = round ? 4 : 6, most = fold ? (doubly ? 16 : 24) : 12;
+  // (a ring of boards at most 8: with more, the flaps round its hole on corrugated run past the boards they meet)
+  const least = round ? 4 : 6, most = fold ? (doubly ? 16 : 24) : s.kind === 'torus' ? 8 : 12;
   // the kernel cuts a sphere in multiples of 4
   const step = s.kind === 'sphere' || s.kind === 'halfsphere' ? 4 : 2;
   const turn = 2 * Math.PI * r;
@@ -203,7 +215,7 @@ function roleOf(s: Shape3, n: V, c: V, N: number, segPts: { id: string; pts: P2[
       const around = Math.atan2(c[1], c[0]);
       const radial = n[0] * Math.cos(around) + n[1] * Math.sin(around);
       const tube = Math.atan2(n[2], radial);
-      return { role: `f${wrap(Math.round(around / step), N)}.${wrap(Math.round(tube / step), N)}`, facetOf: 'curved' };
+      return { role: `f${wrap(Math.round(around / step), N)}.${s.squareTube ? wrap(Math.round(tube / (Math.PI / 2)), 4) : wrap(Math.round(tube / step), N)}`, facetOf: 'curved' };
     }
     case 'extrude': {
       if (up > 1 - 1e-6) return { role: 'top' };

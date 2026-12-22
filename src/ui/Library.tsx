@@ -63,10 +63,13 @@ export function Library({
   defaultOpen = false,
   open: controlledOpen,
   onOpenChange,
+  onReady,
 }: {
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** The list has been read and is drawn. */
+  onReady?: () => void;
 } = {}) {
   const t = useT();
   const lang = useStore((s) => s.lang);
@@ -90,6 +93,11 @@ export function Library({
       })
       .catch(() => setList({ live: [], deleted: [] }));
   useEffect(() => void reload(), []);
+  const read = !!list;
+  useEffect(() => {
+    if (read) onReady?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [read]);
   if (!list || (!list.live.length && !list.deleted.length)) return null;
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const card = (m: DesignMeta, i: number) => {

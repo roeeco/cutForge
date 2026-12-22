@@ -2,7 +2,7 @@
 // says first whether the design is ready to cut, stale after shape edits, unmade/empty, or blocked by kerf compensation.
 import { useMemo } from 'react';
 import { useStore, useT } from '../store/store';
-import { backFoldCount, backFoldOf, scoresBothWays } from '../model/pieces';
+import { backFoldCount, backFoldOf } from '../model/pieces';
 import { navigateSculptStep } from '../ui/steps';
 import { pressOutcome } from '../ui/MakeButtons';
 import { Segmented } from '../ui/NumField';
@@ -100,15 +100,13 @@ export function CutCard() {
   );
 }
 
-/** Score or perforate the folds that bend away from the scored face; only where the design has some. */
+/** Crease (the default) or perforate the folds that bend away from the scored face; only where the design has some. */
 function BackFoldChoice() {
   const t = useT();
   const d = useStore((s) => s.design);
   const n = useMemo(() => backFoldCount(d), [d]);
   if (!n) return null;
   const value = backFoldOf(d);
-  const best = scoresBothWays(d.material) ? 'score' : 'perf';
-  const material = t(d.material.nameKey as 'mat.ply3');
   return (
     <div className="cut-backfold" data-testid="cut-backfold" data-n={n}>
       <Segmented
@@ -117,7 +115,7 @@ function BackFoldChoice() {
         options={(['score', 'perf'] as const).map((o) => ({ value: o, label: t(`cut.backFold.${o}`), testId: `cut-backfold-${o}` }))}
         onChange={(o) => useStore.getState().apply((x) => void (x.backFold = o))}
       />
-      <p className="note">{t(best === 'score' ? 'cut.backFold.bestScore' : 'cut.backFold.bestPerf', { material })}</p>
+      <p className="note">{t('cut.backFold.help')}</p>
     </div>
   );
 }

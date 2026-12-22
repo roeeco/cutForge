@@ -41,7 +41,7 @@ export function LevelSwitch() {
       window.removeEventListener('keydown', key);
     };
   }, [open]);
-  // one level offered (easy/mode.ts OFFERED_LEVELS): nothing to switch
+  // one level offered (easy/offered.ts OFFERED_LEVELS): nothing to switch
   if (prefs.modeLocked || levels(prefs).length < 2) return null;
   if (wide)
     return (

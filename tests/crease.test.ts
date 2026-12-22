@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { addRootPanel, addTray, autoConnect, createDesign, setConnection, setMaterial, setTrayKinds, solve } from '../src/model/ops';
 import { boxRecipe, dividerLine } from '../src/easy/recipes';
 import { MATERIALS } from '../src/model/materials';
-import { backFoldCount, backFoldOf, buildPieces, creaseOf, faceOf, scoresBothWays } from '../src/model/pieces';
+import { backFoldCount, backFoldOf, buildPieces, creaseOf, faceOf } from '../src/model/pieces';
 import { profileById } from '../src/model/boards';
 import { creaseDepths } from '../src/model/crease';
 import { flattenContour, IDENTITY } from '../src/geom/vec';
@@ -156,10 +156,10 @@ describe('a glue flap folds about the middle of its corner too', () => {
   });
 });
 
-describe('a lid folds its rims the other way: perforated, not mirrored', () => {
+describe('a lid folds its rims the other way: creased like the box, not mirrored', () => {
   const pentagon = { kind: 'regular' as const, x0: 0, z0: 0, x1: 120, z1: 120, sides: 5 };
   for (const m of FOLDING)
-    it(`${m.id}: the box's folds are scored, the lid's are ${scoresBothWays(m) ? 'scored too (thin card folds both ways)' : 'perforated'}`, () => {
+    it(`${m.id}: the box's folds are scored, and the lid's too`, () => {
       const d = createDesign(m);
       boxRecipe(d, pentagon, 50, 'lid');
       solve(d);
@@ -168,14 +168,9 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
       const pieces = buildPieces(d);
       const lid = pieces.find((p) => p.panels.some((q) => q.panelId === lidTray.baseId))!;
       const box = pieces.find((p) => p.panels.some((q) => q.panelId === d.trays[lidTray.lidOf!].baseId))!;
-      if (scoresBothWays(m)) {
-        // the owner, 18 December 2026: a laser score in thin card folds either way, so the lid's rims are scored
-        expect(lid.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
-        expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
-      } else {
-        expect(lid.contours.filter((c) => c.op === 'score')).toHaveLength(0);
-        expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length).toBeGreaterThan(10);
-      }
+      // the owner, 22 December 2026: perforated folds are too fragile, so a crease is the default on every board
+      expect(lid.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
+      expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
       expect(box.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
       expect(box.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
       // the lid's board lies with its material on the sheet's other face
@@ -210,31 +205,33 @@ describe('a lid folds its rims the other way: perforated, not mirrored', () => {
     autoConnect(d);
     const lidTray = Object.values(d.trays).find((x) => x.lidOf)!;
     const fold = Object.values(d.connections).find((c) => c.grown && c.trayId === lidTray.id)!;
-    expect(creaseOf(d, fold, IDENTITY)).toBe('perf');
+    expect(creaseOf(d, fold, IDENTITY)).toBe(null);
+    setConnection(d, fold.id, { crease: 'perf' });
+    expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
     setConnection(d, fold.id, { crease: 'score' });
     expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe(null);
     setConnection(d, fold.id, { crease: 'cutcrease' });
     expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('cutcrease');
     setConnection(d, fold.id, { crease: undefined });
-    expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
+    expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe(null);
   });
 
-  it('thin card scores a fold either way unless the student asks otherwise; greyboard perforates as corrugated does', () => {
-    for (const [m, auto] of [[CARD, null], [profileById('card-0.6')!, null], [profileById('grey-1')!, 'perf']] as const) {
+  it('thin card and greyboard score a fold either way unless the student asks otherwise', () => {
+    for (const m of [CARD, profileById('card-0.6')!, profileById('grey-1')!]) {
       const d = createDesign(m);
       boxRecipe(d, { kind: 'rect', x0: 0, z0: 0, x1: 120, z1: 80 }, 40, 'lid');
       solve(d);
       autoConnect(d);
       const lidTray = Object.values(d.trays).find((x) => x.lidOf)!;
       const fold = Object.values(d.connections).find((c) => c.grown && c.trayId === lidTray.id)!;
-      expect(creaseOf(d, fold, IDENTITY)).toBe(auto);
+      expect(creaseOf(d, fold, IDENTITY)).toBe(null);
       setConnection(d, fold.id, { crease: 'perf' });
       expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe('perf');
     }
   });
 });
 
-describe("the Cut plan's choice: score or perforate the folds that bend away from the score (owner, 19 December 2026)", () => {
+describe("the Cut plan's choice: crease or perforate the folds that bend away from the score (owner, 19 and 22 December 2026)", () => {
   const lidBox = (m: (typeof MATERIALS)[number]) => {
     const d = createDesign(m);
     boxRecipe(d, { kind: 'rect', x0: 0, z0: 0, x1: 120, z1: 80 }, 40, 'lid');
@@ -249,29 +246,22 @@ describe("the Cut plan's choice: score or perforate the folds that bend away fro
     return { d, fold, lidLines };
   };
 
-  it("each board's preference by default: thin card scored, greyboard and corrugated perforated", () => {
-    expect(backFoldOf(createDesign(CARD))).toBe('score');
-    expect(backFoldOf(createDesign(profileById('grey-1')!))).toBe('perf');
-    expect(backFoldOf(createDesign(CORR16))).toBe('perf');
+  it('a crease by default on every board', () => {
+    for (const m of [CARD, profileById('grey-1')!, CORR16, CORR4]) expect(backFoldOf(createDesign(m))).toBe('score');
   });
 
-  it('perforate on card, score on corrugated: every fold bending away follows, a fold set by hand keeps its own', () => {
-    const card = lidBox(CARD);
-    expect(card.lidLines().perfs).toBe(0);
-    card.d.backFold = 'perf';
-    expect(creaseOf(card.d, card.fold, IDENTITY)).toBe('perf');
-    expect(card.lidLines().scores).toBe(0);
-    expect(card.lidLines().perfs).toBeGreaterThan(10);
-    setConnection(card.d, card.fold.id, { crease: 'score' });
-    expect(creaseOf(card.d, card.d.connections[card.fold.id], IDENTITY)).toBe(null);
-
-    const corr = lidBox(CORR16);
-    expect(corr.lidLines().scores).toBe(0);
-    corr.d.backFold = 'score';
-    expect(creaseOf(corr.d, corr.fold, IDENTITY)).toBe(null);
-    expect(corr.lidLines().perfs).toBe(0);
-    expect(corr.lidLines().scores).toBeGreaterThan(0);
-  });
+  for (const m of FOLDING)
+    it(`${m.id}: Perforate changes every fold bending away; one set by hand keeps its own`, () => {
+      const { d, fold, lidLines } = lidBox(m);
+      expect(lidLines().perfs).toBe(0);
+      expect(lidLines().scores).toBeGreaterThan(0);
+      d.backFold = 'perf';
+      expect(creaseOf(d, fold, IDENTITY)).toBe('perf');
+      expect(lidLines().scores).toBe(0);
+      expect(lidLines().perfs).toBeGreaterThan(10);
+      setConnection(d, fold.id, { crease: 'score' });
+      expect(creaseOf(d, d.connections[fold.id], IDENTITY)).toBe(null);
+    });
 
   it('counts the lines it changes: a lidded box has some, an open tray none; a change of board clears the choice', () => {
     const { d } = lidBox(CARD);
@@ -280,7 +270,7 @@ describe("the Cut plan's choice: score or perforate the folds that bend away fro
     d.backFold = 'perf';
     setMaterial(d, CORR16);
     expect(d.backFold).toBeUndefined();
-    expect(backFoldOf(d)).toBe('perf');
+    expect(backFoldOf(d)).toBe('score');
   });
 });
 

@@ -13,7 +13,7 @@ import { isOpenKey } from '../make/faces';
 import { kernelNow, scope, type Kernel } from './kernel';
 import { buildSolid, footprint } from './build';
 import { worldBox } from './box';
-import { autoFacets, DEFAULT_FACETS, shapePolyhedron } from './polyhedron';
+import { boardsSculpt, autoFacets, DEFAULT_FACETS, shapePolyhedron } from './polyhedron';
 import { computeSculptStats, type SculptStats } from './stats';
 import { SHAPES_MISSION_METAS, type ShapesMissionMeta } from './missionDefs';
 import { registerShapesGoals } from '../net/submit';
@@ -1188,7 +1188,7 @@ function computeOpenFaceFlags(k: Kernel, d: Design): { openTopFace: boolean; has
     const P = scope(() =>
       shapePolyhedron(
         k,
-        d.sculpt!,
+        as === 'boards' ? boardsSculpt(d.sculpt!) : d.sculpt!,
         (s) => autoFacets(s, as, d.material) ?? (as === 'fold' ? DEFAULT_FACETS.card : DEFAULT_FACETS.boards),
       ),
     );
