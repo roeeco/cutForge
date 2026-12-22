@@ -125,14 +125,42 @@ test('a divider leans, from its card or its red ring; it has no blue ring; one c
     });
     cf.store.getState().select({ kind: 'panel', id: b });
   }, ids.b);
-  // the leaning one and the new one run into each other (no slots across a lean): the edit is refused, and made anyway
-  await expect(page.getByTestId('edit-note')).toHaveAttribute('data-kind', 'refused');
-  await expect(page.getByTestId('edit-note')).toContainText('run into each other');
-  await page.getByTestId('edit-keep').click();
+  // plywood is stiff enough to slot across a lean (7a): the new one is made at once, half-slotted with both
+  await expect(page.getByTestId('edit-note')).toHaveCount(0);
+  const laps = Object.values((await design(page)).connections as Record<string, any>).filter((c) => c.kind === 'halflap' && c.geom);
+  expect(laps).toHaveLength(2);
   await expect(page.getByTestId('div-tilt')).toBeDisabled();
   await expect(page.getByTestId('div-tilt-crossing')).toBeVisible();
   expect(await handle(page, 'placed-tilt-ring')).toBeNull();
   d = await design(page);
   expect(d.panels[ids.b].place.tilt).toBeUndefined();
   expect(errors).toEqual([]);
+});
+
+test('card: a divider across a leaning one runs into it; the edit is refused, and made anyway when asked', async ({ page }) => {
+  await page.goto('/');
+  await pickMaterial(page, 'card-0.5');
+  await page.getByTestId('start-go').click();
+  const base = await S<string>(page, () => {
+    const cf = (window as any).__cutforge;
+    let base = '';
+    cf.store.getState().apply((d: any) => {
+      base = cf.ops.addRootPanel(d, -80, 55, 160, 110);
+      cf.ops.addTray(d, base, 45);
+      const a = cf.ops.addDividerLine(d, base, { x: 50, y: 10 }, { x: 50, y: 100 }, 35);
+      cf.ops.setPlacedTurn(d, a, { tilt: 12 });
+    });
+    return base;
+  });
+  const boards = async () => (await design(page)).order.length;
+  const had = await boards();
+  await S(page, (b: string) => {
+    const cf = (window as any).__cutforge;
+    cf.store.getState().apply((d: any) => void cf.ops.addDividerLine(d, b, { x: 5, y: 55 }, { x: 155, y: 55 }, 35));
+  }, base);
+  await expect(page.getByTestId('edit-note')).toHaveAttribute('data-kind', 'refused');
+  await expect(page.getByTestId('edit-note')).toContainText('run into each other');
+  expect(await boards()).toBe(had);
+  await page.getByTestId('edit-keep').click();
+  await expect.poll(boards).toBe(had + 1);
 });
