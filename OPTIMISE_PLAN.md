@@ -1,178 +1,164 @@
-# Optimise: rework a card or corrugated design as packaging (concept, steps O0–O6)
+# Optimise: rebuild a card or corrugated design with far fewer glue flaps (concept, steps O0–O6)
 
-Status: concept, 2026-12-21, at `ac3006c`. Nothing here is built. The questions for the owner are in §8.
+Status: concept, second version, 2026-12-22. Nothing in the app is changed; the numbers come from throwaway tests with the
+app's own engine. The questions for the owner are in §7.
 
-The owner, 21 December 2026: *"a new optimise button for cardboard and cardstock. this won't just find a matching
-preset or split dielines - this will rework the design completely to accommodate packaging design standards by keeping
-in place all added features. the main goal is to have very few glue flaps, preferably one dieline and extremely
-efficient in material waste."*
+The owner:
+
+- 21 December: *"this won't just find a matching preset or split dielines - this will rework the design completely to
+  accommodate packaging design standards by keeping in place all added features. the main goal is to have very few glue
+  flaps, preferably one dieline and extremely efficient in material waste."*
+- 22 December: *"i do not want to convert glue to locks, just reduce the use of flaps considerably by offering much more
+  agile dieline engine that recreates the 3d sketch and the dieline within an optimised optional button process."*
+- 22 December: *"lock are fine when user defines them as the connection type, otherwise the default is glue flaps."*
+
+The first version of this plan cut glue by swapping it for locks. That is dropped.
 
 ## 0. The idea
 
-1. The design says **what** the package must do: its spaces, sizes, openings, dividers, windows, text. How it is cut and
-   joined today is thrown away.
-2. The app works out a new construction for that same package: which boards stay folded together, what holds each edge
-   that is cut, and where the dividers come from.
-3. It changes the student's own boards, not a fresh copy of a preset. Every window, text and picture stays on its board.
-4. It shows one result beside the current design, with what got better and what it costs. One press applies it, one undo
-   takes it back.
-5. A result that would lose a feature is never shown.
+1. The student designs as today. *Optimise* is an optional button; nothing changes until it is pressed.
+2. It reads what the package must be (spaces, sizes, openings, dividers, windows, text) and forgets how it was built.
+3. It **builds the 3D model again** from new boards, and with it a new dieline: other folds, walls cut in other places,
+   dividers folded out of the walls.
+4. It puts a glue flap **only on the edges that need one**.
+5. The student sees both side by side and takes it or leaves it. One undo brings the old design back.
 
-## 1. What the app does today, and where it stops
+## 1. Why there are so many flaps today
 
-Measured with the app's own engine on a box 120 × 80 × 50 mm inside. "Best offer" is the first style *known packaging
-styles fit* calls better.
+**The app joins every pair of boards that touch.** `autoConnect` puts a flap on each edge that is not a fold, needed or
+not. On the open box that is 4; each divider adds 3 more.
 
-| Design (card 0.5 mm) | Now: pieces / glue flaps / board | Best offer today |
-| --- | --- | --- |
-| Open box, folded | 1 / 4 / 315 cm² | 1 / 0 / 340 cm² (locking tray) |
-| Same, as five boards | 5 / 8 / 351 cm² | 1 / 0 / 340 cm² |
-| Lift-off lid | 2 / 8 / 467 cm² | 1 / 1 / 551 cm² (tuck carton) |
-| One divider | 2 / 7 / 360 cm² | 2 / **3** / 385 cm² |
-| Two dividers | 3 / 10 / 405 cm² | 3 / **6** / 430 cm² |
-| Extra board grown on a wall | 1 / 4 / 363 cm² | **none in place**: the board would be lost |
-| Two boxes | 2 / 8 / 624 cm² | **none in place**: only one of them can be swapped |
-| L-shaped box | 1 / 5 / 347 cm² | **none**: not read as a box |
+Most of those edges would stay shut without one. When both ends of an edge are already held by a neighbouring board, the
+edge cannot open. So the question is not only which edges to fold, but which of the rest need glue at all.
 
-- **Plain boxes are already served** by `src/templates/dielines.ts`. Optimise must win on the rest of the table.
-- The offer builds a preset afresh and carries shapes over (`swapForDieline`), so whatever the preset has no place for
-  blocks it (`scopeBox`, `leftBehind`).
-- *Use less board* (`planSaveMaterial`) works against this goal: it saves board by **cutting folds**, which adds pieces
-  and glue.
-- The offer compares the board in the pieces, not the sheet they use up. A tuck carton of this size fills only 56% of
-  the rectangle round it, and nothing says so.
+An edge goes without a flap only when both of these hold:
 
-## 2. The finding that shapes the design
+- **Rigid:** with the folds and flaps that are left, no board can move.
+- **Shut:** at each end of the edge, a third board is joined to both of its boards, so the corner there cannot open.
 
-**Unfolding a box another way never removes a glue flap.** One piece of *F* boards has *F − 1* folds, so *E − F + 1* of
-its *E* edges are always left to hold: 4 on an open box, 6 on the L-shaped one, 3 more for every divider glued in. The
-table above follows this (the L-shaped box glues five of its six and leaves one unheld).
+## 2. What that gives
 
-So there are two separate jobs, and a good result needs both:
+Every joint below is a fold or an ordinary glue flap. No locks.
 
-| Job | Decides | Example, 120 × 80 × 50 |
-| --- | --- | --- |
-| **Which edges stay folded** | pieces, and the rectangle the blank takes | a lidded box has 384 nets; their blanks run from 572 to 1160 cm² for the same box |
-| **What holds the other edges** | glue flaps | the same open tray: 4 glued corners, or 4 slit locks and no glue (315 → 340 cm² on card, 327 → 329 on 1.6 mm corrugated) |
+| Box (120 × 80 × 50 unless said) | Flaps now | Flaps after | Pieces | How sure |
+| --- | --- | --- | --- | --- |
+| Open box | 4 | **2** | 1 → 1 | Built in the app's engine, card and corrugated: passes every check |
+| One divider | 7 | **4** | 2 → 1 | Built in the engine: folds in one piece, two warnings left (§4) |
+| Two dividers | 10 | **6** | 3 → 1 | A flat net found by a search; not built |
+| Two boxes side by side, sharing a wall | 8 | **4** | 2 → 1 | A flat net found by a search; not built |
+| L-shaped box | 5, and one edge loose | **3** | 1 | Counted only; no net looked for |
 
-The only other way to have fewer edges to hold is to have fewer boards: join boards that lie in one plane, drop a board
-doubled for no reason, share one wall between two boxes that touch.
+![The open box and the box with a divider, now and reworked](docs/optimise/flaps-before-after.svg)
 
-## 3. A worked example no preset can give
+Board and waste, for the two that were built:
 
-A tray with one divider a third of the way along. The divider is cut out of the front wall's lining and swings into place
-as the front rolls over; its tongue goes through a slit in the back wall.
-
-![A tray with one divider, now and reworked](docs/optimise/one-divider-tray.svg)
-
-| Card 0.5 mm | Now | Two pieces | One piece |
+| | Board now | Board after | Boxes on a sheet, now → after |
 | --- | --- | --- | --- |
-| Pieces | 2 | 2 | **1** |
-| Glue flaps | 7 | **0** | **0** |
-| Board | 360 cm² (measured) | about 375 cm² | about 400 cm² |
-| Boxes on a 500 × 300 sheet | 2 (measured) | 2 | 2, by its outline |
+| Open box, card 0.5 | 315 cm² | 309 cm² | 2 → 2 |
+| Open box, corrugated 1.6 | 327 cm² | 323 cm² | 4 → 4 |
+| One divider, card 0.5 | 360 cm² | 352 cm² | 2 → 2 |
+| One divider, corrugated 1.6 | 376 cm² | 371 cm² | 4 → **2** |
 
-*Two pieces* is the locking tray with the divider's tongues through slits. The last two columns are worked out by hand;
-they need a cardboard mock-up before anything is built.
+Both came out with slightly less board. But a single long piece can waste more of the sheet, as the last row
+shows, so the sheet is always checked too (§5).
 
-It also shows that **one piece is not always the least waste**. On corrugated 1.6 mm (600 × 400 sheet) the longer blank
-drops the count from 4 boxes a sheet to about 2, and there the two-piece answer is better. And it has limits: the divider
-must have as much wall beside it as the box is deep, so a divider in the middle of this box cannot be made this way.
+**Not proved yet:** that these hold in the hand. An edge with no flap may bow open on a long wall, or let a heavy load
+push the base down. The longest edge that may go without one has to come from cardboard tests, for each board (O0).
 
-## 4. How it works
+## 3. How it works
 
 | Stage | What happens | Built on |
 | --- | --- | --- |
-| **1. Read** | Boards and where they meet become a graph, whatever they were built from, dividers included | new; `recogniseFreehandBox`, `trayRing` and `polyhedron.ts` as guides |
-| **2. Brief** | What must stay is listed (§5) | new |
-| **3. Simplify** | Boards in one plane joined, touching walls shared, needless doubles dropped | new |
-| **4. Nets** | Every way of keeping it in one piece, or the best few above about 9 boards; overlaps and blanks too big for the sheet dropped | `unfold.ts` ideas; all 384 nets of a lidded box took 17 ms here |
-| **5. Holds** | Each cut edge gets the first that fits: nothing needed · tuck · slit lock · gusset · rolled wall · interlocking bottom · glue | `closures.ts`, `cartonRules.ts`, `foldover.ts`, `seams.ts` |
-| **6. Inside** | Dividers: folded out of a lining, else one folded strip for all of them, else tongues in slits | the strip exists as a preset; the lining cut is new |
-| **7. Check** | The best few are really built, solved and checked; any that fails is dropped | `solve`, `validate`, `foldIssues`, `prepareExport`, `previewLayout`'s checks |
-| **8. Rank** | §6 | `nest.ts` |
+| **1. Read** | Boards and where they meet, however they were made | new; `freehandBox.ts` as a guide |
+| **2. List** | Everything that must stay (§6) | new |
+| **3. Simplify** | Boards in one plane joined into one, touching walls shared, doubles dropped | new |
+| **4. Cut walls** | Where a divider meets a wall, the wall may be cut there, so the divider folds out of it | new |
+| **5. Search** | Which edges fold, which are glued, which are left: fewest flaps first, then one piece, then least sheet. The flat piece must not overlap itself, with room for each flap | new; `unfold.ts` has the flat layout |
+| **6. Rebuild** | New boards and joints, in 3D and flat together | `seamNet.ts`, the engine under *Fold it* |
+| **7. Put back** | Windows, text and pictures return to the same place in 3D | `reassemble.ts` does this for shapes |
+| **8. Check** | The app's own checks on the best few; any that fails is dropped | `validate`, `foldIssues`, `prepareExport` |
 
-- Stages 1–6 are plain geometry and fast. Stage 7 is the slow one (building a known style took about 0.17 s on
-  average here), so only about 10 finalists reach it, off the main thread.
-- The named styles are not thrown away: a tuck carton or a mailer is one combination of net and holds, so they are
-  starting points for the search and a floor for it. Optimise never gives a worse answer than today's offer.
-- The same design always gives the same answer (no randomness that is not seeded).
+- ***Fold it* is the right engine to build on.** It takes any set of faces, any folds, and edges with no joint. Built
+  the ordinary way, by growing boards off each other, the same open box failed on card: the engine took a side wall for a
+  lid.
+- **The search has to be clever.** Trying everything took seconds for a plain box but over a minute for two dividers in the
+  test script. It needs to start from good forms, drop bad ones early and run off the main thread.
+- **Known packages are starting points**, not answers, so the result is never worse than the styles offered today.
 
-### Packaging rules it must follow
+### Joints
 
-- A glue seam, where one is needed, is at a back corner, inside, at least the material's least flap wide.
-- At most one glue seam on a carton; a box that opens keeps opening the same way, hinged at the back.
-- Creases fold towards the inside; layers that fold over each other step by the board's thickness.
-- Corrugated flutes run up the walls. Printed or engraved sides stay on the outside.
-- No flap, lining or slit crosses a window, text or hole. A bottom with a cut-out in it stays one whole board, so no
-  interlocking flaps there.
-- It can be put together: there is an order of folding in which no board has to pass through another. The app has no such
-  check yet (`foldIssues` looks only at the folded box).
+- **Glue flap by default**, on every edge that needs holding.
+- **A lock only where the student chose it.** The app already marks a joint picked by hand (`Connection.picked`) and a
+  design's own joint setting. If the edge still needs holding, it keeps that joint. If it becomes a fold or needs nothing,
+  no joint is made, and the result says so.
+- An opening lid closes the way it does now.
 
-## 5. What stays exactly as it was
+### Packaging rules
+
+- Flaps go inside, at a back corner where there is a choice, never less wide than the board's minimum.
+- No flap, fold or wall cut crosses a window, text or hole. A wall with a window there is cut somewhere else, or not at
+  all.
+- Corrugated flutes run up the walls. Printed sides stay outside.
+- The box can be folded up in some order with a hand able to reach each flap. The app has no such check yet.
+
+## 4. What the engine cannot do yet
+
+Found by building the divider box:
+
+1. **A flap that meets a divider.** The flap closing the back wall lands where the divider stands. It has to turn and be
+   glued to the divider's other face; the engine can only put it on the inner one.
+2. **An edge left without a flap on purpose.** The divider's foot is reported as *not joined*. The check has to accept an
+   edge that is held at both ends.
+3. **Boards that meet in a T.** *Fold it* takes closed shapes; a divider standing on a wall is not one. I added it by hand
+   in the test.
+
+## 5. What "best" means
+
+1. Everything in §6 is kept.
+2. **Fewest glue flaps.**
+3. **One piece**, unless fewer boxes then fit on a sheet.
+4. **Least sheet used**, counted as boxes on a sheet and then the rectangle the piece takes.
+5. Less cutting.
+
+A second result is shown when it wins on something the first does not, such as *Less waste, one flap more*.
+
+## 6. What stays
 
 | Feature | Rule |
 | --- | --- |
-| Inside size | Kept to 0.1 mm; the outside may change by a few thicknesses |
-| Windows, holes, engraving, text, pictures | Same board, same place, same size |
-| Openings and lids | The same side opens; a lift-off lid may become hinged only if the owner agrees (§8) |
-| Dividers | Same place, height and shapes on them; only how they are held changes |
-| Handles, hang holes, headers, extra boards | Kept, folded into the piece where they can be |
-| Mechanisms and moving parts | Their boards are left alone and the rest is worked round them |
-| Named sizes, quantity, contents | Kept; every named size is checked too |
+| Inside size, and each compartment's | Kept to 0.1 mm |
+| Windows, holes, engraving, text, pictures | Same place and size on the box, on whichever new board is there |
+| Openings and lids | The same side opens |
+| Dividers | Same place and height |
+| Handles, hang holes, headers, extra boards | Kept, and folded in where they can be |
+| Mechanisms | Their boards are left alone |
+| Locks the student chose | Kept where the edge still needs holding |
 
-Every feature is listed before and compared after. If one is missing or has moved, that result is dropped. Joints are not
-on the list: changing them is the point. A **Keep as it is** switch on a board or joint protects it.
+The list is made before and compared after. A result that loses anything is never shown.
 
-## 6. What "best" means
+**In the app:** *Optimise* (*ייעול*) on the box's card and in the Cut step, for card and corrugated only. The result shows
+both boxes, both flat layouts at one scale, and one line: *7 flaps → 4 · 2 pieces → 1 · still 2 on a sheet*. Buttons: *Use
+this* · *Make a copy* · *Leave it*. The result can be edited like any other design, and any edge can be given a flap again.
 
-In this order, which is how I read the owner's sentence:
+## 7. For the owner to decide
 
-1. Everything in §5 is kept.
-2. **Fewest glue flaps**, aiming for none, or one on a carton.
-3. **One piece**, unless fewer boxes then fit on a sheet, or the box needs another sheet, than with two pieces.
-4. **Least sheet used**: how many fit on a sheet, then the rectangle the blank takes. Not just the board in the pieces.
-5. Shorter cutting, then fewer steps to put together.
+1. **One piece or least waste, when they disagree?** Recommended: §5's rule 3. The corrugated box with a divider would then
+   stay in two pieces, with fewer flaps than now.
+2. **May a lift-off lid become a hinged one?** Recommended: only as a second result.
+3. **May it replace *Use less board*?** That button saves board by cutting folds, which adds flaps. Recommended: yes.
 
-Two other results are offered beside the best when they differ: **One piece, whatever it costs** and **Least board**.
-
-## 7. In the app
-
-- **Where:** one button, *Optimise* (*ייעול*), on the box's card and in the Cut step, for card and corrugated. Not on
-  plywood.
-- **It replaces, not adds:** *Use less board* becomes its *Least board* result. The *known packaging styles fit* list
-  stays for choosing a named style by hand.
-- **The result:** both flat layouts at one scale and both folded boxes, then one line: *7 glue flaps → 0 · 2 pieces → 1 ·
-  11% more board · still 2 on a sheet*. Under it, *Kept: 1 window, 1 text, 1 divider*, and what changed in words.
-- **Buttons:** *Use this* · *Make a copy* · *Leave it*.
-- **When it cannot help**, it says so and why: *Already one piece with no glue*, or *The wheel holds these two boards
-  apart*.
-
-## 8. For the owner to decide
-
-1. **One piece or least waste, when they disagree?** Recommended: §6's rule 3. The other choice is one piece always,
-   which on the corrugated example halves the boxes per sheet.
-2. **May a lift-off lid become a hinged one?** Recommended: only as a second result, never the best one. It is the only
-   way a two-part box becomes one piece, but the student may want the lid to come off.
-3. **May it replace *Use less board*?** Recommended: yes, so there is one button for this and not three.
-
-## 9. Order of building
-
-Each step ends usable, with tests, both languages and a row in `src/easy/features.ts`.
+## 8. Order of building
 
 | Step | What | Done when |
 | --- | --- | --- |
-| **O0** | Mock-ups in cardboard: §3's tray, a strip for two dividers. The feature list and compare (§5); the sheet measure (§6) | both hold together by hand; the compare catches each feature when it is taken away on purpose |
-| **O1** | The button and result card. **Holds only**: the design's own net, glue swapped for locks, gussets or rolled walls | the open box and the L-shaped one reach 0 glue flaps, or say which edge stops it |
-| **O2** | **Nets**: loose boards folded in; tray, tube and hinged forms searched | no result is worse than today's best offer across the presets the app can make |
-| **O3** | Grown boards, and boxes that touch | the wall with an extra board and two touching boxes both get a result in place |
-| **O4** | **Dividers** as one strip, or tongues in slits | two dividers: from 3 pieces and 10 glue flaps to 2 pieces and none |
-| **O5** | Dividers cut from a lining | §3's tray in one piece |
-| **O6** | The best answer for a class set: many on a sheet | the count per sheet is never lower than before without saying so |
+| **O0** | Cardboard tests of the open box and the divider box; the longest edge without a flap, for card and corrugated | both hold; the limits are written down |
+| **O1** | The button and result card, for open boxes and trays, windows and text kept | the open box goes from 4 flaps to 2 in the app, on card and corrugated |
+| **O2** | One divider: wall cuts, the turned flap, the *not joined* check (§4) | from 7 flaps to 4 in one piece, with no warnings |
+| **O3** | Several dividers, crossed ones, and a faster search | two dividers: 10 flaps to 6 or fewer |
+| **O4** | Lids, and boxes that open | no lid gains a flap or changes the side it opens on |
+| **O5** | L-shaped and many-sided boxes, extra boards, boxes that touch | each row of §2 is built and passes every check |
+| **O6** | Many on a sheet, for a class set | the count per sheet never drops without saying so |
 
-O1 comes first because it alone removes all the glue from the commonest design, with joints the engine already has.
+**Hardest parts:** the search for designs with many boards, and knowing which edges may really go without a flap.
 
-**Hardest parts:** O5 (a lining is part of its wall today, not a board that can carry a fold of its own) and the check
-that a box can be put together. If O5 proves too fragile in card, O4 still gives no glue in two pieces.
-
-**Not in this plan:** strength figures, curved boxes, and plywood.
+**Not in this plan:** strength figures, curved boxes, plywood.
