@@ -438,10 +438,19 @@ function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): Cros
   const mid = (lo + hi) / 2;
   const cot = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin;
   const wA = tB / sin + tA * cot + cl, wB = tA / sin + tB * cot + cl;
-  // past the edge: a leaning divider's slot meets its top or foot obliquely, and reaches far enough to leave no nib
-  // at its mouth (other boards' slots are as they were)
-  const past = (l: { q: P2 }, w: number) => 1 + (A.divider && B.divider ? ((w / 2) * Math.abs(l.q.x)) / Math.max(0.2, Math.abs(l.q.y)) : 0);
-  const eA = past(la, wA), eB = past(lb, wB);
+  // open at its mouth: a slot meeting the board's edge obliquely runs on until both its sides have left the board (a
+  // wedge left on one side would stand in the other board's way: the easel stand's legs, whose backs slope)
+  const mouth = (X: Panel, l: { p: P2; q: P2 }, w: number, end: number): number => {
+    const up = end > mid;
+    let far = end;
+    for (const k of [-0.5, 0.5]) {
+      const run = runsAlong(X, { x: l.p.x - l.q.y * w * k, y: l.p.y + l.q.x * w * k }, l.q).find(([r0, r1]) => r0 < mid && r1 > mid);
+      if (run) far = up ? Math.max(far, run[1]) : Math.min(far, run[0]);
+    }
+    // (1 mm past the middle is enough for most; a sliver under 0.2 mm is let be, so a ring's fins keep their slots)
+    const more = Math.abs(far - end) > (A.divider && B.divider ? 0 : 1.2) ? far : end;
+    return more + (up ? 1 : -1);
+  };
   const slot = (l: { p: P2; q: P2 }, s0: number, s1: number, w: number): P2[] => {
     const n = { x: -l.q.y, y: l.q.x };
     const at = (s: number, k: number) => ({ x: l.p.x + l.q.x * s + (n.x * w * k) / 2, y: l.p.y + l.q.y * s + (n.y * w * k) / 2 });
@@ -451,8 +460,8 @@ function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): Cros
     return area < 0 ? poly.reverse() : poly;
   };
   return top
-    ? { slotA: slot(la, mid, a[1] + eA, wA), slotB: slot(lb, b[0] - eB, mid, wB), sin, dir }
-    : { slotA: slot(la, a[0] - eA, mid, wA), slotB: slot(lb, mid, b[1] + eB, wB), sin, dir: v3mul(dir, -1) };
+    ? { slotA: slot(la, mid, mouth(A, la, wA, a[1]), wA), slotB: slot(lb, mouth(B, lb, wB, b[0]), mid, wB), sin, dir }
+    : { slotA: slot(la, mouth(A, la, wA, a[0]), mid, wA), slotB: slot(lb, mid, mouth(B, lb, wB, b[1]), wB), sin, dir: v3mul(dir, -1) };
 }
 
 /** Normalise notches on one edge: cuts win over protrusions where they overlap. */
