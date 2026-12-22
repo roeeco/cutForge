@@ -14,6 +14,7 @@ import { validate } from '../src/model/validate';
 import { overlapArea, unfold } from '../src/model/unfold';
 import { MATERIALS } from '../src/model/materials';
 import type { Design, P2, Shape3 } from '../src/model/types';
+import { flattenContour } from '../src/geom/vec';
 
 const [CARD, CORR16, CORR4] = MATERIALS;
 let k: Kernel;
@@ -282,7 +283,11 @@ describe('flaps set in from a corner (milestone 191)', () => {
       expect(set.every((c) => !c.broken && c.kind === 'glue')).toBe(true);
       // one outline, no hole: a tooth touching the cap beside it would close the wedge into a chip
       const cuts = prepareExport(d).sheets.flatMap((sh) => sh.contours).filter((c) => c.op === 'cut');
-      expect(cuts.map((c) => c.role)).toEqual(['outer']);
+      expect(cuts.filter((c) => c.contour.closed).map((c) => c.role)).toEqual(['outer']);
+      // and at each end of the two caps' folds a 1 mm cut, where the cap's corner lies on the next side past the wedge's point
+      const open = cuts.filter((c) => !c.contour.closed).map((c) => { const [a, b] = flattenContour(c.contour); return Math.hypot(b.x - a.x, b.y - a.y); });
+      expect(open).toHaveLength(4);
+      for (const l of open) expect(l).toBeCloseTo(1.09, 1);
       expect(problems(d)).toEqual([]);
     }
   }, 60000);

@@ -10,6 +10,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadFonts } from '../fuzz/gen';
 import { checkPipeline, type Fail } from '../fuzz/pipecheck';
+import { gapCuts } from '../netLines';
 import { MATERIALS } from '../../src/model/materials';
 import { addRoundedRect, addTray, autoConnect, createDesign } from '../../src/model/ops';
 import { validate } from '../../src/model/validate';
@@ -58,7 +59,11 @@ describe('repro: fuzz check on a rounded corrugated tray', () => {
       expect(all.length).toBeGreaterThan(own);
       for (const c of copies) {
         const mine = all.filter((x) => x.ref?.pieceKey === c.key);
-        const extra = mine.slice(c.contours.length);
+        // with the kerf taken off, first the cuts down the narrow wedges beside its flaps
+        const gaps = mode === 'compensated' ? gapCuts(c.contours, d.material.kerf) : { added: [], bad: [], kept: c.contours.length };
+        expect(gaps.bad).toEqual([]);
+        const rest = mine.slice(gaps.kept), extra = rest.slice(gaps.added.length);
+        expect(rest.slice(0, gaps.added.length).every((x) => x.op === 'cut' && !x.contour.closed)).toBe(true);
         if (c.panels.some((n) => kissed.has(n.panelId))) {
           expect(extra.length).toBeGreaterThan(0);
           expect(extra.every((x) => x.op === 'guide' && !x.ref?.panelId)).toBe(true);

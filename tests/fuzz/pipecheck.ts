@@ -10,6 +10,9 @@ import { LAYERS } from '../../src/export/layers';
 import { contourArea, contourBBox, xformContour } from '../../src/geom/vec';
 import { constructionSet } from '../../src/model/place';
 import { validate } from '../../src/model/validate';
+import { gapCuts } from '../netLines';
+import { offsetContour } from '../../src/export/offset';
+import { refitArcs } from '../../src/geom/arcfit';
 
 export type Fail = { cls: string; seed: number; msg: string };
 
@@ -117,20 +120,28 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
       fail(`prepareExport(${mode}) throws`, String((e as Error).stack).slice(0, 400));
       continue;
     }
-    // each copy's own contours, in order; then, only on a piece with kiss-scored bends, its THIS SIDE UP note
-    // on the guide layer (milestone 66): text outlines with no panel of their own
+    // each copy's own contours, in order; then, with the kerf taken off, a net's cuts down waste too narrow for two
+    // (`gapCuts` checks each is one); then, only on a piece with kiss-scored bends, its THIS SIDE UP note on the guide
+    // layer (milestone 66): text outlines with no panel of their own
     const onSheets = new Map<string, typeof prep.sheets[number]['contours']>();
     for (const s of prep.sheets) for (const tc of s.contours) onSheets.set(tc.ref?.pieceKey ?? '', [...(onSheets.get(tc.ref?.pieceKey ?? '') ?? []), tc]);
-    let labels = 0;
+    let labels = 0, kept = 0;
     for (const c of copies) {
-      const extra = (onSheets.get(c.key) ?? []).slice(c.contours.length);
+      const gaps = mode === 'compensated' ? gapCuts(c.contours, profileOf(d, c.mat).kerf) : { added: [], bad: [], kept: c.contours.length };
+      kept += gaps.kept;
+      if (gaps.bad.length) fail('a cut added with the kerf is not down a narrow gap', `${c.key} ${gaps.bad.length} of ${gaps.added.length}`);
+      const rest = (onSheets.get(c.key) ?? []).slice(gaps.kept);
+      if (!rest.length && !gaps.added.length) continue;
+      const lines = rest.slice(0, gaps.added.length), extra = rest.slice(gaps.added.length);
+      if (lines.length !== gaps.added.length || lines.some((x) => x.op !== 'cut' || x.contour.closed)) fail('gap cuts not on the sheet', `${c.key} ${lines.length} of ${gaps.added.length}`);
+      labels += lines.length;
       if (!extra.length) continue;
       if (!c.panels.some((n) => kissed.has(n.panelId))) fail(`extra contours on a piece without kiss scores (${mode})`, `${c.key} +${extra.length}`);
       else if (extra.some((x) => x.op !== 'guide' || x.ref?.panelId)) fail(`kiss note not a guide-layer text (${mode})`, `${c.key} ${extra.map((x) => x.op).join(',')}`);
       labels += extra.length;
     }
     const total = prep.sheets.reduce((s, x) => s + x.contours.length, 0);
-    const expected = copies.reduce((s, c) => s + c.contours.length, 0) + labels;
+    const expected = kept + labels;
     if (total !== expected) fail(`contour count changed (${mode})`, `${total} vs ${expected}`);
     for (const g of prep.materials) for (const s of g.sheets) if (s.w !== g.profile.sheetW || s.h !== g.profile.sheetH) fail('sheet size != material sheet', `${g.mat}`);
     for (const s of prep.sheets)
@@ -153,9 +164,19 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
           fail('placement sheet missing', c.key);
           continue;
         }
-        const mine = sheet.contours.filter((x) => x.ref?.pieceKey === c.key).slice(0, c.contours.length);
         const kerf = profileOf(d, c.mat).kerf;
+        const { kept } = gapCuts(c.contours, kerf);
+        const mine = sheet.contours.filter((x) => x.ref?.pieceKey === c.key).slice(0, kept);
         const nominal = c.contours.map((x) => xformContour(xf, x.contour));
+        // moved as an area, where its parts touch: the outline comes from its curves laid out to 0.005 mm
+        const outer = c.contours.find((x) => x.role === 'outer');
+        const area = !!outer && !offsetContour(refitArcs(outer.contour), kerf / 2);
+        if (kept !== c.contours.length) {
+          // a hole gone or a gap closed off: the lines no longer pair up, but the outline is still the first
+          const b0 = contourBBox(nominal[0]), b1 = contourBBox(mine[0].contour);
+          if ([b0.minX - b1.minX, b0.minY - b1.minY, b1.maxX - b0.maxX, b1.maxY - b0.maxY].some((x) => Math.abs(x - kerf / 2) > 0.006)) fail('outer bbox not grown by kerf/2', `${c.key} kerf=${kerf}`);
+          continue;
+        }
         if (mine.length !== c.contours.length) {
           fail('compensated copy contour count', `${c.key} ${mine.length} vs ${c.contours.length}`);
           continue;
@@ -167,7 +188,7 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
           if (tc.role === 'outer') {
             if (!(a1 > a0)) fail('outer not grown', `${c.key} area ${a0} -> ${a1}`);
             const dd = [b0.minX - b1.minX, b0.minY - b1.minY, b1.maxX - b0.maxX, b1.maxY - b0.maxY];
-            if (dd.some((x) => Math.abs(x - kerf / 2) > 1e-4)) fail('outer bbox not grown by kerf/2', `${c.key} ${dd.map((x) => x.toFixed(5))} kerf=${kerf}`);
+            if (dd.some((x) => Math.abs(x - kerf / 2) > (area ? 0.006 : 1e-4))) fail('outer bbox not grown by kerf/2', `${c.key} ${dd.map((x) => x.toFixed(5))} kerf=${kerf}`);
           } else if (tc.role === 'hole') {
             // a hole shrinks, except an island (inside a hole) which grows: compensatePiece decides by depth
             if (Math.abs(a1 - a0) < 1e-12) fail('hole unchanged', `${c.key}`);

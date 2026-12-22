@@ -241,7 +241,7 @@ export function panelPiece(d: Design, panelId: string): Piece {
 /** A bend pattern's cut path as a contour (milestone 66): a wave slit open, a diamond a closed hole. */
 function pathContour(pts: P2[], closed: boolean, ref: { panelId: string; foldId?: string }): TaggedContour {
   const segs = pts.slice(0, closed ? pts.length : pts.length - 1).map((p, i) => L(p, pts[(i + 1) % pts.length]));
-  return { op: 'cut', role: closed ? 'hole' : 'line', contour: { closed, segs }, ref };
+  return { op: 'cut', role: closed ? 'hole' : 'line', contour: { closed, segs }, ref: closed ? { ...ref, pattern: true } : ref };
 }
 
 export type FoldStrip = { parent: string; child: string; strip: P2[] | null; scores: { a: P2; b: P2 }[]; cuts?: { a: P2; b: P2 }[]; paths?: { pts: P2[]; closed: boolean }[]; /** Where the two join with no score: flat, or bending by itself. */ flat?: { a: P2; b: P2 } };

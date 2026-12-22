@@ -64,13 +64,16 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
       return probe.x >= b.minX && probe.x <= b.maxX && probe.y >= b.minY && probe.y <= b.maxY && pointInPolygon(probe, p);
     }).length;
     const grow = depth % 2 === 0;
+    // (a shape cut out of a board is the maker's own, and a bend's pattern is made to its size: left as drawn, and
+    // refused where the beam cannot follow it)
+    const parts = net && !c.ref?.detailId && !c.ref?.pattern;
     const r: Contour | null = offsetContour(c.contour, grow ? kerf / 2 : -kerf / 2);
-    if (!r && !net) {
+    if (!r && !parts) {
       ok = false;
       return c;
     }
     const rings = r ? [{ contour: r, hole: !grow }] : bufferContour(c.contour, kerf / 2, !grow);
-    if (net) for (const [p, q] of gapLines(c.contour, rings.map((x) => x.contour), kerf / 2, !grow)) gaps.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(p, q)] }, ref: c.ref });
+    if (parts) for (const [p, q] of gapLines(c.contour, rings.map((x) => x.contour), kerf / 2, !grow)) gaps.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(p, q)] }, ref: c.ref });
     return rings.map((x) => ({ ...c, role: x.hole === !grow ? c.role : x.hole ? 'hole' : 'outer', contour: x.contour }));
   });
   return { contours: gaps.length ? [...out, ...gaps] : out, ok };

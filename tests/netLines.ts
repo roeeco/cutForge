@@ -4,6 +4,7 @@
 import type { Design, P2 } from '../src/model/types';
 import type { TaggedContour } from '../src/geom/types';
 import { compensatePiece } from '../src/export/prepare';
+import { refitArcs } from '../src/geom/arcfit';
 import { buildPieces, foldBand, foldHolds, netFolds } from '../src/model/pieces';
 import { tOf } from '../src/model/materials';
 import { panelExtras, panelNotches, panelOutlines } from '../src/model/geometry';
@@ -36,6 +37,9 @@ const distTo = (q: P2, lines: P2[][]) => {
   return near;
 };
 
+/** A piece's lines as the export hands them to the kerf step: flattened curves made arcs again. */
+const asExported = (contours: TaggedContour[]) => contours.map((c) => (c.op === 'cut' && c.contour.closed ? { ...c, contour: refitArcs(c.contour) } : c));
+
 /**
  * What is wrong with a design's pieces once the kerf is taken off, read from the lines alone: refused; `size`: the most an
  * outline lies from half a kerf off the drawn one (mm); `joined`: the most a drawn edge lies from the nearest cut, in
@@ -45,13 +49,14 @@ export function kerfRead(d: Design): { ok: boolean; size: number; joined: number
   const kerf = d.material.kerf, out = { ok: true, size: 0, joined: 0 };
   const line = (c: TaggedContour) => { const p = flattenContour(c.contour, 0.001); return c.contour.closed ? [...p, p[0]] : p; };
   for (const piece of buildPieces(d)) {
-    const r = compensatePiece(piece.contours, kerf);
+    const r = compensatePiece(asExported(piece.contours), kerf);
     if (!r.ok) out.ok = false;
     const drawn = piece.contours.filter((c) => c.op === 'cut' && c.contour.closed).map(line);
     const cuts = r.contours.filter((c) => c.op === 'cut');
     for (const c of cuts) if (c.contour.closed) for (const q of line(c)) out.size = Math.max(out.size, Math.abs(distTo(q, drawn) - kerf / 2));
     const beams = cuts.map(line);
-    for (const l of drawn) for (let i = 0; i + 1 < l.length; i++) {
+    // (a hole drawn in one face has no parts beside it: the beam rounds its sharp corners, and nothing is held)
+    for (const l of piece.contours.filter((c) => c.op === 'cut' && c.contour.closed && !c.ref?.detailId).map(line)) for (let i = 0; i + 1 < l.length; i++) {
       const a = l[i], b = l[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25));
       for (let j = 0; j <= n; j++) out.joined = Math.max(out.joined, distTo({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n }, beams) / kerf);
     }
@@ -59,8 +64,29 @@ export function kerfRead(d: Design): { ok: boolean; size: number; joined: number
   return out;
 }
 
+/**
+ * The cuts the kerf step adds to a piece (`gapLines`), and any of them (`bad`) that is not what it is for: an open cut
+ * down waste narrower than the kerf, so with a drawn edge within half a kerf all along it and never on the board.
+ * `kept`: the piece's own lines, one more or less than drawn where the beam closes a gap off or takes a hole whole.
+ */
+export function gapCuts(nominal: TaggedContour[], kerf: number): { added: TaggedContour[]; bad: TaggedContour[]; kept: number } {
+  const contours = asExported(nominal);
+  const all = compensatePiece(contours, kerf).contours;
+  const added = all.filter((c) => c.op === 'cut' && !c.contour.closed).slice(contours.filter((c) => c.op === 'cut' && !c.contour.closed).length);
+  const rings = contours.filter((c) => c.op === 'cut' && c.contour.closed).map((c) => flattenContour(c.contour, 0.002));
+  const edges = rings.map((r) => [...r, r[0]]);
+  const bad = added.filter((c) => {
+    const [a, b] = flattenContour(c.contour);
+    return Array.from({ length: 21 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / 20, y: a.y + ((b.y - a.y) * i) / 20 })).some((q) => {
+      const h = distTo(q, edges);
+      return h > 0.55 * kerf || (h > 0.02 * kerf + 0.002 && rings.reduce((n, r) => n + (pointInPolygon(q, r) ? 1 : 0), 0) % 2 === 1);
+    });
+  });
+  return { added, bad, kept: all.length - added.length };
+}
+
 /** Each piece's lines as they are cut: nominal, or with the kerf taken off as the export does. */
-const linesOf = (d: Design, contours: TaggedContour[], kerf: number) => (kerf > 0 ? compensatePiece(contours, kerf).contours : contours);
+const linesOf = (d: Design, contours: TaggedContour[], kerf: number) => (kerf > 0 ? compensatePiece(asExported(contours), kerf).contours : contours);
 
 /**
  * Ends of open cuts that stop short of the next line (a fold, the outline or another cut) by more than `tol`: the board
