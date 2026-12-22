@@ -2,6 +2,8 @@
 // flooded, so a line that is missing lets one face run into the next, and what lies either side of a fold line is looked
 // up, so a cut drawn as a fold shows as a fold between two parts that are not joined.
 import type { Design, P2 } from '../src/model/types';
+import type { TaggedContour } from '../src/geom/types';
+import { compensatePiece } from '../src/export/prepare';
 import { buildPieces, netFolds } from '../src/model/pieces';
 import { tOf } from '../src/model/materials';
 import { panelExtras, panelNotches, panelOutlines } from '../src/model/geometry';
@@ -24,6 +26,47 @@ const inset = (r: P2[], t: number): P2[] => {
   for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { const q = { x, y }; if (pointInPolygon(q, r) && far(q)) out.push(q); }
   return out;
 };
+
+/** Each piece's lines as they are cut: nominal, or with the kerf taken off as the export does. */
+const linesOf = (d: Design, contours: TaggedContour[], kerf: number) => (kerf > 0 ? compensatePiece(contours, kerf).contours : contours);
+
+/**
+ * Ends of open cuts that stop short of the next line (a fold, the outline or another cut) by more than `tol`: the board
+ * left between holds the parts together. An end that has just crossed one (by up to a thickness: a crease lies half of one
+ * inside the edge beside it) is not short. `kerf`: read the compensated file, where the beam's own half width counts.
+ */
+export function looseEnds(d: Design, kerf = 0, tol = 0.1): { at: P2; short: number }[] {
+  const out: { at: P2; short: number }[] = [];
+  for (const piece of buildPieces(d)) {
+    const cs = linesOf(d, piece.contours, kerf).filter((c) => c.op === 'cut' || c.op === 'score');
+    const lines = cs.map((c) => { const p = flattenContour(c.contour, 0.05); return c.contour.closed ? [...p, p[0]] : p; });
+    cs.forEach((c, i) => {
+      if (c.op !== 'cut' || c.contour.closed) return;
+      const t = tOf(d, piece.panels[0].panelId), own = lines[i];
+      for (const [q, r] of [[own[0], own[own.length - 1]], [own[own.length - 1], own[0]]]) {
+        const lq = Math.hypot(r.x - q.x, r.y - q.y) || 1, back = { x: q.x + ((r.x - q.x) / lq) * Math.min(lq, t), y: q.y + ((r.y - q.y) / lq) * Math.min(lq, t) };
+        const side = (a: P2, b: P2, p: P2) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        const crossed = lines.some((l, j) => j !== i && l.some((a, k) => {
+          const b = l[k + 1], e = 1e-3;
+          if (!b || Math.abs(side(q, back, a) - side(q, back, b)) < 1e-6) return false;
+          const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, w = Math.hypot(back.x - q.x, back.y - q.y) || 1;
+          const s1 = side(a, b, q) / len, s2 = side(a, b, back) / len, r1 = side(q, back, a) / w, r2 = side(q, back, b) / w;
+          return Math.min(s1, s2) <= e && Math.max(s1, s2) >= -e && Math.min(r1, r2) <= 0.06 && Math.max(r1, r2) >= -0.06;
+        }));
+        if (crossed) continue;
+        let near = Infinity;
+        lines.forEach((l, j) => j !== i && l.forEach((a, k) => {
+          const b = l[k + 1];
+          if (!b) return;
+          const dx = b.x - a.x, dy = b.y - a.y, s = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+          near = Math.min(near, Math.hypot(q.x - a.x - s * dx, q.y - a.y - s * dy) - (kerf / 2) * (cs[j].op === 'cut' ? 2 : 1));
+        }));
+        if (near > tol) out.push({ at: q, short: Math.round(near * 1000) / 1000 });
+      }
+    });
+  }
+  return out;
+}
 
 export function netFaults(d: Design, px = 0.2): NetFault[] {
   const out: NetFault[] = [];
@@ -91,8 +134,13 @@ export function netFaults(d: Design, px = 0.2): NetFault[] {
       const N = Math.max(4, Math.ceil(L));
       for (let k = 0; k < N; k++) {
         const s = (k + 0.5) / N, m = { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s };
-        const P = partAt({ x: m.x + nx * o, y: m.y + ny * o }), Q = partAt({ x: m.x - nx * o, y: m.y - ny * o });
-        if (P.some((p) => Q.some((q) => (p.of === q.of && p.id !== q.id) || (p.id === p.of && q.id === q.of && joined.has(`${p.of}~${q.of}`))))) continue;
+        // a little off the fold, and close by it: a flap narrows from its fold, faster than a crease is offset on thick board
+        let P: typeof parts = [], Q: typeof parts = [];
+        if ([0.3, o].some((w) => {
+          P = partAt({ x: m.x + nx * w, y: m.y + ny * w });
+          Q = partAt({ x: m.x - nx * w, y: m.y - ny * w });
+          return P.some((p) => Q.some((q) => (p.of === q.of && p.id !== q.id) || (p.id === p.of && q.id === q.of && joined.has(`${p.of}~${q.of}`))));
+        })) continue;
         bad += L / N;
         who = [P[0]?.id ?? 'nothing', Q[0]?.id ?? 'nothing'];
       }

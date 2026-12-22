@@ -1848,9 +1848,8 @@ function slitLock(d: Design, c: Connection, glue: ConnGeom): ConnGeom {
     const L = Math.hypot(A2.x - A1.x, A2.y - A1.y);
     if (L < 6) return;
     const ux = (A2.x - A1.x) / L, uy = (A2.y - A1.y) / L;
-    // outwards: from the flap's fold to its far edge
-    const mid = { x: (A1.x + A2.x) / 2 - (n0.x + n3.x) / 2, y: (A1.y + A2.y) / 2 - (n0.y + n3.y) / 2 };
-    const ml = Math.hypot(mid.x, mid.y) || 1, ox = mid.x / ml, oy = mid.y / ml;
+    // outwards: square to the flap's far edge, away from its fold (the fold's middle need not lie under the edge's)
+    const out = (A1.x + A2.x - n0.x - n3.x) * -uy + (A1.y + A2.y - n0.y - n3.y) * ux < 0 ? -1 : 1, ox = -uy * out, oy = ux * out;
     const card = mO.kind === 'card';
     // a flap on a fold-over's liner (5 December 2026): its tongues go through the liner, the pocket and the wall
     const layers = f.z0 > 1e-9 ? f.z0 : mR.thickness;

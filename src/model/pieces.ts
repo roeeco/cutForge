@@ -483,11 +483,15 @@ function dedupeCollinearScores(contours: TaggedContour[]): TaggedContour[] {
   return out;
 }
 
-/** A sliver of board across a sloped fold line (none for a square one, whose sides meet exactly). */
+/**
+ * A sliver of board across a sloped fold line (none for a square one, whose sides meet exactly). It reaches to within
+ * `dropMicro`'s length of the fold's ends: stopping short, it left the outline a slit of no width there, which no kerf
+ * compensation can follow.
+ */
 function foldTie(a: P2, b: P2): P2[][] {
   const l = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
   if (!(l > 1) || Math.abs(ux * uy) < 1e-9) return [];
-  const w = 1e-5, e = 0.1;
+  const w = 1e-5, e = 5e-5;
   const at = (s: number, k: number): P2 => ({ x: a.x + ux * s - uy * k, y: a.y + uy * s + ux * k });
   return [[at(e, -w), at(l - e, -w), at(l - e, w), at(e, w)]];
 }

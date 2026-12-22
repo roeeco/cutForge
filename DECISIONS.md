@@ -1306,3 +1306,13 @@ The owner: select, duplicate once, "transform the copy without deselecting it", 
 - **Selecting something else ends it**; the next Ctrl+D is a plain first copy. Duplicating again an unchanged shape does nothing, so copies do not pile up unseen. Each copy is one undo step. The line under the view says what the next Ctrl+D does.
 - **Points an edit adds inside a selected outline are selected with it** (`withAdded`): a circle stretched one way becomes curves with more points, and half of it was left behind by the next move.
 - **A pasted circle lands beside its original, not over it**: its box was read from its two points only.
+
+### Cuts that stopped short of their folds (the owner's file, later on 22 December 2026)
+The owner sent a cut file (0.5 mm card, a 40 mm cube with a long corner cut out) and asked about "gaps and shifts" beside the notch. The shifts are meant: a face lies a thickness inside its neighbour's edge at a square fold, its crease half of one inside. Two gaps were not:
+- **A notch's cut stopped at the edge beside the fold, half a thickness before its crease** (0.25 mm in card, 2 mm in 4 mm corrugated), and the board left there held the fold. Each cut now runs on to the next fold line (`netSlits`), and a corner's short stretch that carries on from a cut is cut with it.
+- **A flap whose corner lay under the next face** (the crease had slid that face over it) lost a wedge there and needed a cut of its own. The flap now starts where that face ends (`clearCorners` in `unfold.ts`); its top edge stays where it was. It runs on the net already chosen, so which edges fold does not change.
+- **Kerf compensation turned back before a narrow wedge's point** (0.46 mm at 12°, kerf 0.1), leaving a flap joined to the face beside it. Where a fold or a cut starts at the point, one line goes on to it (`wedgeTips` in `prepare.ts`). Other sharp corners are left as they were.
+- A slit lock's tongue points square to its flap's far edge (`slitLock`), not from the middle of the flap's fold: a flap set in at one end leaned it.
+- The hair of board laid across a sloped fold (`foldTie`) reaches the fold's ends: stopping 0.1 mm short, it left a slit of no width that kerf compensation refused.
+- `looseEnds` (`tests/netLines.ts`) finds any cut that stops short of the next line, nominal and with the kerf taken off. The net tests now fix the seed: a shape's net depends on its design's id, so they used to read a different one each run.
+- Still open: kerf compensation refuses some nets whose outline touches itself at a point or runs within a kerf of itself (a cube with a sloped cut; the same roof in corrugated). It did before this.

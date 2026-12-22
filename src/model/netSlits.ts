@@ -23,6 +23,7 @@ const box = (r: P2[]) => {
 export function netSlits(parts: NetPart[], hinges: NetHinge[], near: number, min: number): Slit[] {
   const boxes = parts.map((p) => box(p.ring));
   const out: (Slit & { ux: number; uy: number })[] = [];
+  const short: typeof out = [];
   /** The part of a line (o, u) that a parallel segment within `near` of it covers, or null. */
   const along = (o: P2, ux: number, uy: number, p: P2, q: P2): [number, number] | null => {
     const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
@@ -82,8 +83,33 @@ export function netSlits(parts: NetPart[], hinges: NetHinge[], near: number, min
       // where this board folds there, and where the other board's edge is cut already
       for (const h of hinges) if (h.a === A.panel || h.b === A.panel) { const r = along(a, ux, uy, h.p, h.q); if (r) drop([r[0] - near, r[1] + near]); }
       for (const s of out) { const r = along(a, ux, uy, s.a, s.b); if (r) drop(r); }
-      for (const [s, t] of runs) if (t - s >= min) out.push({ a: { x: a.x + ux * s, y: a.y + uy * s }, b: { x: a.x + ux * t, y: a.y + uy * t }, panel: A.panel, ux, uy });
+      // a fold's crease lies up to `near` past the end of the edge beside it: the cut runs on to it, or the bit of board
+      // between the two would hold the fold there (the owner, 22 December 2026)
+      const beyond = (s: number, way: 1 | -1): number => {
+        let best = Infinity;
+        for (const h of hinges) {
+          const sp = (h.p.x - a.x) * uy - (h.p.y - a.y) * ux, sq = (h.q.x - a.x) * uy - (h.q.y - a.y) * ux;
+          // it must cross the cut's line, end on it, or end a crease's offset from it (where two folds meet at a corner)
+          if (Math.abs(sp - sq) < 1e-6 || Math.min(sp, sq) > near / 4 || Math.max(sp, sq) < -near / 4) continue;
+          const f = sp / (sp - sq);
+          const d = way * ((h.p.x + (h.q.x - h.p.x) * f - a.x) * ux + (h.p.y + (h.q.y - h.p.y) * f - a.y) * uy - s);
+          if (d > -1e-6 && d < best) best = Math.max(0, d);
+        }
+        return best <= near ? s + way * best : s;
+      };
+      const at = (s: number): P2 => ({ x: a.x + ux * s, y: a.y + uy * s });
+      for (const [s0, t0] of runs) {
+        if (t0 - s0 < min) {
+          if (t0 - s0 > 5 * EPS) short.push({ a: at(s0), b: at(t0), panel: A.panel, ux, uy });
+          continue;
+        }
+        const s = beyond(s0, -1), t = beyond(t0, 1);
+        out.push({ a: at(s), b: at(t), panel: A.panel, ux, uy });
+      }
     }
   }
+  // a corner's short stretch that carries on from the end of a cut is cut with it: left, it would hold the two together there
+  const meet = (p: P2, q: P2) => Math.hypot(p.x - q.x, p.y - q.y) <= 3 * EPS;
+  for (const s of short) if (out.some((c) => [c.a, c.b].some((q) => meet(q, s.a) || meet(q, s.b)))) out.push(s);
   return out.map(({ a, b, panel }) => ({ a, b, panel }));
 }

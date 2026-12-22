@@ -4,8 +4,8 @@
 import type { Design, MaterialProfile, P2 } from '../model/types';
 import { boardClip, hasPrints, piecePrints, printClip, printInPiece } from '../model/prints';
 import { bridgeWidth, withBridges } from './bridges';
-import type { Contour, TaggedContour } from '../geom/types';
-import { applyX, flattenContour, pointInPolygon, xformContour } from '../geom/vec';
+import type { Contour, Seg, TaggedContour } from '../geom/types';
+import { applyX, contourArea, flattenContour, L, pointInPolygon, reverseContour, xformContour } from '../geom/vec';
 import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
 import { offsetContour } from './offset';
 import { refitArcs } from '../geom/arcfit';
@@ -47,6 +47,7 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
     return { minX, minY, maxX, maxY };
   });
   let ok = true;
+  const tips: TaggedContour[] = [];
   const out = contours.map((c) => {
     // an open cut line (a living hinge's slit, milestone 63) is shortened by half the kerf at each end, so it cuts its drawn length
     if (c.op === 'cut' && !c.contour.closed) return { ...c, contour: shortenOpen(c.contour, kerf / 2) };
@@ -64,9 +65,42 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
       ok = false;
       return c;
     }
+    for (const seg of wedgeTips(c.contour, r, contours, kerf, !grow)) tips.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [seg] }, ref: c.ref });
     return { ...c, contour: r };
   });
-  return { contours: out, ok };
+  return { contours: tips.length ? [...out, ...tips] : out, ok };
+}
+
+/**
+ * A narrow wedge of waste between two parts of a net (a flap beside the next face) ends in a point, and an outline moved
+ * out by half the kerf turns back well before it: at 12° nearly five kerfs short, which would leave the two joined
+ * there (a hole's sharp corner moves in the same way). Where a fold or another cut starts at the point, the wedge is
+ * cut on to it with one line.
+ */
+function wedgeTips(from: Contour, to: Contour, all: TaggedContour[], kerf: number, hole: boolean): Seg[] {
+  const c = contourArea(from) >= 0 ? from : reverseContour(from);
+  const ends = all.flatMap((x) => (x.contour.closed || !x.contour.segs.length || (x.op !== 'cut' && x.op !== 'score') ? [] : [x.contour.segs[0].a, x.contour.segs[x.contour.segs.length - 1].b]));
+  const out: Seg[] = [];
+  c.segs.forEach((s, i) => {
+    const n = c.segs[(i + 1) % c.segs.length];
+    if (s.k !== 'L' || n.k !== 'L') return;
+    const ls = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y), ln = Math.hypot(n.b.x - n.a.x, n.b.y - n.a.y);
+    if (!(ls > 0) || !(ln > 0)) return;
+    // back along either side of the point, out of the wedge
+    const u = { x: (s.a.x - s.b.x) / ls, y: (s.a.y - s.b.y) / ls }, v = { x: (n.b.x - n.a.x) / ln, y: (n.b.y - n.a.y) / ln };
+    // the waste is inside the turn: where a counter-clockwise outline turns right, or a hole turns left
+    if ((-u.x * v.y + u.y * v.x) * (hole ? -1 : 1) >= 0) return;
+    const m = Math.hypot(u.x + v.x, u.y + v.y), half = Math.acos(Math.max(-1, Math.min(1, m / 2)));
+    const back = kerf / 2 / Math.sin(half);
+    if (!(back > 1.5 * kerf) || !ends.some((q) => Math.hypot(q.x - s.b.x, q.y - s.b.y) <= kerf)) return;
+    const w = { x: (u.x + v.x) / m, y: (u.y + v.y) / m };
+    const want = { x: s.b.x + w.x * back, y: s.b.y + w.y * back };
+    const a = to.segs.map((x) => x.a).reduce((p, q) => (Math.hypot(q.x - want.x, q.y - want.y) < Math.hypot(p.x - want.x, p.y - want.y) ? q : p));
+    if (Math.hypot(a.x - want.x, a.y - want.y) > kerf) return;
+    // the beam's own half width reaches the point
+    out.push(L(a, { x: s.b.x + w.x * (kerf / 2), y: s.b.y + w.y * (kerf / 2) }));
+  });
+  return out;
 }
 
 /** An open chain of straight segments with `k` mm taken off each end (a chain shorter than 2k is left as it is). */

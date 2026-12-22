@@ -3956,3 +3956,6 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## Smart duplicate (22 December 2026) ✅
 - Ctrl+D or Cmd+D, or the button, repeats the last copy's move, turn and size, in Build from shapes and in the sketch editor (DECISIONS.md; `tests/smartDuplicate.test.ts`, `tests/smartDuplicateSketch.test.ts`, `tests/e2e/smart-duplicate.spec.ts`).
+
+## Notch cuts reach their folds (22 December 2026) ✅
+- Folded shapes: each cut between two faces runs to the crease beside it, flaps start clear of the face a crease slid over them, and the kerf-compensated file cuts narrow wedges to their point. Checked on 16 shapes, three boards and several nets each, nominal and compensated (`tests/netLines.test.ts`).

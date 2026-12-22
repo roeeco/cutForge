@@ -170,8 +170,9 @@ describe('a lid folds its rims the other way: creased like the box, not mirrored
       const box = pieces.find((p) => p.panels.some((q) => q.panelId === d.trays[lidTray.lidOf!].baseId))!;
       // the owner, 22 December 2026: perforated folds are too fragile, so a crease is the default on every board
       expect(lid.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
-      // no perforations: the only cuts inside it part a flap's foot from the rim beside it, at most one at each corner
-      expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length).toBeLessThanOrEqual(5);
+      // no perforations: the only cuts inside it part a flap's foot from the rim beside it: at each corner at most one, and
+      // the short stretch that carries it on to the outline
+      expect(lid.contours.filter((c) => c.op === 'cut' && c.role === 'line').length).toBeLessThanOrEqual(10);
       expect(box.contours.filter((c) => c.op === 'score').length).toBeGreaterThan(0);
       expect(box.contours.filter((c) => c.op === 'cut' && c.role === 'line')).toHaveLength(0);
       // the lid's board lies with its material on the sheet's other face
