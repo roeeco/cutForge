@@ -2466,6 +2466,7 @@ button.dieline-badge:not(.better) { background: var(--surface-sunk); border-colo
 
 /* the face view's onion skin: where the other boards meet this face (src/model/onion.ts) */
 .onion-2d .onion { fill: rgba(20, 163, 154, 0.12); stroke: #14a39a; stroke-opacity: 0.75; }
+.onion-2d .onion.lit { fill: rgba(20, 163, 154, 0.3); stroke-opacity: 1; }
 .onion-2d .onion-name { fill: #0f766e; font-weight: 600; opacity: 0.85; }
 /* the settings card after Start: the same rows, narrower (DESKTOP_SPEC_PLAN.md §6, question 1) */
 .spec-rows.compact { margin-bottom: 10px; }

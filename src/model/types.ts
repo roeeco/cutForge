@@ -111,6 +111,8 @@ export type Detail = {
   rot?: number;
   /** Milestone 104: the shape's outline as an editable graph (its own frame, mm about its centre); `path` keeps the outline it flattens to. */
   sketch?: SketchGraph;
+  /** Made in the 2D sketcher: a double-click opens it there again. */
+  sketched?: true;
   /**
    * Milestone 183: a part (a gear, a knob, a hole pattern…, `model/parts.ts`): its sizes, from which `path`, `w` and
    * `h` are drawn again whenever they change. Dropped when its outline is edited by hand or its box stretched.
@@ -196,6 +198,8 @@ export type Panel = {
   sketch: Sketch;
   frame: Frame;
   details: Detail[];
+  /** The sketch a board was drawn with (a face's sketch finished as a board), in its own coordinates: opened again by *Edit sketch*. Left aside once the outline is changed some other way. */
+  drawn?: SketchGraph;
   /** Pictures printed on the board (cut and print), drawn over its face; never part of what is cut (src/model/prints.ts). */
   prints?: Print[];
   /** Tray walls on edges that a cut removed, kept (with their shapes) until the edge returns. */

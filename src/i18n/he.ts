@@ -2359,6 +2359,7 @@ export const he: Record<MsgKey, string> = {
   'start.cardsNone': "אי אפשר להכין שום דבר מהרשימה בחומר הזה.",
   // the welcome screen as one composer (20 November)
   'stage.ppHint': "גררו לשינוי הגודל · לחצו להקלדה",
+  'stage.willJoin': "יתחבר אל: {panel}",
   'stage.ppHintSnap': "גררו לשינוי הגודל · נצמד (Shift: חופשי) · לחצו להקלדה",
   'stage.ppField': "גודל במילימטרים (↑ ↓ למילימטר)",
   // the Workshop brief, milestone 3: what the next drag or click does, the card's action row and its pinned header
@@ -2760,6 +2761,9 @@ export const he: Record<MsgKey, string> = {
   'sketch.hint.open': "פותח דף שטוח מול המישור לציור (Enter).",
   'sketch.title': "שרטוט",
   'sketch.board.title': "שרטוט על {panel}",
+  'sketch.board.titleShape': "צורה על {panel}",
+  'sketch.board.titlePanel': "קו המתאר של {panel}",
+  'sketch.board.again': "משרטטים אותו מחדש על הפאה שהוא מונח עליה. המקום והחיבורים נשמרים בצלעות שנשארו.",
   'sketch.board.desc': "לוח משלו, מונח על הפאה הזו",
   'sketch.board.oneOutline': "לוח הוא קו מתאר אחד: שרטטו צורה סגורה אחת בלבד",
   'sketch.finish': "סיום השרטוט",

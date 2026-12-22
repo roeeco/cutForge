@@ -23,6 +23,12 @@ export function faceTowardCamera(d: Design, panelId: string): 1 | -1 {
   return z > tOf(d, panelId) / 2 ? 1 : -1;
 }
 
+/** Open a shape, or a board made by a sketch, in the 2D sketcher again, seen from the side the view shows. */
+export function editSketch(t: { kind: 'detail' | 'panel'; id: string }, panelId: string) {
+  const st = useStore.getState();
+  st.reopenBoardSketch(t, st.view === '3d' ? faceTowardCamera(st.design, panelId) : (st.design.panels[panelId]?.frame.side ?? 1));
+}
+
 /** Open a tool of the rail from the card: on the 3D stage, where it works. */
 function openTool(fn: (st: ReturnType<typeof useStore.getState>) => void) {
   const st = useStore.getState();

@@ -275,6 +275,8 @@ function BoardMakes() {
   const t = useT();
   const b = useStore((s) => s.sketch?.board);
   if (!b) return null;
+  // a board drawn again stays a board: what is grown on it and joined to it is its own
+  if (b.edit?.kind === 'panel') return <p className="note" data-testid="sketch-board-again">{t('sketch.board.again')}</p>;
   const set = (p: Partial<BoardSketch>) => st().setSketch({ board: { ...b, ...p } });
   const opt = (o: BoardSketchOp, icon: string, name: MsgKey, desc: MsgKey) => (
     <button key={o} role="radio" aria-checked={b.op === o} className={b.op === o ? 'on' : ''} data-op={o} onClick={() => set({ op: o })} data-testid={`sk-op-${o}`}>
@@ -287,8 +289,8 @@ function BoardMakes() {
   );
   return (
     <div className="subsection" data-testid="sketch-board-makes">
-      <h4>{t('tool.op')}</h4>
-      <div className="op-list" role="radiogroup" aria-label={t('tool.op')}>
+      <h4>{t(b.edit ? 'tool.thisIs' : 'tool.op')}</h4>
+      <div className="op-list" role="radiogroup" aria-label={t(b.edit ? 'tool.thisIs' : 'tool.op')}>
         {opt('cut', 'opCut', 'op.name.cut', 'op.desc.cut')}
         {opt('engrave', 'opEngrave', 'op.name.engrave', 'op.desc.engrave')}
         {opt('score', 'opScore', 'op.name.score', 'op.desc.score')}
@@ -308,7 +310,7 @@ export function SketchPanel() {
   const t = useT();
   const k = useStore((s) => s.sketch);
   const shape = useStore((s) => (s.sketch?.shapeId ? s.design.sculpt?.shapes[s.sketch.shapeId] : null));
-  const boardName = useStore((s) => (s.sketch?.board && s.design.panels[s.sketch.board.panelId] ? panelLabel(s.design, s.sketch.board.panelId, t as never) : ''));
+  const boardName = useStore((s) => (s.sketch?.board && s.design.panels[s.sketch.board.panelId] ? panelLabel(s.design, s.sketch.board.edit?.kind === 'panel' ? s.sketch.board.edit.id : s.sketch.board.panelId, t as never) : ''));
   if (!k) return null;
   const state = sketchState(k.draft);
   const n = state.open.length;
@@ -321,7 +323,7 @@ export function SketchPanel() {
     <div className="card-dock sk-card-dock">
       <aside className="card inspector sk-panel" aria-label={t('sketch.title')} dir="auto" data-testid="sketch-panel">
         <div className="card-head">
-          <h3 dir="auto">{k.board ? t('sketch.board.title', { panel: boardName }) : t('sketch.title')}</h3>
+          <h3 dir="auto">{k.board ? t(k.board.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: boardName }) : t('sketch.title')}</h3>
         </div>
         {k.board ? (
           <BoardMakes />

@@ -106,6 +106,7 @@ function detail(dt: unknown, where: string) {
   oneOf(x.op, OPS, `${where}.op`);
   // milestone 104: a shape's editable outline graph; a damaged one is dropped (its flattened outline stays)
   if (x.sketch !== undefined && !sketchOk(x.sketch)) delete x.sketch;
+  if (x.sketched !== undefined && x.sketched !== true) delete x.sketched;
   num(x.cx, `${where}.cx`);
   num(x.cy, `${where}.cy`);
   num(x.w, `${where}.w`, { min: 0 });
@@ -202,6 +203,8 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   num(x.w, `${where}.w`, { min: 0 });
   num(x.h, `${where}.h`, { min: 0 });
   if (x.sketch !== undefined) sketch(x.sketch, `${where}.sketch`);
+  // the sketch it was drawn with; a damaged one is dropped (its outline stays)
+  if (x.drawn !== undefined && !sketchOk(x.drawn)) delete x.drawn;
   if (!isObj(x.frame)) fail(`${where}.frame`, 'missing');
   v3(x.frame.o, `${where}.frame.o`);
   v3(x.frame.u, `${where}.frame.u`, true);

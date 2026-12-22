@@ -2376,6 +2376,7 @@ export const en = {
   'start.cardsNone': "Nothing in this list can be made in this material.",
   // the welcome screen as one composer (20 November)
   'stage.ppHint': "Drag to resize · click to type",
+  'stage.willJoin': "Will join: {panel}",
   'stage.ppHintSnap': "Drag to resize · snaps (Shift: free) · click to type",
   'stage.ppField': "Size in millimetres (↑ ↓ for 1 mm)",
   // the Workshop brief, milestone 3: what the next drag or click does, the card's action row and its pinned header
@@ -2777,6 +2778,9 @@ export const en = {
   'sketch.hint.open': "Opens a flat sheet facing the plane to draw on (Enter).",
   'sketch.title': "Sketch",
   'sketch.board.title': "Sketch on {panel}",
+  'sketch.board.titleShape': "Shape on {panel}",
+  'sketch.board.titlePanel': "Outline of {panel}",
+  'sketch.board.again': "Drawn again on the face it lies on. Its place and its joints stay where its sides do.",
   'sketch.board.desc': "A board of its own, lying on this face",
   'sketch.board.oneOutline': "A board is one outline: draw just one closed shape",
   'sketch.finish': "Finish sketch",

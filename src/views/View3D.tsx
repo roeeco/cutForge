@@ -50,6 +50,7 @@ import { netGroups, netOverlaps } from '../model/pieces';
 import { boardFree, snapLineEnd, ConfirmBar, FaceHover, PanelGhostView, PendingBar, confirmPanelGhost, dividerGhost, faceAt, ghostPlace, hostFace, snapGhostPoint } from './panelTool';
 import { FirstBoardBar, FirstBoardCard, useFirstBoardStage } from './FirstBoard';
 import { chooseEdge } from '../ui/GrowEntry';
+import { editSketch } from '../ui/PartTools';
 import { standingSide } from './board';
 import { faceTargets, snapOnFace, type FaceTargets } from '../model/snap';
 import { commonPlane } from '../model/arrange';
@@ -77,7 +78,8 @@ import { panelsCutBy, removedByCut, throughHits, type ThroughHit } from '../mode
 import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
-import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
+import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, sizeLanding, type ResizeSide } from '../model/resize';
+import { LandingMarks, planeSegs, showLanding } from './LandingMarks';
 import type { Job } from '../ui/jobs';
 import { useStageJobs } from '../ui/stageJobs';
 import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
@@ -198,6 +200,8 @@ function flushMove(base: Design, ids: string[], F: Frame, dx: number, dy: number
   }
   return snapFlush(lines.moving, lines.targets, dx, dy, tol, (x) => snap(x, ev));
 }
+/** What a floor board's corners and edges landed on (src/model/snap.ts `snapFloor`), in space. */
+const floorSegs = (sn: ReturnType<typeof snapFloor>): [V3, V3][] => (sn?.guides ?? []).map(([a, b]) => [[a.x, 0, a.z], [b.x, 0, b.z]]);
 const NO_RAYCAST = () => null;
 
 /** World point of a panel-local point (x, y, depth z into the material), through a display transform. */
@@ -371,6 +375,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         // Shift, as Alt, moves it without snapping to the boards around it (the grid stays)
         const fl = noSmartSnap(ev) || boardFree(ev) ? null : flushMove(st.txnBase ?? st.design, [g.id], g.H, l.x - g.start.x, l.y - g.start.y, tolAt(p) * 1.5, ev);
         const dx = fl ? fl.dx : snap(l.x - g.start.x, ev), dy = fl ? fl.dy : snap(l.y - g.start.y, ev);
+        showLanding([g.id], planeSegs(st.txnBase ?? st.design, g.id, g.H, fl?.lines ?? []));
         st.preview((d) => movePlaced(d, g.id, dx, dy));
       } else if (g.kind === 'shape-draw') {
         const panel = st.design.panels[g.panelId];
@@ -428,6 +433,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         const fl = free ? null : flushMove(base, g.ids ?? [g.id], FLOOR_FRAME, raw[0], -raw[1], tolAt(p) * 1.5, ev);
         const sn = fl || free ? null : snapFloor(base, g.id, raw[0], raw[1], tolAt(p));
         const dx = fl ? fl.dx : sn ? sn.dx : snap(raw[0], ev), dz = fl ? -fl.dy : sn ? sn.dz : snap(raw[1], ev);
+        showLanding(g.ids ?? [g.id], fl ? planeSegs(base, g.id, FLOOR_FRAME, fl.lines) : floorSegs(sn));
         st.preview((d) => {
           for (const id of g.ids ?? [g.id]) movePanel(d, id, dx, dz);
         });
@@ -993,6 +999,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         <BandObject key={s.band.id} s={s} d={design} m={s.pre ? (display.xf.get(s.band.parent) ?? IDM).clone().multiply(s.pre) : (display.xf.get(s.band.parent) ?? IDM)} index={design.order.indexOf(s.band.parent)} outlines={prefs.outlines} />
       ))}
       {guides && design.panels[guides.panelId] && <SnapGuides p={design.panels[guides.panelId]} t={design.material.thickness} g={guides} />}
+      <LandingMarks seamAt={(c) => seamPoint(design, c, display.xf)} />
       {selEdge && !folded && !jointsOn && (fEdges || previewGhost) && <GrowGhost d={design} panelId={selEdge.panelId} edge={selEdge.edge} m={display.xf.get(selEdge.panelId) ?? IDM} />}
       {/* ONE_FRAME_PLAN.md U8: the edge's one question, on the stage beside it, on the side away from the grow preview */}
       {selEdge && !folded && !jointsOn && fEdges && !inPreviewStage && design.panels[selEdge.panelId] && (
@@ -1296,6 +1303,7 @@ export function PanelObject(props: {
 }) {
   const { d, p, selDetails, selEdge, tool } = props;
   const t = tOf(d, p.id);
+  const sketcher = shown(useFeature('part.actions'));
   // the slab is rebuilt whenever its outline changes, whatever changed it: its
   // joints, a neighbour's slots, a fold-over's lock slots, a through-cut
   const shape = useMemo(() => panelShape(d, p, props.extraNotches ? { extraNotches: props.extraNotches } : {}), [d, p, props.extraNotches]);
@@ -1368,14 +1376,16 @@ export function PanelObject(props: {
       {p.cellGrid && p.cellGrid.op !== 'cut' ? <PanelCellGrid3D d={d} p={p} zs={[z0 - 0.14, z1 + 0.14]} /> : null}
       {p.details.map((dt) => {
         const isSel = selDetails.includes(dt.id);
+        // made in the 2D sketcher: a double-click opens it there again (Workshop)
+        const again = dt.sketched && tool === 'select' && !props.folded && sketcher ? (e: ThreeEvent<MouseEvent>) => (e.stopPropagation(), editSketch({ kind: 'detail', id: dt.id }, p.id)) : undefined;
         const color = isSel ? STAGE.selected : dt.op === 'cut' ? '#5b4128' : dt.op === 'engrave' ? '#1c1c1c' : dt.op === 'add' ? '#2e8b57' : '#2f6feb';
         return (
           <group key={dt.id}>
             {detailContours(dt).map((c, i) => (
               <group key={i}>
                 <DetailLines c={c} zs={[z0 - 0.15, z1 + 0.15]} color={color} />
-                {!props.inert && <DetailHit c={c} z={z1 + 0.3} onDown={props.onDetailDown(dt.id)} />}
-                {!props.inert && <DetailHit c={c} z={z0 - 0.3} onDown={props.onDetailDown(dt.id)} />}
+                {!props.inert && <DetailHit c={c} z={z1 + 0.3} onDown={props.onDetailDown(dt.id)} onDouble={again} />}
+                {!props.inert && <DetailHit c={c} z={z0 - 0.3} onDown={props.onDetailDown(dt.id)} onDouble={again} />}
               </group>
             ))}
           </group>
@@ -2278,11 +2288,11 @@ function ThroughLinks({ p, hit, z0, z1 }: { p: Panel; hit: ThroughHit; z0: numbe
   );
 }
 
-function DetailHit({ c, z, onDown }: { c: ReturnType<typeof detailContour>; z: number; onDown: (e: ThreeEvent<PointerEvent>) => void }) {
+function DetailHit({ c, z, onDown, onDouble }: { c: ReturnType<typeof detailContour>; z: number; onDown: (e: ThreeEvent<PointerEvent>) => void; onDouble?: (e: ThreeEvent<MouseEvent>) => void }) {
   const g = useMemo(() => contourShapeGeometry(c), [c]);
   useEffect(() => () => g.dispose(), [g]);
   return (
-    <mesh geometry={g} position={[0, 0, z]} onPointerDown={onDown} visible={false}>
+    <mesh geometry={g} position={[0, 0, z]} onPointerDown={onDown} onDoubleClick={onDouble} visible={false}>
       <meshBasicMaterial side={THREE.DoubleSide} />
     </mesh>
   );
@@ -3098,6 +3108,7 @@ function FloorGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Mat
         if (fl) [dx, dz] = [fl.dx, -fl.dy];
         else if (sn) [dx, dz] = [sn.dx, sn.dz];
         else if (ev) [dx, dz] = [snap(dx, ev), snap(dz, ev)];
+        showLanding([p.id], fl ? planeSegs(base, p.id, FLOOR_FRAME, fl.lines) : floorSegs(sn));
         st().preview((dd) => movePanel(dd, p.id, dx, dz));
         return { du: dx * u[0] + dz * u[2], dv: dx * v[0] + dz * v[2] };
       }}
@@ -3161,18 +3172,20 @@ function PlacedGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Ma
         // Shift, as Alt, moves it without snapping to the face's targets (the grid stays)
         const smart = !!ev && !noSmartSnap(ev) && !boardFree(ev);
         const fl = smart ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5, ev) : null;
+        let on: [P2, P2][] = fl ? fl.lines.map(([a, c]) => [a, c]) : [];
         if (fl) [dx, dy] = [fl.dx, fl.dy];
         else if (smart && targets) {
-          let best: { x: number; y: number; d: number } | null = null;
+          let best: { x: number; y: number; d: number; on: [P2, P2] } | null = null;
           for (const q of feet(b)) {
             const sn = snapOnFace(targets, { x: q.x + dx, y: q.y + dy }, tolAt(at));
             if (!sn) continue;
             const ddx = sn.p.x - q.x - dx, ddy = sn.p.y - q.y - dy, dd = Math.hypot(ddx, ddy);
-            if (!best || dd < best.d) best = { x: ddx, y: ddy, d: dd };
+            if (!best || dd < best.d) best = { x: ddx, y: ddy, d: dd, on: sn.line ?? [sn.p, sn.p] };
           }
-          if (best) [dx, dy] = [dx + best.x, dy + best.y];
+          if (best) [dx, dy, on] = [dx + best.x, dy + best.y, [best.on]];
           else if (ev) [dx, dy] = [snap(dx, ev), snap(dy, ev)];
         } else if (ev) [dx, dy] = [snap(dx, ev), snap(dy, ev)];
+        showLanding([p.id], planeSegs(base, p.id, H, on));
         st().preview((dd) => movePlaced(dd, p.id, dx, dy));
         return { du: dx, dv: dy };
       }}
@@ -3240,6 +3253,7 @@ function GroupGizmo({ d, ids, tolAt }: { d: Design; ids: string[]; tolAt: (p: V3
         // together, as one board does: against the boards around them (Shift or Alt: off), otherwise to the grid
         const fl = ev && !noSmartSnap(ev) && !boardFree(ev) ? flushMove(st().txnBase ?? st().design, ids, F, du, dv, tolAt(at) * 1.5, ev) : null;
         const dx = fl ? fl.dx : ev ? snap(du, ev) : du, dy = fl ? fl.dy : ev ? snap(dv, ev) : dv;
+        showLanding(ids, planeSegs(st().txnBase ?? st().design, ids[0], F, fl?.lines ?? []));
         st().preview((dd) => {
           for (const id of ids) {
             if (dd.panels[id]?.place) movePlaced(dd, id, dx, dy);
@@ -3397,9 +3411,15 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
   const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
   const reach = (g?: PushDrag) => (g && !g.shift && st().viewPrefs.snap ? SNAP_PX * g.mmPerPx : 0);
-  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, reach(g)));
+  const pulled = (side: ResizeSide, make: (x: Design, tol: number) => number) => (g?: PushDrag) => {
+    const base = st().txnBase ?? st().design, tol = reach(g);
+    let made = 0;
+    st().preview((x) => void (made = make(x, tol)));
+    showLanding([p.id], sizeLanding(base, p.id, side, made, tol));
+  };
+  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => pulled(side, (x, tol) => resizeFrom(x, p.id, side, v, tol))(g);
   // a wall grown on another, or a divider: its height snaps to the boards it touches in the same way
-  const pullTop = (h: number, g?: PushDrag) => st().preview((x) => void pullHeight(x, p.id, h, reach(g)));
+  const pullTop = (h: number, g?: PushDrag) => pulled('top', (x, tol) => pullHeight(x, p.id, h, tol))(g);
   const any = sides.length > 0;
   // a board grown on another takes its width from the edge it stands on, and a divider from the boards at its ends: no
   // arrow or field here that would resize something else than what is selected (the card says where the width is set)

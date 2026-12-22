@@ -44,7 +44,8 @@ import { DividerSection, PlacedSection, placedWhere, TurnFields } from './Placed
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
-import { ActiveTool, faceTowardCamera, PartTools } from './PartTools';
+import { ActiveTool, editSketch, faceTowardCamera, PartTools } from './PartTools';
+import { canReopen, reopenSketch } from '../sketch/boardSketch';
 import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
 import { Gate } from '../easy/Gate';
@@ -222,6 +223,11 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {/* a shape just drawn is selected: the tool's own options have its Done */}
           <ActiveTool suppressed={drawActive} />
           </div>
+          {railShown && partActionsShown && canReopen(dt) && (
+            <div className="action-row">
+              <ActionTile icon="skBezier" label={t('sketch.edit')} onClick={() => editSketch({ kind: 'detail', id: dt.id }, panel.id)} testId="detail-edit-sketch" />
+            </div>
+          )}
           {byRail ? null : opsAll ? (
             <Segmented
               label={t('insp.op')}
@@ -377,6 +383,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const faceSrc = p.src?.face;
       const holeFace = !!faceSrc && refsOf(faceSrc).every(isHoleRef);
       const showMadeOpen = !!faceSrc && !!d.make && partActionsShown;
+      const showEditSketch = showSketch && !!p.drawn && !!reopenSketch(d, { kind: 'panel', id });
       const showActions = showSketch || showOutline || showMadeOpen;
       const bm = matOf(d, cardBase);
       const growCount = growable.length;
@@ -419,6 +426,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               testId="part-sketch"
             />
           )}
+          {showEditSketch && <ActionTile icon="pencil" label={t('sketch.edit')} onClick={() => editSketch({ kind: 'panel', id }, id)} testId="part-edit-sketch" />}
           {showOutline && (
             <ActionTile
               icon="outlineEdit"

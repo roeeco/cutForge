@@ -6,6 +6,7 @@ import type { Shape3 } from '../model/types';
 import { findPrint } from '../model/prints';
 import { outlineWhy } from '../model/outlineWhy';
 import type { Edit2D } from '../sketch/edit2d';
+import type { Landing } from '../model/landing';
 // Editor store: the design, transactions with undo/redo, shared selection and UI state.
 import { designKind } from '../model/jointDefaults';
 import { create } from 'zustand';
@@ -28,7 +29,7 @@ import { requestCamera, TOUR_CAMERA } from '../tour/stage';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
 import { sizeByTemplate } from '../templates/sizeByTemplate';
-import { boardSketchBlock, mirroredFrom, writeBoardSketch, type BoardSketch } from '../sketch/boardSketch';
+import { boardSketchBlock, mirroredFrom, reopenSketch, writeBoardSketch, type BoardSketch } from '../sketch/boardSketch';
 import { askConfirm } from '../ui/AppDialog';
 import { detailBBox } from '../model/geometry';
 import { snapBox, snapContext } from '../model/snap';
@@ -180,9 +181,13 @@ export type SketchSession = {
   into: string | null;
   /** Workshop: a sketch on a board's face, and what Finish makes of it (src/sketch/boardSketch.ts); absent for a shape's sketch. */
   board?: BoardSketch;
+  /** Where a sketch opened from a board's face view goes back to: that view, and the one its own Done goes to. */
+  back?: { solo: string; prevView: '3d' | '2d' };
   /** Smart duplicate (sketch/repeat.ts): the copy just made, while it stays selected. */
   copied?: SkCopy | null;
 };
+/** The view a board's sketch goes back to: the face it was opened from, or the view before. */
+const sketchBack = (k: { back?: { solo: string; prevView: '3d' | '2d' } }, prevView: '3d' | '2d') => (k.back ? { view: 'solo' as const, soloPanel: k.back.solo, prevView: k.back.prevView } : { view: prevView });
 /** The sketch view's own undo history holds this many steps. */
 const SKETCH_HISTORY = 200;
 
@@ -572,6 +577,8 @@ type State = {
   setSketch: (p: Partial<Pick<SketchSession, 'tool' | 'sel' | 'mode' | 'cons' | 'dims' | 'board' | 'copied'>>) => void;
   /** Workshop: open the sketch view square-on to a board's face (1 its material side, −1 the other). */
   openBoardSketch: (panelId: string, side: 1 | -1) => void;
+  /** Open a shape on a board, or a board made by a sketch, in the 2D sketcher again; Finish changes it in place. False when it cannot be drawn there. */
+  reopenBoardSketch: (t: { kind: 'detail' | 'panel'; id: string }, side: 1 | -1) => boolean;
   /** Write the draft into the design (one undo step) and go back to 3D; false when it cannot be built. */
   finishSketch: () => boolean;
   /** Close the session without changing the design. */
@@ -732,6 +739,8 @@ type State = {
   extrude: { baseId: string; height: number } | null;
   /** The Board tool's ghost while drawing on the floor or a face (milestones 29, 42); release makes it. */
   panelGhost: PanelGhost | null;
+  /** While boards are dragged: what they landed on (src/model/landing.ts); cleared when they are let go. */
+  landing: Landing | null;
   /**
    * *Enter exact size* on the empty Workshop stage (the Workshop brief, 5 December 2026): the first board's width and
    * depth while the form is open. Its preview is the Board tool's ghost, centred on the grid's origin, and *Add board*
@@ -805,7 +814,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'landing' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -988,6 +997,23 @@ export const useStore = create<State>()((set, get) => ({
       selection: null,
     });
   },
+  reopenBoardSketch: (t, side) => {
+    const st = get();
+    st.cancelPending();
+    if (st.txnBase) st.commit();
+    const o = reopenSketch(get().design, t, side);
+    if (!o) return false;
+    const back = st.view === 'solo' && st.soloPanel ? { solo: st.soloPanel, prevView: st.prevView } : undefined;
+    set({
+      sketch: { shapeId: null, plane: { kind: 'floor' }, M: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], rigid: false, mode: 'extrude', draft: o.draft, start: o.draft, past: [], future: [], txn: null, sel: { pts: [], segs: [] }, tool: 'select', cons: false, dims: true, into: null, board: o.board, ...(back ? { back } : {}) },
+      view: 'sketch',
+      prevView: back?.prevView ?? (st.view === '2d' ? '2d' : '3d'),
+      selection: null,
+      edit2d: null,
+      sel2d: null,
+    });
+    return true;
+  },
   sketchEdit: (fn, opts) => {
     const k = get().sketch;
     if (!k) return false;
@@ -1044,7 +1070,7 @@ export const useStore = create<State>()((set, get) => ({
       let made: { kind: 'detail' | 'panel'; id: string } | null = null;
       if (boardSketchBlock(k.draft, b.op)) return false;
       st.apply((d) => void (made = writeBoardSketch(d as Design, b, k.draft)));
-      set({ sketch: null, view: get().prevView, tool: 'select' });
+      set({ sketch: null, ...sketchBack(k, get().prevView), tool: 'select' });
       const m = made as { kind: 'detail' | 'panel'; id: string } | null;
       if (m) get().select(m.kind === 'panel' ? { kind: 'panel', id: m.id } : { kind: 'detail', id: m.id, ids: [m.id] });
       return !!m;
@@ -1057,7 +1083,13 @@ export const useStore = create<State>()((set, get) => ({
     if (id) get().select({ kind: 'shape', id, ids: [id] });
     return true;
   },
-  cancelSketch: () => set({ sketch: null, view: get().view === 'sketch' ? '3d' : get().view }),
+  cancelSketch: () => {
+    const { sketch: k, view, prevView } = get();
+    // one opened again goes back to where it was opened, still selected
+    const e = k?.board?.edit;
+    set({ sketch: null, ...(view !== 'sketch' ? {} : e ? sketchBack(k!, prevView) : { view: '3d' as const }) });
+    if (e) get().select(e.kind === 'panel' ? { kind: 'panel', id: e.id } : { kind: 'detail', id: e.id, ids: [e.id] });
+  },
   steps: null,
   // a stage change closes the assembly steps view and the sketch view
   setSculpt: (p) =>
@@ -1221,6 +1253,7 @@ export const useStore = create<State>()((set, get) => ({
   sel2d: null,
   selVertex: null,
   extrude: null,
+  landing: null,
   panelGhost: null,
   exactBoard: null,
   edgePick: null,
@@ -1443,6 +1476,7 @@ export const useStore = create<State>()((set, get) => ({
   commit: (label) => {
     const { txnBase, design, past, pastLabels, lang } = get();
     if (!txnBase) return;
+    if (get().landing) set({ landing: null });
     if (design === txnBase) return set({ txnBase: null });
     const remade = resizedByTemplate(txnBase, design);
     if (remade) {
@@ -1473,7 +1507,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   cancel: () => {
     const { txnBase } = get();
-    if (txnBase) set({ design: txnBase, txnBase: null });
+    if (txnBase) set({ design: txnBase, txnBase: null, landing: null });
   },
   undo: () => {
     // the design's undo leaves the sketch view (its own undo is sketchUndo)

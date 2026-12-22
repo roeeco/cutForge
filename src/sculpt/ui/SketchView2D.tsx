@@ -215,7 +215,7 @@ export function SketchView2D() {
   const { vb, setVB, mmPerPx, onWheel, zoom, fit } = view;
   const px = mmPerPx();
   const design = useStore((s) => s.design);
-  const face = useMemo(() => (k.board ? boardFace(design, k.board) : null), [design, k.board?.panelId, k.board?.mirror]);
+  const face = useMemo(() => (k.board ? boardFace(design, k.board) : null), [design, k.board?.panelId, k.board?.mirror, k.board?.edit?.id]);
   const ptr = useSketchPointer(view, face?.under ?? null);
   useEffect(() => {
     sketchViewInfo.canvas = svgRef.current;

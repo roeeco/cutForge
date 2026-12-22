@@ -3968,3 +3968,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 - A sketch on a face shows the other boards, and snaps to middles, centres, right angles, parallels, edges and line-ups; Shift lets go (DECISIONS.md; `tests/sketchSnap.test.ts`, `tests/e2e/sketch-snap.spec.ts`).
 - A board moved end first lands on the wall it meets and is joined to it (`tests/planesnap.test.ts`, `tests/e2e/move-joins.spec.ts`).
 - A board pulled taller or longer snaps to the tops, ends and faces of the boards it touches or crosses (`tests/resize.test.ts`, `tests/e2e/resize-sides.spec.ts`).
+
+## Landing marks, shapes by the other boards, sketches opened again (22 December 2026) ✅
+- A dragged board lights the edge it lands on and names the boards it will join; shapes in the face view snap to the other boards (`tests/landing.test.ts`, `tests/e2e/workshop-landing.spec.ts`).
+- A shape or board made in the 2D sketcher opens there again with all it was drawn with, and Finish changes it in place (`tests/reopenSketch.test.ts`).
