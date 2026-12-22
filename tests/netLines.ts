@@ -4,14 +4,14 @@
 import type { Design, P2 } from '../src/model/types';
 import type { TaggedContour } from '../src/geom/types';
 import { compensatePiece } from '../src/export/prepare';
-import { buildPieces, netFolds } from '../src/model/pieces';
+import { buildPieces, foldBand, foldHolds, netFolds } from '../src/model/pieces';
 import { tOf } from '../src/model/materials';
 import { panelExtras, panelNotches, panelOutlines } from '../src/model/geometry';
 import { ownOutline } from '../src/model/outline';
 import { applyX, flattenContour, pointInPolygon, polygonArea } from '../src/geom/vec';
 
-/** Two parts of a net with no line between them (`missing`), or a fold line between two parts that are not joined (`notAFold`). */
-export type NetFault = { kind: 'missing' | 'notAFold'; a: string; b: string; mm: number; at?: [P2, P2] };
+/** Two parts of a net with no line between them (`missing`), a fold line between two parts that are not joined (`notAFold`), or a cut along a join (`cutJoin`). */
+export type NetFault = { kind: 'missing' | 'notAFold' | 'cutJoin'; a: string; b: string; mm: number; at?: [P2, P2] };
 
 const inset = (r: P2[], t: number): P2[] => {
   // points of a grid well inside a ring (away from its edge by t)
@@ -27,24 +27,59 @@ const inset = (r: P2[], t: number): P2[] => {
   return out;
 };
 
+const distTo = (q: P2, lines: P2[][]) => {
+  let near = Infinity;
+  for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+    const a = l[i], dx = l[i + 1].x - a.x, dy = l[i + 1].y - a.y, s = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    near = Math.min(near, Math.hypot(q.x - a.x - s * dx, q.y - a.y - s * dy));
+  }
+  return near;
+};
+
+/**
+ * What is wrong with a design's pieces once the kerf is taken off, read from the lines alone: refused; `size`: the most an
+ * outline lies from half a kerf off the drawn one (mm); `joined`: the most a drawn edge lies from the nearest cut, in
+ * kerfs (0.5 beside a cut, 1.5 in the sharpest corner the beam still clears).
+ */
+export function kerfRead(d: Design): { ok: boolean; size: number; joined: number } {
+  const kerf = d.material.kerf, out = { ok: true, size: 0, joined: 0 };
+  const line = (c: TaggedContour) => { const p = flattenContour(c.contour, 0.001); return c.contour.closed ? [...p, p[0]] : p; };
+  for (const piece of buildPieces(d)) {
+    const r = compensatePiece(piece.contours, kerf);
+    if (!r.ok) out.ok = false;
+    const drawn = piece.contours.filter((c) => c.op === 'cut' && c.contour.closed).map(line);
+    const cuts = r.contours.filter((c) => c.op === 'cut');
+    for (const c of cuts) if (c.contour.closed) for (const q of line(c)) out.size = Math.max(out.size, Math.abs(distTo(q, drawn) - kerf / 2));
+    const beams = cuts.map(line);
+    for (const l of drawn) for (let i = 0; i + 1 < l.length; i++) {
+      const a = l[i], b = l[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25));
+      for (let j = 0; j <= n; j++) out.joined = Math.max(out.joined, distTo({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n }, beams) / kerf);
+    }
+  }
+  return out;
+}
+
 /** Each piece's lines as they are cut: nominal, or with the kerf taken off as the export does. */
 const linesOf = (d: Design, contours: TaggedContour[], kerf: number) => (kerf > 0 ? compensatePiece(contours, kerf).contours : contours);
 
 /**
  * Ends of open cuts that stop short of the next line (a fold, the outline or another cut) by more than `tol`: the board
- * left between holds the parts together. An end that has just crossed one (by up to a thickness: a crease lies half of one
- * inside the edge beside it) is not short. `kerf`: read the compensated file, where the beam's own half width counts.
+ * left between holds the parts together. An end that has just crossed one (by up to two thicknesses: creases shift the
+ * parts by up to that) is not short. `kerf`: read the compensated file, where the beam's own half width counts.
  */
 export function looseEnds(d: Design, kerf = 0, tol = 0.1): { at: P2; short: number }[] {
   const out: { at: P2; short: number }[] = [];
   for (const piece of buildPieces(d)) {
     const cs = linesOf(d, piece.contours, kerf).filter((c) => c.op === 'cut' || c.op === 'score');
     const lines = cs.map((c) => { const p = flattenContour(c.contour, 0.05); return c.contour.closed ? [...p, p[0]] : p; });
+    // the net's own cuts: a line down a narrow wedge of waste, added with the kerf, ends at its point (see `kerfRead`)
+    const mid = (c: TaggedContour) => { const p = flattenContour(c.contour, 0.05), q = p[p.length - 1]; return { x: (p[0].x + q.x) / 2, y: (p[0].y + q.y) / 2 }; };
+    const own = piece.contours.filter((c) => c.op === 'cut' && !c.contour.closed).map(mid);
     cs.forEach((c, i) => {
-      if (c.op !== 'cut' || c.contour.closed) return;
-      const t = tOf(d, piece.panels[0].panelId), own = lines[i];
-      for (const [q, r] of [[own[0], own[own.length - 1]], [own[own.length - 1], own[0]]]) {
-        const lq = Math.hypot(r.x - q.x, r.y - q.y) || 1, back = { x: q.x + ((r.x - q.x) / lq) * Math.min(lq, t), y: q.y + ((r.y - q.y) / lq) * Math.min(lq, t) };
+      if (c.op !== 'cut' || c.contour.closed || !own.some((q) => Math.hypot(q.x - mid(c).x, q.y - mid(c).y) < 1e-6)) return;
+      const t = tOf(d, piece.panels[0].panelId), li = lines[i];
+      for (const [q, r] of [[li[0], li[li.length - 1]], [li[li.length - 1], li[0]]]) {
+        const lq = Math.hypot(r.x - q.x, r.y - q.y) || 1, back = { x: q.x + ((r.x - q.x) / lq) * Math.min(lq, 2.1 * t), y: q.y + ((r.y - q.y) / lq) * Math.min(lq, 2.1 * t) };
         const side = (a: P2, b: P2, p: P2) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
         const crossed = lines.some((l, j) => j !== i && l.some((a, k) => {
           const b = l[k + 1], e = 1e-3;
@@ -71,7 +106,23 @@ export function looseEnds(d: Design, kerf = 0, tol = 0.1): { at: P2; short: numb
 export function netFaults(d: Design, px = 0.2): NetFault[] {
   const out: NetFault[] = [];
   const joined = new Set(netFolds(d).flatMap((f) => [`${f.parent}~${f.child}`, `${f.child}~${f.parent}`]));
+  // two parts that join flat are one to the eye: no line between them
+  const flat = new Set<string>();
+  const bands = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c)).flatMap((c) => foldBand(d, c) ?? []);
+  for (const b of bands) if (b.flat) flat.add(`${b.parent}~${b.child}`).add(`${b.child}~${b.parent}`);
   for (const piece of buildPieces(d)) {
+    for (const b of bands) {
+      const at = piece.panels.find((g) => g.panelId === b.parent);
+      if (!at || !piece.panels.some((g) => g.panelId === b.child)) continue;
+      const cuts = piece.contours.filter((c) => c.op === 'cut' && !c.contour.closed && !c.ref?.foldId).map((c) => flattenContour(c.contour, 0.05));
+      for (const j of [...b.scores, ...(b.flat ? [b.flat] : [])]) {
+        const p = applyX(at.xf, j.a), q = applyX(at.xf, j.b), n = 40;
+        let cut = 0;
+        for (let k = 0; k < n; k++) if (distTo({ x: p.x + ((q.x - p.x) * (k + 0.5)) / n, y: p.y + ((q.y - p.y) * (k + 0.5)) / n }, cuts) < 0.02) cut++;
+        const mm = (cut / n) * Math.hypot(q.x - p.x, q.y - p.y);
+        if (cut > 2 && mm > 1) out.push({ kind: 'cutJoin', a: b.parent, b: b.child, mm: Math.round(mm * 10) / 10, at: [p, q] });
+      }
+    }
     const parts: { id: string; of: string; ring: P2[]; holes: P2[][] }[] = [];
     for (const { panelId, xf } of piece.panels) {
       const p = d.panels[panelId];
@@ -125,7 +176,7 @@ export function netFaults(d: Design, px = 0.2): NetFault[] {
     });
     for (let i = 0; i < parts.length; i++) {
       if (main[i] === 1 && inside[i].length) out.push({ kind: 'missing', a: parts[i].id, b: 'the sheet round it', mm: 0 });
-      for (let j = i + 1; j < parts.length; j++) if (main[i] > 1 && main[i] === main[j] && parts[i].id !== parts[j].id && !(parts[i].of === parts[j].of && parts[i].id !== parts[i].of && parts[j].id !== parts[j].of)) out.push({ kind: 'missing', a: parts[i].id, b: parts[j].id, mm: 0 });
+      for (let j = i + 1; j < parts.length; j++) if (main[i] > 1 && main[i] === main[j] && !flat.has(`${parts[i].id}~${parts[j].id}`) && parts[i].id !== parts[j].id && !(parts[i].of === parts[j].of && parts[i].id !== parts[i].of && parts[j].id !== parts[j].of)) out.push({ kind: 'missing', a: parts[i].id, b: parts[j].id, mm: 0 });
     }
     const partAt = (q: P2) => parts.filter((p) => pointInPolygon(q, p.ring));
     for (const [a, b] of folds) {

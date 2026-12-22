@@ -1,6 +1,6 @@
 // Pieces: one connected flat outline to cut. Panels joined by folds form one
 // flat net (unfolded about their fold lines); everything else is separate.
-import { netSlits, type NetHinge, type NetPart } from './netSlits';
+import { netSlits, type NetHinge, type NetPart, type Slit } from './netSlits';
 import { dashes, lineContours, lineDashes } from './lines';
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { safeDifference, safeUnion } from '../geom/clip';
@@ -244,7 +244,7 @@ function pathContour(pts: P2[], closed: boolean, ref: { panelId: string; foldId?
   return { op: 'cut', role: closed ? 'hole' : 'line', contour: { closed, segs }, ref };
 }
 
-export type FoldStrip = { parent: string; child: string; strip: P2[] | null; scores: { a: P2; b: P2 }[]; cuts?: { a: P2; b: P2 }[]; paths?: { pts: P2[]; closed: boolean }[] };
+export type FoldStrip = { parent: string; child: string; strip: P2[] | null; scores: { a: P2; b: P2 }[]; cuts?: { a: P2; b: P2 }[]; paths?: { pts: P2[]; closed: boolean }[]; /** Where the two join with no score: flat, or bending by itself. */ flat?: { a: P2; b: P2 } };
 
 /** A band's strip in the net (milestone 63): its developed width beyond the parent's cut-back edge, with its pattern's scores and slits. */
 function bandStrip(P: Panel, pe: string, A0: P2, B0: P2, b: Band): FoldStrip {
@@ -312,7 +312,7 @@ export function foldBand(d: Design, c: Connection): FoldStrip | null {
   if (c.grown && C) [A, B] = childStretch(d, P, pe, C, ce, A, B);
   // no allowance on a sloped edge: still a hairline strip, so the union joins the two despite float noise
   const strip = start > 1e-9 || (ov > 0 && start > -1e-9) ? [off(A, -ov), off(B, -ov), off(B, Math.max(0, start) + ov), off(A, Math.max(0, start) + ov)] : null;
-  return { parent: parentId, child, strip, scores: soft ? [] : [{ a: off(A, -lay.score), b: off(B, -lay.score) }] };
+  return { parent: parentId, child, strip, scores: soft ? [] : [{ a: off(A, -lay.score), b: off(B, -lay.score) }], ...(soft ? { flat: { a: A, b: B } } : {}) };
 }
 
 /**
@@ -496,6 +496,51 @@ function foldTie(a: P2, b: P2): P2[][] {
   return [[at(e, -w), at(l - e, -w), at(l - e, w), at(e, w)]];
 }
 
+/** The points of a net's narrow wedges of waste (under 60°), from its outline and holes. */
+function wedgePoints(m: MultiPolygon): P2[] {
+  const out: P2[] = [];
+  for (const poly of m)
+    poly.forEach((ring, ri) => {
+      const r = dropMicro(ring.slice(0, -1).map(([x, y]) => ({ x, y }))), n = r.length;
+      // the board is left of an outline running counter-clockwise, and right of a hole's
+      const sg = (polygonArea(r) >= 0 ? 1 : -1) * (ri ? -1 : 1);
+      r.forEach((p, i) => {
+        const o = r[(i + n - 1) % n], q = r[(i + 1) % n];
+        const u = { x: o.x - p.x, y: o.y - p.y }, v = { x: q.x - p.x, y: q.y - p.y };
+        if (sg * (v.x * u.y - v.y * u.x) < 0 && u.x * v.x + u.y * v.y > 0.5 * Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) out.push(p);
+      });
+    });
+  return out;
+}
+
+/** A net's cut with either end that stops in the board, a crease's offset (`near`) short of the outline, carried on to it. */
+function outlineEnds(x: Slit, all: Slit[], hinges: NetHinge[], m: MultiPolygon, near: number): [P2, P2] {
+  const l = Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) || 1;
+  const on = (p: P2, way: 1 | -1): P2 => {
+    const ux = ((x.b.x - x.a.x) / l) * way, uy = ((x.b.y - x.a.y) / l) * way;
+    /** How far on from p along the cut the segment a → b crosses it (Infinity: it does not). */
+    const reach = (a: P2, b: P2): number => {
+      const sa = (a.x - p.x) * uy - (a.y - p.y) * ux, sb = (b.x - p.x) * uy - (b.y - p.y) * ux;
+      if (Math.abs(sa - sb) < 1e-6 || Math.min(sa, sb) > 0.01 || Math.max(sa, sb) < -0.01) return Infinity;
+      const f = Math.max(0, Math.min(1, sa / (sa - sb)));
+      return (a.x + (b.x - a.x) * f - p.x) * ux + (a.y + (b.y - a.y) * f - p.y) * uy;
+    };
+    const there = (d: number) => Math.abs(d) <= 0.02;
+    if (hinges.some((h) => there(reach(h.p, h.q))) || all.some((o) => o !== x && there(reach(o.a, o.b)))) return p;
+    let best = Infinity;
+    // (or to a fold on the way there: never across one)
+    for (const h of hinges) { const d = reach(h.p, h.q); if (d > 0.02 && d < best) best = d; }
+    for (const poly of m)
+      for (const ring of poly)
+        for (let i = 0; i + 1 < ring.length; i++) {
+          const d = reach({ x: ring[i][0], y: ring[i][1] }, { x: ring[i + 1][0], y: ring[i + 1][1] });
+          if (d > -0.02 && d < best) best = d;
+        }
+    return best > 0.02 && best <= near ? { x: p.x + ux * best, y: p.y + uy * best } : p;
+  };
+  return [on(x.a, -1), on(x.b, 1)];
+}
+
 function groupPieces(d: Design, group: NetPanel[]): Piece[] {
   const folds = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c));
   {
@@ -568,6 +613,7 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       const tf = (q: P2) => applyX(gx.xf, q);
       if (band.strip) polys.push([toRing(band.strip.map(tf))]);
       for (const ln of band.scores) hinges.push({ a: band.parent, b: band.child, p: tf(ln.a), q: tf(ln.b) });
+      if (band.flat) hinges.push({ a: band.parent, b: band.child, p: tf(band.flat.a), q: tf(band.flat.b), flat: true });
       // a crease cut as a perforation or a cut-crease (milestone 85): dashes on the CUT layer instead of a score;
       // left automatic, a fold that turns away from the scored face (a lid's rims) follows the Cut plan's choice
       const crease = creaseOf(d, c, gx.xf);
@@ -579,10 +625,8 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const q of band.paths ?? []) contours.push(pathContour(q.pts.map(tf), q.closed, { panelId: band.child, foldId: c.id }));
     }
     // boards that lie edge to edge without folding there: the union below swallows that edge, so it is cut as a line
-    if (laid.length) {
-      const t = tOf(d, group[0].panelId);
-      for (const s of netSlits(laid, hinges, 2 * t + 0.1, Math.max(2, 1.5 * t))) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(s.a, s.b)] }, ref: { panelId: s.panel } });
-    }
+    const near = 2 * tOf(d, group[0].panelId) + 0.1;
+    const slits = laid.length ? netSlits(laid, hinges, near, Math.max(2, 1.5 * tOf(d, group[0].panelId))) : [];
     let merged: MultiPolygon = safeUnion(polys);
     // material joints remove past a corner (layer 7)
     const cutPolys: Polygon[] = [];
@@ -592,6 +636,13 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const k of throughRegions(d, panelId)) cutPolys.push([toRing(k.map((q) => applyX(xf, q)))]);
     }
     if (cutPolys.length) merged = safeDifference(merged, cutPolys);
+    if (slits.length) {
+      // the point of a narrow wedge between two parts that lies at a corner where they touch on past it: cut on
+      const points = slits.some((x) => x.corner) ? wedgePoints(merged) : [];
+      const cut = slits.filter((x) => !x.corner || points.some((q) => [x.a, x.b].some((v) => Math.hypot(v.x - q.x, v.y - q.y) < 0.03)));
+      const at = (x: Slit) => outlineEnds(x, cut, hinges.filter((h) => !h.flat), merged, near);
+      for (const x of cut) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(...at(x))] }, ref: { panelId: x.panel } });
+    }
     // 4d(ii): a strip bent all round, keyed in the middle of the wall it starts from: that wall's first half goes on
     // after the closing band, so the strip starts and ends in the middle of a straight wall
     {

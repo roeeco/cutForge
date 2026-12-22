@@ -9,8 +9,8 @@ import { pointInPolygon } from '../geom/vec';
 
 export type NetPart = { panel: string; ring: P2[]; /** a flap (or rim) of the panel, not the panel itself */ add?: boolean };
 /** A line the net folds on: between two boards, or (with no `b`) between a board and its own flap. */
-export type NetHinge = { a: string; b?: string; p: P2; q: P2 };
-export type Slit = { a: P2; b: P2; panel: string };
+export type NetHinge = { a: string; b?: string; p: P2; q: P2; /** the two lie flat, or bend by themselves: joined there with no line drawn */ flat?: boolean };
+export type Slit = { a: P2; b: P2; panel: string; /** Shorter than an edge, but longer than the square two boards share at a corner: to cut only where a wedge of waste ends at it. */ corner?: boolean };
 
 const EPS = 0.01;
 const box = (r: P2[]) => {
@@ -20,7 +20,9 @@ const box = (r: P2[]) => {
 };
 
 /** `near`: how far a crease may shift two boards (about its strip's width); a shared stretch shorter than `min` is a corner, not an edge. */
-export function netSlits(parts: NetPart[], hinges: NetHinge[], near: number, min: number): Slit[] {
+export function netSlits(parts: NetPart[], joins: NetHinge[], near: number, min: number): Slit[] {
+  // the lines a cut may end on
+  const hinges = joins.filter((h) => !h.flat);
   const boxes = parts.map((p) => box(p.ring));
   const out: (Slit & { ux: number; uy: number })[] = [];
   const short: typeof out = [];
@@ -81,7 +83,7 @@ export function netSlits(parts: NetPart[], hinges: NetHinge[], near: number, min
       }, []);
       const drop = (r: [number, number]) => (runs = runs.flatMap(([s, t]) => (r[1] <= s || r[0] >= t ? [[s, t]] : [[s, r[0]], [r[1], t]].filter(([x, y]) => y - x > 0)) as [number, number][]));
       // where this board folds there, and where the other board's edge is cut already
-      for (const h of hinges) if (h.a === A.panel || h.b === A.panel) { const r = along(a, ux, uy, h.p, h.q); if (r) drop([r[0] - near, r[1] + near]); }
+      for (const h of joins) if (h.a === A.panel || h.b === A.panel) { const r = along(a, ux, uy, h.p, h.q), m = h.flat ? 2 * EPS : near; if (r) drop([r[0] - m, r[1] + m]); }
       for (const s of out) { const r = along(a, ux, uy, s.a, s.b); if (r) drop(r); }
       // a fold's crease lies up to `near` past the end of the edge beside it: the cut runs on to it, or the bit of board
       // between the two would hold the fold there (the owner, 22 December 2026)
@@ -108,8 +110,28 @@ export function netSlits(parts: NetPart[], hinges: NetHinge[], near: number, min
       }
     }
   }
-  // a corner's short stretch that carries on from the end of a cut is cut with it: left, it would hold the two together there
   const meet = (p: P2, q: P2) => Math.hypot(p.x - q.x, p.y - q.y) <= 3 * EPS;
+  // a cut that ends on no fold, a crease's offset short of another cut, runs on to that one (or to a fold on the way)
+  for (const c of out)
+    for (const end of ['a', 'b'] as const) {
+      const p = c[end], way = end === 'a' ? -1 : 1, ux = c.ux * way, uy = c.uy * way;
+      let best = Infinity;
+      const reach = (r: P2, q: P2): number => {
+        const sr = (r.x - p.x) * uy - (r.y - p.y) * ux, sq = (q.x - p.x) * uy - (q.y - p.y) * ux;
+        if (Math.abs(sr - sq) < 1e-6 || Math.min(sr, sq) > EPS || Math.max(sr, sq) < -EPS) return Infinity;
+        const f = Math.max(0, Math.min(1, sr / (sr - sq)));
+        return (r.x + (q.x - r.x) * f - p.x) * ux + (r.y + (q.y - r.y) * f - p.y) * uy;
+      };
+      if (hinges.some((h) => Math.abs(reach(h.p, h.q)) <= EPS)) continue;
+      for (const s of out) if (s !== c) { const d = reach(s.a, s.b); if (d > -EPS && d < best) best = Math.max(0, d); }
+      for (const h of hinges) { const d = reach(h.p, h.q); if (d > EPS && d < best) best = d; }
+      const m = { x: p.x + (ux * best) / 2, y: p.y + (uy * best) / 2 };
+      // through board all the way (not over waste to another part)
+      if (best > EPS && best <= near && parts.some((q) => pointInPolygon(m, q.ring))) c[end] = { x: p.x + ux * best, y: p.y + uy * best };
+    }
+  // a corner's short stretch that carries on from the end of a cut is cut with it: left, it would hold the two together there
+  const kept = out.length;
   for (const s of short) if (out.some((c) => [c.a, c.b].some((q) => meet(q, s.a) || meet(q, s.b)))) out.push(s);
-  return out.map(({ a, b, panel }) => ({ a, b, panel }));
+  const corners = short.filter((s) => out.indexOf(s, kept) < 0 && Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) > 0.65 * near);
+  return [...out.map(({ a, b, panel }) => ({ a, b, panel })), ...corners.map(({ a, b, panel }) => ({ a, b, panel, corner: true }))];
 }

@@ -10,9 +10,10 @@ import { reassemble } from '../src/model/reassemble';
 import { buildPieces } from '../src/model/pieces';
 import { facetsFor } from '../src/make/run';
 import { MATERIALS } from '../src/model/materials';
-import { looseEnds, netFaults } from './netLines';
+import { kerfRead, looseEnds, netFaults } from './netLines';
 import { compensatePiece } from '../src/export/prepare';
-import { flattenContour } from '../src/geom/vec';
+import { flattenContour, L, polygonContour } from '../src/geom/vec';
+import type { TaggedContour } from '../src/geom/types';
 
 let k: Kernel;
 beforeAll(async () => {
@@ -62,6 +63,14 @@ const CASES: [string, S[], S[]][] = [
   ['a cylinder with a notch', [['cylinder', 80, 80, 80]], [['box', 50, 40, 50, [25, 45, 25]]]],
 ];
 
+/** Shapes whose net's outline touches itself, or nearly: found by cutting random ones, each refused or left joined before. */
+const TIGHT: typeof CASES = [
+  ['a roof with a box out of its side', [['roof', 58, 87, 83]], [['box', 50, 38, 20, [39, 38, -44], [1, 42]]]],
+  ['a roof with a cylinder out of its slope', [['roof', 81, 73, 51]], [['cylinder', 38, 44, 18, [29, 46, -12], [0, 48]]]],
+  ['a cylinder with a cylinder out of its edge', [['cylinder', 74, 99, 75]], [['cylinder', 44, 36, 24, [-44, 54, -42]]]],
+  ['a box with two turned boxes cut out', [['box', 93, 91, 98]], [['box', 40, 38, 50, [35, 46, -14], [0, 23]], ['box', 53, 44, 41, [32, 35, 13], [1, 13]]]],
+];
+
 describe('the lines of a net', () => {
   for (const mat of ['card-0.5', 'corr-1.6'])
     it.each(CASES)(`${mat}: %s has every cut and fold it needs`, (_, solids, holes) => {
@@ -76,6 +85,45 @@ describe('the lines of a net', () => {
         expect(looseEnds(d, d.material.kerf, 0.15)).toEqual([]);
       }
     }, 20000);
+
+  for (const mat of ['card-0.5', 'corr-1.6', 'corr-4'])
+    it.each([...CASES, ...TIGHT])(`${mat}: %s can be cut with the kerf taken off, its outline true and no two parts left joined`, (_, solids, holes) => {
+      for (const id of ['a', 'b', 'c']) {
+        const r = kerfRead(made(mat, solids, holes, id));
+        expect(r.ok).toBe(true);
+        expect(r.size).toBeLessThan(0.002);
+        expect(r.joined).toBeLessThan(1.55);
+      }
+    }, 20000);
+
+  it('a face laid out in flat parts stays whole: no cut where they join', () => {
+    // the slope with a hole in it comes as three flat parts; the net was cut between them, right across the face
+    const [, solids, holes] = TIGHT[1];
+    for (const mat of ['card-0.5', 'corr-1.6', 'corr-4'])
+      for (const id of ['a', 'b', 'c']) {
+        const d = made(mat, solids, holes, id);
+        const flat = Object.values(d.connections).filter((c) => c.kind === 'fold' && Math.abs(c.angle - 180) < 0.1 && /slopeFront.*slopeFront/.test(c.id)).length;
+        if (mat === 'card-0.5' && id === 'a') expect(flat).toBe(2);
+        expect(netFaults(d).filter((f) => f.kind === 'cutJoin')).toEqual([]);
+        expect(buildPieces(d).filter((q) => q.frag)).toEqual([]);
+      }
+  }, 20000);
+
+  it('a flat board whose outline touches itself is still refused, with a cut line drawn on it too', () => {
+    // a slot 0.05 mm wide, less than the kerf
+    const pts = [[0, 0], [20, 0], [20, 20], [10.05, 20], [10.05, 5], [10, 5], [10, 20], [0, 20]].map(([x, y]) => ({ x, y }));
+    const board: TaggedContour = { op: 'cut', role: 'outer', contour: polygonContour(pts) };
+    const line: TaggedContour = { op: 'cut', role: 'line', contour: { closed: false, segs: [L({ x: 2, y: 2 }, { x: 8, y: 2 })] } };
+    const fold: TaggedContour = { ...line, op: 'score' };
+    expect(compensatePiece([board], 0.1).ok).toBe(false);
+    expect(compensatePiece([board, line], 0.1).ok).toBe(false);
+    // the same outline on a net: one cut down the gap
+    const net = compensatePiece([board, fold], 0.1);
+    expect(net.ok).toBe(true);
+    const gap = net.contours.filter((c) => c.op === 'cut' && c.role === 'line').map((c) => flattenContour(c.contour));
+    expect(gap.length).toBeGreaterThan(0);
+    for (const l of gap) for (const q of l) expect(Math.abs(q.x - 10.025)).toBeLessThan(0.03);
+  });
 
   it('a flap beside a face the crease slid over it starts where that face ends, and is cut free to its fold', () => {
     for (const mat of ['card-0.5', 'corr-1.6']) {

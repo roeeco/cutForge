@@ -3959,3 +3959,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## Notch cuts reach their folds (22 December 2026) ✅
 - Folded shapes: each cut between two faces runs to the crease beside it, flaps start clear of the face a crease slid over them, and the kerf-compensated file cuts narrow wedges to their point. Checked on 16 shapes, three boards and several nets each, nominal and compensated (`tests/netLines.test.ts`).
+
+## Folded nets whose parts touch, with the kerf taken off (22 December 2026) ✅
+- Kerf compensation no longer refuses a folded net whose outline touches or nearly touches itself (`src/export/buffer.ts`); 20 shapes on three boards, three nets each, in `tests/netLines.test.ts`. The gable carton's golden changed by one cut 0.35 mm longer. Not cut on stock yet.
+- A face laid out in flat parts (one with a hole in it) is no longer cut apart where they join.
