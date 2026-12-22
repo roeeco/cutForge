@@ -684,6 +684,8 @@ function ShapeCard({ id }: { id: string }) {
           </div>
         </Section>
       )}
+      {/* a cylinder or a ball has no corners to set, and its opened sides are listed all the same */}
+      {!cornersRelevant && openCount > 0 && <OpenSidesList id={id} />}
     </section>
   );
 }

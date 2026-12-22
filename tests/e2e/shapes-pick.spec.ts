@@ -1,5 +1,5 @@
-// SHAPES_STUDIO_PLAN.md P1–P4: two shapes picked with plain clicks (no key held), a cut previewed on the card and made in
-// one click, and a lone hole told what to cut.
+// SHAPES_STUDIO_PLAN.md P1–P4: two shapes picked with plain clicks (no key held), a cut previewed on the Combine card and
+// made with Apply (EDITOR_CLARITY_PLAN.md), and a lone hole told what to cut.
 import { test, expect, type Page } from '@playwright/test';
 import { pickMaterial } from './util';
 
@@ -28,7 +28,7 @@ const sculpt = (page: Page) => S<{ order: string[]; holes: string[] }>(page, () 
   return { order: sc.order, holes: Object.values(sc.shapes).filter((s: any) => s.hole).map((s: any) => s.id) };
 });
 
-test('two shapes with plain clicks, a cut previewed, then made in one click', async ({ page }) => {
+test('two shapes with plain clicks, a cut previewed, then made with Apply', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const [box, cyl] = await boxAndCylinder(page);
@@ -45,18 +45,24 @@ test('two shapes with plain clicks, a cut previewed, then made in one click', as
   await expect(page.getByTestId('shapes-multi')).toBeVisible();
   await expect(page.getByTestId('sel-item-0')).toContainText('Box 1');
   await expect(page.getByTestId('sel-item-1')).toContainText('Cylinder 1');
-  // hovering the cut only previews it
-  await page.getByTestId('multi-cut-0').hover();
-  await expect.poll(() => S<string[] | null>(page, () => (window as any).__cutforge.store.getState().sculpt.previewHole)).toEqual([cyl]);
-  expect((await sculpt(page)).holes).toEqual([]);
+  // Combine: a choice only previews what it does
+  const preview = () => S<string[] | null>(page, () => (window as any).__cutforge.store.getState().sculpt.previewHole);
+  await page.getByTestId('multi-open-combine').click();
+  await page.getByTestId('multi-cut-1').click();
+  await expect.poll(preview).toEqual([box]);
+  await page.getByTestId('multi-join').click();
+  await expect.poll(preview).toBeNull();
   await expect(page.getByTestId('multi-cut-0')).toHaveText('Cut Cylinder 1 out of Box 1');
   await page.getByTestId('multi-cut-0').click();
+  await expect(page.getByTestId('multi-cut-0')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(preview).toEqual([cyl]);
+  expect(await sculpt(page)).toEqual({ order: [box, cyl], holes: [] });
+  await page.getByTestId('combine-apply').click();
   const after = await sculpt(page);
   expect(after.order.length).toBe(1);
   expect(after.holes).toEqual([cyl]);
   await expect(page.getByTestId('shape-card')).toBeVisible();
   expect(await S(page, () => (window as any).__cutforge.store.getState().sculpt.previewHole)).toBeNull();
-  expect(box).toBeTruthy();
   expect(errors).toEqual([]);
 });
 

@@ -3933,3 +3933,13 @@ Verification for the first release included English and Hebrew catalog checks, o
   Cut output changes for the easel at 30°, 45° and 60° on plywood and 4 mm board, and for no other preset swept.
 - **Tests:** `turnHoops.test.ts`, `turn-hoops.spec.ts`, `easelStand.test.ts` (the plate slides down onto its legs and
   rests clear of them, 3 materials by 3 angles). Not cut on stock yet.
+
+## The five shapes browser tests (22 December 2026)
+
+- **Brought up to date** with the editor overhaul of 18 to 20 December and the one level offered since 21 December:
+  `shapes-pick`, `shapes-port` (three) and `shapes`. The material is picked from the dropdown, *Make…* opens the ways to
+  make it, two shapes are cut on the *Combine* card with Apply, and open sides are under *Corners & taper*. The Quick
+  build test now runs the same story in the Workshop, from a browser that had saved Quick build; its checks of what
+  Quick build itself hides are gone with the level.
+- **Fixed, found by them** (`SculptCard.tsx`): a cylinder or a ball has no *Corners & taper*, so a side opened on it was
+  neither listed on its card nor closed from there. It is listed now, with a test.
