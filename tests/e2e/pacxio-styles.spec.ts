@@ -1,7 +1,7 @@
 // PACXIO_PORT_PLAN.md §3.3.1: the slotted boxes ported from pacxio, from the start sentence on 4 mm corrugated:
 // overlapping flaps (FEFCO 0202) name the overlap shipping box, an open top on shipping flaps (0200) the open-top one.
 import { test, expect, type Page } from '@playwright/test';
-import { chooseWord } from './util';
+import { chooseWord, pickMaterial, unfold, openSettings } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -16,7 +16,7 @@ async function fresh(page: Page, lang: 'en' | 'he') {
 /** A slotted box on 4 mm corrugated, from the sentence's first word. */
 async function slottedBox(page: Page, lang: 'en' | 'he') {
   await fresh(page, lang);
-  await page.getByTestId('mat-corr-4').click();
+  await pickMaterial(page, 'corr-4');
   await page.getByTestId('sen-structure').click();
   const list = page.getByTestId('sen-structure-list');
   await list.locator('[data-testid^="sen-structure-opt-style:"]').filter({ hasText: /RSC|OSC|HSC|FOL|\(/ }).first().click();
@@ -70,7 +70,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
     await chooseWord(page, 'more', 'hanger');
@@ -89,6 +89,7 @@ for (const lang of ['en', 'he'] as const)
     expect(lidOn).not.toBe(tabOn);
     // its card: a round hole, a taller tab
     await page.evaluate((id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), tray.baseId);
+    await unfold(page, 'tray-head');
     await expect(page.getByTestId('tray-hanger')).toHaveValue('euro');
     await expect(page.getByTestId('tray-hanger-note')).toBeVisible();
     await page.getByTestId('tray-hanger').selectOption('round');
@@ -112,7 +113,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:tuckSnap').click();
     await chooseWord(page, 'more', 'tear');
@@ -131,6 +132,7 @@ for (const lang of ['en', 'he'] as const)
     for (const w of walls) expect(tears(w)).toEqual(expect.arrayContaining(['tear:hi', 'tear:lo']));
     // its card: a wider strip, lower down
     await page.evaluate((id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), tray.baseId);
+    await unfold(page, 'tray-head');
     await expect(page.getByTestId('tray-tear')).toHaveValue('on');
     await expect(page.getByTestId('tray-tear-note')).toBeVisible();
     await page.getByTestId('tray-tear-w').fill('12');
@@ -161,7 +163,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
     await chooseWord(page, 'more', 'cornerLock');
@@ -191,7 +193,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-corr-1.6').click();
+    await pickMaterial(page, 'corr-1.6');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
     for (const [k, v] of [['lid', 'hinged'], ['double', 'sides']]) {
@@ -243,7 +245,7 @@ for (const lang of ['en', 'he'] as const)
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await fresh(page, lang);
-      await page.getByTestId('mat-corr-1.6').click();
+      await pickMaterial(page, 'corr-1.6');
       await page.getByTestId('sen-structure').click();
       await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
       for (const [k, v] of [['lid', 'hinged'], ['double', 'sides'], ['close', close]]) {
@@ -287,7 +289,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-corr-1.6').click();
+    await pickMaterial(page, 'corr-1.6');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-box').click();
     for (const [k, v] of [['lid', 'liftoff'], ['double', 'sides']]) {
@@ -329,7 +331,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-drawer').click();
     if (!(await page.getByTestId('sen-double').isVisible())) {
@@ -352,6 +354,8 @@ for (const lang of ['en', 'he'] as const)
     await expect(page.getByTestId('yield')).toContainText(lang === 'en' ? '1 glue joint' : 'חיבור הדבקה אחד');
     await page.screenshot({ path: test.info().outputPath(`rolled-drawer-${lang}.png`) });
     // the card's row: back to the plain drawer, and its ears glued again
+    await openSettings(page, 'template');
+    await unfold(page, 'variant-change');
     await expect(page.getByTestId('variant-rolledDrawer')).toBeVisible();
     await page.getByTestId('variant-drawer').click();
     await expect.poll(async () => (await design(page)).template.params.double).toBe('none');
@@ -366,7 +370,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:bellyBand').click();
     await expect(page.getByTestId('sen-structure')).toContainText(BAND[lang], { ignoreCase: true });
@@ -382,6 +386,7 @@ for (const lang of ['en', 'he'] as const)
     const notched = Object.values(d.panels).filter((p: any) => p.details.some((x: any) => x.shape === 'circle' && Math.abs(x.cy - p.h) < 1e-6));
     expect(notched).toHaveLength(2);
     // the card's row: back to a sleeve, 60 long
+    await unfold(page, 'variant-change');
     await expect(page.getByTestId('variant-bellyBand')).toBeVisible();
     await page.getByTestId('variant-sleeve').click();
     await expect.poll(async () => (await design(page)).template.params.height).toBe(60);
@@ -396,7 +401,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     // listed under *an insert*, its profile a word
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: PLATFORM_NAME[lang] }).click();
@@ -414,6 +419,7 @@ for (const lang of ['en', 'he'] as const)
     expect(holes).toHaveLength(2);
     expect(holes.every((x: any) => x.w === 30 && x.h === 20)).toBe(true);
     // the card's row: the U liner, its legs folded up
+    await unfold(page, 'variant-change');
     await expect(page.getByTestId('variant-insertPlatform')).toBeVisible();
     await page.getByTestId('variant-uLiner').click();
     await expect.poll(async () => (await design(page)).template.params.profile).toBe('u');
@@ -427,7 +433,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-gridInsert').click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'gridInsert');
@@ -453,7 +459,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-corr-1.6').click();
+    await pickMaterial(page, 'corr-1.6');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: COUNTER[lang] }).first().click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'box');
@@ -484,7 +490,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').locator('[data-testid^="sen-structure-opt-"]').filter({ hasText: FLAT_CARD[lang] }).first().click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'flatCard');
@@ -499,6 +505,7 @@ for (const lang of ['en', 'he'] as const)
     expect(d.panels[d.order[0]].details.map((x: any) => x.shape)).toEqual(['polygon']);
     expect(await page.evaluate(() => (window as any).__cutforge.issues())).toEqual([]);
     // the card's row: the header card, folded over at its top
+    await unfold(page, 'variant-change');
     await expect(page.getByTestId('variant-headerCard')).toBeVisible();
     await page.getByTestId('variant-headerCard').click();
     await expect.poll(async () => (await design(page)).template.params.fold).toBe('half');
@@ -517,7 +524,7 @@ for (const lang of ['en', 'he'] as const)
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:sealed').click();
     await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'carton');

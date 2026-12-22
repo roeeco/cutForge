@@ -1,11 +1,12 @@
 // Milestone 116 (D5b): board grades from the material drawer's *More boards…* (Workshop only).
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 test('Workshop: More boards… → Greyboard 2 mm; the pill names it and the box keeps its inside size', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const tray = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -36,7 +37,7 @@ test('Workshop: More boards… → Greyboard 2 mm; the pill names it and the box
 test('Quick build has no More boards…', async ({ page }) => {
   await page.goto('/');
   await S(page, () => (window as any).__cutforge.store.getState().setPrefs({ mode: 'quick' }));
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   await page.getByTestId('material-pill').click();
   await expect(page.getByTestId('drawer-more')).toHaveCount(0);

@@ -2,7 +2,7 @@
 // it is printed on that face, kept to that board's outline, and set in the face-on view or on the cut plan. A picture
 // dropped on the cut plan lands as before, at every level.
 import { test, expect, type Page, type JSHandle } from '@playwright/test';
-import { pickLevel, QUICK_STATE } from './util';
+import { pickLevel, QUICK_STATE, pickMaterial, needsLevel, answerDialog, unfold } from './util';
 
 test.use({ storageState: QUICK_STATE });
 
@@ -43,7 +43,7 @@ for (const lang of ['en', 'he'] as const)
     await page.setViewportSize({ width: 1366, height: 820 });
     await page.goto('/');
     await page.waitForFunction(() => !!(window as any).__cutforge?.stage);
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-sentence').click();
     await expect(page.getByTestId('view3d')).toBeVisible();
     await page.waitForTimeout(800);
@@ -65,6 +65,8 @@ for (const lang of ['en', 'he'] as const)
     await fire(page, canvas, 'dragover', at, dt);
     await fire(page, canvas, 'drop', at, dt);
     await expect.poll(() => prints(page)).toHaveLength(1);
+    // a preset's design changed by hand for the first time: Workshop asks whether to keep it (23 November 2026)
+    expect(await answerDialog(page)).toBeTruthy();
     const [pr] = await prints(page);
     expect(pr).toMatchObject({ panelId: 't:wall-e0', only: true });
     expect(await S(page, () => (window as any).__cutforge.store.getState().dropFace)).toBeNull();
@@ -81,6 +83,7 @@ for (const lang of ['en', 'he'] as const)
     // spread over its piece again: no longer kept
     await S(page, () => (window as any).__cutforge.store.getState().setView('3d'));
     await S(page, () => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: 't:wall-e0' }));
+    await unfold(page, 'base-surface-head');
     await page.getByTestId('print-select-0').click();
     await page.getByTestId('print-only').uncheck();
     expect((await prints(page))[0].only).toBeUndefined();
@@ -88,12 +91,13 @@ for (const lang of ['en', 'he'] as const)
   });
 
 test('a picture dropped on the cut plan lands in Guided too', async ({ page }) => {
+  needsLevel('guided');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1366, height: 820 });
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__cutforge?.stage);
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-sentence').click();
   await expect(page.getByTestId('view3d')).toBeVisible();
   await pickLevel(page, 'guided');

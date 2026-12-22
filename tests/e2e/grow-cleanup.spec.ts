@@ -1,12 +1,13 @@
 // Milestones 77-78 (UI_CLEANUP_PLAN.md Parts 4-6): a grow that closes the box chooses what ✓ makes; a quieter card.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
 async function box(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<{ base: string; tray: string; back: string }>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -63,6 +64,7 @@ test.describe('a first visit: the quieter card', () => {
     await expect(page.locator('.view-hint')).toContainText('Press Add');
     // a board's Edges: closed, with a count
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), back);
+    await unfold(page, 'part-more-toggle');
     await expect(page.getByTestId('edges-toggle')).toHaveAttribute('aria-expanded', 'false');
     await page.getByTestId('edges-toggle').click();
     await expect(page.locator('[data-testid^="grow-from-"]').first()).toBeVisible();

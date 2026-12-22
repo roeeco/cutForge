@@ -1,6 +1,6 @@
 // milestone 64 (PACKAGING_PLAN.md §4.2, §4.4): curved tray walls round a rounded base's corners.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial, needsLevel, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -15,12 +15,13 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
 const wings = (d: any) => (Object.values(d.connections) as any[]).filter((c) => c.wing);
 
 test.describe('Quick build', () => {
+  needsLevel('quick');
   test.use({ storageState: QUICK_STATE });
   test('a Rounded box in plywood: corners raised to what the walls bend to, the walls one strip with living hinges, keyed shut', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);
@@ -49,12 +50,13 @@ test.describe('Quick build', () => {
 });
 
 test.describe('Quick build round', () => {
+  needsLevel('quick');
   test.use({ storageState: QUICK_STATE });
   test('a Round box in card: a square drag is a circle with a seam flat, its wall all round with glue teeth, ready to cut', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);
@@ -79,7 +81,7 @@ test.describe('Quick build round', () => {
 
 async function roundedTray(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<string>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -95,6 +97,7 @@ async function roundedTray(page: Page, mat: string) {
 
 test('Workshop: a card tray on a rounded rectangle has its corners glued; all of them made plain at once', async ({ page }) => {
   await roundedTray(page, 'card-0.5');
+  await unfold(page, 'tray-head');
   await expect(page.getByTestId('tray-corners')).toBeVisible();
   await expect(page.getByTestId('tray-corners-kind')).toHaveValue('glue');
   await page.getByTestId('tray-corners-kind').selectOption('butt');
@@ -104,6 +107,7 @@ test('Workshop: a card tray on a rounded rectangle has its corners glued; all of
 
 test('Workshop: a plywood strip all round is keyed shut at the back left; its closing seam moved to another corner', async ({ page }) => {
   await roundedTray(page, 'ply-3');
+  await unfold(page, 'tray-head');
   await expect(page.getByTestId('tray-corners-kind')).toHaveValue('fold');
   const sel = page.getByTestId('tray-close-at');
   await expect(sel).toBeVisible();

@@ -3,6 +3,7 @@
 // more); *Use this style* swaps the box for it at the same inside sizes, its dividers in it, says so, and one undo
 // brings the box back.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -20,7 +21,7 @@ for (const lang of ['en', 'he'] as const)
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
     if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     // a base and walls grown all round it, a divider across it, its card open
     const base = await S<string>(page, () => {

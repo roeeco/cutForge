@@ -1,6 +1,6 @@
 // milestone 67 (PACKAGING_PLAN.md §7): a lid that reaches the front wall closes the box.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -9,7 +9,7 @@ test('a card lid grown to the front wall: the grow card says it will close the b
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const ids = await S<{ back: string; base: string }>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -56,7 +56,7 @@ test('the closing edge (DIELINE_DNA_PLAN.md D4 item 2): a lid’s lip moved to a
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const lid = await S<string>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -112,7 +112,7 @@ test('a card lid that only rests on its box: Nothing holds this lid shut, as a n
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const lid = await S<string>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -146,12 +146,13 @@ test('a card lid that only rests on its box: Nothing holds this lid shut, as a n
 });
 
 test.describe('Quick build cartons (milestone 68)', () => {
+  needsLevel('quick');
   test.use({ storageState: QUICK_STATE });
   test('a Box of kind Carton: no base cut, one strip of walls, a tuck lid, a bottom that snaps shut, ready to cut', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
     await page.waitForTimeout(300);

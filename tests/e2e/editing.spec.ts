@@ -1,6 +1,6 @@
 // Milestone 3: solo view, smart snapping with guides, multiple selection,
 // align/distribute, group move/duplicate/delete/resize, arrays, keyboard.
-import { setNum, drawBoard, shapeTool } from './util';
+import { setNum, drawBoard, shapeTool, pickMaterial, unfold } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -35,7 +35,7 @@ test('editing tools in the solo view and 3D', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const box = (await page.locator('[data-testid=view3d] canvas').boundingBox())!;
   await drawBoard(page, { x: box.x + box.width / 2 - 120, y: box.y + box.height / 2 - 50 }, { x: box.x + box.width / 2 + 120, y: box.y + box.height / 2 + 50 });
@@ -152,6 +152,7 @@ test('editing tools in the solo view and 3D', async ({ page }) => {
   const one = g1.panels[base].details[0];
   const op = await soloPt(page, one.cx - one.w / 2 + 1, one.cy);
   await page.mouse.click(op.x, op.y);
+  await unfold(page, 'array-new-head');
   await page.getByTestId('array-grid').click();
   await setNum(page, 'array-nx', '4');
   await expect(page.getByTestId('array-section')).toContainText('8');

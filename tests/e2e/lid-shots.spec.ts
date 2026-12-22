@@ -1,7 +1,7 @@
 // Review screenshots for Quick build revised (LIDS_LINES_PROJECTS_PLAN.md, milestone 73), skipped unless SHOTS=1:
 //   SHOTS=1 npx playwright test -c pw-app.config.ts lid-shots
 import { test, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial } from './util';
 const OUT = 'docs/lid-shots';
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shot = (page: Page, lang: string, name: string) => page.screenshot({ path: `${OUT}/${lang}-${name}.png` });
@@ -30,7 +30,7 @@ for (const lang of ['en', 'he']) {
   test(`quick build revised shots ${lang}`, async ({ page }) => {
     test.skip(!process.env.SHOTS);
     await page.goto('/');
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     await S(page, (l: string) => (window as any).__cutforge.store.getState().setLang(l), lang);
     await S(page, () => (window as any).__cutforge.setCamera([170, 230, 280], [0, 20, 0]));
@@ -55,7 +55,7 @@ for (const lang of ['en', 'he']) {
   test(`quick build carton shots ${lang}`, async ({ page }) => {
     test.skip(!process.env.SHOTS);
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     await S(page, (l: string) => (window as any).__cutforge.store.getState().setLang(l), lang);
     await S(page, () => (window as any).__cutforge.setCamera([170, 230, 280], [0, 20, 0]));

@@ -2,6 +2,7 @@
 // cylinder hole, grouped, sliced with *Slice it*, its steps walked, exported as SVG with the parts counted in the file,
 // and the design reopened from its autosave as the same waffle.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 import { readFileSync } from 'node:fs';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -23,7 +24,7 @@ test('the waffle: a box with a cylinder hole, grouped, sliced and exported', asy
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 30_000 });
 

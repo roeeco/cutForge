@@ -1,6 +1,6 @@
 // M1 E2E: Hardware-free Spin mechanism authoring (`Make it move`), transient `Try it` scrubber, and helper cut pieces on sheet.
 import { test, expect, type Page } from '@playwright/test';
-import { WORKSHOP_STATE } from './util';
+import { WORKSHOP_STATE, pickMaterial, unfold } from './util';
 
 test.use({ storageState: WORKSHOP_STATE as any });
 
@@ -10,8 +10,8 @@ test('adds a hardware-free self-cut spin pivot in Workshop, scrubs Try it transi
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
-  await page.getByTestId('tpl-blank').click();
+  await pickMaterial(page, 'ply-3');
+  await page.getByTestId('start-go').click();
 
   const ids = await S<{ base: string; wheel: string }>(page, async () => {
     const { addRootPanel, solve } = await import('/src/model/ops.ts' as string);
@@ -27,6 +27,7 @@ test('adds a hardware-free self-cut spin pivot in Workshop, scrubs Try it transi
     return { base, wheel };
   });
 
+  await unfold(page, 'base-connect-head');
   await expect(page.getByTestId('motion-section')).toBeVisible();
   await page.getByTestId('motion-add').click();
   await expect(page.getByTestId('motion-form')).toBeVisible();

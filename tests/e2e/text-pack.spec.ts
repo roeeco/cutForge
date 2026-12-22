@@ -1,6 +1,6 @@
 // Milestone 4: text, SVG import, quantity and packing with manual placement,
 // pre-export validation, kerf modes.
-import { setNum, drawBoard, shapeTool, answerDialog, exportOptions } from './util';
+import { setNum, drawBoard, shapeTool, answerDialog, exportOptions, pickMaterial, openShapes, opPick } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -9,7 +9,7 @@ const design = (page: Page) => S(page, () => JSON.parse(JSON.stringify((window a
 
 async function start(page: Page, w: number, h: number) {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const box = (await page.locator('[data-testid=view3d] canvas').boundingBox())!;
   await drawBoard(page, { x: box.x + box.width / 2 - 100, y: box.y + box.height / 2 - 40 }, { x: box.x + box.width / 2 + 100, y: box.y + box.height / 2 + 40 });
@@ -45,6 +45,9 @@ test('text and SVG import export as outlines', async ({ page }) => {
 
   // import an SVG icon onto the selected panel
   await S(page, ([id]: string[]) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), [base]);
+  await openShapes(page);
+  await page.getByTestId('foot-svg').click();
+  await opPick(page, 'cut');
   await page.getByTestId('import-file').setInputFiles({
     name: 'star.svg',
     mimeType: 'image/svg+xml',
@@ -56,6 +59,8 @@ test('text and SVG import export as outlines', async ({ page }) => {
   await page.getByTestId('ghost-ok').click();
 
   // refused file, with the reason
+  await openShapes(page);
+  await page.getByTestId('foot-svg').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'words.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>hi</text></svg>') });
   expect(await answerDialog(page)).toContain('Convert the text to paths');
 

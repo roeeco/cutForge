@@ -3,6 +3,7 @@
 // Hebrew, the sentence's first-word list in card (as `before/sentence-list-card.png`) in both languages, and a tuck
 // carton just started on the stage (as `before/stage-after-start.png`), written to docs/preset-shots/after/.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const BOARDS = ['card-0.5', 'corr-1.6', 'corr-4', 'ply-3'];
 const OUT = 'docs/preset-shots/after';
@@ -30,7 +31,7 @@ test('the after pictures, in English and Hebrew', async ({ page }) => {
     await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('cutforge'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
     await page.goto('/');
     await expect(page.getByTestId('material-dialog')).toBeVisible();
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     const list = page.getByTestId('sen-structure-list');
     await expect(list.locator('[role=option]').nth(1)).toBeVisible();

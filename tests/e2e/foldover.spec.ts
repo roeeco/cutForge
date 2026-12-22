@@ -1,5 +1,6 @@
 // Milestone 14: fold-over reinforcement from the wall's card.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -8,7 +9,7 @@ test('fold-over on a corrugated tray wall: lock tabs, a hem, and the net stays o
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-corr-1.6').click();
+  await pickMaterial(page, 'corr-1.6');
   await page.getByTestId('start-go').click();
   const walls = await S<string[]>(page, () => {
     const cf = (window as any).__cutforge;

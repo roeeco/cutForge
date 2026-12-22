@@ -132,7 +132,7 @@ test('an open top on a cylinder is listed on its card, and Close there closes it
 
 // ONE_FRAME_PLAN.md U5: the empty workbench's one first action; a shape added while another is selected stands on it and
 // follows it; Make… shows each way to make it, with a picture and one line, from a dry run that changes nothing.
-// (Written for Quick build, which is hidden since 21 December 2026: easy/mode.ts OFFERED_LEVELS. A browser that saved it
+// (Written for Quick build, which is hidden since 21 December 2026: easy/offered.ts OFFERED_LEVELS. A browser that saved it
 // opens in the Workshop, as here.)
 test.describe('the workbench', () => {
   test.use({ storageState: QUICK_STATE });

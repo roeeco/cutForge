@@ -1,6 +1,6 @@
 // Milestone 84 (LIDS_LINES_PROJECTS_PLAN.md §6): the Shapes tool's Line footprint draws a line of a type on a board.
 import { test, expect, type Page } from '@playwright/test';
-import { openShapes } from './util';
+import { openShapes, pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -8,7 +8,7 @@ test('a perforation drawn with Line across a board: three points and Enter; its 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const id = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -32,6 +32,7 @@ test('a perforation drawn with Line across a board: three points and Enter; its 
   expect(lines).toHaveLength(1);
   expect(lines[0].type).toBe('perf');
   expect(lines[0].pts).toHaveLength(3);
+  await unfold(page, 'base-surface-head');
   await expect(page.getByTestId('lines-section')).toBeVisible();
   await page.getByTestId('line-type-0').selectOption('crease');
   expect((await S<any[]>(page, (pid: string) => (window as any).__cutforge.store.getState().design.panels[pid].lines, id))[0].type).toBe('crease');

@@ -1,5 +1,6 @@
 // Milestone 101 (DIELINE_DNA_PLAN.md D0): outline mode: reshape boards one after another without opening a card.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const pts = (page: Page, id: string) => S<{ x: number; y: number }[]>(page, (i: string) => (window as any).__cutforge.store.getState().design.panels[i].sketch.pts.map((q: any) => ({ x: q.x, y: q.y })), id);
@@ -17,7 +18,7 @@ for (const lang of ['en', 'he'] as const) {
   test(`two boards reshaped one after another, no card opened (${lang})`, async ({ page }) => {
     await page.goto('/');
     if (lang === 'he') await page.getByTestId('lang-toggle-dialog').click();
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     const [A, B] = await S<string[]>(page, () => {
       const cf = (window as any).__cutforge;

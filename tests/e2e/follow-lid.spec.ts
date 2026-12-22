@@ -2,6 +2,7 @@
 // the walls beside it slope, the grow card offers a lid that lies on their tops, with the ways it can close on this
 // material; ✓ makes it in one undo step. The box's Lid section offers the lid that fits it best, and says why.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const st = (page: Page) =>
@@ -17,7 +18,7 @@ type Box = { base: string; tray: string; front: string; back: string };
 async function start(page: Page, mat: string, shape: 'sloped' | 'circle', lang: 'en' | 'he' = 'en'): Promise<Box> {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<Box>(
     page,
@@ -83,6 +84,8 @@ for (const lang of ['en', 'he'] as const) {
     expect(s.sel).toEqual({ kind: 'panel', id: lid.id });
     // the box's Lid section names it, and Best fit says the box has it
     await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'follow');
+    // on the lid's own card the kinds are behind *Change kind*
+    await page.getByTestId('lid-change-type').click();
     await expect(page.getByTestId('lid-follow')).toBeVisible();
     await expect(page.getByTestId('lid-best')).toHaveAttribute('data-have', 'true');
     await expect(page.getByTestId('lid-best-have')).toBeVisible();
@@ -102,6 +105,7 @@ test('plywood: Best fit on a sloped box makes a lid that follows the walls, with
   const B = await start(page, 'ply-3', 'sloped');
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), B.base);
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'none');
+  await unfold(page, 'lid-head');
   await expect(page.getByTestId('lid-best')).toHaveAttribute('data-best', 'follow');
   await expect(page.getByTestId('lid-best-why')).toContainText('Best fit would make a lid that follows the walls:');
   await expect(page.getByTestId('lid-best-why')).toContainText('not level');
@@ -116,6 +120,7 @@ test('plywood: Best fit on a sloped box makes a lid that follows the walls, with
   // the lid is selected; its card's Lid section says the box has its best lid
   expect(s.sel).toEqual({ kind: 'panel', id: lid.id });
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'follow');
+  await page.getByTestId('lid-change-type').click();
   await expect(page.getByTestId('lid-best-have')).toBeVisible();
   await expect(page.getByTestId('lid-best-go')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('best-made.png') });
@@ -127,6 +132,7 @@ test('plywood: Best fit on a round box makes a plug lid', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   const B = await start(page, 'ply-3', 'circle');
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), B.base);
+  await unfold(page, 'lid-head');
   await expect(page.getByTestId('lid-best')).toHaveAttribute('data-best', 'plug');
   await expect(page.getByTestId('lid-best-why')).toContainText('Best fit would make a plug lid:');
   await page.getByTestId('lid-best-go').click();

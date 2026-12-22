@@ -1,4 +1,13 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { OFFERED_LEVELS } from '../../src/easy/offered';
+
+/**
+ * This test, group or file is about a level the desktop may hide (Guided, Quick build: the owner, 21 December 2026).
+ * It is skipped while the level is hidden, and runs again when `OFFERED_LEVELS` offers it.
+ */
+export function needsLevel(level: 'guided' | 'quick') {
+  test.skip(!OFFERED_LEVELS.includes(level), `${level === 'guided' ? 'Guided' : 'Quick build'} is hidden (src/easy/offered.ts)`);
+}
 
 /** Type an exact value into a numeric field and commit it (Enter), then check it took. */
 export async function setNum(page: Page, testId: string, value: string) {
@@ -159,4 +168,13 @@ export async function chooseWord(page: Page, key: string, value: string, ids = '
   await expect(row).toBeVisible({ timeout: 15_000 });
   if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
   await page.getByTestId(`${ids}-${key}-opt-${value}`).click();
+}
+
+/** Open a folding section of a card by its header's test id (they start folded since 20 December 2026: *Walls*, *Lid*, a
+ * divider's *Settings*…). One already open stays open. */
+export async function unfold(page: Page, head: string) {
+  const h = page.getByTestId(head);
+  await expect(h).toBeVisible();
+  if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click();
+  await expect(h).toHaveAttribute('aria-expanded', 'true');
 }

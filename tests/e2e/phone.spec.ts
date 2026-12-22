@@ -105,7 +105,8 @@ test('the class material first; add-ons as rows with their own ×, short values,
     await expect(page.locator('.ph-sheet')).toHaveCount(0);
   }
   await expect(page.locator('.ph-li .ph-x')).toHaveCount(2);
-  await expect(page.getByTestId('ph-spec-lid')).toContainText('Lid that lifts off');
+  // the first lid offered is the closed top (20 December 2026)
+  await expect(page.getByTestId('ph-spec-lid')).toContainText('Closed top');
   await expect(page.getByTestId('ph-spec-window')).toContainText('Round window');
   await expect(page.getByTestId('ph-remove-window')).toBeVisible();
   await page.getByTestId('ph-spec-window').click();

@@ -2,7 +2,7 @@
 // five actions and no joint controls; Workshop is today's editor; parts made
 // with Workshop tools show read-only in Quick build.
 import { test, expect, type Page } from '@playwright/test';
-import { drawBoard, QUICK_STATE, pickLevel, quickShape } from './util';
+import { drawBoard, QUICK_STATE, pickLevel, quickShape, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
@@ -11,10 +11,11 @@ const design = (page: Page) => S<string>(page, () => JSON.stringify((window as a
 test.use({ storageState: QUICK_STATE });
 
 test('Quick build: five actions, no joint controls, Workshop parts read-only', async ({ page }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await expect(page.getByTestId('mode-quick')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('tour-nudge')).toHaveCount(0);
@@ -101,10 +102,11 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
 const st = (page: Page) => S<any>(page, () => { const s = (window as any).__cutforge.store.getState(); return { tool: s.tool, past: s.past.length, order: s.design.order, sel: s.selection }; });
 
 test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each one ✓ and one undo step', async ({ page }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
   await page.waitForTimeout(300);
@@ -199,7 +201,7 @@ test.describe('Workshop', () => {
   test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
   test('on a box’s base: the Board tool’s standing line is a standing board; the Divider tool’s line is a divider (milestone 44)', async ({ page }) => {
     await page.goto('/');
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     const base = await S<string>(page, () => {
       const cf = (window as any).__cutforge;
@@ -233,8 +235,9 @@ test.describe('Workshop', () => {
 });
 
 test('guardrails: a circle dragged toward the edge stops at the keep-out zone, says why, and the badge stays green (milestone 39)', async ({ page }) => {
+  needsLevel('quick');
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const { p, c } = await S<{ p: string; c: string }>(page, () => {
     const cf = (window as any).__cutforge;
@@ -266,8 +269,9 @@ test('guardrails: a circle dragged toward the edge stops at the keep-out zone, s
 test.describe('Workshop to Quick build', () => {
   test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
   test('a panel resized under its shape in Workshop: Quick build says 1 thing to fix, and the fix clears it (milestone 39)', async ({ page }) => {
+    needsLevel('quick');
     await page.goto('/');
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     const p = await S<string>(page, () => {
       const cf = (window as any).__cutforge;
@@ -294,12 +298,13 @@ test.describe('Workshop to Quick build', () => {
 
 for (const lang of ['en', 'he'])
 test(`mission (${lang}): Pencil box — size the compartments until the pencils fit, engrave a name: the checklist completes and the badge is green (milestones 40–41)`, async ({ page }) => {
+  needsLevel('quick');
   const t0 = Date.now();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   if (lang === 'he') await page.getByTestId('lang-toggle-dialog').click();
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-missions').click();
   await page.getByTestId('mission-pencil-box').click();
   await page.getByTestId('start-mission').click();
@@ -358,8 +363,9 @@ test(`mission (${lang}): Pencil box — size the compartments until the pencils 
 });
 
 test('Quick build: the material can be changed (its kerf and clearance stay read-only)', async ({ page }) => {
+  needsLevel('quick');
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await page.getByTestId('material-pill').click();
   await page.getByTestId('drawer-mat-card-0.5').click();
@@ -373,8 +379,9 @@ test('Quick build: the material can be changed (its kerf and clearance stay read
 test.describe('a new browser', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('starts in the Workshop; Quick build is one click away', async ({ page }) => {
+    needsLevel('quick');
     await page.goto('/');
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     await expect(page.getByTestId('mode-workshop')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('tool-divider')).toBeVisible();
@@ -385,7 +392,7 @@ test.describe('a new browser', () => {
 
 test('Quick build: a joint’s menu changes it, and the joints view shows only the selected panel’s joints', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const ids = await S<{ base: string; walls: string[] }>(page, () => {
     const cf = (window as any).__cutforge;

@@ -1,5 +1,6 @@
 // Milestone 112 (D3b): shaped flaps from the grow card, folding with the fold slider.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const flaps = (page: Page, id: string) => S<any[]>(page, (pid: string) => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design.panels[pid].edgeFlaps ?? [])), id);
@@ -10,7 +11,7 @@ for (const lang of ['en', 'he'] as const) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/');
     if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     const id = await S<string>(page, () => {
       const cf = (window as any).__cutforge;

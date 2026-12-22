@@ -1,6 +1,6 @@
 // Visual overhaul: start screen, material drawer, stage widgets (angle dial,
 // flip badge, in-place dimensions), seam pills and the fold slider.
-import { answerDialog, setNum, startTemplate } from './util';
+import { answerDialog, setNum, startTemplate, pickMaterial } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -13,8 +13,8 @@ test('start screen, drawer, stage widgets, seam pills and folding', async ({ pag
   await page.goto('/');
 
   // start screen: material first, then a template drawn by the renderer
-  await page.getByTestId('mat-corr-1.6').click();
-  await expect(page.getByTestId('mat-corr-1.6')).toHaveAttribute('aria-checked', 'true');
+  await pickMaterial(page, 'corr-1.6');
+  await expect(page.getByTestId('mat-dropdown-trigger')).toContainText('1.6');
   // the sentence's picture is the design on the editor's 3D stage; the organiser starts as its card did
   await expect(page.getByTestId('sen-picture').locator('canvas')).toBeVisible({ timeout: 15_000 });
   await startTemplate(page, 'organiser', 'corr-1.6');
@@ -45,6 +45,9 @@ test('start screen, drawer, stage widgets, seam pills and folding', async ({ pag
   await page.getByTestId('mat-kerf-custom').click();
   await page.getByTestId('mat-kerf-slider').fill('0.2');
   await page.getByTestId('mat-kerf-slider').press('Tab');
+  // Esc leaves the number field Tab went to, then closes the drawer
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid=material-drawer] input:focus')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('material-drawer')).toHaveCount(0);
   d = await design(page);

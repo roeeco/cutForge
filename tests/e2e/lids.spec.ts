@@ -1,12 +1,13 @@
 // milestone 71 (PACKAGING_PLAN.md §6.3): telescoping lids, arched lids, matched walls.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
 async function box(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<{ base: string; tray: string }>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -28,6 +29,7 @@ test('the tray card adds an arched lid: two bands, the end walls cut to the arch
   await box(page, 'card-0.5');
   // the box's Lid section (milestone 73): Arched is one of its pictures in Workshop
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'none');
+  await unfold(page, 'lid-head');
   await expect(page.getByTestId('lid-arched')).not.toHaveAttribute('aria-disabled', 'true');
   await page.getByTestId('lid-arched').click();
   const d = await design(page);
@@ -42,6 +44,7 @@ test('the tray card adds a telescoping lid; the lid’s own card says it is a li
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tray } = await box(page, 'corr-1.6');
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-liftoff').click();
   const d = await design(page);
   const lid: any = Object.values(d.trays).find((t: any) => t.lidOf === tray);
@@ -75,6 +78,7 @@ test('a cap lies beside the box and Put on shows it in place; a hinged lid is sh
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tray, base } = await box(page, 'corr-4');
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-liftoff').click();
   let d = await design(page);
   const lt: any = Object.values(d.trays).find((t: any) => t.lidOf === tray);
@@ -89,6 +93,7 @@ test('a cap lies beside the box and Put on shows it in place; a hinged lid is sh
   await page.screenshot({ path: test.info().outputPath('cap-on.png') });
   await page.getByTestId('lid-pose').click();
   // hinged: shown open, Close shows it shut
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-hinged').click();
   await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'hinged');
   await expect(page.getByTestId('lid-pose')).toHaveText('Close');
@@ -104,6 +109,7 @@ test('Hinged on plywood: Pin hinges first, then Living hinge or Integrated hinge
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tray } = await box(page, 'ply-3');
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-hinged').click();
   await expect(page.getByTestId('lid-hinge-pins')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('lid-help')).toContainText('dowel');
@@ -141,6 +147,7 @@ test('Lifts off on plywood makes a Flat lid; Cap and its rim', async ({ page }) 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tray } = await box(page, 'ply-3');
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-liftoff').click();
   await expect(page.getByTestId('lid-style-flat')).toHaveAttribute('aria-checked', 'true');
   let d = await design(page);
@@ -160,6 +167,7 @@ test('on card the Flat lid is greyed, and says why', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const c = await box(page, 'card-0.5');
+  await unfold(page, 'lid-head');
   await page.getByTestId('lid-liftoff').click();
   await expect(page.getByTestId('lid-style-flat')).toHaveAttribute('aria-disabled', 'true');
   await page.getByTestId('lid-style-flat').click({ force: true });

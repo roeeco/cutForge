@@ -1,5 +1,6 @@
 // milestone 63 (PACKAGING_PLAN.md §4.2, §5): a fold with a radius, its Bend card and the band on the stage.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -12,7 +13,7 @@ async function setNum(page: Page, id: string, v: string) {
 /** A plywood box with a lid grown off its back wall by a fold (a living hinge); the lid selected. */
 async function hingedBox(page: Page, mat = 'ply-3') {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<{ lid: string; cid: string }>(page, () => {
     const { store, ops } = (window as any).__cutforge;

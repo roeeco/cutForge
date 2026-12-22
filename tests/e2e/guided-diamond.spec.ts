@@ -1,6 +1,7 @@
 // Milestone 128 (Shapes R9): Guided's diamond, from the gallery to a downloaded file with no
 // other screen: its sizes in Build (a slider), Send, the SVG.
 import { expect, test } from '@playwright/test';
+import { needsLevel } from './util';
 
 test.use({
   storageState: {
@@ -10,6 +11,7 @@ test.use({
 });
 
 test('Guided: Diamond from the gallery to the file', async ({ page }) => {
+  needsLevel('guided');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');

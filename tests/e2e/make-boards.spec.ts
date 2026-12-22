@@ -2,6 +2,7 @@
 // one click on *Build from boards*: seven boards, every corner joined (fingers and angled
 // tabs), the roof's last board carrying its tabs, seven pieces in the SVG, no problems.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -21,7 +22,7 @@ test('a house from shapes, Build from boards, one click: seven boards with fitte
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   // a house: its gable end drawn on an upright plane and pulled out 60 mm
@@ -31,7 +32,8 @@ test('a house from shapes, Build from boards, one click: seven boards with fitte
     const st = (window as any).__cutforge.store.getState();
     st.apply((d: any) => addShape(d, sketchShape({ kind: 'upright', o: [-40, 0, 30], ang: 0 }, [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 50 }, { x: 40, y: 80 }, { x: 0, y: 50 }], 'extrude', 60)));
   });
-  await expect(page.getByTestId('make-boards')).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByTestId('make-open')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   const d = await S<{ outcome: string; panels: number; kinds: string[]; broken: number }>(page, () => {

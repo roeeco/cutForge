@@ -3,7 +3,7 @@
 // sheet* for what is on the sheets, *Show in 3D* for the rest), and names its fix by what it does, saying what it will
 // change before it is made. The cut plan tells arranging the pieces apart from changing the folds.
 import { test, expect, type Page } from '@playwright/test';
-import { startTemplate } from './util';
+import { startTemplate, pickMaterial } from './util';
 
 const S = <T>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) =>
@@ -74,7 +74,7 @@ test(`a piece placed by hand off its sheet: the badge's row shows it on the shee
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await S(page, () => {
     const cf = (window as any).__cutforge;

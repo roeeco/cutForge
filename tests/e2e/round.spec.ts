@@ -1,6 +1,6 @@
 // milestone 62 (PACKAGING_PLAN.md §6.2): round bases and rounded corners in the Workshop.
 import { test, expect, type Page } from '@playwright/test';
-import { boardTool } from './util';
+import { boardTool, pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -13,7 +13,7 @@ async function setNum(page: Page, id: string, v: string) {
 
 async function start(page: Page) {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
 }
 async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -91,6 +91,7 @@ test('the Rounded tool, a corner rounded in Edit outline, and the material’s b
   // the drawer's bend limits: plywood's starting points, editable
   await page.getByTestId('material-pill').click();
   await expect(page.getByTestId('drawer-bend')).toBeVisible();
+  await unfold(page, 'drawer-bend-head');
   await expect(page.getByTestId('mat-patternR')).toHaveValue('30');
   await setNum(page, 'mat-patternR', '24');
   d = await design(page);
