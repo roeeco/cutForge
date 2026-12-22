@@ -1,10 +1,17 @@
-// Milestone 126 (Shapes R7): Fold it, in one click. A house from shapes (an extruded
-// gable end), one click on *Fold it*, and the export: as many pieces in the SVG as the
+// Milestone 126 (Shapes R7): Fold it, from the stage bar's Make…. A house from shapes (an extruded
+// gable end), *Fold it* pressed once, and the export: as many pieces in the SVG as the
 // design cuts, the made model on the Workshop's 3D stage, no problems.
 import { test, expect, type Page } from '@playwright/test';
 import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
+
+/** The stage bar's *Make…*, then one of the ways to make it. */
+async function make(page: Page, way: 'fold' | 'boards') {
+  await expect(page.getByTestId('make-open')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('make-open').click();
+  await page.getByTestId(`make-${way}`).click();
+}
 
 /** Outer cut outlines in an SVG: cut paths whose box no other cut path's box contains. */
 function partsInSvg(svg: string): number {
@@ -18,7 +25,7 @@ function partsInSvg(svg: string): number {
   return boxes.filter((a) => !boxes.some((b) => inside(a, b))).length;
 }
 
-test('a house from shapes, Fold it, one click: it exports as card with no problems', async ({ page }) => {
+test('a house from shapes, Fold it: it exports as card with no problems', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -32,8 +39,7 @@ test('a house from shapes, Fold it, one click: it exports as card with no proble
     const st = (window as any).__cutforge.store.getState();
     st.apply((d: any) => addShape(d, sketchShape({ kind: 'upright', o: [-40, 0, 30], ang: 0 }, [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 50 }, { x: 40, y: 80 }, { x: 0, y: 50 }], 'extrude', 60)));
   });
-  await expect(page.getByTestId('make-fold')).toBeEnabled({ timeout: 10_000 });
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   const d = await S<{ outcome: string; panels: number; folds: number }>(page, () => {
     const d = (window as any).__cutforge.store.getState().design;
@@ -54,10 +60,10 @@ test('a house from shapes, Fold it, one click: it exports as card with no proble
   expect(errors).toEqual([]);
 });
 
-/** A card shapes design with one box made into a fold (the stage bar's Fold it). */
+/** A card shapes design with one box made into a fold (Make…, then Fold it). */
 async function madeBox(page: Page, mat = 'card-0.5') {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await S(page, async () => {
@@ -76,14 +82,14 @@ test('the shapes changed: Fold it again makes the model again, and Update from s
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await madeBox(page);
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   expect((await made(page)).top).toBe(60);
   // back to the shape: 20 mm taller
   await page.getByTestId('view-3d').click();
   await S(page, () => (window as any).__cutforge.store.getState().apply((d: any) => void ((Object.values(d.sculpt.shapes)[0] as any).size[1] = 80)));
   // the Make card says so first, with the update at its head
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect.poll(async () => (await made(page)).top, { timeout: 20_000 }).toBe(80);
   await expect(page.getByTestId('make-changed-shape')).toHaveCount(0);
   // changed again, shown without a remake (the outcome's stage): the update is the card's first control
@@ -101,8 +107,10 @@ test('the shapes changed: Fold it again makes the model again, and Update from s
 // ONE_FRAME_PLAN.md U1, T3 (decision 10): Build from boards on card changed the material to plywood without saying so
 test('Build from boards on a card design says the board it switches to, and asks first', async ({ page }) => {
   await madeBox(page);
+  await page.getByTestId('make-open').click();
   await expect(page.getByTestId('make-boards-switch')).toHaveText('in Plywood 3 mm');
-  await expect(page.getByTestId('make-fold-switch')).toHaveText('');
+  await expect(page.getByTestId('make-fold')).toBeVisible();
+  await expect(page.getByTestId('make-fold-switch')).toHaveCount(0);
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('app-dialog')).toContainText('Switch this design from Card 0.5 mm (thick paper) to Plywood 3 mm?');
   await page.getByTestId('app-dialog-cancel').click();
@@ -121,7 +129,7 @@ test('a folded box: named boards, flaps to glue, and the reason for each step’
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await madeBox(page);
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('make-summary')).toHaveText(/^1 piece · \d+ flaps to glue/);
   await expect(page.getByTestId('make-many-flaps')).toHaveCount(0);
@@ -190,10 +198,11 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   await tap(0, 50, -25);
   await expect.poll(async () => (await faces())![`${id}:top`].hinge).toBe(`${id}:-z`);
   await page.getByTestId('face-card-x').click();
-  // the shape's card lists it
+  // the shape's card lists it, under Corners & taper
+  await page.getByTestId('shape-corners-head').click();
   await expect(page.getByTestId('lid-side')).toContainText('Top');
   // Fold it: six boards, the lid folded off the back wall and closed with a tuck
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('make-problem')).toHaveCount(0);
   const r = await S<{ n: number; style: string | null; covers: number }>(page, (sid: string) => {
@@ -258,7 +267,7 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
   const faces = () => S<Record<string, any> | null>(page, () => (window as any).__cutforge.store.getState().design.faces ?? null);
   await expect.poll(async () => (await faces())?.[`${id}:+x`]?.hinge).toBe(`${id}:bottom`);
   await page.getByTestId('face-card-x').click();
-  await page.getByTestId('make-fold').click();
+  await make(page, 'fold');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('make-problem')).toHaveCount(0);
   const r = await S<{ corners: number; flaps: string[] }>(page, (face: string) => {
@@ -276,8 +285,7 @@ test('a roof’s gable made a lid: a hinged flap drawn to its outline, hinged by
 // ONE_FRAME_PLAN.md U3 item 5: a lid by a cut on boards gets a lip inside the box's walls, so it locates
 test('a lid by a cut on boards: a lip glued inside each wall, said on the Make card; too shallow, none', async ({ page }) => {
   await madeBox(page, 'ply-3');
-  await page.getByTestId('make-open').click();
-  await page.getByTestId('make-boards').click();
+  await make(page, 'boards');
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('make-settings-section').getByRole('button').first().click();
   await page.getByTestId('make-lid').check();
