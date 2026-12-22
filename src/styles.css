@@ -1042,6 +1042,9 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 }
 .part-pick:hover:not(:disabled) { background: transparent; }
 .part-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+/* a part's own outline (PartIcon) in place of the swatch */
+.part-icon { width: 34px; height: 26px; flex: none; overflow: visible; }
+.part-icon-own { fill: var(--accent); fill-opacity: 0.75; stroke: var(--accent-hover); }
 .part-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .part-row.on .part-name { font-weight: 600; color: var(--accent-hover); }
 .part-q { font-size: 12px; font-weight: 600; color: var(--ink-muted); background: var(--surface-sunk); border-radius: 999px; padding: 0 6px; }

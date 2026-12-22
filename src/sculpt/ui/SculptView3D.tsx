@@ -1105,8 +1105,9 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
     // P2: picking a second shape with a click, no key held
     if (pickPartner(id)) return;
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
-    // Face Edit mode: clicking any solid shape's face selects that face (highlighting it) and opens FaceCard.
-    if (sidesOn(id)) {
+    // Face Edit mode: clicking any solid shape's face selects that face (highlighting it) and opens FaceCard. Shift or
+    // Ctrl adds the shape to the selection there too, as everywhere else on the stage.
+    if (sidesOn(id) && !additive) {
       const pick = sideAt(e, id);
       const x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY;
       const up = (ev: PointerEvent) => {
@@ -1356,6 +1357,18 @@ function glide(T: number, fn: (k: number) => void) {
 }
 
 /** How many pixels a box spans on screen (its diagonal, at its middle). */
+/** Whether every corner of a box is on screen, `margin` pixels inside the view's edges. */
+function boxInView(rig: Rig, box: Box3, margin: number): boolean {
+  const { camera, size } = rig;
+  camera.updateMatrixWorld();
+  const mx = (2 * margin) / Math.max(1, size.width), my = (2 * margin) / Math.max(1, size.height);
+  for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    if (v.z > 1 || Math.abs(v.x) > 1 - mx || Math.abs(v.y) > 1 - my) return false;
+  }
+  return true;
+}
+
 function screenSpan(rig: Rig, box: Box3): number {
   const c = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
   return Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / mmPerPx(rig.camera, rig.size.height, c);
@@ -1364,8 +1377,9 @@ function screenSpan(rig: Rig, box: Box3): number {
 /**
  * The camera: frames the sculpture when the design opens, frames the selection
  * (or everything) on the Frame button, and, while Follow is on, turns to what
- * was just selected: it becomes the point the view orbits, and the view moves
- * in when it is too small to work on (or out when it does not fit).
+ * was just selected when it is partly off screen: it becomes the point the view
+ * orbits, and the view moves in when it is too small to work on (or out when it
+ * does not fit). A selection already in view at a workable size leaves the view still.
  */
 function FitRig({ signal }: { signal: number }) {
   const three = useThree() as unknown as Rig;
@@ -1445,6 +1459,10 @@ function FitRig({ signal }: { signal: number }) {
     const r = rig.current;
     const span = screenSpan(r, box);
     const room = Math.min(r.size.width, r.size.height);
+    // already on screen and not tiny: the view stays still, so the next shape clicked is where it was (a view that
+    // moved in on each pick made picking a second shape a chase, and hid it under the card). Frame (Home) still
+    // brings the selection to the middle and fills the view with it.
+    if (span >= 60 && span <= room * 0.9 && boxInView(r, box, 24)) return;
     // big enough to work on and it fits: only the orbit point moves to it
     if (span >= 150 && span <= room * 0.9) {
       const c = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
