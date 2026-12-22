@@ -236,6 +236,7 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .rail-fly .rail-menu + .fly-card { border-end-start-radius: 0; }
 /* opened straight from the rail: the tool's colour along the edge they share */
 .rail-fly > .fly-card:first-child, .rail-strip { border-inline-start: 2px solid var(--rail-on); }
+.rail-fly .fly-card:has(.shape-tiles) { width: 292px; }
 .rail-fly .fly-card .card-head { margin-block-end: 6px; }
 .rail .rail-menu { display: flex; flex: none; flex-direction: column; gap: 2px; width: 48px; padding: 8px 5px; background: var(--rail-2); border-end-start-radius: var(--join); position: relative; z-index: 1; }
 .draw-options h4 { margin: 8px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
@@ -1399,7 +1400,7 @@ section[data-folded='true'] .settings-fold .kicker { margin: 0; }
 .sentence .sen-picture img { width: 100%; height: 100%; object-fit: contain; }
 /* the design on the editor's stage, turned by dragging (the camera stays on its middle) */
 .sentence .sen-picture { position: relative; }
-.sentence .sen-picture .preview3d { position: absolute !important; inset: 0; cursor: grab; touch-action: none; }
+.sentence .sen-picture .preview3d { position: absolute !important; inset: 0; cursor: grab; }
 .sentence .sen-picture .preview3d:active { cursor: grabbing; }
 .sentence .sen-body { grid-column: 1; grid-row: 1; border: 0; padding: 0; margin: 0; min-width: 0; }
 /* milestone C1: the structure list grouped, with a style's description under its name */
@@ -1574,11 +1575,11 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 
 
 /* ---- the shape stage (milestone 120, from claude/guided-mode) ---- */
-.shape-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 4px 0 8px; }
+.shape-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
 .shape-tile {
-  width: 100%; aspect-ratio: 4 / 3; min-height: 36px; padding: 4px;
-  display: grid; place-items: center; border-radius: var(--r-sm);
-  border: 1px solid transparent; background: transparent;
+  width: 100%; aspect-ratio: 5 / 4; min-height: 48px; padding: 6px;
+  display: grid; place-items: center; border-radius: var(--r-md);
+  border: 1px solid transparent; background: transparent; cursor: grab;
 }
 .shape-tile:hover { background: var(--surface-sunk); border-color: var(--line-strong); }
 .shape-tile.on {
@@ -1593,16 +1594,24 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
   background: repeating-linear-gradient(45deg, rgba(154, 163, 173, 0.22) 0 4px, rgba(255, 255, 255, 0.65) 4px 8px);
   border-color: #64748b; box-shadow: inset 0 0 0 1px #64748b;
 }
-.shape-tile img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.shape-tile img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; pointer-events: none; transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.3, 1.4); }
+.shape-tile:hover img, .shape-tile:focus-visible img { transform: scale(1.08); }
+.shape-tile:active { cursor: grabbing; }
+.shape-tile:active img, .shape-tile.held img { transform: scale(1.22); }
+.shape-tile-pop { position: fixed; z-index: 26; object-fit: contain; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .shape-tile img { transition: none; } }
 .shapes-card.hole-mode .shape-tiles {
   padding: 4px; border-radius: var(--r-md); background: #f4f6f8; border: 1px solid #cbd5e1;
 }
 .shape-tile-tip {
   position: fixed; z-index: 25; transform: translateY(-50%); pointer-events: none;
-  background: var(--rail-bg); color: #fff; font-size: 12px; font-weight: 500;
-  padding: 4px 9px; border-radius: 6px; box-shadow: var(--shadow-soft);
-  white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis;
+  background: var(--rail-bg); color: #fff; padding: 12px 16px; border-radius: 12px; box-shadow: var(--shadow-soft);
+  display: grid; gap: 4px; white-space: nowrap;
 }
+.shape-tile-tip strong { font-size: 13px; font-weight: 600; opacity: 0.85; }
+.shape-tile-tip .tip-drag { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+.shape-tile-tip .tip-drag svg { color: var(--rail-on); }
+.shape-tile-tip small { font-size: 13px; opacity: 0.85; }
 .sculpt-loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--ink-2, #555); pointer-events: none; }
 .sculpt-focus { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); max-width: calc(100% - var(--dock-w) - 120px); overflow-x: auto; background: var(--surface, #fff); border: 1px solid var(--line-strong); border-radius: var(--r-pill); padding: 4px 12px; display: flex; gap: 8px; align-items: center; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .ghost-bar .ghost-num .field { margin: 0; }
@@ -1838,7 +1847,7 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 .composer > .spec-card { flex: 1; }
 .spec-picture { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: min(520px, calc(100vh - 140px)); min-height: 300px; background: var(--stage-bg); border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
 .spec-picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.spec-picture .preview3d { position: absolute !important; inset: 0; cursor: grab; touch-action: none; }
+.spec-picture .preview3d { position: absolute !important; inset: 0; cursor: grab; }
 .spec-picture .preview3d:active { cursor: grabbing; }
 .spec-body { grid-column: 1; grid-row: 1; border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; }
 .spec-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0 12px; }

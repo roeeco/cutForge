@@ -2764,6 +2764,8 @@ export const en = {
   'sketch.usePlaneAxis': "Use the plane’s axis",
   'sketch.crossesAxis': "The outline crosses its axis: move it to one side",
   'sketch.edit': "Edit sketch",
+  'sculpt.tile.drag': "Drag it into the scene",
+  'sculpt.tile.click': "or click to add it",
   'sculpt.tile.hint': "Click to add, or drag onto the stage",
   'scale.groupFirst': "Group these shapes to stretch them",
   'scale.keepRatio': "Keep proportions",

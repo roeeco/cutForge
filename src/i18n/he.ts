@@ -2747,6 +2747,8 @@ export const he: Record<MsgKey, string> = {
   'sketch.usePlaneAxis': "להשתמש בציר של המישור",
   'sketch.crossesAxis': "הצורה חוצה את הציר: הזיזו אותה לצד אחד",
   'sketch.edit': "עריכת השרטוט",
+  'sculpt.tile.drag': "גררו אל הבמה",
+  'sculpt.tile.click': "או לחצו להוספה",
   'sculpt.tile.hint': "לחצו להוספה, או גררו אל הבמה",
   'scale.groupFirst': "קבצו את הצורות כדי למתוח אותן",
   'scale.keepRatio': "שמירה על פרופורציות",

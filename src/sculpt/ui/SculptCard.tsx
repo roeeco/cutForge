@@ -20,7 +20,7 @@ import { MakeChooser } from './MakeChooser';
 import { lidRefs, openRefs, shapeOfRef } from '../../make/faces';
 import { overlapOf, shapeColor, worldBox } from './geom';
 import { materialTint } from './colors';
-import { shapeTile } from './tiles';
+import { popTile, shapeTile } from './tiles';
 import { shapeTileColor } from './tileColors';
 import {
   activePartner, canGroup, canUngroup, combineSelectedAs, deleteSelected, duplicateSelected, groupSelected, hullSelected,
@@ -230,6 +230,7 @@ function tileDown(e: React.PointerEvent, k: Primitive) {
   if (e.button !== 0) return;
   e.preventDefault();
   const x0 = e.clientX, y0 = e.clientY;
+  const tile = e.currentTarget;
   st().setSculpt({ next: k });
   const done = () => {
     window.removeEventListener('pointermove', move);
@@ -242,6 +243,7 @@ function tileDown(e: React.PointerEvent, k: Primitive) {
   };
   const up = () => {
     done();
+    popTile(tile);
     clickTile(k);
   };
   window.addEventListener('pointermove', move);
@@ -277,7 +279,7 @@ export function ShapesToolCard({ fly }: { fly?: boolean }) {
     const card = el.closest('.card')?.getBoundingClientRect() ?? r;
     // on the stage's side of the card: the flyout by the rail and the card stand at opposite sides
     const rtl = (document.documentElement.dir === 'rtl') !== !!fly;
-    const top = Math.min(Math.max(12, r.top + r.height / 2), window.innerHeight - 44);
+    const top = Math.min(Math.max(12, r.top + r.height / 2), window.innerHeight - 60);
     if (rtl) {
       setHover({ kind, top, left: card.right + 10 });
     } else {
@@ -307,12 +309,12 @@ export function ShapesToolCard({ fly }: { fly?: boolean }) {
               type="button"
               aria-pressed={active}
               aria-label={t(`sculpt.kind.${k}`)}
-              className={`shape-tile${active ? ' on' : ''}${nextHole ? ' hole' : ''}`}
+              className={`shape-tile${active ? ' on' : ''}${nextHole ? ' hole' : ''}${dragKind === k ? ' held' : ''}`}
               onPointerDown={(e) => {
                 setHover(null);
                 tileDown(e, k);
               }}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), clickTile(k))}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), popTile(e.currentTarget), clickTile(k))}
               onPointerEnter={(e) => openHover(k, e.currentTarget)}
               onPointerLeave={() => setHover(null)}
               onFocus={(e) => openHover(k, e.currentTarget)}
@@ -338,7 +340,12 @@ export function ShapesToolCard({ fly }: { fly?: boolean }) {
             ...(hover.left !== undefined ? { left: hover.left } : { right: hover.right }),
           }}
         >
-          <span data-testid="shape-tip-name">{t(`sculpt.kind.${hover.kind}`)}</span>
+          <strong data-testid="shape-tip-name">{t(`sculpt.kind.${hover.kind}`)}</strong>
+          <span className="tip-drag" data-testid="shape-tip-drag">
+            <Icon name="move" size={20} />
+            {t('sculpt.tile.drag')}
+          </span>
+          <small>{t('sculpt.tile.click')}</small>
         </div>
       )}
     </section>
