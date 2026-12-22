@@ -3,7 +3,8 @@
 // ghost with a height arrow, ✓), size arrows, the 3D gizmo and groups.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
+import { Edges, GizmoHelper, Grid } from '@react-three/drei';
+import { CubeOrtho, StageOrbit, useTurnStart, ViewCube } from '../../views/viewCube';
 import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Quat, Sculpt, Shape3, V3 } from '../../model/types';
@@ -653,7 +654,7 @@ function FloatingHoleCombine({ d, ids }: { d: Design; ids: string[] }) {
         title={`${t('sculpt.combineCut')} (Ctrl+G)`}
         data-testid="stage-combine-hole"
       >
-        <Icon name="group" size={14} /> {t('sculpt.combineSimple')}
+        <Icon name="group" size={18} /> {t('sculpt.combineSimple')}
       </button>
     </StageHtml>
   );
@@ -1193,7 +1194,7 @@ function PatternPreview3D({ d, ids, spec }: { d: Design; ids: string[]; spec: Pa
   );
 }
 
-type Rig = { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; set: (s: { camera: THREE.Camera }) => void; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number }; gl: { domElement: HTMLElement } };
+type Rig = { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; set: (s: { camera: THREE.Camera }) => void; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number } };
 
 /** The box of some shapes (or of the whole sculpture). */
 function boxOf(d: Design, ids: string[] | null): Box3 | null {
@@ -1402,59 +1403,28 @@ function FitRig({ signal }: { signal: number }) {
   // turning the view (a plain left drag on the stage) turns it about the selection: the orbit point glides to the
   // selection's middle as the turn starts, the camera carried along so the turn itself is not disturbed. Picking a
   // shape no longer moves the view (that made picking a second one a chase); this keeps the orbit about the pick.
-  useEffect(() => {
-    if (!ready || !follow || stage !== 'shape') return;
-    const r = rig.current;
-    const ctl = r.controls as unknown as THREE.EventDispatcher<{ start: object; change: object; end: object }> | null;
-    const el = r.gl.domElement;
-    if (!ctl || !el) return;
-    // a plain left press arms it; the first change of the view under that press (a real turn, not a click) fires it
-    let turning = false, armed = false;
-    const onDown = (e: PointerEvent) => {
-      turning = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
-    };
-    const onStart = () => {
-      armed = turning;
-      turning = false;
-    };
-    const onEnd = () => {
-      armed = false;
-    };
-    const onChange = () => {
-      if (!armed) return;
-      armed = false;
-      const st = useStore.getState();
-      const ids = selectedShapeIds(st.selection);
-      if (!ids.length || st.txnBase) return;
-      const box = boxOf(st.design, ids);
-      const c = rig.current.controls;
-      if (!box || !c) return;
-      const to = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
-      const from = c.target.clone();
-      if (from.distanceTo(to) < 1e-3) return;
-      const at = new THREE.Vector3();
-      glide(220, (k) => {
-        const rr = rig.current;
-        if (!rr.controls) return;
-        // move the orbit point and the camera by the same step, so the turn under way is kept
-        at.lerpVectors(from, to, k).sub(rr.controls.target);
-        rr.controls.target.add(at);
-        rr.camera.position.add(at);
-        rr.controls.update();
-        rr.invalidate();
-      });
-    };
-    el.addEventListener('pointerdown', onDown, { capture: true });
-    ctl.addEventListener('start', onStart);
-    ctl.addEventListener('change', onChange);
-    ctl.addEventListener('end', onEnd);
-    return () => {
-      el.removeEventListener('pointerdown', onDown, { capture: true });
-      ctl.removeEventListener('start', onStart);
-      ctl.removeEventListener('change', onChange);
-      ctl.removeEventListener('end', onEnd);
-    };
-  }, [ready, follow, stage]);
+  useTurnStart(() => {
+    const st = useStore.getState();
+    const ids = selectedShapeIds(st.selection);
+    if (!ids.length || st.txnBase) return;
+    const box = boxOf(st.design, ids);
+    const c = rig.current.controls;
+    if (!box || !c) return;
+    const to = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
+    const from = c.target.clone();
+    if (from.distanceTo(to) < 1e-3) return;
+    const at = new THREE.Vector3();
+    glide(220, (k) => {
+      const rr = rig.current;
+      if (!rr.controls) return;
+      // move the orbit point and the camera by the same step, so the turn under way is kept
+      at.lerpVectors(from, to, k).sub(rr.controls.target);
+      rr.controls.target.add(at);
+      rr.camera.position.add(at);
+      rr.controls.update();
+      rr.invalidate();
+    });
+  }, ready && follow && stage === 'shape');
   return null;
 }
 
@@ -1702,19 +1672,12 @@ export function SculptView3D() {
         <directionalLight position={[-400, 250, -300]} intensity={0.45} />
         <Grid position={[0, -0.08, 0]} args={[2, 2]} cellSize={10} cellThickness={0.6} cellColor={STAGE.gridMinor} sectionSize={50} sectionThickness={1} sectionColor={STAGE.gridMajor} fadeDistance={2600} fadeStrength={1.4} infiniteGrid raycast={() => null} />
         <OverlayContext.Provider value={overlay}>{ready && <SculptScene onMarquee={setMarquee} />}</OverlayContext.Provider>
-        <OrbitControls makeDefault enableDamping={false} />
+        <StageOrbit makeDefault enableDamping={false} />
         <GizmoHelper alignment={rtl ? 'bottom-left' : 'bottom-right'} margin={[82, 112]} renderPriority={1}>
-          <GizmoViewcube
-            faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]}
-            font='600 26px "Rubik UI", system-ui, sans-serif'
-            color="#ffffff"
-            hoverColor="#bdeee8"
-            textColor="#334155"
-            strokeColor="#94a3b8"
-            opacity={1}
-          />
+          <ViewCube faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]} />
         </GizmoHelper>
         {ready && <FitRig signal={fit} />}
+        <CubeOrtho ortho={ortho} setOrtho={(o) => useStore.getState().setSculpt({ ortho: o })} />
         <SectionRig />
         <Invalidate />
         <ProjectHook />

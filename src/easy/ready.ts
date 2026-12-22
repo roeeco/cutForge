@@ -64,9 +64,24 @@ export function liveReadyOf(d: Design = useStore.getState().design, kerfMode: Ke
   return { d, ...readyOf(d, kerfMode) };
 }
 
+// one check for each design, shared by the badge, the tabs and the Cut card (each used to run its own)
+const checked = new WeakMap<Design, Partial<Record<KerfMode, Omit<Ready, 'd'>>>>();
+function readyShared(d: Design, kerfMode: KerfMode): Omit<Ready, 'd'> {
+  const by = checked.get(d) ?? {};
+  checked.set(d, by);
+  return (by[kerfMode] ??= readyOf(d, kerfMode));
+}
+
+/**
+ * The design the check follows: during a drag (a grow, an outline edit, a move) the design as it was when the drag
+ * began, so the whole check (validation and the cut file's kerf) is not worked out again on every step of the drag,
+ * which made dragging sluggish (the owner, 22 December 2026); it catches up when the drag ends.
+ */
+export const settledDesign = (s: { design: Design; txnBase: Design | null }) => s.txnBase ?? s.design;
+
 export function useReady(kerfMode: KerfMode = 'compensated'): Ready {
-  const live = useStore((s) => s.design);
+  const live = useStore(settledDesign);
   const d = useDeferredValue(live);
   const checking = live !== d;
-  return useMemo(() => ({ d, ...readyOf(d, kerfMode), checking }), [d, kerfMode, checking]);
+  return useMemo(() => ({ d, ...readyShared(d, kerfMode), checking }), [d, kerfMode, checking]);
 }

@@ -1,7 +1,8 @@
 import { DropGlow, PanelPrints } from './prints3d';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
+import { Edges, GizmoHelper, Grid } from '@react-three/drei';
+import { CubeOrtho, StageOrbit, ViewCube } from './viewCube';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -1074,17 +1075,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         </mesh>
       )}
       {layer}
-      <OrbitControls makeDefault enableDamping={false} enablePan={fPan} />
+      <StageOrbit makeDefault enableDamping={false} enablePan={fPan} />
       {fDock && <GizmoHelper alignment={rtl ? 'bottom-left' : 'bottom-right'} margin={[CUBE_MARGIN[0], CUBE_MARGIN[1]]} renderPriority={quality === 'rich' ? 2 : 1}>
-        <GizmoViewcube
-          faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]}
-          font='600 26px "Rubik UI", system-ui, sans-serif'
-          color="#ffffff"
-          hoverColor="#bdeee8"
-          textColor="#334155"
-          strokeColor="#94a3b8"
-          opacity={1}
-        />
+        <ViewCube faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]} />
       </GizmoHelper>}
       {quality === 'rich' && <AOEffects />}
     </>
@@ -4091,6 +4084,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
           <Scene setLabel={setLabel} quality={quality} layer={layer} />
         </OverlayContext.Provider>
         <CameraRig ortho={ortho} fitSignal={fit} onAutoFit={() => setFit((f) => f + 1)} preview={inPreview} />
+        <CubeOrtho ortho={ortho} setOrtho={(o) => setOrtho(() => o)} />
         <CameraKeeper />
         <QualityProbe pref={prefs.quality} onResolve={setAutoQ} />
       </Canvas>

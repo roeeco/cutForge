@@ -530,6 +530,10 @@ textarea { width: 100%; resize: vertical; }
 .view-dock .view-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px; background: transparent; }
 .view-dock .view-stack .cluster { background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--shadow-soft); }
 .view-dock .cube-slot { width: 108px; height: 104px; pointer-events: none; }
+/* the cube is drawn by the stage under this slot: the dock and its frame let clicks through to it, their buttons and
+   panels still take them (the frame used to catch every click, so the cube could not be clicked) */
+.view-dock, .view-dock .view-stack { pointer-events: none; }
+.view-dock > :not(.view-stack), .view-dock .view-stack > :not(.cube-slot) { pointer-events: auto; }
 .view-dock .cluster { display: flex; gap: 2px; }
 .view-dock .cluster button { position: relative; border: none; background: transparent; width: 34px; height: 34px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink-muted); }
 .view-dock .cluster button .dot-active { position: absolute; top: 5px; inset-inline-end: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-bright); }
@@ -2894,14 +2898,15 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .stage-combine-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 0;
-  padding: 6px 12px;
-  font-size: 12px;
+  gap: 8px;
+  /* a bigger target: the one next step when a solid and a hole are picked (the owner, 22 December 2026) */
+  min-height: 44px;
+  padding: 10px 22px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
   border-radius: 999px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.26);
   pointer-events: auto;
 }
 .outliner-multi-btn {

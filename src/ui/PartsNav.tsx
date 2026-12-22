@@ -17,6 +17,7 @@ import type { Design } from '../model/types';
 import { openBases } from '../model/place';
 import { Icon } from './icons';
 import { StdCode } from './StdCode';
+import { settledDesign } from '../easy/ready';
 import { PartIcon } from './PartIcon';
 import type { PieceCopy } from '../model/pack';
 
@@ -37,7 +38,8 @@ function groupOf(d: Design, id: string): string | null {
 
 export function PartsNav() {
   const t = useT();
-  const d = useStore((s) => s.design);
+  // the design as it was when a drag began, so the list and its pictures stay still while a board is dragged
+  const d = useStore(settledDesign);
   const view = useStore((s) => s.view);
   const netsShown = shown(useFeature('plan.nets'));
   const nets = useStore((s) => s.viewPrefs.planMode === 'nets') && netsShown;
