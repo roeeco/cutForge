@@ -621,19 +621,6 @@ textarea { width: 100%; resize: vertical; }
 .w-dim.ghost { background: var(--accent-bright); color: #062623; border-color: var(--accent); }
 .w-dim input { width: 56px; border: none; padding: 0; min-height: 0; text-align: center; font: inherit; background: transparent; box-shadow: none; }
 .w-dim .k { color: var(--ink-faint); font-weight: 400; }
-.move-delta-bar {
-  display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.96); border: 1px solid var(--line-strong); color: var(--ink);
-  font-size: 12px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-float);
-  transform: translate(-50%, 6px); pointer-events: auto; font-variant-numeric: tabular-nums;
-}
-.move-delta-bar label { display: inline-flex; align-items: center; gap: 3px; }
-.move-delta-bar .k { color: var(--ink-faint); font-weight: 500; }
-.move-delta-bar input {
-  width: 48px; min-height: 0; padding: 1px 4px; border: 1px solid transparent; border-radius: 6px;
-  background: var(--surface-sunk); text-align: center; font: inherit; font-weight: 600;
-}
-.move-delta-bar input:focus { outline: none; border-color: var(--accent-bright); background: var(--surface); }
 /* the size arrow's hover hint and its click-to-type field (20 November) */
 .pp-hint { display: inline-block; transform: translate(14px, -50%); white-space: nowrap; font-size: 12px; padding: 4px 9px; border-radius: 8px; background: var(--rail-bg); color: #fff; box-shadow: var(--shadow-soft); pointer-events: none; }
 [dir='rtl'] .pp-hint { transform: translate(calc(-100% - 14px), -50%); }

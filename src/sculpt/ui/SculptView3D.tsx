@@ -146,48 +146,6 @@ function OverlapMesh({ m, matrix }: { m: Manifold; matrix: ReturnType<typeof par
   );
 }
 
-function MoveDeltaInput({ label, value, onCommit, testId }: { label: string; value: number; onCommit: (v: number) => void; testId: string }) {
-  const [text, setText] = useState(() => fmtNum(value, 1));
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (!editing) setText(fmtNum(value, 1));
-  }, [value, editing]);
-  const commit = (raw: string) => {
-    setEditing(false);
-    const v = evalNumber(raw, value);
-    if (v === null) return setText(fmtNum(value, 1));
-    if (Math.abs(v - value) > 1e-6) onCommit(v);
-    setText(fmtNum(v, 1));
-  };
-  return (
-    <label>
-      <span className="k">{label}</span>
-      <input
-        inputMode="decimal"
-        value={text}
-        onFocus={(e) => {
-          setEditing(true);
-          e.target.select();
-        }}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            commit(e.currentTarget.value);
-            e.currentTarget.blur();
-          } else if (e.key === 'Escape') {
-            setText(fmtNum(value, 1));
-            setEditing(false);
-            e.currentTarget.blur();
-          }
-          if (e.key !== 'Tab') e.stopPropagation();
-        }}
-        data-testid={testId}
-      />
-    </label>
-  );
-}
-
 /**
  * The selected shapes' handles, one family at a time (Move · Turn · Size beside the rail, or 1, 2 and 3): the floor
  * pad with its two arrows and the lift arrow; the three rings; or the frame's corners, sides and top with the sizes.
@@ -210,20 +168,6 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
   } | null>(null);
   const dragDelta = useRef<V3>([0, 0, 0]);
   const cloneIds = useRef<string[] | null>(null);
-  const [moving, setMoving] = useState(false);
-  const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
-  const selKey = ids.join(',');
-  useEffect(() => {
-    setLastMove(null);
-    setMoving(false);
-  }, [selKey, focusMode]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLastMove(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
@@ -244,8 +188,6 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
   ];
   const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
-    setLastMove(null);
-    setMoving(true);
     dragDelta.current = [0, 0, 0];
     cloneIds.current = ev?.altKey ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
@@ -266,7 +208,6 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
     startAxes.current = null;
     sets.current = null;
     cloneIds.current = null;
-    setMoving(false);
     showSnap(null);
     if (cancel) st().cancel();
     else {
@@ -275,23 +216,13 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
         st().select(shapeSel(created));
         // Ctrl+D then goes on at the same spacing
         holdCopies(ids, created);
-      } else if (Math.hypot(dx, dy, dz) > 1e-4) setLastMove({ key: selKey, dx, dy, dz });
+      }
     }
   };
   const applyOff = (off: V3) => {
     const created = cloneIds.current;
     if (created) st().preview((dd) => void duplicateShapes(dd as Design, ids, off, created));
     else st().preview((dd) => moveShapes(dd as Design, ids, off));
-  };
-  const refineMove = (axis: 0 | 1 | 2, nextDisplay: number) => {
-    if (!lastMove) return;
-    const nextWorld = axis === 2 ? -nextDisplay : nextDisplay;
-    const curWorld = axis === 0 ? lastMove.dx : axis === 1 ? lastMove.dy : lastMove.dz;
-    const diff = nextWorld - curWorld;
-    if (Math.abs(diff) < 1e-6) return;
-    const off: V3 = [axis === 0 ? diff : 0, axis === 1 ? diff : 0, axis === 2 ? diff : 0];
-    st().apply((dd) => moveShapes(dd as Design, ids, off));
-    setLastMove({ ...lastMove, [axis === 0 ? 'dx' : axis === 1 ? 'dy' : 'dz']: nextWorld });
   };
   const tol = () => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...at));
   const snapped = (t: V3, free: V3[], ev: PointerEvent | null): V3 => {
@@ -302,8 +233,6 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
     return r.t;
   };
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const showDelta = !!(lastMove && lastMove.key === selKey && !moving);
-  const showDy = showDelta && Math.abs(lastMove.dy) > 1e-4;
   return (
     <>
       {focusMode === 'move' && (
@@ -358,15 +287,6 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
       )}
       {focusMode === 'turn' && <RotateGizmo3D d={d} ids={ids} />}
       {focusMode === 'size' && <ScaleFrame d={d} ids={ids} />}
-      {showDelta && (
-        <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
-          <div className="move-delta-bar" dir="ltr" data-testid="move-delta-bar" onPointerDown={(e) => e.stopPropagation()}>
-            <MoveDeltaInput label="ΔX" value={lastMove.dx} onCommit={(v) => refineMove(0, v)} testId="move-dx" />
-            <MoveDeltaInput label="ΔZ" value={-lastMove.dz} onCommit={(v) => refineMove(2, v)} testId="move-dz" />
-            {showDy && <MoveDeltaInput label="ΔY" value={lastMove.dy} onCommit={(v) => refineMove(1, v)} testId="move-dy" />}
-          </div>
-        </StageHtml>
-      )}
     </>
   );
 }
@@ -1273,7 +1193,7 @@ function PatternPreview3D({ d, ids, spec }: { d: Design; ids: string[]; spec: Pa
   );
 }
 
-type Rig = { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; set: (s: { camera: THREE.Camera }) => void; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number } };
+type Rig = { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; set: (s: { camera: THREE.Camera }) => void; controls: { target: THREE.Vector3; update(): void } | null; invalidate: () => void; size: { width: number; height: number }; gl: { domElement: HTMLElement } };
 
 /** The box of some shapes (or of the whole sculpture). */
 function boxOf(d: Design, ids: string[] | null): Box3 | null {
@@ -1356,7 +1276,6 @@ function glide(T: number, fn: (k: number) => void) {
   tick();
 }
 
-/** How many pixels a box spans on screen (its diagonal, at its middle). */
 /** Whether every corner of a box is on screen, `margin` pixels inside the view's edges. */
 function boxInView(rig: Rig, box: Box3, margin: number): boolean {
   const { camera, size } = rig;
@@ -1369,6 +1288,7 @@ function boxInView(rig: Rig, box: Box3, margin: number): boolean {
   return true;
 }
 
+/** How many pixels a box spans on screen (its diagonal, at its middle). */
 function screenSpan(rig: Rig, box: Box3): number {
   const c = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
   return Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / mmPerPx(rig.camera, rig.size.height, c);
@@ -1379,7 +1299,9 @@ function screenSpan(rig: Rig, box: Box3): number {
  * (or everything) on the Frame button, and, while Follow is on, turns to what
  * was just selected when it is partly off screen: it becomes the point the view
  * orbits, and the view moves in when it is too small to work on (or out when it
- * does not fit). A selection already in view at a workable size leaves the view still.
+ * does not fit). A selection already in view at a workable size leaves the view still
+ * when it is picked; the view comes round to it when the student starts to turn the
+ * view, so the turn is about the selection.
  */
 function FitRig({ signal }: { signal: number }) {
   const three = useThree() as unknown as Rig;
@@ -1477,6 +1399,62 @@ function FitRig({ signal }: { signal: number }) {
       });
     } else frameBox(r, box, { fill: 0.4, animate: true });
   }, [selKey, follow, ready, stage]);
+  // turning the view (a plain left drag on the stage) turns it about the selection: the orbit point glides to the
+  // selection's middle as the turn starts, the camera carried along so the turn itself is not disturbed. Picking a
+  // shape no longer moves the view (that made picking a second one a chase); this keeps the orbit about the pick.
+  useEffect(() => {
+    if (!ready || !follow || stage !== 'shape') return;
+    const r = rig.current;
+    const ctl = r.controls as unknown as THREE.EventDispatcher<{ start: object; change: object; end: object }> | null;
+    const el = r.gl.domElement;
+    if (!ctl || !el) return;
+    // a plain left press arms it; the first change of the view under that press (a real turn, not a click) fires it
+    let turning = false, armed = false;
+    const onDown = (e: PointerEvent) => {
+      turning = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+    };
+    const onStart = () => {
+      armed = turning;
+      turning = false;
+    };
+    const onEnd = () => {
+      armed = false;
+    };
+    const onChange = () => {
+      if (!armed) return;
+      armed = false;
+      const st = useStore.getState();
+      const ids = selectedShapeIds(st.selection);
+      if (!ids.length || st.txnBase) return;
+      const box = boxOf(st.design, ids);
+      const c = rig.current.controls;
+      if (!box || !c) return;
+      const to = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
+      const from = c.target.clone();
+      if (from.distanceTo(to) < 1e-3) return;
+      const at = new THREE.Vector3();
+      glide(220, (k) => {
+        const rr = rig.current;
+        if (!rr.controls) return;
+        // move the orbit point and the camera by the same step, so the turn under way is kept
+        at.lerpVectors(from, to, k).sub(rr.controls.target);
+        rr.controls.target.add(at);
+        rr.camera.position.add(at);
+        rr.controls.update();
+        rr.invalidate();
+      });
+    };
+    el.addEventListener('pointerdown', onDown, { capture: true });
+    ctl.addEventListener('start', onStart);
+    ctl.addEventListener('change', onChange);
+    ctl.addEventListener('end', onEnd);
+    return () => {
+      el.removeEventListener('pointerdown', onDown, { capture: true });
+      ctl.removeEventListener('start', onStart);
+      ctl.removeEventListener('change', onChange);
+      ctl.removeEventListener('end', onEnd);
+    };
+  }, [ready, follow, stage]);
   return null;
 }
 
