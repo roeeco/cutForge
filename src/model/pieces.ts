@@ -1,5 +1,6 @@
 // Pieces: one connected flat outline to cut. Panels joined by folds form one
 // flat net (unfolded about their fold lines); everything else is separate.
+import { netSlits, type NetHinge, type NetPart } from './netSlits';
 import { dashes, lineContours, lineDashes } from './lines';
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { safeDifference, safeUnion } from '../geom/clip';
@@ -482,12 +483,22 @@ function dedupeCollinearScores(contours: TaggedContour[]): TaggedContour[] {
   return out;
 }
 
+/** A sliver of board across a sloped fold line (none for a square one, whose sides meet exactly). */
+function foldTie(a: P2, b: P2): P2[][] {
+  const l = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+  if (!(l > 1) || Math.abs(ux * uy) < 1e-9) return [];
+  const w = 1e-5, e = 0.1;
+  const at = (s: number, k: number): P2 => ({ x: a.x + ux * s - uy * k, y: a.y + uy * s + ux * k });
+  return [[at(e, -w), at(l - e, -w), at(l - e, w), at(e, w)]];
+}
+
 function groupPieces(d: Design, group: NetPanel[]): Piece[] {
   const folds = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c));
   {
     const polys: Polygon[] = [];
     const contours: TaggedContour[] = [];
     const ids = new Set(group.map((g) => g.panelId));
+    const laid: NetPart[] = [], hinges: NetHinge[] = [];
     for (const { panelId, xf } of group) {
       const p = d.panels[panelId];
       const tf = (q: P2) => applyX(xf, q);
@@ -495,13 +506,22 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       const notches = panelNotches(d, p);
       const ex = panelExtras(d, p);
       const square = Math.abs(Math.sin(2 * xf.rot)) < 1e-12;
+      const outs = own.rings.flatMap((ring) => panelOutlines(p, notches, ring));
+      if (group.length > 1) {
+        for (const o of outs) laid.push({ panel: panelId, ring: o.map(tf) });
+        for (const a of ex.adds) laid.push({ panel: panelId, ring: a.map(tf), add: true });
+        for (const s of ex.scores) hinges.push({ a: panelId, p: tf(s.a), q: tf(s.b) });
+      }
+      // a flap on a sloped edge: rounding leaves a gap of under a millionth of a millimetre at its fold, and the outline
+      // then runs along the fold and cuts the flap off, so a hair of board is laid across the fold
+      const ties = ex.adds.length ? ex.scores.flatMap((s) => foldTie(s.a, s.b)) : [];
       if (square || !ex.adds.length) {
-        for (const ring of own.rings) for (const o of panelOutlines(p, notches, ring)) polys.push([toRing(o.map(tf))]);
-        for (const a of ex.adds) polys.push([toRing(a.map(tf))]);
+        for (const o of outs) polys.push([toRing(o.map(tf))]);
+        for (const a of [...ex.adds, ...ties]) polys.push([toRing(a.map(tf))]);
       } else {
         // turned by an angle that is not square: join the panel and its own additions (flaps, fold-over rim and liner)
         // in its exact local coordinates first, so rounding after the turn cannot leave hairline gaps between them
-        const local: Polygon[] = [...own.rings.flatMap((ring) => panelOutlines(p, notches, ring).map((o) => [toRing(o)] as Polygon)), ...ex.adds.map((a) => [toRing(a)] as Polygon)];
+        const local: Polygon[] = [...outs.map((o) => [toRing(o)] as Polygon), ...[...ex.adds, ...ties].map((a) => [toRing(a)] as Polygon)];
         for (const poly of safeUnion(local)) polys.push(poly.map((r) => toRing(r.slice(0, -1).map(([x, y]) => tf({ x, y })))) as Polygon);
       }
       for (const h of own.holes) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
@@ -543,6 +563,7 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       if (!band || !gx) continue;
       const tf = (q: P2) => applyX(gx.xf, q);
       if (band.strip) polys.push([toRing(band.strip.map(tf))]);
+      for (const ln of band.scores) hinges.push({ a: band.parent, b: band.child, p: tf(ln.a), q: tf(ln.b) });
       // a crease cut as a perforation or a cut-crease (milestone 85): dashes on the CUT layer instead of a score;
       // left automatic, a fold that turns away from the scored face (a lid's rims) follows the Cut plan's choice
       const crease = creaseOf(d, c, gx.xf);
@@ -552,6 +573,11 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
         else contours.push({ op: 'score', role: 'line', contour: { closed: false, segs: [L(tf(ln.a), tf(ln.b))] }, ref: { panelId: band.child, foldId: c.id } });
       for (const ln of band.cuts ?? []) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(tf(ln.a), tf(ln.b))] }, ref: { panelId: band.child, foldId: c.id } });
       for (const q of band.paths ?? []) contours.push(pathContour(q.pts.map(tf), q.closed, { panelId: band.child, foldId: c.id }));
+    }
+    // boards that lie edge to edge without folding there: the union below swallows that edge, so it is cut as a line
+    if (laid.length) {
+      const t = tOf(d, group[0].panelId);
+      for (const s of netSlits(laid, hinges, 2 * t + 0.1, Math.max(2, 1.5 * t))) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(s.a, s.b)] }, ref: { panelId: s.panel } });
     }
     let merged: MultiPolygon = safeUnion(polys);
     // material joints remove past a corner (layer 7)

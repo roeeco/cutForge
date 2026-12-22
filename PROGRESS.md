@@ -3950,3 +3950,6 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Browser tests caught up with the welcome screen's materials, the folding card sections, the closed top as first lid and the kerf taken off in the file; Guided's and Quick build's skip while hidden.
 - Open: `preset-sheet.spec.ts` lists pictures that look alike. most have not been looked at.
 - *Crate* on plywood had the open box's picture and cut plan in the start list (desktop and phone), and was *A box* on the settings card; it has its own now (`entryArtKey`, `tests/entryArt.test.ts`). The settings card names every named kind the same way.
+
+## The missing cuts in a folded shape's net (22 December 2026) ✅
+- A cube with a corner cut out, and other shapes joined or cut, get every cut and fold they need (`src/model/netSlits.ts`, `tests/netLines.test.ts`: 15 shapes in card and corrugated). Goldens and fingerprints changed in the gable carton, the corrugated cube and the twelve-sided tube, each by cuts that were missing.
