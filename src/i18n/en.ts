@@ -448,7 +448,7 @@ export const en = {
   'insp.turnHelpStanding': 'Tilt leans it on its bottom line (the red ring; −: the other way). Side tilt lifts its right end (the blue ring; −: its left end).',
   'insp.turnHelpFlat': 'Tilt lifts its back edge (the red ring; −: its front edge). Side tilt lifts its right side (the blue ring; −: its left side).',
   'div.lean': 'Lean',
-  'div.leanCrossing': 'It crosses another divider, so it stands upright: the slots where they cross need both upright.',
+  'div.leanCrossing': 'It crosses another divider, so it stands upright: this material is too thin for slots along a lean. Plywood, or corrugated of 3 mm or more, can lean.',
   'unit.deg': '°',
   'unit.pct': '%',
 
@@ -4474,6 +4474,7 @@ export const en = {
   'val.lidLoose': "Nothing holds this lid shut: {panel} only rests on the box, so it opens if the box tips.",
   'val.dustCovers': "When the box closes, the flap from {other} lies behind a hole in {panel} and shows through it. Move the hole clear of it if it should not.",
   'val.dustPast': "When the box closes, the flap from {other} reaches {by} mm past {panel}, where it shows outside the box.",
+  'val.crossLocked': "These dividers cross and lean both ways, so they can't be slid together. Lean only the ones that run the same way.",
   'val.dustCollide': "When the box closes, the flaps from {a} and {b} run into each other at {panel}.",
   'val.flapHitsDivider': "When the box closes, the flap from {other} hits {panel}. Fix cuts a groove in {panel} for the flap; where no groove fits, it makes {panel} {by} mm lower.",
   'val.flapHitsDividerEnd': "{panel} runs into the flap from {other} at its end (the box's flaps are closed before its dividers go in, its lid after). Fix ends {panel} short of that flap; or move it.",

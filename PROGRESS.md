@@ -3914,4 +3914,10 @@ Verification for the first release included English and Hebrew catalog checks, o
 - **Fixed:** the foot of the crossing divider was laid out round upright boards only (`footprints`), so a tab or a glued
   foot flap could close the slot's mouth in the cut piece, unreported (`leaningAcross`, `leanPath` in `dividerJoints.ts`).
 - **Tests:** `tests/leaningCross.test.ts` (slots open, the two slide together, the refusal); `turn.spec` for both stocks.
-- **Open:** a divider already crossing another still may not be leaned (`setPlacedTurn`), though stiff stock could be cut.
+- **Then allowed** (owner, 22 December 2026): a divider that crosses another may lean, on plywood and corrugated of 3 mm
+  or more (`leanBlocked`, by the same `rigidStock` as the slots); thinner stock still stands upright and its card says why.
+- **With it, in `seams.ts`:** slots follow any lean over a quarter of a degree (a 1 to 2.5° lean got straight slots and
+  the boards overlapped by up to 0.7 mm, unreported); a lean to either side goes as far; no nib at a slanted slot's mouth.
+- **`val.crossLocked`** (`src/model/crossOrder.ts`): a grid with dividers leaning both ways, each crossing fine alone,
+  that cannot be slid together is refused like any edit that breaks the box.
+- Not cut on stock yet. Changing such a design to thin card keeps its slanted slots, with no message.

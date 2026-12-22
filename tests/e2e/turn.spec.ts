@@ -89,7 +89,7 @@ for (const lang of ['en', 'he'] as const)
     expect(errors).toEqual([]);
   });
 
-test('a divider leans, from its card or its red ring; it has no blue ring; one crossing another stands upright', async ({ page }) => {
+test('a divider leans, from its card or its red ring; it has no blue ring; in plywood one crossing another leans too', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -129,11 +129,13 @@ test('a divider leans, from its card or its red ring; it has no blue ring; one c
   await expect(page.getByTestId('edit-note')).toHaveCount(0);
   const laps = Object.values((await design(page)).connections as Record<string, any>).filter((c) => c.kind === 'halflap' && c.geom);
   expect(laps).toHaveLength(2);
-  await expect(page.getByTestId('div-tilt')).toBeDisabled();
-  await expect(page.getByTestId('div-tilt-crossing')).toBeVisible();
-  expect(await handle(page, 'placed-tilt-ring')).toBeNull();
+  // and the upright one it also crosses may lean too, from its card or its ring
+  await expect(page.getByTestId('div-tilt-crossing')).toHaveCount(0);
+  await expect.poll(() => handle(page, 'placed-tilt-ring')).not.toBeNull();
+  await setNum(page, 'div-tilt', '-10');
   d = await design(page);
-  expect(d.panels[ids.b].place.tilt).toBeUndefined();
+  expect(d.panels[ids.b].place.tilt).toBe(-10);
+  await expect(page.getByTestId('edit-note')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -163,4 +165,27 @@ test('card: a divider across a leaning one runs into it; the edit is refused, an
   expect(await boards()).toBe(had);
   await page.getByTestId('edit-keep').click();
   await expect.poll(boards).toBe(had + 1);
+});
+
+test('card: one crossing another stands upright, and its card says why', async ({ page }) => {
+  await page.goto('/');
+  await pickMaterial(page, 'card-0.5');
+  await page.getByTestId('start-go').click();
+  await S(page, () => {
+    const cf = (window as any).__cutforge;
+    let a = '';
+    cf.store.getState().apply((d: any) => {
+      const base = cf.ops.addRootPanel(d, -80, 55, 160, 110);
+      cf.ops.addTray(d, base, 45);
+      a = cf.ops.addDividerLine(d, base, { x: 50, y: 10 }, { x: 50, y: 100 }, 35);
+      cf.ops.addDividerLine(d, base, { x: 5, y: 55 }, { x: 155, y: 55 }, 35);
+    });
+    cf.store.getState().select({ kind: 'panel', id: a });
+  });
+  await S(page, () => (window as any).__cutforge.setCamera([260, 300, 320], [0, 0, 0]));
+  await page.getByTestId('xform-turn').click();
+  await expect(page.getByTestId('div-tilt-crossing')).toContainText('too thin');
+  await page.getByTestId('divider-more-head').click();
+  await expect(page.getByTestId('div-tilt')).toBeDisabled();
+  expect(await handle(page, 'placed-tilt-ring')).toBeNull();
 });

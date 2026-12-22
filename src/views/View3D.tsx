@@ -13,7 +13,7 @@ import { addPrint, netMirror, newPrintAt } from '../model/prints';
 import { tellUser } from '../ui/AppDialog';
 import type { Connection, Content, Design, Detail, Flap3d, FollowLock, Frame, LineType, Notch, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
-import { addTray, dividerCrossing, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
+import { addTray, leanBlocked, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { hingeText, shownDeg } from '../ui/AngleDial';
 import { inwardWorld, ownerOf, tabLocks } from '../model/seams';
@@ -3209,7 +3209,7 @@ function TurnRings({ d, p, m }: { d: Design; p: Panel; m: THREE.Matrix4 }) {
     st().preview((dd) => void setPlacedTurn(dd, p.id, { [key]: (b?.[key] ?? 0) + deg }));
   };
   const end = (cancel: boolean) => (cancel ? st().cancel() : st().commit());
-  const canTilt = !p.divider || !!pl.tilt || !dividerCrossing(d, p.id);
+  const canTilt = !p.divider || !!pl.tilt || !leanBlocked(d, p.id);
   return (
     <>
       {canTilt && <Gizmo at={at} ax={Wdir(m, rolled.v)} ay={Wdir(m, k)} n={Wdir(m, v3norm(v3cross(rolled.v, k)))} modes={['ring']} onRotate={turn('tilt')} onEnd={end} testId="placed-tilt" ringColor="#d4543c" hideEdgeOn ringRadius={80} ringHint="stage.gizmo.lean" />}

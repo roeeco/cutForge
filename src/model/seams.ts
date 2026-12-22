@@ -289,6 +289,13 @@ function distToSeg(p: P2, a: P2, b: P2): number {
   return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 
+/**
+ * How near parallel two boards' v axes are for straight slots (their cosine, about a quarter of a degree): past it the
+ * boards would run into each other over a slot's length (2° is 0.6 mm over half of a 35 mm divider), so the slots
+ * follow the lean (`crossAny`).
+ */
+const UPRIGHT = 0.99999;
+
 export type CrossFit = { xA: number; xB: number; widthA: number; widthB: number; depthA: number; depthB: number };
 
 /**
@@ -299,7 +306,7 @@ export type CrossFit = { xA: number; xB: number; widthA: number; widthB: number;
  */
 export function crossFit(A: Panel, B: Panel, t: number, tB = t): CrossFit | null {
   const tA = t;
-  if (v3dot(A.frame.v, B.frame.v) < 0.999) return null;
+  if (v3dot(A.frame.v, B.frame.v) < UPRIGHT) return null;
   const mA = matDir(A.frame), mB = matDir(B.frame);
   const ka = v3dot(A.frame.u, mB), kb = v3dot(B.frame.u, mA);
   if (Math.abs(ka) < SIN_MIN || Math.abs(kb) < SIN_MIN) return null;
@@ -332,13 +339,14 @@ export function crossFit(A: Panel, B: Panel, t: number, tB = t): CrossFit | null
  * sine of the angle between them, and its own times the cotangent, wide (as `crossFit`'s). Null where they do not
  * cross so (see `crossWhy` for why).
  */
-export type CrossAny = { slotA: P2[]; slotB: P2[]; sin: number };
+/** `dir`: the way B slides off A (world). */
+export type CrossAny = { slotA: P2[]; slotB: P2[]; sin: number; dir: V3 };
 
 /** How a pair of boards crossing at an angle cannot be half-slotted (7b), or null where `crossAny` makes them. */
 export type CrossWhy = 'parallel' | 'apart' | 'twice' | 'locked';
 
 /** Boards stiff enough to cross in half-slots at an angle: plywood, and corrugated of 3 mm or more (the owner, 12 December 2026). */
-const rigidStock = (m: { kind: string; thickness: number }) => m.kind === 'plywood' || (m.kind === 'corrugated' && m.thickness >= 3 - 1e-9);
+export const rigidStock = (m: { kind: string; thickness: number }) => m.kind === 'plywood' || (m.kind === 'corrugated' && m.thickness >= 3 - 1e-9);
 
 export function crossAny(A: Panel, B: Panel, tA: number, tB: number, cl = 0): CrossAny | null {
   const r = crossPlan(A, B, tA, tB, cl);
@@ -396,7 +404,7 @@ function lineInPolygon(poly: P2[], p: P2, q: P2): [number, number][] {
 }
 
 function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): CrossAny | { why: CrossWhy } {
-  if (v3dot(A.frame.v, B.frame.v) >= 0.999) return { why: 'parallel' };
+  if (v3dot(A.frame.v, B.frame.v) >= UPRIGHT) return { why: 'parallel' };
   const nA = matDir(A.frame), nB = matDir(B.frame);
   const u = v3cross(nA, nB), sin = v3len(u);
   if (sin < SIN_MIN) return { why: 'parallel' };
@@ -419,14 +427,21 @@ function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): Cros
   if (!both.length) return { why: 'apart' };
   if (both.length > 1) return { why: 'twice' };
   const { a, b, lo, hi } = both[0];
-  const TOLE = 0.5, ext = 1;
+  // (a leaning board's mid-plane ends half a thickness's rise short of the edge it stands on)
+  const TOLE = 0.5 + (tA / 2) * Math.abs(lb.q.x) + (tB / 2) * Math.abs(la.q.x);
   // A slotted from the end where it stops, B from the other: they slide together along the line
   const aHi = Math.abs(a[1] - hi) < TOLE && Math.abs(b[0] - lo) < TOLE;
   const aLo = Math.abs(a[0] - lo) < TOLE && Math.abs(b[1] - hi) < TOLE;
   if (!aHi && !aLo) return { why: 'locked' };
+  // either way would do: A slotted from its top, as in straight slots
+  const top = aHi && aLo ? v3dot(dir, A.frame.v) >= 0 : aHi;
   const mid = (lo + hi) / 2;
   const cot = Math.sqrt(Math.max(0, 1 - sin * sin)) / sin;
   const wA = tB / sin + tA * cot + cl, wB = tA / sin + tB * cot + cl;
+  // past the edge: a leaning divider's slot meets its top or foot obliquely, and reaches far enough to leave no nib
+  // at its mouth (other boards' slots are as they were)
+  const past = (l: { q: P2 }, w: number) => 1 + (A.divider && B.divider ? ((w / 2) * Math.abs(l.q.x)) / Math.max(0.2, Math.abs(l.q.y)) : 0);
+  const eA = past(la, wA), eB = past(lb, wB);
   const slot = (l: { p: P2; q: P2 }, s0: number, s1: number, w: number): P2[] => {
     const n = { x: -l.q.y, y: l.q.x };
     const at = (s: number, k: number) => ({ x: l.p.x + l.q.x * s + (n.x * w * k) / 2, y: l.p.y + l.q.y * s + (n.y * w * k) / 2 });
@@ -435,9 +450,9 @@ function crossPlan(A: Panel, B: Panel, tA: number, tB: number, cl: number): Cros
     const area = poly.reduce((acc, p0, i) => { const p1 = poly[(i + 1) % 4]; return acc + p0.x * p1.y - p1.x * p0.y; }, 0);
     return area < 0 ? poly.reverse() : poly;
   };
-  return aHi
-    ? { slotA: slot(la, mid, a[1] + ext, wA), slotB: slot(lb, b[0] - ext, mid, wB), sin }
-    : { slotA: slot(la, a[0] - ext, mid, wA), slotB: slot(lb, mid, b[1] + ext, wB), sin };
+  return top
+    ? { slotA: slot(la, mid, a[1] + eA, wA), slotB: slot(lb, b[0] - eB, mid, wB), sin, dir }
+    : { slotA: slot(la, a[0] - eA, mid, wA), slotB: slot(lb, mid, b[1] + eB, wB), sin, dir: v3mul(dir, -1) };
 }
 
 /** Normalise notches on one edge: cuts win over protrusions where they overlap. */

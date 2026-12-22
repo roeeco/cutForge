@@ -8,6 +8,7 @@ import * as ops from '../src/model/ops';
 import { materialById, tOf } from '../src/model/materials';
 import { buildPieces } from '../src/model/pieces';
 import { validate } from '../src/model/validate';
+import { lockedCrossings } from '../src/model/crossOrder';
 import { checkEdit } from '../src/easy/afterEdit';
 import { toWorld } from '../src/model/frame';
 import { panelShape } from '../src/views/three-geom';
@@ -81,5 +82,57 @@ describe('an upright divider across a leaning one', () => {
   it.each(['card-0.5', 'corr-1.6'])('%s: too thin to slot at an angle, so the edit is refused', (mat) => {
     const { before, d } = crossed(mat, 50, 12);
     expect(checkEdit(before, d).broke.map((i) => i.key)).toEqual(['val.collide']);
+  });
+});
+
+/** A walled box with dividers along each way, upright, then leant by `ta` and `tc`. */
+function grid(mat: string, xs: number[], ta: number[], ys: number[], tc: number[]) {
+  const A: string[] = [], C: string[] = [];
+  const before = produce(ops.createDesign(materialById(mat)!), (d: Design) => {
+    const base = ops.addRootPanel(d, -80, 55, 160, 110)!;
+    ops.addTray(d, base, 45);
+    for (const x of xs) A.push(ops.addDividerLine(d, base, { x, y: 10 }, { x, y: 100 }, 35)!);
+    for (const y of ys) C.push(ops.addDividerLine(d, base, { x: 10, y }, { x: 150, y }, 35)!);
+  });
+  const d = produce(before, (n: Design) => {
+    A.forEach((id, i) => ta[i] && expect(ops.setPlacedTurn(n, id, { tilt: ta[i] })).toBe(true));
+    C.forEach((id, i) => tc[i] && expect(ops.setPlacedTurn(n, id, { tilt: tc[i] })).toBe(true));
+  });
+  return { before, d, A, C };
+}
+const keys = (d: Design) => validate(d).map((i) => i.key);
+
+describe('a divider leant after it crosses another (22 December 2026)', () => {
+  for (const mat of ['ply-3', 'ply-6', 'corr-4'])
+    it(`${mat}: either one, a little or a lot, either way: clean, clear of the other, slots open`, { timeout: 60_000 }, () => {
+      for (const [ta, tc] of [[1, 0], [-2, 0], [12, 0], [22, 0], [-22, 0], [0, 2], [0, -12], [0, 30], [12, -12]]) {
+        const { d, A, C } = grid(mat, [80], [ta], [55], [tc]);
+        const at = `${ta}°, ${tc}°`;
+        expect(keys(d), at).toEqual([]);
+        expect([holes(d, A[0]), holes(d, C[0])], at).toEqual([0, 0]);
+        expect(inside(d, A[0], C[0], [0, 0, 0]), at).toBe(0);
+      }
+    });
+
+  it('stood upright again, it is as it was', () => {
+    const { before, d, A } = grid('ply-3', [80], [12], [55], [0]);
+    const back = produce(d, (n: Design) => void ops.setPlacedTurn(n, A[0], { tilt: 0 }));
+    const geom = (x: Design) => Object.values(x.connections).find((c) => c.kind === 'halflap')!.geom;
+    expect(geom(back)).toEqual(geom(before));
+  });
+
+  it('a grid leaning one way goes together, each row at its own lean', () => {
+    expect(lockedCrossings(grid('ply-3', [50, 110], [0, 0], [35, 75], [0, 0]).d)).toEqual([]);
+    for (const [ta, tc] of [[[12, 12], [0, 0]], [[12, -12], [0, 0]], [[0, 0], [10, -15]], [[12, 12], [12, 12]]]) expect(keys(grid('ply-3', [50, 110], ta, [35, 75], tc).d), `${ta} / ${tc}`).toEqual([]);
+  });
+
+  it('a grid with one leaning each way cannot be slid together: refused', () => {
+    const { before, d, A, C } = grid('ply-3', [50, 110], [12, 0], [35, 75], [12, 0]);
+    expect(lockedCrossings(d).map((g) => [...g].sort())).toEqual([[...A, ...C].sort()]);
+    expect(checkEdit(before, d).broke.map((i) => i.key)).toEqual(['val.crossLocked']);
+  });
+
+  it('two crossing only each other, both leaning, still go together', () => {
+    expect(lockedCrossings(grid('ply-3', [80], [12], [55], [12]).d)).toEqual([]);
   });
 });
