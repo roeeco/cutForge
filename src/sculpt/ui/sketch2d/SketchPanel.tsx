@@ -10,7 +10,8 @@ import { NumField, Segmented } from '../../../ui/NumField';
 import { Icon } from '../../../ui/icons';
 import { bounds, selPts, type SkSel } from '../../../sketch/model';
 import { align, curveThrough, mirror, movePts, setCons, setCorner, setLength, setLock, setSegKind, setSmooth, strokeWall, type AlignMode } from '../../../sketch/ops';
-import { copySel, deleteSel, outlinesIn, pasteClip, pasteOffset, scaleSelection, typedSize } from '../../../sketch/select';
+import { smartDuplicate } from '../../../sketch/repeat';
+import { deleteSel, outlinesIn, scaleSelection, typedSize } from '../../../sketch/select';
 import { segLength } from '../../../sketch/dims';
 import { sketchState } from '../../../sketch/regions';
 import { setHandle } from '../../../sketch/tools';
@@ -116,12 +117,13 @@ function Selection() {
     if (made) st().setSketch({ sel: made });
   };
   const act = (key: MsgKey, icon: string, onClick: () => void, testId: string, on?: boolean, danger?: boolean) => (
-    <button className={`ghost icon-btn ${on ? 'on' : ''} ${danger ? 'danger' : ''}`} onClick={onClick} title={t(key)} aria-label={t(key)} aria-pressed={on} data-testid={testId}>
+    <button className={`ghost icon-btn ${on ? 'on' : ''} ${danger ? 'danger' : ''}`} onClick={onClick} title={t(key === 'sketch.bar.duplicate' ? 'sketch.bar.duplicateTip' : key)} aria-label={t(key)} aria-pressed={on} data-testid={testId}>
       <Icon name={icon} />
     </button>
   );
   return (
-    <div className="subsection" data-testid="sketch-bar" onKeyDown={(e) => e.stopPropagation()}>
+    // typed numbers and a button's own Enter stay here; Ctrl+D and Ctrl+Z go on working after one of its buttons is clicked
+    <div className="subsection" data-testid="sketch-bar" onKeyDown={(e) => (e.ctrlKey || e.metaKey) && !(e.target as Element).matches('input, textarea') ? undefined : e.stopPropagation()}>
       <div className="card-head sk-sel-head">
         <h4>{selTitle(t, sk, sel as SkSel, ids)}</h4>
         <span className="sk-actions">
@@ -355,16 +357,17 @@ export function SketchPanel() {
   );
 }
 
-/** Duplicate the selection 10 mm away, on a spot where it touches nothing; the copy is selected. */
+/**
+ * Duplicate the selection 10 mm away, on a spot where it touches nothing; the copy is selected. A copy moved, turned or
+ * resized and duplicated again repeats that (sketch/repeat.ts).
+ */
 export function duplicateSketchSel() {
   const k = st().sketch;
   if (!k) return;
-  const clip = copySel(k.draft, k.sel);
-  if (!clip) return;
-  const d = pasteOffset(k.draft, clip);
-  let made: SkSel | null = null;
-  st().sketchEdit((x) => void (made = pasteClip(x as SketchGraph, clip, d)));
-  if (made) st().setSketch({ sel: made });
+  let r: ReturnType<typeof smartDuplicate> = null;
+  st().sketchEdit((x) => (r = smartDuplicate(x as SketchGraph, k.sel, k.copied)) !== null);
+  const made = r as ReturnType<typeof smartDuplicate>;
+  if (made) st().setSketch({ sel: made.sel, copied: made.copy });
 }
 
 sketchHandlers.duplicate = duplicateSketchSel;

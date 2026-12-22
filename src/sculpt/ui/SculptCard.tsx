@@ -528,7 +528,7 @@ function ShapeCard({ id }: { id: string }) {
         <button className={`ghost icon-btn${s.locked ? ' on' : ''}`} aria-pressed={!!s.locked} onClick={() => edit((x) => setLocked(x, [id]))} aria-label={t(s.locked ? 'outliner.unlock' : 'outliner.lock')} title={t(s.locked ? 'outliner.unlock' : 'outliner.lock')} data-testid="shape-lock">
           <Icon name={s.locked ? 'padlock' : 'unlock'} />
         </button>
-        <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicate')} data-testid="shape-duplicate">
+        <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicateTip')} data-testid="shape-duplicate">
           <Icon name="copy" />
         </button>
         <button className="ghost icon-btn danger" onClick={deleteSelected} aria-label={t('insp.delete')} title={t('insp.delete')} data-testid="shape-delete">
@@ -936,7 +936,7 @@ function MultiCard({ ids }: { ids: string[] }) {
     <section data-testid="shapes-multi">
       <div className="card-head">
         <h3>{title}</h3>
-        <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicate')}>
+        <button className="ghost icon-btn" onClick={duplicateSelected} aria-label={t('sculpt.duplicate')} title={t('sculpt.duplicateTip')}>
           <Icon name="copy" />
         </button>
         <button className="ghost icon-btn danger" onClick={deleteSelected} aria-label={t('insp.delete')} title={t('insp.delete')}>

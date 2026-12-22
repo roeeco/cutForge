@@ -3953,3 +3953,6 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## The missing cuts in a folded shape's net (22 December 2026) ✅
 - A cube with a corner cut out, and other shapes joined or cut, get every cut and fold they need (`src/model/netSlits.ts`, `tests/netLines.test.ts`: 15 shapes in card and corrugated). Goldens and fingerprints changed in the gable carton, the corrugated cube and the twelve-sided tube, each by cuts that were missing.
+
+## Smart duplicate (22 December 2026) ✅
+- Ctrl+D or Cmd+D, or the button, repeats the last copy's move, turn and size, in Build from shapes and in the sketch editor (DECISIONS.md; `tests/smartDuplicate.test.ts`, `tests/smartDuplicateSketch.test.ts`, `tests/e2e/smart-duplicate.spec.ts`).

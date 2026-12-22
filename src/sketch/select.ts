@@ -2,7 +2,7 @@
 // under a point, the selection frame's scale and turn, typed sizes, the
 // clipboard. Pure code; the view and the bar call it through the session.
 import type { P2 } from '../model/types';
-import { addPt, addSeg, bounds, chains, selPts, type Sketch, type SkSel } from './model';
+import { addPt, addSeg, bounds, chains, selPts, type Chain, type Sketch, type SkSel } from './model';
 import { allCuts, flatChain } from './flatten';
 import { ringArea } from './regions';
 import { movePts, rotateSel, scaleSel } from './ops';
@@ -126,16 +126,21 @@ export function copySel(sk: Sketch, sel: SkSel): Clip | null {
   return { pts, segs };
 }
 
+/** A clip as a sketch of its own. */
+export const clipSketch = (c: Clip): Sketch => ({ pts: c.pts, segs: Object.fromEntries(c.segs.map((s, i) => [`g${i}`, s])), order: c.segs.map((_, i) => `g${i}`) });
+/** The places an outline reaches, its curves followed (a circle is two points and two arcs). */
+export const reach = (sk: Sketch, ch: Chain): P2[] => [...ch.pts.map((id) => sk.pts[id]), ...flatChain(sk, ch)];
+const boxOf = (ps: P2[]): Box2 => ({ min: { x: Math.min(...ps.map((p) => p.x)), y: Math.min(...ps.map((p) => p.y)) }, max: { x: Math.max(...ps.map((p) => p.x)), y: Math.max(...ps.map((p) => p.y)) } });
 const clipBox = (c: Clip): Box2 => {
-  const ps = Object.values(c.pts);
-  return { min: { x: Math.min(...ps.map((p) => p.x)), y: Math.min(...ps.map((p) => p.y)) }, max: { x: Math.max(...ps.map((p) => p.x)), y: Math.max(...ps.map((p) => p.y)) } };
+  const own = clipSketch(c);
+  return boxOf([...Object.values(c.pts), ...chains(own, { cons: true }).flatMap((ch) => reach(own, ch))]);
 };
 const overlap = (a: Box2, b: Box2, gap: number) => a.min.x <= b.max.x + gap && b.min.x <= a.max.x + gap && a.min.y <= b.max.y + gap && b.min.y <= a.max.y + gap;
 
 /** Where a paste goes: 10 mm away, then further in 10 mm steps until its box touches no existing outline's box. */
 export function pasteOffset(sk: Sketch, c: Clip): P2 {
   const cb = clipBox(c);
-  const boxes = chains(sk, { cons: true }).map((ch) => bounds(sk, ch.pts)).filter((b): b is Box2 => !!b);
+  const boxes = chains(sk, { cons: true }).map((ch) => boxOf(reach(sk, ch)));
   for (let k = 1; k <= 60; k++) {
     const d = { x: 10 * k, y: -10 * k };
     const moved = { min: { x: cb.min.x + d.x, y: cb.min.y + d.y }, max: { x: cb.max.x + d.x, y: cb.max.y + d.y } };

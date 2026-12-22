@@ -68,6 +68,37 @@ export function selPts(sk: Sketch, sel: Partial<SkSel>): string[] {
   return [...out].filter((p) => sk.pts[p]);
 }
 
+/**
+ * A selection with the points an edit added inside it: an arc stretched one way becomes curves with points of their own,
+ * which must go on moving with the outline. A point is inside when every segment at it leads to a selected one.
+ */
+export function withAdded(sk: Sketch, sel: SkSel, was: Sketch): SkSel {
+  const added = Object.keys(sk.pts).filter((id) => !was.pts[id]);
+  if (!added.length) return sel;
+  const old = new Set(selPts(was, sel).filter((id) => sk.pts[id]));
+  const inside = new Set(added);
+  // what leads anywhere else is not the selection's (a line drawn from it)
+  for (let more = true; more; ) {
+    more = false;
+    for (const id of [...inside]) {
+      const at = segsAt(sk, id);
+      if (at.length < 2 || at.some((g) => ![sk.segs[g].a, sk.segs[g].b].every((p) => old.has(p) || inside.has(p)))) more = inside.delete(id) || more;
+    }
+  }
+  if (!inside.size || ![...inside].some((id) => segsAt(sk, id).some((g) => old.has(sk.segs[g].a) || old.has(sk.segs[g].b)))) return sel;
+  const segs = sk.order.filter((g) => inside.has(sk.segs[g].a) || inside.has(sk.segs[g].b));
+  return { ...sel, pts: [...sel.pts, ...inside], segs: [...new Set([...sel.segs, ...segs])] };
+}
+
+/** Is a duplicate's copy (sketch/repeat.ts) still what is selected, with any points a stretch added to it? */
+export function holdsCopy(sk: Sketch, sel: SkSel, c: { pts: string[]; known: string[] }): boolean {
+  const now = new Set(selPts(sk, sel));
+  if (!c.pts.every((id) => now.has(id))) return false;
+  const known = new Set(c.known);
+  for (const id of c.pts) now.delete(id);
+  return ![...now].some((id) => known.has(id));
+}
+
 /** The box of some points (all of them by default), with curve handles' ends inside it. */
 export function bounds(sk: Sketch, ids?: string[]): { min: P2; max: P2 } | null {
   const list = ids ?? Object.keys(sk.pts);

@@ -1,4 +1,8 @@
 import type { Issue } from '../model/validate';
+import type { CopyStep } from '../sculpt/repeat';
+import type { SkCopy } from '../sketch/repeat';
+import { holdsCopy, withAdded } from '../sketch/model';
+import type { Shape3 } from '../model/types';
 import { findPrint } from '../model/prints';
 import { outlineWhy } from '../model/outlineWhy';
 import type { Edit2D } from '../sketch/edit2d';
@@ -176,6 +180,8 @@ export type SketchSession = {
   into: string | null;
   /** Workshop: a sketch on a board's face, and what Finish makes of it (src/sketch/boardSketch.ts); absent for a shape's sketch. */
   board?: BoardSketch;
+  /** Smart duplicate (sketch/repeat.ts): the copy just made, while it stays selected. */
+  copied?: SkCopy | null;
 };
 /** The sketch view's own undo history holds this many steps. */
 const SKETCH_HISTORY = 200;
@@ -510,6 +516,11 @@ export type SculptUi = {
    * selection; `cut` combines `from` (a hole) with it at once.
    */
   partner?: { from: string; mode: 'select' | 'cut' } | null;
+  /**
+   * Smart duplicate (sculpt/repeat.ts): the copies just made, while they stay selected; duplicating again repeats what was
+   * done to them. `was`: the copies as made, to tell whether they were changed; `again`: made by repeating a step.
+   */
+  copied?: { step: CopyStep; was: Shape3[]; again?: true } | null;
   /** Shapes drawn as holes while a cut is only previewed on the card (P3); nothing in the design changes. */
   previewHole?: string[] | null;
   /** What the move, turn, size handle or dragged shape snapped to, drawn on the stage (P5–P7); null when nothing. */
@@ -558,7 +569,7 @@ type State = {
   sketchUndo: () => void;
   sketchRedo: () => void;
   /** Change the session's view state (tool, selection, mode, construction, measurements, what a board sketch makes). */
-  setSketch: (p: Partial<Pick<SketchSession, 'tool' | 'sel' | 'mode' | 'cons' | 'dims' | 'board'>>) => void;
+  setSketch: (p: Partial<Pick<SketchSession, 'tool' | 'sel' | 'mode' | 'cons' | 'dims' | 'board' | 'copied'>>) => void;
   /** Workshop: open the sketch view square-on to a board's face (1 its material side, −1 the other). */
   openBoardSketch: (panelId: string, side: 1 | -1) => void;
   /** Write the draft into the design (one undo step) and go back to 3D; false when it cannot be built. */
@@ -990,14 +1001,14 @@ export const useStore = create<State>()((set, get) => ({
     const base = k.txn ? (get().sketchCommit(), get().sketch!) : k;
     const next = produce(base.draft, (x) => void (ok = fn(x) !== false));
     if (!ok || next === base.draft) return ok;
-    set({ sketch: { ...base, draft: next, past: [...base.past, base.draft].slice(-SKETCH_HISTORY), future: [], sel: liveSel(next, base.sel) } });
+    set({ sketch: { ...base, draft: next, past: [...base.past, base.draft].slice(-SKETCH_HISTORY), future: [], sel: liveSel(next, base.sel, base.draft) } });
     return true;
   },
   sketchCommit: () => {
     const k = get().sketch;
     if (!k?.txn) return;
     if (k.txn === k.draft) return set({ sketch: { ...k, txn: null } });
-    set({ sketch: { ...k, txn: null, past: [...k.past, k.txn].slice(-SKETCH_HISTORY), future: [], sel: liveSel(k.draft, k.sel) } });
+    set({ sketch: { ...k, txn: null, past: [...k.past, k.txn].slice(-SKETCH_HISTORY), future: [], sel: liveSel(k.draft, k.sel, k.txn) } });
   },
   sketchCancelGesture: () => {
     const k = get().sketch;
@@ -1019,7 +1030,9 @@ export const useStore = create<State>()((set, get) => ({
   },
   setSketch: (p) => {
     const k = get().sketch;
-    if (k) set({ sketch: { ...k, ...p } });
+    // the copy let go of: its step is not repeated any more
+    const drop = !!k?.copied && !!p.sel && p.copied === undefined && !holdsCopy(k.draft, p.sel, k.copied);
+    if (k) set({ sketch: { ...k, ...p, ...(drop ? { copied: null } : {}) } });
   },
   finishSketch: () => {
     const st = get();
@@ -1516,7 +1529,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1533,9 +1546,12 @@ export const useStore = create<State>()((set, get) => ({
     const selShapeIds = nextSel?.kind === 'shape' ? selectedShapeIds(nextSel) : [];
     const clearFp = !!fp && (!fp.shapeId || !selShapeIds.includes(fp.shapeId));
     const clearChooser = scNow.makeChooserOpen && nextSel?.kind === 'shape';
+    // the copies let go of: their step is not repeated any more
+    const cp = scNow.copied;
+    const clearCopied = !!cp && !(selShapeIds.length === cp.step.to.length && cp.step.to.every((x) => selShapeIds.includes(x)));
     // a board just grown from an edge: its height is what comes next
     const grew = get().selection?.kind === 'edge' && nextSel?.kind === 'panel' ? { stageJobs: { ...get().stageJobs, grown: 'size' as const } } : {};
-    set({ selection: nextSel, ...grew, ...clearRev, ...(clearFp || clearChooser ? { sculpt: { ...scNow, ...(clearFp ? { facePick: null } : {}), ...(clearChooser ? { makeChooserOpen: false, pendingDestination: null } : {}) } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
+    set({ selection: nextSel, ...grew, ...clearRev, ...(clearFp || clearChooser || clearCopied ? { sculpt: { ...scNow, ...(clearCopied ? { copied: null } : {}), ...(clearFp ? { facePick: null } : {}), ...(clearChooser ? { makeChooserOpen: false, pendingDestination: null } : {}) } } : {}), openJoint: null, panelGhost: null, ...(s?.kind === 'panel' && !s.ids?.length && s.id === get().edgePick?.panelId ? {} : { edgePick: null }), ...(s?.kind === 'edge' ? {} : { spanPick: null }), ...(s?.kind === 'edge' && !(get().selection?.kind === 'edge' && (get().selection as { panelId: string }).panelId === s.panelId && (get().selection as { edge: string }).edge === s.edge) ? { grow: { ...get().grow, span: null, sketch: null, editGhost: false, follow: null, ...growStart(get().design, s.panelId, s.edge, get().grow), ...(get().viewPrefs.mode === 'quick' ? QUICK_GROW : {}) } } : {}), ...(s?.kind === 'panel' && s.id === get().extrude?.baseId ? {} : { extrude: null }), ...(s?.kind === 'panel' && s.id === get().editOutline ? {} : get().viewPrefs.outlineMode && s?.kind === 'panel' && !s.ids?.length && !outlineWhy(get().design, s.id) ? { editOutline: s.id, selVertex: null } : { editOutline: null, selVertex: null }) });
   },
   setTool: (t) => {
     // another tool drops what the last one made and was not confirmed
@@ -1731,10 +1747,11 @@ export const useStore = create<State>()((set, get) => ({
 }));
 
 /** A sketch selection with only what still exists in the draft. */
-function liveSel(sk: SketchGraph, sel: SkSelection): SkSelection {
-  const pts = sel.pts.filter((p) => sk.pts[p]), segs = sel.segs.filter((g) => sk.segs[g]);
+function liveSel(sk: SketchGraph, sel: SkSelection, was?: SketchGraph): SkSelection {
+  const live = was && was !== sk ? withAdded(sk, sel, was) : sel;
+  const pts = live.pts.filter((p) => sk.pts[p]), segs = live.segs.filter((g) => sk.segs[g]);
   const handle = sel.handle && sk.segs[sel.handle.seg]?.k === 'bez' ? sel.handle : undefined;
-  return pts.length === sel.pts.length && segs.length === sel.segs.length && handle === sel.handle ? sel : { pts, segs, ...(handle ? { handle } : {}) };
+  return live === sel && pts.length === sel.pts.length && segs.length === sel.segs.length && handle === sel.handle ? sel : { pts, segs, ...(handle ? { handle } : {}) };
 }
 
 /** Connection the grow card will use: the chosen one if this angle allows it. */

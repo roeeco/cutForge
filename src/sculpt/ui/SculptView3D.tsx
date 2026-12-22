@@ -36,7 +36,7 @@ import { SketchLayer } from './SketchLayer';
 import { SketchMode, stageCamera } from './SketchCard';
 import { revolveBlocked } from '../sketch';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { activePartner, canGroup, groupSelected, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
+import { activePartner, canGroup, copyState, groupSelected, holdCopies, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
@@ -271,8 +271,11 @@ function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMo
     if (cancel) st().cancel();
     else {
       st().commit();
-      if (created && Math.hypot(dx, dy, dz) > 1e-4) st().select(shapeSel(created));
-      else if (Math.hypot(dx, dy, dz) > 1e-4) setLastMove({ key: selKey, dx, dy, dz });
+      if (created && Math.hypot(dx, dy, dz) > 1e-4) {
+        st().select(shapeSel(created));
+        // Ctrl+D then goes on at the same spacing
+        holdCopies(ids, created);
+      } else if (Math.hypot(dx, dy, dz) > 1e-4) setLastMove({ key: selKey, dx, dy, dz });
     }
   };
   const applyOff = (off: V3) => {
@@ -1648,6 +1651,7 @@ export function SculptView3D() {
     return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
   });
   const faceMode = useStore((s) => !!s.sculpt.faceMode);
+  const copy = useStore(copyState);
   // the move hint names the card's *Combine with another shape*, shown only when there is another shape to combine with (S1)
   const combinable = useStore((s) => {
     const sc = s.design.sculpt;
@@ -1661,7 +1665,7 @@ export function SculptView3D() {
     if (!sc || ids.length < 2) return false;
     return ids.some((id) => sc.shapes[id] && !sc.shapes[id].hole) && ids.some((id) => sc.shapes[id] && !!sc.shapes[id].hole);
   });
-  const hint = faceMode && stage === 'shape' ? 'face.editBanner' : carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const hint = faceMode && stage === 'shape' ? 'face.editBanner' : carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : copy ? (copy === 'ready' ? 'sculpt.hint.copyAgain' : 'sculpt.hint.copyNew') : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
     <div
       className="view3d sculpt-view"

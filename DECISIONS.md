@@ -1298,3 +1298,11 @@ The owner: after a boolean, "sometimes lines that need to be cut are marked as f
 - **Boards that lie edge to edge without folding there are cut apart** (`netSlits`, in `groupPieces`), each stretch once, on a face's edge before a flap's. A shared stretch under 2 mm (or 1.5 times the board's thickness) is a corner and stays. The gable carton's handle flaps were joined to the gable's slopes in the same way, and a flap's foot to the wall beside it in corrugated; both are cut now.
 - **A flap on a sloped edge stays on its board.** Rounding could leave it a gap of 0.0000004 mm at its fold: the outline then ran along the fold, which was drawn as a cut and a fold, and the flap came off as a scrap (`foldTie`).
 - `tests/netLines.ts` reads a net from its lines only, as a hand folding it would: it floods the board between the lines and names any two parts that run together, and any fold line with no joined parts beside it.
+
+## Smart duplicate (the owner, 22 December 2026)
+The owner: select, duplicate once, "transform the copy without deselecting it", then "repeat by pressing Ctrl+D again as many times as you need"; and "available in the 2d sketch editor in workshop mode as well".
+- **In Build from shapes** (`src/sculpt/repeat.ts`): the first copy now lands on its original, not 10 mm away, so what is repeated is exactly what was done to it. Moving, turning and resizing repeat together, measured in the shape's own directions; a move grows or shrinks with the size. Alt-drag copies count as the first copy.
+- **In the sketch editor** (`src/sketch/repeat.ts`), for a shape's sketch and a board's: a sketch copy still starts clear of its original, since outlines that touch are joined, and what is seen between the two is what repeats. A copy left as it was is copied to the next free place, as before.
+- **Selecting something else ends it**; the next Ctrl+D is a plain first copy. Duplicating again an unchanged shape does nothing, so copies do not pile up unseen. Each copy is one undo step. The line under the view says what the next Ctrl+D does.
+- **Points an edit adds inside a selected outline are selected with it** (`withAdded`): a circle stretched one way becomes curves with more points, and half of it was left behind by the next move.
+- **A pasted circle lands beside its original, not over it**: its box was read from its two points only.

@@ -14,6 +14,7 @@ import { boardUnderlay } from '../../sketch/boardSketch';
 import { kernelNow } from '../kernel';
 import { SketchRail } from './sketch2d/SketchRail';
 import { SketchOverlay, sketchViewInfo, useSketchPointer } from './sketch2d/useSketchPointer';
+import { copyReady } from '../../sketch/repeat';
 import { SelectionLayer } from './sketch2d/SelectionLayer';
 import { SketchPanel } from './sketch2d/SketchPanel';
 import { Icon } from '../../ui/icons';
@@ -176,6 +177,8 @@ function UnderlayLayer({ px }: { px: number }) {
 
 export function SketchView2D() {
   const t = useT();
+  // a copy just made: what the next Ctrl+D does (smart duplicate)
+  const copy = useStore((s) => (s.sketch?.copied ? (copyReady(s.sketch.draft, s.sketch.copied) ? 'ready' : 'new') : null));
   const k = useStore((s) => s.sketch)!;
   const gridStep = useStore((s) => s.viewPrefs.gridStep);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -259,7 +262,7 @@ export function SketchView2D() {
         </div>
       </div>
       <div className="view-hint sk-hint" dir="auto">
-        {t('sketch.hint.view')}
+        {copy ? t(copy === 'ready' ? 'sculpt.hint.copyAgain' : 'sketch.hint.copyNew') : t('sketch.hint.view')}
       </div>
     </div>
   );
