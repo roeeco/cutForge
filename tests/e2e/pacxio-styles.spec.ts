@@ -372,7 +372,10 @@ for (const lang of ['en', 'he'] as const)
     await fresh(page, lang);
     await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
-    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-style:bellyBand').click();
+    // one entry a card (20 December 2026): the belly band is a kind of the sleeve, which a short height makes it
+    await page.getByTestId('sen-structure-list').getByTestId('sen-structure-opt-sleeve').click();
+    await page.getByTestId('sen-height').fill('25');
+    await page.getByTestId('sen-height').press('Enter');
     await expect(page.getByTestId('sen-structure')).toContainText(BAND[lang], { ignoreCase: true });
     if (!(await page.getByTestId('sen-pull').isVisible())) {
       await chooseWord(page, 'more', 'pull');
