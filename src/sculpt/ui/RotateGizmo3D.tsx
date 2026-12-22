@@ -1,6 +1,9 @@
-// Layerling-inspired 3D local-axis protractor rotation gizmo for Build from shapes.
+// The turn gizmo of Build from shapes: a fine hoop round the shape for each direction, as tight as the shape allows
+// there and passing behind it, with a small bent arrow on the viewer's side (the owner chose it from three sketches,
+// 22 December 2026: the rings of before were one big size and drawn over the shape, back and all). The hoop in use
+// thickens and shows its degrees; the other two go.
 // Freezes pivot and local orthonormal basis on pointerdown so neither ever drifts mid-drag.
-// Drag inside the dial to snap to ticks (15° default, Shift 5°); drag outside for 1° precision (Shift 45°).
+// Drag near the hoop to snap to ticks (15° default, Shift 5°); drag well outside it for 1° precision (Shift 45°).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
@@ -8,14 +11,15 @@ import * as THREE from 'three';
 import type { Design, Sculpt, V3 } from '../../model/types';
 import { noSmartSnap, turnStep, useStore, useT } from '../../store/store';
 import { turnShapes, worldPose } from '../ops';
-import { qRot } from '../xform';
 import { snapTurn, type Features } from '../snap';
 import { showSnap, snapSets } from './SnapMarks';
-import { unionBox, worldBox } from './geom';
+import { selectionFrame } from './ScaleFrame';
+import { m4Apply, qRot } from '../xform';
+import { unionBox, worldBox, type Box3 } from './geom';
 import { fmtNum } from '../../i18n';
-import { HTML_Z, mmPerPx, priorityRaycast, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { HTML_Z, mmPerPx, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
 
-type AxisId = 'x' | 'y' | 'z';
+export type AxisId = 'x' | 'y' | 'z';
 export type RotatePrecision = 'step' | 'fine';
 
 export type LocalFrame = { axX: V3; axY: V3; axZ: V3 };
@@ -232,8 +236,9 @@ const tickGeometry = (radius: number): THREE.BufferGeometry => {
   for (let deg = 0; deg < 360; deg += 15) {
     const a = deg * DEG_TO_RAD;
     const major = deg % 45 === 0;
-    const inner = radius * (major ? 0.86 : 0.92);
-    const outer = radius * (major ? 1.04 : 1.0);
+    // outside the hoop, clear of the shape
+    const inner = radius * 1.03;
+    const outer = radius * (major ? 1.12 : 1.07);
     pts.push(Math.cos(a) * inner, Math.sin(a) * inner, 0);
     pts.push(Math.cos(a) * outer, Math.sin(a) * outer, 0);
   }
@@ -242,41 +247,111 @@ const tickGeometry = (radius: number): THREE.BufferGeometry => {
   return g;
 };
 
-/** Curved double-arrow grab badge drawn in the ring's XY plane at angle `ang`. */
-function CurvedArrowHandle({ radius, ang, color, lit }: { radius: number; ang: number; color: string; lit: boolean }) {
-  const r = radius;
-  const span = 0.22;
-  const headLen = radius * 0.085;
-  const headW = radius * 0.05;
-  const arcPts = useMemo(() => {
-    const pts: [number, number, number][] = [];
-    for (let i = -8; i <= 8; i++) {
-      const a = ang + (i / 8) * span;
-      pts.push([Math.cos(a) * r, Math.sin(a) * r, 0]);
+const AXES: AxisId[] = ['x', 'y', 'z'];
+const AXIS_WORD = { x: 'insp.tilt', y: 'xform.turn', z: 'insp.roll' } as const;
+
+/** What the hoops go round: the selection's reach from the pivot along each of the gizmo's axes. */
+export function hoopReach(d: Design, ids: string[], frame: LocalFrame, pivot: V3): Record<AxisId, number> {
+  const fr = selectionFrame(d, ids);
+  const out: Record<AxisId, number> = { x: 0, y: 0, z: 0 };
+  if (!fr) return out;
+  const b: Box3 = fr.box;
+  for (const x of [b.min[0], b.max[0]]) for (const y of [b.min[1], b.max[1]]) for (const z of [b.min[2], b.max[2]]) {
+    const rel = sub3(m4Apply(fr.M, [x, y, z]), pivot);
+    out.x = Math.max(out.x, Math.abs(dot3(rel, frame.axX)));
+    out.y = Math.max(out.y, Math.abs(dot3(rel, frame.axY)));
+    out.z = Math.max(out.z, Math.abs(dot3(rel, frame.axZ)));
+  }
+  return out;
+}
+
+/** Each hoop's radius: round the corners of the shape seen along its axis, `px` mm to a screen pixel; never too small to use. */
+export function hoopRadii(reach: Record<AxisId, number>, px: number): Record<AxisId, number> {
+  const round = (a: number, b: number, nest: number) => Math.max(34 * px, Math.hypot(a, b) + (11 + nest) * px);
+  return { x: round(reach.y, reach.z, 0), y: round(reach.z, reach.x, 4), z: round(reach.x, reach.y, 2) };
+}
+
+/** Arrows keep this far apart on screen (px). */
+const ARROW_APART = 56;
+/** The arrows' places: each where its hoop comes nearest the viewer, moved along the hoop where two would meet. */
+export function spreadArrows(near: Record<AxisId, number>, screen: (axis: AxisId, ang: number) => { x: number; y: number }): Record<AxisId, number> {
+  const out = { ...near };
+  const taken: { x: number; y: number }[] = [];
+  for (const axis of ['y', 'x', 'z'] as AxisId[]) {
+    for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+      const p = screen(axis, near[axis] + off);
+      if (taken.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < ARROW_APART)) continue;
+      out[axis] = near[axis] + off;
+      break;
     }
-    return pts;
-  }, [r, ang]);
-  const makeHead = (endAng: number, dir: 1 | -1) => {
-    const tip: V3 = [Math.cos(endAng) * r, Math.sin(endAng) * r, 0];
-    const tx = -Math.sin(endAng) * dir;
-    const ty = Math.cos(endAng) * dir;
-    const rx = Math.cos(endAng);
-    const ry = Math.sin(endAng);
-    return [
-      [tip[0] - tx * headLen + rx * headW, tip[1] - ty * headLen + ry * headW, 0] as [number, number, number],
-      [tip[0], tip[1], 0] as [number, number, number],
-      [tip[0] - tx * headLen - rx * headW, tip[1] - ty * headLen - ry * headW, 0] as [number, number, number],
-    ];
-  };
-  const h1 = makeHead(ang + span, 1);
-  const h2 = makeHead(ang - span, -1);
+    taken.push(screen(axis, out[axis]));
+  }
+  return out;
+}
+
+/** Outline of the two-headed arrow, bent round radius R about angle 0 (sizes in screen px, `px` mm each): `flat` in the hoop's plane, or on edge (wrapped round it) for a hoop seen side-on. */
+function bentArrow(R: number, px: number, flat: boolean, grow: number): THREE.BufferGeometry {
+  const len = Math.min(54 * px, R * 1.7), k = len / (54 * px);
+  const head = 18 * px * k, half = len / 2 + grow * px, L = 2 * half;
+  const n = 48, pos: number[] = [], idx: number[] = [];
+  const f = (head + grow * px) / L;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, e = Math.min(t, 1 - t);
+    const w = ((e < f ? (e / f) * 10.5 : 3) * k + grow) * px;
+    const a = (-half + t * L) / R, c = Math.cos(a), s = Math.sin(a);
+    if (flat) pos.push(c * (R - w), s * (R - w), 0, c * (R + w), s * (R + w), 0);
+    else pos.push(c * R, s * R, -w, c * R, s * R, w);
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** The arrow to grab, over everything, with a white rim. */
+function ArrowHandle({ radius, px, ang, color, flat, lit, testId }: { radius: number; px: number; ang: number; color: string; flat: boolean; lit: boolean; testId: string }) {
+  const [body, rim, grab] = useMemo(() => [bentArrow(radius, px, flat, lit ? 1 : 0), bentArrow(radius, px, flat, lit ? 3.5 : 2.5), bentArrow(radius, px, flat, 9)], [radius, px, flat, lit]);
+  useEffect(() => () => [body, rim, grab].forEach((g) => g.dispose()), [body, rim, grab]);
+  const over = { transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false } as const;
   return (
-    <group>
-      <Line points={arcPts} color={lit ? '#0f5d59' : color} lineWidth={lit ? 3.2 : 2.2} depthTest={false} transparent raycast={() => null} renderOrder={24} />
-      <Line points={h1} color={lit ? '#0f5d59' : color} lineWidth={lit ? 2.6 : 2.0} depthTest={false} transparent raycast={() => null} renderOrder={24} />
-      <Line points={h2} color={lit ? '#0f5d59' : color} lineWidth={lit ? 2.6 : 2.0} depthTest={false} transparent raycast={() => null} renderOrder={24} />
+    <group rotation={[0, 0, ang]}>
+      <mesh geometry={grab} raycast={nearRaycast} renderOrder={20}>
+        <meshBasicMaterial opacity={0} {...over} />
+      </mesh>
+      <mesh geometry={rim} raycast={() => null} renderOrder={25}>
+        <meshBasicMaterial color="white" opacity={0.95} {...over} />
+      </mesh>
+      <mesh geometry={body} raycast={() => null} renderOrder={26}>
+        <meshBasicMaterial color={color} {...over} />
+      </mesh>
+      <group position={[radius, 0, 0]} userData={{ testId: `${testId}-arrow` }} />
     </group>
   );
+}
+
+/** The arrows come before the hoops, and both before the shape. */
+function nearRaycast(this: THREE.Mesh, rc: THREE.Raycaster, out: THREE.Intersection[]) {
+  const n = out.length;
+  THREE.Mesh.prototype.raycast.call(this, rc, out);
+  for (let i = n; i < out.length; i++) out[i].distance = 1e-4 * (i - n + 1);
+}
+
+/** Does the shape stand between the viewer and a point (its box in the gizmo's axes, a little smaller: most shapes do not fill theirs)? */
+export function behindShape(origin: V3, dir: V3, dist: number, pivot: V3, frame: LocalFrame, reach: Record<AxisId, number>): boolean {
+  const o = sub3(origin, pivot);
+  let lo = 0, hi = dist;
+  for (const [ax, h] of [[frame.axX, reach.x], [frame.axY, reach.y], [frame.axZ, reach.z]] as [V3, number][]) {
+    const p = dot3(o, ax), v = dot3(dir, ax), e = h * 0.85;
+    if (Math.abs(v) < 1e-9) {
+      if (Math.abs(p) > e) return false;
+      continue;
+    }
+    const a = (-e - p) / v, b = (e - p) / v;
+    lo = Math.max(lo, Math.min(a, b));
+    hi = Math.min(hi, Math.max(a, b));
+  }
+  return hi > lo;
 }
 
 type FrozenDrag = {
@@ -286,6 +361,8 @@ type FrozenDrag = {
   v: V3;
   n: V3;
   frame: LocalFrame;
+  radii: Record<AxisId, number>;
+  px: number;
   startSets: { mov: Features; tgts: Features[] } | null;
   grabAngleRad: number;
   lastUnwrappedDeg: number;
@@ -319,7 +396,8 @@ export function RotateGizmo3D({
     grabRad: number;
     pivot: V3;
     frame: LocalFrame;
-    radius: number;
+    radii: Record<AxisId, number>;
+    px: number;
   } | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const typedRef = useRef<string | null>(null);
@@ -329,55 +407,43 @@ export function RotateGizmo3D({
   };
 
   const dragRef = useRef<FrozenDrag | null>(null);
-  const [radius, setRadius] = useState(32);
-  const [edgeOn, setEdgeOn] = useState<Record<AxisId, boolean>>({ x: false, y: false, z: false });
+  // mm to a screen pixel at the shape: the arrows and lines keep their size on screen
+  const [px, setPx] = useState(0.5);
+  const [flat, setFlat] = useState<Record<AxisId, boolean>>({ x: true, y: true, z: true });
   const [handleAng, setHandleAng] = useState<Record<AxisId, number>>({ x: 0, y: 0, z: 0 });
 
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
   const centre: V3 | null = box
     ? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2]
     : null;
-  const shapeRadius = box
-    ? Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) * 0.5
-    : 40;
   const liveFrame = localFrameOf(sc, ids, rotateWorld);
+  const reach = hoopReach(d, ids, liveFrame, centre ?? [0, 0, 0]);
+  const radii = hoopRadii(reach, px);
 
-  // Dynamically size rings so they frame the shape nicely at any zoom level
+  // the lines and arrows for this zoom, and each arrow on the side of its hoop toward the viewer
   useFrame(() => {
     if (!centre || dragRef.current) return;
-    const cVec = new THREE.Vector3(...centre);
-    const mmpp = mmPerPx(camera, size.height, cVec);
-    // round the shape, not through it
-    const nextR = Math.max(48 * mmpp, shapeRadius * 1.16);
-    if (Math.abs(nextR - radius) > nextR * 0.03) setRadius(nextR);
-
-    const viewDir: V3 = camera instanceof THREE.OrthographicCamera
-      ? (() => {
-          const vd = camera.getWorldDirection(new THREE.Vector3());
-          return [vd.x, vd.y, vd.z];
-        })()
-      : norm3(sub3(centre, [camera.position.x, camera.position.y, camera.position.z]));
-    const camOff = sub3([camera.position.x, camera.position.y, camera.position.z], centre);
-
-    const nextEdge: Record<AxisId, boolean> = { x: false, y: false, z: false };
-    const nextAng: Record<AxisId, number> = { x: 0, y: 0, z: 0 };
-    for (const ax of ['x', 'y', 'z'] as AxisId[]) {
+    const mmpp = mmPerPx(camera, size.height, new THREE.Vector3(...centre));
+    if (Math.abs(mmpp - px) > px * 0.03) setPx(mmpp);
+    const viewDir = getViewDir(centre);
+    const camOff = camera instanceof THREE.OrthographicCamera ? mul3(viewDir, -1) : sub3([camera.position.x, camera.position.y, camera.position.z], centre);
+    const nextFlat = { ...flat };
+    const near = { ...handleAng };
+    for (const ax of AXES) {
       const b = basisForAxis(liveFrame, ax);
-      nextEdge[ax] = Math.abs(dot3(b.n, viewDir)) < EDGE_ON_SIN;
-      const cu = dot3(camOff, b.u);
-      const cv = dot3(camOff, b.v);
-      if (Math.hypot(cu, cv) > 1e-4) nextAng[ax] = Math.atan2(cv, cu);
+      // (a little play, so it does not flicker between the two)
+      const side = Math.abs(dot3(b.n, viewDir));
+      nextFlat[ax] = flat[ax] ? side > 0.38 : side > 0.44;
+      const cu = dot3(camOff, b.u), cv = dot3(camOff, b.v);
+      if (Math.hypot(cu, cv) > 1e-4 * len3(camOff)) near[ax] = Math.atan2(cv, cu);
     }
-    if (nextEdge.x !== edgeOn.x || nextEdge.y !== edgeOn.y || nextEdge.z !== edgeOn.z) {
-      setEdgeOn(nextEdge);
-    }
-    if (
-      Math.abs(nextAng.x - handleAng.x) > 0.08 ||
-      Math.abs(nextAng.y - handleAng.y) > 0.08 ||
-      Math.abs(nextAng.z - handleAng.z) > 0.08
-    ) {
-      setHandleAng(nextAng);
-    }
+    if (AXES.some((ax) => nextFlat[ax] !== flat[ax])) setFlat(nextFlat);
+    const at = (ax: AxisId, ang: number) => {
+      const b = basisForAxis(liveFrame, ax);
+      return toScreen(add3(centre, add3(mul3(b.u, Math.cos(ang) * radii[ax]), mul3(b.v, Math.sin(ang) * radii[ax]))));
+    };
+    const next = spreadArrows(near, at);
+    if (AXES.some((ax) => Math.abs(next[ax] - handleAng[ax]) > 0.04)) setHandleAng(next);
   });
 
   const toScreen = (p: V3) => {
@@ -447,7 +513,8 @@ export function RotateGizmo3D({
         grabRad: fd.grabAngleRad,
         pivot: fd.pivot,
         frame: fd.frame,
-        radius: fd.ringRadiusWorld,
+        radii: fd.radii,
+        px: fd.px,
       });
     },
     end: (cancel) => {
@@ -499,6 +566,7 @@ export function RotateGizmo3D({
       ? [(baseBox.min[0] + baseBox.max[0]) / 2, (baseBox.min[1] + baseBox.max[1]) / 2, (baseBox.min[2] + baseBox.max[2]) / 2]
       : centre;
     const frame = localFrameOf(base.sculpt!, ids, rotateWorld);
+    const radius = radii[axis];
     const { u, v, n } = basisForAxis(frame, axis);
     const viewDir = getViewDir(pivot);
     const rObj = ray(e.nativeEvent.clientX, e.nativeEvent.clientY);
@@ -516,8 +584,8 @@ export function RotateGizmo3D({
     const tangWorld = add3(mul3(u, -Math.sin(grabAngleRad)), mul3(v, Math.cos(grabAngleRad)));
     const s0 = toScreen(grabPt);
     const s1 = toScreen(add3(grabPt, mul3(tangWorld, 10)));
-    const sC = toScreen(pivot);
-    const ringRadiusPx = Math.max(48, Math.hypot(s0.x - sC.x, s0.y - sC.y));
+    // (not from the arrow to the middle: seen edge-on, the arrow stands over the middle)
+    const ringRadiusPx = Math.max(48, radius / px);
     const tdx = s1.x - s0.x;
     const tdy = s1.y - s0.y;
     const tLen = Math.hypot(tdx, tdy) || 1;
@@ -530,6 +598,8 @@ export function RotateGizmo3D({
       v,
       n,
       frame,
+      radii,
+      px,
       startSets,
       grabAngleRad,
       lastUnwrappedDeg: grabAngleRad * RAD_TO_DEG,
@@ -547,7 +617,8 @@ export function RotateGizmo3D({
       grabRad: grabAngleRad,
       pivot,
       frame,
-      radius,
+      radii,
+      px,
     });
     drag(e);
   };
@@ -556,9 +627,16 @@ export function RotateGizmo3D({
 
   const shownPivot = activeState?.pivot ?? centre;
   const shownFrame = activeState?.frame ?? liveFrame;
-  const shownR = activeState?.radius ?? radius;
-  const tubeR = Math.max(0.4, shownR * 0.016);
-  const hitTubeR = Math.max(3.5, shownR * 0.14);
+  const shownRadii = activeState?.radii ?? radii;
+  const shownPx = activeState?.px ?? px;
+
+  /** A hoop is grabbed where it is seen, not through the shape. */
+  const hoopRaycast = function (this: THREE.Mesh, rc: THREE.Raycaster, out: THREE.Intersection[]) {
+    const hits: THREE.Intersection[] = [];
+    THREE.Mesh.prototype.raycast.call(this, rc, hits);
+    const o = rc.ray.origin, v = rc.ray.direction;
+    for (const h of hits) if (!behindShape([o.x, o.y, o.z], [v.x, v.y, v.z], h.distance, shownPivot, shownFrame, reach)) out.push({ ...h, distance: 1e-3 * (out.length + 1) });
+  };
 
   const ringQuat = (axis: AxisId) => {
     const { u, v, n } = basisForAxis(shownFrame, axis);
@@ -569,26 +647,15 @@ export function RotateGizmo3D({
 
   return (
     <group userData={{ noAO: true }}>
-      {(['x', 'y', 'z'] as AxisId[]).map((axis) => {
+      {AXES.map((axis) => {
         const isActive = activeState?.axis === axis;
-        const otherActive = !!activeState && !isActive;
-        const isHover = !activeState && hoverAxis === axis;
-        const lit = isActive || isHover;
-        const dimEdge = edgeOn[axis] && !lit;
-        const color = lit ? '#16a34a' : AXIS_COLOR[axis];
-        const opacity = otherActive
-          ? 0.15
-          : dimEdge
-            ? 0.22
-            : lit
-              ? 1
-              : 0.85;
-        const q = ringQuat(axis);
-        const showDial = isActive || isHover;
+        if (activeState && !isActive) return null;
+        const lit = isActive || hoverAxis === axis;
+        const color = AXIS_COLOR[axis];
+        const R = shownRadii[axis];
         const handleAngle = isActive ? activeState!.grabRad + activeState!.deg * DEG_TO_RAD : handleAng[axis];
         return (
-          <group key={axis} position={shownPivot} quaternion={q}>
-            {/* Hit torus & resting ring */}
+          <group key={axis} position={shownPivot} quaternion={ringQuat(axis)}>
             <group
               onPointerOver={(e) => {
                 e.stopPropagation();
@@ -598,23 +665,29 @@ export function RotateGizmo3D({
               onPointerDown={startAxisDrag(axis)}
               userData={{ testId: AXIS_TEST_ID[axis] }}
             >
+              {/* in front of the shape */}
               <mesh renderOrder={22} raycast={() => null}>
-                <torusGeometry args={[shownR, lit ? tubeR * 1.45 : tubeR, 8, 72]} />
-                <meshBasicMaterial color={color} opacity={opacity} transparent depthTest={false} depthWrite={false} />
+                <torusGeometry args={[R, (lit ? 2.2 : 1) * shownPx, 8, 96]} />
+                <meshBasicMaterial color={color} opacity={lit ? 0.95 : 0.55} transparent depthWrite={false} />
               </mesh>
-              <mesh renderOrder={20} raycast={priorityRaycast}>
-                <torusGeometry args={[shownR, hitTubeR, 8, 48]} />
-                <meshBasicMaterial color="white" opacity={0} transparent depthTest={false} depthWrite={false} />
+              {/* behind it: a hint of the way round */}
+              <mesh renderOrder={21} raycast={() => null}>
+                <torusGeometry args={[R, 0.9 * shownPx, 6, 96]} />
+                <meshBasicMaterial color={color} opacity={lit ? 0.35 : 0.14} transparent depthWrite={false} depthFunc={THREE.GreaterDepth} />
               </mesh>
+              <mesh renderOrder={20} raycast={hoopRaycast}>
+                <torusGeometry args={[R, 8 * shownPx, 6, 48]} />
+                <meshBasicMaterial opacity={0} transparent depthTest={false} depthWrite={false} />
+              </mesh>
+              <ArrowHandle radius={R} px={shownPx} ang={handleAngle} color={color} flat={flat[axis]} lit={lit} testId={AXIS_TEST_ID[axis]} />
+              {/* pointed at: which way this one turns, in the words of the piece's own card */}
+              {hoverAxis === axis && !activeState && (
+                <StageHtml position={[Math.cos(handleAngle) * (R + 46 * shownPx), Math.sin(handleAngle) * (R + 46 * shownPx), 0]} zIndexRange={HTML_Z} style={{ pointerEvents: 'none' }}>
+                  <span className="w-dim ghost" style={{ borderColor: color }} data-testid="turn-hint">{t(AXIS_WORD[axis])} · {axis.toUpperCase()}</span>
+                </StageHtml>
+              )}
             </group>
-
-            {/* Layerling curved double-arrow handle on camera-facing side */}
-            {!otherActive && (
-              <CurvedArrowHandle radius={shownR} ang={handleAngle} color={AXIS_COLOR[axis]} lit={lit} />
-            )}
-
-            {/* Protractor dial shown while hovering or dragging this axis */}
-            {showDial && <ProtractorDial radius={shownR} color={AXIS_COLOR[axis]} active={isActive ? activeState : null} />}
+            {isActive && <ProtractorDial radius={R} color={color} active={activeState!} />}
           </group>
         );
       })}
@@ -649,69 +722,38 @@ function ProtractorDial({
 }: {
   radius: number;
   color: string;
-  active: { deg: number; grabRad: number; precision: RotatePrecision } | null;
+  active: { deg: number; grabRad: number; precision: RotatePrecision };
 }) {
   const ticks = useMemo(() => tickGeometry(radius), [radius]);
   const outerPts = useMemo(() => circlePoints(radius * DIAL_OUTER_FACTOR, 72), [radius]);
   const sector = useMemo(
-    () => (active && Math.abs(active.deg) > 0.1 ? sectorGeometry(radius, active.grabRad, active.deg * DEG_TO_RAD) : null),
-    [radius, active?.grabRad, active?.deg],
+    () => (Math.abs(active.deg) > 0.1 ? sectorGeometry(radius, active.grabRad, active.deg * DEG_TO_RAD) : null),
+    [radius, active.grabRad, active.deg],
   );
   useEffect(() => () => ticks.dispose(), [ticks]);
   useEffect(() => () => sector?.dispose(), [sector]);
 
-  const startLine: [number, number, number][] | null = active
-    ? [
-        [0, 0, 0],
-        [Math.cos(active.grabRad) * radius, Math.sin(active.grabRad) * radius, 0],
-      ]
-    : null;
-  const curRad = active ? active.grabRad + active.deg * DEG_TO_RAD : 0;
-  const curLine: [number, number, number][] | null = active
-    ? [
-        [0, 0, 0],
-        [Math.cos(curRad) * radius, Math.sin(curRad) * radius, 0],
-      ]
-    : null;
+  const ray = (a: number): [number, number, number][] => [[0, 0, 0], [Math.cos(a) * radius, Math.sin(a) * radius, 0]];
+  const startLine = ray(active.grabRad), curLine = ray(active.grabRad + active.deg * DEG_TO_RAD);
 
   return (
     <group>
       {/* Protractor tick marks (15° minor, 45° major) */}
       <lineSegments geometry={ticks} renderOrder={21} raycast={() => null}>
-        <lineBasicMaterial color={color} opacity={active ? 0.78 : 0.45} transparent depthTest={false} depthWrite={false} />
+        <lineBasicMaterial color={color} opacity={0.78} transparent depthTest={false} depthWrite={false} />
       </lineSegments>
 
-      {/* Local axis spindle line through the pivot (only while dragging) */}
-      {active && (
-        <Line
-          points={[
-            [0, 0, -radius * 0.9],
-            [0, 0, radius * 0.9],
-          ]}
-          color={color}
-          lineWidth={1.6}
-          dashed
-          dashSize={radius * 0.08}
-          gapSize={radius * 0.06}
-          transparent
-          opacity={0.75}
-          depthTest={false}
-          raycast={() => null}
-          renderOrder={21}
-        />
-      )}
-
-      {/* Dashed outer precision boundary (inside snaps, outside = 1° free) */}
-      {active && (
+      {/* Dashed: past here it turns by single degrees */}
+      {active.precision === 'fine' && (
         <Line
           points={outerPts}
-          color={active.precision === 'fine' ? '#0f5d59' : color}
-          lineWidth={active.precision === 'fine' ? 1.8 : 1.1}
+          color="#0f5d59"
+          lineWidth={1.8}
           dashed
           dashSize={radius * 0.1}
           gapSize={radius * 0.08}
           transparent
-          opacity={active.precision === 'fine' ? 0.75 : 0.35}
+          opacity={0.75}
           depthTest={false}
           raycast={() => null}
           renderOrder={20}
@@ -724,8 +766,8 @@ function ProtractorDial({
           <meshBasicMaterial color={color} opacity={0.18} transparent side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
         </mesh>
       )}
-      {startLine && <Line points={startLine} color={color} lineWidth={1.6} transparent opacity={0.65} depthTest={false} raycast={() => null} renderOrder={22} />}
-      {curLine && <Line points={curLine} color="#0f5d59" lineWidth={2.4} transparent opacity={0.95} depthTest={false} raycast={() => null} renderOrder={23} />}
+      <Line points={startLine} color={color} lineWidth={1.6} transparent opacity={0.65} depthTest={false} raycast={() => null} renderOrder={22} />
+      <Line points={curLine} color="#0f5d59" lineWidth={2} transparent opacity={0.95} depthTest={false} raycast={() => null} renderOrder={23} />
     </group>
   );
 }

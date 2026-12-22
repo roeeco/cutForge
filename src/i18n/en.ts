@@ -2904,7 +2904,7 @@ export const en = {
   'xform.turn': "Turn",
   'xform.size': "Size",
   'sculpt.hint.move': "Drag an arrow or the square to move it. To combine it, press Combine with another shape on the card, then click the other shape.",
-  'sculpt.hint.turn': "Drag inside the dial to snap to ticks, drag outside for 1° precision, press R for 45°, or type an angle.",
+  'sculpt.hint.turn': "Drag an arrow to turn, or type an angle. Further out: single degrees. R: 45°.",
   'sculpt.hint.size': "Drag a corner or a side handle to resize. Shift keeps proportions. Click a measurement to type it.",
   'sculpt.hint.multi': "Choose on the card what the shapes become: joined into one, or one cut out of another.",
   'sculpt.hint.multiHole': "Click Combine to deduct the hole from the solid.",

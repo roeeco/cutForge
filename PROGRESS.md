@@ -3921,3 +3921,15 @@ Verification for the first release included English and Hebrew catalog checks, o
 - **`val.crossLocked`** (`src/model/crossOrder.ts`): a grid with dividers leaning both ways, each crossing fine alone,
   that cannot be slid together is refused like any edit that breaks the box.
 - Not cut on stock yet. Changing such a design to thin card keeps its slanted slots, with no message.
+
+## Hoops to turn a shape by, and the easel stand's slots (22 December 2026)
+
+- **Turn, in Build from shapes** (`RotateGizmo3D.tsx`; the owner chose it from three sketches): a fine hoop round the
+  shape for each direction, as tight as the shape allows there (`hoopRadii`) and passing behind it, with a bent arrow on
+  the viewer's side (`spreadArrows` keeps them apart). Pointed at, it says *Tilt · X*, *Turn · Y* or *Side tilt · Z*;
+  in use it thickens, shows its degrees and the other two go. Snapping, Shift, R and typed degrees are as before.
+- **Easel stand** (`mouth` in `seams.ts`): a slot was cut 1 mm past the middle of a leg's sloping back, so a wedge of the
+  leg stayed in the plate's way (up to 1.8 mm deep in 4 mm board, unreported). It is now cut until both its sides are out.
+  Cut output changes for the easel at 30°, 45° and 60° on plywood and 4 mm board, and for no other preset swept.
+- **Tests:** `turnHoops.test.ts`, `turn-hoops.spec.ts`, `easelStand.test.ts` (the plate slides down onto its legs and
+  rests clear of them, 3 materials by 3 angles). Not cut on stock yet.
