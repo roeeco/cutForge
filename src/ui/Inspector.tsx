@@ -15,7 +15,6 @@ import { ovalRadii } from '../model/round';
 import { quantityRoot, rotateCopy } from '../model/pack';
 import { DesignSettings } from './DesignSettings';
 import { Section, ActionTile } from './Section';
-import { DrawToolCard } from './DrawToolCard';
 import { shapeOf } from './Toolbar';
 import { CutCard } from '../easy/CutCard';
 import { ArraySection, MultiSelection, TextFields } from './Selection';
@@ -40,6 +39,8 @@ import { CellGridSection } from './CellGridUI';
 import { EdgeBar } from './EdgeBar';
 import { BoardMaterial } from './BoardMaterial';
 import { MultiPanel } from './MultiPanel';
+import { copyWhy, duplicateSelectedBoards } from './boardCopy';
+import { DrawToolCard, OpChips } from './DrawToolCard';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
 import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
@@ -228,13 +229,20 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <ActionTile icon="skBezier" label={t('sketch.edit')} onClick={() => editSketch({ kind: 'detail', id: dt.id }, panel.id)} testId="detail-edit-sketch" />
             </div>
           )}
-          {byRail ? null : opsAll ? (
-            <Segmented
-              label={t('insp.op')}
-              value={dt.op}
-              options={(['cut', 'engrave', 'score', 'add'] as const).map((o) => ({ value: o, label: <span className={`op-ico ${o}`}><Icon name={OP_ICONS[o]} size={18} /></span>, title: t(`op.name.${o}`), testId: `detail-op-${o}` }))}
-              onChange={(o) => apply((x) => updateDetail(x, dt.id, { op: o as DetailOp }))}
-            />
+          {/* a drawn shape's type is one of its features, here with the rest of them (the owner, 22 December 2026); what
+              the next shape will be is chosen in the tool's own menu */}
+          {opsAll ? (
+            <div className="card-op" data-testid="card-op">
+              <OpChips
+                head={t('tool.thisIs')}
+                op={dt.op}
+                through={dt.op === 'cut' ? !!dt.through : undefined}
+                onOp={(op) => apply((x) => updateDetail(x, dt.id, { op }))}
+                onThrough={(through) => apply((x) => updateDetail(x, dt.id, { through }))}
+                testId="detail-op"
+                narrow={false}
+              />
+            </div>
           ) : (
             // Quick build: a hole is cut out or engraved
             <Segmented
@@ -249,17 +257,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           )}
           {opsAll && (
             <p className="note op-caption" data-testid="detail-op-caption">
-              <strong>{t(`op.name.${dt.op}`)}</strong> · {t(`op.desc.${dt.op}`)}
+              {t(`op.desc.${dt.op}`)}
+              {dt.op === 'cut' && dt.through && <> · <span data-testid="detail-through-count">{t('through.cuts', { n: panelsCutBy(d, dt.id).length })}</span></>}
             </p>
-          )}
-          {dt.op === 'cut' && opsAll && (!byRail || dt.through) && (
-            <div className="through-row">
-              {!byRail && <label className="check" title={t('through.help')}>
-                <input type="checkbox" checked={!!dt.through} onChange={(e) => apply((x) => updateDetail(x, dt.id, { through: e.target.checked }))} data-testid="detail-through" />
-                {t('through.label')}
-              </label>}
-              {dt.through && <span className="note" data-testid="detail-through-count">{t('through.cuts', { n: panelsCutBy(d, dt.id).length })}</span>}
-            </div>
           )}
           {dt.part ? (
             // milestone 183: a part's sizes draw it, in place of its box's
@@ -479,6 +479,14 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             {!guideBase && <button className="ghost icon-btn" onClick={() => useStore.getState().openSolo(id)} aria-label={t('solo.open')} title={t('solo.open')} data-testid="open-solo">
               <Icon name="solo" />
             </button>}
+            {!guideBase && shown(featureState('keys.clipboard')) && (() => {
+              const why = copyWhy(d, [id], t);
+              return (
+                <button className="ghost icon-btn" disabled={!!why} onClick={() => duplicateSelectedBoards()} aria-label={t('multi.duplicate')} title={why ?? t('board.copy.tip')} data-testid="duplicate-panel">
+                  <Icon name="copy" />
+                </button>
+              );
+            })()}
             <button className="ghost icon-btn danger" onClick={() => apply((x) => deletePanel(x, id))} aria-label={t('insp.delete')} title={t('insp.delete')} data-testid="delete-panel">
               <Icon name="trash" />
             </button>

@@ -12,7 +12,7 @@ import { canStretch, scaleShape, scaleShapes, shapeSize } from '../scale';
 import { parentMatrix } from '../ops';
 import { m4, m4Apply, m4InvAffine, m4Mul, type M4 } from '../xform';
 import { unionBox, worldBox, type Box3 } from './geom';
-import { closestOnLine, DimLabel, mmPerPx, useMmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { closestOnLine, Dimension, mmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
 import { snapAxis, type Features, type SnapMark } from '../snap';
 import { showSnap, snapSets } from './SnapMarks';
 
@@ -219,9 +219,6 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     return geo;
   }, [fr && JSON.stringify(fr)]);
-  // the measurements stand clear of the box, outside the side handles they used to cover: a fixed gap on screen
-  const centre: V3 = fr ? m4Apply(fr.M, [mid(fr.box, 0), mid(fr.box, 1), mid(fr.box, 2)]) : [0, 0, 0];
-  const gap = 44 * useMmPerPx(centre);
   if (!fr || !lines) return null;
   const b = fr.box;
   const handles = handlesOf(b, stretchable);
@@ -233,6 +230,11 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
     st().apply((dd) => void scaleSelection(dd as Design, fr, ids, f, [mid(b, 0), b.min[1], mid(b, 2)], { smartGroup }));
   };
   const P = (p: V3) => m4Apply(fr.M, p);
+  // an edge of the box from a corner along an axis, and the way its measure stands out
+  const edge = (from: V3, i: number, by: V3) => {
+    const a = P(from), o = P([from[0] + by[0], from[1] + by[1], from[2] + by[2]]);
+    return { a, b: P(from.map((x, j) => (j === i ? b.max[i] : x)) as V3), out: [o[0] - a[0], o[1] - a[1], o[2] - a[2]] as V3 };
+  };
   return (
     <>
       <lineSegments geometry={lines} raycast={() => null} renderOrder={18}>
@@ -252,10 +254,10 @@ export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
           }}
         />
       ))}
-      {/* each measurement on a side of its own: the height stands at the far corner, clear of the depth */}
-      <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
-      <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
-      <DimLabel at={P([b.min[0] - gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
+      {/* clear of the side handles, each measurement on a side of its own: the height stands at the far corner, clear of the depth */}
+      <Dimension {...edge([b.min[0], b.min[1], b.max[2]], 0, [0, 0, 1])} px={44} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
+      <Dimension {...edge([b.max[0], b.min[1], b.min[2]], 2, [1, 0, 0])} px={44} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
+      <Dimension {...edge([b.min[0], b.min[1], b.max[2]], 1, [-1, 0, 1])} px={46} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
       {!stretchable && (
         <StageHtml position={P([mid(b, 0), b.max[1], mid(b, 2)])}>
           <span className="w-dim note" data-testid="scale-group-first">

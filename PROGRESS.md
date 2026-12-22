@@ -3972,3 +3972,8 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Landing marks, shapes by the other boards, sketches opened again (22 December 2026) ✅
 - A dragged board lights the edge it lands on and names the boards it will join; shapes in the face view snap to the other boards (`tests/landing.test.ts`, `tests/e2e/workshop-landing.spec.ts`).
 - A shape or board made in the 2D sketcher opens there again with all it was drawn with, and Finish changes it in place (`tests/reopenSketch.test.ts`).
+
+## Boards duplicated with their step, a shape's type on its card, drawn measures (22 December 2026) ✅
+- Ctrl+D or the card's button on boards: `tests/repeatBoard.test.ts`, `tests/e2e/workshop-copies.spec.ts`.
+- A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
+- Measures on the 3D stage are drawn from the edges they are of.

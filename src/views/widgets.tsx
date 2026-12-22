@@ -1,11 +1,11 @@
 // Stage widgets: handles drawn on top of the model at a constant screen size.
 //  - PushPull: an arrow you drag along an axis (panel width/height, ghost height)
 //  - AngleArc: the hinge ring, a full circle with a rotate handle
-//  - DimLabel: an in-place dimension; click to type an exact value
+//  - Dimension: a measure drawn from the edge it is of; DimLabel: its figure; click to type an exact value
 import { GRAZING_DEG, RING_DEAD_PX } from './grazing';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, Html } from '@react-three/drei';
+import { Edges, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { V3 } from '../model/types';
 import { evalNumber } from '../ui/NumField';
@@ -568,9 +568,11 @@ export function AngleArc(props: {
 }
 
 /** Dimension label at a world point; click to type an exact value. */
-export function DimLabel(props: { at: V3; k: string; value: number; unit: string; onCommit?: (v: number) => void; ghost?: boolean; testId?: string; min?: number }) {
+export function DimLabel(props: { at: V3; k: string; value: number; unit: string; onCommit?: (v: number) => void; ghost?: boolean; testId?: string; min?: number; onLine?: boolean; title?: string; onHover?: (on: boolean) => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const hover = props.onHover;
+  useEffect(() => hover?.(edit !== null), [edit !== null]);
   const commit = (raw: string) => {
     setEdit(null);
     const v = evalNumber(raw);
@@ -580,8 +582,8 @@ export function DimLabel(props: { at: V3; k: string; value: number; unit: string
   };
   return (
     <StageHtml position={props.at} zIndexRange={HTML_Z} hideUnderChrome={edit === null && label}>
-      <span ref={label} className={`w-dim ${props.ghost ? 'ghost' : ''}`} dir="ltr" onClick={() => props.onCommit && edit === null && setEdit(fmtNum(props.value))} data-testid={props.testId}>
-        <span className="k">{props.k}</span>
+      <span ref={label} className={`w-dim${props.ghost ? ' ghost' : ''}${props.onLine ? ' on-line' : ''}${props.onCommit ? '' : ' fixed'}`} title={props.title} dir="ltr" onPointerEnter={() => hover?.(true)} onPointerLeave={() => edit === null && hover?.(false)} onClick={() => props.onCommit && edit === null && setEdit(fmtNum(props.value))} data-testid={props.testId}>
+        {props.k && <span className="k">{props.k}</span>}
         {edit === null ? (
           <span>
             {fmtNum(props.value)} {props.unit}
@@ -604,6 +606,63 @@ export function DimLabel(props: { at: V3; k: string; value: number; unit: string
       </span>
     </StageHtml>
   );
+}
+
+/** The sketch's blue for measurements (`.sk-pill`). */
+const DIM_BLUE = '#2f6feb';
+
+/**
+ * A dimension as a drawing has it: two thin lines out from the ends of the edge it measures, the measure between their
+ * arrows, and its figure on the line. `a` to `b` is what is measured, `out` the way its line stands out from it,
+ * `px` how far on screen. With the pointer
+ * on the figure the edge itself is lit. Drawn on top, in the sketch's blue.
+ */
+export function Dimension({ a, b, out: way, px: far, ...label }: { a: V3; b: V3; out: V3; px: number } & Omit<ComponentProps<typeof DimLabel>, 'at' | 'onLine' | 'onHover'>) {
+  const [lit, setLit] = useState(false);
+  const v = (p: V3) => new THREE.Vector3(...p);
+  const k = useMmPerPx([0, 1, 2].map((i) => (a[i] + b[i]) / 2) as V3);
+  const { lines, at } = useMemo(() => {
+    const A = v(a), B = v(b), out = v(way).normalize(), O = out.clone().multiplyScalar(far * k), along = B.clone().sub(A), L = along.length();
+    const mid = A.clone().add(B).multiplyScalar(0.5).add(O);
+    if (!k || L < 1e-6) return { lines: [], at: mid.toArray() as V3 };
+    along.divideScalar(L);
+    const p = A.clone().add(O), q = B.clone().add(O), px = L / k;
+    const pts: THREE.Vector3[] = [];
+    // from just clear of the edge to just past the line
+    for (const [e, end] of [[A, p], [B, q]] as const) pts.push(e.clone().addScaledVector(out, 4 * k), end.clone().addScaledVector(out, 5 * k));
+    // arrows between the lines; a short measure has them outside, pointing in
+    const inside = px > 34, s = inside ? 1 : -1;
+    pts.push(p, q);
+    if (!inside) pts.push(p, p.clone().addScaledVector(along, -14 * k), q, q.clone().addScaledVector(along, 14 * k));
+    for (const [end, dir] of [[p, s], [q, -s]] as const) for (const side of [1, -1]) pts.push(end, end.clone().addScaledVector(along, dir * 8 * k).addScaledVector(out, side * 3 * k));
+    // a figure wider than its measure stands out past the line
+    const w = 7 * (label.k.length + fmtNum(label.value).length + label.unit.length) + 22;
+    return { lines: pts, at: (px > w + 24 ? mid : mid.addScaledVector(out, 15 * k)).toArray() as V3 };
+  }, [a.join(), b.join(), way.join(), far, k, label.k, label.value, label.unit]);
+  return (
+    <group userData={{ noAO: true, testId: label.testId ? `${label.testId}-line` : undefined }}>
+      {lit && <Line points={[v(a), v(b)]} color={DIM_BLUE} lineWidth={4} depthTest={false} transparent opacity={0.9} renderOrder={16} raycast={() => null} />}
+      {lines.length > 0 && (
+        <>
+          <Line points={lines} segments color="#ffffff" lineWidth={3.5} depthTest={false} transparent opacity={0.7} renderOrder={14} raycast={() => null} />
+          <Line points={lines} segments color={DIM_BLUE} lineWidth={1.25} depthTest={false} transparent renderOrder={15} raycast={() => null} />
+        </>
+      )}
+      <DimLabel {...label} at={at} onLine onHover={setLit} />
+    </group>
+  );
+}
+
+/** Which side of a plane the camera is on: 1 the way its normal points, -1 the other. Follows the view as it turns. */
+export function useTowardCamera(n: V3, at: V3): 1 | -1 {
+  const camera = useThree((s) => s.camera);
+  const side = () => ((camera.position.x - at[0]) * n[0] + (camera.position.y - at[1]) * n[1] + (camera.position.z - at[2]) * n[2] >= 0 ? 1 : -1);
+  const [k, setK] = useState<1 | -1>(side);
+  useFrame(() => {
+    const now = side();
+    if (now !== k) setK(now);
+  });
+  return k;
 }
 
 /** A dimension line with end ticks, drawn on top. */

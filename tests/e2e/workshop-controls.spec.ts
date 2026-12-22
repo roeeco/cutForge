@@ -62,7 +62,7 @@ test('a grown wall has its own height arrow and its angle, never the arrows of t
   expect(errors).toEqual([]);
 });
 
-test('a shape on a board: what it does is beside the rail; its job stays from shape to shape and its handles are that job’s', async ({ page }) => {
+test('a shape on a board: what it does is on its card; its job stays from shape to shape and its handles are that job’s', async ({ page }) => {
   const { rect, circle } = await box(page);
   await pickShape(page, rect);
   const G = ['gizmo-pad', 'gizmo-ring', 'tcorner-0-0'];
@@ -75,18 +75,20 @@ test('a shape on a board: what it does is beside the rail; its job stays from sh
   await expect(page.getByTestId('xform-turn')).toHaveCount(0);
   await page.keyboard.press('2');
   await expect(page.getByTestId('xform-size')).toHaveAttribute('aria-checked', 'true');
-  // what it does to its board: one step back each, and not on the card a second time
-  await expect(page.getByTestId('select-strip').getByTestId('detail-op')).toBeVisible();
+  // what it does to its board is on its card with its other features (the owner, 22 December 2026), one step back each,
+  // and not beside the rail a second time
+  await expect(page.locator('aside.inspector').getByTestId('detail-op')).toBeVisible();
+  await expect(page.getByTestId('detail-through')).toBeVisible();
   await page.getByTestId('detail-op-engrave').click();
   expect((await detail(page, circle)).op).toBe('engrave');
   await expect(page.getByTestId('detail-through')).toHaveCount(0);
-  await expect(page.locator('aside.inspector').getByTestId('detail-op')).toHaveCount(0);
+  await expect(page.getByTestId('select-strip').getByTestId('detail-op')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
   expect((await detail(page, circle)).op).toBe('cut');
 });
 
 for (const lang of ['en', 'he'] as const)
-  test(`the Shapes tool’s options open beside it; a drawn shape has one choice of what it does (${lang})`, async ({ page }) => {
+  test(`the Shapes tool’s options open beside it; a drawn shape is changed there or on its card (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const { base } = await box(page, lang);
     await pick(page, base);
@@ -112,7 +114,7 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('op-cut').click();
     await expect(page.getByTestId('board-pose')).toHaveCount(0);
     await expect(page.getByTestId('op-through')).toBeVisible();
-    // drawn: the choice is the new shape's (and the next ones'); there is no second one
+    // drawn: the menu's choice is still the new shape's (and the next ones'), and its card says the same
     const a = await S<{ x: number; y: number }>(page, (id: string) => (window as any).__cutforge.projectFace(id, 80, 20, 1), base);
     const b = await S<{ x: number; y: number }>(page, (id: string) => (window as any).__cutforge.projectFace(id, 100, 35, 1), base);
     await page.mouse.move(a.x, a.y);
@@ -122,9 +124,10 @@ for (const lang of ['en', 'he'] as const)
     await page.mouse.up();
     const id = await S<string>(page, () => (window as any).__cutforge.store.getState().selection.id);
     expect((await detail(page, id)).op).toBe('cut');
-    await expect(page.getByTestId('detail-op')).toHaveCount(0);
+    await expect(page.getByTestId('detail-op-cut')).toHaveAttribute('aria-checked', 'true');
     await page.getByTestId('op-engrave').click();
     expect((await detail(page, id)).op).toBe('engrave');
+    await expect(page.getByTestId('detail-op-engrave')).toHaveAttribute('aria-checked', 'true');
     await page.getByTestId('ghost-ok').click();
     // kept: the tool's choice no longer reaches it
     await expect(fly).toHaveCount(0);
@@ -139,20 +142,22 @@ test('on the cut plan the choices are a narrow column clear of the sheet and of 
   await page.setViewportSize({ width: 1366, height: 768 });
   const { rect } = await box(page);
   await page.getByTestId('view-2d').click();
-  await pickShape(page, rect);
-  const strip = page.getByTestId('select-strip');
+  await page.keyboard.press('r');
+  const strip = page.locator('[data-testid=tool-fly] .fly-card');
   await expect(strip).toBeVisible();
   // nothing to press lies under it: the plan's zoom and sheet buttons above all
   const s = (await strip.boundingBox())!;
   expect(s.width).toBeLessThan(90);
   const covered = await S<string[]>(page, () => {
-    const el = document.querySelector('[data-testid=select-strip]')!.getBoundingClientRect();
+    const el = document.querySelector('[data-testid=tool-fly] .fly-card')!.getBoundingClientRect();
     return [...document.querySelectorAll('button')].filter((b) => {
       const r = b.getBoundingClientRect();
       return r.width > 0 && !b.closest('nav.rail') && r.left < el.right && r.right > el.left && r.top < el.bottom && r.bottom > el.top;
     }).map((b) => b.textContent ?? '');
   });
   expect(covered).toEqual([]);
+  await page.getByTestId('draw-tool-done').click();
+  await pickShape(page, rect);
   await page.getByTestId('detail-op-score').click();
   expect((await detail(page, rect)).op).toBe('score');
 });

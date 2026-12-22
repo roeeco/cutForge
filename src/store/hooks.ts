@@ -15,7 +15,8 @@ import { designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } fr
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
-import { boxBaseOf, dividerClipOf, duplicateDivider, nudgeDivider, pasteDivider } from '../easy/dividerTools';
+import { duplicateSelectedBoards } from '../ui/boardCopy';
+import { boxBaseOf, dividerClipOf, nudgeDivider, pasteDivider } from '../easy/dividerTools';
 import type { Design } from '../model/types';
 import { isBad, rememberGood } from './goodDesign';
 
@@ -191,9 +192,10 @@ export function handleKey(e: KeyboardEvent) {
         const into = sel?.kind === 'panel' && !sel.ids?.length ? boxBaseOf(s.design, sel.id) : null;
         return void madeDivider((d) => pasteDivider(d, s.dividerClip!, into));
       }
-      if (clip && mod && e.key.toLowerCase() === 'd' && divSel) {
+      // a board or several, and what they carry: again while the copy is held repeats what was done to it
+      if (clip && mod && e.key.toLowerCase() === 'd' && sel?.kind === 'panel') {
         e.preventDefault();
-        return void madeDivider((d) => duplicateDivider(d, divSel));
+        return void duplicateSelectedBoards();
       }
       // a printed picture (cut and print): the arrows move it on the sheet (Shift: 10 mm), Delete removes it, Esc lets it go
       if (s.printSel && !mod) {

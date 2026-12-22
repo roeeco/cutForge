@@ -40,6 +40,11 @@ for the sides of the parent board are not relevant … the unified gizmo in the 
 
    *Move all*: a grown board is joined where it stands, so it picks up the board everything stands on.
 
+**Changed on 22 December 2026** (the owner: "once a shape is drawn its type … should be in the context card as all of its
+features are"; the menu for a new shape "is great and shouldnt be touched"): what a *drawn* shape does to its board is on
+its card, with *Cut through*, and the strip beside the rail holds only Move, Turn and Size. Until the ✓ the menu and the
+card both show it, and either changes it. On the cut plan and face-on there is therefore no strip, only the tool's menu.
+
 ## One piece, not islands
 
 The owner, on the first version: *"it really needs to be a bit more nested, connected to each other in subtle beautiful
@@ -57,6 +62,6 @@ way, so it won't feel like we have floating islands party."*
 - `src/ui/Toolbar.tsx` (`.rail-fly`, the tool's flyout), `src/ui/DrawToolCard.tsx` (its options, also Quick's *More…*
   card), `src/ui/RailStrip.tsx` (the selection's strip), `src/ui/jobs.ts` and `src/ui/stageJobs.ts` (the jobs),
   `src/views/View3D.tsx` (which handles show), `src/sculpt/ui/SculptRail.tsx` and `SculptView3D.tsx` (3D shapes).
-- The cut plan and the face-on view have a bar of their own and a sheet that starts beside the rail: there both the
-  strip and the flyout are one narrow column (`.flat`).
+- The cut plan and the face-on view have a bar of their own and a sheet that starts beside the rail: there the
+  flyout is one narrow column (`.flat`).
 - Quick build and Guided hide `stage.jobs` (`src/easy/features.ts`): they keep the handles and the card they had.

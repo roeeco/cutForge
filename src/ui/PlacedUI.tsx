@@ -12,7 +12,8 @@ import { shown as featureShown, useFeature } from '../easy/features';
 import { jointResultText } from './jointNote';
 import type { ConnectionKind } from '../model/types';
 import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/dividers';
-import { duplicateDivider, rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
+import { duplicateSelectedBoards } from './boardCopy';
+import { rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
 import { Icon } from './icons';
 import { faceOut, isConstruction } from '../model/place';
 import { panelLabel } from '../model/names';
@@ -175,12 +176,7 @@ export function DividerSection({ panelId }: { panelId: string }) {
           <button
             className="pill"
             title={t('div.repeatHelp')}
-            onClick={() => {
-              let id: string | null = null;
-              apply((x) => void (id = duplicateDivider(x, panelId)));
-              setNoRoomFor(id ? null : useStore.getState().design);
-              if (id) useStore.getState().select({ kind: 'panel', id });
-            }}
+            onClick={() => setNoRoomFor(duplicateSelectedBoards(true) === 'noRoom' ? useStore.getState().design : null)}
             data-testid="div-repeat"
           >
             {t('div.repeat')}

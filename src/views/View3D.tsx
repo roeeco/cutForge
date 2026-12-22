@@ -42,7 +42,7 @@ import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingH
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
 import { panelCellGrid } from '../model/cellGrid';
-import { AngleArc, DimLabel, DimLine, Gizmo, type GizmoMode, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useHandleDrag, useMmPerPx, useRayFromScreen } from './widgets';
+import { AngleArc, Dimension, DimLine, Gizmo, type GizmoMode, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useTowardCamera, useHandleDrag, useRayFromScreen } from './widgets';
 import { Icon } from '../ui/icons';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { FoldSlider } from '../ui/Inspector';
@@ -82,6 +82,7 @@ import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, sizeLanding,
 import { LandingMarks, planeSegs, showLanding } from './LandingMarks';
 import type { Job } from '../ui/jobs';
 import { useStageJobs } from '../ui/stageJobs';
+import { boardCopyState } from '../ui/boardCopy';
 import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
 import { outlineWhy } from '../model/outlineWhy';
 import { boxFootprintGo, closeBoxGo, extrudeCancel, extrudeGo, placeSticker } from '../easy/actions';
@@ -2479,7 +2480,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
       />
       {eg.offset === 0 && advanced &&
         ([0, 1] as const).map((i) => <SpanEnd key={i} at={edgeW(sp[i])} base={edgeW(0)} dir={Wdir(m, [parent.frame.u[0] * dir.x + parent.frame.v[0] * dir.y, parent.frame.u[1] * dir.x + parent.frame.v[1] * dir.y, parent.frame.u[2] * dir.x + parent.frame.v[2] * dir.y])} onMove={(s, ev) => setEnd(i, s, ev)} testId={`ghost-span-${i}`} />)}
-      <DimLabel at={W(m, f, w, grow.height / 2, th / 2)} k={t('dim.h')} value={grow.height} unit={t('unit.mm')} ghost onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
+      <Dimension a={W(m, f, w, 0, th / 2)} b={W(m, f, w, grow.height, th / 2)} out={Wdir(m, f.u)} px={26} k={t('dim.h')} value={grow.height} unit={t('unit.mm')} onCommit={(v) => setGrow({ height: v, sketch: null })} testId="ghost-dim-h" />
       {grow.editGhost && advanced && <GhostOutlineHandles ghost={ghost.p} m={m} th={th} />}
       <SpanPickLabel panelId={panelId} edge={edge} L={L} at={edgeW} />
     </>
@@ -2770,7 +2771,7 @@ function TrayGhost({ d, baseId, height, m }: { d: Design; baseId: string; height
         onCancel={() => undefined}
         testId="tray-ghost-height"
       />
-      <DimLabel at={W(m, first.frame, first.w, first.h / 2, th / 2)} k={t('dim.h')} value={height} unit={t('unit.mm')} ghost onCommit={setH} testId="tray-ghost-dim" />
+      <Dimension a={W(m, first.frame, first.w, 0, th / 2)} b={W(m, first.frame, first.w, first.h, th / 2)} out={Wdir(m, first.frame.u)} px={26} k={t('dim.h')} value={height} unit={t('unit.mm')} onCommit={setH} testId="tray-ghost-dim" />
       <ConfirmBar
         at={W(m, first.frame, first.w / 2, first.h, th / 2)}
         below
@@ -3313,10 +3314,10 @@ function DividerSlide({ d, id, m, tolAt }: { d: Design; id: string; m: THREE.Mat
   const a0 = p.divider.at;
   const span = p.w;
   const s = span * 0.32;
-  const labelAt = (mid: number): V3 => {
+  const topAt = (mid: number): V3 => {
     const q = { x: a0.x + ax.dir.x * s, y: a0.y + ax.dir.y * s };
     const k = row.lo + mid - (q.x * row.n.x + q.y * row.n.y);
-    return W(m, base.frame, q.x + row.n.x * k, q.y + row.n.y * k, th + p.h + 6);
+    return W(m, base.frame, q.x + row.n.x * k, q.y + row.n.y * k, th + p.h);
   };
   return (
     <>
@@ -3335,10 +3336,14 @@ function DividerSlide({ d, id, m, tolAt }: { d: Design; id: string; m: THREE.Mat
         testId="div-slide"
       />
       {labels.map((l, i) => (
-        <DimLabel
+        <Dimension
           key={i}
-          at={labelAt(l.mid)}
-          k={tt('div.compartment')}
+          a={topAt(l.mid - l.size / 2)}
+          b={topAt(l.mid + l.size / 2)}
+          out={Wdir(m, matDir(base.frame))}
+          px={18}
+          k=""
+          title={tt('div.compartment')}
           value={Math.round(l.size * 10) / 10}
           unit={tt('unit.mm')}
           min={1}
@@ -3399,13 +3404,11 @@ function DividerButton({ d, a, b }: { d: Design; a: string; b: string }) {
 function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4; dims: boolean }) {
   const t = useT();
   const th = tOf(d, p.id);
-  const off = Math.max(8, 0.07 * Math.max(p.w, p.h));
   const st = useStore.getState;
   const resize = (w: number) => st().preview((x) => setPanelSize(x, p.id, w, undefined));
-  // dimension lines run along the bottom and left edges, just outside the panel, on its far face
+  // the measures run along the bottom and left edges, just outside the panel, on its material's face
   const Wv = (x: number, y: number) => W(m, p.frame, x, y, th);
   const u = Wdir(m, p.frame.u), v = Wdir(m, p.frame.v);
-  const tickV = v3mul(v, 3), tickU = v3mul(u, 3);
   const pp = pushPullAnchors(p);
   // a board on another board or on the floor (not a wall, not a divider): an arrow on each side, the side across from
   // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
@@ -3424,10 +3427,11 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   // a board grown on another takes its width from the edge it stands on, and a divider from the boards at its ends: no
   // arrow or field here that would resize something else than what is selected (the card says where the width is set)
   const ownWidth = !p.divider && !parentConnection(d, p.id);
-  // with arrows on the left and front sides, the size lines stand out past them (an arrow is about 42 px long; the
-  // label on the left line is wider than it is tall)
-  const k = useMmPerPx(Wv(p.w / 2, p.h / 2));
-  const offB = sides.includes('bottom') ? off + 48 * k : off, offL = sides.includes('left') ? off + 80 * k : off;
+  // the measures stand a fixed distance out on screen; with arrows on the left and front sides, out past them (an arrow is about 42 px long)
+  // a board standing on something has its width measured out along what it stands on, on the side looked at from, not
+  // down through it
+  const stands = p.place?.pose === 'standing' || !!p.divider || !!parentConnection(d, p.id);
+  const n = Wdir(m, frameNormal(p.frame)), front = useTowardCamera(n, Wv(p.w / 2, p.h / 2));
   // seen nearly edge-on the labels pile up on the panel (and on its gizmo): hidden until the view turns
   const grazing = useGrazing(Wdir(m, frameNormal(p.frame)), Wv(p.w / 2, p.h / 2));
   // a box's base whose sizes are stated inside or crease to crease shows them so, as its card does (the walkthrough of
@@ -3446,11 +3450,9 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
       {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
       {dims && !grazing && (
         <>
-          <DimLine a={Wv(0, -offB)} b={Wv(p.w, -offB)} tick={tickV} />
-          <DimLine a={Wv(-offL, 0)} b={Wv(-offL, p.h)} tick={tickU} />
-          <DimLabel at={Wv(p.w / 2, -offB)} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={!ownWidth ? undefined : (w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
+          <Dimension a={Wv(0, 0)} b={Wv(p.w, 0)} out={stands ? v3mul(n, front) : v3mul(v, -1)} px={sides.includes('bottom') ? 72 : 28} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={!ownWidth ? undefined : (w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <DimLabel at={Wv(-offL, p.h / 2)} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
+          <Dimension a={Wv(0, 0)} b={Wv(0, p.h)} out={v3mul(u, -1)} px={sides.includes('left') ? 84 : 36} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
         </>
       )}
     </>
@@ -4018,6 +4020,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   const picking = useStore((s) => s.selection?.kind === 'panel' && !s.selection.ids && isWallLike(s.design, s.selection.id));
   const boardPose = useStore((s) => s.panelPose);
   const jobs = useStageJobs();
+  const copyHint = useStore(boardCopyState);
   // the Workshop brief, milestone 3: over a board, the hint says what the next drag or click does there, naming it
   const gesture = useStore((s) => {
     const g = gestureHint(s.design, { tool: s.tool, shapeOp: s.shapeOp, shapeThrough: s.shapeThrough, shapeBoard: s.shapeBoard, panelPose: s.panelPose, polyMode: s.polyMode, roundShape: s.roundShape, hoverPart: s.hoverPart });
@@ -4174,6 +4177,8 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
               );
             // the handles on the stage say what they are for, and with a wall selected how a divider starts
             const own = jobs && (hint === 'tool.hint.select' || hint === 'div.pickHint') ? t(`job.hint.${jobs.set.kind}.${jobs.job}`) : '';
+            // copies just made: how the next one repeats what is done to them
+            if (copyHint && tool === 'select') return <div className="view-hint" dir={uiDir()} data-testid="copy-hint">{t(copyHint === 'ready' ? 'board.copy.again' : 'board.copy.new')}</div>;
             const line = [own, k ? t(k) : ''].filter(Boolean).join(' ');
             return line ? <div className="view-hint" dir={uiDir()}>{line}</div> : null;
           })()
