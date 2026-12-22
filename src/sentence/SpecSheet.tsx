@@ -13,8 +13,8 @@ import type { MsgKey } from '../i18n';
 import { useStore, useT } from '../store/store';
 import { templateById } from '../templates/registry';
 import type { ParamDef } from '../templates/types';
-import { presetChoice, presetEntries, variantOfValue, warmPresets } from '../templates/catalogue';
-import { hasCutPlan, presetAssetUrl } from '../views/presetArt';
+import { presetChoice, presetEntries, warmPresets } from '../templates/catalogue';
+import { entryArtKey, hasCutPlan, presetAssetUrl } from '../views/presetArt';
 import { CutPlanOf } from '../ui/PresetThumb';
 import { Icon } from '../ui/icons';
 import { Preview3D } from '../views/Preview3D';
@@ -141,13 +141,13 @@ export function SpecRows(props: {
           detail={(v) => entryDetail(t, v, cur)}
           group={(v) => entryGroup(t, v)}
           picture={(v) => {
-            const at = variantOfValue(v);
-            const staticUrl = at ? presetAssetUrl(m.id, at.card.id) : null;
+            const key = entryArtKey(m, v);
+            const staticUrl = key ? presetAssetUrl(m.id, key) : null;
             if (staticUrl) return staticUrl;
             const x = presetChoice(v, m);
             return x ? picture(templateById(x.id)!, m, x.params, 160, 112) : null;
           }}
-          onHover={props.onPlan && ((v) => props.onPlan!(v === null ? null : variantOfValue(v)?.card.id ?? null))}
+          onHover={props.onPlan && ((v) => props.onPlan!(v === null ? null : entryArtKey(m, v)))}
           onPick={(v) => {
             props.onPlan?.(null);
             props.onEntry?.(v);

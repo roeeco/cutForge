@@ -8,7 +8,7 @@ import type { Design } from '../model/types';
 import { choose, optionsNow, shownNow, type Change } from '../sentence/resolve';
 import { fmtNum, type MsgKey } from '../i18n';
 import { siblingsOf, variantOfWords } from '../templates/catalogue';
-import { styleById, styleName } from '../templates/styles';
+import { isAlias, styleById, styleName, styleOf } from '../templates/styles';
 import { builtFor } from '../templates/structures/box';
 import { designPicture } from '../views/picture';
 import { presetAssetUrl } from '../views/presetArt';
@@ -34,7 +34,9 @@ export function templateSummary(t: Translate, d: Design): string | null {
   const nums = sizes.map((p) => String(Math.round(Number(d.template!.params[p.key] ?? p.default) * 10) / 10));
   // a standard package says its name and code while its words are still that package (STANDARD_LIBRARY_PLAN.md L4)
   const std = standardOf(d);
-  return [std ? stdText(t, std.name, std.vars) : t(tpl.name), std?.code ?? '', nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
+  // a named kind says its name (a crate, not a box)
+  const style = styleOf(tpl.id, d.template.params);
+  return [std ? stdText(t, std.name, std.vars) : style && !isAlias(style) ? t(styleName(style)) : t(tpl.name), std?.code ?? '', nums.length ? `${nums.join(' × ')} ${t('unit.mm')}` : ''].filter(Boolean).join(' · ');
 }
 
 /** The template's sizes; `bare`: without its own heading (inside the settings card's collapsible section). */

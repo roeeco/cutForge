@@ -3948,4 +3948,5 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Folds are creased by default on every board, *Perforate* second (DECISIONS.md). Goldens and fingerprints of corrugated designs changed in their fold marks only.
 - *Your designs* opens its list and scrolls to it. A plywood or corrugated ring is made as a square-sectioned frame (`tests/ringBoards.test.ts`).
 - Browser tests caught up with the welcome screen's materials, the folding card sections, the closed top as first lid and the kerf taken off in the file; Guided's and Quick build's skip while hidden.
-- Open: `preset-sheet.spec.ts` lists pictures that look alike. *Crate* really does show the same picture and name as *Open box*; the rest need a look.
+- Open: `preset-sheet.spec.ts` lists pictures that look alike. most have not been looked at.
+- *Crate* on plywood had the open box's picture and cut plan in the start list (desktop and phone), and was *A box* on the settings card; it has its own now (`entryArtKey`, `tests/entryArt.test.ts`). The settings card names every named kind the same way.

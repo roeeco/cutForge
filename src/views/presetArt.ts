@@ -1,6 +1,9 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { PRESET_ASSETS } from './presetManifest';
 import { CUT_PLAN_FILES } from './cutPlanIndex';
+import { plyCardOf, variantOfValue } from '../templates/catalogue';
+import type { MaterialProfile } from '../model/types';
+import type { Value } from '../sentence/resolve';
 
 export type CutPlanData = {
   vb: string;
@@ -15,6 +18,19 @@ export type CutPlanData = {
 export function presetAssetUrl(matId: string, key: string): string | null {
   const rel = PRESET_ASSETS[`${matId}:${key}`];
   return rel ? `${import.meta.env.BASE_URL}${rel}` : null;
+}
+
+/**
+ * The key of a first-word entry's picture and cut plan: its catalogue card's, or its own where plywood lists it on
+ * another card (the crate, a kind of the open box in the catalogue, was shown with the open box's picture). Null for a
+ * value on no card.
+ */
+export function entryArtKey(m: Pick<MaterialProfile, 'id' | 'kind'>, value: Value): string | null {
+  const at = variantOfValue(value);
+  if (!at) return null;
+  const ply = m.kind === 'plywood' ? plyCardOf(at.v.id) : null;
+  const own = `v:${at.v.id}`;
+  return ply && ply.card.id !== at.card.id && PRESET_ASSETS[`${m.id}:${own}`] ? own : at.card.id;
 }
 
 /** Loaded plans by file (`<mat>/<hash>`); a file shared by a card and its variant is fetched once. */
