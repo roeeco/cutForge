@@ -17,6 +17,8 @@ import type { Design } from '../model/types';
 import { openBases } from '../model/place';
 import { Icon } from './icons';
 import { StdCode } from './StdCode';
+import { PartIcon } from './PartIcon';
+import type { PieceCopy } from '../model/pack';
 
 type Row = { id: string; name: string; color: string; q: number; root: string; mates: number; group: string | null };
 type Where = '3d' | 'sheets' | 'nets';
@@ -77,6 +79,17 @@ export function PartsNav() {
     }
     return m;
   }, [d, where, open]);
+  // each board's first cut copy, for its picture in the list (the cut plan's packing, cached for the design)
+  const pieces = useMemo(() => {
+    const m = new Map<string, PieceCopy>();
+    if (!open) return m;
+    try {
+      for (const c of packedOf(d).copies) if (c.copy === 0 && !m.has(c.pieceKey)) m.set(c.pieceKey, c);
+    } catch {
+      /* a design that cannot be laid out yet: the colours alone */
+    }
+    return m;
+  }, [d, open]);
   const label = (id: string) => rows.find((r) => r.id === id)?.name ?? '?';
   const manySheets = [...copies.values()].some((cs) => cs.some((c) => c.sheet > 0));
 
@@ -181,7 +194,7 @@ export function PartsNav() {
                             onPointerLeave={() => st().hoverPart === r.id && st().set({ hoverPart: null })}
                             data-testid={`part-row-${r.id}`}
                           >
-                            <i className="part-swatch" style={{ background: r.color }} />
+                            <PartIcon d={d} id={r.id} copy={pieces.get(r.root)} color={r.color} />
                             <span className="part-name" dir="auto">
                               {r.name}
                             </span>

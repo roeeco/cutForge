@@ -2866,7 +2866,7 @@ export const en = {
   'stage.make': "2 Make",
   'outcome.choose': "Make it as",
   'view.follow': "Follow",
-  'view.followHelp': "The view turns to the shape you select, and moves in when it is too small to work on",
+  'view.followHelp': "The view turns to the shape you select when it is off screen, and moves in when it is too small to work on",
   'view.colours': "Colours",
   'view.coloursHelp': "Plain colours for the shapes, in place of the look of the material they will be made of",
   'view.frame': "Frame",

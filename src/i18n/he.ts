@@ -2849,7 +2849,7 @@ export const he: Record<MsgKey, string> = {
   'stage.make': "2 יצירה",
   'outcome.choose': "ליצור כ־",
   'view.follow': "מעקב",
-  'view.followHelp': "התצוגה פונה אל הצורה שבחרתם, ומתקרבת כשהיא קטנה מכדי לעבוד עליה",
+  'view.followHelp': "התצוגה פונה אל הצורה שבחרתם כשהיא מחוץ למסך, ומתקרבת כשהיא קטנה מכדי לעבוד עליה",
   'view.colours': "צבעים",
   'view.coloursHelp': "צבעים פשוטים לצורות, במקום המראה של החומר שממנו ייעשו",
   'view.frame': "מיקוד",
