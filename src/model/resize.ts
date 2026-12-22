@@ -2,9 +2,12 @@
 // size from all edges (can be overridden with shift)"): a board added on another board, or lying on the floor, is
 // pulled out or pushed in from its left, right, front or back side (a standing one from its ends and top), the side
 // across from it staying where it is; the side being pulled snaps to the edges and boards around it, Shift: no snap.
-import type { Design, P2, Panel } from './types';
+import type { Design, P2, Panel, V3 } from './types';
+import { v3dot, v3mul, v3sub } from '../geom/v3';
+import { isCurveKey, panelEdges } from './edges';
+import { tOf } from './materials';
 import { FLOOR_FRAME, hostedOn } from './place';
-import { toLocal, toWorld } from './frame';
+import { matDir, toLocal, toWorld } from './frame';
 import { MIN_PANEL, parentConnection, setPanelSize, solve } from './ops';
 import { faceTargets } from './snap';
 
@@ -75,17 +78,77 @@ export function resizeFrom(d: Design, id: string, side: ResizeSide, size: number
 }
 
 /**
+ * The sizes at which the side being pulled comes level with an edge or a face of a board this one touches or crosses:
+ * the top of a wall it runs through or stands against, a wall's two faces, the end of a board beside it. Read in space,
+ * so a standing board's top has them too.
+ */
+export function touchingSizes(d: Design, p: Panel, side: ResizeSide, slack = 1): number[] {
+  const across = side === 'left' || side === 'right';
+  const { out } = sideAxis(p, side);
+  // the way the side is pulled, the side's own run, and through the board; measured from the side that stays
+  const A: V3 = v3mul(across ? p.frame.u : p.frame.v, across ? out.x : out.y), B: V3 = across ? p.frame.v : p.frame.u, N = matDir(p.frame);
+  const O = side === 'left' ? toWorld(p.frame, p.w, 0) : side === 'bottom' ? toWorld(p.frame, 0, p.h) : p.frame.o;
+  const run = across ? p.h : p.w, tp = tOf(d, p.id);
+  /** Do these points span the board's own room, along the side and through its thickness? */
+  const beside = (pts: V3[]) =>
+    ([[B, run], [N, tp]] as [V3, number][]).every(([k, size]) => {
+      const s = pts.map((w) => v3dot(v3sub(w, O), k));
+      return Math.max(...s) >= -slack && Math.min(...s) <= size + slack;
+    });
+  const sizes: number[] = [];
+  for (const id of d.order) {
+    const q = d.panels[id];
+    if (!q || id === p.id) continue;
+    const ring = panelEdges(q), tq = tOf(d, id);
+    const k = Math.abs(v3dot(matDir(q.frame), A));
+    if (k > 0.999) {
+      // its faces lie across the pull
+      for (const z of [0, tq]) {
+        const pts = ring.map((e) => toWorld(q.frame, e.a.x, e.a.y, z));
+        if (pts.length && beside(pts)) sizes.push(v3dot(v3sub(pts[0], O), A));
+      }
+    } else if (k < 0.02) {
+      // its edges that lie across the pull
+      for (const e of ring) {
+        if (isCurveKey(e.key)) continue;
+        const pts = [0, tq].flatMap((z) => [toWorld(q.frame, e.a.x, e.a.y, z), toWorld(q.frame, e.b.x, e.b.y, z)]);
+        const a = v3dot(v3sub(pts[0], O), A), b = v3dot(v3sub(pts[1], O), A);
+        if (Math.abs(a - b) < 0.05 && beside(pts)) sizes.push(a);
+      }
+    }
+  }
+  return sizes.filter((s) => s >= MIN_PANEL).map((s) => Math.round(s * 1e6) / 1e6);
+}
+
+/** The one of `sizes` nearest `v`, within `tol`. */
+const nearest = (sizes: number[], v: number, tol: number): number | null => sizes.reduce<number | null>((b, s) => (Math.abs(s - v) <= tol && (b === null || Math.abs(s - v) < Math.abs(b - v)) ? s : b), null);
+
+/**
+ * Set the height of a board that is not resized from every side (a wall grown on another, a divider), snapped within
+ * `tol` mm to the boards it touches. The height it has is no target: the walls of its own box are that high.
+ */
+export function pullHeight(d: Design, id: string, h: number, tol = 0): number {
+  const p = d.panels[id];
+  if (!p) return 0;
+  const v = (tol > 0 ? nearest(touchingSizes(d, p, 'top').filter((s) => Math.abs(s - p.h) > 0.05), h, tol) : null) ?? h;
+  setPanelSize(d, id, undefined, v);
+  return d.panels[id].h;
+}
+
+/**
  * The size at which the side being pulled meets an edge of the host, a board standing on it, or (on the floor) a
- * board lying there, within `tol` mm of `v`: null when none is that close.
+ * board lying there, or comes level with a board it touches or crosses (`touchingSizes`), within `tol` mm of `v`: null
+ * when none is that close.
  */
 export function snapSize(d: Design, p: Panel, side: ResizeSide, v: number, tol: number): number | null {
+  let best = nearest(touchingSizes(d, p, side), v, tol);
   const h = hostOf(d, p);
-  if (!h) return null;
+  if (!h) return best;
   // the targets around it, not its own edges
   const others: Design = { ...d, order: d.order.filter((x) => x !== p.id) };
   const tg = faceTargets(others, h.host, h.face);
-  // a standing board's top rises off its host: nothing on the host's face to meet
-  if (p.place?.pose === 'standing' && (side === 'top' || side === 'bottom')) return null;
+  // a standing board's top rises off its host: nothing more on the host's face to meet
+  if (p.place?.pose === 'standing' && (side === 'top' || side === 'bottom')) return best;
   const { out } = sideAxis(p, side);
   // host-local: the direction the side is pulled out, the side's own run, and the side across from it (which stays)
   const W = (x: number, y: number) => toLocal(h.H, toWorld(p.frame, x, y, 0));
@@ -99,7 +162,6 @@ export function snapSize(d: Design, p: Panel, side: ResizeSide, v: number, tol: 
   const F = fixed.x * ax.x + fixed.y * ax.y;
   const run = side === 'left' || side === 'right' ? p.h : p.w;
   const s0 = fixed.x * ad.x + fixed.y * ad.y;
-  let best: number | null = null;
   for (const [a, b] of [...tg.lines, ...tg.edges]) {
     const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
     if (L < 1e-6) continue;

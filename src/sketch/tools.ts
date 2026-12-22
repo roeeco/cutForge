@@ -6,9 +6,9 @@ import { addArc, addBez, addLine, curveThrough, eraseSeg, movePts, removePt, set
 import { mergeSel, outlineAt } from './select';
 import { bulgeThrough } from './flatten';
 import { parsePolar, polarPoint } from './dims';
-import { bounds, degree, segsAt, selPts, type Sketch, type SkSel } from './model';
+import { bounds, degree, otherEnd, segsAt, selPts, type Sketch, type SkSel } from './model';
 import { hitTest, inBox } from './hit';
-import { snapPoint, snapTargets, type Snap } from './snap';
+import { linesAt, snapMove, snapPoint, snapTargets, type From, type Snap, type SnapCtx, type Under } from './snap';
 
 export type SkToolId = 'select' | 'line' | 'arc' | 'smooth' | 'bezier' | 'points' | 'erase' | 'tape';
 export type Mods = { shift: boolean; alt: boolean };
@@ -40,8 +40,8 @@ export type Env = {
   smart: boolean;
   /** New segments are construction lines. */
   cons: boolean;
-  /** The corners of the shapes shown underneath. */
-  underlay?: P2[][];
+  /** What is shown underneath, to snap to. */
+  under?: Under | null;
   /** The selection (the Select tool). */
   sel?: () => SkSel;
   setSel?: (s: SkSel) => void;
@@ -61,7 +61,7 @@ export type ToolState = {
   bez: { down: Snap | null; h: P2 | null };
   tape: { a: P2 | null; b: P2 | null };
   box: { a: P2; b: P2 } | null;
-  drag: { pt: string; start: P2; moved: boolean; handle?: { seg: string; end: 'a' | 'b' }; item?: SkSel; pts?: string[]; mid?: P2; base?: Record<string, P2> } | null;
+  drag: { pt: string; start: P2; moved: boolean; handle?: { seg: string; end: 'a' | 'b' }; item?: SkSel; pts?: string[]; box?: { minX: number; maxX: number; minY: number; maxY: number }; base?: Record<string, P2> } | null;
   /** The erase or selection box adds to the selection (Shift). */
   additive?: boolean;
   /** Ask the view to switch to the Select tool. */
@@ -110,22 +110,43 @@ function chainLast(sk: Sketch, c: Chain): { end: End; p: P2 } {
   return { end: pinEnd(c.start), p: posOf(sk, c.start.id, c.start.p) };
 }
 
-/** Snap the pointer for the tool (the chain's first point closes it once it has two segments). */
-export function snapFor(s: ToolState, raw: P2, env: Env, mods: Mods = NO_MODS, exclude: string[] = []): Snap {
-  const sk = env.sk();
-  const c = s.chain;
-  const last = c ? chainLast(sk, c).p : s.arc.a && !s.arc.b ? s.arc.a.p : null;
-  return snapPoint(raw, {
+/** What snapping needs for this gesture (Shift: no snapping but the grid; Alt: not the grid either). */
+function snapCtx(env: Env, mods: Mods, exclude: string[]): SnapCtx {
+  return {
     mmPerPx: env.mmPerPx,
-    targets: snapTargets(sk, { exclude, underlay: env.underlay }),
-    first: c?.first ? { id: c.first, p: posOf(sk, c.first, c.start.p) } : null,
-    canClose: !!c && c.n >= 2,
-    last,
-    shift: mods.shift,
-    noSmart: mods.alt || !env.smart,
+    targets: snapTargets(env.sk(), { exclude, under: env.under }),
+    noSmart: mods.shift || mods.alt || !env.smart,
     free: mods.alt,
     grid: (x) => env.grid(x, mods.alt),
+  };
+}
+
+/** Snap the pointer for the tool (the chain's first point closes it once it has two segments). */
+export function snapFor(s: ToolState, raw: P2, env: Env, mods: Mods = NO_MODS): Snap {
+  const sk = env.sk();
+  const c = s.chain;
+  const from: From[] = [];
+  if (c) {
+    const l = chainLast(sk, c);
+    from.push({ p: l.p, prev: typeof l.end === 'string' ? linesAt(sk, l.end) : [] });
+  } else if (s.arc.a && !s.arc.b) from.push({ p: s.arc.a.p, prev: s.arc.a.id ? linesAt(sk, s.arc.a.id) : [] });
+  else if (s.tool === 'tape' && s.tape.a && !s.tape.b) from.push({ p: s.tape.a, prev: [] });
+  return snapPoint(raw, {
+    ...snapCtx(env, mods, []),
+    first: c?.first ? { id: c.first, p: posOf(sk, c.first, c.start.p) } : null,
+    canClose: !!c && c.n >= 2,
+    from,
   });
+}
+
+/** Snap a point being dragged: to points, its lines square, level or parallel, and in line with where it was. */
+function snapDragged(id: string, start: P2, raw: P2, env: Env, mods: Mods): Snap {
+  const sk = env.sk();
+  const from: From[] = segsAt(sk, id).flatMap((g) => {
+    const o = otherEnd(sk, g, id);
+    return sk.segs[g].k === 'line' && o !== id ? [{ p: posOf(sk, o, start), prev: linesAt(sk, o, id) }] : [];
+  });
+  return snapPoint(raw, { ...snapCtx(env, mods, [id]), from, start });
 }
 
 const cons = (env: Env) => (env.cons ? { cons: true } : undefined);
@@ -384,6 +405,11 @@ export function setHandle(sk: Sketch, seg: string, end: 'a' | 'b', h: P2) {
   return true;
 }
 
+const boxOf = (sk: Sketch, pts: string[]) => {
+  const b = bounds(sk, pts)!;
+  return { minX: b.min.x, maxX: b.max.x, minY: b.min.y, maxY: b.max.y };
+};
+
 function selectStep(s: ToolState, ev: ToolEv, env: Env, mods: Mods): ToolState {
   const tol = 10 * env.mmPerPx;
   const sel = env.sel?.() ?? EMPTY;
@@ -411,8 +437,7 @@ function selectStep(s: ToolState, ev: ToolEv, env: Env, mods: Mods): ToolState {
     const now = inSel ? sel : item;
     if (!inSel) setSel(item);
     const pts = selPts(sk, now);
-    const b = bounds(sk, pts)!;
-    return { ...s, drag: { pt: h?.kind === 'pt' && pts.length === 1 ? h.id : '', start: ev.p, moved: false, item, pts, mid: { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 } } };
+    return { ...s, drag: { pt: h?.kind === 'pt' && pts.length === 1 ? h.id : '', start: ev.p, moved: false, item, pts, box: boxOf(sk, pts) } };
   }
   if (ev.t === 'drag' && s.box) return { ...s, box: { a: s.box.a, b: ev.p } };
   if (ev.t === 'drag' && s.drag?.handle) {
@@ -423,30 +448,19 @@ function selectStep(s: ToolState, ev: ToolEv, env: Env, mods: Mods): ToolState {
     return { ...s, drag: { ...s.drag, moved: true } };
   }
   if (ev.t === 'drag' && s.drag?.pts) {
-    const g = s.drag;
+    const g = s.drag, pts = s.drag.pts;
     let dx = ev.p.x - g.start.x, dy = ev.p.y - g.start.y;
-    // Shift: along one axis
-    if (mods.shift) Math.abs(dx) >= Math.abs(dy) ? (dy = 0) : (dx = 0);
-    let snap: Snap | null = null;
+    let snap: Snap;
     if (g.pt) {
-      // one point: it snaps itself (to everything but its own lines' middles)
-      const from = g.base?.[g.pt] ?? g.start;
-      snap = snapFor({ ...s, chain: null }, { x: from.x + dx, y: from.y + dy }, env, { shift: false, alt: mods.alt }, g.pts);
+      // one point: it snaps itself (to everything but its own lines)
+      const from = g.base?.[g.pt] ?? posOf(sk, g.pt, g.start);
+      snap = snapDragged(g.pt, from, { x: from.x + dx, y: from.y + dy }, env, mods);
       dx = snap.p.x - from.x;
       dy = snap.p.y - from.y;
     } else {
-      // the selection's middle snaps
-      snap = snapFor({ ...s, chain: null }, { x: g.mid!.x + dx, y: g.mid!.y + dy }, env, { shift: false, alt: mods.alt }, g.pts);
-      if (snap.kind === 'grid' || snap.kind === 'free') {
-        dx = env.grid(dx, mods.alt);
-        dy = env.grid(dy, mods.alt);
-      } else {
-        dx = snap.p.x - g.mid!.x;
-        dy = snap.p.y - g.mid!.y;
-      }
-      if (mods.shift) Math.abs(ev.p.x - g.start.x) >= Math.abs(ev.p.y - g.start.y) ? (dy = 0) : (dx = 0);
+      // the selection: its middle onto a point, or its sides and middle into line
+      ({ dx, dy, snap } = snapMove(g.box ?? boxOf(sk, pts), dx, dy, snapCtx(env, mods, pts)));
     }
-    const pts = g.pts!;
     const base = g.base ?? Object.fromEntries(pts.map((id) => [id, { x: sk.pts[id].x, y: sk.pts[id].y }]));
     env.preview((x) => void movePts(x, pts, dx, dy));
     return { ...s, drag: { ...g, moved: true, base }, snap };

@@ -1633,9 +1633,10 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-origin { stroke: #9a927f; fill: none; }
 .sk-axis { stroke: #e0a21b; fill: none; }
 .sk-axis-label { fill: #b07c0a; font-weight: 600; }
-.sk-underlay path { fill: rgba(120, 132, 150, 0.08); stroke: #a9b2bf; }
-/* a sketch on a board's face (Workshop): the board itself underneath, in its material's tone, its shapes as holes */
-.sk-underlay path.sk-board { fill: rgba(196, 160, 110, 0.18); stroke: #9a7b52; }
+.sk-underlay path:not(.sk-board, .sk-board-line) { fill: rgba(120, 132, 150, 0.08); stroke: #a9b2bf; }
+/* a sketch on a board's face (Workshop): the board itself underneath, as its face view shows it */
+.sk-board { fill-opacity: 0.55; }
+.sk-board-line { fill: none; }
 .sk-region { fill: rgba(31, 184, 172, 0.12); }
 .sk-seg { fill: none; stroke: #2a3340; stroke-linecap: round; stroke-linejoin: round; }
 .sk-seg.cut { stroke: #b07c0a; }
@@ -1651,6 +1652,9 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-handle-line { stroke: #6b8fd6; fill: none; }
 .sk-handle { fill: white; stroke: #2f6feb; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .sk-snap { fill: none; stroke: #2f6feb; }
+/* the lines a snap was found on: the way the point lies, and the line of the design it runs with (or square to) */
+.sk-guide { fill: none; stroke: #2f6feb; }
+.sk-guide.ref { stroke-opacity: 0.35; stroke-linecap: round; }
 /* the halo in the text's own size (milestone 143, REPORT.md #8): inside the sketch's SVG a px is a mm, so 3px was a
    blotch about three times the letters' height */
 .sk-snap-label, .sk-dim-text { fill: #2f6feb; font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 0.22em; stroke-linejoin: round; }

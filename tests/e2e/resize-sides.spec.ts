@@ -117,3 +117,53 @@ test("a box's wall has the arrow of its own height only: its width is the box's"
   void wall;
   expect(errors).toEqual([]);
 });
+
+// The owner, 22 December 2026, with a picture of a board run through two walls, its top a little under theirs: "resizing
+// should snap to edges even when board is crossing snapping point from one axis"
+test('a board crossing a wall: its height arrow snaps to the wall’s top, and with Shift it does not', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await pickMaterial(page, 'ply-3');
+  await page.getByTestId('start-go').click();
+  const id = await S<string>(page, () => {
+    const cf = (window as any).__cutforge;
+    let id = '';
+    cf.store.getState().apply((d: any) => {
+      const base = cf.ops.addRootPanel(d, -100, 75, 200, 150);
+      cf.ops.solve(d);
+      cf.ops.addPlacedPanel(d, { host: base, face: 1, x: 100, y: 0, rot: 90, pose: 'standing', side: 1 }, 150, 90);
+      id = cf.ops.addPlacedPanel(d, { host: base, face: 1, x: 30, y: 70, rot: 0, pose: 'standing', side: 1 }, 120, 60);
+    });
+    cf.store.getState().select({ kind: 'panel', id });
+    return id;
+  });
+  await S(page, () => (window as any).__cutforge.setCamera([60, 120, 420], [0, 45, 0]));
+  await page.waitForTimeout(400);
+  await page.keyboard.press('3');
+  const height = async () => (await design(page)).panels[id].h as number;
+  /** Drag the height arrow until the board would be `to` high. */
+  const pullTo = async (to: number, shift: boolean) => {
+    await expect.poll(() => handle(page, 'pp-height')).not.toBeNull();
+    const h = await height();
+    const at = (await handle(page, 'pp-height'))!;
+    // on screen, a millimetre of its height
+    const a = await onFace(page, id, 60, 0), b = await onFace(page, id, 60, h);
+    const mm = { x: (b.x - a.x) / h, y: (b.y - a.y) / h }, L = Math.hypot(mm.x, mm.y);
+    const grab = { x: at.x + (mm.x / L) * 22, y: at.y + (mm.y / L) * 22 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    if (shift) await page.keyboard.down('Shift');
+    for (let k = 1; k <= 8; k++) await page.mouse.move(grab.x + (mm.x * (to - h) * k) / 8, grab.y + (mm.y * (to - h) * k) / 8);
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+  };
+  await pullTo(88, true);
+  expect(await height()).not.toBeCloseTo(90, 3);
+  expect(Math.abs((await height()) - 88)).toBeLessThan(1.8);
+  await page.keyboard.press('Control+z');
+  expect(await height()).toBeCloseTo(60, 6);
+  await pullTo(88, false);
+  expect(await height()).toBeCloseTo(90, 6);
+  expect(errors).toEqual([]);
+});

@@ -2,10 +2,10 @@
 // overridden with shift)"): the side across stays put; the side pulled snaps to the host's edges and the boards
 // around it, Shift: not.
 import { describe, expect, it } from 'vitest';
-import { addDividerLine, addPlacedPanel, addRootPanel, createDesign, solve } from '../src/model/ops';
+import { addDividerLine, addPlacedPanel, addRootPanel, autoConnect, createDesign, growPanel, solve } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
 import { toWorld } from '../src/model/frame';
-import { resizableFromAnySide, resizeFrom, resizeSides, snapSize } from '../src/model/resize';
+import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, snapSize } from '../src/model/resize';
 import type { Design } from '../src/model/types';
 
 const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
@@ -106,5 +106,53 @@ describe('from any side', () => {
     const [a, b] = corners(d, id);
     expect(b[0]).toBeCloseTo(b0[0], 2);
     expect(b[0] - a[0]).toBeCloseTo(130, 2);
+  });
+});
+
+// The owner, 22 December 2026: "resizing should snap to edges even when board is crossing snapping point from one axis"
+// (a board run through two walls, its top a little under theirs).
+describe('a board that touches or crosses others', () => {
+  /** A 90-high wall across a 200 × 150 base at x = 100, and a 200-long board standing at y = 70, through it and past it. */
+  function crossed() {
+    const d = createDesign(PLY);
+    const base = addRootPanel(d, 0, 0, 200, 150);
+    solve(d);
+    const wall = addPlacedPanel(d, { host: base, face: 1, x: 100, y: 0, rot: 90, pose: 'standing', side: 1 }, 150, 90)!;
+    const id = addPlacedPanel(d, { host: base, face: 1, x: 30, y: 70, rot: 0, pose: 'standing', side: 1 }, 120, 60)!;
+    solve(d);
+    autoConnect(d);
+    return { d, base, wall, id };
+  }
+
+  it('its top snaps to the top of the wall it runs through; not with Shift, not out of reach', () => {
+    const { d, id } = crossed();
+    expect(resizeFrom(d, id, 'top', 87.5, 4)).toBeCloseTo(90, 6);
+    expect(resizeFrom(d, id, 'top', 87.5, 0)).toBeCloseTo(87.5, 6);
+    expect(resizeFrom(d, id, 'top', 80, 4)).toBeCloseTo(80, 6);
+  });
+
+  it('its ends snap to both faces of that wall, pulled back over it', () => {
+    const { d, wall, id } = crossed();
+    // the board starts at x = 30; the wall is 3 mm thick, with one face at x = 100
+    const q = d.panels[wall], xs = [0, 3].map((z) => toWorld(q.frame, 0, 0, z)[0] - toWorld(d.panels[id].frame, 0, 0)[0]).sort((m, n) => m - n);
+    expect(xs[1] - xs[0]).toBeCloseTo(3, 6);
+    expect(snapSize(d, d.panels[id], 'right', xs[0] - 1, 4)).toBeCloseTo(xs[0], 6);
+    expect(snapSize(d, d.panels[id], 'right', xs[1] + 1, 4)).toBeCloseTo(xs[1], 6);
+  });
+
+  it('a wall somewhere else on the base is no target for its height', () => {
+    const { d, base, id } = crossed();
+    addPlacedPanel(d, { host: base, face: 1, x: 10, y: 0, rot: 90, pose: 'standing', side: 1 }, 40, 75);
+    solve(d);
+    expect(resizeFrom(d, id, 'top', 74, 4)).toBeCloseTo(74, 6);
+  });
+
+  it('a wall grown on the base: its height snaps to the board it meets, and does not cling to its own', () => {
+    const { d, base } = crossed();
+    const w = growPanel(d, base, 'e0', { height: 60, angle: 90, dir: 'up', kind: 'finger' })!.panelId;
+    autoConnect(d);
+    // it starts under the 3 mm base, the other wall on top of it: level at 93
+    expect(pullHeight(d, w, 91, 4)).toBeCloseTo(93, 6);
+    expect(pullHeight(d, w, 91, 4)).toBeCloseTo(91, 6);
   });
 });

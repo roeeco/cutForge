@@ -3963,3 +3963,8 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Folded nets whose parts touch, with the kerf taken off (22 December 2026) ✅
 - Kerf compensation no longer refuses a folded net whose outline touches or nearly touches itself (`src/export/buffer.ts`); 20 shapes on three boards, three nets each, in `tests/netLines.test.ts`. The gable carton's golden changed by one cut 0.35 mm longer. Not cut on stock yet.
 - A face laid out in flat parts (one with a hole in it) is no longer cut apart where they join.
+
+## Sketches and moved boards snap to the rest of the design (22 December 2026) ✅
+- A sketch on a face shows the other boards, and snaps to middles, centres, right angles, parallels, edges and line-ups; Shift lets go (DECISIONS.md; `tests/sketchSnap.test.ts`, `tests/e2e/sketch-snap.spec.ts`).
+- A board moved end first lands on the wall it meets and is joined to it (`tests/planesnap.test.ts`, `tests/e2e/move-joins.spec.ts`).
+- A board pulled taller or longer snaps to the tops, ends and faces of the boards it touches or crosses (`tests/resize.test.ts`, `tests/e2e/resize-sides.spec.ts`).

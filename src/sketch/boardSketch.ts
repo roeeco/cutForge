@@ -7,8 +7,15 @@
 // the sketch mirrored back when it is written.
 import type { Design, DetailOp, P2, SketchGraph } from '../model/types';
 import { addPlacedOutline, newId } from '../model/ops';
-import { panelNotches, panelOutline } from '../model/geometry';
+import { detailInstances, panelNotches, panelOutline } from '../model/geometry';
 import { instancePolys } from '../model/outline';
+import { isCurveKey, panelEdges } from '../model/edges';
+import { onionSkin, type Onion } from '../model/onion';
+import { panelPiece } from '../model/pieces';
+import { snapContext } from '../model/snap';
+import { flattenContour } from '../geom/vec';
+import type { Op } from '../geom/types';
+import { ringsUnder, type Under } from './snap';
 import { scaleSketch } from './ops';
 import { sketchRegion } from './regions';
 import { graphShape } from './cutforge';
@@ -44,6 +51,54 @@ export function boardUnderlay(d: Design, b: Pick<BoardSketch, 'panelId' | 'mirro
   const rings: P2[][] = [panelOutline(p, panelNotches(d, p))];
   for (const dt of p.details) for (const inst of instancePolys(dt)) rings.push(...inst.polys);
   return rings.map((r) => r.map((q) => boardToSketch(b.mirror, q)));
+}
+
+/** The board under the sketch as its face view shows it: its lines as they are cut, where the other boards meet it, and what of these the sketch snaps to. All in sketch coordinates. */
+export type BoardFace = { lines: { op: Op; outer: boolean; closed: boolean; pts: P2[] }[]; onion: Onion[]; under: Under };
+
+/** A drawn shape with more corners than this (lettering, a traced picture) is snapped to as a box only. */
+const MANY = 64;
+
+export function boardFace(d: Design, b: Pick<BoardSketch, 'panelId' | 'mirror'>): BoardFace {
+  const p = d.panels[b.panelId];
+  const under: Under = { points: [], mids: [], centres: [], lines: [], align: [], boxes: [] };
+  if (!p) return { lines: [], onion: [], under };
+  const at = (q: P2) => boardToSketch(b.mirror, q);
+  const lines = panelPiece(d, p.id).contours.map((c) => ({ op: c.op, outer: c.role === 'outer', closed: c.contour.closed, pts: flattenContour(c.contour, 0.01).map(at) }));
+  const onion = onionSkin(d, p.id).map((o) => ({ id: o.id, pts: o.pts.map(at) }));
+
+  // the board's plain sides and centre first: with finger joints, a side's middle is on no line that is cut
+  for (const e of panelEdges(p)) {
+    if (isCurveKey(e.key)) continue;
+    const l = { a: at(e.a), b: at(e.b) };
+    under.lines.push(l);
+    under.points.push(l.a, l.b);
+    under.mids.push({ x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 });
+  }
+  under.centres.push(at({ x: p.w / 2, y: p.h / 2 }));
+  for (const dt of p.details) for (const i of detailInstances(dt)) under.centres.push(at({ x: i.cx, y: i.cy }));
+  // what lines up: as when a shape is moved on this face (the teeth of a joint are left out)
+  const ctx = snapContext(d, p.id, new Set());
+  under.align.push(...(ctx?.points ?? []).map(at));
+  under.boxes.push(...(ctx?.boxes ?? []).map((x) => (b.mirror ? { ...x, minX: -x.maxX, maxX: -x.minX } : x)));
+  const add = (r: Under, o: { align: boolean }) => {
+    under.points.push(...r.points);
+    under.mids.push(...r.mids);
+    under.lines.push(...r.lines);
+    if (!o.align) return;
+    under.centres.push(...r.centres);
+    under.align.push(...r.align);
+  };
+  for (const l of lines) {
+    if (!l.closed) {
+      if (l.pts.length === 2) under.lines.push({ a: l.pts[0], b: l.pts[1] });
+      continue;
+    }
+    const r = ringsUnder([l.pts]);
+    if (r.points.length <= MANY || l.outer) add(r, { align: !l.outer });
+  }
+  add(ringsUnder(onion.map((o) => o.pts)), { align: true });
+  return { lines, onion, under };
 }
 
 /** The sketch in the board's own coordinates (a copy). */

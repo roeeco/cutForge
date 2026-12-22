@@ -10,7 +10,11 @@ import { sketchRegion, openEnds } from '../../sketch/regions';
 import { allCuts, cutPieces, segPoints, trimmedSegPoints } from '../../sketch/flatten';
 import { bounds, selPts } from '../../sketch/model';
 import { underlay } from '../underlay';
-import { boardUnderlay } from '../../sketch/boardSketch';
+import { boardFace, boardUnderlay, type BoardFace } from '../../sketch/boardSketch';
+import { OnionLayer } from '../../views/OnionLayer';
+import { boardTintCss } from '../../views/palette';
+import { LAYERS } from '../../export/layers';
+import { pieceRoot } from '../../model/pieces';
 import { kernelNow } from '../kernel';
 import { SketchRail } from './sketch2d/SketchRail';
 import { SketchOverlay, sketchViewInfo, useSketchPointer } from './sketch2d/useSketchPointer';
@@ -157,21 +161,31 @@ function HandlesLayer({ draft, px, sel }: { draft: SketchGraph; px: number; sel:
   );
 }
 
-function UnderlayLayer({ px }: { px: number }) {
+function UnderlayLayer({ px, face }: { px: number; face: BoardFace | null }) {
   const k = useStore((s) => s.sketch);
   const sc = useStore((s) => s.design.sculpt);
   const d = useStore((s) => s.design);
   const ready = useStore((s) => s.sculpt.ready);
   const under = useMemo(() => (k?.rigid && ready ? underlay(sc, k.shapeId, k.M) : []), [sc, k?.shapeId, k?.M, k?.rigid, ready]);
-  // a sketch on a board's face (Workshop): the board and its shapes underneath
-  const board = useMemo(() => (k?.board ? boardUnderlay(d, k.board) : []), [d, k?.board?.panelId, k?.board?.mirror]);
+  // a sketch on a board's face (Workshop) shows the face as its own view does: the board's lines as they are cut, and
+  // where the other boards meet it
+  const id = k?.board?.panelId;
+  const tint = useMemo(() => {
+    if (!id || !d.panels[id]) return undefined;
+    const root = pieceRoot(id);
+    return boardTintCss(d, root, Math.max(0, d.order.indexOf(root)));
+  }, [d, id]);
   return (
-    <g className="sk-underlay" pointerEvents="none" data-testid="sketch-underlay">
-      {under.map((u) => (
-        <path key={u.id} d={u.rings.map((r) => path(r, true)).join('')} strokeWidth={px * 1.2} fillRule="evenodd" />
-      ))}
-      {board.length > 0 && <path className="sk-board" d={board.map((r) => path(r, true)).join('')} strokeWidth={px * 1.2} fillRule="evenodd" data-testid="sketch-board-underlay" />}
-    </g>
+    <>
+      <g className="sk-underlay" pointerEvents="none" data-testid="sketch-underlay">
+        {under.map((u) => (
+          <path key={u.id} d={u.rings.map((r) => path(r, true)).join('')} strokeWidth={px * 1.2} fillRule="evenodd" />
+        ))}
+        {face && <path className="sk-board" d={face.lines.filter((l) => l.outer).map((l) => path(l.pts, true)).join('')} fill={tint} fillRule="evenodd" stroke={LAYERS.cut.hex} strokeWidth={px * 1.2} data-testid="sketch-board-underlay" />}
+        {face?.lines.map((l, i) => (l.outer ? null : <path key={`l${i}`} className="sk-board-line" d={path(l.pts, l.closed)} stroke={LAYERS[l.op].hex} strokeWidth={px} />))}
+      </g>
+      {face && <OnionLayer d={d} onion={face.onion} toSvg={toSvg} px={px} />}
+    </>
   );
 }
 
@@ -200,7 +214,9 @@ export function SketchView2D() {
   const view = useViewBox(svgRef, k.board ? `sketch:board:${k.board.panelId}:${k.board.side}` : `sketch:${k.shapeId ?? 'new'}`, initial);
   const { vb, setVB, mmPerPx, onWheel, zoom, fit } = view;
   const px = mmPerPx();
-  const ptr = useSketchPointer(view);
+  const design = useStore((s) => s.design);
+  const face = useMemo(() => (k.board ? boardFace(design, k.board) : null), [design, k.board?.panelId, k.board?.mirror]);
+  const ptr = useSketchPointer(view, face?.under ?? null);
   useEffect(() => {
     sketchViewInfo.canvas = svgRef.current;
     return () => void (sketchViewInfo.canvas = null);
@@ -235,7 +251,7 @@ export function SketchView2D() {
       <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" onWheel={onWheel} onPointerDown={ptr.onDown} onPointerMove={ptr.onMove} onDoubleClick={ptr.onDouble} onContextMenu={(e) => e.preventDefault()} className={`sk-canvas tool-${k.tool}`} data-testid="sketch-canvas">
         <GridLayer vb={vb} px={px} step={gridStep} />
         <AxisLayer px={px} vb={vb} />
-        <UnderlayLayer px={px} />
+        <UnderlayLayer px={px} face={face} />
         <SketchLayers draft={k.draft} px={px} sel={k.sel} />
         <SketchOverlay ptr={ptr} px={px} />
         <SelectionLayer view={view} px={px} />

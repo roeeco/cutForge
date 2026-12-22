@@ -77,7 +77,7 @@ import { panelsCutBy, removedByCut, throughHits, type ThroughHit } from '../mode
 import polygonClipping from 'polygon-clipping';
 import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
-import { resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
+import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, type ResizeSide } from '../model/resize';
 import type { Job } from '../ui/jobs';
 import { useStageJobs } from '../ui/stageJobs';
 import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
@@ -186,7 +186,7 @@ const IDM = new THREE.Matrix4();
 
 // Moving a panel sticks to other panels' planes (flush faces, edges in line): lines per design and moving set, kept for the drag
 const flushCache = new WeakMap<Design, Map<string, { moving: Seg[]; targets: Seg[] }>>();
-function flushMove(base: Design, ids: string[], F: Frame, dx: number, dy: number, tol: number) {
+function flushMove(base: Design, ids: string[], F: Frame, dx: number, dy: number, tol: number, ev?: { altKey: boolean } | null) {
   const key = `${ids.join(',')}|${F.o.join(',')}|${F.u.join(',')}|${F.v.join(',')}`;
   let m = flushCache.get(base);
   if (!m) flushCache.set(base, (m = new Map()));
@@ -196,7 +196,7 @@ function flushMove(base: Design, ids: string[], F: Frame, dx: number, dy: number
     lines = { moving: planeLines(base, F, (id) => movers.has(id)), targets: planeLines(base, F, (id) => !movers.has(id)) };
     m.set(key, lines);
   }
-  return snapFlush(lines.moving, lines.targets, dx, dy, tol);
+  return snapFlush(lines.moving, lines.targets, dx, dy, tol, (x) => snap(x, ev));
 }
 const NO_RAYCAST = () => null;
 
@@ -368,7 +368,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         const p = ray(ev.clientX, ev.clientY, g.plane);
         if (!p) return;
         const l = toLocal(g.H, p);
-        const fl = noSmartSnap(ev) ? null : flushMove(st.txnBase ?? st.design, [g.id], g.H, l.x - g.start.x, l.y - g.start.y, tolAt(p) * 1.5);
+        // Shift, as Alt, moves it without snapping to the boards around it (the grid stays)
+        const fl = noSmartSnap(ev) || boardFree(ev) ? null : flushMove(st.txnBase ?? st.design, [g.id], g.H, l.x - g.start.x, l.y - g.start.y, tolAt(p) * 1.5, ev);
         const dx = fl ? fl.dx : snap(l.x - g.start.x, ev), dy = fl ? fl.dy : snap(l.y - g.start.y, ev);
         st.preview((d) => movePlaced(d, g.id, dx, dy));
       } else if (g.kind === 'shape-draw') {
@@ -419,12 +420,13 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       } else if (g.kind === 'panel-move') {
         const p = ray(ev.clientX, ev.clientY, g.plane);
         if (!p) return;
-        // snap to other floor panels' corners and edges (Alt: off), otherwise to the grid
+        // snap to other floor panels' corners and edges (Shift or Alt: off), otherwise to the grid
         const raw = [p[0] - g.start[0], p[2] - g.start[2]];
         const base = st.txnBase ?? st.design;
         // flush against other panels first (floor-local y runs along −Z), then corners and edges of floor panels
-        const fl = noSmartSnap(ev) ? null : flushMove(base, g.ids ?? [g.id], FLOOR_FRAME, raw[0], -raw[1], tolAt(p) * 1.5);
-        const sn = fl || noSmartSnap(ev) ? null : snapFloor(base, g.id, raw[0], raw[1], tolAt(p));
+        const free = noSmartSnap(ev) || boardFree(ev);
+        const fl = free ? null : flushMove(base, g.ids ?? [g.id], FLOOR_FRAME, raw[0], -raw[1], tolAt(p) * 1.5, ev);
+        const sn = fl || free ? null : snapFloor(base, g.id, raw[0], raw[1], tolAt(p));
         const dx = fl ? fl.dx : sn ? sn.dx : snap(raw[0], ev), dz = fl ? -fl.dy : sn ? sn.dz : snap(raw[1], ev);
         st.preview((d) => {
           for (const id of g.ids ?? [g.id]) movePanel(d, id, dx, dz);
@@ -3090,8 +3092,9 @@ function FloorGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Mat
       onMove={(du, dv, ev) => {
         const base = st().txnBase ?? st().design;
         let dx = u[0] * du + v[0] * dv, dz = u[2] * du + v[2] * dv;
-        const fl = ev && !noSmartSnap(ev) ? flushMove(base, [p.id], FLOOR_FRAME, dx, -dz, tolAt(at) * 1.5) : null;
-        const sn = !fl && ev && !noSmartSnap(ev) ? snapFloor(base, p.id, dx, dz, tolAt(at)) : null;
+        const smart = !!ev && !noSmartSnap(ev) && !boardFree(ev);
+        const fl = smart ? flushMove(base, [p.id], FLOOR_FRAME, dx, -dz, tolAt(at) * 1.5, ev) : null;
+        const sn = !fl && smart ? snapFloor(base, p.id, dx, dz, tolAt(at)) : null;
         if (fl) [dx, dz] = [fl.dx, -fl.dy];
         else if (sn) [dx, dz] = [sn.dx, sn.dz];
         else if (ev) [dx, dz] = [snap(dx, ev), snap(dz, ev)];
@@ -3157,7 +3160,7 @@ function PlacedGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Ma
         // flush against other panels' faces first; else the footprint corner nearest a target snaps onto it
         // Shift, as Alt, moves it without snapping to the face's targets (the grid stays)
         const smart = !!ev && !noSmartSnap(ev) && !boardFree(ev);
-        const fl = smart ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5) : null;
+        const fl = smart ? flushMove(base, [p.id], H, du, dv, tolAt(at) * 1.5, ev) : null;
         if (fl) [dx, dy] = [fl.dx, fl.dy];
         else if (smart && targets) {
           let best: { x: number; y: number; d: number } | null = null;
@@ -3226,7 +3229,6 @@ function GroupGizmo({ d, ids, tolAt }: { d: Design; ids: string[]; tolAt: (p: V3
   // the middle of the group, on top of it
   const pts = ids.map((id) => toWorld(d.panels[id].frame, d.panels[id].w / 2, d.panels[id].h / 2, tOf(d, id)));
   const at: V3 = [0, 1, 2].map((k) => pts.reduce((a, q) => a + q[k], 0) / pts.length) as V3;
-  void tolAt;
   return (
     <Gizmo
       at={at}
@@ -3235,7 +3237,9 @@ function GroupGizmo({ d, ids, tolAt }: { d: Design; ids: string[]; tolAt: (p: V3
       n={frameNormal(F)}
       modes={['pad', 'x', 'y']}
       onMove={(du, dv, ev) => {
-        const dx = ev ? snap(du, ev) : du, dy = ev ? snap(dv, ev) : dv;
+        // together, as one board does: against the boards around them (Shift or Alt: off), otherwise to the grid
+        const fl = ev && !noSmartSnap(ev) && !boardFree(ev) ? flushMove(st().txnBase ?? st().design, ids, F, du, dv, tolAt(at) * 1.5, ev) : null;
+        const dx = fl ? fl.dx : ev ? snap(du, ev) : du, dy = fl ? fl.dy : ev ? snap(dv, ev) : dv;
         st().preview((dd) => {
           for (const id of ids) {
             if (dd.panels[id]?.place) movePlaced(dd, id, dx, dy);
@@ -3383,7 +3387,7 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const th = tOf(d, p.id);
   const off = Math.max(8, 0.07 * Math.max(p.w, p.h));
   const st = useStore.getState;
-  const resize = (w?: number, h?: number) => st().preview((x) => setPanelSize(x, p.id, w, h));
+  const resize = (w: number) => st().preview((x) => setPanelSize(x, p.id, w, undefined));
   // dimension lines run along the bottom and left edges, just outside the panel, on its far face
   const Wv = (x: number, y: number) => W(m, p.frame, x, y, th);
   const u = Wdir(m, p.frame.u), v = Wdir(m, p.frame.v);
@@ -3392,7 +3396,10 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   // a board on another board or on the floor (not a wall, not a divider): an arrow on each side, the side across from
   // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
   const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
-  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, g && !g.shift ? SNAP_PX * g.mmPerPx : 0));
+  const reach = (g?: PushDrag) => (g && !g.shift && st().viewPrefs.snap ? SNAP_PX * g.mmPerPx : 0);
+  const pull = (side: ResizeSide) => (v: number, g?: PushDrag) => st().preview((x) => void resizeFrom(x, p.id, side, v, reach(g)));
+  // a wall grown on another, or a divider: its height snaps to the boards it touches in the same way
+  const pullTop = (h: number, g?: PushDrag) => st().preview((x) => void pullHeight(x, p.id, h, reach(g)));
   const any = sides.length > 0;
   // a board grown on another takes its width from the edge it stands on, and a divider from the boards at its ends: no
   // arrow or field here that would resize something else than what is selected (the card says where the width is set)
@@ -3409,12 +3416,12 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   const stated = box && box.baseId === p.id && (d.sizeAs ?? 'outside') !== 'outside' ? { w: statedField(d, box.id, 'w'), d: statedField(d, box.id, 'd') } : null;
   const dimK = (k: 'w' | 'd' | 'h', inside: unknown) => (inside ? t('dim.stated', { k: t(`dim.${k}`), as: t(`dim.as.${d.sizeAs === 'crease' ? 'crease' : 'inside'}`) }) : t(`dim.${k}`));
   const pushPull = (testId: string, q: { x: number; y: number }, axis: V3, value: number, offset: number, onPreview: (v: number, g?: PushDrag) => void) => (
-    <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any} />
+    <PushPull at={W(m, p.frame, q.x, q.y, th / 2)} axis={axis} value={value} offset={offset} min={5} onPreview={onPreview} onCommit={() => st().commit()} onCancel={() => st().cancel()} testId={testId} snaps={any || testId === 'pp-height'} />
   );
   return (
     <>
-      {ownWidth && pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : (w) => resize(w, undefined))}
-      {pushPull('pp-height', pp.height, v, p.h, pp.height.y - p.h, any ? pull('top') : (h) => resize(undefined, h))}
+      {ownWidth && pushPull('pp-width', pp.width, u, p.w, pp.width.x - p.w, any ? pull('right') : resize)}
+      {pushPull('pp-height', pp.height, v, p.h, pp.height.y - p.h, any ? pull('top') : pullTop)}
       {sides.includes('left') && pushPull('pp-left', pp.left, v3mul(u, -1), p.w, -pp.left.x, pull('left'))}
       {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
       {dims && !grazing && (
