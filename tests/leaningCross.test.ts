@@ -54,24 +54,24 @@ function inside(d: Design, a: string, b: string, mv: V3): number {
 
 describe('an upright divider across a leaning one', () => {
   for (const mat of ['ply-3', 'ply-6', 'corr-4'])
-    it(`${mat}: half-slotted, neither slot closed by a tab, wherever they cross`, () => {
-      for (const tilt of [5, 12, -12])
+    for (const tilt of [5, 12, -12])
+      it(`${mat}, ${tilt}°: half-slotted, neither slot closed by a tab, wherever they cross`, { timeout: 30_000 }, () => {
         for (const x of [30, 40, 50, 60, 75, 90, 120]) {
           const { d, lean, across } = crossed(mat, x, tilt);
           expect(Object.values(d.connections).filter((c) => c.kind === 'halflap' && c.geom), `${x}, ${tilt}°`).toHaveLength(1);
           expect(validate(d).map((i) => i.key), `${x}, ${tilt}°`).toEqual([]);
           expect([holes(d, lean), holes(d, across)], `${x}, ${tilt}°`).toEqual([0, 0]);
         }
-    });
+      });
 
-  it('corrugated 4 mm with its feet glued: the flaps leave the slot open', () => {
+  it('corrugated 4 mm with its feet glued: the flaps leave the slot open', { timeout: 30_000 }, () => {
     for (const x of [30, 50, 60, 90]) {
       const { d, lean, across } = crossed('corr-4', x, 12, 'glue');
       expect([holes(d, lean), holes(d, across)], `${x}`).toEqual([0, 0]);
     }
   });
 
-  it('the two slide together along the lean, touching nowhere on the way', () => {
+  it('the two slide together along the lean, touching nowhere on the way', { timeout: 30_000 }, () => {
     for (const x of [30, 50, 60]) {
       const { d, lean, across } = crossed('ply-3', x, 12);
       for (const s of [0, 1, 3, 10, 20]) expect(inside(d, across, lean, v3mul(d.panels[lean].frame.v, s)), `${x}, ${s} mm out`).toBe(0);

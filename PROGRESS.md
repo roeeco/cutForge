@@ -3906,3 +3906,12 @@ Verification for the first release included English and Hebrew catalog checks, o
 - **Build from shapes:** the one gizmo that drew move, lift, scale and three rings together now draws one of them; the tiles, Solid / Hole and the jobs are beside its rail.
 - On the cut plan and face-on, both are one narrow column under the view's own bar, clear of the sheet. Quick build and Guided (not offered now) are as they were (`stage.jobs` hidden).
 - Tests: `tests/jobs.test.ts`, `tests/e2e/workshop-controls.spec.ts`; specs that expected every handle at once, or the tool on the card, changed on purpose (`editor-clarity`, `turn`, `resize-sides`, `endings`, `refine`, `through`, `workshop-m3`, `boards`, `gizmo`, `polygon`, `maintenance`).
+
+## A divider across a leaning one (22 December 2026)
+
+- **Found through** a failing browser test (`turn.spec`): it expected plywood to refuse a divider across a leaning one.
+  Since 7a the two are half-slotted, so the edit is made; card and thin corrugated still refuse it.
+- **Fixed:** the foot of the crossing divider was laid out round upright boards only (`footprints`), so a tab or a glued
+  foot flap could close the slot's mouth in the cut piece, unreported (`leaningAcross`, `leanPath` in `dividerJoints.ts`).
+- **Tests:** `tests/leaningCross.test.ts` (slots open, the two slide together, the refusal); `turn.spec` for both stocks.
+- **Open:** a divider already crossing another still may not be leaned (`setPlacedTurn`), though stiff stock could be cut.
