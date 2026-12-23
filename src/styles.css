@@ -1709,8 +1709,10 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-actions .icon-btn.on { background: var(--accent-soft); color: var(--accent); }
 .sk-foot { position: sticky; bottom: 0; margin-block-start: 12px; margin-inline: -16px; padding: 10px 16px 14px; background: var(--surface); border-block-start: 1px solid var(--line); }
 .sk-foot .row-buttons { display: flex; gap: 8px; }
-.sk-foot .row-buttons button { flex: 0 0 auto; justify-content: center; white-space: nowrap; }
-.sk-foot .row-buttons button.primary { flex: 1; }
+/* side by side while both names fit, else each on a full line of its own; a board's long name goes on to a second line */
+.sk-foot .row-buttons button { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+.sk-foot .row-buttons button.primary { flex-grow: 999; white-space: normal; overflow-wrap: anywhere; }
+.sk-foot .row-buttons button.primary > svg { flex: none; }
 .sk-state { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; font-size: 12px; color: var(--ink-muted); }
 .sk-state.ok { color: #1c7a4a; }
 .sk-state.warn { color: #8a5a00; }
