@@ -3977,3 +3977,4 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Ctrl+D or the card's button on boards: `tests/repeatBoard.test.ts`, `tests/e2e/workshop-copies.spec.ts`.
 - A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
 - Measures on the 3D stage are drawn from the edges they are of.
+- 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).

@@ -249,7 +249,6 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
   display: flex; flex-direction: column; gap: 6px; width: max-content; padding: 6px; background: var(--surface);
   border-start-end-radius: var(--r-lg); border-end-end-radius: var(--r-lg);
 }
-.rail-strip .strip-group + .strip-group .strip-head { border-block-start: 1px solid var(--line); padding-block-start: 6px; }
 .strip-head { margin: 0 4px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
 /* the 3D shapes' figures stand clear of the strip */
 .main:has(.rail-strip) .solid-stats-bar { inset-inline-start: 306px; max-width: calc(100% - var(--dock-w) - 334px); }

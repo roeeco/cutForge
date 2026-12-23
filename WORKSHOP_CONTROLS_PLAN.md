@@ -44,6 +44,8 @@ for the sides of the parent board are not relevant … the unified gizmo in the 
 features are"; the menu for a new shape "is great and shouldnt be touched"): what a *drawn* shape does to its board is on
 its card, with *Cut through*, and the strip beside the rail holds only Move, Turn and Size. Until the ✓ the menu and the
 card both show it, and either changes it. On the cut plan and face-on there is therefore no strip, only the tool's menu.
+The same rule for 3D shapes (23 December 2026): *Solid* or *Hole* of the next shape is in the Shapes tool's menu, of a made
+one on its card.
 
 ## One piece, not islands
 

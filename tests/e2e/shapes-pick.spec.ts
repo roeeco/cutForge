@@ -88,3 +88,27 @@ test('the list: a shape made a hole, or left out of the selection; Esc stops a p
   expect(after.order.length).toBe(1);
   expect(after.holes).toEqual([cyl]);
 });
+
+// The owner, 23 December 2026: Solid or Hole is on a shape's card once it is made; a new shape's is in the tool's menu.
+test('Solid or Hole: the tool’s menu for a new shape, the card for a made one or several, not beside the rail', async ({ page }) => {
+  const [box, cyl] = await boxAndCylinder(page);
+  const card = page.getByTestId('sculpt-card');
+  await page.getByTestId('sculpt-tool-shapes').click();
+  await expect(page.getByTestId('tool-fly').getByTestId('next-hole')).toBeVisible();
+  await expect(page.getByTestId('shape-solid-hole')).toHaveCount(0);
+  await page.getByTestId('sculpt-tool-select').click();
+  await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'shape', id, ids: [id] }), cyl);
+  await expect(page.getByTestId('select-strip').getByTestId('xform-mode')).toBeVisible();
+  await expect(page.getByTestId('select-strip').getByRole('radio')).toHaveCount(3);
+  await card.getByTestId('shape-hole').click();
+  await expect(card.getByTestId('shape-hole')).toHaveAttribute('aria-checked', 'true');
+  expect((await sculpt(page)).holes).toEqual([cyl]);
+  // several: neither is on while they differ, and one press makes them all the same, one step back
+  await S(page, (ids: string[]) => (window as any).__cutforge.store.getState().select({ kind: 'shape', id: ids[1], ids }), [box, cyl]);
+  await expect(card.getByTestId('shape-solid')).toHaveAttribute('aria-checked', 'false');
+  await expect(card.getByTestId('shape-hole')).toHaveAttribute('aria-checked', 'false');
+  await card.getByTestId('shape-solid').click();
+  expect((await sculpt(page)).holes).toEqual([]);
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await sculpt(page)).holes).toEqual([cyl]);
+});

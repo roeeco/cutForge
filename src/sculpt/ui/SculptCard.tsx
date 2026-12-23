@@ -6,6 +6,7 @@ import type { Design, Shape3, V3 } from '../../model/types';
 import { NumField, Segmented, Stepper } from '../../ui/NumField';
 import { Icon } from '../../ui/icons';
 import { Pic } from '../../ui/Pictures';
+import { ChipRow } from '../../ui/RailStrip';
 import { Section } from '../../ui/Section';
 import { FocusedCard } from '../../ui/CardShell';
 import { shown, useFeature } from '../../easy/features';
@@ -83,6 +84,31 @@ function SolidHoleTiles({ hole, mixed, color, onChange, testId }: { hole: boolea
     <div className="sh-bar" role="group" aria-label={t('sculpt.tool.hole')} data-testid={`${testId}-solid-hole`}>
       {tile(false)}
       {tile(true)}
+    </div>
+  );
+}
+
+/**
+ * Workshop: Solid or Hole for the shapes on the stage, with the rest of their features (the owner, 23 December 2026).
+ * What the next shape will be is chosen in the Shapes tool's own menu.
+ */
+function KindChips({ ids }: { ids: string[] }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const shapes = ids.map((id) => d.sculpt?.shapes[id]).filter((x) => !!x);
+  const holes = shapes.filter((x) => x.hole).length;
+  const chip = (h: boolean) => ({
+    id: h ? 'hole' : 'solid',
+    swatch: <span className={h ? 'sh-swatch small hole' : 'sh-swatch small'} style={h ? undefined : { background: colorOf(d, ids[0]) }} aria-hidden />,
+    label: t(h ? 'sculpt.hole' : 'sculpt.solid'),
+    tip: `${t(h ? 'sculpt.holeShort' : 'sculpt.solidShort')}: ${t(h ? 'sculpt.holeHelp' : 'sculpt.solidHelp')}`,
+    on: h ? holes === shapes.length : holes === 0,
+    onClick: () => edit((x) => setHole(x, ids, h)),
+    testId: h ? 'shape-hole' : 'shape-solid',
+  });
+  return (
+    <div className="card-op" data-testid="card-op">
+      <ChipRow label={t('sculpt.tool.hole')} head={t(ids.length > 1 ? 'tool.theseAre' : 'tool.thisIs')} chips={[chip(false), chip(true)]} testId="shape-solid-hole" />
     </div>
   );
 }
@@ -250,7 +276,7 @@ function tileDown(e: React.PointerEvent, k: Primitive) {
   window.addEventListener('pointerup', up);
 }
 
-/** The Workshop rail is on the page: the tool's tiles, Solid or Hole and Move · Turn · Size are beside it (SculptRail.tsx). */
+/** The Workshop rail is on the page: the tool's tiles (with the next shape's Solid or Hole) and Move · Turn · Size are beside it (SculptRail.tsx). */
 const useByRail = () => shown(useFeature('stage.jobs'));
 
 type TileHover = { kind: Primitive; top: number; left?: number; right?: number };
@@ -536,7 +562,7 @@ function ShapeCard({ id }: { id: string }) {
         </button>
       </div>
       {s.locked && <p className="note" data-testid="shape-locked-note">{t('outliner.lockedNote')}</p>}
-      {!byRail && <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />}
+      {byRail ? <KindChips ids={[id]} /> : <SolidHoleTiles hole={!!s.hole} color={colorOf(d, id)} onChange={(h) => edit((x) => setHole(x, [id], h))} testId="shape" />}
       {s.hole && !parentOf(d.sculpt!, id) && d.sculpt!.order.length > 1 ? (
         <div className="combine-box" data-testid="hole-alone">
           <p className="note">{t('sculpt.holeAloneHelp')}</p>
@@ -943,6 +969,7 @@ function MultiCard({ ids }: { ids: string[] }) {
           <Icon name="trash" />
         </button>
       </div>
+      {byRail && <KindChips ids={ids} />}
       <SelectionList ids={visibleIds} />
       {ids.length > 2 && !showAll && (
         <button type="button" className="link" onClick={() => setShowAll(true)} data-testid="multi-view-all">

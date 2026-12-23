@@ -1,14 +1,12 @@
 // The waffle design's rail (WAFFLE_MODE.md §5.1): Select, Shapes, Sketch,
-// Radius, Solid / Hole, and Group / Ungroup when the selection allows. Sketch and Radius are Workshop's
+// Radius, and Group / Ungroup when the selection allows. Sketch and Radius are Workshop's
 // (ONE_FRAME_PLAN.md U5, the 'sculpt.tools' row): Quick build's rail is Select and Shapes.
 import { selectedShapeIds, useStore, useT, type Tool } from '../../store/store';
 import type { MsgKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
 import { shown, useFeature } from '../../easy/features';
-import { setHole } from '../ops';
-import type { Design } from '../../model/types';
 import { ChipRow, jobChips } from '../../ui/RailStrip';
-import { colorOf, ShapesToolCard } from './SculptCard';
+import { ShapesToolCard } from './SculptCard';
 import { canGroup, canUngroup, groupSelected, toggleMagnet, ungroupSelected } from './commands';
 
 export function SculptRail() {
@@ -98,31 +96,17 @@ export function SculptRail() {
   );
 }
 
-/** Beside the Select tool: Move · Turn · Size for the selected shapes, and Solid or Hole. */
+/** Beside the Select tool: Move · Turn · Size for the selected shapes (Solid or Hole is on their card). */
 function ShapeStrip({ ids }: { ids: string[] }) {
   const t = useT();
-  const d = useStore((s) => s.design);
   const xform = useStore((s) => s.sculpt.xform);
   // the handles are on the stage: the Select tool, nothing waiting for its ✓, no face or carrying at work
   const handles = useStore((s) => s.tool === 'select' && s.view === '3d' && !s.pending && !s.sculpt.faceMode && !s.sculpt.carrying);
-  const shapes = ids.map((id) => d.sculpt?.shapes[id]).filter((x) => !!x);
-  if (!shapes.length) return null;
-  const holes = shapes.filter((x) => x.hole).length;
-  const locked = shapes.every((x) => x.locked);
-  const hole = (h: boolean) => useStore.getState().apply((x) => setHole(x as Design, ids, h));
-  const kind = (h: boolean) => ({
-    id: h ? 'hole' : 'solid',
-    swatch: <span className={h ? 'sh-swatch small hole' : 'sh-swatch small'} style={h ? undefined : { background: colorOf(d, ids[0]) }} aria-hidden />,
-    label: t(h ? 'sculpt.hole' : 'sculpt.solid'),
-    tip: `${t(h ? 'sculpt.holeShort' : 'sculpt.solidShort')}: ${t(h ? 'sculpt.holeHelp' : 'sculpt.solidHelp')}`,
-    on: h ? holes === shapes.length : holes === 0,
-    onClick: () => hole(h),
-    testId: h ? 'shape-hole' : 'shape-solid',
-  });
+  const free = useStore((s) => ids.some((id) => s.design.sculpt?.shapes[id] && !s.design.sculpt.shapes[id].locked));
+  if (!handles || !free) return null;
   return (
     <div className="rail-strip" data-testid="select-strip">
-      {handles && !locked && <ChipRow label={t('xform.label')} chips={jobChips(t, ['move', 'turn', 'size'], xform, (j) => useStore.getState().setSculpt({ xform: j }), (j) => t(j === 'move' ? 'sculpt.hint.moveOnly' : `sculpt.hint.${j}`))} testId="xform-mode" />}
-      <ChipRow label={t('sculpt.tool.hole')} head={t(ids.length > 1 ? 'tool.theseAre' : 'tool.thisIs')} chips={[kind(false), kind(true)]} testId="shape-solid-hole" />
+      <ChipRow label={t('xform.label')} chips={jobChips(t, ['move', 'turn', 'size'], xform, (j) => useStore.getState().setSculpt({ xform: j }), (j) => t(j === 'move' ? 'sculpt.hint.moveOnly' : `sculpt.hint.${j}`))} testId="xform-mode" />
     </div>
   );
 }
