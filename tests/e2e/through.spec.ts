@@ -106,10 +106,64 @@ test('a through-hole in a base shows that it will slot the divider before commit
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 6 });
   expect((await design(page)).panels[base].details).toHaveLength(1);
-  await expect(page.getByTestId('through-count')).toContainText('Cuts 1 panels');
+  await expect(page.getByTestId('through-count')).toContainText('Cuts 1 panel');
   await page.keyboard.press('Escape');
   await page.mouse.up();
   const d = await design(page);
   expect(d.panels[base].details).toHaveLength(0);
   expect(div).toBeTruthy();
 });
+
+for (const lang of ['en', 'he'] as const)
+  test(`the boards a through-cut goes through are listed, and one unticked is left whole (${lang})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await start(page);
+    const [front, right, back, left, div] = await S<string[]>(page, (l: string) => {
+      const cf = (window as any).__cutforge, st = cf.store.getState();
+      st.setLang?.(l);
+      let out: string[] = [];
+      st.apply((d: any) => {
+        const b = cf.ops.addRootPanel(d, -60, 40, 120, 80);
+        out = [0, 1, 2, 3].map((e: number) => cf.ops.growPanel(d, b, e, { height: 50, angle: 90, dir: 'up', kind: 'finger' }).panelId);
+        out.push(cf.ops.addDivider(d, b, 0, 40, 40));
+      });
+      return out;
+    }, lang);
+    const cut = await S<string>(page, (f: string) => {
+      const cf = (window as any).__cutforge;
+      let id = '';
+      cf.store.getState().apply((d: any) => void (id = cf.ops.addDetail(d, f, 'rect', 'cut', 60, 20, 24, 14)));
+      cf.store.getState().select({ kind: 'detail', id, ids: [id] });
+      return id;
+    }, front);
+    await expect(page.getByTestId('through-boards')).toHaveCount(0);
+    await page.getByTestId('detail-through').check();
+    const list = page.getByTestId('through-boards');
+    await expect(list.getByRole('checkbox')).toHaveCount(2);
+    await expect(page.getByTestId(`through-board-${div}`)).toBeChecked();
+    await expect(page.getByTestId(`through-board-${back}`)).toBeChecked();
+    // pointing at a row shows its board
+    await page.getByTestId(`through-board-${div}`).hover();
+    expect((await state(page)).hoverPart).toBe(div);
+    await page.getByTestId('detail-through').hover();
+    expect((await state(page)).hoverPart).toBeNull();
+    // unticked: the divider is whole, still listed; the wall behind is cut
+    await page.getByTestId(`through-board-${div}`).uncheck();
+    expect((await design(page)).panels[front].details[0]).toMatchObject({ id: cut, through: true, spare: [div] });
+    await expect(page.getByTestId(`through-board-${div}`)).not.toBeChecked();
+    await expect(page.getByTestId('through-count')).toContainText(lang === 'he' ? 'לוח אחד' : 'Cuts 1 panel');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/through-${lang}.png` });
+    // by keyboard too, and undone in one step
+    await page.getByTestId(`through-board-${back}`).focus();
+    await page.keyboard.press('Space');
+    expect((await design(page)).panels[front].details[0].spare).toEqual([div, back]);
+    await S(page, () => (window as any).__cutforge.store.getState().undo());
+    expect((await design(page)).panels[front].details[0].spare).toEqual([div]);
+    // switched off, the list goes, and what was left whole with it
+    await page.getByTestId('detail-through').uncheck();
+    await expect(list).toHaveCount(0);
+    expect((await design(page)).panels[front].details[0].spare).toBeUndefined();
+    expect([right, left]).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });

@@ -1,3 +1,4 @@
+import { cutsText } from '../ui/ThroughBoards';
 import { DropGlow, PanelPrints } from './prints3d';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -1018,7 +1019,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       {activeThrough && (
         <StageHtml position={W(display.xf.get(activeThrough.panel.id) ?? IDM, activeThrough.panel.frame, activeThrough.detail.cx, activeThrough.detail.cy, design.material.thickness)} style={{ pointerEvents: 'none' }}>
           <span className="through-badge" data-testid="through-count">
-            {t('through.cuts', { n: cutHits?.size ?? 0 })}
+            {cutsText(t, cutHits?.size ?? 0)}
           </span>
         </StageHtml>
       )}

@@ -1121,6 +1121,15 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 .op-list button[data-op='cut'] svg { color: #b4232a; }
 .op-list button[data-op='add'] svg { color: #2e8b57; }
 .op-list button[data-op='score'] svg { color: #2f6feb; }
+/* the boards a through-cut goes through: a box beside each, the board shown on the stage while it is pointed at */
+.through-boards { margin: 8px 0 4px; padding: 0; border: 0; min-width: 0; }
+.through-boards legend { padding: 0; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+.through-boards ul { margin: 0; padding: 0; list-style: none; max-height: 186px; overflow-y: auto; }
+.through-boards li { border-radius: var(--r-md); }
+.through-boards li:hover, .through-boards li:focus-within { background: var(--surface-hover); }
+.through-boards .check { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0; padding: 2px 6px; font-size: 13px; cursor: pointer; }
+.through-boards .check span { min-width: 0; overflow-wrap: anywhere; }
+.through-boards .note { margin: 4px 0 0; }
 .through-check { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .op-ico { display: inline-grid; place-items: center; }
 .op-ico.cut { color: #b4232a; }

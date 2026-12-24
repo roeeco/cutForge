@@ -14,7 +14,7 @@ import { frameNormal, toWorld } from './frame';
 import { keyParts } from './polyhedron';
 import type { V3 } from './types';
 
-type T = (key: MsgKey, vars?: Record<string, string | number>) => string;
+export type T = (key: MsgKey, vars?: Record<string, string | number>) => string;
 
 const SIDE: MsgKey[] = ['part.front', 'part.right', 'part.back', 'part.left'];
 

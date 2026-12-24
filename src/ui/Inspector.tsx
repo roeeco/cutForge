@@ -44,6 +44,7 @@ import { copyWhy, duplicateSelectedBoards } from './boardCopy';
 import { DrawToolCard, OpChips } from './DrawToolCard';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
+import { cutsText, ThroughBoards } from './ThroughBoards';
 import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
 import { ActiveTool, editSketch, faceTowardCamera, PartTools } from './PartTools';
@@ -260,9 +261,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {opsAll && (
             <p className="note op-caption" data-testid="detail-op-caption">
               {t(`op.desc.${dt.op}`)}
-              {dt.op === 'cut' && dt.through && <> · <span data-testid="detail-through-count">{t('through.cuts', { n: panelsCutBy(d, dt.id).length })}</span></>}
+              {dt.op === 'cut' && dt.through && <> · <span data-testid="detail-through-count">{cutsText(t, panelsCutBy(d, dt.id).length)}</span></>}
             </p>
           )}
+          <ThroughBoards id={dt.id} />
           {dt.part ? (
             // milestone 183: a part's sizes draw it, in place of its box's
             <PartFields id={dt.id} part={dt.part} />
