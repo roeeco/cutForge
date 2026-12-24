@@ -147,6 +147,8 @@ test('walls raised one by one, each its own height, are a strip that keeps them 
   await S(page, () => (window as any).__cutforge.store.getState().set({ optimiseOpen: true }));
   await expect(page.getByTestId('optimise-original')).toContainText('4 glue flaps · 1 part');
   await expect(page.getByTestId('optimise-optimised')).toContainText('1 glue flap · 1 part · 1 sheet');
+  await expect(page.locator('[data-testid="optimise-folded"] canvas')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: test.info().outputPath('uneven-walls.png') });
   await page.getByTestId('optimise-use').click();
   expect(await built(page)).toBe(was);
@@ -216,7 +218,7 @@ test('Stronger: longer flaps with their price, on the dieline as it is, switched
   await expect(page.getByTestId('optimised-plan')).toHaveAttribute('data-pieces', '1');
   // the strip was passed over, so it is not offered; chosen where it could not be had, it is once it can
   await S(page, () => (window as any).__cutforge.store.getState().setDieline({ form: 'net', use: 'optimised' }));
-  await expect(page.getByTestId('dieline-better')).toContainText('Strip would now take 1 glue flap');
+  await expect(page.getByTestId('dieline-better')).toContainText('FEFCO strip would now take 1 glue flap');
   await page.getByTestId('dieline-better-use').click();
   await expect(page.getByTestId('dieline-better')).toHaveCount(0);
   await expect(page.getByTestId('dieline-switch')).toContainText('1 glue flap');

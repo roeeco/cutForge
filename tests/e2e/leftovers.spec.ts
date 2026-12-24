@@ -91,7 +91,9 @@ test('a piece dragged from a leftover to a whole sheet of another height lands w
   const piece = page.locator('path.piece').first();
   await page.waitForTimeout(300);
   const b = (await piece.boundingBox())!, sheet = (await page.locator('[data-sheet="corr-1.6#1"] rect.sheet').boundingBox())!;
-  const from = { x: b.x + b.width / 2, y: b.y + b.height / 2 }, to = { x: sheet.x + sheet.width * 0.7, y: sheet.y + sheet.height * 0.6 };
+  // held by its front wall: the card in the corner lies over the middle of it
+  const low = b.height * 0.35;
+  const from = { x: b.x + b.width / 2, y: b.y + b.height / 2 + low }, to = { x: sheet.x + sheet.width * 0.7, y: sheet.y + sheet.height * 0.6 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
@@ -99,7 +101,7 @@ test('a piece dragged from a leftover to a whole sheet of another height lands w
   const put = (await at()).find((p) => p.manual && !p.nested);
   expect(put.sheet).toBe(1);
   const boxes = await page.locator('path.piece').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })));
-  expect(Math.min(...boxes.map((q) => Math.hypot(q.x - to.x, q.y - to.y)))).toBeLessThan(4);
+  expect(Math.min(...boxes.map((q) => Math.hypot(q.x - to.x, q.y + low - to.y)))).toBeLessThan(4);
   await page.getByTestId('leftovers').click();
   await page.getByTestId('cut-leftovers').check();
   await page.screenshot({ path: test.info().outputPath('left-he.png') });
