@@ -646,6 +646,7 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
     if (d.make?.as === 'fold' && meetAtCorner(d, c.a, c.b)) continue;
     // 5a: a board with no straight part between two bands (a half-round end) only touches what the bands curve round
     if (c.depth <= TOUCH_EPS && c.extent < SHORT_CONTACT && (bandLink(d, c.a) || bandLink(d, c.b))) continue;
+    if (c.depth <= TOUCH_EPS && !unjoined.has(k) && c.extent <= Math.hypot(tOf(d, c.a), tOf(d, c.b)) + 2 * TOUCH_EPS && carriesOn(d, c.a, c.b)) continue;
     const key: MsgKey =
       c.depth > TOUCH_EPS
         ? 'val.collide'
@@ -663,6 +664,18 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
     out.push({ key, vars: { a: name(c.a), b: name(c.b), angle: Math.round(c.angle), len: Math.round(c.extent) }, target: { kind: 'panel', id: c.a }, pair: [c.a, c.b] });
   }
   return out;
+}
+
+/**
+ * Does one of two boards only carry on, flat, from a wall the other is joined to (a header standing up off the back wall)?
+ * Its foot then rests on the end of the other over no more than their thickness: the wall holds both, and there is no
+ * room for a joint.
+ */
+function carriesOn(d: Design, a: string, b: string): boolean {
+  const cs = Object.values(d.connections).filter((c) => !c.broken);
+  return [[a, b], [b, a]].some(([x, y]) =>
+    cs.some((f) => f.grown && f.kind === 'fold' && f.b.panelId === x && Math.abs(f.angle - 180) < 1e-6 &&
+      cs.some((c) => c.kind !== 'butt' && ((c.a.panelId === f.a.panelId && c.b.panelId === y) || (c.b.panelId === f.a.panelId && c.a.panelId === y)))));
 }
 
 /** Two faces of a made model that share a corner of the shape (and no more than that). */
