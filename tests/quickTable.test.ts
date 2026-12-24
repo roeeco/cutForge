@@ -116,6 +116,8 @@ describe('the feature table (rule 3)', () => {
       'motion.trial',
       // U9: the flat pieces beside the model
       'net.tile',
+      // OPTIMISE_PLAN.md O1a: a second dieline, on the box's card and in the Cut step (Guided has no button for it)
+      'optimise',
       'outline',
       // U7: a board's actions on its card
       'part.actions',
