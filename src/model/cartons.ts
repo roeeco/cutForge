@@ -579,7 +579,8 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   // how high the end is, along the base's normal (its plane, or the walls' tops)
   const endZ = top ? Math.max(...ring.map((r) => v3dot(v3sub(toWorld(d.panels[r.wall].frame, 0, d.panels[r.wall].h, 0), base.frame.o), mb))) : 0;
   let layer = 0;
-  // a bottom that carries what the base has cut in it: the front and back flaps where the base lies, the sides' on them
+  // a bottom that carries what the base has cut in it: the front and back flaps where the base lies, the sides' under
+  // them, so that what stands in it stands on one level floor
   const through = !top && !!t.net?.through, windows = through ? baseWindows(base) : [];
   // (a snap-lock's notched flap is folded first and lies inside, where the base does; the others go under it)
   const snapped = [spec.back.kind, spec.front.kind].includes('lock');
@@ -620,7 +621,7 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       return toLocal(base.frame, [wpt[0] + mP[0] * q.y, wpt[1] + mP[1] * q.y, wpt[2] + mP[2] * q.y]);
     });
     const sideFlap = P !== B && P !== F;
-    const z = endZ + (top ? -tW * (layer + 1) : tW * (!through ? layer : snapped ? -layer : sideFlap ? 1 : 0));
+    const z = endZ + (top ? -tW * (layer + 1) : tW * (!through ? layer : snapped ? -layer : sideFlap ? -1 : 0));
     if (through) (g.floor ??= []).push({ panelId: P.id, base: base.id, poly, on: folded });
     for (const poly of pierced(folded, windows)) g.flaps3d.push({ panelId: base.id, poly, z0: z, z1: z + tW, ...endHinge(P, e, out, fold3d.length ? folded.map((q) => toWorld(base.frame, q.x, q.y, z)) : [], tOf(d, P.id)), endOf: top ? 'top' : 'bottom' });
     layer++;
