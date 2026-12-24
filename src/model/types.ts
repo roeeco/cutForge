@@ -505,6 +505,8 @@ export type Connection = {
    * flap wraps round the corner onto it. Absent: inside, the owner cut back to the receiver's inner face.
    */
   flapOut?: boolean;
+  /** *Stronger* (OPTIMISE_PLAN.md §6), on an optimised dieline only: the glue flap's ends are nearly square, not cut back at 45°. */
+  flapSquare?: true;
   /**
    * Tab-and-slot: tabs flush with the receiver's far face (default), or long
    * enough to pass through and fold under (`lockDepth` mm past the far face,
@@ -781,10 +783,16 @@ export type Design = {
 /**
  * The form an optimised dieline takes. `strip`: the walls in a row with one glue flap, a bottom of flaps under them.
  * `net`: the design's own net with its bottom, some walls folding off their neighbours, and only the flaps it needs.
+ * `own`: the design's own dieline, only its flaps grown (with `strong`).
  */
-export type DielineForm = 'strip' | 'net';
-/** `bottom` absent: slotted flaps, taped or glued shut (the owner's default); `use`: the dieline that is cut. */
-export type DielineChoice = { form: DielineForm; bottom?: 'snap'; use: 'optimised' | 'original' };
+export type DielineForm = 'strip' | 'net' | 'own';
+/** What *Stronger* adds: longer glue flaps, or a strip's slotted bottom with its outer flaps lying over each other (FEFCO 0202). */
+export type Strength = 'flaps' | 'overlap';
+/**
+ * `bottom` absent: slotted flaps, taped or glued shut (the owner's default); `strong` absent: nothing that takes more
+ * board; `over`: better forms that were passed over, so not offered again; `use`: the dieline that is cut.
+ */
+export type DielineChoice = { form: DielineForm; bottom?: 'snap'; strong?: Strength[]; over?: DielineForm[]; use: 'optimised' | 'original' };
 
 /**
  * A face's choice: left open (ONE_FRAME_PLAN.md U2), or made a lid (U3) folded off its neighbour across `hinge` (that
@@ -1038,8 +1046,9 @@ export type Tray = {
   /**
    * The net *Optimise* gave this tray (OPTIMISE_PLAN.md O1b), only ever on the copy it cuts: which wall folds off which
    * (by base edge key, as `fixPlan.hinge`), and the feet of those that are not joined to the base (the rest are glued).
+   * `cuts`: on an open base's strip, the walls that start a piece of their own, glued to the wall before.
    */
-  net?: { hinge: Record<string, string>; open: string[] };
+  net?: { hinge: Record<string, string>; open: string[]; cuts?: string[] };
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**

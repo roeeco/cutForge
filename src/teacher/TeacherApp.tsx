@@ -13,7 +13,8 @@ import { parseProject } from '../model/serialize';
 import { prepareExport } from '../export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
-import { productionBatches, productionDifferences, type BatchItem } from '../export/batch';
+import { productionDifferences, type BatchItem } from '../export/batch';
+import { sharedBatches } from '../export/project';
 import { downloadText, safeName } from '../ui/download';
 import { MATERIALS } from '../model/materials';
 import { MISSIONS, missionById } from '../easy/missions';
@@ -396,12 +397,12 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
     // a submission that cannot be loaded is left out and named (BUGFIX_PLAN B3)
     for (const s of chosen) {
       try {
-        items.push({ id: s.id, label: s.displayName, design: cutDesign(await loadDesign(s.id)) });
+        items.push({ id: s.id, label: s.displayName, design: await loadDesign(s.id) });
       } catch {
         failed.push(s.id);
       }
     }
-    const batches = productionBatches(items, 'compensated');
+    const { batches } = sharedBatches(items, 'compensated');
     const staleBatch = batches.find((b) => 'error' in b.result && b.result.error === 'stale');
     if (staleBatch && 'error' in staleBatch.result && staleBatch.result.error === 'stale') {
       return setMsg(t('batch.stale', { names: staleBatch.result.stale.map((x) => x.label).join(', ') }));
@@ -414,7 +415,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number }] : [];
     });
     if (left.size) setMsg(t('teach.skipped', { names: chosen.filter((s) => left.has(s.id)).map((s) => s.displayName).join(', ') }));
-    if (groups.length) setBatch({ groups, split: productionDifferences(items.map((item) => item.design), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
+    if (groups.length) setBatch({ groups, split: productionDifferences(batches.flatMap((b) => b.items.map((x) => x.design)), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
 
   };
   const mark = async (ids: string[], status: 'new' | 'cut') => {

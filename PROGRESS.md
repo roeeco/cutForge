@@ -3996,3 +3996,12 @@ Verification for the first release included English and Hebrew catalog checks, o
 - The card lets the student pick the form where both hold the design, and says what stands loose and what stands in slots.
 - An edit the chosen form cannot hold is cut in the other one, with the reason over the flat view.
 - `src/templates/optimise.ts`, `src/model/flatnet.ts`; `tests/optimise.test.ts`, `tests/optimiseEdits.test.ts`, `tests/e2e/optimise.spec.ts`.
+
+## *Optimise*, the rest of the plan (24 December 2026, `OPTIMISE_PLAN.md` O2 to O6) ✅
+- Dividers, windows in the bottom and L-shaped or many-sided boxes are strips too, and boxes too long for the sheet two half strips: on the 128 packages from blank, 745 glue flaps become 264.
+- *Stronger* beside *Optimise*: longer flaps and an overlapping bottom, each with its price, for up to 15% more board and no more sheets, flaps or parts.
+- *Optimise all* designs of a project together, in the download and in the result: twelve boxes from 3 sheets to 2.
+- A line offers a form that an edit made the better one; a hinged lid is offered in place of a loose one, as an edit.
+- *Fit closer* in place of *Use less board*.
+- `src/templates/optimise.ts`, `stronger.ts`, `optimiseProject.ts`, `src/ui/OptimiseDialog.tsx`, `ProjectOptimise.tsx`, `LidOffer.tsx`; `tests/optimiseMore.test.ts`, `tests/optimise.test.ts`, `tests/e2e/optimise.spec.ts`, `tests/e2e/library.spec.ts`.
+- Not built: two dividers as one folded piece, folded rims, double walls. Not done: the cardboard tests in class.

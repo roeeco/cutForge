@@ -402,6 +402,7 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
   oneOf(x.foldDir, ['valley', 'mountain'] as const, `${where}.foldDir`);
   if (x.crease !== undefined && x.crease !== 'score' && x.crease !== 'perf' && x.crease !== 'cutcrease') delete x.crease;
   if (x.flapOut !== undefined && x.flapOut !== true) delete x.flapOut;
+  if (x.flapSquare !== undefined && x.flapSquare !== true) delete x.flapSquare;
   if (x.tabLen !== undefined) oneOf(x.tabLen, TAB_LOCKS, `${where}.tabLen`);
   if (x.lockDepth !== undefined && x.lockDepth !== null) num(x.lockDepth, `${where}.lockDepth`, { min: 0, max: 1000 });
   if (x.trayId !== undefined && typeof x.trayId !== 'string') fail(`${where}.trayId`, 'not an id');
@@ -502,8 +503,11 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   // the optimised dieline's choice: one this version does not know is dropped, and the design cut as it unfolds
   if (d.dieline !== undefined) {
     const c = d.dieline;
-    if (!isObj(c) || (c.form !== 'strip' && c.form !== 'net') || (c.use !== 'optimised' && c.use !== 'original')) delete d.dieline;
-    else d.dieline = { form: c.form, ...(c.bottom === 'snap' ? { bottom: 'snap' } : {}), use: c.use };
+    const raw = isObj(c) && Array.isArray(c.strong) ? (c.strong as unknown[]) : [];
+    const over = (['strip', 'net', 'own'] as const).filter((k) => isObj(c) && Array.isArray(c.over) && (c.over as unknown[]).includes(k));
+    const strong = (['flaps', 'overlap'] as const).filter((k) => raw.includes(k));
+    if (!isObj(c) || (c.form !== 'strip' && c.form !== 'net' && !(c.form === 'own' && strong.length)) || (c.use !== 'optimised' && c.use !== 'original')) delete d.dieline;
+    else d.dieline = { form: c.form, ...(c.bottom === 'snap' ? { bottom: 'snap' } : {}), ...(strong.length ? { strong } : {}), ...(over.length ? { over } : {}), use: c.use };
   }
   material(d.material, 'material');
   if (d.materials !== undefined) {

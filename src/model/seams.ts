@@ -527,6 +527,8 @@ export function offsetConvex(poly: P2[], r: number): P2[] {
 export function autoTabs(len: number): number {
   return Math.max(1, Math.round(len / 40));
 }
+/** A square flap's ends (`Connection.flapSquare`): set in clear of what lies `clear` thick across them, then 5° off square so it slides in. */
+const squareEnds = (clear: number) => ({ inset: clear + 0.5, taper: (depth: number) => depth * Math.tan((5 * Math.PI) / 180) });
 export function autoFlap(m: MaterialProfile): number {
   return m.kind === 'card' ? 10 : m.kind === 'corrugated' ? Math.max(15, 4 * m.thickness) : 12;
 }
@@ -1116,8 +1118,9 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     // a tube's side seam: pacxio's manufacturer's joint, its ends set in and bevelled (`tubeSeam`)
     const tube = lockCard ? null : tubeSeam(d, c);
     const fh = c.flap ?? d.joints?.[mO.kind]?.flap ?? (lockCard ? lockFlapDepth(acrossEdge(R, c.a.panelId === receiver ? c.a.edge : c.b.edge)) : tube ? tube.depth : autoFlap(mO));
-    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(tube ? tube.taper(fh) : fh, len / 3);
-    const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+    const ends = tube ?? (c.flapSquare && !lockCard ? squareEnds(tO) : null);
+    const taper = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : Math.min(ends ? ends.taper(fh) : fh, len / 3);
+    const inset = ends ? Math.min(ends.inset, len / 6) : 0;
     const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
     // outside (`flapOut`, a corner only): the owner to the receiver's outer face, the receiver cut back to the owner's
     // inner face, the flap from there round the corner
@@ -1446,8 +1449,9 @@ function cornerGlue(d: Design, c: Connection, O: Panel, eO: string, R: Panel, eR
   // a tube's side seam: pacxio's manufacturer's joint (`tubeSeam`)
   const tube = tubeSeam(d, c);
   const fh = (c.flap ?? d.joints?.[mO.kind]?.flap ?? tube?.depth ?? autoFlap(mO));
-  const taper = Math.min(tube ? tube.taper(fh) : fh, len / 3);
-  const inset = tube ? Math.min(tube.inset, len / 6) : 0;
+  const ends = tube ?? (c.flapSquare ? squareEnds(t) : null);
+  const taper = Math.min(ends ? ends.taper(fh) : fh, len / 3);
+  const inset = ends ? Math.min(ends.inset, len / 6) : 0;
   const f0 = fit.s0 + inset, f1 = fit.s1 - inset;
   g.edges.push({ panelId: O.id, edge: eO, notches: [{ s0: fit.s0, s1: fit.s1, depth: fit.d1 }] });
   const p = (s: number, u: number) => edgePoint(O, eO, s, fit.d1 - u);
@@ -1523,18 +1527,21 @@ function grownGlue(d: Design, c: Connection, P: Panel, C: Panel): ConnGeom {
   const g = empty();
   const L = C.w;
   const fh = (c.flap ?? d.joints?.[mC.kind]?.flap ?? autoFlap(mC));
-  const taper = Math.min(fh, L / 3);
+  // square: clear of the walls beside it and the flaps lying on them
+  const ends = c.flapSquare ? squareEnds(2 * t) : null;
+  const taper = Math.min(ends ? ends.taper(fh) : fh, L / 3);
+  const f0 = ends ? Math.min(ends.inset, L / 6) : 0, f1 = L - f0;
   const p = (s: number, u: number) => edgePoint(C, 'e0', s, -u);
-  const flat = [p(0, 0), p(taper, fh), p(L - taper, fh), p(L, 0)];
+  const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
   g.adds.push({ panelId: C.id, poly: flat });
   const centre = toWorld(P.frame, P.w / 2, P.h / 2, tP / 2);
   const toward = v3dot(v3sub(centre, toWorld(C.frame, 0, 0)), matDir(C.frame)) >= 0 ? 1 : -1;
-  g.scores.push({ panelId: C.id, a: p(0, -t / 2), b: p(L, -t / 2), toward });
+  g.scores.push({ panelId: C.id, a: p(f0, -t / 2), b: p(f1, -t / 2), toward });
   // on the parent: along the parent edge (from where the child stands on it), from the child's position inwards
   const s0 = c.span && !c.trayId ? Math.min(c.span[0], c.span[1]) : 0;
   const q = (s: number, u: number) => edgePoint(P, c.a.edge, s0 + s, c.offset + u);
   const [z0, z1] = c.dir === 'up' ? [tP, tP + t] : [-t, 0];
-  g.flaps3d.push(withFold(t, C, flat, { panelId: P.id, poly: [q(0, 0), q(taper, fh), q(L - taper, fh), q(L, 0)], z0, z1 }, P));
+  g.flaps3d.push(withFold(t, C, flat, { panelId: P.id, poly: [q(f0, 0), q(f0 + taper, fh), q(f1 - taper, fh), q(f1, 0)], z0, z1 }, P));
   return g;
 }
 

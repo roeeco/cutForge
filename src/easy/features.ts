@@ -134,11 +134,11 @@ export const FEATURES = {
   split: 'auto',
   /** The cut plan's yield line: cut length, pieces, glue joints (69); the sheet meter already says sheets and percent. */
   yield: 'hide',
-  /** *Use less board* over the cut plan: nest, then offer the folds to cut that save board (§10.6). */
+  /** *Fit closer* over the cut plan: the pieces nested by their true shapes (§10.6; *Use less board* until *Optimise*). */
   saveBoard: 'show',
   /** *Optimise* (OPTIMISE_PLAN.md): a second dieline with fewer glue flaps, on the box's card and in the Cut step. A design that has one shows it, with its switch, at every level. */
   optimise: 'show',
-  /** *Nest* and *Save material* as two steps (69); Quick build has *Use less board*. */
+  /** *Save material*: look for folds to cut that save board (69). */
   'saveBoard.steps': 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
   'joints.noGlue': 'show',

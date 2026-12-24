@@ -63,13 +63,13 @@ for (const lang of ['en', 'he']) {
     // a card carton: its card has Lid and Bottom, no lists
     await box(page, 'carton');
     await shot(page, lang, '73-carton-card');
-    // the cut plan: Use less board
+    // the cut plan: Fit closer
     await page.getByTestId('view-2d').click();
     await page.waitForTimeout(300);
-    await page.getByTestId('use-less').click();
+    await page.getByTestId('nest').click();
     await page.waitForTimeout(300);
-    await shot(page, lang, '73-use-less-board');
-    await page.getByTestId('less-close').click();
+    await shot(page, lang, '73-fit-closer');
+    await page.getByTestId('fit-close').click();
     // the download dialog: no kerf choice, where the kerf is set
     await page.getByTestId('open-export').click();
     await page.waitForTimeout(300);

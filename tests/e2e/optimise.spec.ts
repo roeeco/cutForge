@@ -2,7 +2,7 @@
 // 3D and edits its form cannot hold, downloaded, and given back for the original.
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { pickMaterial } from './util';
+import { pickMaterial, unfold } from './util';
 
 test.setTimeout(60_000);
 test.use({ actionTimeout: 10_000 });
@@ -83,14 +83,14 @@ test('the optimised dieline: used, followed through edits, downloaded, and given
   const moved = await download(page);
   expect(moved).not.toBe(optimised);
 
-  // a divider, which a strip cannot hold: the other form is cut, and says why; undo brings the strip back
+  // a size too long for a strip: the other form is cut, and says why; undo brings the strip back
   await S(page, (id) => {
     const { store, ops } = (window as any).__cutforge;
-    store.getState().apply((d: any) => void ops.addDividerLine(d, id, { x: 60, y: 0 }, { x: 60, y: d.panels[id].h }, 30));
+    store.getState().apply((d: any) => void ops.setPanelSize(d, id, 230, 200));
   }, base);
   await page.getByTestId('dieline-mark').click();
-  await expect(plan).toHaveAttribute('data-pieces', '2');
-  await expect(page.getByTestId('dieline-switch-instead')).toContainText('dividers');
+  await expect(plan).toHaveAttribute('data-pieces', '1');
+  await expect(page.getByTestId('dieline-switch-instead')).toContainText('does not fit one sheet');
   await page.keyboard.press('Control+z');
   await expect(plan).toHaveAttribute('data-pieces', '1');
   await expect(page.getByTestId('dieline-switch-instead')).toHaveCount(0);
@@ -116,7 +116,7 @@ test('the optimised dieline: used, followed through edits, downloaded, and given
   expect(errors).toEqual([]);
 });
 
-test('a box with a divider keeps its bottom, and the divider stands in slots in it', async ({ page }) => {
+test('a box with a divider is a strip whose bottom is one board, and the divider stands in slots in it', async ({ page }) => {
   const { base } = await box(page);
   await S(page, (id) => {
     const { store, ops } = (window as any).__cutforge;
@@ -125,9 +125,13 @@ test('a box with a divider keeps its bottom, and the divider stands in slots in 
   }, base);
   await page.getByTestId('optimise').click();
   await expect(page.getByTestId('optimise-original')).toContainText('7 glue flaps · 2 parts');
-  await expect(page.getByTestId('optimise-optimised')).toContainText('4 glue flaps · 2 parts');
+  await expect(page.getByTestId('optimise-optimised')).toContainText('3 glue flaps · 2 parts');
   await expect(page.getByTestId('optimise-slotted')).toContainText('1 divider stands in slots');
-  await expect(page.getByTestId('optimise-form')).toHaveCount(0);
+  await expect(page.getByTestId('optimise-taped')).toContainText('Tape it to the others');
+  await expect(page.getByTestId('optimise-bottom')).toHaveCount(0);
+  await page.getByTestId('optimise-form-net').click();
+  await expect(page.getByTestId('optimise-optimised')).toContainText('4 glue flaps · 2 parts');
+  await page.getByTestId('optimise-form-strip').click();
   await page.screenshot({ path: test.info().outputPath('optimise-divider.png') });
 });
 
@@ -163,4 +167,57 @@ test('nothing is offered for plywood', async ({ page }) => {
   });
   await expect(page.getByTestId('panel-kicker')).toBeVisible();
   await expect(page.getByTestId('optimise')).toHaveCount(0);
+});
+
+test('Stronger: longer flaps with their price, on the dieline as it is, switched off one by one; a better form offered after an edit', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { base } = await box(page);
+  const was = await built(page);
+  await S(page, (id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
+  await page.getByTestId('optimise-stronger').click();
+  await expect(page.getByTestId('optimise-form-own')).toHaveClass(/on/);
+  // the same flaps and parts, longer
+  await expect(page.getByTestId('optimise-optimised')).toContainText('4 glue flaps · 1 part · 1 sheet');
+  await expect(page.getByTestId('stronger')).toContainText(/Longer flaps \+\d+ cm²/);
+  await expect(page.getByTestId('stronger-area')).toContainText('times the glued area');
+  await expect(page.getByTestId('stronger-flaps')).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath('stronger.png') });
+  // on the strip, its bottom may overlap too, and each can be left out
+  await page.getByTestId('optimise-form-strip').click();
+  await expect(page.getByTestId('stronger')).toContainText(/Overlapping bottom \+\d+ cm²/);
+  await page.getByTestId('stronger-overlap').uncheck();
+  await page.getByTestId('optimise-form-net').click();
+  await expect(page.getByTestId('stronger-overlap')).toHaveCount(0);
+  await page.getByTestId('optimise-use').click();
+  expect(await built(page)).toBe(was);
+  expect(await S(page, () => (window as any).__cutforge.store.getState().design.dieline)).toEqual({ form: 'net', strong: ['flaps'], over: ['strip'], use: 'optimised' });
+  await page.getByTestId('dieline-mark').click();
+  await expect(page.getByTestId('optimised-plan')).toHaveAttribute('data-pieces', '1');
+  // the strip was passed over, so it is not offered; chosen where it could not be had, it is once it can
+  await S(page, () => (window as any).__cutforge.store.getState().setDieline({ form: 'net', use: 'optimised' }));
+  await expect(page.getByTestId('dieline-better')).toContainText('Strip would now take 1 glue flap');
+  await page.getByTestId('dieline-better-use').click();
+  await expect(page.getByTestId('dieline-better')).toHaveCount(0);
+  await expect(page.getByTestId('dieline-switch')).toContainText('1 glue flap');
+  expect(errors).toEqual([]);
+});
+
+test('a loose lid: a hinged one is offered as an edit of the design, and undo takes it back', async ({ page }) => {
+  const { base } = await box(page);
+  await S(page, (id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
+  await unfold(page, 'lid-head');
+  await page.getByTestId('lid-liftoff').click();
+  const was = await built(page);
+  await S(page, () => (window as any).__cutforge.store.getState().set({ optimiseOpen: true }));
+  await expect(page.getByTestId('optimise-optimised')).toContainText('2 parts');
+  await expect(page.getByTestId('lid-offer')).toContainText('1 part');
+  await page.screenshot({ path: test.info().outputPath('lid-offer.png') });
+  await page.getByTestId('lid-offer-go').click();
+  await expect(page.getByTestId('optimise-optimised')).toContainText('1 glue flap · 1 part');
+  await expect(page.getByTestId('lid-offer')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await built(page)).not.toBe(was);
+  await page.keyboard.press('Control+z');
+  expect(await built(page)).toBe(was);
 });

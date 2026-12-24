@@ -662,7 +662,8 @@ type State = {
   saveState: 'idle' | 'saving' | 'saved' | 'failed' | 'paused';
   exportOpen: boolean;
   /** *Optimise*'s result is open. */
-  optimiseOpen: boolean;
+  /** *Optimise*'s result; `stronger`: opened by *Stronger*. */
+  optimiseOpen: boolean | 'stronger';
   /** Opens the Dieline comparison drawer on the Inspector when triggered from Plan2D (L2). */
   openDielineCompare: boolean;
   /** Transient Try-it motion positions keyed by motion id (`M1`, view-only). */

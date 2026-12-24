@@ -3,6 +3,7 @@ import { projectDesigns, projectOf } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
 import { productionDifferences } from '../export/batch';
 import { projectBatches } from '../export/project';
+import { ProjectOptimise } from './ProjectOptimise';
 import { applySize } from '../model/sizes';
 import type { Paper } from '../export/spec';
 import type { Design } from '../model/types';
@@ -58,7 +59,7 @@ export function ExportDialog() {
   const plyHere = d.material.kind === 'plywood' && !hasPrints(d);
   const [bridges, setBridges] = useState(false);
   const bridgesOn = bridges && plyHere;
-  const annF = shown(useFeature('export.annotations'));
+  const annF = shown(useFeature('export.annotations')), optimiseF = useFeature('optimise');
   const prepared = useMemo(
     () =>
       prepareExport(
@@ -96,6 +97,8 @@ export function ExportDialog() {
   // milestone 87: the open design's project, when it has other designs: cut it all, one batch per material
   const [project, setProjectState] = useState<{ name: string; designs: Design[] } | null>(null);
   const [scope, setScope] = useState<'design' | 'project'>('design');
+  // (read again once *Optimise all* has chosen their dielines)
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
     projectOf(d.id)
@@ -106,7 +109,7 @@ export function ExportDialog() {
       })
       .catch(() => undefined);
     return () => void (live = false);
-  }, [d.id]);
+  }, [d.id, round]);
   const batches = useMemo(() => scope === 'project' && project
     ? projectBatches(project.designs.map((part) => part.id === design.id ? design : part), mode) : [], [scope, project, design, mode]);
   const projectBlocked = batches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length);
@@ -414,6 +417,8 @@ export function ExportDialog() {
                 <label>
                   <input type="radio" name="scope" checked={scope === 'project'} onChange={() => setScope('project')} data-testid="export-scope-project" /> {t('proj.whole', { name: project.name, n: project.designs.length })}
                 </label>
+                {scope === 'project' && shown(optimiseF) && <ProjectOptimise onUsed={() => setRound((n) => n + 1)} />}
+                {scope === 'project' && batches.some((b) => b.plain) && <p className="note" data-testid="project-plain">{t('optp.plain')}</p>}
               </fieldset>
             )}
             {annF && (

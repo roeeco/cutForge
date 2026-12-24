@@ -66,6 +66,8 @@ export function planOpenTrays(d: Design) {
     const hinge: Record<string, string> = {};
     for (let k = 2; k <= ring.length; k++) {
       const cur = ring[(seam + k) % ring.length], prev = ring[(seam + k - 1) % ring.length];
+      // (*Optimise*: a strip too long for the sheet starts a second piece here, glued like the seam)
+      if (t.net?.cuts?.includes(cur.edge)) continue;
       hinge[cur.edge] = prev.wall;
     }
     t.fixPlan = { hinge };

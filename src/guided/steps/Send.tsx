@@ -1,5 +1,5 @@
 // Send (milestone 109, GUIDED_MODE.md §3.5): the sheet as the laser will cut it (a picture), the check in plain
-// words with *Fix*, *Use less board*, the mission's goals, *Watch it go together*, and one button: *Send to my
+// words with *Fix*, *Fit closer*, the mission's goals, *Watch it go together*, and one button: *Send to my
 // teacher* with a class, else *Download the file*. The button waits until the check is clear.
 import { cutDesign } from '../../templates/optimise';
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { missionState } from '../../easy/missions';
 import { sheetUse } from '../../easy/sheet';
 import { playAssembly } from '../../easy/assemble';
 import { workshopOnly, setMode } from '../../easy/mode';
-import { lessBoard } from '../../ui/SplitUI';
+import { fitCloser } from '../../ui/SplitUI';
 import { printPlan } from '../../ui/printPlan';
 import { downloadCutSvg, shareCutSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
@@ -275,7 +275,7 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
   const readyState = useMemo(() => ({ d, ...readyOf(d) }), [d]);
   const ready = readyState.ok && !readyState.empty;
   const use = useMemo(() => sheetUse(cutDesign(d)), [d]);
-  const [less, setLess] = useState<number | null>(null);
+  const [fit, setFit] = useState<number | null>(null);
   const printable = shown(useFeature('export.spec'));
   const Wrap = bare ? Bare : SideSheet;
   return (
@@ -289,11 +289,11 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
             {use.sheets === 1 ? t('g.send.sheet1') : t('g.send.sheets', { n: use.sheets })}
           </p>
           {use.sheets > 1 && cutDesign(d) === d && (
-            <button onClick={() => setLess(lessBoard().now)} data-testid="g-less-board">
-              {t('g.send.lessBoard')}
+            <button onClick={() => setFit(fitCloser().now)} data-testid="g-fit-closer">
+              {t('yield.nest')}
             </button>
           )}
-          {less !== null && <p className="note">{t('g.send.lessDone', { n: less })}</p>}
+          {fit !== null && <p className="note">{t('g.send.lessDone', { n: fit })}</p>}
         </div>
         <div className="subsection" data-testid="g-send-section">
           <SendButton ready={ready} share={bare} />

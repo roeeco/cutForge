@@ -1242,24 +1242,15 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
   .topbar:has(.ready-wrap) .mat-pill { padding-inline-end: 8px; }
 }
 
-/* milestone 69: the cut plan's yield report, Nest and Save material */
+/* milestone 69: the cut plan's yield report, Fit closer and Save material */
 .yield-bar { position: relative; display: flex; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px 3px 3px 10px; box-shadow: var(--shadow-soft); font-size: 13px; color: var(--ink-muted); }
 .yield-bar button { min-height: 30px; height: 30px; padding: 0 10px; }
-/* the cut plan's two kinds of saving, each with its caption (Workshop M5) */
-.yield-group { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
-.yield-cap { font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
 .yield-bar button.on { color: var(--ink); font-weight: 600; }
-/* *Use less board* in two steps, folded under it (6 December 2026); the line of figures keeps to one line, cut short
+/* the line of figures keeps to one line, cut short
    where the stage is narrow (its title says it all) */
 .yield-bar { min-width: 0; max-width: 100%; }
 .yield-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.yield-bar > button, .yield-steps > summary { white-space: nowrap; flex: none; }
-.yield-steps { position: relative; flex: none; }
-.yield-steps > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); color: var(--ink-muted); }
-.yield-steps > summary:hover { background: var(--surface-sunk); color: var(--ink); }
-.yield-steps-pop { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
-.yield-steps-pop .yield-group { border: none; padding: 0; justify-content: space-between; }
-.yield-steps-pop button { white-space: nowrap; }
+.yield-bar > button { white-space: nowrap; flex: none; }
 .save-pop { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 30; width: 320px; max-width: calc(100vw - 24px); padding: 12px 14px; color: var(--ink); }
 .save-pop p { margin: 0 0 10px; }
 .save-pop .row { display: flex; gap: 8px; justify-content: flex-end; }
@@ -3085,6 +3076,7 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .main:has(.net-tile-swap) .dieline-mark { bottom: 116px; }
 .dieline-mark.warn { color: var(--ink); border-color: #e0a21b; }
 .optimise-here { width: 100%; margin-block: 6px; }
+.optimise-here > button { flex: 1; }
 .opt-modal { width: min(960px, 96vw); }
 .opt-modal.none { width: min(460px, 94vw); }
 .opt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -3105,3 +3097,14 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 @media (max-width: 720px) {
   .opt-pair, .opt-below { grid-template-columns: 1fr; }
 }
+
+/* *Stronger*, the lid's offer and the project's (OPTIMISE_PLAN.md §6, §7) */
+.opt-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.opt-strong { margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px 12px 8px; display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.opt-modal .modal-actions { position: sticky; bottom: -22px; background: var(--surface); padding-block: 12px 22px; margin-block-end: -22px; }
+.opt-strong legend { padding: 0 4px; font-weight: 600; }
+.opt-strong .note { margin: 0; flex: 1 0 100%; }
+.opt-offer, .opt-project > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block-start: 12px; padding: 10px 12px; background: var(--surface-sunk); border-radius: var(--r-md); }
+.opt-project > button { margin-block-start: 12px; }
+.opt-offer p, .opt-project p { margin: 0; }
+.opt-offer p, .opt-project > div > p { flex: 1 1 260px; }

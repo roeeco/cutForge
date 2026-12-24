@@ -313,7 +313,7 @@ Defaults chosen where the brief left room. Each is reversible.
 - **Greyed choices can still be tapped** (`aria-disabled`, not `disabled`): the tap shows the reason under the row, as the plan asks. (Playwright needs `force` to click them.)
 - **Picture rows have as many columns as choices** (four in a row; two by two in the narrow Quick build card). Auto-fit columns made Chrome size the rows as if each item had a column of its own: twice as tall.
 - **Rule 3 is a test** (`tests/quickTable.test.ts`): every `subsection` in the interface has a test id listed in `SECTIONS` (`src/easy/features.ts`) with its feature or `null` (core); a section whose feature Quick build hides or chooses must ask for it in its own file or in `Inspector.tsx`; every feature Quick build does not simply show is asked for; and the lists of features by state are spelled out, so a change for students is a visible change in review.
-- **`saveBoard` and `saveBoard.steps`.** *Use less board* (nest, then offer the folds to cut) shows in both modes; *Nest* and *Save material* as two steps are Workshop's. *Use less board* nests at once (one undo step) and only offers the cuts.
+- **`saveBoard` and `saveBoard.steps`** (since 24 December 2026 *Fit closer* and *Save material*, see the end of this file). *Use less board* (nest, then offer the folds to cut) shows in both modes; *Nest* and *Save material* as two steps are Workshop's. *Use less board* nests at once (one undo step) and only offers the cuts.
 - **No glue** sets every corner to a slit lock with the settings card's existing *Corners* choice (`setAllJoints`), and back to the material's first other corner kind. It shows in both modes, on card and corrugated.
 - **Plain words are Quick build's only where they differ in meaning**: *Depth* for a footprint's second size and *Height* for a box's walls. *Lid* and *Lid rim* (and *Lid flap* for an arched lid's flap) replace *Panel 6* and *Wall 1* in both modes (`panelLabel`), since those names were wrong, not technical.
 - **The Box action's kind is remembered per browser** (`ViewPrefs.boxKind`), and applies only to a box made with the Box action, never to Workshop's Extrude. A carton chosen where one cannot be made (plywood, a footprint other than a rectangle) makes an open box, and the picture is greyed with the reason.
@@ -1378,3 +1378,16 @@ The owner: "even when optimised dieline is chosen design itself when swiching ba
 - **Every wall is held** at both its upright edges or by its foot, and the bottom on two sides that face each other. That is the least glue the owner's rule of few flaps may lead to.
 - **A result that adds a warning, a fault or a part is dropped**, compared with the design's own.
 - **When an edit does not fit the chosen form the other is cut, and the switch says why**; the chosen one is kept, and comes back when it fits.
+
+### *Optimise*, the rest of the plan (24 December 2026, `OPTIMISE_PLAN.md` O2 to O6)
+The owner: "finish all of these steps at once and test thoroughly when done".
+- **A strip whose bottom is one board** holds what flaps cannot: dividers, a window in the bottom, any outline. The bottom folds off one wall and is taped to the others, and the result says so. It has fewer glue flaps than the bottom held on two sides, which stays one click away.
+- **A strip never stands open at a corner.** Walls that only touch at an inside corner (an L-shaped box) are made to meet and fold there; where they cannot, the strip is refused. A joint left with too little flap to hold is refused too (`wellGlued`).
+- **A box too long for the sheet is cut at a corner**, where it is glued like the seam, and only where that takes no more parts than the design does now.
+- ***Stronger* counts glued area, not strength**, until boxes have been loaded in class. A flap grows only where it is clear once folded: of every hole, picture, board and other flap.
+- **A flap's extra length never costs a sheet**, for the design alone or in a project or class batch: there, the same dielines are cut without it.
+- **Optimising a project starts from each design's fewest flaps** and changes a form only while that saves a whole sheet; a change the saved sheet does not need is taken back. It saves only which dieline is cut.
+- **A passed-over form is not offered again** (`DielineChoice.over`), so the line after an edit does not nag.
+- ***Use less board* became *Fit closer***: it nests the pieces and changes no design. Cutting folds to save a whole sheet is still offered there, with its price in glue; *Save material* stays where the two steps were shown.
+- **Two dividers as one folded piece is not built**: it needs a board the design does not have, and *Optimise* adds none.
+- **A header standing up off a wall no longer says it touches the walls beside it** (`src/model/validate.ts`): its foot rests on their ends by no more than the board's thickness, and the wall it carries on from holds both.
