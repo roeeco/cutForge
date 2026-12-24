@@ -1,0 +1,131 @@
+// *Optimise*, step O1a (OPTIMISE_PLAN.md): a box started from blank, its second dieline used, followed through an edit in
+// 3D and an edit it cannot hold, downloaded, and given back for the original.
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { pickMaterial } from './util';
+
+test.setTimeout(60_000);
+test.use({ actionTimeout: 10_000 });
+const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
+const built = (page: Page) => S<string>(page, () => JSON.stringify({ ...(window as any).__cutforge.store.getState().design, dieline: undefined }));
+
+/** A blank card box with a window in its front wall; returns its base, its front wall and the window. */
+async function box(page: Page) {
+  await page.goto('/');
+  await pickMaterial(page, 'card-0.5');
+  await page.getByTestId('start-go').click();
+  return S<{ base: string; wall: string; window: string }>(page, () => {
+    const { store, ops } = (window as any).__cutforge;
+    let base = '';
+    store.getState().apply((d: any) => {
+      base = ops.addRootPanel(d, 0, 0, 120, 80);
+      ops.addTray(d, base, 40);
+    });
+    const d = store.getState().design;
+    const wall = (Object.values(d.connections) as any[]).find((c) => c.grown && c.a.panelId === base && c.a.edge === 'e0').b.panelId;
+    store.getState().apply((x: any) => void ops.addDetail(x, wall, 'rect', 'cut', 50, 20, 30, 14));
+    return { base, wall, window: store.getState().design.panels[wall].details[0].id };
+  });
+}
+async function download(page: Page): Promise<string> {
+  const dl = page.waitForEvent('download');
+  await page.getByTestId('open-export').click();
+  await page.getByTestId('export-go').click();
+  return readFileSync((await (await dl).path())!, 'utf8');
+}
+
+test('the optimised dieline: used, followed through edits, downloaded, and given back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { base, wall, window: win } = await box(page);
+  const original = await download(page);
+  const was = await built(page);
+
+  // from the box's card: both dielines, the bottom's choice, then Use
+  await S(page, (id) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
+  await page.getByTestId('optimise').click();
+  const dialog = page.getByTestId('optimise-dialog');
+  await expect(dialog).toHaveAttribute('data-ok', 'true');
+  await expect(page.getByTestId('optimise-original')).toContainText('4 glue flaps');
+  await expect(page.getByTestId('optimise-optimised')).toContainText('1 glue flap · 1 part · 1 sheet');
+  await page.getByTestId('optimise-bottom-snap').click();
+  await expect(page.getByTestId('optimise-notes')).toContainText('locks without glue');
+  await page.getByTestId('optimise-bottom-slotted').click();
+  await page.getByTestId('optimise-use').click();
+  await expect(dialog).toHaveCount(0);
+
+  // the 3D design is as it was, and a mark says which dieline is cut
+  expect(await built(page)).toBe(was);
+  await page.getByTestId('dieline-mark').click();
+  const plan = page.getByTestId('optimised-plan');
+  await expect(plan).toHaveAttribute('data-pieces', '1');
+  await expect(page.getByTestId('cut-dieline')).toHaveAttribute('data-use', 'optimised');
+  const optimised = await download(page);
+  expect(optimised).not.toBe(original);
+
+  // clicking a board, a window or the bottom's flaps picks the design's own
+  const picked = () => S<any>(page, () => (window as any).__cutforge.store.getState().selection);
+  await plan.locator(`[data-from="${wall}"]`).click({ position: { x: 8, y: 8 } });
+  expect(await picked()).toMatchObject({ kind: 'panel', id: wall });
+  await page.getByTestId(`opt-shape-${win}`).click({ force: true });
+  expect(await picked()).toMatchObject({ kind: 'detail', id: win });
+  await page.screenshot({ path: test.info().outputPath('optimised-plan.png') });
+
+  // an edit in 3D: the dieline follows
+  await page.getByTestId('view-3d').click();
+  await S(page, (id) => (window as any).__cutforge.store.getState().apply((d: any) => void (d.panels[id].details[0].cx += 10)), wall);
+  const moved = await download(page);
+  expect(moved).not.toBe(optimised);
+
+  // a divider, which it cannot hold yet: the original is cut and says why; undo brings the optimised one back
+  await S(page, (id) => {
+    const { store, ops } = (window as any).__cutforge;
+    store.getState().apply((d: any) => void ops.addDividerLine(d, id, { x: 60, y: 0 }, { x: 60, y: d.panels[id].h }, 30));
+  }, base);
+  await expect(page.getByTestId('dieline-mark')).toHaveAttribute('data-fallback', 'true');
+  await page.getByTestId('dieline-mark').click();
+  await expect(plan).toHaveCount(0);
+  await expect(page.getByTestId('dieline-switch-why')).toContainText('dividers');
+  await page.keyboard.press('Control+z');
+  await expect(plan).toBeVisible();
+  expect(await download(page)).toBe(moved);
+
+  // back to the original: with the window where it was, the file of the start
+  await page.getByTestId('dieline-switch-original').click();
+  await expect(plan).toHaveCount(0);
+  await expect(page.getByTestId('cut-dieline')).toHaveAttribute('data-use', 'original');
+  await S(page, (id) => (window as any).__cutforge.store.getState().apply((d: any) => void (d.panels[id].details[0].cx -= 10)), wall);
+  expect(await download(page)).toBe(original);
+  expect(errors).toEqual([]);
+});
+
+test('a design it cannot help says why', async ({ page }) => {
+  const { base } = await box(page);
+  await S(page, (id) => {
+    const { store, ops } = (window as any).__cutforge;
+    store.getState().apply((d: any) => void ops.addDividerLine(d, id, { x: 60, y: 0 }, { x: 60, y: d.panels[id].h }, 30));
+    store.getState().select({ kind: 'panel', id });
+  }, base);
+  await page.getByTestId('optimise').click();
+  await expect(page.getByTestId('optimise-dialog')).toHaveAttribute('data-ok', 'false');
+  await expect(page.getByTestId('optimise-why')).toContainText('dividers');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('optimise-dialog')).toHaveCount(0);
+});
+
+test('nothing is offered for plywood', async ({ page }) => {
+  await page.goto('/');
+  await pickMaterial(page, 'ply-3');
+  await page.getByTestId('start-go').click();
+  await S(page, () => {
+    const { store, ops } = (window as any).__cutforge;
+    let b = '';
+    store.getState().apply((d: any) => {
+      b = ops.addRootPanel(d, 0, 0, 120, 80);
+      ops.addTray(d, b, 40);
+    });
+    store.getState().select({ kind: 'panel', id: b });
+  });
+  await expect(page.getByTestId('panel-kicker')).toBeVisible();
+  await expect(page.getByTestId('optimise')).toHaveCount(0);
+});

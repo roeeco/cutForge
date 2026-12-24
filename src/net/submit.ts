@@ -1,6 +1,8 @@
 // Sending a design to a class (milestones 37, 40; moved out of SubmitDialog in milestone 109 so Guided's Send
 // and the dialog share it). No React: the class lookup, the profile check, the switch to the class's board,
 // the upload, and the remembered code and name.
+import { pieceCopies } from '../model/pack';
+import { cutDesign } from '../templates/optimise';
 import type { Design, MaterialProfile } from '../model/types';
 import { api, deviceId, type ApiError, type ClassInfo } from './api';
 import { serializeProject } from '../model/serialize';
@@ -74,12 +76,15 @@ export async function lookupClass(code: string): Promise<LookupResult> {
 export async function submitDesign(o: { code: string; name: string; title: string; design: Design }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (isStaleOrUnmade(o.design)) return { ok: false, error: 'badProject' };
   try {
+    // the dieline that is chosen (*Optimise*): the teacher's app works it out again from the design
+    const cut = cutDesign(o.design);
     await api.submit(o.code, {
       displayName: o.name.trim(),
       deviceId: deviceId(),
       title: o.title.trim() || o.design.name || '—',
       project: serializeProject(o.design),
-      preview: sheetPreviewSvg(prepareExport(o.design).sheets[0]),
+      preview: sheetPreviewSvg(prepareExport(cut).sheets[0]),
+      ...(cut !== o.design ? { pieces: pieceCopies(cut).length } : {}),
       ...goalsOf(o.design),
     });
     return { ok: true };

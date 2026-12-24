@@ -1,6 +1,7 @@
 // Teacher view (#/teacher): sign in, classes and codes, submissions with
 // previews, downloads regenerated from the submitted project files (never a
 // submitted SVG), batching onto shared sheets with name labels, mark as cut.
+import { cutDesign } from '../templates/optimise';
 import { BOARD_GRADES, profileById } from '../model/boards';
 import { offered, PLAIN_IDS, PLAIN_THINGS } from '../easy/plainThings';
 import type { Mode } from '../easy/features';
@@ -379,7 +380,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       const base = `${safeName(s.displayName)}-${safeName(s.title)}`;
       if (fmt === 'json') return downloadText(`${base}.cutforge.json`, await api.project(s.id), 'application/json');
       // the kerf taken off in the file, as the students' own downloads (owner, 18 December 2026)
-      const p = prepareExport(await loadDesign(s.id), 'compensated');
+      const p = prepareExport(cutDesign(await loadDesign(s.id)), 'compensated');
       if (fmt === 'svg') downloadText(`${base}-compensated.svg`, p.sheets.length === 1 ? sheetToSvg(p.sheets[0]) : sheetsToSvg(p.sheets), 'image/svg+xml');
       else downloadText(`${base}-compensated.dxf`, sheetsToDxf(p.sheets), 'application/dxf');
     } catch {
@@ -395,7 +396,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
     // a submission that cannot be loaded is left out and named (BUGFIX_PLAN B3)
     for (const s of chosen) {
       try {
-        items.push({ id: s.id, label: s.displayName, design: await loadDesign(s.id) });
+        items.push({ id: s.id, label: s.displayName, design: cutDesign(await loadDesign(s.id)) });
       } catch {
         failed.push(s.id);
       }

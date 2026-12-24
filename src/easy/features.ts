@@ -136,6 +136,8 @@ export const FEATURES = {
   yield: 'hide',
   /** *Use less board* over the cut plan: nest, then offer the folds to cut that save board (§10.6). */
   saveBoard: 'show',
+  /** *Optimise* (OPTIMISE_PLAN.md): a second dieline with fewer glue flaps, on the box's card and in the Cut step. A design that has one shows it, with its switch, at every level. */
+  optimise: 'show',
   /** *Nest* and *Save material* as two steps (69); Quick build has *Use less board*. */
   'saveBoard.steps': 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
@@ -255,6 +257,7 @@ export const GUIDED = {
   split: 'auto',
   yield: 'hide',
   saveBoard: 'show',
+  optimise: 'hide',
   'saveBoard.steps': 'hide',
   'joints.noGlue': 'show',
   'export.kerf': 'auto',

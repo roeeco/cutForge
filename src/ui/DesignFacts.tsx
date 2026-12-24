@@ -12,6 +12,7 @@ import { isAlias, styleName, styleOf } from '../templates/styles';
 import { isSculpture } from '../sculpt/ops';
 import { fmtNum } from '../i18n';
 import { useStore, useT } from '../store/store';
+import { cutDesign } from '../templates/optimise';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -20,7 +21,9 @@ export type Facts = { what: string; size: string | null; pieces: number; sheets:
 /** The facts of a design with something to cut; null before it has a piece. */
 export function designFacts(t: Translate, d: Design): Facts | null {
   if (!d.order.length) return null;
-  const copies = pieceCopies(d);
+  // what it cuts into: the dieline that is cut (*Optimise*); what it is and its size are the design's
+  const cut = cutDesign(d);
+  const copies = pieceCopies(cut);
   if (!copies.length) return null;
   const tpl = d.template && templateById(d.template.id);
   // a named kind says its name (a crate was *A box*), as its Template section does
@@ -31,7 +34,7 @@ export function designFacts(t: Translate, d: Design): Facts | null {
   // in the design's own intent (inside, outside or middle), as its sizes are typed beside it
   const s = box ? boxSize(d, box) : null;
   const size = s ? `${[s.w, s.d, s.h].map((v) => fmtNum(v, 1)).join(' × ')} ${t('unit.mm')}` : null;
-  const use = sheetUse(d);
+  const use = sheetUse(cut);
   return { what, size, pieces: copies.length, sheets: use.sheets, pct: use.pct };
 }
 

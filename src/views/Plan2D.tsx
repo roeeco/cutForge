@@ -22,6 +22,7 @@ import { linePolyline } from '../model/lines';
 import { Edit2DCard, Edit2DLayer, distToSegment } from './Edit2D';
 import { detailSel, gridSnap, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
 import { YieldBar } from '../ui/SplitUI';
+import { DielineSwitch } from '../ui/Optimise';
 import { packedOf, pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
 import { netOverlaps, panelPiece, pieceRoot } from '../model/pieces';
 import { isOutlineShape } from '../model/outline';
@@ -61,7 +62,7 @@ import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, sn
  * (EDITOR_CLARITY_PLAN.md §8.3) so it never ends in a blank gap in the preview.
  * Returns undefined (solid stroke) for very short spans. Preview-only; exported files are untouched.
  */
-function scoreDashArray(c: Contour): string | undefined {
+export function scoreDashArray(c: Contour): string | undefined {
   if (c.closed) return undefined;
   let L = 0;
   for (const s of c.segs) {
@@ -98,6 +99,21 @@ type Drag =
   | { kind: 'flapLen'; panelId: string; edge: string; axis: Vec2; startSvg: Vec2; len0: number }
   | { kind: 'boardSize'; panelId: string; dim: 'w' | 'h'; axis: Vec2; startSvg: Vec2; v0: number };
 
+
+/** The area the floating rail, card and dock leave free (rail at the inline start, card at the inline end), in pixels from the drawing's edges. */
+export function planFreeArea(el: SVGSVGElement | null) {
+  const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
+  const rtl = document.documentElement.dir === 'rtl';
+  // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
+  const dockH = (el?.parentElement?.querySelector('.plan-dock') as HTMLElement | null)?.offsetHeight ?? 34;
+  // the open parts list stands on the rail's side, past it (the walkthrough of 6 December 2026: at 1024 px it covered
+  // the base's piece): the sheet is fitted beside it, while that leaves the sheet room
+  const parts = (document.querySelector('.parts-nav.open') as HTMLElement | null)?.getBoundingClientRect();
+  const box = el?.getBoundingClientRect();
+  const partsPx = parts && box && parts.width ? (rtl ? box.right - parts.left : parts.right - box.left) + 12 : 0;
+  const railPx = cw - 340 - partsPx >= 320 ? Math.max(96, partsPx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
+  return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
+}
 
 export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { soloPanel?: string; mode?: 'sheets' | 'net'; dockExtra?: ReactNode }) {
   const t = useT();
@@ -169,21 +185,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     return new Set(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.offSheet').map((i) => i.target.id));
   }, [d, solo, net]);
 
-  /** The area the floating rail, card and dock leave free (rail at the inline start, card at the inline end), in pixels from the drawing's edges. */
-  const freeArea = () => {
-    const el = svgRef.current;
-    const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
-    const rtl = document.documentElement.dir === 'rtl';
-    // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
-    const dockH = (el?.parentElement?.querySelector('.plan-dock') as HTMLElement | null)?.offsetHeight ?? 34;
-    // the open parts list stands on the rail's side, past it (the walkthrough of 6 December 2026: at 1024 px it covered
-    // the base's piece): the sheet is fitted beside it, while that leaves the sheet room
-    const parts = (document.querySelector('.parts-nav.open') as HTMLElement | null)?.getBoundingClientRect();
-    const box = el?.getBoundingClientRect();
-    const partsPx = parts && box && parts.width ? (rtl ? box.right - parts.left : parts.right - box.left) + 12 : 0;
-    const railPx = cw - 340 - partsPx >= 320 ? Math.max(96, partsPx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
-    return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
-  };
+  const freeArea = () => planFreeArea(svgRef.current);
   const fitVB = (): VB => {
     if (solo) {
       const m = Math.max(solo.w, solo.h) * 0.12 + 10;
@@ -1268,6 +1270,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         </ConfirmBarHtml>
       )}
       <div className="plan-dock" dir={uiDir()}>
+        {!solo && <DielineSwitch />}
         {solo && (
           <button className="primary" onClick={() => useStore.getState().closeSolo()} data-testid="solo-back">
             {isGuided(mode) ? t('g.deco.back') : t('solo.back', { view: t(useStore.getState().prevView === '3d' ? 'top.view3d' : 'top.view2d') })}
@@ -1380,7 +1383,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
  * words drawn (measured once drawn; guessed from their length until then): a guess from the length left Hebrew's
  * narrower letters a wide gap, the pill reaching over what lay beside it (exploratory test report, 23).
  */
-function SheetChip({ x, fs, px, text, dir, swatch }: { x: number; fs: number; px: number; text: string; dir: 'ltr' | 'rtl'; swatch: string }) {
+export function SheetChip({ x, fs, px, text, dir, swatch }: { x: number; fs: number; px: number; text: string; dir: 'ltr' | 'rtl'; swatch: string }) {
   const ref = useRef<SVGTextElement>(null);
   const [len, setLen] = useState<{ text: string; em: number } | null>(null);
   useLayoutEffect(() => {

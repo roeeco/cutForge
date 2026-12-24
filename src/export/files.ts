@@ -5,6 +5,7 @@ import { sheetToSvg, sheetsToSvg } from './svg';
 import { downloadText, safeName } from '../ui/download';
 import { fmtNum } from '../i18n';
 import { isStaleOrUnmade } from '../make/can';
+import { cutDesign } from '../templates/optimise';
 
 /** One file per material, named by the material (and its kerf). */
 export function exportFiles(name: string, p: Prepared, mode: KerfMode): { base: string; mat: string; sheets: Prepared['sheets'] }[] {
@@ -18,7 +19,7 @@ export function exportFiles(name: string, p: Prepared, mode: KerfMode): { base: 
  */
 export function cutSvgs(d: Design, kiss: { kissUp: string; kissUpShort: string }): { name: string; svg: string }[] {
   if (isStaleOrUnmade(d)) return [];
-  const p = prepareExport(d, 'compensated', kiss);
+  const p = prepareExport(cutDesign(d), 'compensated', kiss);
   if (p.errors.length > 0) return [];
   return exportFiles(d.name || 'cutforge', p, 'compensated').map((f) => ({ name: `${f.base}.svg`, svg: f.sheets.length === 1 ? sheetToSvg(f.sheets[0]) : sheetsToSvg(f.sheets) }));
 }

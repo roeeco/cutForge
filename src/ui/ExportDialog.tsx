@@ -31,13 +31,17 @@ import type { Prepared } from '../export/prepare';
 
 import { exportFiles } from '../export/files';
 import { printPlan } from './printPlan';
+import { cutDesign } from '../templates/optimise';
 import { isStaleOrUnmade, outputStatus } from '../make/can';
 import { navigateSculptStep } from './steps';
 export { exportFiles };
 
 export function ExportDialog() {
   const t = useT();
-  const d = useStore((s) => s.design);
+  // what is downloaded: the dieline that is chosen (*Optimise*), worked out from the design as it is now
+  const design = useStore((s) => s.design);
+  const d = useMemo(() => cutDesign(design), [design]);
+  const liveCut = () => cutDesign(useStore.getState().design);
   const close = () => useStore.getState().set({ exportOpen: false });
   useEscape(close);
   const [format, setFormat] = useState<'svg' | 'dxf'>('svg');
@@ -75,7 +79,8 @@ export function ExportDialog() {
   const issues = useMemo(() => validate(d), [d]);
   // the problems at every level (U10); Workshop's export check also lists what is only good to know
   const check = shown(useFeature('exportCheck'));
-  const listed = check ? issues : issues.filter(blocking);
+  // (of the optimised dieline only what stops it: its notes are about boards the design does not have)
+  const listed = check && d === design ? issues : issues.filter(blocking);
   const noFix = useNoFix();
   const more = useStore((s) => !!s.viewPrefs.exportMore);
   const setMore = (v: boolean) => useStore.getState().setPrefs({ exportMore: v });
@@ -96,21 +101,21 @@ export function ExportDialog() {
     projectOf(d.id)
       .then(async (pj) => {
         if (!pj || !live) return;
-        const designs = (await projectDesigns(pj.id)).map((r) => migrateDesign(r)).map((x) => (x.id === d.id ? d : x));
+        const designs = (await projectDesigns(pj.id)).map((r) => migrateDesign(r)).map((x) => (x.id === design.id ? design : x));
         if (live && designs.length > 1) setProjectState({ name: pj.name, designs });
       })
       .catch(() => undefined);
     return () => void (live = false);
   }, [d.id]);
   const batches = useMemo(() => scope === 'project' && project
-    ? projectBatches(project.designs.map((part) => part.id === d.id ? d : part), mode) : [], [scope, project, d, mode]);
+    ? projectBatches(project.designs.map((part) => part.id === design.id ? design : part), mode) : [], [scope, project, design, mode]);
   const projectBlocked = batches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length);
   const output = outputStatus(d);
   const needsRebuild = isStaleOrUnmade(d);
   const goProject = () => {
     if (!project || projectBlocked) return;
     const live = useStore.getState().design;
-    const liveBatches = live === d ? batches : projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
+    const liveBatches = live === design ? batches : projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
     if (liveBatches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length)) return;
     for (const b of liveBatches) {
       if ('error' in b.result) return;
@@ -122,7 +127,7 @@ export function ExportDialog() {
     close();
   };
   // milestone 88: the master and each size, as chosen; each size checked and named in its messages
-  const sizes = d.sizes ?? [];
+  const sizes = design.sizes ?? [];
   const [sizeOn, setSizeOn] = useState<Record<string, boolean>>({});
   const sizeIssues = useMemo(
     () =>
@@ -130,7 +135,7 @@ export function ExportDialog() {
         .filter((sz) => sizeOn[sz.id])
         .flatMap((sz) => {
           try {
-            const x = applySize(d, sz);
+            const x = cutDesign(applySize(design, sz));
             const valIssues = validate(x).map((i) => ({ size: sz.name, text: t(i.key, issueVars(x, i, t)) }));
             const p = mode === 'compensated' ? prepareExport(x, mode) : null;
             const kerfIssues = (p?.errors ?? []).map((e) => ({ size: sz.name, text: t('export.compError', { panel: x.panels[e.panelId ?? e.pieceKey]?.name ?? e.pieceKey }) }));
@@ -139,12 +144,12 @@ export function ExportDialog() {
             return [{ size: sz.name, text: t('err.damaged') }];
           }
         }),
-    [d, sizeOn, mode, t],
+    [design, sizeOn, mode, t],
   );
   const sizeBlocked = sizes.some((sz) => {
     if (!sizeOn[sz.id]) return false;
     try {
-      const x = applySize(d, sz);
+      const x = cutDesign(applySize(design, sz));
       if (isStaleOrUnmade(x)) return true;
       return mode === 'compensated' && prepareExport(x, mode).errors.length > 0;
     } catch {
@@ -156,13 +161,13 @@ export function ExportDialog() {
     if (isStaleOrUnmade(live)) return false;
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
-      const x = applySize(live, sz);
+      const x = cutDesign(applySize(live, sz));
       const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
       if (p.errors.length > 0) return false;
     }
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
-      const x = applySize(live, sz);
+      const x = cutDesign(applySize(live, sz));
       const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
       for (const f of exportFiles(`${live.name || 'cutforge'}-${sz.name}`, p, mode)) {
         if (format === 'dxf') downloadText(`${f.base}.dxf`, sheetsToDxf(f.sheets), 'application/dxf');
@@ -189,7 +194,7 @@ export function ExportDialog() {
   const backPrints = withPrints && allPrints(d).some((x) => x.print.face === 'back');
   const go = async () => {
     // Re-check live design right at the final file action so stale or unmade results can never export.
-    const live = useStore.getState().design;
+    const live = liveCut();
     if (scope === 'project' && project) return goProject();
     if (isStaleOrUnmade(live)) return;
     if (sizeBlocked) return;

@@ -11,6 +11,7 @@ import { heldCode } from '../standards/name';
 import { motionHardwareSummary } from '../model/motion';
 import { outcomeHooks } from '../model/pieces';
 import { isStaleOrUnmade } from '../make/can';
+import { cutDesign } from '../templates/optimise';
 
 type T = (k: MsgKey, v?: Record<string, string | number>) => string;
 
@@ -51,8 +52,9 @@ export function specText(d: Design, t: T, lang: Lang): SpecText {
 }
 
 /** Open the plan in a print window (refuses stale/unmade sculpture designs). */
-export function printPlan(d: Design, paper: Paper, t: T, lang: Lang): boolean {
-  if (isStaleOrUnmade(d)) return false;
+export function printPlan(design: Design, paper: Paper, t: T, lang: Lang): boolean {
+  if (isStaleOrUnmade(design)) return false;
+  const d = cutDesign(design);
   const pages = specPages(d, paper, specText(d, t, lang));
   const w = window.open('', '_blank');
   if (!w) return false;

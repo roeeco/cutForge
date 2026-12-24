@@ -2643,6 +2643,7 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .div-pos-row { display: flex; align-items: center; gap: 10px; }
 .div-gap-diagram { flex: 0 0 48px; color: var(--ink-muted); }
 .div-pos-field { flex: 1; min-width: 0; }
+.compare-slot > .dieline-offer { flex: 1; min-width: 0; }
 .compare-slot { min-height: 22px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .combine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .combine-grid .combine-choice { flex-direction: column; align-items: center; text-align: center; padding: 8px 6px; min-height: 68px; }
@@ -3065,4 +3066,42 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 @media (max-height: 700px) {
   .card-dock { max-height: calc(100% - 166px); }
   .view-dock .cube-slot { width: 88px; height: 84px; }
+}
+
+/* *Optimise* (OPTIMISE_PLAN.md): the switch between the design's two dielines, its result, the optimised flat view */
+.dieline-switch { display: grid; gap: 4px; max-width: 100%; }
+.dieline-switch .seg { border-radius: var(--r-md); }
+.dieline-switch .seg button { display: grid; gap: 1px; justify-items: start; text-align: start; border-radius: calc(var(--r-md) - 3px); padding: 4px 12px; }
+.dieline-switch .seg small { font-size: 11px; font-weight: 400; color: var(--ink-muted); }
+.dieline-switch .note { margin: 0; }
+.plan-dock .dieline-switch { flex: 0 0 100%; justify-items: start; }
+.plan-dock .dieline-switch .note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 10px; }
+.cut-dieline { display: grid; gap: 6px; margin-block: 6px 8px; }
+.cut-dieline .note { margin: 0; }
+/* (over the layout tile, or the button it folds to, in the stage's corner) */
+.dieline-mark { position: absolute; z-index: 4; left: 16px; bottom: 72px; max-width: 236px; text-align: start; min-height: 30px; padding: 2px 12px; border-radius: var(--r-pill); font-size: 13px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-soft); color: var(--ink-muted); }
+[dir='rtl'] .dieline-mark { left: auto; right: 16px; }
+.main:has(.net-tile) .dieline-mark { bottom: 244px; }
+.main:has(.net-tile-swap) .dieline-mark { bottom: 116px; }
+.dieline-mark.warn { color: var(--ink); border-color: #e0a21b; }
+.optimise-here { width: 100%; margin-block: 6px; }
+.opt-modal { width: min(960px, 96vw); }
+.opt-modal.none { width: min(460px, 94vw); }
+.opt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.opt-pair figure, .opt-folded { margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; }
+.opt-pair figure.best { border-color: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent-bright); }
+.opt-pair figcaption { display: grid; gap: 1px; margin-block-end: 8px; }
+.opt-pair figcaption span, .opt-folded figcaption { color: var(--ink-muted); font-size: 13px; }
+.opt-sheets { width: 100%; display: block; max-height: 34vh; }
+.opt-sheet { fill: var(--surface); stroke: var(--line-strong); }
+.opt-below { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-block-start: 14px; align-items: start; }
+.opt-folded .preview3d { height: 190px !important; }
+.opt-folded figcaption { margin-block-start: 6px; text-align: center; }
+.opt-notes ul { margin: 12px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; }
+.opt-inset { position: absolute; bottom: 64px; inset-inline-end: calc(var(--dock-w) + 24px); width: 230px; height: 180px; margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); box-shadow: var(--shadow-soft); }
+.cutplan .opt-board { fill: transparent; stroke: none; cursor: pointer; }
+.cutplan .opt-board.hov { fill: rgba(31, 184, 172, 0.1); }
+.cutplan .opt-board.sel { fill: rgba(31, 184, 172, 0.16); stroke: var(--accent-bright); }
+@media (max-width: 720px) {
+  .opt-pair, .opt-below { grid-template-columns: 1fr; }
 }

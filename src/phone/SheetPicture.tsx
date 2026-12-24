@@ -10,6 +10,7 @@ import { useStore, useT } from '../store/store';
 import type { Design } from '../model/types';
 import { prepareExport } from '../export/prepare';
 import { sheetToSvg } from '../export/svg';
+import { cutDesign } from '../templates/optimise';
 import { fmtNum } from '../i18n';
 import { Icon } from '../ui/icons';
 
@@ -17,7 +18,7 @@ type Pic = { src: string; w: number; h: number };
 
 /** Each sheet's picture: its own SVG, on white, with lines about 1/250 of the sheet wide. */
 function sheetPictures(d: Design): Pic[] {
-  const p = prepareExport(d);
+  const p = prepareExport(cutDesign(d));
   return p.sheets.map((s) => {
     const sw = Math.max(s.w, s.h) / 260;
     const svg = sheetToSvg(s)

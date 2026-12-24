@@ -2,6 +2,7 @@
 // starting design (a template with parameters, or a Quick build recipe), the
 // objects that go inside it, and goals checked against the design as it is
 // now. Goals come in up to three groups, one star each.
+import { cutDesign } from '../templates/optimise';
 import type { Content, Design, MaterialKind, MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { defaults, generate, templateById } from '../templates/registry';
@@ -67,8 +68,8 @@ function compartmentsAtLeast(n: number): Goal {
   return { id: `compartments-${n}`, group: 0, label: 'goal.compartments', vars: { n }, check: (d) => ({ ok: !!mainBox(d) && compartments(d, mainBox(d)).length >= n, target: mainBox(d) }) };
 }
 
-const oneSheet: Goal = { id: 'one-sheet', group: 1, label: 'goal.oneSheet', check: (d) => ({ ok: d.order.length > 0 && sheetUse(d).sheets === 1 }) };
-const readyToCut: Goal = { id: 'ready', group: 1, label: 'goal.ready', check: (d) => ({ ok: d.order.length > 0 && validate(d).filter(blocking).length === 0 }) };
+const oneSheet: Goal = { id: 'one-sheet', group: 1, label: 'goal.oneSheet', check: (d) => ({ ok: d.order.length > 0 && sheetUse(cutDesign(d)).sheets === 1 }) };
+const readyToCut: Goal = { id: 'ready', group: 1, label: 'goal.ready', check: (d) => ({ ok: d.order.length > 0 && validate(cutDesign(d)).filter(blocking).length === 0 }) };
 
 /** Text engraved on the box (not the placeholder). */
 const nameEngraved: Goal = {

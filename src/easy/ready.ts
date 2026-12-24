@@ -1,5 +1,6 @@
 // One finish (ONE_FRAME_PLAN.md U10; EDITOR_CLARITY_PLAN.md §3 & §8.2): whether the design is ready to cut, worked out
 // once for the badge, Guided's dot on the Cut tab, the Cut step's card, and live checks at final file actions.
+import { cutDesign } from '../templates/optimise';
 import { useDeferredValue, useMemo } from 'react';
 import { useStore } from '../store/store';
 import { validateOrNull, type Issue } from '../model/validate';
@@ -46,12 +47,16 @@ export function readyOf(d: Design, kerfMode: KerfMode = 'compensated'): Omit<Rea
       return { output, issues: null, blockers: [], kerfErrors: [], ok: false, empty: true };
     }
   }
-  const issues = empty ? [] : validateOrNull(d);
+  // the dieline that is cut (*Optimise*): it stands in for the design's own, its problems too
+  const cut = cutDesign(d);
+  const found = empty ? [] : validateOrNull(cut);
+  // (of the optimised dieline only what stops it: its notes are about boards the design does not have)
+  const issues = cut === d ? found : (found?.filter(blocking) ?? null);
   const blockers = (issues ?? []).filter(blocking);
   let kerfErrors: PrepError[] = [];
   if (!empty && issues !== null && kerfMode === 'compensated') {
     try {
-      kerfErrors = prepareExport(d, 'compensated').errors;
+      kerfErrors = prepareExport(cut, 'compensated').errors;
     } catch {
       kerfErrors = [];
     }

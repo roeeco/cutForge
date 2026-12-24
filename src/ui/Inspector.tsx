@@ -60,6 +60,7 @@ import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
 import { recogniseFreehandBox } from '../model/freehandBox';
 import { DielineOffer } from './DielineOffer';
+import { OptimiseButton } from './Optimise';
 import { PartFields, partTitle } from './PartUI';
 import { MateBoardSection, MatePickCard, RelocateBanner } from './MateUI';
 import { useMatePick } from '../store/matePick';
@@ -461,11 +462,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
 
       const dieline = (() => {
         const tr = trayOf(d, cardBase);
-        if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return <DielineOffer trayId={tr.id} />;
-        if (freehandOk) {
-          const fb = recogniseFreehandBox(d);
-          if (fb && fb.panelIds.includes(id)) return <DielineOffer trayId={fb.baseId} freehand />;
-        }
+        if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return { offer: <DielineOffer trayId={tr.id} />, optimise: true };
+        // a box raised wall by wall: its known styles are the Workshop's, *Optimise* is for every level that has it
+        const fb = recogniseFreehandBox(d);
+        if (fb && fb.panelIds.includes(id)) return { offer: freehandOk ? <DielineOffer trayId={fb.baseId} freehand /> : null, optimise: true };
         return null;
       })();
 
@@ -495,7 +495,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </div>
           {drawCard ? drawCard : (
           <>
-          {isBase ? <div className="compare-slot">{dieline}</div> : dieline}
+          {isBase ? <div className="compare-slot">{dieline?.offer}</div> : dieline?.offer}
+          {dieline?.optimise && <OptimiseButton className="optimise-here" />}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {sizeFields}
           {parent && !role && <p className="note">{guides.has(parent.id) ? t('insp.widthOwnedBox') : t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}

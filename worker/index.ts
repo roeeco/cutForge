@@ -201,7 +201,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     const c = await db.select().from(classes).where(eq(classes.code, m[1].toUpperCase())).get();
     if (!c) return err(404, 'noClass');
     if (!c.open) return err(403, 'closed');
-    const b = await body<{ displayName: string; deviceId: string; title: string; project: string; preview: string; goalsMet?: number; goalsTotal?: number }>(req, LIMITS.projectBytes + LIMITS.previewBytes + 4096);
+    const b = await body<{ displayName: string; deviceId: string; title: string; project: string; preview: string; goalsMet?: number; goalsTotal?: number; pieces?: number }>(req, LIMITS.projectBytes + LIMITS.previewBytes + 4096);
     if (!b) return err(413, 'tooLarge');
     const name = clean(b.displayName, LIMITS.nameChars), device = clean(b.deviceId, 64), title = clean(b.title, LIMITS.titleChars) || '—';
     if (!name || !/^[\w-]{8,64}$/.test(device)) return err(400, 'badRequest');
@@ -234,7 +234,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       materialId: design.material.id,
       materialKind: design.material.kind,
       thickness: Math.round(design.material.thickness * 1000),
-      pieceCount: pieceCopies(design).length,
+      // the pieces as the student's app cuts them (its optimised dieline may have fewer), else counted here
+      pieceCount: Number.isInteger(b.pieces) && b.pieces! > 0 && b.pieces! < 10_000 ? b.pieces! : pieceCopies(design).length,
       // the mission the design was started from, and its goals met as the student's app counted them (milestone 40)
       ...(design.mission ? { mission: clean(design.mission.id, 40), ...goals(b.goalsMet, b.goalsTotal) } : {}),
       projectKey,

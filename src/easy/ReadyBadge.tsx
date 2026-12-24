@@ -1,6 +1,7 @@
 // The Ready to cut badge and sheet meter (milestone 39; at every level, always, since ONE_FRAME_PLAN.md U10;
 // EDITOR_CLARITY_PLAN.md §3 & §8.2): one green badge when nothing blocks cutting, Checking fit while catching up,
 // stale-shape warnings, kerf-compensation blockers, or geometry blockers.
+import { cutDesign } from '../templates/optimise';
 import { useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import type { Issue } from '../model/validate';
@@ -20,7 +21,7 @@ export function ReadyBadge() {
   const t = useT();
   const { d, output, issues, blockers, kerfErrors, checking, ok, empty } = useReady();
   const [open, setOpen] = useState(false);
-  const use = useMemo(() => (!empty && issues && output !== 'stale' ? sheetUse(d) : null), [d, issues, empty, output]);
+  const use = useMemo(() => (!empty && issues && output !== 'stale' ? sheetUse(cutDesign(d)) : null), [d, issues, empty, output]);
   const fallback = useNoFix();
   if (output === 'empty-shapes') return null;
   if (output === 'stale') {

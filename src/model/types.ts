@@ -769,7 +769,18 @@ export type Design = {
   motions?: Record<string, MotionSpec>;
   /** Gear / rack / crown couplings between motions (M4–M5, Schema v12). */
   couplings?: Record<string, CouplingSpec>;
+  /**
+   * *Optimise* (OPTIMISE_PLAN.md §3): the design's second dieline, and which of the two is cut. Only the choice is kept:
+   * the dieline itself is worked out from the design each time (src/templates/optimise.ts) and never written into it.
+   * Absent: only the dieline the design unfolds to.
+   */
+  dieline?: DielineChoice;
 };
+
+/** The form an optimised dieline takes. `strip`: the walls in a row with one glue flap, a bottom of flaps under them. */
+export type DielineForm = 'strip';
+/** `bottom` absent: slotted flaps, taped or glued shut (the owner's default); `use`: the dieline that is cut. */
+export type DielineChoice = { form: DielineForm; bottom?: 'snap'; use: 'optimised' | 'original' };
 
 /**
  * A face's choice: left open (ONE_FRAME_PLAN.md U2), or made a lid (U3) folded off its neighbour across `hinge` (that

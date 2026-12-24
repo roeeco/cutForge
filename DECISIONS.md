@@ -1362,7 +1362,12 @@ The owner: "a default sheet is 68.8x48.8cm (the limit of our laser cutter)"; "68
 - **Nets that were cut only to fit the old sheet stay whole**, with fewer glue flaps. On card, *Tuck mailer*, *Locking mailer* and the counter display are now no-glue and fold flat, and the list says so; the oval box is offered on card, where it now fits.
 - The plan's packages are **made from blank** (`tests/customPackages.ts`), the owner: "we shouldn't worry much about presets - your main goal is that start from blank would be optimised".
 
-### The optimised dieline is a second one, and the design is left alone (24 December 2026, not built yet)
+### The optimised dieline is a second one, and the design is left alone (24 December 2026, `OPTIMISE_PLAN.md` O1a)
 The owner: "even when optimised dieline is chosen design itself when swiching back to the 3d workspace should stay as it was before and the optimised dieline should update automatically when changes are made in the 3d workspace. we always keep the original dieline as a reference and can revert back to it".
 - *Optimise* reads the design and never writes to it: only the choice of dieline is saved (`OPTIMISE_PLAN.md` §3). It keeps its form through edits, and gives way to the original dieline, saying why, where no form holds the design.
 - So a lift-off lid made into a hinged one, which changes the box, is an ordinary edit of the design and not part of *Optimise*.
+- **Only the choice is saved** (`Design.dieline`: the form, its bottom, and which of the two is cut). The optimised box is worked out from the design each time it is asked for (`cutDesign` in `src/templates/optimise.ts`), so it cannot be out of date. Everything that cuts, counts or checks pieces asks `cutDesign`.
+- **What may be on a board is a list of what is allowed**, so a feature added to the app later is refused by *Optimise*, with its reason, until it is carried there too. It is never dropped in silence. Every shape is checked to be where it was, the same way round.
+- **It is always worked out the same way, whatever the level**, so the teacher's app cuts the file the student saw. The class server is sent the number of pieces with the hand-in: working dielines out there would have made it three times larger.
+- **The optimised flat view is for looking and measuring.** Clicking a board, a window or the bottom's flaps on it selects the design's own one.
+- **Found on the way:** a box raised wall by wall had its left and right walls named the other way round, so *Use this known dieline* moved a window to the opposite wall. Fixed (`src/model/freehandBox.ts`).

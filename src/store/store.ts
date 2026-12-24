@@ -20,7 +20,7 @@ import { releaseBox } from '../model/adoptBox';
 import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
-import type { ClosureStyle, ConnectionKind, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, P2, SketchGraph, V3, WallSketch } from '../model/types';
+import type { ClosureStyle, ConnectionKind, DielineChoice, FollowLock, LineType, Design, Detail, DetailOp, DetailShape, MaterialProfile, P2, SketchGraph, V3, WallSketch } from '../model/types';
 import type { PartKind } from '../model/parts';
 import type { DividerClip } from '../easy/dividerTools';
 import { connectionsFor, matOf, MATERIALS } from '../model/materials';
@@ -661,6 +661,8 @@ type State = {
   /** `paused`: another tab changed this design, and nothing is saved until the student chooses (milestone 136). */
   saveState: 'idle' | 'saving' | 'saved' | 'failed' | 'paused';
   exportOpen: boolean;
+  /** *Optimise*'s result is open. */
+  optimiseOpen: boolean;
   /** Opens the Dieline comparison drawer on the Inspector when triggered from Plan2D (L2). */
   openDielineCompare: boolean;
   /** Transient Try-it motion positions keyed by motion id (`M1`, view-only). */
@@ -817,7 +819,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'landing' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'boardCopy' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'optimiseOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'landing' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'boardCopy' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -846,6 +848,8 @@ type State = {
   tourNext: () => void;
   tourBack: () => void;
   /** Commit an immutable LayoutPreview (L1) in one undo step only when source object identity and mode still match. */
+  /** Which dieline is cut (*Optimise*): kept beside the design, whose boards and joints stay exactly as they are. One undo step. */
+  setDieline: (choice: DielineChoice | null) => void;
   commitCalibration: (preview: { source: Design; result: Design; ok: boolean }) => boolean;
   commitLayoutPreview: (p: LayoutPreview) => boolean;
   /** Transient snapping ruler measurements (3D workspace + Cut Plan). Not saved directly to the cut file. */
@@ -1183,6 +1187,7 @@ export const useStore = create<State>()((set, get) => ({
   needsMaterial: true,
   saveState: 'idle',
   exportOpen: false,
+  optimiseOpen: false,
   openDielineCompare: false,
   motionTrial: {},
   setMotionTrial: (id, val) => set({ motionTrial: { ...get().motionTrial, [id]: val } }),
@@ -1425,6 +1430,23 @@ export const useStore = create<State>()((set, get) => ({
       selection: validSelection(next, get().selection),
     });
   },
+  setDieline: (choice) => {
+    if (get().txnBase) get().commit();
+    const { design: cur, lang, past, pastLabels } = get();
+    if (JSON.stringify(cur.dieline ?? null) === JSON.stringify(choice)) return;
+    // no settling or checking: nothing of the design itself changes
+    const next = produce(cur, (d) => {
+      if (choice) d.dieline = choice;
+      else delete d.dieline;
+    });
+    set({
+      design: next,
+      past: [...past, cur].slice(-HISTORY_LIMIT),
+      pastLabels: [...pastLabels, translate(lang, choice?.use === 'optimised' ? 'opt.undo.optimised' : 'opt.undo.original')].slice(-HISTORY_LIMIT),
+      future: [],
+      futureLabels: [],
+    });
+  },
   commitCalibration: (preview) => {
     const s = get();
     if (!preview.ok || s.design !== preview.source || s.txnBase || s.pending || s.viewPrefs.mode === 'quick' || s.viewPrefs.classMaterial) return false;
@@ -1463,6 +1485,7 @@ export const useStore = create<State>()((set, get) => ({
       futureLabels: [],
       openJoint: null,
       openDielineCompare: false,
+      optimiseOpen: false,
       editNote: p.mended.length ? { kind: 'mended', issues: p.mended, at: Date.now() } : null,
       selection: nextSel,
     });
@@ -1753,6 +1776,7 @@ export const useStore = create<State>()((set, get) => ({
       guidedNote: null,
       exportOpen: false,
       openDielineCompare: false,
+      optimiseOpen: false,
       drawerOpen: false,
       foldT: 1,
       motionTrial: {},

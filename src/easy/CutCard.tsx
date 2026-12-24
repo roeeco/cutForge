@@ -6,6 +6,8 @@ import { backFoldCount, backFoldOf } from '../model/pieces';
 import { navigateSculptStep } from '../ui/steps';
 import { pressOutcome } from '../ui/MakeButtons';
 import { Segmented } from '../ui/NumField';
+import { OptimiseButton } from '../ui/Optimise';
+import { cutDesign } from '../templates/optimise';
 import { IssueRows } from './IssueRows';
 import { useNoFix } from './ReadyBadge';
 import { useReady } from './ready';
@@ -88,6 +90,7 @@ export function CutCard() {
         </ul>
       )}
       <IssueRows d={d} issues={issues} prefix="cut" fallback={fallback} />
+      <CutDieline />
       <BackFoldChoice />
       <button
         className={ok && !checking ? 'primary cut-go' : 'cut-go'}
@@ -100,11 +103,28 @@ export function CutCard() {
   );
 }
 
+/** Which dieline is cut, once there are two, and the button that finds a better one (*Optimise*). The switch is over the sheet. */
+function CutDieline() {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const used = useMemo(() => (cutDesign(d) === d ? 'original' : 'optimised'), [d]);
+  return (
+    <div className="cut-dieline">
+      {d.dieline && (
+        <p className="note" data-testid="cut-dieline" data-use={used}>
+          {t(`opt.cuts.${used}`)}
+        </p>
+      )}
+      <OptimiseButton testId="cut-optimise" />
+    </div>
+  );
+}
+
 /** Crease (the default) or perforate the folds that bend away from the scored face; only where the design has some. */
 function BackFoldChoice() {
   const t = useT();
   const d = useStore((s) => s.design);
-  const n = useMemo(() => backFoldCount(d), [d]);
+  const n = useMemo(() => backFoldCount(cutDesign(d)), [d]);
   if (!n) return null;
   const value = backFoldOf(d);
   return (

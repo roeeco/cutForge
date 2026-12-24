@@ -37,6 +37,21 @@ describe('teacher auth', () => {
 });
 
 describe('class submissions', () => {
+  it('counts the pieces the app cuts (an optimised dieline has its own), and its own count for a number that is none', async () => {
+    const { env } = testEnv();
+    const cookie = await login(env);
+    const cls = await (await call(env, '/api/teacher/classes', { method: 'POST', cookie, body: JSON.stringify({ name: 'A' }) })).json();
+    const p = project();
+    const count = async (pieces: unknown, deviceId: string) => {
+      expect((await submit(env, cls.code, { displayName: 'A', deviceId, title: deviceId, project: p.text, preview: p.preview, pieces })).status).toBe(201);
+      const list = await (await call(env, `/api/teacher/classes/${cls.id}/submissions`, { cookie })).json();
+      return list.find((x: { title: string }) => x.title === deviceId).pieceCount;
+    };
+    expect(await count(1, 'dev-aaaaaaaa')).toBe(1);
+    expect(await count(-4, 'dev-bbbbbbbb')).toBe(2);
+    expect(await count('many', 'dev-cccccccc')).toBe(2);
+  });
+
   it('student submits with a class code; the teacher sees it, opens the files, marks it cut', async () => {
     const { env, files } = testEnv();
     const cookie = await login(env);
