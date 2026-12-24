@@ -561,10 +561,13 @@ function sheetIssues(d: Design): Issue[] {
     .map((c) => {
       const xf = placementXform(pl[c.key], c.h, c.w);
       const outer = c.contours.find((x) => x.role === 'outer');
-      const pts = outer ? flattenContour(outer.contour, 0.2).map((q) => applyX(xf, q)) : [];
+      const own = outer ? flattenContour(outer.contour, 0.2) : [];
+      const pts = own.map((q) => applyX(xf, q));
+      // the file cuts a kiss-scored piece mirrored in its box: the plan draws it as designed
+      const cut = c.kiss ? own.map((q) => applyX(xf, { x: c.w - q.x, y: q.y })) : pts;
       const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
       const m = profileOf(d, pl[c.key].mat);
-      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), cut: ring(cut), bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
     });
   const name = (k: string) => d.panels[pieceRoot(k)]?.name ?? '?';
   // a piece (its whole folded net) that cannot fit inside the margin, turned only where the grain allows (BUGFIX_PLAN B15)
@@ -601,6 +604,9 @@ function sheetIssues(d: Design): Issue[] {
       if (a.sheet !== b.sheet || a.bb[0] > b.bb[2] || b.bb[0] > a.bb[2] || a.bb[1] > b.bb[3] || b.bb[1] > a.bb[3]) continue;
       if (overlapArea(a.poly, b.poly) > 1e-3)
         out.push({ key: 'val.piecesOverlap', vars: { a: name(a.c.pieceKey), b: name(b.c.pieceKey) }, target: { kind: 'panel', id: pieceRoot(b.c.pieceKey) } });
+      // clear on the plan, but not in the file
+      else if ((a.c.kiss || b.c.kiss) && overlapArea(a.cut, b.cut) > 1e-3)
+        out.push({ key: 'val.piecesOverlapCut', vars: { a: name(a.c.pieceKey), b: name(b.c.pieceKey) }, target: { kind: 'panel', id: pieceRoot(b.c.pieceKey) } });
     }
   return out;
 }

@@ -6,6 +6,8 @@ import { addPolygonPanel, createDesign, growPanel, setConnection, solve } from '
 import { nestHolds, pack, pieceCopies, placementXform, sheetCount } from '../src/model/pack';
 import { nest } from '../src/model/nest';
 import { validate } from '../src/model/validate';
+import { canFix, fixIssue } from '../src/easy/fix';
+import { issueWhere } from '../src/easy/fixPreview';
 import { prepareExport } from '../src/export/prepare';
 import { applyX, flattenContour, segDistPoint } from '../src/geom/vec';
 import type { Design, P2 } from '../src/model/types';
@@ -87,7 +89,7 @@ describe('nesting pieces with kiss-scored bends', { timeout: 60_000 }, () => {
     expect(inFile(d)).toHaveLength(7);
     expect(tooClose(d, inFile(d))).toEqual([]);
     expect(tooClose(d, onPlan(d))).toEqual([]);
-    expect(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.offSheet')).toEqual([]);
+    expect(validate(d).filter((i) => i.key.startsWith('val.piecesOverlap') || i.key === 'val.offSheet')).toEqual([]);
   });
 
   it('nests round a kiss-scored piece the student moved, both ways', () => {
@@ -98,6 +100,33 @@ describe('nesting pieces with kiss-scored bends', { timeout: 60_000 }, () => {
     expect(d.placements[key]).toEqual({ sheet: 0, x: 60.3, y: 40.7, rot: 0, manual: true });
     expect(tooClose(d, inFile(d))).toEqual([]);
     expect(tooClose(d, onPlan(d))).toEqual([]);
+  });
+
+  it('pieces moved by hand that clash only in the cut file are said to, and Fix parts them', () => {
+    const d = design('kiss');
+    const [k0, k1] = pieceCopies(d).map((c) => c.key);
+    d.pieces[pieceCopies(d)[0].pieceKey].quantity = 2;
+    // the second one, turned, nested in the first one's corner as drawn: mirrored, their arms cross
+    const at = (x: number) => ({ [k0]: { sheet: 0, x: 6, y: 190, rot: 0 as const, manual: true }, [k1]: { sheet: 0, x, y: 190, rot: 180 as const, manual: true } });
+    d.placements = at(64.5);
+    expect(tooClose(d, onPlan(d))).toEqual([]);
+    expect(tooClose(d, inFile(d))).toHaveLength(1);
+    const found = validate(d).filter((i) => i.key.startsWith('val.piecesOverlap'));
+    expect(found.map((i) => i.key)).toEqual(['val.piecesOverlapCut']);
+    expect(canFix(found[0])).toBe(true);
+    expect(issueWhere(found[0])).toBe('sheet');
+    // the same two without kiss scores are cut as drawn: nothing to say
+    const plain = design('perf');
+    const keys = pieceCopies(plain).map((c) => c.key);
+    plain.pieces[pieceCopies(plain)[0].pieceKey].quantity = 2;
+    plain.placements = { [keys[0]]: d.placements[k0], [keys[1]]: d.placements[k1] };
+    expect(validate(plain).filter((i) => i.key.startsWith('val.piecesOverlap'))).toEqual([]);
+    // drawn over each other too: said once, as before
+    d.placements = at(20);
+    expect(validate(d).filter((i) => i.key.startsWith('val.piecesOverlap')).map((i) => i.key)).toEqual(['val.piecesOverlap']);
+    d.placements = at(64.5);
+    expect(fixIssue(d, found[0])).toBe(true);
+    expect(tooClose(d, inFile(d))).toEqual([]);
   });
 
   it('a layout nested before the bends were kiss-scored (or saved before this was kept) is not used for them', () => {
