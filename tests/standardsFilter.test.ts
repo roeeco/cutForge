@@ -24,10 +24,14 @@ describe('the library filter', () => {
     const got = ids(f);
     expect(got).toContain('fefco-0427');
     expect(got).not.toContain('ecma-a20-20-03-01');
-    // a trait is asked of the boards picked: a tuck mailer glues on card, not on corrugated
-    expect(traitsFor(STD_ORDER.find((e) => e.id === 'tuckMailer')!, ['card']).has('noGlue')).toBe(false);
-    expect(ids({ ...NO_FILTER, traits: ['noGlue'], kinds: ['card'] })).not.toContain('tuckMailer');
+    // a tuck mailer needs no glue on either board (on card it did, cut in two for the 600 × 400 sheet)
     expect(got).toContain('tuckMailer');
+    expect(ids({ ...NO_FILTER, traits: ['noGlue'], kinds: ['card'] })).toContain('tuckMailer');
+    // a trait is asked of the boards picked: one that glues on card and not on corrugated (no entry does now, so a made one)
+    const e = { ...STD_ORDER.find((x) => x.id === 'tuckMailer')!, traits: { card: [], corrugated: ['noGlue' as const] } };
+    expect(traitsFor(e, ['card']).has('noGlue')).toBe(false);
+    const has = (kind: 'card' | 'corrugated') => filterStd([e], { ...NO_FILTER, traits: ['noGlue'], kinds: [kind] }, words).length;
+    expect([has('card'), has('corrugated')]).toEqual([0, 1]);
   });
   it('the catalogue row: FEFCO, ECMA, no code', () => {
     expect(ids({ ...NO_FILTER, catalogues: ['ECMA'] }).length).toBe(130);
