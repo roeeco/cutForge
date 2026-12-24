@@ -7,7 +7,7 @@ import { pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../mod
 import { layoutShared } from '../model/nest';
 import { flattenContour, pointInPolygon, polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
-import { compensatePiece, kissPanels, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
+import { compensatePiece, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
 import { isStaleOrUnmade } from '../make/can';
 import { lineDashes } from '../model/lines';
@@ -140,8 +140,7 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
   const copies: (PieceCopy & { owner: string })[] = items.flatMap((it, i) => {
     try {
-      const k = kissPanels(it.design);
-      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, mirrored: c.panels.some((n) => k.has(n.panelId)) }));
+      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, mirrored: !!c.kiss }));
     } catch {
       skipped.push(it.id);
       return [];

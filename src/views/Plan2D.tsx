@@ -182,7 +182,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   // pieces flagged by validation (overlapping or off the sheet) are drawn in red
   const badPieces = useMemo(() => {
     if (solo || net) return new Set<string>();
-    return new Set(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.offSheet').map((i) => i.target.id));
+    return new Set(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.piecesOverlapCut' || i.key === 'val.offSheet').map((i) => i.target.id));
   }, [d, solo, net]);
 
   const freeArea = () => planFreeArea(svgRef.current);

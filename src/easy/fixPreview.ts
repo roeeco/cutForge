@@ -12,7 +12,7 @@ import { foldRadius } from '../model/bands';
 import { canFix, fixAll, fixIssue } from './fix';
 
 /** Where an issue can be seen: on the sheets (where pieces lie), or in 3D (the boards as they go together). */
-const ON_SHEET = new Set(['val.offSheet', 'val.piecesOverlap', 'val.tooBig', 'val.tooBigGrain', 'val.netOverlap']);
+const ON_SHEET = new Set(['val.offSheet', 'val.piecesOverlap', 'val.piecesOverlapCut', 'val.tooBig', 'val.tooBigGrain', 'val.netOverlap']);
 export const issueWhere = (i: Issue): 'sheet' | '3d' => (ON_SHEET.has(i.key) ? 'sheet' : '3d');
 
 /** The boards an issue is about: both of a pair, a shape's board, or its own. */
@@ -30,6 +30,7 @@ export function issueParts(d: Design, i: Issue): string[] {
 const EFFECT: Record<string, MsgKey> = {
   'val.offSheet': 'eff.offSheet',
   'val.piecesOverlap': 'eff.piecesOverlap',
+  'val.piecesOverlapCut': 'eff.piecesOverlap',
   'val.tooBig': 'eff.tooBig',
   'val.holeOutside': 'eff.holeOutside',
   'val.tooThin': 'eff.tooThin',
@@ -71,6 +72,7 @@ const FIX_LABEL: Record<string, MsgKey> = {
   'val.offSheet': 'fix.repack',
   'val.lidLoose': 'fix.tuckFlap',
   'val.piecesOverlap': 'fix.repack',
+  'val.piecesOverlapCut': 'fix.repack',
   'val.tooBig': 'fix.shrink',
   'val.tooBigGrain': 'fix.turn',
   'val.holeOutside': 'fix.moveShape',
@@ -91,7 +93,7 @@ const FIX_LABEL: Record<string, MsgKey> = {
 };
 export const fixLabel = (i: Issue): MsgKey => FIX_LABEL[i.key] ?? 'ready.fix';
 /** Fixes that only place the pieces again or let them turn: the design's boards are as they were. */
-const SHEET_ONLY = new Set(['val.offSheet', 'val.piecesOverlap', 'val.tooBigGrain']);
+const SHEET_ONLY = new Set(['val.offSheet', 'val.piecesOverlap', 'val.piecesOverlapCut', 'val.tooBigGrain']);
 
 export type Change = { key: MsgKey; vars: Record<string, string | number> };
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -176,7 +178,7 @@ export function previewFix(d: Design, i: Issue, name: (id: string) => string): F
 export function previewFixAll(d: Design, name: (id: string) => string): { n: number; changes: Change[] } {
   const work = JSON.parse(JSON.stringify(d)) as Design;
   const done = fixAll(work);
-  const sheet = done.some((i) => i.key === 'val.offSheet' || i.key === 'val.piecesOverlap');
+  const sheet = done.some((i) => i.key === 'val.offSheet' || i.key === 'val.piecesOverlap' || i.key === 'val.piecesOverlapCut');
   return {
     n: done.length,
     changes: [...changesBetween(d, work, name), ...(sheet ? [{ key: 'fixd.repack' as MsgKey, vars: {} }] : []), ...lostManual(d, work)],

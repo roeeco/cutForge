@@ -1358,7 +1358,7 @@ The owner: "a default sheet is 68.8x48.8cm (the limit of our laser cutter)"; "68
 - **The project and class downloads fit pieces into each other** (`layoutShared`), where each piece used to own its whole rectangle. The rectangles are kept where shapes take no fewer sheets and leave no more of the last one free. When the rectangles already take no more sheets than the board's own area needs, no search is made.
 - **The nester gives the same layouts as before, about four times faster**: its bitmaps are built as arrays, and a copy starts where the last one like it fitted.
 - **A name stays on its own piece.** It was drawn in the middle of the piece's rectangle, which may now be another student's board; where the middle is not board, it goes in the piece's largest whole part.
-- **A kiss-scored piece is fitted mirrored, as it is cut**, on shared sheets. *Fit closer* on a single design still fits it unmirrored, so its cut file can overlap: found here, not fixed here.
+- **A kiss-scored piece is fitted mirrored, as it is cut**, on shared sheets. *Fit closer* on a single design keeps it clear of its neighbours both as the plan draws it and as it is cut (pull request 14).
 - **Nets that were cut only to fit the old sheet stay whole**, with fewer glue flaps. On card, *Tuck mailer*, *Locking mailer* and the counter display are now no-glue and fold flat, and the list says so; the oval box is offered on card, where it now fits.
 - The plan's packages are **made from blank** (`tests/customPackages.ts`), the owner: "we shouldn't worry much about presets - your main goal is that start from blank would be optimised".
 
