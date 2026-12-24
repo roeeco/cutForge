@@ -3,14 +3,15 @@
 import type { Design } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { createDesign } from '../model/ops';
-import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
+import { pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
+import { nest } from '../model/nest';
 import { polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
-import { compensatePiece, kissPanels, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
+import { compensatePiece, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
 import { isStaleOrUnmade } from '../make/can';
 import { lineDashes } from '../model/lines';
-import { pieceLabel } from './label';
+import { labelInside, pieceLabel } from './label';
 import { refitArcs } from '../geom/arcfit';
 
 export type BatchItem = { design: Design; label: string; id: string };
@@ -95,16 +96,16 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   // one submission that cannot be cut (a damaged design) is left out and named, never the whole batch
   const skipped: string[] = [];
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
-  const copies: (PieceCopy & { owner: string; kiss: boolean })[] = items.flatMap((it, i) => {
+  const copies: (PieceCopy & { owner: string })[] = items.flatMap((it, i) => {
     try {
-      const k = kissPanels(it.design);
-      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, kiss: c.panels.some((n) => k.has(n.panelId)) }));
+      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label }));
     } catch {
       skipped.push(it.id);
       return [];
     }
   });
-  const placements = pack(synth, copies);
+  // by true shape (NESTING_PLAN.md N1), or as boxes where that takes less board; equal pieces share their shapes
+  const placements = copies.length ? nest(synth, copies) : {};
   const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === synth.material.id ? {} : { mat: g.mat }) })) }));
   const errors: PrepError[] = [];
   for (const c of copies) {
@@ -119,10 +120,12 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
     }
     const xf = placementXform(pl, c.h, c.w);
     // kiss-scored: mirrored in its box, the note in its upper half and the owner's name in the lower half
-    const flip = (tc: TaggedContour): TaggedContour => (c.kiss ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
+    const flip = (tc: TaggedContour): TaggedContour => (c.mirror ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
     const up = (tc: TaggedContour): TaggedContour => ({ ...tc, contour: xformContour({ tx: 0, ty: c.h / 2, rot: 0 }, tc.contour) });
-    const notes = c.kiss ? [...pieceLabel(KISS_UP, c.w, c.h / 2, KISS_UP_SHORT).map(up), ...label(c.owner, c.w, c.h / 2)] : label(c.owner, c.w, c.h);
-    for (const tc of [...contours.map(flip), ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
+    // the names lie on their own piece: beside a nested piece the middle of its box may be another's
+    const cut = contours.map(flip);
+    const notes = labelInside(c.mirror ? [pieceLabel(KISS_UP, c.w, c.h / 2, KISS_UP_SHORT).map(up), label(c.owner, c.w, c.h / 2)] : [label(c.owner, c.w, c.h)], cut);
+    for (const tc of [...cut, ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
   }
   const sheets = groups.flatMap((g) => g.list);
   return { sheets, errors, skipped };

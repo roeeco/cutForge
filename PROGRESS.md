@@ -3871,7 +3871,7 @@ the settings card after Start next; short names later).
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
-- Packing is bounding-box based until *Nest* is pressed (true-shape raster nesting, milestone 69).
+- Packing is bounding-box based until *Nest* is pressed (true-shape raster nesting, milestone 69); class batches and whole projects always nest (NESTING_PLAN.md N1).
 - Bands (folds with a radius, rounded corners, round boxes) carry no shapes or text yet; a band is never cut to fit a sheet. (Milestone 65 planned shapes on a round box's wall; not done.)
 - Corrugated: the automatic bend pattern can choose Smooth for a bend that lies across the flutes on the sheet; the export check flags it and its Fix (per corner) perforates it.
 - Nesting and *Save material* run on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
@@ -3978,3 +3978,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 - A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
 - Measures on the 3D stage are drawn from the edges they are of.
 - 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).
+
+## Nesting: class batches, the true spacing, mirrored parts (24 December 2026) ✅
+- N1 of `NESTING_PLAN.md`: class batches and whole projects are nested by true shape (43 sheets to 39 on eight class sets); nested parts are as far apart as asked; kiss-scored parts, mirrored in the file, no longer overlap there; names stay on their own part (`src/model/nest.ts`, `src/export/batch.ts`, `src/export/label.ts`, `tests/nest.test.ts`).
+- Open: N2 to N6 (a longer search in the background, nesting without asking, *Fill the sheet*, moving by hand, leftovers cut to rectangles). Not cut on stock.

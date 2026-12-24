@@ -1,6 +1,7 @@
 # Nesting: parts laid out closer on the sheet (steps N0–N7)
 
-Status: plan, 2026-12-23. No app code is changed. The questions for the owner are in §6.
+Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1 is built** (24 December, §7); the rest is not.
+§1 and §2 describe the app before N1.
 
 The owner, 23 December: *"by nesting I mean efficient layout arrangement of parts to cut."* This plan is about where the
 parts lie on the sheet. The parts themselves do not change: folds, flaps and joints belong to `OPTIMISE_PLAN.md` (branch
@@ -73,11 +74,11 @@ Seven sets are few, and real students resize things. N0 widens the test.
 | --- | --- | --- | --- |
 | **N0** | **A fixed benchmark**: the sets above, more of them, and class sets with mixed sizes; sheets, used part and time for each | One command prints the table; later steps are judged by it | S |
 | **N1** | **Fixes first**: the mirrored part; the true gap; nesting for the class batch and the whole project | No overlap in the file for kiss-scored parts; gaps under 1 mm over what was asked on square parts; the batch never takes more sheets than today | S–M |
-| **N2** | **A faster engine, in the background** | The page never freezes; the first layout of a 70-part class set in under 1 second here; never worse than today's | M |
+| **N2** | **A longer search, in the background** (N1 already made the engine fast, §7) | The page never freezes; never worse than N1's layout; sheets saved on the benchmark | S–M |
 | **N3** | **Nested without asking**, in the cut plan and before a download | The student sees the close layout with no button; parts moved by hand stay put | M |
 | **N4** | **Fill the sheet, and sets** | A 60 mm card tray fills one sheet; one more copy would need a second | S |
 | **N5** | **Better hand control** | A part dragged against another stops at the right gap by true shape; a locked part is nested around | M |
-| **N6** | **Leftover board** | A part-used sheet can be used first, and the free part of the last sheet is one clean piece | M |
+| **N6** | **Leftovers cut to rectangles that store easily**, and used first next time | What is left of a sheet comes off the laser as marked rectangles; a stored one can be chosen as a sheet | M |
 | **N7** | **Only if N0 shows a gain**: parts inside windows, free angles on card | Sheets saved on the benchmark | M |
 
 If time is short: **N1, N2, N3**.
@@ -125,10 +126,22 @@ cost of milestone 117 stay there.
 - *Lock* on a part: *Arrange the rest* nests around it.
 - Two parts closer than the gap are pointed out. Today only an overlap is.
 
-### N6. Leftover board
-- *Start with a part-used sheet*: its width and height, or a corner already cut away. It is filled first.
-- After the layout: *Left over: 310 × 390 mm*, with the free part kept in one piece.
-- For the teacher, the same in the batch.
+### N6. Leftovers, cut to rectangles
+
+The owner, 24 December: *"maybe we should also cut left overs to easy storable rectangles."*
+
+- **Making them.** Between two layouts that take the same sheets, the one that leaves the larger rectangle wins. Then the
+  largest free rectangle on each sheet is marked, then the next, while they are big enough to keep. Each keeps the part
+  spacing from the parts.
+- **Cutting them.** Only the sides that are not already the sheet's edge are cut, and **last**, on a layer of their own, so
+  a freed leftover cannot shift while parts are still being cut, and the layer can be switched off in LightBurn.
+- **Marking them.** Each is marked with its size and board (*310 × 390 · Corrugated 1.6*) and an arrow for the grain or
+  flutes. Without the arrow a stored piece could be used the wrong way round.
+- **Using them.** *Leftovers* beside the sheet size: a list kept for each board. The nester fills a chosen one first, then
+  whole sheets. A leftover made is added when the file is downloaded; it can be corrected or removed, as the app cannot
+  know what was really cut.
+- In the cut plan the rectangles show in a light outline with their size. The switch is *Cut leftovers to rectangles*.
+- The same in the class batch, where the list belongs to the teacher.
 
 ## 5. Not in this plan
 
@@ -137,9 +150,44 @@ cost of milestone 117 stay there.
 - Changing the parts to fit better: `OPTIMISE_PLAN.md`.
 - A nesting service on the server, or copying another nester's code (`THIRD_PARTY.md`).
 
-## 6. For the owner to decide
+## 6. Decided by the owner (24 December)
 
-1. **Should nesting be automatic (N3), or stay a button?** Recommended: automatic.
-2. **In a class batch, may one student's parts be spread over several sheets?** Closest packing mixes everyone. Each part
-   carries its owner's name today, and that stays. Recommended: mix, with *Keep each student together* as a choice.
-3. **Is leftover board (N6) useful in your workshop?** If part-used sheets are thrown away, it can be dropped.
+1. **Nesting is automatic** (N3).
+2. **In a class batch one student's parts may lie on several sheets.** *Keep each student together* can come later as a
+   choice.
+3. **Leftovers are kept**, and cut to rectangles that store easily (N6).
+
+Still to decide, for N6: **the smallest leftover worth keeping** (suggested: 200 × 150 mm), and whether its size is
+**engraved** on it (suggested) or only shown in the plan.
+
+**The sheet.** The laser's limit is 688 × 488 mm (the owner, 24 December), not 787 × 488. The app still offers 787 × 488
+for plywood and starts at 600 × 400 or 500 × 300. The change belongs with `OPTIMISE_PLAN.md`, which recorded it, or can be
+made here.
+
+## 7. Built: N1 (24 December 2026)
+
+- **The class batch and the whole project nest** (`src/export/batch.ts`), or stay as boxes where that takes less board.
+- **The spacing is what was asked**, within 0.05 mm on square parts.
+- **Parts cut mirrored** take the room of both ways up, so they are clear in the plan and in the file. The overlap check
+  looks at both. This is a little wasteful for lopsided kiss-scored parts. Showing them in the plan as they are cut would
+  win it back.
+- **A nested place is given up when the part's outline changes**, not only its size.
+- **Names stay on their own part.** The middle of an L's box is not on the L, and once nested may be on a neighbour.
+- **The engine is much faster than asked**, so a class set needs no worker yet: 19 to 92 parts took 0.2 to 0.7 seconds here.
+
+Twelve designs a set, as in §2; two sets a board. In brackets, counting only the used part of the last sheet.
+
+| Set | Parts | Boxes, default sheet | N1 | Boxes, 688 × 488 | N1 |
+| --- | --- | --- | --- | --- | --- |
+| Card 0.5, set 1 | 20 | 5 (4.62) | 4 (3.81) | 2 (1.94) | 2 (1.74) |
+| Card 0.5, set 2 | 32 | 7 (6.61) | 6 (5.73) | 3 (2.91) | 3 (2.48) |
+| Corrugated 1.6, set 1 | 19 | 6 (5.65) | 5 (4.52) | 4 (3.89) | 3 (2.80) |
+| Corrugated 1.6, set 2 | 31 | 4 (3.52) | 4 (3.52) | 3 (2.39) | 3 (2.24) |
+| Corrugated 4, set 1 | 50 | 4 (3.52) | 4 (3.33) | 3 (2.42) | 3 (2.38) |
+| Corrugated 4, set 2 | 68 | 5 (4.95) | 5 (4.70) | 4 (3.61) | 4 (3.38) |
+| Plywood 3, set 1 | 71 | 6 (5.09) | 5 (4.74) | 4 (3.43) | 4 (3.43) |
+| Plywood 3, set 2 | 92 | 6 (5.54) | 6 (5.39) | 4 (3.97) | 4 (3.74) |
+| **All eight** | | **43** | **39** | **27** | **26** |
+
+On the larger sheet fewer whole sheets are saved, but the last one is left with more free board, which N6 turns into
+rectangles. That makes N6 worth more than it looked in §2.

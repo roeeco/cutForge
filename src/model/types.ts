@@ -674,9 +674,9 @@ export type ConnGeom = {
 /**
  * `rot` 180 and 270 (milestone 69): nested pieces turned half round (allowed
  * whatever the grain) or a quarter the other way. `nested`: placed by the
- * nester, for a piece of this size (kept while the piece keeps it).
+ * nester, for a piece of this size and outline `o` (its area, length and centre; kept while the piece keeps them).
  */
-export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number } };
+export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number; o?: number[] } };
 
 export type PieceSettings = { quantity: number };
 

@@ -3,7 +3,8 @@ import type { Design, MaterialProfile, SheetPlacement } from './types';
 import { profileOf } from './materials';
 import { memo } from './derived';
 import type { TaggedContour, Xform2 } from '../geom/types';
-import { contourBBox, xformContour } from '../geom/vec';
+import { contourBBox, flattenContour, xformContour } from '../geom/vec';
+import { kissPanels } from './bands';
 import { buildPieces, pieceKeyOf, pieceMat, pieceRoot, type NetPanel } from './pieces';
 
 export type PieceCopy = {
@@ -21,10 +22,13 @@ export type PieceCopy = {
   frag?: { i: number; n: number };
   /** The material it is cut from (a profile id; the working material's id for boards without their own). */
   mat: string;
+  /** Cut mirrored in its box (kiss-scored bends are cut inside up, milestone 66): the file's outline is not the one drawn. */
+  mirror?: true;
 };
 
 export function pieceCopies(d: Design): PieceCopy[] {
   const out: PieceCopy[] = [];
+  const kissed = kissPanels(d);
   for (const piece of buildPieces(d)) {
     const raw = piece.contours;
     const outers = raw.filter((c) => c.role === 'outer');
@@ -34,8 +38,9 @@ export function pieceCopies(d: Design): PieceCopy[] {
     const shift: Xform2 = { tx: -minX, ty: -minY, rot: 0 };
     const contours = raw.map((c) => ({ ...c, contour: xformContour(shift, c.contour) }));
     const q = quantityOf(d, pieceRoot(piece.key));
+    const mirror = kissed.size && piece.panels.some((n) => kissed.has(n.panelId)) ? { mirror: true as const } : {};
     for (let i = 0; i < q; i++)
-      out.push({ key: `${piece.key}#${i}`, pieceKey: piece.key, copy: i, contours, w: maxX - minX, h: maxY - minY, origin: { x: minX, y: minY }, panels: piece.panels, frag: piece.frag, mat: pieceMat(d, piece.key) });
+      out.push({ key: `${piece.key}#${i}`, pieceKey: piece.key, copy: i, contours, w: maxX - minX, h: maxY - minY, origin: { x: minX, y: minY }, panels: piece.panels, frag: piece.frag, mat: pieceMat(d, piece.key), ...mirror });
   }
   return out;
 }
@@ -56,14 +61,39 @@ export function quantityRoot(d: Design, root: string): string {
   return id;
 }
 
-/** A piece's size as the nester records it. */
-export const nestSize = (c: Pick<PieceCopy, 'w' | 'h'>) => ({ w: Math.round(c.w * 100) / 100, h: Math.round(c.h * 100) / 100 });
+const signs = new WeakMap<TaggedContour[], number[]>();
+/** A piece's outline in four numbers: its area, its length and its centre of area (mm). Two outlines that differ in any are different. */
+function outlineSign(contours: TaggedContour[]): number[] {
+  const known = signs.get(contours);
+  if (known) return known;
+  let a = 0, len = 0, cx = 0, cy = 0;
+  for (const t of contours) {
+    if (t.role !== 'outer') continue;
+    const pts = flattenContour(t.contour, 0.2);
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const p = pts[j], q = pts[i], x = p.x * q.y - q.x * p.y;
+      a += x / 2;
+      cx += ((p.x + q.x) * x) / 6;
+      cy += ((p.y + q.y) * x) / 6;
+      len += Math.hypot(q.x - p.x, q.y - p.y);
+    }
+  }
+  const out = [Math.abs(a), len, a ? cx / a : 0, a ? cy / a : 0].map((v) => Math.round(v * 100) / 100);
+  signs.set(contours, out);
+  return out;
+}
 
-/** Is a placement still good for this piece: any but a nested one, which holds while the piece keeps its size (milestone 69)? */
-export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h'>): boolean {
+/** A piece's size and outline as the nester records them. */
+export const nestSize = (c: Pick<PieceCopy, 'w' | 'h' | 'contours'>) => ({ w: Math.round(c.w * 100) / 100, h: Math.round(c.h * 100) / 100, o: outlineSign(c.contours) });
+
+/**
+ * Is a placement still good for this piece: any but a nested one, which holds while the piece keeps its size (milestone
+ * 69) and its outline (NESTING_PLAN.md N1; a layout saved before has the size alone)?
+ */
+export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h' | 'contours'>): boolean {
   if (!p.nested) return true;
-  const s = nestSize(c);
-  return Math.abs(p.nested.w - s.w) < 0.011 && Math.abs(p.nested.h - s.h) < 0.011;
+  const s = nestSize(c), o = p.nested.o;
+  return Math.abs(p.nested.w - s.w) < 0.011 && Math.abs(p.nested.h - s.h) < 0.011 && (!o || o.every((v, i) => Math.abs(v - s.o[i]) < 0.05));
 }
 
 /** Transform from piece-local (bbox at origin) coordinates to sheet coordinates. */

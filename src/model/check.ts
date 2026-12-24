@@ -547,6 +547,7 @@ export function checkDesign(raw: unknown): asserts raw is Design {
       (q.mat === undefined || typeof q.mat === 'string');
     if (!ok) delete d.placements[k];
     else if (q.nested !== undefined && !(isObj(q.nested) && Number.isFinite(q.nested.w) && Number.isFinite(q.nested.h))) delete q.nested;
+    else if (q.nested?.o !== undefined && !(Array.isArray(q.nested.o) && q.nested.o.length === 4 && q.nested.o.every((v: unknown) => Number.isFinite(v)))) delete q.nested.o;
   }
   if (typeof d.sheetSpacing !== 'number' || !Number.isFinite(d.sheetSpacing) || d.sheetSpacing < 0 || d.sheetSpacing > 1000) d.sheetSpacing = 3;
   if (typeof d.sheetMargin !== 'number' || !Number.isFinite(d.sheetMargin) || d.sheetMargin < 0 || d.sheetMargin > 1000) d.sheetMargin = 5;

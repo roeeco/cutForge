@@ -564,7 +564,7 @@ function sheetIssues(d: Design): Issue[] {
       const pts = outer ? flattenContour(outer.contour, 0.2).map((q) => applyX(xf, q)) : [];
       const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
       const m = profileOf(d, pl[c.key].mat);
-      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), cut: c.mirror && outer ? ring(flattenContour(outer.contour, 0.2).map((q) => applyX(xf, { x: c.w - q.x, y: q.y }))) : null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
     });
   const name = (k: string) => d.panels[pieceRoot(k)]?.name ?? '?';
   // a piece (its whole folded net) that cannot fit inside the margin, turned only where the grain allows (BUGFIX_PLAN B15)
@@ -599,7 +599,8 @@ function sheetIssues(d: Design): Issue[] {
     for (let j = i + 1; j < placed.length; j++) {
       const a = placed[i], b = placed[j];
       if (a.sheet !== b.sheet || a.bb[0] > b.bb[2] || b.bb[0] > a.bb[2] || a.bb[1] > b.bb[3] || b.bb[1] > a.bb[3]) continue;
-      if (overlapArea(a.poly, b.poly) > 1e-3)
+      // as drawn, and as the file cuts them: a kiss-scored piece is mirrored there (NESTING_PLAN.md N1)
+      if (overlapArea(a.poly, b.poly) > 1e-3 || ((a.cut || b.cut) && overlapArea(a.cut ?? a.poly, b.cut ?? b.poly) > 1e-3))
         out.push({ key: 'val.piecesOverlap', vars: { a: name(a.c.pieceKey), b: name(b.c.pieceKey) }, target: { kind: 'panel', id: pieceRoot(b.c.pieceKey) } });
     }
   return out;
