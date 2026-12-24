@@ -101,7 +101,7 @@ const KINDS: Record<string, (m: MaterialProfile, s: Size) => { design: Design; k
   // a header standing up off the back wall, with a hole to hang it by
   header: (m, s) => {
     const b = tray(m, s);
-    const g = growPanel(b.d, b.walls[2], 'e2', { height: 35, angle: 0, dir: 'up', kind: 'fold' });
+    const g = growPanel(b.d, b.walls[2], 'e2', { height: 35, angle: 180, dir: 'up', kind: 'fold' });
     if (g) addDetail(b.d, g.panelId, 'circle', 'cut', b.d.panels[g.panelId].w / 2, 20, 8, 0);
     return { design: done(b.d), keep: { extraBoards: 1, cuts: 1 } };
   },

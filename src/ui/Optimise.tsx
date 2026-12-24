@@ -44,7 +44,7 @@ export function DielineSwitch({ testId = 'dieline-switch' }: { testId?: string }
   const sums = useMemo(() => {
     if (!has) return null;
     const o = optimise(d);
-    return { original: dielineSum(t, d), optimised: o.ok ? dielineSum(t, o.design) : null };
+    return { original: dielineSum(t, d), optimised: o.ok ? dielineSum(t, o.design) : null, instead: o.ok && o.instead ? t(`opt.instead.${o.form}`, { why: t(o.instead) }) : null };
   }, [d, has, t]);
   if (!has || !sums) return null;
   const use = d.dieline!.use;
@@ -63,6 +63,11 @@ export function DielineSwitch({ testId = 'dieline-switch' }: { testId?: string }
           </button>
         ))}
       </span>
+      {!why && use === 'optimised' && sums.instead && (
+        <p className="note" role="status" data-testid={`${testId}-instead`}>
+          {sums.instead}
+        </p>
+      )}
       {why && (
         <p className="note warn-text" role="status" data-testid={`${testId}-why`}>
           {t('opt.fallback', { why: t(why) })}

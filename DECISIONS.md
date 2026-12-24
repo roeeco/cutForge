@@ -1371,3 +1371,10 @@ The owner: "even when optimised dieline is chosen design itself when swiching ba
 - **It is always worked out the same way, whatever the level**, so the teacher's app cuts the file the student saw. The class server is sent the number of pieces with the hand-in: working dielines out there would have made it three times larger.
 - **The optimised flat view is for looking and measuring.** Clicking a board, a window or the bottom's flaps on it selects the design's own one.
 - **Found on the way:** a box raised wall by wall had its left and right walls named the other way round, so *Use this known dieline* moved a window to the opposite wall. Fixed (`src/model/freehandBox.ts`).
+
+### Optimise folds the design's own boards another way (24 December 2026, `OPTIMISE_PLAN.md` O1b)
+- **A copy of the design is folded another way, in place of a new box with the features carried over** (O1a). Boards, lids, dividers, windows and words keep their own ids, so nothing has to be matched up and nothing can be left behind.
+- **Two forms:** the strip, and the bottom in one piece (`Tray.net`: which wall folds off which, and which feet stand loose). The best is shown first (parts, then glue flaps, then board), and the other can be picked.
+- **Every wall is held** at both its upright edges or by its foot, and the bottom on two sides that face each other. That is the least glue the owner's rule of few flaps may lead to.
+- **A result that adds a warning, a fault or a part is dropped**, compared with the design's own.
+- **When an edit does not fit the chosen form the other is cut, and the switch says why**; the chosen one is kept, and comes back when it fits.

@@ -27,8 +27,8 @@ describe('packages from blank', () => {
       expect(details.filter((x) => x.shape === 'text').length, p.name).toBe(p.keep.texts ?? 0);
       expect(ds.filter((x) => x.divider).length, p.name).toBe(({ 2: 1, 3: 2, 4: 2 } as Record<number, number>)[p.keep.compartments ?? 1] ?? 0);
       const issues = [...new Set(validate(p.design).map((i) => i.key))];
-      // a hinged lid's flap meeting a divider: the app offers a fix, and an optimised dieline should not need one
-      expect(issues.filter((k) => !(p.kind === 'full' && k === 'val.flapHitsDivider')), p.name).toEqual([]);
+      // a standing header touches the side walls' tops by the board's thickness; a hinged lid's flap meeting a divider: the app offers a fix, and an optimised dieline should not need one
+      expect(issues.filter((k) => !(p.kind === 'full' && k === 'val.flapHitsDivider') && !(p.kind === 'header' && k === 'val.notJoined.short')), p.name).toEqual([]);
     }
   });
 

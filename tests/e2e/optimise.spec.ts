@@ -1,5 +1,5 @@
-// *Optimise*, step O1a (OPTIMISE_PLAN.md): a box started from blank, its second dieline used, followed through an edit in
-// 3D and an edit it cannot hold, downloaded, and given back for the original.
+// *Optimise* (OPTIMISE_PLAN.md): a box started from blank, its second dieline used, followed through an edit in
+// 3D and edits its form cannot hold, downloaded, and given back for the original.
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { pickMaterial } from './util';
@@ -48,6 +48,12 @@ test('the optimised dieline: used, followed through edits, downloaded, and given
   await expect(dialog).toHaveAttribute('data-ok', 'true');
   await expect(page.getByTestId('optimise-original')).toContainText('4 glue flaps');
   await expect(page.getByTestId('optimise-optimised')).toContainText('1 glue flap · 1 part · 1 sheet');
+  // the other form it can have: its bottom in one piece, two flaps
+  await page.getByTestId('optimise-form-net').click();
+  await expect(page.getByTestId('optimise-optimised')).toContainText('2 glue flaps · 1 part · 1 sheet');
+  await expect(page.getByTestId('optimise-loose')).toBeVisible();
+  await expect(page.getByTestId('optimise-bottom')).toHaveCount(0);
+  await page.getByTestId('optimise-form-strip').click();
   await page.getByTestId('optimise-bottom-snap').click();
   await expect(page.getByTestId('optimise-notes')).toContainText('locks without glue');
   await page.getByTestId('optimise-bottom-slotted').click();
@@ -77,15 +83,26 @@ test('the optimised dieline: used, followed through edits, downloaded, and given
   const moved = await download(page);
   expect(moved).not.toBe(optimised);
 
-  // a divider, which it cannot hold yet: the original is cut and says why; undo brings the optimised one back
+  // a divider, which a strip cannot hold: the other form is cut, and says why; undo brings the strip back
   await S(page, (id) => {
     const { store, ops } = (window as any).__cutforge;
     store.getState().apply((d: any) => void ops.addDividerLine(d, id, { x: 60, y: 0 }, { x: 60, y: d.panels[id].h }, 30));
   }, base);
-  await expect(page.getByTestId('dieline-mark')).toHaveAttribute('data-fallback', 'true');
   await page.getByTestId('dieline-mark').click();
+  await expect(plan).toHaveAttribute('data-pieces', '2');
+  await expect(page.getByTestId('dieline-switch-instead')).toContainText('dividers');
+  await page.keyboard.press('Control+z');
+  await expect(plan).toHaveAttribute('data-pieces', '1');
+  await expect(page.getByTestId('dieline-switch-instead')).toHaveCount(0);
+  expect(await download(page)).toBe(moved);
+
+  // rounded folds, which no form can hold: the original is cut, and says why
+  await S(page, () => {
+    const { store, ops } = (window as any).__cutforge;
+    store.getState().apply((d: any) => (Object.values(d.connections) as any[]).filter((c) => c.grown).forEach((c) => ops.setConnection(d, c.id, { radius: 12 })));
+  });
   await expect(plan).toHaveCount(0);
-  await expect(page.getByTestId('dieline-switch-why')).toContainText('dividers');
+  await expect(page.getByTestId('dieline-switch-why')).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect(plan).toBeVisible();
   expect(await download(page)).toBe(moved);
@@ -99,7 +116,7 @@ test('the optimised dieline: used, followed through edits, downloaded, and given
   expect(errors).toEqual([]);
 });
 
-test('a design it cannot help says why', async ({ page }) => {
+test('a box with a divider keeps its bottom, and the divider stands in slots in it', async ({ page }) => {
   const { base } = await box(page);
   await S(page, (id) => {
     const { store, ops } = (window as any).__cutforge;
@@ -107,8 +124,26 @@ test('a design it cannot help says why', async ({ page }) => {
     store.getState().select({ kind: 'panel', id });
   }, base);
   await page.getByTestId('optimise').click();
+  await expect(page.getByTestId('optimise-original')).toContainText('7 glue flaps · 2 parts');
+  await expect(page.getByTestId('optimise-optimised')).toContainText('4 glue flaps · 2 parts');
+  await expect(page.getByTestId('optimise-slotted')).toContainText('1 divider stands in slots');
+  await expect(page.getByTestId('optimise-form')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('optimise-divider.png') });
+});
+
+test('a design it cannot help says why', async ({ page }) => {
+  await page.goto('/');
+  await pickMaterial(page, 'card-0.5');
+  await page.getByTestId('start-go').click();
+  await S(page, () => {
+    const { store, ops } = (window as any).__cutforge;
+    let b = '';
+    store.getState().apply((d: any) => void (b = ops.addRootPanel(d, 0, 0, 120, 80)));
+    store.getState().select({ kind: 'panel', id: b });
+  });
+  await S(page, () => (window as any).__cutforge.store.getState().set({ optimiseOpen: true }));
   await expect(page.getByTestId('optimise-dialog')).toHaveAttribute('data-ok', 'false');
-  await expect(page.getByTestId('optimise-why')).toContainText('dividers');
+  await expect(page.getByTestId('optimise-why')).toContainText('folded walls');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('optimise-dialog')).toHaveCount(0);
 });

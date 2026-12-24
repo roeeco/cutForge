@@ -72,8 +72,8 @@ export function OptimisedPlan() {
   const features = useMemo(() => (tool === 'ruler' ? buildPlacedFeatures2D(layout.placed) : EMPTY_FEATURES_2D), [tool, layout]);
   const [hover, setHover] = useState<SnapResult2D | null>(null);
 
-  const from = o.ok ? o.from : { boards: new Map<string, string>(), shapes: new Map<string, string>() };
-  const base = o.ok ? o.base : null;
+  const bottoms = o.ok ? o.bottoms : new Map<string, string>();
+  const ownShapes = useMemo(() => new Set(Object.values(d.panels).flatMap((p) => p.details.map((x) => x.id))), [d]);
   const boards = new Set(selectedPanelIds(sel)), shapes = new Set(selectedDetailIds(sel));
   const at = (pl: Placed, q: Vec2): Vec2 => {
     const r = applyX(pl.xf, q);
@@ -132,14 +132,16 @@ export function OptimisedPlan() {
             </g>
           );
         })}
-        {layout.placed.map((pl) => (
+        {layout.placed.map((pl) => {
+          const walls = pl.copy.panels.filter((n) => bottoms.has(n.panelId)), base = walls.length ? bottoms.get(walls[0].panelId)! : null;
+          return (
           <g key={pl.copy.key} data-piece={pl.copy.pieceKey}>
             <path d={outer(pl)} className="piece" fillRule="evenodd" fill={boardTintCss(cut, pieceRoot(pl.copy.pieceKey), 0)} fillOpacity={0.75} stroke={LAYERS.cut.hex} strokeWidth={px} />
             {/* the flaps of the bottom: what hangs under the walls' feet, for the design's own bottom */}
             {base && (
               <>
                 <clipPath id={`opt-under-${pl.copy.key}`}>
-                  {pl.copy.panels.map((n) => {
+                  {walls.map((n) => {
                     const p = cut.panels[n.panelId];
                     return p && <polygon key={n.panelId} points={[{ x: 0, y: 0 }, { x: p.w, y: 0 }, { x: p.w, y: -2000 }, { x: 0, y: -2000 }].map((q) => onSheet(pl, n.panelId, q)).map((q) => `${q.x},${q.y}`).join(' ')} />;
                   })}
@@ -157,8 +159,8 @@ export function OptimisedPlan() {
             )}
             {/* each board, to pick the design's own one by */}
             {pl.copy.panels.map((n) => {
-              const p = cut.panels[n.panelId], mine = from.boards.get(n.panelId);
-              if (!p || !mine) return null;
+              const p = cut.panels[n.panelId], mine = n.panelId;
+              if (!p || !d.panels[mine]) return null;
               const pts = [{ x: 0, y: 0 }, { x: p.w, y: 0 }, { x: p.w, y: p.h }, { x: 0, y: p.h }].map((q) => onSheet(pl, n.panelId, q));
               return (
                 <polygon
@@ -175,7 +177,7 @@ export function OptimisedPlan() {
             {pl.copy.contours
               .filter((c) => c.role !== 'outer')
               .map((c, i) => {
-                const mine = c.ref?.detailId ? from.shapes.get(c.ref.detailId) : undefined;
+                const mine = c.ref?.detailId && ownShapes.has(c.ref.detailId) ? c.ref.detailId : undefined;
                 const on = !!mine && shapes.has(mine);
                 return (
                   <path
@@ -231,7 +233,8 @@ export function OptimisedPlan() {
                   );
                 })}
           </g>
-        ))}
+          );
+        })}
         {tool === 'ruler' && <Ruler2DLayer hover={hover} px={px} />}
       </svg>
       <div className="plan-dock" dir={uiDir()}>

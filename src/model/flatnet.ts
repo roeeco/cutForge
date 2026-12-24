@@ -80,7 +80,7 @@ export function fixKind(d: Design, c: Connection): boolean {
     const base = d.panels[c.a.panelId];
     const key = base ? (findEdge(base, c.a.edge)?.key ?? c.a.edge) : c.a.edge;
     // a wall folded off its neighbour: glued to the base, or (an open tray, milestone 68) not joined to it at all
-    if (t.fixPlan?.hinge?.[key]) return (c.kind = t.base === 'open' ? 'butt' : 'glue'), true;
+    if (t.fixPlan?.hinge?.[key]) return (c.kind = t.base === 'open' || t.net?.open.includes(key) ? 'butt' : 'glue'), true;
     if (t.fixes?.[key] === 'own') return (c.kind = ownKind(d, t.baseId, c.b.panelId)), true;
     return false;
   }
@@ -266,6 +266,7 @@ export function fixFlatNets(d: Design, again: (d: Design) => void) {
     if (t.fixes || t.fixPlan) had = true;
     delete t.fixes;
     delete t.fixPlan;
+    if (t.net) (t.fixPlan = { hinge: { ...t.net.hinge } }), (had = true);
   }
   if (!trays.some((t) => fixable(d, t))) {
     if (had) again(d);

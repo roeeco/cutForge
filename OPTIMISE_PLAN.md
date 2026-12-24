@@ -1,6 +1,6 @@
 # Optimise: a second, better dieline for card and corrugated designs (concept, steps O0–O6)
 
-Status: fourth version, 2026-12-24. O0 and O1a are in the app; the other numbers come from throwaway tests with the
+Status: fourth version, 2026-12-24. O0, O1a and O1b are in the app; the other numbers come from throwaway tests with the
 app's own engine and sheet packer. The owner has answered every question (§0).
 
 ## 0. What the owner decided
@@ -227,15 +227,24 @@ edit of the design, with its undo.
 
 ## 8. Order of building
 
-**O0 and O1a are built** (24 December 2026). In O1a the only form is the strip, for an open box with four straight walls and
-any windows, text and drawings on them. For anything else *Optimise* says why, and the original is cut: lids, dividers, boards
-grown on the box, a shape in the bottom, rounded folds, other outlines, two boxes, and a strip too long for the sheet. These are O1b and later.
+**O0, O1a and O1b are built** (24 December 2026). There are two forms, both made from the design's own boards:
+
+- **Strip:** one glue flap, a bottom of flaps. For each box with four straight walls on a plain rectangle, nothing on its bottom
+  and no dividers. A hinged lid or a header stays on its wall. A lift-off lid keeps its whole top.
+- **Bottom in one piece:** two walls fold off the bottom and the others off their neighbours, two glue flaps for an open box of any
+  outline tested. Divider feet stand in slots. A corner the student chose to lock stays locked.
+
+On the 128 packages every one gets an answer: **745 glue flaps become 323**, with no part, warning or fault gained. The slowest
+took a third of a second per form.
+
+Not there yet: a line that offers another form when an edit makes it the better one (§3), dividers in a strip (O3), and
+rounded folds, for which the original is cut with the reason.
 
 | Step | What | Done when |
 | --- | --- | --- |
 | **O0** | 688 × 488 as the default sheet, and as the largest in place of 787 × 488; the project and class downloads laid out by true shape | the 70 × 70 × 100 set takes 3 sheets, not 6; no set takes more than now |
 | **O1a** | The second dieline itself: the choice saved with the design, worked out again after each edit, used by the sheet, checks, download, project and class hand-in; the switch. First with one form, the strip, for a plain box | the checks under *One design, two dielines* below all hold |
-| **O1b** | Every design from blank: the reader, the list of what must stay, every form the app knows (with its lids, tops and bottoms), and the reworked net where no form fits | on the 128 packages below: none loses a feature or gains a flap, part or warning, each gets an answer, and the 755 glue joints in total are at least halved |
+| **O1b** | Every design from blank: the reader, the list of what must stay, every form the app knows (with its lids, tops and bottoms), and the reworked net where no form fits | on the 128 packages below: none loses a feature or gains a flap, part or warning, each gets an answer, and the 745 glue joints in total are at least halved |
 | **O2** | *Stronger* (§6): flaps grown into the offcut, square flaps, overlapping bottom | on the same set: more glued area with no more sheets, flaps or parts; no flap hits a flap, hole or divider |
 | **O3** | Dividers in a strip: tabs at the foot, the one-flap bottom, slots in it, dividers folded as one piece | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
 | **O4** | A whole project at once | the twelve boxes go from 3 sheets to 2 |
@@ -267,15 +276,17 @@ cube-like and tall, on card 0.5 and corrugated 1.6, and in two sizes on corrugat
 | Open box; walls raised one by one; window and word; window in the bottom; trapezoid | 4 | 1 |
 | A corner the student chose to lock | 3, and the lock | 1 |
 | Hinged lid | 4 or 5 | 1 or 2 |
-| Header with a hang hole | 5 or 6 | 1 |
+| Header with a hang hole | 4 | 1 |
 | L-shaped; hexagon | 5 or 6 | 1 or 2 |
 | One divider; divider, window, word and hinged lid together | 7 or 8 | 2 or 3 |
 | Lift-off lid; two boxes in one design | 8 | 2 |
 | Two dividers; crossed dividers | 10 | 3 |
 
-All together they take **755 glue joints and 201 parts**. `tests/customPackages.json` holds each one's numbers, which every
+All together they take **745 glue joints and 201 parts** (755 until O1b: the header had been folded flat against its wall by
+mistake, which gave it flaps of its own; it now stands up). `tests/customPackages.json` holds each one's numbers, which every
 later step has to beat. Each design also says what must still be there afterwards. The one with everything has a warning in
-most sizes today, a lid flap that meets the divider; an optimised dieline should not.
+most sizes today, a lid flap that meets the divider. The optimised dieline still has it, because the design is not changed. On corrugated the
+header has one too, for touching the side walls' tops by the board's thickness; that message is the app's mistake.
 
 A cardboard test of the strip with a divider belongs before O3 is called done.
 

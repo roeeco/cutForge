@@ -778,8 +778,11 @@ export type Design = {
   dieline?: DielineChoice;
 };
 
-/** The form an optimised dieline takes. `strip`: the walls in a row with one glue flap, a bottom of flaps under them. */
-export type DielineForm = 'strip';
+/**
+ * The form an optimised dieline takes. `strip`: the walls in a row with one glue flap, a bottom of flaps under them.
+ * `net`: the design's own net with its bottom, some walls folding off their neighbours, and only the flaps it needs.
+ */
+export type DielineForm = 'strip' | 'net';
 /** `bottom` absent: slotted flaps, taped or glued shut (the owner's default); `use`: the dieline that is cut. */
 export type DielineChoice = { form: DielineForm; bottom?: 'snap'; use: 'optimised' | 'original' };
 
@@ -1032,6 +1035,11 @@ export type Tray = {
   fixPlan?: { hinge?: Record<string, string>; trim?: string[]; swap?: string[]; extOn?: Record<string, 'prev'> };
   /** The student's choice for a wall the app changed: hinge it, cut it as its own piece, or let the corner's other wall give way. */
   pin?: Record<string, 'hinge' | 'own' | 'other'>;
+  /**
+   * The net *Optimise* gave this tray (OPTIMISE_PLAN.md O1b), only ever on the copy it cuts: which wall folds off which
+   * (by base edge key, as `fixPlan.hinge`), and the feet of those that are not joined to the base (the rest are glued).
+   */
+  net?: { hinge: Record<string, string>; open: string[] };
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**

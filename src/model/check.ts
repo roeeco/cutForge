@@ -502,7 +502,7 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   // the optimised dieline's choice: one this version does not know is dropped, and the design cut as it unfolds
   if (d.dieline !== undefined) {
     const c = d.dieline;
-    if (!isObj(c) || c.form !== 'strip' || (c.use !== 'optimised' && c.use !== 'original')) delete d.dieline;
+    if (!isObj(c) || (c.form !== 'strip' && c.form !== 'net') || (c.use !== 'optimised' && c.use !== 'original')) delete d.dieline;
     else d.dieline = { form: c.form, ...(c.bottom === 'snap' ? { bottom: 'snap' } : {}), use: c.use };
   }
   material(d.material, 'material');

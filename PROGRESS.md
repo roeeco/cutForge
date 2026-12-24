@@ -3990,3 +3990,9 @@ Verification for the first release included English and Hebrew catalog checks, o
 - What the strip cannot hold yet (lids, dividers, a shape in the bottom, added boards, rounded folds, other outlines) is named, and the original is cut.
 - `src/templates/optimise.ts`, `tests/optimise.test.ts` (on all 128 packages from blank), `tests/e2e/optimise.spec.ts`.
 - Pull request 14 is brought in: *Fit closer* keeps kiss-scored pieces apart in the cut file. Its nester and the shared sheets' faster one are now one (`src/model/nest.ts`).
+
+## *Optimise* for every design from blank (24 December 2026, `OPTIMISE_PLAN.md` O1b) ✅
+- Lids, dividers, headers, windows in the bottom, other outlines and two boxes now get an optimised dieline: the strip (one glue flap), or the bottom in one piece (two). On the 128 packages from blank, 745 glue flaps become 323.
+- The card lets the student pick the form where both hold the design, and says what stands loose and what stands in slots.
+- An edit the chosen form cannot hold is cut in the other one, with the reason over the flat view.
+- `src/templates/optimise.ts`, `src/model/flatnet.ts`; `tests/optimise.test.ts`, `tests/optimiseEdits.test.ts`, `tests/e2e/optimise.spec.ts`.
