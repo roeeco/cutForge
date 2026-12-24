@@ -457,15 +457,6 @@ function strengthen(w: Work, strong: Strength[], strips: Set<string>): { glued: 
   return { glued: { with: g.area, without }, strong: added };
 }
 
-/** Its pieces fitted into each other by their true shapes, where that takes fewer sheets (*Fit closer* does it for the original). */
-function fitted(x: Design): Design['placements'] {
-  const copies = pieceCopies(x);
-  const boxes = copies.length > 1 && copies.length <= 40 ? sheetCount(pack(x, copies)) : 1;
-  if (boxes < 2) return {};
-  const shapes = nest(x, copies);
-  return sheetCount(shapes) < boxes ? shapes : {};
-}
-
 // worked out once for each design and choice: designs are never changed in place once the store has them
 const done = new WeakMap<Design, Map<string, Optimised>>();
 
@@ -477,7 +468,8 @@ export function dielineIn(d: Design, form: DielineForm, bottom?: DielineChoice['
   let out: Optimised;
   try {
     out = work(d, form, bottom, strong);
-    if (out.ok) out.design.placements = fitted(out.design);
+    // (laid out afresh: the design's own placements are of other pieces)
+    if (out.ok) out.design.placements = {};
   } catch {
     out = { ok: false, form, reason: 'opt.why.clash' };
   }

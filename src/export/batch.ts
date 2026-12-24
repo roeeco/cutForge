@@ -1,17 +1,18 @@
-// Fit compatible student or project pieces onto shared sheets by their true
-// shape, each with its owner on the guide layer.
-import type { Design } from '../model/types';
+// Pack compatible student or project pieces onto shared sheets, each with
+// its owner on the guide layer.
+import type { Design, SheetLeftover } from '../model/types';
+import { boardOf } from '../model/sheets';
 import type { TaggedContour } from '../geom/types';
 import { createDesign } from '../model/ops';
 import { pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
-import { layoutShared } from '../model/nest';
-import { flattenContour, pointInPolygon, polygonContour, xformContour } from '../geom/vec';
+import { nest } from '../model/nest';
+import { polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
-import { compensatePiece, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
+import { blankSheets, compensatePiece, finishSheets, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
 import { isStaleOrUnmade } from '../make/can';
 import { lineDashes } from '../model/lines';
-import { pieceLabel } from './label';
+import { labelInside, pieceLabel } from './label';
 import { refitArcs } from '../geom/arcfit';
 
 export type BatchItem = { design: Design; label: string; id: string };
@@ -40,7 +41,10 @@ export function productionDifferences(designs: readonly Design[], mode: KerfMode
     rest.some((current) => JSON.stringify(current[k]) !== JSON.stringify(first[k])));
 }
 
-export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal') {
+/** `cut`: cut what is left of the sheets to rectangles; `from`: leftovers to lay the pieces on first (NESTING_PLAN.md N6). */
+export type BatchOpts = { cut?: boolean; from?: SheetLeftover[] };
+
+export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal', opts: BatchOpts = {}) {
   const groups = new Map<string, BatchItem[]>();
   for (const item of items) {
     const key = productionKey(item.design, mode);
@@ -48,9 +52,14 @@ export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal'
     group.push(item);
     groups.set(key, group);
   }
-  return [...groups.values()].map((group, i) => ({
-    number: i + 1, items: group, material: group[0].design.material, result: batchExport(group, mode),
-  }));
+  // a leftover is cut once: the first batch of its board has it
+  const taken = new Set<string>();
+  return [...groups.values()].map((group, i) => {
+    const material = group[0].design.material, from = opts.from?.filter((l) => l.board === boardOf(material) && !taken.has(l.id));
+    const result = batchExport(group, mode, { ...opts, from });
+    if (!('error' in result)) for (const s of result.sheets) if (s.leftover) taken.add(s.leftover);
+    return { number: i + 1, items: group, material, result };
+  });
 }
 
 /** The kiss-score note (the export's own words; a teacher's batch has no student language). */
@@ -81,49 +90,7 @@ function label(text: string, w: number, h: number): TaggedContour[] {
   return o.polys.map((p) => ({ op: 'guide' as const, role: 'line' as const, contour: polygonContour(p.map((q) => ({ x: q.x - cx + w / 2, y: q.y - cy + h / 2 }))) }));
 }
 
-type Box = { x: number; y: number; w: number; h: number };
-
-/** Is a point on the piece's board: inside its outline and in none of its holes? */
-function onBoard(contours: TaggedContour[]): (x: number, y: number) => boolean {
-  const flat = (cs: TaggedContour[]) => cs.map((t) => flattenContour(t.contour, 0.2));
-  const outers = flat(contours.filter((t) => t.role === 'outer'));
-  const holes = flat(contours.filter((t) => t.role !== 'outer' && t.op === 'cut' && t.contour.closed));
-  return (x, y) => outers.some((o) => pointInPolygon({ x, y }, o)) && !holes.some((o) => pointInPolygon({ x, y }, o));
-}
-
-/** The largest upright box of whole board in a piece, on a grid of 32 cells along its longer side. */
-function roomIn(on: (x: number, y: number) => boolean, w: number, h: number): Box | null {
-  const s = Math.max(w, h) / 32, nx = Math.max(1, Math.floor(w / s)), ny = Math.max(1, Math.floor(h / s));
-  const cw = w / nx, ch = h / ny;
-  const up = new Array<number>(nx).fill(0);
-  let best: Box | null = null;
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const whole = [0.02, 0.5, 0.98].every((a) => [0.02, 0.5, 0.98].every((b) => on((i + a) * cw, (j + b) * ch)));
-      up[i] = whole ? up[i] + 1 : 0;
-    }
-    for (let i = 0; i < nx; i++)
-      for (let k = i, low = up[i]; k < nx && (low = Math.min(low, up[k])) > 0; k++) {
-        const b = { x: i * cw, y: (j + 1 - low) * ch, w: (k - i + 1) * cw, h: low * ch };
-        if (!best || b.w * b.h > best.w * best.h + 1e-9) best = b;
-      }
-  }
-  return best;
-}
-
-/**
- * A piece's notes, on its board: in the middle of its box as ever, and where that would fall off it (a cut-away corner
- * or a window, where another student's piece may lie since pieces fit into each other) in its largest whole part.
- */
-function notesOn(contours: TaggedContour[], w: number, h: number, draw: (w: number, h: number) => TaggedContour[]): TaggedContour[] {
-  const on = onBoard(contours);
-  const mid = draw(w, h);
-  if (mid.every((t) => flattenContour(t.contour).every((q) => on(q.x, q.y)))) return mid;
-  const box = roomIn(on, w, h);
-  return box ? draw(box.w, box.h).map((t) => ({ ...t, contour: xformContour({ tx: box.x, ty: box.y, rot: 0 }, t.contour) })) : [];
-}
-
-export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'): BatchResult {
+export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal', opts: BatchOpts = {}): BatchResult {
   if (!items.length) return { error: 'empty' };
   if (items.some((it) => mixedMaterials(it.design))) return { error: 'mixedDesign' };
   const stale = items.filter((it) => isStaleOrUnmade(it.design)).map((it) => ({ id: it.id, label: it.label }));
@@ -135,19 +102,21 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   synth.sheetMargin = first.sheetMargin;
   synth.sheetSpacing = first.sheetSpacing;
   synth.allowRotate = first.allowRotate;
+  if (opts.from?.length) synth.leftovers = opts.from;
   // one submission that cannot be cut (a damaged design) is left out and named, never the whole batch
   const skipped: string[] = [];
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
   const copies: (PieceCopy & { owner: string })[] = items.flatMap((it, i) => {
     try {
-      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, mirrored: !!c.kiss }));
+      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label }));
     } catch {
       skipped.push(it.id);
       return [];
     }
   });
-  const placements = layoutShared(synth, copies);
-  const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === synth.material.id ? {} : { mat: g.mat }) })) }));
+  // by true shape (NESTING_PLAN.md N1), or as boxes where that takes less board; equal pieces share their shapes
+  const placements = copies.length ? nest(synth, copies) : {};
+  const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: blankSheets(g, synth.material.id) }));
   const errors: PrepError[] = [];
   for (const c of copies) {
     const pl = placements[c.key];
@@ -161,14 +130,13 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
     }
     const xf = placementXform(pl, c.h, c.w);
     // kiss-scored: mirrored in its box, the note in its upper half and the owner's name in the lower half
-    const flip = (tc: TaggedContour): TaggedContour => (c.mirrored ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
-    const notes = notesOn(c.contours.map(flip), c.w, c.h, (w, h) => {
-      if (!c.mirrored) return label(c.owner, w, h);
-      const up = (tc: TaggedContour): TaggedContour => ({ ...tc, contour: xformContour({ tx: 0, ty: h / 2, rot: 0 }, tc.contour) });
-      return [...pieceLabel(KISS_UP, w, h / 2, KISS_UP_SHORT).map(up), ...label(c.owner, w, h / 2)];
-    });
-    for (const tc of [...contours.map(flip), ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
+    const flip = (tc: TaggedContour): TaggedContour => (c.mirror ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
+    const up = (tc: TaggedContour): TaggedContour => ({ ...tc, contour: xformContour({ tx: 0, ty: c.h / 2, rot: 0 }, tc.contour) });
+    // the names lie on their own piece: beside a nested piece the middle of its box may be another's
+    const cut = contours.map(flip);
+    const notes = labelInside(c.mirror ? [pieceLabel(KISS_UP, c.w, c.h / 2, KISS_UP_SHORT).map(up), label(c.owner, c.w, c.h / 2)] : [label(c.owner, c.w, c.h)], cut);
+    for (const tc of [...cut, ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
   }
-  const sheets = groups.flatMap((g) => g.list);
+  const sheets = groups.flatMap((g) => finishSheets(synth, g, copies, placements, !!opts.cut && copies.length > 0));
   return { sheets, errors, skipped };
 }

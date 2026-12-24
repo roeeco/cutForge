@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIALS } from '../src/model/materials';
 import { addRootPanel, addTray, applySavePlan, autoConnect, createDesign, setAllJoints, solve } from '../src/model/ops';
-import { boxPlan, joints, measureYield, planSaveMaterial } from '../src/model/split';
+import { joints, measureYield, planSaveMaterial } from '../src/model/split';
 import { pieceCopies, quantityRoot } from '../src/model/pack';
 import { buildPieces, pieceKeyOf } from '../src/model/pieces';
 import { validate } from '../src/model/validate';
@@ -102,23 +102,24 @@ describe('Save material', () => {
     const d = createDesign(CARD);
     const b = addRootPanel(d, 0, 0, 60, 60);
     addTray(d, b, 50);
-    d.pieces[b].quantity = 4;
+    // (four fit one sheet as they are, nested)
+    d.pieces[b].quantity = 6;
     solve(d);
     return d;
   }
 
   it('finds the cuts that take fewer sheets, and the gain it reports is the one measured once applied', () => {
     const d = classSet();
-    const before = measureYield(d, boxPlan);
+    const before = measureYield(d);
     expect(before.sheets).toBe(2);
-    const plan = planSaveMaterial(d, solve, (x) => measureYield(x, boxPlan))!;
+    const plan = planSaveMaterial(d, solve)!;
     expect(plan).not.toBeNull();
     expect(plan.before).toEqual(before);
     expect(plan.after.sheets).toBeLessThan(plan.before.sheets);
     expect(plan.after.pieces).toBeGreaterThan(plan.before.pieces);
     expect(plan.after.glue).toBeGreaterThan(plan.before.glue);
     applySavePlan(d, plan.cuts);
-    expect(measureYield(d, boxPlan)).toEqual(plan.after);
+    expect(measureYield(d)).toEqual(plan.after);
     for (const id of plan.cuts) expect(d.connections[id].cut).toBe('cut');
     expect(idempotence(d)).toBeNull();
   });
@@ -127,11 +128,11 @@ describe('Save material', () => {
     // no folds to cut
     const d = createDesign(CARD);
     addRootPanel(d, 0, 0, 100, 80);
-    expect(planSaveMaterial(d, solve, (x) => measureYield(x, boxPlan))).toBeNull();
+    expect(planSaveMaterial(d, solve)).toBeNull();
     // a shallow tray: its walls cut off take less of its sheet (the band its pieces fill)
     const s = createDesign(CARD);
     addTray(s, addRootPanel(s, 0, 0, 100, 80), 30);
-    const p = planSaveMaterial(s, solve, (x) => measureYield(x, boxPlan))!;
+    const p = planSaveMaterial(s, solve)!;
     expect(p.after.sheets).toBe(1);
     expect(p.after.area).toBeLessThan(p.before.area);
   });
@@ -140,7 +141,7 @@ describe('Save material', () => {
     const d = classSet();
     for (const c of Object.values(d.connections)) if (c.grown && c.kind === 'fold') c.cut = 'keep';
     solve(d);
-    expect(planSaveMaterial(d, solve, (x) => measureYield(x, boxPlan))).toBeNull();
+    expect(planSaveMaterial(d, solve)).toBeNull();
   });
 });
 

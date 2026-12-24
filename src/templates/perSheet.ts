@@ -3,7 +3,7 @@
 import type { Design } from '../model/types';
 import { contourArea } from '../geom/vec';
 import { matOf } from '../model/materials';
-import { layoutShared } from '../model/nest';
+import { nest } from '../model/nest';
 import { pieceCopies, sheetCount, type PieceCopy } from '../model/pack';
 
 /** More than this are not counted: tags and labels. */
@@ -33,11 +33,11 @@ const count = (d: Design) => fill(d, pieceCopies(d).filter((c) => c.copy === 0))
 function fill(d: Design, one: PieceCopy[]): number {
   if (!one.length || new Set(one.map((c) => c.mat)).size > 1) return 0;
   const m = matOf(d, one[0].panels[0].panelId), room = (m.sheetW - 2 * d.sheetMargin) * (m.sheetH - 2 * d.sheetMargin);
-  const x: Design = { ...d, placements: {} };
+  const x: Design = { ...d, placements: {}, leftovers: undefined };
   const set = one.reduce((s, c) => s + area(c), 0);
   const most = Math.min(MOST_PER_SHEET, Math.floor(room / Math.max(1, set)));
   if (most < 1) return 0;
-  const lay = (n: number) => layoutShared(x, Array.from({ length: n }, (_, i) => one.map((c): PieceCopy => ({ ...c, copy: i, key: `${c.pieceKey}#${i}` }))).flat());
+  const lay = (n: number) => nest(x, Array.from({ length: n }, (_, i) => one.map((c): PieceCopy => ({ ...c, copy: i, key: `${c.pieceKey}#${i}` }))).flat());
   // one part: a layout of too many fills its first sheet as well as it can
   if (one.length === 1) {
     const pl = lay(most + 1);

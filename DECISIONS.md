@@ -1391,3 +1391,18 @@ The owner: "finish all of these steps at once and test thoroughly when done".
 - ***Use less board* became *Fit closer***: it nests the pieces and changes no design. Cutting folds to save a whole sheet is still offered there, with its price in glue; *Save material* stays where the two steps were shown.
 - **Two dividers as one folded piece is not built**: it needs a board the design does not have, and *Optimise* adds none.
 - **A header standing up off a wall no longer says it touches the walls beside it** (`src/model/validate.ts`): its foot rests on their ends by no more than the board's thickness, and the wall it carries on from holds both.
+
+## Nesting (the owner, 24 December 2026)
+The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts may lie on several sheets of a class batch; leftovers are kept, "maybe we should also cut left overs to easy storable rectangles".
+- **A class batch and a whole project nest** (N1), or stay as boxes where that takes less board. Each name moves to the widest place on its part when the middle of the part's box is off it.
+- **A part the file cuts mirrored takes the room of both ways up**, rather than being drawn mirrored in the cut plan: the plan shows every part as designed, and clicks, pictures and measures depend on that. It costs a little board on lopsided kiss-scored parts only.
+- **Merged with *Optimise* (24 December, evening):** one nester, this branch's, with the other's way for kiss-scored parts: laid on two grids at once, as drawn and as cut, and clear in each (seven L-shaped parts take 2 sheets, where the room of both ways up took 4). *Fit closer* is gone, as nothing is left for it to do; every plan, count, download and leftover follows the dieline that is chosen. *Use less board* (cutting folds, which adds glue flaps) is the Workshop's.
+- **Cells to search, the exact outline to finish**, not no-fit polygons: cells of half the size changed a layout by 0.13 of a sheet at most.
+- **A nested place remembers the outline** (`SheetPlacement.nested.o`: area, length and centre). Layouts saved before hold by their size, as they did.
+- **Nesting without asking** (N3; the owner: "automatic"). The layout is worked out, not saved. Once a part is moved by hand the whole arrangement is kept, so one small move does not shuffle the rest; the parts it is put on make way. *Nest* went, and *Use less board* only offers cuts.
+- **The packer's rows stay where nesting saves less than 5 mm of the last sheet and puts no fewer parts on it**, as they are easier to read and to lift out.
+- A layout saved with the old *Nest* stays as it was, except kiss-scored parts, which it could lay on each other in the file.
+- **Leftovers** (N6; the owner: "maybe we should also cut leftovers to easily stored rectangles"): 200 × 150 mm or more is kept. Cutting them is off until chosen, then remembered in the browser, as LightBurn needs settings for the new orange layer first.
+- **The list of leftovers belongs to the browser, the ones chosen to the design**, so that a design lies the same wherever it is opened. The list is a record of downloads, not of cuts, so every entry can be corrected.
+- **The largest rectangle left decides between layouts on as many sheets**, before how far down the last one they reach.
+- ***Fill the sheet* fills the sheets a design takes already, by whole sets** (N4), not always one sheet: with six trays on two sheets, filling one would have cut fewer than were asked for. It asks before it does it, as *Use less board* does. Workshop only for now: in a class, every student filling a sheet would undo the shared batch.

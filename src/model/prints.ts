@@ -5,7 +5,8 @@
 import type { Design, P2, Print } from './types';
 import type { Contour, Xform2 } from '../geom/types';
 import { applyX, invertPoint } from '../geom/vec';
-import { packedOf, type PieceCopy } from './pack';
+import { copiesOf, layoutOf } from './layout';
+import type { PieceCopy } from './pack';
 import { ownOutline } from './outline';
 
 let counter = 0;
@@ -69,7 +70,7 @@ export function findPrint(d: Design, id: string): { panelId: string; print: Prin
 /** The first copy of each piece a board lies in, with the board's place in it (several when cuts split it). */
 export function netPlaces(d: Design, panelId: string): { copy: PieceCopy; xf: Xform2 }[] {
   const out: { copy: PieceCopy; xf: Xform2 }[] = [];
-  for (const c of packedOf(d).copies) {
+  for (const c of copiesOf(d)) {
     if (c.copy !== 0) continue;
     const n = c.panels.find((x) => x.panelId === panelId);
     if (n) out.push({ copy: c, xf: n.xf });
@@ -201,7 +202,7 @@ export function printInPiece(pr: Print, xf: Xform2): P2[] {
 function sheetTurn(d: Design, panelId: string): Xform2 | null {
   const at = netPlaces(d, panelId)[0];
   if (!at) return null;
-  const rot = packedOf(d).placements[at.copy.key]?.rot ?? 0;
+  const rot = layoutOf(d).placements[at.copy.key]?.rot ?? 0;
   const r = (rot * Math.PI) / 180;
   return { tx: 0, ty: 0, rot: r + at.xf.rot, mirror: at.xf.mirror };
 }

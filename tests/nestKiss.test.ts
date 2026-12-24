@@ -83,7 +83,6 @@ describe('nesting pieces with kiss-scored bends', { timeout: 60_000 }, () => {
     const d = design('kiss');
     expect(pieceCopies(d)).toHaveLength(7);
     d.placements = nest(d);
-    expect(Object.values(d.placements).some((p) => p.nested)).toBe(true);
     // and still saves board: the boxes alone take four sheets
     expect(sheetCount(pack({ ...d, placements: {} }))).toBe(4);
     expect(sheetCount(d.placements)).toBe(2);
@@ -143,19 +142,20 @@ describe('nesting pieces with kiss-scored bends', { timeout: 60_000 }, () => {
     expect(tooClose(d, onPlan(d))).toEqual([]);
   });
 
-  it('a layout nested with kiss-scored bends is not used once they are not: such a piece is cut the other way round', () => {
+  it('a layout nested with kiss-scored bends still holds once they are not: it was clear both ways up', () => {
     const d = design('kiss');
     d.placements = nest(d);
-    const c = pieceCopies(d)[0];
-    expect(nestHolds(d.placements[c.key], c)).toBe(true);
-    expect(nestHolds(d.placements[c.key], { ...c, kiss: undefined })).toBe(false);
+    for (const c of pieceCopies(d)) expect(nestHolds({ ...d.placements[c.key], manual: true }, c)).toBe(true);
+    const plain = design('perf');
+    const old = Object.values(d.placements);
+    plain.placements = Object.fromEntries(pieceCopies(plain).map((c, i) => [c.key, { ...old[i], manual: true }]));
+    expect(tooClose(plain, inFile(plain))).toEqual([]);
   });
 
   it('a piece without kiss scores is nested as before: by its drawn shape alone', () => {
     const d = design('perf');
-    expect(pieceCopies(d).some((c) => c.kiss)).toBe(false);
+    expect(pieceCopies(d).some((c) => c.mirror)).toBe(false);
     const pl = nest(d);
-    for (const p of Object.values(pl)) expect(p.nested).not.toHaveProperty('mirror');
     d.placements = pl;
     expect(tooClose(d, inFile(d))).toEqual([]);
   });

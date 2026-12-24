@@ -10,7 +10,9 @@ import { isolationHides, selectedPanelIds, useStore, useT } from '../store/store
 import { panelLabel, partRoles } from '../model/names';
 import { boxBaseOf } from '../model/trays';
 import { pieceKeyOf } from '../model/pieces';
-import { packedOf, quantityOf } from '../model/pack';
+import { quantityOf } from '../model/pack';
+import { copiesOf } from '../model/layout';
+import { useLayout } from './useLayout';
 import { stageColors } from '../views/palette';
 import { shown, useFeature } from '../easy/features';
 import type { Design } from '../model/types';
@@ -69,10 +71,11 @@ export function PartsNav() {
       group: groupOf(d, id),
     }));
   }, [d, t]);
-  // where each board's copies lie on the sheets (worked out with the cut plan's own packing, once for each design)
+  // where each board's copies lie on the sheets (the cut plan's own layout)
+  const laid = useLayout(d);
   const copies = useMemo(() => {
     if (where !== 'sheets' || !open) return new Map<string, { key: string; copy: number; sheet: number }[]>();
-    const { copies: all, placements } = packedOf(d);
+    const { copies: all, placements } = laid;
     const m = new Map<string, { key: string; copy: number; sheet: number }[]>();
     for (const c of all) {
       const pl = placements[c.key];
@@ -80,13 +83,13 @@ export function PartsNav() {
       for (const n of c.panels) m.set(n.panelId, [...(m.get(n.panelId) ?? []), { key: c.key, copy: c.copy, sheet: pl.sheet }]);
     }
     return m;
-  }, [d, where, open]);
+  }, [laid, where, open]);
   // each board's first cut copy, for its picture in the list (the cut plan's packing, cached for the design)
   const pieces = useMemo(() => {
     const m = new Map<string, PieceCopy>();
     if (!open) return m;
     try {
-      for (const c of packedOf(d).copies) if (c.copy === 0 && !m.has(c.pieceKey)) m.set(c.pieceKey, c);
+      for (const c of copiesOf(d)) if (c.copy === 0 && !m.has(c.pieceKey)) m.set(c.pieceKey, c);
     } catch {
       /* a design that cannot be laid out yet: the colours alone */
     }

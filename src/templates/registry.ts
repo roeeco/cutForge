@@ -129,6 +129,7 @@ export function regenerate(old: Design, params: Params, material: MaterialProfil
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.leftovers) d.leftovers = old.leftovers.map((l) => ({ ...l }));
   // the Cut plan's score or perforate stays on the same board; a new board brings its own preference
   if (old.backFold && material.id === old.material.id) d.backFold = old.backFold;
   if (old.dieline) d.dieline = { ...old.dieline };
@@ -200,6 +201,7 @@ export function restructure(old: Design, id: string, params: Params): { design: 
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.leftovers) d.leftovers = old.leftovers.map((l) => ({ ...l }));
   if (old.backFold) d.backFold = old.backFold;
   if (old.dieline) d.dieline = { ...old.dieline };
   if (old.materials) d.materials = JSON.parse(JSON.stringify(old.materials));

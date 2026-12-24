@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as ops from '../../src/model/ops';
 import { MATERIALS } from '../../src/model/materials';
-import { boxPlan, measureYield, planSaveMaterial } from '../../src/model/split';
+import { measureYield, planSaveMaterial } from '../../src/model/split';
 import { settle } from './promises';
 
 describe('C8: Use less board keeps No glue', () => {
@@ -16,7 +16,7 @@ describe('C8: Use less board keeps No glue', () => {
     settle(d);
     const glue = () => Object.values(d.connections).filter((c) => c.kind === 'glue').length;
     expect(glue()).toBe(0);
-    const plan = planSaveMaterial(d, ops.solve, (x) => measureYield(x, boxPlan));
+    const plan = planSaveMaterial(d, ops.solve);
     expect(plan).not.toBeNull();
     ops.applySavePlan(d, plan!.cuts);
     settle(d);

@@ -4,7 +4,7 @@
 import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { applyX, xformContour } from '../geom/vec';
 import type { Vec2 } from '../geom/types';
-import { packedOf, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
+import { placementXform, sheetGroups, type PieceCopy } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
 import { panelLabel } from '../model/names';
 import { contourPathD } from '../export/svg';
@@ -21,6 +21,7 @@ import { MATERIAL_COLORS, boardTintCss } from './palette';
 import { SheetChip, planFreeArea, scoreDashArray } from './Plan2D';
 import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, snapAt2D } from './Ruler2D';
 import { useWide } from './useWide';
+import { useLayout } from '../ui/useLayout';
 
 const Preview3D = lazy(() => import('./Preview3D').then((m) => ({ default: m.Preview3D })));
 
@@ -42,14 +43,15 @@ export function OptimisedPlan() {
   const o = useMemo(() => optimise(d), [d]);
   const cut = o.ok ? o.design : d;
 
+  const laid = useLayout(cut);
   const layout = useMemo(() => {
-    const { copies, placements } = packedOf(cut);
+    const { copies, placements } = laid;
     const slots: { mat: string; i: number; ox: number; W: number; H: number; profile: ReturnType<typeof sheetGroups>[number]['profile'] }[] = [];
     let x = 0;
     for (const g of sheetGroups(cut, placements))
       for (let i = 0; i < g.sheets; i++) {
-        slots.push({ mat: g.mat, i, ox: x, W: g.profile.sheetW, H: g.profile.sheetH, profile: g.profile });
-        x += g.profile.sheetW + GAP;
+        slots.push({ mat: g.mat, i, ox: x, W: g.sizes[i].w, H: g.sizes[i].h, profile: g.profile });
+        x += g.sizes[i].w + GAP;
       }
     const placed = copies.flatMap((copy): Placed[] => {
       const pl = placements[copy.key];
@@ -57,7 +59,7 @@ export function OptimisedPlan() {
       return k ? [{ copy, xf: placementXform(pl, copy.h, copy.w), ox: k.ox, H: k.H }] : [];
     });
     return { slots, placed };
-  }, [cut]);
+  }, [cut, laid]);
 
   const fitVB = (): VB => {
     const last = layout.slots[layout.slots.length - 1];

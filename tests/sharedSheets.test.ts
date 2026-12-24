@@ -6,7 +6,7 @@ import type { TaggedContour } from '../src/geom/types';
 import { flattenContour, pointInPolygon, segDistPoint } from '../src/geom/vec';
 import { ALL_PROFILES } from '../src/model/boards';
 import { MATERIALS } from '../src/model/materials';
-import { layoutShared } from '../src/model/nest';
+import { nest } from '../src/model/nest';
 import { addPolygonPanel, addRootPanel, addTray, createDesign, growPanel, setConnection, solve } from '../src/model/ops';
 import { pack, pieceCopies, sheetCount, type PieceCopy } from '../src/model/pack';
 import type { Design, MaterialProfile, P2 } from '../src/model/types';
@@ -123,12 +123,12 @@ describe('several designs on shared sheets', () => {
     }
   });
 
-  it('a kiss-scored piece is fitted as it is cut, mirrored, so it never lies on its neighbour', { timeout: 60_000 }, () => {
+  it('a kiss-scored piece is fitted clear both ways up, so it never lies on its neighbour', { timeout: 60_000 }, () => {
     const ds = Array.from({ length: 7 }, () => kissedL());
-    const s = createDesign(CORR16);
-    const copies = ds.flatMap((d, i) => pieceCopies(d).map((c): PieceCopy => ({ ...c, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, mirrored: true })));
+    const s = createDesign({ ...CORR16, sheetW: 600, sheetH: 400 });
+    const copies = ds.flatMap((d, i) => pieceCopies(d).map((c): PieceCopy => ({ ...c, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}` })));
     // they do fit into each other here: the test would say nothing of a layout by boxes
-    expect(sheetCount(layoutShared(s, copies))).toBeLessThan(sheetCount(pack(s, copies)));
+    expect(sheetCount(nest(s, copies))).toBeLessThan(sheetCount(pack(s, copies)));
     checkSheets(ds, 'kissed L');
   });
 

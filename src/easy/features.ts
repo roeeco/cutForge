@@ -134,12 +134,14 @@ export const FEATURES = {
   split: 'auto',
   /** The cut plan's yield line: cut length, pieces, glue joints (69); the sheet meter already says sheets and percent. */
   yield: 'hide',
-  /** *Fit closer* over the cut plan: the pieces nested by their true shapes (§10.6; *Use less board* until *Optimise*). */
-  saveBoard: 'show',
   /** *Optimise* (OPTIMISE_PLAN.md): a second dieline with fewer glue flaps, on the box's card and in the Cut step. A design that has one shows it, with its switch, at every level. */
   optimise: 'show',
-  /** *Save material*: look for folds to cut that save board (69). */
-  'saveBoard.steps': 'hide',
+  /** *Use less board* over the cut plan: offer the folds to cut that save board (§10.6); the pieces are nested already. It costs glue flaps, which *Optimise* takes away. */
+  saveBoard: 'hide',
+  /** *Leftovers* over the cut plan and in the download: cut what is left to rectangles, and cut from those kept (N6). */
+  leftovers: 'hide',
+  /** *Fill the sheet* over the cut plan: the most copies on the sheets the design takes already (N4). */
+  fillSheet: 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
   'joints.noGlue': 'show',
   /** The download dialog's *Nominal · Compensated*: nominal, the kerf shown. */
@@ -256,9 +258,10 @@ export const GUIDED = {
   match: 'hide',
   split: 'auto',
   yield: 'hide',
-  saveBoard: 'show',
+  saveBoard: 'hide',
   optimise: 'hide',
-  'saveBoard.steps': 'hide',
+  leftovers: 'hide',
+  fillSheet: 'hide',
   'joints.noGlue': 'show',
   'export.kerf': 'auto',
   'stage.edges': 'hide',

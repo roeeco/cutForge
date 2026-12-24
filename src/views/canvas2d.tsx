@@ -78,7 +78,11 @@ export function useViewBox(svgRef: React.RefObject<SVGSVGElement | null>, key: s
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  return { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, fit, panFrom };
+  /** Fit again when what is drawn changed by itself, unless the view was moved by hand. */
+  const refit = () => {
+    if (!savedVB.has(key)) setVBState(initial());
+  };
+  return { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, fit, panFrom, refit };
 }
 
 /**

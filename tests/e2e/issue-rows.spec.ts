@@ -101,9 +101,8 @@ test(`a piece placed by hand off its sheet: the badge's row shows it on the shee
   await expect(page.locator('.piece.sel')).toHaveCount(1);
   // the cut plan: Repack says what it does; arranging the pieces, apart from changing the folds
   await expect(page.getByTestId('repack')).toHaveAttribute('title', /pieces you placed by hand are placed again too/);
-  // the two kinds of saving, each on its own button
-  await expect(page.getByTestId('nest')).toHaveText('Fit closer');
-  await expect(page.getByTestId('save-material')).toBeVisible();
+  // the pieces are nested already: one way to save board is left, cutting along other folds
+  await expect(page.getByTestId('use-less')).toHaveAttribute('title', /folds to cut/);
   await page.screenshot({ path: test.info().outputPath('cut-plan-savings.png') });
   expect(errors).toEqual([]);
 });

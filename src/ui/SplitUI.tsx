@@ -1,15 +1,19 @@
 // Splitting and nesting in the interface (milestone 69, PACKAGING_PLAN.md §9):
-// a fold's Keep whole / Cut here, the cut plan's yield report with Fit closer
-// and Save material, and the design's split setting.
+// a fold's Keep whole / Cut here, the cut plan's yield report with Use less
+// board, and the design's split setting.
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { Segmented } from './NumField';
-import { canCut, boxPlan, measureYield, planSaveMaterial, splitMode, yieldReport, type SavePlan } from '../model/split';
-import { nest } from '../model/nest';
+import { canCut, planSaveMaterial, splitMode, yieldReport, type SavePlan } from '../model/split';
+import { useLayout } from './useLayout';
 import { applySavePlan, setFoldCut, solve } from '../model/ops';
-import type { Connection } from '../model/types';
+import type { Connection, Design } from '../model/types';
 import { fmtNum } from '../i18n';
 import { shown, useFeature } from '../easy/features';
+import { LeftoversButton } from './Leftovers';
+import { useFill } from './useFill';
+import { filled, filledPlaces, setsOf, type FillPlan } from '../model/fill';
+import { copiesOf } from '../model/layout';
 
 /** A fold's cut choice: let the app decide, keep the net whole here, or cut it here. */
 export function CutChoice({ c }: { c: Connection }) {
@@ -40,120 +44,153 @@ export function CutChoice({ c }: { c: Connection }) {
   );
 }
 
-/** The cut plan's yield report (§9.3), with *Fit closer* and *Save material*. */
+type T = ReturnType<typeof useT>;
+/** The leftovers and whole sheets a layout takes, in words. */
+function sheetsTaken(t: T, y: { sheets: number; leftovers: number }): string {
+  return y.leftovers ? [t('yield.leftovers', { n: y.leftovers }), ...(y.sheets ? [sheetsText(t, y.sheets)] : [])].join(' + ') : sheetsText(t, y.sheets);
+}
+const sheetsText = (t: T, n: number) => (n === 0 ? t('yield.sheet0') : n === 1 ? t('yield.sheet1') : t('yield.sheets', { n }));
+
+/** *Fill the sheet*'s answer: how many copies more, on the sheets the design takes already (NESTING_PLAN.md N4). */
+function FillAnswer({ d, plan, close }: { d: Design; plan: FillPlan; close: () => void }) {
+  const t = useT();
+  const one = plan.pieces === 1, more = plan.sets - plan.now;
+  const y = useMemo(() => {
+    if (!more) return yieldReport(d);
+    const after = filled(d, plan.sets);
+    return yieldReport(after, { copies: copiesOf(after), placements: plan.placements, ready: true });
+  }, [d, plan, more]);
+  const vars = { more, n: plan.sets, now: plan.now, pieces: plan.pieces, sheets: sheetsTaken(t, y), pct: y.pct };
+  return (
+    <>
+      <p data-testid="fill-text" data-sets={plan.sets}>
+        {t(more ? (one ? 'fill.copies' : 'fill.sets') : one ? 'fill.fullCopy' : 'fill.fullSet', vars)}
+        {plan.marks && ` ${t('fill.marks')}`}
+      </p>
+      <span className="row">
+        {more > 0 && (
+          <button
+            className="primary"
+            onClick={() => {
+              const q = setsOf(d, plan.sets), places = filledPlaces(d, plan);
+              useStore.getState().apply((x) => {
+                for (const [id, quantity] of Object.entries(q)) x.pieces[id] = { ...x.pieces[id], quantity };
+                if (places) x.placements = places;
+              });
+              close();
+            }}
+            data-testid="fill-apply"
+          >
+            {t('less.apply')}
+          </button>
+        )}
+        <button onClick={close} data-testid="fill-close">
+          {t(more ? 'less.leave' : 'yield.close')}
+        </button>
+      </span>
+    </>
+  );
+}
+
+/** The cut plan's yield report (§9.3), with *Use less board* and *Fill the sheet*. */
 export function YieldBar() {
   const t = useT();
   const live = useStore((s) => s.design);
   const d = useDeferredValue(live);
-  const y = useMemo(() => (d.order.length ? yieldReport(d) : null), [d]);
-  const [plan, setPlan] = useState<SavePlan | null | 'none'>(null);
-  const [fit, setFit] = useState<Fit | null>(null);
-  const fYield = shown(useFeature('yield')), fSave = shown(useFeature('saveBoard.steps')), fFit = shown(useFeature('saveBoard'));
+  const laid = useLayout(d);
+  const y = useMemo(() => (d.order.length ? yieldReport(d, laid) : null), [d, laid]);
+  // the answer belongs to the design it was asked of
+  const [less, setLess] = useState<{ d: Design; plan: SavePlan | null } | null>(null);
+  const fYield = shown(useFeature('yield')), fLess = shown(useFeature('saveBoard')), fLeft = shown(useFeature('leftovers')), fFill = shown(useFeature('fillSheet'));
+  const { fill, look, close: closeFill } = useFill();
+  const [leftOpen, setLeftOpen] = useState(false);
   if (!y) return null;
-  const nested = Object.values(d.placements).some((p) => p.nested);
-  const look = () => {
-    const st = useStore.getState().design;
-    const p = planSaveMaterial(st, solve, (x) => measureYield(x, boxPlan));
-    setPlan(p ?? 'none');
-  };
-  const sheetsText = (n: number) => (n === 1 ? t('yield.sheet1') : t('yield.sheets', { n }));
-  const glueText = (n: number) => (n === 1 ? t('yield.fitGlue1') : t('yield.fitGlue', { n }));
+  const glueText = (n: number) => (n === 1 ? t('less.glue1') : t('less.glue', { n }));
+  const plan = less?.plan;
   return (
-    <div className="yield-bar" dir="auto" data-testid="yield" data-sheets={y.sheets} data-pieces={y.pieces}>
+    <div className="yield-bar" dir="auto" data-testid="yield" data-sheets={y.sheets} data-pieces={y.pieces} data-ready={laid.ready}>
       {fYield && (
         <span className="yield-text" title={t('yield.title')}>
-          {t('yield.line', { sheets: sheetsText(y.sheets), pct: y.pct, cut: fmtNum(y.cut / 1000, 1), pieces: y.pieces === 1 ? t('yield.piece1') : t('yield.pieces', { n: y.pieces }), glue: y.glue === 1 ? t('yield.glue1') : t('yield.glues', { n: y.glue }) })}
+          {t('yield.line', { sheets: sheetsTaken(t, y), pct: y.pct, cut: fmtNum(y.cut / 1000, 1), pieces: y.pieces === 1 ? t('yield.piece1') : t('yield.pieces', { n: y.pieces }), glue: y.glue === 1 ? t('yield.glue1') : t('yield.glues', { n: y.glue }) })}
         </span>
       )}
-      {/* placing the cut pieces closer changes nothing in the design (Workshop M5); a dieline that takes fewer flaps and
-          parts is *Optimise*'s. Cutting along other folds changes the pieces: on its own button where it is offered */}
-      {fFit && (
-        <button onClick={() => (setPlan(null), setFit(fitCloser()))} title={t('yield.nestHelp')} data-testid="nest" className={nested ? 'on' : ''}>
-          {t('yield.nest')}
+      {/* the pieces are nested already; what is left to save is cutting along other folds, which changes the design */}
+      {fLess && splitMode(d) !== 'never' && (
+        <button
+          onClick={() => {
+            const now = useStore.getState().design;
+            setLeftOpen(false);
+            closeFill();
+            setLess({ d: now, plan: planSaveMaterial(now, solve) });
+          }}
+          title={t('less.help')}
+          data-testid="use-less"
+        >
+          {t('less.button')}
         </button>
       )}
-      {fSave && splitMode(d) !== 'never' && (
-        <button onClick={() => (setFit(null), look())} title={t('yield.saveHelp')} data-testid="save-material">
-          {t('yield.save')}
+      {fFill && (
+        <button
+          onClick={() => {
+            setLeftOpen(false);
+            setLess(null);
+            look();
+          }}
+          title={t('fill.help')}
+          data-testid="yield-fill"
+        >
+          {t('fill.button', { n: y.sheets + y.leftovers })}
         </button>
       )}
-      {fit && (
-        <div className="save-pop card" role="dialog" aria-label={t('yield.nest')} data-testid="fit-pop">
-          <p data-testid="fit-text">{fit.now < fit.was ? t('yield.fitted', { now: sheetsText(fit.now), was: sheetsText(fit.was) }) : t('yield.fitSame', { now: sheetsText(fit.now) })}</p>
-          {fit.plan && <p data-testid="fit-cut">{t('yield.fitCut', { can: sheetsText(fit.plan.after.sheets), glue: glueText(fit.plan.after.glue - fit.plan.before.glue) })}</p>}
-          <span className="row">
-            {fit.plan && (
-              <button
-                onClick={() => {
-                  const cuts = fit.plan!.cuts;
-                  useStore.getState().apply((x) => {
-                    applySavePlan(x, cuts);
-                    x.placements = nest(x);
-                  });
-                  setFit(null);
-                }}
-                data-testid="fit-apply"
-              >
-                {t('yield.fitApply')}
-              </button>
-            )}
-            <button className="primary" onClick={() => setFit(null)} data-testid="fit-close">
-              {t('yield.close')}
-            </button>
-          </span>
+      {fLeft && <LeftoversButton open={leftOpen} setOpen={(v) => (setLeftOpen(v), v && (setLess(null), closeFill()))} />}
+      {fill.state !== 'none' && (
+        <div className="save-pop card" role="dialog" aria-label={t('fill.button', { n: y.sheets + y.leftovers })} aria-busy={fill.state === 'looking'} data-testid="fill-pop">
+          {fill.state === 'looking' ? (
+            <>
+              <p data-testid="fill-looking">{t('fill.looking')}</p>
+              <span className="row">
+                <button onClick={closeFill} data-testid="fill-stop">
+                  {t('fill.stop')}
+                </button>
+              </span>
+            </>
+          ) : (
+            <FillAnswer d={live} plan={fill.plan} close={closeFill} />
+          )}
         </div>
       )}
-      {plan && (
-        <div className="save-pop card" role="dialog" aria-label={t('yield.save')} data-testid="save-pop">
-          {plan === 'none' ? (
-            <p className="note" data-testid="save-none">
-              {t('yield.saveNone')}
-            </p>
-          ) : (
-            <p data-testid="save-text">
-              {t('yield.savePieces', { a: plan.after.pieces, b: plan.before.pieces })}{' '}
-              {plan.after.sheets < plan.before.sheets ? t('yield.saveSheets', { a: sheetsText(plan.after.sheets), b: sheetsText(plan.before.sheets) }) : t('yield.saveArea', { pct: Math.round((100 * (plan.before.area - plan.after.area)) / plan.before.area) })}{' '}
-              {plan.after.glue - plan.before.glue === 1 ? t('yield.saveGlue1') : t('yield.saveGlue', { n: plan.after.glue - plan.before.glue })}
-            </p>
-          )}
+      {less && less.d === live && (
+        <div className="save-pop card" role="dialog" aria-label={t('less.button')} data-testid="less-pop">
+          <p data-testid="less-text">
+            {plan
+              ? `${
+                  plan.after.sheets < plan.before.sheets
+                    ? t('less.canSheets', { now: sheetsText(t, plan.before.sheets), can: sheetsText(t, plan.after.sheets), glue: glueText(plan.after.glue - plan.before.glue) })
+                    : t('less.canArea', { now: sheetsText(t, plan.before.sheets), pct: Math.round((100 * (plan.before.area - plan.after.area)) / plan.before.area), glue: glueText(plan.after.glue - plan.before.glue) })
+                } ${t('less.pieces', { a: plan.after.pieces, b: plan.before.pieces })}`
+              : t('less.least')}
+          </p>
           <span className="row">
-            {plan !== 'none' && (
+            {plan && (
               <button
                 className="primary"
                 onClick={() => {
                   useStore.getState().apply((x) => applySavePlan(x, plan.cuts));
-                  setPlan(null);
+                  setLess(null);
                 }}
-                data-testid="save-apply"
+                data-testid="less-apply"
               >
-                {t('yield.apply')}
+                {t('less.apply')}
               </button>
             )}
-            <button onClick={() => setPlan(null)} data-testid="save-close">
-              {t(plan === 'none' ? 'yield.close' : 'yield.cancel')}
+            <button onClick={() => setLess(null)} data-testid="less-close">
+              {t(plan ? 'less.leave' : 'yield.close')}
             </button>
           </span>
         </div>
       )}
     </div>
   );
-}
-
-/** What *Fit closer* did: the sheets before and after, and the folds to cut that would save a whole sheet more. */
-export type Fit = { was: number; now: number; plan: SavePlan | null };
-
-/**
- * *Fit closer*: the pieces nested by their true shapes (one undo step). Where cutting folds would save a whole sheet
- * more, that is offered with its price in glue; nothing is cut unasked.
- */
-export function fitCloser(): Fit {
-  const st = useStore.getState();
-  const was = yieldReport(st.design).sheets;
-  st.apply((x) => void (x.placements = nest(x)));
-  const d = useStore.getState().design;
-  const now = yieldReport(d).sheets;
-  const plan = now < 2 || splitMode(d) === 'never' ? null : planSaveMaterial(d, solve, (x) => measureYield(x, boxPlan));
-  return { was, now, plan: plan && plan.after.sheets < now ? plan : null };
 }
 
 /** The design's split setting, in *Material & sheet*. */

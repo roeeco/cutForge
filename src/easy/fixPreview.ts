@@ -159,7 +159,7 @@ export type FixPreview = { ok: boolean; changes: Change[] };
 
 /** The pieces placed by hand in `a` that are not where they were in `b` (the packer places them again). */
 function lostManual(a: Design, b: Design): Change[] {
-  const n = Object.entries(a.placements).filter(([k, p]) => p.manual && !b.placements[k]?.manual).length;
+  const n = Object.entries(a.placements).filter(([k, p]) => p.manual && !p.nested && !b.placements[k]?.manual).length;
   return n ? [{ key: 'fixd.repackManual', vars: { n } }] : [];
 }
 

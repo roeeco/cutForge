@@ -7,7 +7,7 @@ import type { Design, DielineChoice, SheetPlacement } from '../model/types';
 import { contourArea } from '../geom/vec';
 import { createDesign } from '../model/ops';
 import { pieceCopies, sheetCount, type PieceCopy } from '../model/pack';
-import { layoutShared } from '../model/nest';
+import { nest } from '../model/nest';
 import { productionKey } from '../export/batch';
 import { dielinesFor } from './optimise';
 import { measure } from './dielines';
@@ -40,9 +40,9 @@ function lay(first: Design, ways: Way[]): { n: number; free: number } {
   synth.sheetMargin = first.sheetMargin;
   synth.sheetSpacing = first.sheetSpacing;
   synth.allowRotate = first.allowRotate;
-  const copies = ways.flatMap((w, i) => w.copies.map((c): PieceCopy => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, mirrored: !!c.kiss })));
+  const copies = ways.flatMap((w, i) => w.copies.map((c): PieceCopy => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}` })));
   if (!copies.length) return { n: 0, free: 0 };
-  const pl: Record<string, SheetPlacement> = layoutShared(synth, copies), n = sheetCount(pl);
+  const pl: Record<string, SheetPlacement> = nest(synth, copies), n = sheetCount(pl);
   return { n, free: Math.min(...Object.values(pl).filter((p) => p.sheet === n - 1).map((p) => p.y)) };
 }
 

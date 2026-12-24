@@ -678,10 +678,12 @@ export type ConnGeom = {
 /**
  * `rot` 180 and 270 (milestone 69): nested pieces turned half round (allowed
  * whatever the grain) or a quarter the other way. `nested`: placed by the
- * nester, for a piece of this size (kept while the piece keeps it); `mirror`:
- * as one with kiss-scored bends, cut mirrored in its box (kept while it is).
+ * nester, for a piece of this size and outline `o` (its area, length and centre; kept while the piece keeps them).
  */
-export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number; mirror?: true } };
+export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number; o?: number[] } };
+
+/** A leftover chosen for a design to be cut from (NESTING_PLAN.md N6): its board (`boardOf`) and size as it lies, its grain the way the board's runs. */
+export type SheetLeftover = { id: string; board: string; w: number; h: number };
 
 export type PieceSettings = { quantity: number };
 
@@ -707,6 +709,8 @@ export type Design = {
   sheetMargin: number;
   /** Let the packer turn pieces 90° against the grain/flute direction. */
   allowRotate?: boolean;
+  /** Leftovers its pieces are laid on before whole sheets (NESTING_PLAN.md N6); absent: whole sheets only. */
+  leftovers?: SheetLeftover[];
   /**
    * Milestone 69: when a net is cut into pieces: only when it does not fit its
    * sheet (absent, the default), also where the student applies *Save

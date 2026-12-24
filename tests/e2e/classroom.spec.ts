@@ -73,12 +73,20 @@ test('submit to class, teacher batches, downloads and marks as cut', async ({ br
   await row('נועה כהן').getByTestId('sub-select').check();
   await page.getByTestId('batch').click();
   await expect(page.getByTestId('batch-ready')).toBeVisible();
+  // NESTING_PLAN.md N6: what the class leaves is cut to rectangles, and kept in the teacher's own list
+  const before = await page.getByTestId('left-row').count();
+  await page.getByTestId('batch-cut-leftovers').check();
+  await expect(page.getByTestId('batch-left')).toBeVisible();
+  const leaves = (await page.getByTestId('batch-left').textContent())!.match(/\d+ × \d+/g)?.length ?? 0;
+  await page.screenshot({ path: test.info().outputPath('batch-left.png'), fullPage: true });
   const dl = page.waitForEvent('download');
   await page.getByTestId('batch-svg').click();
   const svg = readFileSync((await (await dl).path())!, 'utf8');
   expect(svg).toMatch(/id="GUIDE/);
   expect(svg).toMatch(/id="CUT/);
   expect(svg).not.toMatch(/<text/);
+  expect(/id="LEFTOVER/.test(svg)).toBe(leaves > 0);
+  await expect(page.getByTestId('left-row')).toHaveCount(before + leaves);
 
   // mark both as cut
   await page.getByTestId('batch-mark-cut').click();

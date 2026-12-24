@@ -21,7 +21,6 @@ import { optimiseProject } from '../src/templates/optimiseProject';
 import { gluedArea, MORE_BOARD } from '../src/templates/stronger';
 import { betterForm } from '../src/ui/Optimise';
 import { hingedLid } from '../src/ui/LidOffer';
-import { fitCloser } from '../src/ui/SplitUI';
 import type { Design, DielineChoice, MaterialProfile } from '../src/model/types';
 
 loadFonts();
@@ -198,29 +197,6 @@ describe('a hinged lid in place of the loose one', () => {
     const top = structuredClone(d), lid = boxLid(top, mainTray(d)!);
     if (lid.kind === 'liftoff') top.panels[lid.top].lines = [{ id: 'l', type: 'score', pts: [{ x: 5, y: 5 }, { x: 30, y: 5 }] }] as never;
     expect(hingedLid(top, now.next)).toBeNull();
-  });
-});
-
-describe('Fit closer', () => {
-  it('lays the pieces closer without changing them, and offers cut folds only for a whole sheet', () => {
-    open(box(CORR16, 70, 70, 100, 12));
-    const was = JSON.stringify({ ...S().design, placements: 0 }), r = fitCloser();
-    expect(r.now).toBeLessThan(r.was);
-    expect(JSON.stringify({ ...S().design, placements: 0 })).toBe(was);
-    if (r.plan) expect(r.plan.after.sheets).toBeLessThan(r.now);
-    S().undo();
-    expect(Object.keys(S().design.placements)).toHaveLength(0);
-    // one box on one sheet: nothing to offer
-    open(box(CARD, 120, 80, 40));
-    expect(fitCloser()).toMatchObject({ was: 1, now: 1, plan: null });
-  });
-
-  it('keeps No glue: folds it offers to cut become locks', () => {
-    const d = box(CARD, 60, 60, 50, 4);
-    setAllJoints(d, 'corner', 'lock');
-    solve(d);
-    open(d);
-    expect(fitCloser().plan?.after.glue ?? 0).toBe(0);
   });
 });
 

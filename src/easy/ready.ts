@@ -56,7 +56,7 @@ export function readyOf(d: Design, kerfMode: KerfMode = 'compensated'): Omit<Rea
   let kerfErrors: PrepError[] = [];
   if (!empty && issues !== null && kerfMode === 'compensated') {
     try {
-      kerfErrors = prepareExport(cut, 'compensated').errors;
+      kerfErrors = prepareExport(cut, 'compensated', undefined, undefined, { boxes: true }).errors;
     } catch {
       kerfErrors = [];
     }

@@ -557,11 +557,16 @@ export function checkDesign(raw: unknown): asserts raw is Design {
       (q.mat === undefined || typeof q.mat === 'string');
     if (!ok) delete d.placements[k];
     else if (q.nested !== undefined && !(isObj(q.nested) && Number.isFinite(q.nested.w) && Number.isFinite(q.nested.h))) delete q.nested;
-    else if (q.nested?.mirror !== undefined && q.nested.mirror !== true) delete q.nested.mirror;
+    else if (q.nested?.o !== undefined && !(Array.isArray(q.nested.o) && q.nested.o.length === 4 && q.nested.o.every((v: unknown) => Number.isFinite(v)))) delete q.nested.o;
   }
   if (typeof d.sheetSpacing !== 'number' || !Number.isFinite(d.sheetSpacing) || d.sheetSpacing < 0 || d.sheetSpacing > 1000) d.sheetSpacing = 3;
   if (typeof d.sheetMargin !== 'number' || !Number.isFinite(d.sheetMargin) || d.sheetMargin < 0 || d.sheetMargin > 1000) d.sheetMargin = 5;
   if (d.allowRotate !== undefined && typeof d.allowRotate !== 'boolean') d.allowRotate = false;
+  if (d.leftovers !== undefined) {
+    const side = (v: unknown) => typeof v === 'number' && v >= 20 && v <= COORD_LIMIT;
+    d.leftovers = Array.isArray(d.leftovers) ? d.leftovers.filter((l: any) => isObj(l) && !badId(l.id) && typeof l.board === 'string' && side(l.w) && side(l.h)).slice(0, 50) : [];
+    if (!d.leftovers.length) delete d.leftovers;
+  }
   if (d.split !== undefined && d.split !== 'must' && d.split !== 'save' && d.split !== 'never') delete d.split;
   if (d.noAutoSeams !== undefined) d.noAutoSeams = Array.isArray(d.noAutoSeams) ? d.noAutoSeams.filter((x: unknown) => typeof x === 'string') : [];
   // lids' closures (milestone 67): settings only; a bad one is dropped

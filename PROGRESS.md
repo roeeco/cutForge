@@ -3871,10 +3871,10 @@ the settings card after Start next; short names later).
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
-- Packing is bounding-box based until *Nest* is pressed (true-shape raster nesting, milestone 69).
+- Every layout is nested by true shape, or left in rows where that gains nothing (NESTING_PLAN.md N1, N3). Class batches and whole projects are still nested on the main thread.
 - Bands (folds with a radius, rounded corners, round boxes) carry no shapes or text yet; a band is never cut to fit a sheet. (Milestone 65 planned shapes on a round box's wall; not done.)
 - Corrugated: the automatic bend pattern can choose Smooth for a bend that lies across the flutes on the sheet; the export check flags it and its Fix (per corner) perforates it.
-- Nesting and *Save material* run on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
+- *Use less board* runs on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
 - Pattern spacings, slit factors and the snap-lock bottom's proportions are starting values until cut on the school's materials.
 - Multiple selection covers shapes, not whole panels; box selection is 2D-only.
 - Half-laps are detected for upright panels only. (A grown panel can now stand on part of an edge, milestone 19.)
@@ -4005,3 +4005,10 @@ Verification for the first release included English and Hebrew catalog checks, o
 - *Fit closer* in place of *Use less board*.
 - `src/templates/optimise.ts`, `stronger.ts`, `optimiseProject.ts`, `src/ui/OptimiseDialog.tsx`, `ProjectOptimise.tsx`, `LidOffer.tsx`; `tests/optimiseMore.test.ts`, `tests/optimise.test.ts`, `tests/e2e/optimise.spec.ts`, `tests/e2e/library.spec.ts`.
 - Not built: two dividers as one folded piece, folded rims, double walls. Not done: the cardboard tests in class.
+
+## Nesting: class batches, the true spacing, mirrored parts (24 December 2026) ✅
+- N1 of `NESTING_PLAN.md`: class batches and whole projects are nested by true shape (43 sheets to 39 on eight class sets); nested parts are as far apart as asked; kiss-scored parts, mirrored in the file, no longer overlap there; names stay on their own part (`src/model/nest.ts`, `src/export/batch.ts`, `src/export/label.ts`, `tests/nest.test.ts`).
+- N3: nested without asking, in the cut plan, the counts and the files (`src/model/layout.ts`, `src/ui/useLayout.ts`, `src/model/nest.worker.ts`, `tests/layout.test.ts`, `tests/e2e/split.spec.ts`); a part moved by hand stays, and so do the others; *Nest* is gone.
+- N6: leftovers of 200 × 150 mm or more cut to rectangles on their own last layer, marked, kept in a list and cut from first (`src/model/leftovers.ts`, `src/model/sheets.ts`, `src/export/leftovers.ts`, `src/store/leftovers.ts`, `src/ui/Leftovers.tsx`, `tests/leftovers.test.ts`, `tests/e2e/leftovers.spec.ts`).
+- N4: *Fill the sheet*, the most copies or whole sets on the sheets a design takes already (`src/model/fill.ts`, `src/model/marks.ts`, `src/ui/useFill.ts`, `tests/fill.test.ts`, `tests/e2e/fill.spec.ts`); the bounding-box packer no longer slows down with hundreds of pieces.
+- Open: N2, N5 (a longer search, better moving by hand). Not cut on stock.

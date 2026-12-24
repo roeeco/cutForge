@@ -12,7 +12,8 @@ import { matOf } from '../model/materials';
 import { CardModes } from './CardModes';
 import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
-import { quantityRoot, rotateCopy } from '../model/pack';
+import { quantityRoot } from '../model/pack';
+import { layoutOf, rotateCopy } from '../model/layout';
 import { DesignSettings } from './DesignSettings';
 import { Section, ActionTile } from './Section';
 import { shapeOf } from './Toolbar';
@@ -956,8 +957,8 @@ function SheetPlacementControls({ panelId }: { panelId: string }) {
   const blocked = matOf(d, panelId).grain !== 'none' && !d.allowRotate;
   return (
     <div className="subsection" data-testid="sheet-placement">
-      {d.placements[key]?.manual && <p className="note">{t('pack.manual')}</p>}
-      <button disabled={blocked} onClick={() => useStore.getState().apply((x) => void rotateCopy(x, key))} data-testid="rotate-copy">
+      {d.placements[key]?.manual && !d.placements[key].nested && <p className="note">{t('pack.manual')}</p>}
+      <button disabled={blocked} onClick={() => useStore.getState().apply((x) => void rotateCopy(x, key, layoutOf(d)))} data-testid="rotate-copy">
         {t('pack.rotate')}
       </button>
       {blocked && <p className="note">{t('pack.rotateBlocked')}</p>}

@@ -643,7 +643,7 @@ export function longestCutPlanEdgeMm(d: Design): number {
   if (!d.order.length) return 0;
   let best = 0;
   try {
-    const prep = prepareExport(d);
+    const prep = prepareExport(d, 'nominal', undefined, undefined, { boxes: true });
     for (const sh of prep.sheets) {
       for (const tc of sh.contours) {
         if (tc.op !== 'cut' && tc.op !== 'score') continue;
