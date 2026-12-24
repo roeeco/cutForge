@@ -4,8 +4,8 @@ Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1, N3,
 the rest is not. §1 and §2 describe the app before them.
 
 The owner, 23 December: *"by nesting I mean efficient layout arrangement of parts to cut."* This plan is about where the
-parts lie on the sheet. The parts themselves do not change: folds, flaps and joints belong to `OPTIMISE_PLAN.md` (branch
-`claude/confident-bell-yvvp0i`, not built).
+parts lie on the sheet. The parts themselves do not change: folds, flaps and joints belong to `OPTIMISE_PLAN.md`,
+built since and merged with this one on 24 December.
 
 It gathers what earlier plans left unbuilt:
 

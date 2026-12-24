@@ -4012,3 +4012,10 @@ Verification for the first release included English and Hebrew catalog checks, o
 - N6: leftovers of 200 × 150 mm or more cut to rectangles on their own last layer, marked, kept in a list and cut from first (`src/model/leftovers.ts`, `src/model/sheets.ts`, `src/export/leftovers.ts`, `src/store/leftovers.ts`, `src/ui/Leftovers.tsx`, `tests/leftovers.test.ts`, `tests/e2e/leftovers.spec.ts`).
 - N4: *Fill the sheet*, the most copies or whole sets on the sheets a design takes already (`src/model/fill.ts`, `src/model/marks.ts`, `src/ui/useFill.ts`, `tests/fill.test.ts`, `tests/e2e/fill.spec.ts`); the bounding-box packer no longer slows down with hundreds of pieces.
 - Open: N2, N5 (a longer search, better moving by hand). Not cut on stock.
+
+## *Optimise* after the owner's tests, and cuts through the whole design (24 December 2026) ✅
+- The nesting branch is merged. Every edge a design joins stays joined in both optimised forms (FEFCO strip, glue flaps); no loose walls, glued feet or tabs. This replaces what the *Optimise* entries above say of taped bottoms, feet that stand loose, and *Fit closer*.
+- Walls of different heights and sloped walls, raised one by one from blank, become a strip: the owner's box from 4 glue flaps to 1. On the 144 packages from blank 793 glue flaps become 423, and 583 become 224 on the 105 that are strips.
+- Dividers' ends have their glue flaps back in both forms, and stand on a level bottom.
+- *Cut through all* cuts the same in the plan as in 3D, and lists the boards it goes through, each with a box (`src/model/through.ts`, `src/ui/ThroughBoards.tsx`, `tests/throughNet.test.ts`, `tests/e2e/through.spec.ts`).
+- Open: no strip for other outlines; nothing cut and folded in real board yet.

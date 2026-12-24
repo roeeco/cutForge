@@ -1406,3 +1406,12 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 - **The list of leftovers belongs to the browser, the ones chosen to the design**, so that a design lies the same wherever it is opened. The list is a record of downloads, not of cuts, so every entry can be corrected.
 - **The largest rectangle left decides between layouts on as many sheets**, before how far down the last one they reach.
 - ***Fill the sheet* fills the sheets a design takes already, by whole sets** (N4), not always one sheet: with six trays on two sheets, filling one would have cut fewer than were asked for. It asks before it does it, as *Use less board* does. Workshop only for now: in a class, every student filling a sheet would undo the shared batch.
+
+### *Optimise* on boxes from blank, and cuts through the whole design (the owner's tests, 24 December 2026, night)
+- **Walls of different heights, and sloped ones, are a strip too.** The owner's open box from blank was refused because its walls were raised one by one to 40 and 78 mm. A strip needs one bottom line, not one top line.
+- **A strip a few millimetres too long gets a narrower glue flap**, down to 12 mm: the same box came to 679 mm on a 678 mm sheet, and one narrow flap is better than four wide ones.
+- **A cut through the whole design cuts in the plan what the model shows.** On a folded piece a part's cut had been taken out of the whole piece, so it could split a wall it never reached. Each board, flap and fold is now cut by its own share.
+- **The boards it goes through are listed, each with a box** (the owner: "with a check box to the side of them to cancel operations on ones we wish to avoid cutting"). A board left out is saved with the cut (`Detail.spare`); one the cut reaches only later is cut, as the switch says *all*.
+- **In a bottom of four flaps the side ones lie under the front and back ones**, not over them, so that what stands in the box stands on one level floor.
+- **A flap lying on the floor does not stop a divider's end flap**, which starts above it. Dividers in strips had lost their end flaps that way: counted as glued, with nothing to glue.
+- **The foot of a divider held by its ends alone is not counted as a glue flap**, as it has none.

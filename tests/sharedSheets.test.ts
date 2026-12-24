@@ -106,10 +106,10 @@ describe('several designs on shared sheets', () => {
 
   for (const m of CUSTOM_MATERIALS)
     it(`packages made from blank, a class of them on ${m.id}: never more sheets than before, apart and inside the margin, each name on its board`, { timeout: 60_000 }, () => {
-      const all = customPackages(m).map((p) => p.design);
-      const n = all.length / 16;
+      const packs = customPackages(m), all = packs.map((p) => p.design);
+      const kinds = new Set(packs.map((p) => p.kind)).size, n = all.length / kinds;
       // every kind once, each at another size
-      const ds = Array.from({ length: 16 }, (_, i) => all[i * n + (i % n)]);
+      const ds = Array.from({ length: kinds }, (_, i) => all[i * n + (i % n)]);
       expect(sheetsOf(ds).length).toBeLessThanOrEqual(boxSheets(ds));
       checkSheets(ds, m.id);
     });

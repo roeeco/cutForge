@@ -227,33 +227,32 @@ edit of the design, with its undo.
 
 ## 8. Order of building
 
-**O0 to O6 are built** (24 December 2026). There are two forms, both made from the design's own boards:
+**O0 to O6 are built** (24 December 2026). There are two forms, both made from the design's own boards. The owner turned
+down loose walls, glued feet and tabs, so every edge the design joins is joined in both:
 
-- **Strip:** the walls in a row, one glue flap. On a plain rectangle with nothing on its bottom, the bottom is four flaps. With
-  dividers, a window in the bottom, or another outline (L-shaped, hexagon, trapezoid), the bottom is one board off one wall,
-  taped to the others. A hinged lid or a header stays on its wall. A lift-off lid keeps its whole top. A box too long for the
-  sheet is two strips of two walls, two glue flaps.
-- **Bottom in one piece:** two walls fold off the bottom and the others off their neighbours, two glue flaps for an open box of any
-  outline tested. Divider feet stand in slots. A corner the student chose to lock stays locked.
+- **FEFCO strip:** the walls in a row, one glue flap, and four bottom flaps: slotted (FEFCO 0200) or a snap-lock. Dividers
+  stand in slots cut through the flaps, their ends glued. Walls of different heights, and sloped ones, stay as they are. A hinged
+  lid or a header stays on its wall; a lift-off lid keeps its whole top. A strip a few millimetres too long for the sheet gets
+  a narrower glue flap, never under 12 mm.
+- **Glue flaps:** the bottom stays one board, and every edge that is no fold keeps its glue flap. For what a strip cannot hold,
+  such as a word on the bottom, and for boxes too long for the sheet as a strip.
 
-On the 128 packages every one gets an answer: **745 glue flaps become 264, and 201 parts become 192**, for 1% more board in
-all, with no warning or fault gained. 105 of them are strips. The slowest took under a second for one form.
+Of the 144 packages, 105 become strips, whose **583 glue flaps become 224**. Over all of them it is 793 to 423 glue
+flaps and 217 to 208 parts, for 7% more board. 19 keep the original dieline, and the app says why: mostly 4 mm boxes of 200 × 140 × 60, too long for the sheet as a strip, and shallow hexagons and trapezoids.
 
-- ***Stronger*:** a button beside *Optimise*. Longer flaps and the overlapping bottom, each with its price. On the design's own
-  dieline it glues 1.3 to 4.9 times the area (2.5 in the middle of the list). Square flap ends are on every optimised dieline. Beside others on
-  one sheet, it is left out where it would cost a sheet, and the download says so.
-- **A whole project:** in the download, under *The whole project*, and in *Optimise*'s result. The twelve boxes of §2 go from 3
-  sheets to 2, and from 48 flaps to 12, in under two seconds. *Put back* undoes it for all.
+- ***Stronger*:** a button beside *Optimise*. Longer flaps and the overlapping bottom, each with its price. Beside others on one
+  sheet, it is left out where it would cost a sheet, and the download says so.
+- **A whole project:** in the download, under *The whole project*, and in *Optimise*'s result. *Put back* undoes it for all.
 - **A better form after an edit** is offered in a line over the flat view, but not one the student passed over.
 - **A hinged lid for a loose one** is offered under the result with what it would save, as an edit with undo.
-- ***Use less board* is gone.** *Fit closer* lays the pieces closer (it is there for plywood too), and offers cut folds only
-  where they save a whole sheet. An optimised dieline's own pieces are fitted closer by themselves where that saves a sheet.
+- **Pieces lie close without asking** (`NESTING_PLAN.md` N3), so *Fit closer* is gone. *Use less board*, which cuts folds and adds
+  glue flaps, is only in Workshop.
 
 **Left out:**
 
+- A strip for a hexagon, a trapezoid or an L: its bottom flaps would not close. Those keep their glue flaps.
 - Two dividers folded as one piece (§5), the folded rim, double walls and the full bottom (§6's dearer three).
-- A box with all four folds at the bottom rounded keeps its original dieline: those walls cannot leave the bottom. With one rounded, or
-  two facing each other, it is optimised.
+- A box with a wall missing, or with all four folds at the bottom rounded, keeps its original dieline.
 - The tests in class: a cardboard strip with a divider, and boxes loaded until they break. Until then the app says *times the
   glued area* and never *times stronger*.
 
@@ -285,7 +284,8 @@ On all 128 packages:
 
 ### The packages it is measured on
 
-`tests/customPackages.ts` builds 128 designs from blank with the operations a student's clicks make: 16 kinds, each shallow,
+`tests/customPackages.ts` builds 144 designs from blank with the operations a student's clicks make: 18 kinds (128 designs
+and 16 kinds until the evening of 24 December, when walls of different heights and sloped walls were added), each shallow,
 cube-like and tall, on card 0.5 and corrugated 1.6, and in two sizes on corrugated 4.
 
 | Kinds | Glue joints today | Parts today |
@@ -299,7 +299,7 @@ cube-like and tall, on card 0.5 and corrugated 1.6, and in two sizes on corrugat
 | Lift-off lid; two boxes in one design | 8 | 2 |
 | Two dividers; crossed dividers | 10 | 3 |
 
-All together they take **745 glue joints and 201 parts** (755 until O1b: the header had been folded flat against its wall by
+The first 128 took **745 glue joints and 201 parts** (755 until O1b: the header had been folded flat against its wall by
 mistake, which gave it flaps of its own; it now stands up). `tests/customPackages.json` holds each one's numbers, which every
 later step has to beat. Each design also says what must still be there afterwards. The one with everything has a warning in
 most sizes today, a lid flap that meets the divider. The optimised dieline still has it, because the design is not changed. On corrugated the
