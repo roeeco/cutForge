@@ -248,7 +248,7 @@ function inRing(q: P2, r: P2[]): boolean {
 }
 
 /** The area of a piece's outlines (mm²). */
-const areaOf = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
+export const areaOf = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
 
 /** What a layout takes: its sheets, how far down the last one it reaches (mm), the pieces' area on that one, and the largest rectangle left on it to keep (mm²). */
 function extent(d: Design, copies: PieceCopy[], pl: Record<string, SheetPlacement>, matId: string | undefined): { sheets: number; used: number; last: number; left: () => number } {

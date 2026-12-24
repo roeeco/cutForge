@@ -155,12 +155,20 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
   const canRotate = grain === 'none' || !!d.allowRotate;
   const result: Record<string, SheetPlacement> = {};
   const occupied: Rect[] = [];
+  const on = new Map<number, Rect[]>();
+  const take = (r: Rect) => {
+    occupied.push(r);
+    const list = on.get(r.sheet);
+    if (list) list.push(r);
+    else on.set(r.sheet, [r]);
+  };
+  const sorted = (list: number[]) => [...new Set(list)].sort((a, b) => a - b);
   for (const c of copies) {
     const mp = d.placements[c.key];
     // a manual move stays on its own material's sheets (a board switched material is placed again)
     if (mp?.manual && (mp.mat ?? undefined) === matId && nestHolds(mp, c)) {
       result[c.key] = mp;
-      occupied.push(placedRect(mp, c.w, c.h));
+      take(placedRect(mp, c.w, c.h));
     }
   }
   const auto = copies.filter((c) => !result[c.key]);
@@ -168,28 +176,37 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
   const free = (sheet: number, x: number, y: number, w: number, h: number) => {
     const { w: sheetW, h: sheetH } = size(sheet);
     if (x < m - 1e-9 || y < m - 1e-9 || x + w > sheetW - m + 1e-9 || y + h > sheetH - m + 1e-9) return false;
-    return !occupied.some((r) => r.sheet === sheet && x < r.x1 + gap - 1e-9 && x + w > r.x0 - gap + 1e-9 && y < r.y1 + gap - 1e-9 && y + h > r.y0 - gap + 1e-9);
+    return !on.get(sheet)?.some((r) => x < r.x1 + gap - 1e-9 && x + w > r.x0 - gap + 1e-9 && y < r.y1 + gap - 1e-9 && y + h > r.y0 - gap + 1e-9);
   };
   // nothing placed yet: a piece that fits nowhere goes on sheet 0, not on a second sheet after an empty one (BUGFIX_PLAN B16)
   let lastSheet = occupied.length ? Math.max(...occupied.map((r) => r.sheet)) : -1;
+  const roomFrom = new Map<string, number>();
   for (const c of auto) {
     const orients: [number, number, 0 | 90][] = [[c.w, c.h, 0]];
     if (canRotate && Math.abs(c.w - c.h) > 1e-9) orients.push([c.h, c.w, 90]);
     let placed: SheetPlacement | null = null;
-    for (let sheet = 0; sheet <= Math.max(left, lastSheet + 1) && !placed; sheet++) {
+    // sheets only fill up: one with no room for this size has none for its next copy
+    const size1 = `${c.w}x${c.h}`;
+    for (let sheet = roomFrom.get(size1) ?? 0; sheet <= Math.max(left, lastSheet + 1) && !placed; sheet++) {
       const sheetH = size(sheet).h;
       let best: { x: number; y: number; rot: 0 | 90; w: number; h: number } | null = null;
       for (const [w, h, rot] of orients) {
         // candidate corners: sheet corner, right of / below existing pieces (top-left fill)
-        const xs = [m, ...occupied.filter((r) => r.sheet === sheet).map((r) => r.x1 + gap)];
-        const ys = [sheetH - m - h, ...occupied.filter((r) => r.sheet === sheet).map((r) => r.y0 - gap - h)];
-        for (const y of ys)
+        const here = on.get(sheet) ?? [];
+        const xs = sorted([m, ...here.map((r) => r.x1 + gap)]);
+        const ys = sorted([sheetH - m - h, ...here.map((r) => r.y0 - gap - h)]).reverse();
+        // from the top down, each row from the left: the first free place in a row is its best, and a lower row is no better
+        for (const y of ys) {
+          if (best && y + h < best.y + best.h - 1e-9) break;
           for (const x of xs) {
             if (!free(sheet, x, y, w, h)) continue;
             // prefer higher (top), then further left
             if (!best || y + h > best.y + best.h + 1e-9 || (Math.abs(y + h - best.y - best.h) < 1e-9 && x < best.x)) best = { x, y, rot, w, h };
+            break;
           }
+        }
       }
+      if (best) roomFrom.set(size1, sheet);
       if (best) placed = { sheet, x: best.x, y: best.y, rot: best.rot, manual: false, ...(matId ? { mat: matId } : {}) };
     }
     if (!placed) {
@@ -199,7 +216,7 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
     }
     lastSheet = Math.max(lastSheet, placed.sheet);
     result[c.key] = placed;
-    occupied.push(placedRect(placed, c.w, c.h));
+    take(placedRect(placed, c.w, c.h));
   }
   return result;
 }

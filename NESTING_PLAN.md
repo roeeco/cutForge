@@ -1,6 +1,6 @@
 # Nesting: parts laid out closer on the sheet (steps N0–N7)
 
-Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1, N3 and N6 are built** (24 December, §7 to §9);
+Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1, N3, N6 and N4 are built** (24 December, §7 to §10);
 the rest is not. §1 and §2 describe the app before them.
 
 The owner, 23 December: *"by nesting I mean efficient layout arrangement of parts to cut."* This plan is about where the
@@ -238,3 +238,22 @@ rectangles. That makes N6 worth more than it looked in §2.
   places, as they now leave a larger rectangle.
 - **To check on the laser:** the orange layer's place in LightBurn's list (last), and whether a line that ends at the
   sheet's edge frees the leftover cleanly.
+
+## 10. Built: N4 (24 December 2026)
+
+- ***Fill the sheet*** is in the cut plan's line, beside *Use less board*, in the Workshop. It says how many more there is
+  room for (*Room for 4 more: 5 copies, not 1. Still 1 sheet, 57% used.*) and does it when told, in one undo step.
+- **It fills the sheets the design takes already.** One copy fills one sheet, as planned; a design that takes two sheets
+  has both filled, so it never cuts fewer than the student asked for. Leftovers chosen to cut from are filled too.
+- **By whole sets.** A set is what makes one: the copies now, divided by what they have in common (2 boxes and 6 slips are
+  2 sets of a box and 3 slips). With several materials, whichever is full first ends it.
+- **The search** (`src/model/fill.ts`) lays the pieces with the nester itself: once with as many as the area allows, to see
+  how many stay on the sheets, then on from there until neither one nor two more fit. What it finds is the layout that is
+  cut. It has a worker of its own and can be stopped. Of the 133 template designs it takes 0.12 s in the middle and 4 s at most
+  (the gearbox: 5 sets of 12 pieces). It stops at 500 copies of a piece, the most its card allows.
+- **Pieces placed by hand stay**, and those kept where they lay beside them.
+- **Printed sheets** keep their registration marks' corners free. The nester does not know of the marks, so there the
+  places are saved with the design; *Repack sheets* lays them again without the marks in mind.
+- **The bounding-box packer is faster** with the same answers (4 000 random cases alike): 400 small pieces took it 2.8 s, on
+  the page, and take 8 ms.
+- Nicks and the cost of a sheet stay in milestone 117.

@@ -138,6 +138,8 @@ export const FEATURES = {
   saveBoard: 'show',
   /** *Leftovers* over the cut plan and in the download: cut what is left to rectangles, and cut from those kept (N6). */
   leftovers: 'hide',
+  /** *Fill the sheet* over the cut plan: the most copies on the sheets the design takes already (N4). */
+  fillSheet: 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
   'joints.noGlue': 'show',
   /** The download dialog's *Nominal · Compensated*: nominal, the kerf shown. */
@@ -256,6 +258,7 @@ export const GUIDED = {
   yield: 'hide',
   saveBoard: 'show',
   leftovers: 'hide',
+  fillSheet: 'hide',
   'joints.noGlue': 'show',
   'export.kerf': 'auto',
   'stage.edges': 'hide',

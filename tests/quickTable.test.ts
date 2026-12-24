@@ -153,6 +153,8 @@ describe('the feature table (rule 3)', () => {
       // milestone 161: a grown board's edge endings are Workshop's, like the flaps they set
       'endings',
       'exportCheck',
+      // NESTING_PLAN.md N4: Workshop only for now
+      'fillSheet',
       'flap.shape',
       'foldover',
       'hints',
