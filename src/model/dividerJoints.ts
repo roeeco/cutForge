@@ -114,7 +114,8 @@ type Obstacle = { poly: P2[]; grow: number; id: string; flap?: boolean; /** A bo
 function otherFlaps(d: Design, near: Set<string>): { owner: string; on: string; inPlane: boolean; z: [number, number]; poly: P2[]; corners: V3[] }[] {
   const out: { owner: string; on: string; inPlane: boolean; z: [number, number]; poly: P2[]; corners: V3[] }[] = [];
   for (const c of Object.values(d.connections)) {
-    if (c.kind === 'halflap' || c.kind === 'closure') continue;
+    // (a bottom of flaps lies under a divider as a glued foot does)
+    if (c.kind === 'halflap' || (c.kind === 'closure' && !c.geom?.floor)) continue;
     if (isDivider(d.panels[c.a.panelId]) || isDivider(d.panels[c.b.panelId])) continue;
     if (!near.has(c.a.panelId) && !near.has(c.b.panelId)) continue;
     const g = connectionGeom(d, c);

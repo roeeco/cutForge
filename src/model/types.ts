@@ -657,6 +657,8 @@ export type ConnGeom = {
   dividerNote?: 'endsOnly' | 'noRoom' | 'cornerFlap';
   /** Material a joint removes from a panel's outline (layer 7), e.g. a sliver past a corner joint. */
   cuts?: { panelId: string; poly: P2[] }[];
+  /** A bottom of flaps that carries what its base has cut in it (`Tray.net.through`): each flap flat on its wall (`poly`) and folded on the base (`on`), corner for corner. */
+  floor?: { panelId: string; base: string; poly: P2[]; on: P2[] }[];
   /** Bolts in captive nuts the joint uses (each a screw and a nut to buy). */
   bolts?: number;
   /** Open cut lines (milestone 63: a bend's perforations and living-hinge slits), on the CUT layer. */
@@ -1045,10 +1047,10 @@ export type Tray = {
   pin?: Record<string, 'hinge' | 'own' | 'other'>;
   /**
    * The net *Optimise* gave this tray (OPTIMISE_PLAN.md O1b), only ever on the copy it cuts: which wall folds off which
-   * (by base edge key, as `fixPlan.hinge`), and the feet of those that are not joined to the base (the rest are glued).
+   * (by base edge key, as `fixPlan.hinge`); the feet of those are glued to the base. `through`: a bottom of flaps that carries what the base board has cut in it (a window, a divider's slots): cut through the flaps.
    * `cuts`: on an open base's strip, the walls that start a piece of their own, glued to the wall before.
    */
-  net?: { hinge: Record<string, string>; open: string[]; cuts?: string[] };
+  net?: { hinge: Record<string, string>; cuts?: string[]; through?: boolean };
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**

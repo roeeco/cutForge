@@ -14,6 +14,10 @@ import { v3add, v3cross, v3dot, v3mul, v3norm, v3sub } from '../geom/v3';
 import { lidReach, reachFor } from './closures';
 import { autoFlap, tubeSeam } from './seams';
 import { linerRect, rollLidOver } from './foldover';
+import { holeCuts } from './outline';
+import { flattenContour } from '../geom/vec';
+import { safeDifference } from '../geom/clip';
+import type { Pair, Polygon } from 'polygon-clipping';
 
 /** A tray's walls in its base's edge order, with the edge each stands on. */
 export function trayRing(d: Design, t: Tray): { wall: string; edge: string }[] {
@@ -495,6 +499,27 @@ export function reconcileEnds(d: Design) {
   }
 }
 
+/** What is cut in a base board by its own shapes, as rings. */
+const baseWindows = (base: Panel): P2[][] => holeCuts(base).flatMap((h) => h.contours.map((c) => flattenContour(c, 0.2)));
+
+/** A folded flap less the windows in it, as simple outlines (one inside it is reached by a slit), for the pictures. */
+function pierced(poly: P2[], windows: P2[][]): P2[][] {
+  if (!windows.length) return [poly];
+  const ring = (ps: P2[]): Polygon => [ps.map((q): Pair => [q.x, q.y])];
+  const left = safeDifference([ring(poly)], windows.map(ring));
+  if (!left.length) return [poly];
+  return left.map((pg) => {
+    let out = pg[0].slice(0, -1).map(([x, y]) => ({ x, y }));
+    for (const h of pg.slice(1)) {
+      const hole = h.slice(0, -1).map(([x, y]) => ({ x, y }));
+      let best = { i: 0, j: 0, r: Infinity };
+      out.forEach((p, i) => hole.forEach((q, j) => { const r = Math.hypot(p.x - q.x, p.y - q.y); if (r < best.r) best = { i, j, r }; }));
+      out = [...out.slice(0, best.i + 1), ...hole.slice(best.j), ...hole.slice(0, best.j + 1), ...out.slice(best.i)];
+    }
+    return out;
+  });
+}
+
 const empty = (): ConnGeom => ({ edges: [], holes: [], adds: [], scores: [], flaps3d: [] });
 
 /**
@@ -554,6 +579,10 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
   // how high the end is, along the base's normal (its plane, or the walls' tops)
   const endZ = top ? Math.max(...ring.map((r) => v3dot(v3sub(toWorld(d.panels[r.wall].frame, 0, d.panels[r.wall].h, 0), base.frame.o), mb))) : 0;
   let layer = 0;
+  // a bottom that carries what the base has cut in it: the front and back flaps where the base lies, the sides' on them
+  const through = !top && !!t.net?.through, windows = through ? baseWindows(base) : [];
+  // (a snap-lock's notched flap is folded first and lies inside, where the base does; the others go under it)
+  const snapped = [spec.back.kind, spec.front.kind].includes('lock');
   /**
    * A flap out from a wall's end edge: `shape` in (x along the edge, out from it) coordinates.
    * `fold3d`: the part of it folded flat across the end in 3D (default: all of it).
@@ -590,8 +619,10 @@ export function endGeom(d: Design, c: Connection): ConnGeom | null {
       const wpt = toWorld(P.frame, p.x, p.y, tOf(d, P.id) / 2);
       return toLocal(base.frame, [wpt[0] + mP[0] * q.y, wpt[1] + mP[1] * q.y, wpt[2] + mP[2] * q.y]);
     });
-    const z = endZ + (top ? -tW * (layer + 1) : tW * layer);
-    g.flaps3d.push({ panelId: base.id, poly: folded, z0: z, z1: z + tW, ...endHinge(P, e, out, fold3d.length ? folded.map((q) => toWorld(base.frame, q.x, q.y, z)) : [], tOf(d, P.id)), endOf: top ? 'top' : 'bottom' });
+    const sideFlap = P !== B && P !== F;
+    const z = endZ + (top ? -tW * (layer + 1) : tW * (!through ? layer : snapped ? -layer : sideFlap ? 1 : 0));
+    if (through) (g.floor ??= []).push({ panelId: P.id, base: base.id, poly, on: folded });
+    for (const poly of pierced(folded, windows)) g.flaps3d.push({ panelId: base.id, poly, z0: z, z1: z + tW, ...endHinge(P, e, out, fold3d.length ? folded.map((q) => toWorld(base.frame, q.x, q.y, z)) : [], tOf(d, P.id)), endOf: top ? 'top' : 'bottom' });
     layer++;
   };
   const along = (P: Panel) => segLength(findEdge(P, top ? 'e2' : 'e0')!);

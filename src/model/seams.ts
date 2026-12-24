@@ -1530,7 +1530,9 @@ function grownGlue(d: Design, c: Connection, P: Panel, C: Panel): ConnGeom {
   // square: clear of the walls beside it and the flaps lying on them
   const ends = c.flapSquare ? squareEnds(2 * t) : null;
   const taper = Math.min(ends ? ends.taper(fh) : fh, L / 3);
-  const f0 = ends ? Math.min(ends.inset, L / 6) : 0, f1 = L - f0;
+  // (a wall that folds off its neighbour lies beside the base in the flat: its foot's flap starts clear of the base's corner)
+  const beside = c.trayId && d.trays[c.trayId]?.net ? t + mC.clearance : 0;
+  const f0 = Math.min(Math.max(ends ? ends.inset : 0, beside), L / 6), f1 = L - f0;
   const p = (s: number, u: number) => edgePoint(C, 'e0', s, -u);
   const flat = [p(f0, 0), p(f0 + taper, fh), p(f1 - taper, fh), p(f1, 0)];
   g.adds.push({ panelId: C.id, poly: flat });
@@ -1834,7 +1836,7 @@ export function seamKinds(m: MaterialProfile, type: SeamType, other?: MaterialPr
  * (corrugated: as thick as the flap and the clearance).
  */
 /** The affine map taking triangle (a, b, c) onto (a2, b2, c2), or null when the first is degenerate. */
-function affine2(a: P2, b: P2, c: P2, a2: P2, b2: P2, c2: P2): ((q: P2) => P2) | null {
+export function affine2(a: P2, b: P2, c: P2, a2: P2, b2: P2, c2: P2): ((q: P2) => P2) | null {
   const det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
   if (Math.abs(det) < 1e-12) return null;
   return (q) => {

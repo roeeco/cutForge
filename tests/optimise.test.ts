@@ -24,12 +24,14 @@ import { cutSvgs } from '../src/export/files';
 import { readyOf } from '../src/easy/ready';
 import { defaults, generate, regenerate, templateById } from '../src/templates/registry';
 import { mainTray } from '../src/templates/structures/box';
-import { rolesOf } from '../src/templates/dielines';
+import { perSheet } from '../src/templates/perSheet';
+import { buildPieces } from '../src/model/pieces';
+import { measure, rolesOf } from '../src/templates/dielines';
 import { previewLayout } from '../src/templates/layoutPreview';
 import { cutDesign, dielineFallback, dielineIn, DIELINE_FORMS, dielinesFor, optimise } from '../src/templates/optimise';
 import { api } from '../src/net/api';
 import { submitDesign } from '../src/net/submit';
-import type { Connection, Design, Detail, DielineChoice, Panel } from '../src/model/types';
+import type { Design, Detail, DielineChoice, Panel } from '../src/model/types';
 
 loadFonts();
 const USE: DielineChoice = { form: 'strip', use: 'optimised' };
@@ -57,6 +59,19 @@ const faults = (d: Design) => {
 };
 const mid = (p: Panel, s: Detail) => toWorld(p.frame, s.cx, s.cy);
 
+const HOLD = ['fold', 'glue', 'lock', 'tabslot', 'finger', 'gusset', 'halflap', 'key'];
+/** Every edge joined in the design is joined in what is cut: by its joint, or, at a bottom of flaps, by each wall's own flap. */
+function heldEdges(d: Design, x: Design, bottoms: Map<string, string>, what: string) {
+  const joined = (y: Design, a: string, b: string) => Object.values(y.connections).some((c) => !c.broken && HOLD.includes(c.kind) && [c.a.panelId, c.b.panelId].sort().join() === [a, b].sort().join());
+  const flaps = new Set(Object.values(x.connections).flatMap((c) => (c.kind === 'closure' || c.id.startsWith('end:') ? (c.geom?.flaps3d ?? []).map((f) => f.owner) : [])));
+  for (const c of Object.values(d.connections)) {
+    const [a, b] = [c.a.panelId, c.b.panelId];
+    if (c.broken || !HOLD.includes(c.kind)) continue;
+    const wall = bottoms.get(a) === b ? a : bottoms.get(b) === a ? b : null;
+    expect(wall ? flaps.has(wall) : joined(x, a, b), `${what}: ${d.panels[a].name} and ${d.panels[b].name}`).toBe(true);
+  }
+}
+
 describe('the 128 packages from blank', () => {
   const total = { was: 0, is: 0 };
   for (const m of CUSTOM_MATERIALS)
@@ -65,21 +80,21 @@ describe('the 128 packages from blank', () => {
         const was = JSON.stringify(p.design);
         freeze(p.design);
         const known = faults(p.design), sizes = Object.keys(p.design.trays).map((t) => boxSize(p.design, t, 'inside'));
-        // each gets an answer
-        const best = dielinesFor(p.design)[0];
-        expect(best, p.name).toBeTruthy();
-        total.was += best.now.glue;
-        total.is += best.next.glue;
+        // each gets an answer: a dieline with fewer flaps or parts, or the reason there is none
+        const best = dielinesFor(p.design)[0], o = optimise(p.design, USE);
+        if (!best) expect(!o.ok && en[o.reason], p.name).toBeTruthy();
+        const now = best?.now.glue ?? measure(p.design).glue;
+        total.was += now;
+        total.is += best?.next.glue ?? now;
         for (const form of DIELINE_FORMS) {
           const o = dielineIn(p.design, form);
           if (!o.ok) {
-            // the net holds every one of them; the strip says why it does not
-            expect(form, p.name).toBe('strip');
             expect(en[o.reason], `${p.name}: ${o.reason}`).toBeTruthy();
             continue;
           }
           const what = `${p.name}, ${form}`;
-          expect(o.next.glue, what).toBeLessThan(o.now.glue);
+          expect(o.next.glue, what).toBeLessThanOrEqual(o.now.glue);
+          heldEdges(p.design, o.design, o.bottoms, what);
           expect(o.next.pieces, what).toBeLessThanOrEqual(o.now.pieces);
           // only a divider's foot takes tabs that were not there
           expect(o.next.tabs, what).toBeLessThanOrEqual(o.now.tabs + o.slotted);
@@ -105,77 +120,47 @@ describe('the 128 packages from blank', () => {
       }
     }, 60_000);
 
-  it('takes less than half the glue flaps', () => {
+  it('takes less than half the glue flaps, with no edge left open for it', () => {
     expect(total.was).toBeGreaterThan(700);
-    expect(total.is).toBeLessThan(total.was / 3);
+    expect(total.is).toBeLessThan(total.was / 2);
   });
 
-  it('is a strip where the bottom may be flaps, and says why it is not one', () => {
-    const strip = (kind: string, i = 0) => {
-      const o = dielineIn(pack(kind, i).design, 'strip');
-      return o.ok ? o.next.glue : o.reason;
+  it('is a strip on every box of four square walls, dividers and a window in the bottom included', () => {
+    const strip = (kind: string, i = 0, bottom?: 'snap') => {
+      const o = dielineIn(pack(kind, i).design, 'strip', bottom);
+      return o.ok ? [o.next.glue, o.slotted] : o.reason;
     };
-    for (const kind of ['open', 'wallByWall', 'windowAndWord', 'hingedLid', 'header', 'chosenLock']) expect(strip(kind), kind).toBe(1);
-    expect(strip('twoBoxes')).toBe(2);
-    // too long for the sheet, on flaps or with a bottom of one board
-    for (const kind of ['open', 'oneDivider', 'windowInBottom', 'hexagon']) expect(strip(kind, 6), kind).toBe('opt.why.sheet');
-    // a lift-off lid keeps a whole top, and its box is the strip
-    const o = dielineIn(pack('liftOffLid').design, 'strip');
-    expect(o.ok && [o.next.glue, new Set(o.bottoms.values()).size]).toEqual([3, 1]);
-  });
-
-  it('is a strip with its bottom off one wall where that is one board: dividers, a window in it, any outline', () => {
-    const strip = (kind: string) => {
-      const o = dielineIn(pack(kind).design, 'strip');
-      return o.ok ? [o.next.glue, o.taped, o.bottoms.size, o.slotted] : o.reason;
-    };
-    for (const kind of ['windowInBottom', 'hexagon', 'trapezoid', 'lShaped']) expect(strip(kind), kind).toEqual([1, 1, 0, 0]);
-    expect(strip('oneDivider')).toEqual([3, 1, 0, 1]);
-    expect(strip('twoDividers')).toEqual([5, 1, 0, 2]);
-    // each of its corners folds or is glued: none stands open
-    for (const p of PACKS) {
-      const o = dielineIn(p.design, 'strip');
-      if (!o.ok || !o.taped) continue;
-      const cs = Object.values(o.design.connections);
-      for (const t of Object.values(o.design.trays)) {
-        const walls = cs.filter((c) => c.trayId === t.id && c.grown).map((c) => c.b.panelId);
-        for (const id of walls) {
-          const ends = cs.filter((c) => !c.grown && c.trayId === t.id && !c.broken && ['fold', 'glue', 'lock'].includes(c.kind) && (c.a.panelId === id || c.b.panelId === id));
-          expect(ends.length, `${p.name}: ${o.design.panels[id].name}`).toBe(2);
-        }
-      }
+    for (const bottom of [undefined, 'snap'] as const) {
+      for (const kind of ['open', 'wallByWall', 'windowAndWord', 'hingedLid', 'header', 'chosenLock', 'windowInBottom']) expect(strip(kind, 0, bottom), kind).toEqual([1, 0]);
+      expect(strip('twoBoxes', 0, bottom)).toEqual([2, 0]);
+      // the ends of a divider stay glued, its foot stands in slots
+      expect(strip('oneDivider', 0, bottom)).toEqual([3, 1]);
+      expect(strip('twoDividers', 0, bottom)).toEqual([5, 2]);
+      // a lift-off lid keeps a whole top with its four glued corners, and its box is the strip
+      expect(strip('liftOffLid', 0, bottom)).toEqual([5, 0]);
     }
-  }, 60_000);
-
-  it('takes two flaps where the bottom stays, whatever the outline, and keeps a lock the student chose', () => {
-    const net = (kind: string) => {
-      const o = dielineIn(pack(kind).design, 'net');
-      return o.ok ? [o.next.glue, o.next.tabs, o.slotted, o.changed] : o.reason;
-    };
-    for (const kind of ['open', 'wallByWall', 'windowInBottom', 'hexagon', 'trapezoid', 'lShaped', 'header', 'hingedLid']) expect(net(kind), kind).toEqual([2, 0, 0, 0]);
-    expect(net('oneDivider')).toEqual([4, 1, 1, 0]);
-    expect(net('chosenLock')).toEqual([1, 1, 0, 0]);
-    // the strip folds that corner, and says so
-    const o = dielineIn(pack('chosenLock').design, 'strip');
-    expect(o.ok && o.changed).toBe(1);
+    for (const kind of ['hexagon', 'trapezoid', 'lShaped']) expect(strip(kind), kind).toBe('opt.why.outline');
+    expect(strip('open', 6)).toBe('opt.why.sheet');
   });
 
-  it('leaves no wall loose: each is held at both its ends, or by its foot', () => {
-    for (const p of PACKS) {
-      const o = dielineIn(p.design, 'net');
-      if (!o.ok) throw new Error(p.name);
-      const x = o.design, joins = (c: Connection) => !c.broken && !['butt', 'slide', 'closure'].includes(c.kind);
-      for (const t of Object.values(x.trays)) {
-        const cs = Object.values(x.connections).filter((c) => c.trayId === t.id);
-        const feet = cs.filter((c) => c.grown);
-        for (const f of feet) {
-          const ends = cs.filter((c) => !c.grown && joins(c) && (c.a.panelId === f.b.panelId || c.b.panelId === f.b.panelId)).length;
-          expect(joins(f) || ends === 2, `${p.name}: ${x.panels[f.b.panelId].name}`).toBe(true);
-        }
-        expect(feet.filter(joins).length, p.name).toBeGreaterThanOrEqual(2);
-      }
-    }
-  }, 30_000);
+  it('cuts a divider’s slots and a window through the flaps of the bottom', () => {
+    const cuts = (kind: string, id = 'strip' as const) => {
+      const o = dielineIn(pack(kind).design, id);
+      return o.ok ? buildPieces(o.design).flatMap((p) => p.contours).filter((c) => c.op === 'cut' && c.role !== 'line').reduce((n, c) => n + c.contour.segs.length, 0) : 0;
+    };
+    expect(cuts('oneDivider')).toBeGreaterThan(cuts('open') + 16);
+    expect(cuts('windowInBottom')).toBeGreaterThan(cuts('open'));
+  });
+
+  it('on glue flaps the bottom is one board, with no more flaps than now, and more of it on a sheet', () => {
+    const net = (kind: string, i = 0) => dielineIn(pack(kind, i).design, 'net');
+    const tall = net('open', 2);
+    if (!tall.ok) throw new Error(tall.reason);
+    expect([tall.next.glue, tall.bottoms.size]).toEqual([4, 0]);
+    expect(perSheet(tall.design)).toBeGreaterThan(perSheet(pack('open', 2).design));
+    expect(net('open', 0)).toMatchObject({ ok: false, reason: 'opt.why.already' });
+    expect(net('oneDivider')).toMatchObject({ ok: true, slotted: 1, next: { glue: 6 } });
+  });
 
   it('keeps what is added to a wall, or refuses', () => {
     const p = pack('open', 3);
@@ -270,19 +255,14 @@ describe('one design, two dielines', () => {
   it('takes the other form, with the reason, while the chosen one cannot hold an edit, and comes back', () => {
     S().setDieline(USE);
     const file = svg(cutDesign(S().design));
-    // too long to be a strip on its sheet
-    S().apply((d) => setBoxSize(d, mainTray(d)!, { w: 230, d: 200 }));
-    expect(S().design.dieline).toEqual(USE);
-    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'net', instead: 'opt.why.sheet' });
-    expect(dielineFallback(S().design)).toBeNull();
-    // a divider is held by a strip whose bottom is one board, a lid by the strip itself
-    S().undo();
     S().apply((d) => {
       const b = d.trays[mainTray(d)!].baseId, P = d.panels[b];
       addDividerLine(d, b, { x: P.w / 2, y: 0 }, { x: P.w / 2, y: P.h }, 35);
     });
-    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'strip', slotted: 1, taped: 1 });
-    expect(optimise(S().design)).not.toHaveProperty('instead');
+    expect(S().design.dieline).toEqual(USE);
+    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'net', instead: 'opt.why.dividers', slotted: 1 });
+    expect(dielineFallback(S().design)).toBeNull();
+    // a lid is held by the strip itself
     S().undo();
     S().apply((d) => void setBoxLid(d, mainTray(d)!, 'hinged'));
     expect(optimise(S().design)).toMatchObject({ ok: true, form: 'strip', next: { glue: 1 } });

@@ -147,15 +147,17 @@ describe('boxes too long for the sheet', () => {
       }
   });
 
-  it('or keep their bottom, or say that they fit no sheet', () => {
-    expect(dielinesFor(box(CORR16, 250, 200, 100))[0]).toMatchObject({ form: 'net', next: { glue: 2, pieces: 1 } });
+  it('or say that they fit no sheet', () => {
+    // one part now, too long for a strip in one: it stays as it is
+    expect(dielinesFor(box(CORR16, 250, 200, 100))).toEqual([]);
+    expect(optimise(box(CORR16, 250, 200, 100), { form: 'strip' })).toMatchObject({ ok: false, reason: 'opt.why.sheet' });
     expect(dielineIn(box(CORR16, 600, 400, 60), 'strip')).toMatchObject({ ok: false, reason: 'opt.why.sheet' });
   });
 });
 
 describe('pieces of an optimised dieline', () => {
   it('are fitted into each other where that saves a sheet', () => {
-    const d: Design = { ...box(CORR16, 70, 70, 100, 12), dieline: { form: 'net', use: 'optimised' } };
+    const d: Design = { ...box(CORR16, 70, 70, 100, 12), dieline: { form: 'strip', use: 'optimised' } };
     const cut = cutDesign(d), boxes = sheetCount(packed({ ...cut, placements: {} }, pieceCopies(cut)));
     expect(sheetUse(cut).sheets).toBeLessThanOrEqual(boxes);
     expect(pieceCopies(cut)).toHaveLength(12);
@@ -165,13 +167,13 @@ describe('pieces of an optimised dieline', () => {
 describe('after an edit', () => {
   beforeEach(() => open(box(CORR16, 250, 200, 100)));
   it('a form that became the better one is offered, unless it was passed over', () => {
-    S().setDieline({ form: 'net', use: 'optimised' });
+    S().setDieline({ form: 'own', strong: ['flaps'], use: 'optimised' });
     expect(betterForm(S().design)).toBeNull();
     S().apply((d) => setBoxSize(d, mainTray(d)!, { w: 160, d: 110 }));
     expect(betterForm(S().design)?.form).toBe('strip');
-    S().setDieline({ form: 'net', over: ['strip'], use: 'optimised' });
+    S().setDieline({ form: 'own', strong: ['flaps'], over: ['strip'], use: 'optimised' });
     expect(betterForm(S().design)).toBeNull();
-    S().setDieline({ form: 'net', use: 'original' });
+    S().setDieline({ form: 'own', strong: ['flaps'], use: 'original' });
     expect(betterForm(S().design)).toBeNull();
   });
 });
@@ -228,6 +230,6 @@ describe('what Optimise leaves', () => {
     addDividerLine(d, b, { x: 80, y: 0 }, { x: 80, y: 110 }, 40);
     solve(d);
     expect(cutDesign({ ...d, dieline: { form: 'strip', use: 'original' } })).toMatchObject({ order: d.order });
-    expect(optimise({ ...d, dieline: { form: 'strip', use: 'optimised' } })).toMatchObject({ ok: true, taped: 1, slotted: 1 });
+    expect(optimise({ ...d, dieline: { form: 'strip', use: 'optimised' } })).toMatchObject({ ok: true, form: 'net', slotted: 1, next: { glue: 6 } });
   });
 });

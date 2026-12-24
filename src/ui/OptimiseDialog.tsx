@@ -5,6 +5,7 @@ import type { Design, DielineChoice, DielineForm, Strength } from '../model/type
 import { prepareExport, type PreparedSheet } from '../export/prepare';
 import { contourPathD } from '../export/svg';
 import { LAYERS } from '../export/layers';
+import { perSheet } from '../templates/perSheet';
 import { dielineIn, dielinesFor, optimise, type Optimised } from '../templates/optimise';
 import { fmtNum } from '../i18n';
 import { LidOffer } from './LidOffer';
@@ -36,6 +37,18 @@ function Sheets({ sheets, w, h }: { sheets: PreparedSheet[]; w: number; h: numbe
   );
 }
 
+/** How many of it one sheet holds, counted once the dialog is up. */
+function PerSheet({ d }: { d: Design }) {
+  const t = useT();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    setN(null);
+    const id = window.setTimeout(() => setN(perSheet(d)), 80);
+    return () => clearTimeout(id);
+  }, [d]);
+  return n ? <span data-testid="optimise-per-sheet"> · {t('opt.perSheet', { n })}</span> : null;
+}
+
 const sheetsOf = (d: Design) => prepareExport(d, 'nominal').sheets;
 const widthOf = (s: PreparedSheet[]) => s.reduce((w, x) => w + x.w, 0) + GAP * Math.max(0, s.length - 1);
 
@@ -63,7 +76,6 @@ export function OptimiseDialog() {
   }, [d, o]);
   const offered = o.ok && o.better && pics;
   const flapBottom = o.ok && o.bottoms.size > 0;
-  const loose = o.ok && Object.values(o.design.trays).some((x) => x.net?.open.length);
   const more = o.ok ? Math.round((100 * (o.next.board - o.now.board)) / Math.max(1, o.now.board)) : 0;
   const use = () => (useStore.getState().setDieline(choice), close());
   const keep = () => {
@@ -93,14 +105,14 @@ export function OptimiseDialog() {
               <figure data-testid="optimise-original">
                 <figcaption>
                   <strong>{t('opt.original')}</strong>
-                  <span>{dielineSum(t, d)}</span>
+                  <span>{dielineSum(t, d)}<PerSheet d={d} /></span>
                 </figcaption>
                 <Sheets sheets={pics.a} w={pics.w} h={pics.h} />
               </figure>
               <figure className="best" data-testid="optimise-optimised">
                 <figcaption>
                   <strong>{t('opt.optimised')}</strong>
-                  <span>{dielineSum(t, o.design)}</span>
+                  <span>{dielineSum(t, o.design)}<PerSheet d={o.design} /></span>
                 </figcaption>
                 <Sheets sheets={pics.b} w={pics.w} h={pics.h} />
               </figure>
@@ -126,6 +138,15 @@ export function OptimiseDialog() {
                     testId="optimise-form"
                   />
                 )}
+                {all.length > 1 && (
+                  <ul className="opt-compare" data-testid="optimise-compare">
+                    {all.map((x) => (
+                      <li key={x.form}>
+                        <strong>{t(`opt.form.${x.form}`)}</strong> <span>{dielineSum(t, x.design)}<PerSheet d={x.design} /></span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {strip && flapBottom && <Segmented
                   label={t('opt.bottom')}
                   value={bottom ?? 'slotted'}
@@ -136,8 +157,6 @@ export function OptimiseDialog() {
                 <StrongerChoice d={d} o={o} bottom={bottom} strong={strong} onChange={setStrong} />
                 <ul data-testid="optimise-notes">
                   {strip && flapBottom && <li>{t(bottom === 'snap' ? 'opt.note.snap' : 'opt.note.tape')}</li>}
-                  {o.taped > 0 && <li data-testid="optimise-taped">{t('opt.note.taped')}</li>}
-                  {loose && o.taped === 0 && <li data-testid="optimise-loose">{t('opt.note.loose')}</li>}
                   {o.slotted > 0 && <li data-testid="optimise-slotted">{t('opt.note.slotted', { n: o.slotted })}</li>}
                   {o.changed > 0 && <li data-testid="optimise-changed">{t('opt.note.changed', { n: o.changed })}</li>}
                   {more > 0 && <li>{t('opt.note.board', { pct: more })}</li>}

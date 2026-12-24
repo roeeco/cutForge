@@ -3108,3 +3108,5 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .opt-project > button { margin-block-start: 12px; }
 .opt-offer p, .opt-project p { margin: 0; }
 .opt-offer p, .opt-project > div > p { flex: 1 1 260px; }
+
+.opt-compare { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }

@@ -365,9 +365,11 @@ function solveOnce(d: Design) {
   reconcileClosures(d);
   // the dividers' joints are planned afresh (DIVIDER_JOINTS_PLAN.md): the boards may have moved
   resetDividerPlans(d as Design);
+  const floors = new Set(Object.values(d.trays).filter((t) => t.base === 'open' && t.net?.through).map((t) => t.baseId));
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
-    if (guides.has(c.a.panelId) || guides.has(c.b.panelId)) {
+    // (but a divider's foot in a bottom of flaps is one: its slots go through them)
+    if (guides.has(c.a.panelId) || (guides.has(c.b.panelId) && !(floors.has(c.b.panelId) && dividerRole(d as Design, c as Connection)?.foot))) {
       delete c.geom;
       c.broken = false;
       delete c.thin;
