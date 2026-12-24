@@ -1,18 +1,21 @@
 # Optimise: rebuild card and corrugated designs as proper packaging forms (concept, steps O0–O6)
 
 Status: concept, third version, 2026-12-24. Nothing in the app is changed; the numbers come from throwaway tests with the
-app's own engine and sheet packer. The questions for the owner are in §8.
+app's own engine and sheet packer. The owner has answered every question (§0); O0 is ready to build.
 
 ## 0. What the owner decided
 
 - *Optimise* is an **optional button**. It rebuilds the 3D design and its dieline and keeps every added feature.
-- Few glue flaps, one piece, little waste. **When one piece and waste disagree, one piece wins.**
+- **Fewer flaps and fewer parts are the general rule**, for the box and for what goes in it. When one piece and waste
+  disagree, one piece wins.
+- In a set, a box may take more flaps when that saves a whole sheet.
 - **Glue flaps are the default for walls.** A lock is used on a wall only where the student chose it.
 - **Dividers:** the glue flap at the foot becomes tabs and slots in the bottom. Their ends stay glued to the walls.
 - A lift-off lid becomes a hinged one only as an option the student picks.
 - *Optimise* replaces *Use less board*.
 - Waste is judged **over the whole sheet**, which often holds several designs.
-- The default sheet is **688 × 488 mm**, the limit of the laser cutter.
+- The default sheet is **688 × 488 mm**, the limit of the laser cutter. It replaces 787 × 488 (21 November).
+- The strip's bottom is **slotted flaps** by default, taped or glued shut; snap-lock when the student picks it.
 
 ## 1. What changed in the approach
 
@@ -64,7 +67,7 @@ a single design can be laid out by true shape. Twelve boxes of 70 × 70 × 100 a
 true shape.
 
 **The strip's bottom is not free.** FEFCO 0200 has one glue flap, but its bottom flaps must be taped or glued shut. The app
-counts it as 1 glue joint and says nothing about the bottom. A snap-lock bottom (FEFCO 0221) needs neither, but is a little
+counts it as 1 glue joint and says nothing about the bottom; the result card will say *tape or glue the bottom*. A snap-lock bottom (FEFCO 0221) needs neither, but is a little
 taller: twelve of the example box take 4 sheets instead of 3.
 
 ## 3. How it works
@@ -82,13 +85,14 @@ The free net search stays only for shapes no packaging form fits.
 ## 4. What "best" means
 
 1. Every feature is kept.
-2. The box itself is one piece. Dividers are separate pieces, held by tabs in the bottom.
+2. Fewest parts: the box in one piece, and as few divider pieces as possible.
 3. Fewest glue flaps.
 4. Fewest sheets for everything being cut, then the least of the last sheet.
 5. Less cutting.
 
 **One exception:** among several designs, a box may take a form with more flaps when that saves a whole sheet, as in the
-picture above. The result then says so: *2 sheets instead of 3 · 7 more flaps*. *Fewest flaps* stays one click away.
+picture above. A little less waste on a sheet is not enough, and of two layouts with the same number of sheets the one with
+fewer flaps wins. The result then says so: *2 sheets instead of 3 · 7 more flaps*. *Fewest flaps* stays one click away.
 
 ## 5. Dividers and features
 
@@ -102,6 +106,10 @@ picture above. The result then says so: *2 sheets instead of 3 · 7 more flaps*.
 The cross column works in the app today with no warnings, by changing the joint by hand. The strip column is the target:
 the app stands a divider in a strip box and glues its ends, but **does not join its foot at all**, because the bottom there
 is flaps and not one board.
+
+**Fewer divider pieces.** Two dividers side by side could be one folded piece: divider, a strip along the wall, divider. The
+strip is glued to the wall once, in place of a flap at that end of each divider. That is one part fewer and one glued place
+fewer. Not tested; O2 tries it, and uses it where it passes the checks.
 
 **The bottom.** A slot, window or text cannot lie across the gap between two bottom flaps. When there is something on the
 bottom, one flap covers all of it, and the slots are cut there. That makes the strip taller, so the cross may then win.
@@ -124,9 +132,9 @@ copy* · *Leave it*. One undo brings everything back.
 
 | Step | What | Done when |
 | --- | --- | --- |
-| **O0** | 688 × 488 as the default sheet; the project and class downloads laid out by true shape | the 70 × 70 × 100 set takes 3 sheets, not 6; no set takes more than now |
+| **O0** | 688 × 488 as the default sheet, and as the largest in place of 787 × 488; the project and class downloads laid out by true shape | the 70 × 70 × 100 set takes 3 sheets, not 6; no set takes more than now |
 | **O1** | *Optimise* for an open box: strip, cross and T, with windows and text kept | the example box goes from 4 flaps to 1 |
-| **O2** | Dividers: tabs at the foot, the one-flap bottom, slots in it | one divider 7 → 3 flaps, two 10 → 5, no warnings |
+| **O2** | Dividers: tabs at the foot, the one-flap bottom, slots in it | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
 | **O3** | A whole project at once | the twelve boxes go from 3 sheets to 2 |
 | **O4** | Lids: the same choice with tops; a hinged lid as an option | no lid changes the side it opens on unless asked |
 | **O5** | Other outlines: L-shaped and many-sided boxes as a strip of walls with one glue flap | each passes every check |
@@ -141,10 +149,11 @@ in the test, trying one change at a time; it needs a faster way and must run in 
 
 **Not in this plan:** strength figures, curved boxes, plywood.
 
-## 8. For the owner to decide
+## 8. What the new sheet limit touches
 
-1. **The laser's width.** The app has 787 × 488 as the largest sheet (21 November). Is 688 right, and does it replace 787?
-   It matters: as a strip, the 200 × 120 × 30 box is 681 mm long. That fits on 787 and misses 688 by 3 mm, with the margins.
-2. **How does the strip's bottom close?** Recommended: slotted flaps, taped or glued, as in the example, with snap-lock when
-   the student picks it. The result says that the bottom needs closing.
-3. **May a box in a set take more flaps to save a whole sheet?** Recommended: yes, as in §4.
+- **Default sheets now:** card 500 × 300; corrugated and plywood 600 × 400. O0 changes card and corrugated.
+- **Plywood** is not part of *Optimise*, and the school's plywood comes in 600 × 400 sheets, so that stays its default. Only
+  its largest sheet changes, from 787 × 488 to 688 × 488.
+- **The large challenge**, the 19-inch rack box, still lies on one 688 × 488 sheet, and all its tests pass at that size. Its
+  words, and the material drawer's, name 787 and change with it.
+- **Saved designs** keep the sheet they were made with.
