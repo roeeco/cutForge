@@ -110,7 +110,7 @@ export function ExportDialog() {
   const goProject = () => {
     if (!project || projectBlocked) return;
     const live = useStore.getState().design;
-    const liveBatches = projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
+    const liveBatches = live === d ? batches : projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
     if (liveBatches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length)) return;
     for (const b of liveBatches) {
       if ('error' in b.result) return;

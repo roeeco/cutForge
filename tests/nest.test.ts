@@ -9,8 +9,16 @@ import { applyX, flattenContour, segDistPoint } from '../src/geom/vec';
 import { validate } from '../src/model/validate';
 import type { Design, P2, SheetPlacement } from '../src/model/types';
 
-const CARD = MATERIALS[0];
-const CORR = MATERIALS.find((m) => m.kind === 'corrugated')!;
+// the sheets these counts were measured on (card 500 × 300, corrugated 600 × 400): on 688 × 488, the default since
+// 24 December 2026, most of these designs lie on one sheet either way
+const CARD = { ...MATERIALS[0], sheetW: 500, sheetH: 300 };
+const CORR = { ...MATERIALS.find((m) => m.kind === 'corrugated')!, sheetW: 600, sheetH: 400 };
+function onMeasuredSheets(d: Design): Design {
+  const m = d.material.kind === 'card' ? CARD : CORR;
+  if (d.material.kind !== 'plywood') Object.assign(d.material, { sheetW: m.sheetW, sheetH: m.sheetH });
+  solve(d);
+  return d;
+}
 
 function tray(m: (typeof MATERIALS)[number], w: number, h: number, ht: number, q: number): Design {
   const d = createDesign(m);
@@ -32,7 +40,7 @@ function withCopies(d: Design, q: number): Design {
 
 /** Twenty designs: the golden ones as a class would cut them (four of each), and card and corrugated trays. */
 function designs(): [string, Design][] {
-  return [
+  const set: [string, Design][] = [
     ['ply box', withCopies(G.plyBox(), 4)],
     ['card tray', withCopies(G.cardTray(), 4)],
     ['ply lean-to', withCopies(G.plyLean(), 4)],
@@ -54,6 +62,7 @@ function designs(): [string, Design][] {
     ['corrugated tray x8', tray(CORR, 80, 60, 40, 8)],
     ['deep corrugated tray x8', tray(CORR, 60, 50, 50, 8)],
   ];
+  return set.map(([name, d]) => [name, onMeasuredSheets(d)]);
 }
 
 function placedPolys(d: Design, copies: PieceCopy[], pl: Record<string, SheetPlacement>) {

@@ -1039,14 +1039,14 @@
  "diceTower": {
   "boards": 8,
   "joints": {
-   "fold": 3,
-   "glue": 14,
+   "fold": 4,
+   "glue": 13,
    "tabslot": 1
   },
   "issues": [],
   "sheets": 1,
   "record": "b96ca09bee1422ad",
-  "pieces": "e931826e28c119ef"
+  "pieces": "97a168c0c0d6c8e3"
  },
  "drawer": {
   "boards": 10,
@@ -1071,7 +1071,7 @@
    "val.flute",
    "val.flute"
   ],
-  "sheets": 2,
+  "sheets": 1,
   "record": "b901cbe86a1bcd49",
   "pieces": "021e7da682697b12"
  },
@@ -1285,13 +1285,12 @@
  "foldedStrip/code=0905": {
   "boards": 4,
   "joints": {
-   "fold": 2,
-   "glue": 1
+   "fold": 3
   },
   "issues": [],
   "sheets": 1,
-  "record": "7871f2fc623f474d",
-  "pieces": "a75a2bc0262086f9"
+  "record": "4d712a3d792c590a",
+  "pieces": "765f6b4014a86990"
  },
  "foldedStrip/code=0906": {
   "boards": 4,
@@ -1306,13 +1305,12 @@
  "foldedStrip/code=0907": {
   "boards": 5,
   "joints": {
-   "fold": 3,
-   "glue": 1
+   "fold": 4
   },
   "issues": [],
   "sheets": 1,
-  "record": "ae0030629eace85a",
-  "pieces": "0a35d4a2cf5314f4"
+  "record": "cfc4260103022072",
+  "pieces": "2ef3333c293cda0b"
  },
  "foldedStrip/code=0908": {
   "boards": 5,
@@ -1328,13 +1326,12 @@
  "foldedStrip/code=0909": {
   "boards": 5,
   "joints": {
-   "fold": 3,
-   "glue": 1
+   "fold": 4
   },
   "issues": [],
   "sheets": 1,
-  "record": "ae0030629eace85a",
-  "pieces": "44259ac16a7d66d2"
+  "record": "cfc4260103022072",
+  "pieces": "cd54943fc62aebbb"
  },
  "foldedStrip/code=0910": {
   "boards": 5,
@@ -1362,8 +1359,8 @@
  "foldedStrip/code=0920": {
   "boards": 7,
   "joints": {
-   "fold": 4,
-   "glue": 2
+   "fold": 5,
+   "glue": 1
   },
   "issues": [
    "val.collide",
@@ -1374,7 +1371,7 @@
   ],
   "sheets": 1,
   "record": "141f74c308586232",
-  "pieces": "a4efeb0d9870aa69"
+  "pieces": "2c097e8699c7de5a"
  },
  "foldedStrip/code=0921": {
   "boards": 7,
@@ -1387,7 +1384,7 @@
   ],
   "sheets": 1,
   "record": "141f74c308586232",
-  "pieces": "7bee863b3aaee990"
+  "pieces": "ebb8e5975a44dde4"
  },
  "foldedStrip/code=0936": {
   "boards": 4,
@@ -1431,8 +1428,7 @@
  "foldedStrip/code=0939": {
   "boards": 8,
   "joints": {
-   "fold": 6,
-   "glue": 1
+   "fold": 7
   },
   "issues": [
    "val.collide",
@@ -1441,14 +1437,13 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "c897d65e180d4a94",
-  "pieces": "69e49c9890672f03"
+  "record": "a10efe2142d63563",
+  "pieces": "29445c23d4039641"
  },
  "foldedStrip/code=0940": {
   "boards": 7,
   "joints": {
-   "fold": 5,
-   "glue": 1
+   "fold": 6
   },
   "issues": [
    "val.collide",
@@ -1459,8 +1454,8 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "141f74c308586232",
-  "pieces": "c6653b12d76512bb"
+  "record": "d97a6b28025a54ea",
+  "pieces": "dcac60c749559dd0"
  },
  "foldedStrip/code=0941": {
   "boards": 9,
@@ -1485,13 +1480,12 @@
   ],
   "sheets": 1,
   "record": "80704991141025da",
-  "pieces": "b6a4efa9f2ed2260"
+  "pieces": "1516a201dceabc1e"
  },
  "foldedStrip/code=0942": {
   "boards": 7,
   "joints": {
-   "fold": 5,
-   "glue": 1
+   "fold": 6
   },
   "issues": [
    "val.collide",
@@ -1502,14 +1496,13 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "141f74c308586232",
-  "pieces": "bfb5b442a9c262a2"
+  "record": "d13dfb812b39dfaa",
+  "pieces": "3e5744f79510f9db"
  },
  "foldedStrip/code=0943": {
   "boards": 7,
   "joints": {
-   "fold": 5,
-   "glue": 1
+   "fold": 6
   },
   "issues": [
    "val.notJoined.noFit",
@@ -1519,8 +1512,8 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "468784d90a2241ee",
-  "pieces": "a9d6a662b65fb8b4"
+  "record": "778ecd1e7cb51708",
+  "pieces": "526df97494e705d6"
  },
  "foldedStrip/code=0944": {
   "boards": 5,
@@ -1553,8 +1546,7 @@
  "foldedStrip/code=0946": {
   "boards": 7,
   "joints": {
-   "fold": 5,
-   "glue": 1
+   "fold": 6
   },
   "issues": [
    "val.collide",
@@ -1565,14 +1557,13 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "141f74c308586232",
-  "pieces": "c6653b12d76512bb"
+  "record": "d97a6b28025a54ea",
+  "pieces": "dcac60c749559dd0"
  },
  "foldedStrip/code=0947": {
   "boards": 9,
   "joints": {
-   "fold": 7,
-   "glue": 1
+   "fold": 8
   },
   "issues": [
    "val.collide",
@@ -1587,14 +1578,13 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "80704991141025da",
-  "pieces": "d8d29b3a9ab4fc9d"
+  "record": "fd6eb94aea83f751",
+  "pieces": "24f58ae1f30c56fb"
  },
  "foldedStrip/code=0948": {
   "boards": 9,
   "joints": {
-   "fold": 7,
-   "glue": 1
+   "fold": 8
   },
   "issues": [
    "val.collide",
@@ -1602,8 +1592,8 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "80704991141025da",
-  "pieces": "3f29bf5a8477aa13"
+  "record": "bc369674dc1bb809",
+  "pieces": "fedd0336d77c9cab"
  },
  "foldedStrip/code=0949": {
   "boards": 3,
@@ -1684,8 +1674,7 @@
  "foldedStrip/code=0967": {
   "boards": 9,
   "joints": {
-   "fold": 7,
-   "glue": 1
+   "fold": 8
   },
   "issues": [
    "val.notJoined.faceToFace",
@@ -1715,8 +1704,8 @@
    "val.overlap"
   ],
   "sheets": 1,
-  "record": "80704991141025da",
-  "pieces": "df6ebab89d8dffdb"
+  "record": "7cc6fb80ae18adb2",
+  "pieces": "6115a9a862099c51"
  },
  "foldedStrip/code=0971": {
   "boards": 4,
@@ -1979,9 +1968,9 @@
    "glue": 5
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "4e2b9415ece4b253",
-  "pieces": "8d11e7b9cb242d00"
+  "pieces": "e5d50d2baf4cfd76"
  },
  "magazineFile/uneven=uneven": {
   "boards": 5,
@@ -1992,7 +1981,7 @@
   "issues": [],
   "sheets": 1,
   "record": "74c2f34bba721cfa",
-  "pieces": "38de5d7ae4982dbf"
+  "pieces": "2c1e7e3db48df69a"
  },
  "mailer": {
   "boards": 7,
@@ -2112,7 +2101,7 @@
    "tabslot": 11
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "5277937ea0fd5d65",
   "pieces": "bc003d554143d298"
  },
@@ -2132,7 +2121,7 @@
    "tabslot": 11
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "5277937ea0fd5d65",
   "pieces": "bc003d554143d298"
  },
@@ -2142,7 +2131,7 @@
    "tabslot": 22
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "e47ecd3bc2e216f2"
  },
@@ -2162,7 +2151,7 @@
    "tabslot": 22
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "7ebfbccb3bab22f9"
  },
@@ -2173,7 +2162,7 @@
    "tabslot": 20
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "620e246aec093629"
  },
@@ -2183,7 +2172,7 @@
    "tabslot": 10
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "9c1bf5d6ab930edf"
  },
@@ -2193,7 +2182,7 @@
    "tabslot": 22
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "b71eecf18114b73b"
  },
@@ -2203,7 +2192,7 @@
    "tabslot": 30
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "53f91c811cba293d"
  },
@@ -2213,7 +2202,7 @@
    "tabslot": 38
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "8de802c2d00312df"
  },
@@ -2223,7 +2212,7 @@
    "tabslot": 46
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "43393cdfab793d7f"
  },
@@ -2243,7 +2232,7 @@
    "tabslot": 22
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "2bc4d52318c7aadc",
   "pieces": "c34b7845ae3f95ea"
  },
@@ -2253,7 +2242,7 @@
    "tabslot": 22
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "1f5e12920d4fc724"
  },
@@ -2264,7 +2253,7 @@
    "tabslot": 20
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "54c5d424d68ceb1c"
  },
@@ -2275,7 +2264,7 @@
    "tabslot": 20
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "97d14edda4910ebe"
  },
@@ -2286,7 +2275,7 @@
    "tabslot": 20
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "54835a4e3dfed748",
   "pieces": "f57b673ff47521e6"
  },
@@ -2812,7 +2801,7 @@
    "glue": 8
   },
   "issues": [],
-  "sheets": 2,
+  "sheets": 1,
   "record": "7ad5ff410449342f",
   "pieces": "33a2cd886eafbb59"
  },
@@ -3014,7 +3003,7 @@
    "val.collide",
    "val.collide"
   ],
-  "sheets": 2,
+  "sheets": 1,
   "record": "64d300efe135b6e9",
   "pieces": "fe848218b8b68313"
  },
@@ -3044,7 +3033,7 @@
    "val.collide",
    "val.collide"
   ],
-  "sheets": 2,
+  "sheets": 1,
   "record": "64d300efe135b6e9",
   "pieces": "6729dfab6af8e7c3"
  },

@@ -68,6 +68,7 @@ export const PRESET_ASSETS: Record<string, string> = {
   "card-0.5:v:mailer": "presets/card-0.5/mailer.webp",
   "card-0.5:v:openSnap": "presets/card-0.5/sub-openSnap.webp",
   "card-0.5:v:openTuck": "presets/card-0.5/sub-openTuck.webp",
+  "card-0.5:v:ovalBox": "presets/card-0.5/sub-ovalBox.webp",
   "card-0.5:v:penCup": "presets/card-0.5/penCup.webp",
   "card-0.5:v:phoneStand": "presets/card-0.5/sub-phoneStand.webp",
   "card-0.5:v:pillow": "presets/card-0.5/pillow.webp",

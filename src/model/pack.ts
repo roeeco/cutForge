@@ -21,6 +21,8 @@ export type PieceCopy = {
   frag?: { i: number; n: number };
   /** The material it is cut from (a profile id; the working material's id for boards without their own). */
   mat: string;
+  /** Cut mirrored left to right in its box (kiss scores, on a shared sheet): the nester fits the shape as it is cut. */
+  mirrored?: boolean;
 };
 
 export function pieceCopies(d: Design): PieceCopy[] {

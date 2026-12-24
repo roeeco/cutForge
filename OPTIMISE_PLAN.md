@@ -1,11 +1,17 @@
-# Optimise: rebuild card and corrugated designs as proper packaging forms (concept, steps O0–O7)
+# Optimise: a second, better dieline for card and corrugated designs (concept, steps O0–O6)
 
-Status: concept, third version, 2026-12-24. Nothing in the app is changed; the numbers come from throwaway tests with the
-app's own engine and sheet packer. The owner has answered every question (§0); O0 is ready to build.
+Status: fourth version, 2026-12-24. Only O0 is in the app; the other numbers come from throwaway tests with the
+app's own engine and sheet packer. The owner has answered every question (§0); O0 is built.
 
 ## 0. What the owner decided
 
-- *Optimise* is an **optional button**. It rebuilds the 3D design and its dieline and keeps every added feature.
+- *Optimise* is an **optional button**. It works out a second dieline and keeps every added feature.
+- **The 3D design is never changed by it.** The optimised dieline is cut loose from how the design was built. Back in the 3D
+  workspace the design is exactly as it was, and when it is edited there the optimised dieline updates by itself.
+- **The original dieline always stays** as the reference, and the student can go back to it at any time.
+- **The main goal is a design started from blank**, whatever the student made: with lids, dividers, windows, extra boards,
+  other outlines. Presets are only a second check. The open box in this plan is an example, because its numbers are easy to
+  compare; it is not the target.
 - **Fewer flaps and fewer parts are the general rule**, for the box and for what goes in it. When one piece and waste
   disagree, one piece wins.
 - In a set, a box may take more flaps when that saves a whole sheet.
@@ -35,6 +41,9 @@ found a T: 2 flaps, but it fills only 55–63% of its rectangle, so it wastes th
 straight edges that lie against each other. Packaging already has the good forms; the work is to choose among them, fit
 them to the design, and carry its features over.
 
+**The third version still rebuilt the design itself**, as *Use this known dieline* does today: the new box took the place of
+the student's, with undo as the only way back. Now there is one design and two dielines made from it (§3).
+
 ## 2. What the tests showed
 
 **No form is best for every box.** Twelve of the same box, corrugated 1.6, on 688 × 488, laid out by true shape:
@@ -53,7 +62,7 @@ them to the design, and carry its features over.
 
 | | Sheets | Glue flaps |
 | --- | --- | --- |
-| All as crosses, as now | 3 | 48 |
+| All as crosses, as the app draws an open box now | 3 | 48 |
 | All as strips (one is too long, and stays a cross) | 3 | 15 |
 | **Each box's form chosen with the others in view** | **2** | 22 |
 
@@ -62,9 +71,9 @@ them to the design, and carry its features over.
 On card, strips alone bring the same twelve from 3 sheets to 2, with 12 flaps. The price on corrugated is about a third
 more cutting (11 m to 15 m).
 
-**The app's own packing loses sheets.** *Cut the whole project* and the class download pack each piece as a rectangle; only
-a single design can be laid out by true shape. Twelve boxes of 70 × 70 × 100 as crosses take 6 sheets that way and 3 by
-true shape.
+**The app's own packing lost sheets** (fixed in O0). *Cut the whole project* and the class download packed each piece as a
+rectangle; only a single design could be laid out by true shape. Twelve boxes of 70 × 70 × 100 as crosses took 6 sheets
+that way and take 3 by true shape.
 
 **The strip's bottom is not free.** FEFCO 0200 has one glue flap, but its bottom flaps must be taped or glued shut. The app
 counts it as 1 glue joint and says nothing about the bottom; the result card will say *tape or glue the bottom*. A snap-lock bottom (FEFCO 0221) needs neither, but is a little
@@ -72,15 +81,42 @@ taller: twelve of the example box take 4 sheets instead of 3.
 
 ## 3. How it works
 
+**One design, two dielines.** The design is what the student builds in 3D. The *original* dieline unfolds it as it was
+built, as now. The *optimised* one is worked out from the same design and is only ever a result:
+
+- The design's boards, joints, dividers and sizes are read, never written. All that is saved with it is the choice: which of
+  the two dielines is in use, which form, and whether *Stronger* is on. That choice is one undo step.
+- The optimised box is a second, hidden design made fresh from the first. The sheet, the checks, the download and the class
+  hand-in use whichever dieline is chosen. The 3D workspace always shows the student's own.
+- The optimised dieline has its own folded preview, because it may fold differently: a bottom of four flaps, for example.
+
+**Working it out:**
+
 1. **Read** the design: spaces, sizes, openings, dividers, windows, text, joints the student picked.
-2. **Try each form** that can hold it: strip, cross, T, and the lidded forms the app already has. Every one is built in 3D
-   and flat at the design's exact size.
+2. **Try each form** that can hold it: strip, cross, T, and every package form the app already knows, with its tops, lids,
+   bottoms and displays. Every one is built flat and folded at the design's exact size.
+   **When no form fits**, the box keeps its own shape and only its net is reworked: other folds, fewer flaps and parts.
 3. **Carry the features over** to the same place on the box (§5).
 4. **Check** with the app's own checks. A form that fails, or loses a feature, is dropped.
 5. **Lay it on the sheet**, with the other designs of the project when there are any.
-6. **Show** the best one beside the design as it is now, and a second one if it wins on something else.
+6. **Show** the best one beside the original, and a second one if it wins on something else.
 
-The free net search stays only for shapes no packaging form fits.
+So every design gets an answer, if only *this is already as good as I can make it*.
+
+**After an edit in 3D** the optimised dieline is worked out again, in the background, and **keeps its form**, so a small edit
+does not turn a strip into a cross. Three cases:
+
+| After the edit | What happens |
+| --- | --- |
+| The form still holds the design | It updates. If another form is now better, a line offers it |
+| The form no longer holds it, another does | It changes to that one and says so |
+| None does | The original dieline is used, and says why. The optimised one comes back when the design allows it |
+
+A download never uses an old one: it waits for the dieline of the design as it is now.
+
+**Edits on the optimised dieline.** It can be looked at and measured, and clicking a board or window on it selects the same
+one in 3D. Changes are made in 3D, or on the original dieline. Joints the two do not share, such as a strip's bottom, have
+their choices on the result card.
 
 ## 4. What "best" means
 
@@ -167,7 +203,8 @@ app already checks for most of these clashes (`foldIssues`).
 **How it is offered.** Two levels:
 
 1. **Free**, always on in *Optimise*: whatever fits in the offcut and adds no flap, part or sheet.
-2. ***Stronger*** (*חזק יותר*), a button of its own that also works on a design kept in its form. It may use up to 15% more
+2. ***Stronger*** (*חזק יותר*), a button of its own. With the original form it makes an optimised dieline that differs only in its
+   flaps; the original stays as it was. It may use up to 15% more
    board, and no extra sheet. Its card lists each change with its price, and each can be switched off: *Longer flaps:
    +30 cm²*, *Overlapping bottom: +60 cm²*. Anything dearer (folded rim, double walls, full bottom) is listed below, off,
    with its price in sheets.
@@ -178,26 +215,71 @@ only a stand-in until boxes are loaded and broken in class.
 ## 7. In the app
 
 *Optimise* (*ייעול*) is on the box's card and in the Cut step, for card and corrugated. In a project it can also do every
-design at once. The result shows both boxes, both flat layouts at one scale, and the sheet. Buttons: *Use this* · *Make a
-copy* · *Leave it*. One undo brings everything back.
+design at once. The result shows both flat layouts at one scale, the folded optimised box, and the sheet. Buttons: *Use this
+dieline* · *Keep the original*.
+
+Once there is an optimised dieline, a switch stands above the flat view: *Original* (*מקורית*) · *Optimised* (*מיועלת*), with
+the flaps, parts and sheets of each. What is chosen there is what gets cut, and the Cut step names it. Switching is instant
+and loses nothing. In 3D nothing looks different, apart from a small mark that the optimised dieline is in use.
+
+A lift-off lid made into a hinged one **changes the box**, so it cannot be part of the dieline. It is offered as an ordinary
+edit of the design, with its undo.
 
 ## 8. Order of building
+
+**O0 is built** (24 December 2026).
 
 | Step | What | Done when |
 | --- | --- | --- |
 | **O0** | 688 × 488 as the default sheet, and as the largest in place of 787 × 488; the project and class downloads laid out by true shape | the 70 × 70 × 100 set takes 3 sheets, not 6; no set takes more than now |
-| **O1** | *Optimise* for an open box: strip, cross and T, with windows and text kept | the example box goes from 4 flaps to 1 |
-| **O2** | *Stronger* (§6): flaps grown into the offcut, square flaps, overlapping bottom | the example cross has at least 48 cm² glued, not 18, on the same sheets; no flap hits a flap, hole or divider |
-| **O3** | Dividers: tabs at the foot, the one-flap bottom, slots in it | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
+| **O1a** | The second dieline itself: the choice saved with the design, worked out again after each edit, used by the sheet, checks, download, project and class hand-in; the switch. First with one form, the strip, for a plain box | the checks under *One design, two dielines* below all hold |
+| **O1b** | Every design from blank: the reader, the list of what must stay, every form the app knows (with its lids, tops and bottoms), and the reworked net where no form fits | on the 128 packages below: none loses a feature or gains a flap, part or warning, each gets an answer, and the 755 glue joints in total are at least halved |
+| **O2** | *Stronger* (§6): flaps grown into the offcut, square flaps, overlapping bottom | on the same set: more glued area with no more sheets, flaps or parts; no flap hits a flap, hole or divider |
+| **O3** | Dividers in a strip: tabs at the foot, the one-flap bottom, slots in it, dividers folded as one piece | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
 | **O4** | A whole project at once | the twelve boxes go from 3 sheets to 2 |
-| **O5** | Lids: the same choice with tops; a hinged lid as an option | no lid changes the side it opens on unless asked |
-| **O6** | Other outlines: L-shaped and many-sided boxes as a strip of walls with one glue flap | each passes every check |
-| **O7** | *Use less board* removed; boxes too long for the sheet split at a corner, or given another form | nothing it could do is lost |
+| **O5** | L-shaped and many-sided boxes as one strip of walls with one glue flap; a hinged lid offered as an edit of the design | each passes every check |
+| **O6** | *Use less board* removed; boxes too long for the sheet split at a corner, or given another form | nothing it could do is lost |
+
+### One design, two dielines: what is checked
+
+On all 128 packages:
+
+1. **The 3D stays.** The design's boards, joints and sizes are the same to the last digit before *Optimise*, with it in use,
+   and after switching back.
+2. **The original comes back.** Its cut file is byte for byte the one from before.
+3. **It follows edits.** After each of a series of edits (a size, a wall's height, a divider moved, added and removed, a
+   window moved, a lid added, another board), the optimised dieline equals the one worked out from scratch for that design in
+   that form.
+4. **It is safe when it cannot follow.** An edit no form can hold gives the original dieline and a reason. Undoing that edit
+   brings the optimised one back.
+5. Saving and opening, undo and redo, and a copy of the design all keep the choice. A design from before *Optimise* opens as
+   it did, with the original.
+
+### The packages it is measured on
+
+`tests/customPackages.ts` builds 128 designs from blank with the operations a student's clicks make: 16 kinds, each shallow,
+cube-like and tall, on card 0.5 and corrugated 1.6, and in two sizes on corrugated 4.
+
+| Kinds | Glue joints today | Parts today |
+| --- | --- | --- |
+| Open box; walls raised one by one; window and word; window in the bottom; trapezoid | 4 | 1 |
+| A corner the student chose to lock | 3, and the lock | 1 |
+| Hinged lid | 4 or 5 | 1 or 2 |
+| Header with a hang hole | 5 or 6 | 1 |
+| L-shaped; hexagon | 5 or 6 | 1 or 2 |
+| One divider; divider, window, word and hinged lid together | 7 or 8 | 2 or 3 |
+| Lift-off lid; two boxes in one design | 8 | 2 |
+| Two dividers; crossed dividers | 10 | 3 |
+
+All together they take **755 glue joints and 201 parts**. `tests/customPackages.json` holds each one's numbers, which every
+later step has to beat. Each design also says what must still be there afterwards. The one with everything has a warning in
+most sizes today, a lid flap that meets the divider; an optimised dieline should not.
 
 A cardboard test of the strip with a divider belongs before O3 is called done.
 
 **Hardest parts:** a divider's tabs in a bottom made of flaps, and time. Choosing forms for twelve boxes took 30 seconds
-in the test, trying one change at a time; it needs a faster way and must run in the background.
+in the test, trying one change at a time; it needs a faster way and must run in the background. One design has to be quick
+enough to follow an edit; the target is under a second.
 
 **Later:** boxes that share one cut line where straight edges meet, which strips allow and crosses do not.
 
@@ -207,7 +289,7 @@ in the test, trying one change at a time; it needs a faster way and must run in 
 
 ## 9. What the new sheet limit touches
 
-- **Default sheets now:** card 500 × 300; corrugated and plywood 600 × 400. O0 changes card and corrugated.
+- **Default sheets before O0:** card 500 × 300; corrugated and plywood 600 × 400. O0 changed card and corrugated.
 - **Plywood** is not part of *Optimise*, and the school's plywood comes in 600 × 400 sheets, so that stays its default. Only
   its largest sheet changes, from 787 × 488 to 688 × 488.
 - **The large challenge**, the 19-inch rack box, still lies on one 688 × 488 sheet, and all its tests pass at that size. Its

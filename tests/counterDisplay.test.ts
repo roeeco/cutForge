@@ -106,8 +106,9 @@ describe('the counter display (after pacxio)', () => {
     }
   });
 
-  it("on card the back is cut as its own piece: its foot flap's notch is taken from the piece, not left a hole on an edge", () => {
-    const d = generate(BOX, CARD, chosen(CARD));
+  it("where the back is cut as its own piece (on card's smaller sheet before 24 December 2026): its foot flap's notch is taken from the piece, not left a hole on an edge", () => {
+    const small = { ...CARD, sheetW: 500, sheetH: 300 };
+    const d = generate(BOX, small, chosen(small));
     const { back } = walls(d);
     const g = foldOverGeom(d, back, back.foldOvers![0])!;
     expect(g.cuts?.length ?? 0).toBeGreaterThan(0);

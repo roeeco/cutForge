@@ -3978,3 +3978,8 @@ Verification for the first release included English and Hebrew catalog checks, o
 - A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
 - Measures on the 3D stage are drawn from the edges they are of.
 - 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).
+
+## The laser's sheet, and designs sharing sheets by shape (24 December 2026, `OPTIMISE_PLAN.md` O0) ✅
+- Card and corrugated start on 688 × 488 mm, now the largest sheet too; saved designs keep theirs.
+- *Cut the whole project* and the class download fit pieces into each other by their true shape: `tests/sharedSheets.test.ts` (twelve tall boxes take 3 sheets, not 6).
+- The packages *Optimise* will be measured on: 128 designs made from blank and what each takes today (`tests/customPackages.test.ts`).

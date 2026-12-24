@@ -15,6 +15,8 @@ async function classSet(page: Page, w: number, h: number, ht: number, q: number)
       const { store, ops } = (window as any).__cutforge;
       let base = '';
       store.getState().apply((d: any) => {
+        // the sheet these nets are too big for (688 × 488 is the default since 24 December 2026)
+        d.material = { ...d.material, sheetW: 500, sheetH: 300 };
         base = ops.addRootPanel(d, 0, 0, w, h);
         ops.addTray(d, base, ht);
         d.pieces[base].quantity = q;

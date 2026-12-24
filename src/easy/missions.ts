@@ -36,7 +36,7 @@ export type Mission = {
   levels?: Mode[];
   /** What goes inside at the start: an object and how many. */
   contents: { object: string; count: number }[];
-  /** Milestone 184 (E9): the sheet it needs at least (mm): it starts on the material with a sheet this large (787 × 488, the largest). */
+  /** Milestone 184 (E9): the sheet it needs at least (mm): it starts on the material with a sheet this large (688 × 488, the largest). */
   sheet?: { w: number; h: number };
   goals: Goal[];
 };
@@ -277,7 +277,7 @@ function digitsIn(n: number): Goal {
 }
 
 /** The largest sheet (owner, 21 November): the challenges larger than 600 × 400 start on it. */
-const BIG_SHEET = { w: 787, h: 488 };
+const BIG_SHEET = { w: 688, h: 488 };
 
 // ---------- the missions ----------
 

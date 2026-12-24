@@ -158,7 +158,8 @@ describe('Fix and Fix all', () => {
 describe('an edit that makes the net too big for its sheet says so', () => {
   it('a card box made 200 mm tall: two walls cut off to fit, named in the edit check; back to 40, nothing to say', async () => {
     const { addTray, setTrayHeight } = await import('../src/model/ops');
-    const before = createDesign(CARD);
+    // on card's sheet before 24 December 2026 (the 688 × 488 one holds it whole)
+    const before = createDesign({ ...CARD, sheetW: 500, sheetH: 300 });
     const b = addRootPanel(before, 0, 0, 120, 85);
     const id = addTray(before, b, 40)!;
     solve(before);

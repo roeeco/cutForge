@@ -1,10 +1,11 @@
-// Pack compatible student or project pieces onto shared sheets, each with
-// its owner on the guide layer.
+// Fit compatible student or project pieces onto shared sheets by their true
+// shape, each with its owner on the guide layer.
 import type { Design } from '../model/types';
 import type { TaggedContour } from '../geom/types';
 import { createDesign } from '../model/ops';
-import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
-import { polygonContour, xformContour } from '../geom/vec';
+import { pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
+import { layoutShared } from '../model/nest';
+import { flattenContour, pointInPolygon, polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
 import { compensatePiece, kissPanels, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
@@ -80,6 +81,48 @@ function label(text: string, w: number, h: number): TaggedContour[] {
   return o.polys.map((p) => ({ op: 'guide' as const, role: 'line' as const, contour: polygonContour(p.map((q) => ({ x: q.x - cx + w / 2, y: q.y - cy + h / 2 }))) }));
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Is a point on the piece's board: inside its outline and in none of its holes? */
+function onBoard(contours: TaggedContour[]): (x: number, y: number) => boolean {
+  const flat = (cs: TaggedContour[]) => cs.map((t) => flattenContour(t.contour, 0.2));
+  const outers = flat(contours.filter((t) => t.role === 'outer'));
+  const holes = flat(contours.filter((t) => t.role !== 'outer' && t.op === 'cut' && t.contour.closed));
+  return (x, y) => outers.some((o) => pointInPolygon({ x, y }, o)) && !holes.some((o) => pointInPolygon({ x, y }, o));
+}
+
+/** The largest upright box of whole board in a piece, on a grid of 32 cells along its longer side. */
+function roomIn(on: (x: number, y: number) => boolean, w: number, h: number): Box | null {
+  const s = Math.max(w, h) / 32, nx = Math.max(1, Math.floor(w / s)), ny = Math.max(1, Math.floor(h / s));
+  const cw = w / nx, ch = h / ny;
+  const up = new Array<number>(nx).fill(0);
+  let best: Box | null = null;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const whole = [0.02, 0.5, 0.98].every((a) => [0.02, 0.5, 0.98].every((b) => on((i + a) * cw, (j + b) * ch)));
+      up[i] = whole ? up[i] + 1 : 0;
+    }
+    for (let i = 0; i < nx; i++)
+      for (let k = i, low = up[i]; k < nx && (low = Math.min(low, up[k])) > 0; k++) {
+        const b = { x: i * cw, y: (j + 1 - low) * ch, w: (k - i + 1) * cw, h: low * ch };
+        if (!best || b.w * b.h > best.w * best.h + 1e-9) best = b;
+      }
+  }
+  return best;
+}
+
+/**
+ * A piece's notes, on its board: in the middle of its box as ever, and where that would fall off it (a cut-away corner
+ * or a window, where another student's piece may lie since pieces fit into each other) in its largest whole part.
+ */
+function notesOn(contours: TaggedContour[], w: number, h: number, draw: (w: number, h: number) => TaggedContour[]): TaggedContour[] {
+  const on = onBoard(contours);
+  const mid = draw(w, h);
+  if (mid.every((t) => flattenContour(t.contour).every((q) => on(q.x, q.y)))) return mid;
+  const box = roomIn(on, w, h);
+  return box ? draw(box.w, box.h).map((t) => ({ ...t, contour: xformContour({ tx: box.x, ty: box.y, rot: 0 }, t.contour) })) : [];
+}
+
 export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'): BatchResult {
   if (!items.length) return { error: 'empty' };
   if (items.some((it) => mixedMaterials(it.design))) return { error: 'mixedDesign' };
@@ -95,16 +138,16 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   // one submission that cannot be cut (a damaged design) is left out and named, never the whole batch
   const skipped: string[] = [];
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
-  const copies: (PieceCopy & { owner: string; kiss: boolean })[] = items.flatMap((it, i) => {
+  const copies: (PieceCopy & { owner: string })[] = items.flatMap((it, i) => {
     try {
       const k = kissPanels(it.design);
-      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, kiss: c.panels.some((n) => k.has(n.panelId)) }));
+      return pieceCopies(it.design).map((c) => ({ ...c, mat: first.material.id, key: `${i}:${c.key}`, pieceKey: `${i}:${c.pieceKey}`, owner: it.label, mirrored: c.panels.some((n) => k.has(n.panelId)) }));
     } catch {
       skipped.push(it.id);
       return [];
     }
   });
-  const placements = pack(synth, copies);
+  const placements = layoutShared(synth, copies);
   const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === synth.material.id ? {} : { mat: g.mat }) })) }));
   const errors: PrepError[] = [];
   for (const c of copies) {
@@ -119,9 +162,12 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
     }
     const xf = placementXform(pl, c.h, c.w);
     // kiss-scored: mirrored in its box, the note in its upper half and the owner's name in the lower half
-    const flip = (tc: TaggedContour): TaggedContour => (c.kiss ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
-    const up = (tc: TaggedContour): TaggedContour => ({ ...tc, contour: xformContour({ tx: 0, ty: c.h / 2, rot: 0 }, tc.contour) });
-    const notes = c.kiss ? [...pieceLabel(KISS_UP, c.w, c.h / 2, KISS_UP_SHORT).map(up), ...label(c.owner, c.w, c.h / 2)] : label(c.owner, c.w, c.h);
+    const flip = (tc: TaggedContour): TaggedContour => (c.mirrored ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
+    const notes = notesOn(c.contours.map(flip), c.w, c.h, (w, h) => {
+      if (!c.mirrored) return label(c.owner, w, h);
+      const up = (tc: TaggedContour): TaggedContour => ({ ...tc, contour: xformContour({ tx: 0, ty: h / 2, rot: 0 }, tc.contour) });
+      return [...pieceLabel(KISS_UP, w, h / 2, KISS_UP_SHORT).map(up), ...label(c.owner, w, h / 2)];
+    });
     for (const tc of [...contours.map(flip), ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
   }
   const sheets = groups.flatMap((g) => g.list);

@@ -10,7 +10,7 @@ import type { Design } from '../src/model/types';
 import { idempotence, roundTrip } from './harness';
 import { roundedTray } from './goldenDesigns';
 
-const CARD = MATERIALS[0]; // 500 x 300 sheet, 5 mm margin
+const CARD = { ...MATERIALS[0], sheetW: 500, sheetH: 300 }; // the sheet these nets are too big for (688 × 488 is the default), 5 mm margin
 
 /** Every piece fits inside its sheet's margin (turned where the grain allows). */
 function allFit(d: Design): boolean {

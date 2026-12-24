@@ -20,7 +20,7 @@ import type { Design } from '../../src/model/types';
 
 beforeAll(loadFonts);
 
-const CORR16 = MATERIALS.find((m) => m.id === 'corr-1.6')!; // sheet 600 x 400, flutes along y, allowRotate off
+const CORR16 = MATERIALS.find((m) => m.id === 'corr-1.6')!; // sheet 688 x 488, flutes along y, allowRotate off
 
 function roundedTray(w: number, h: number, r: number, height: number): { d: Design; base: string } {
   const d = createDesign(CORR16);
@@ -40,7 +40,7 @@ describe('repro: fuzz check on a rounded corrugated tray', () => {
   it('a base that fits only turned against the flutes is reported as val.tooBigGrain, and the check accepts it', () => {
     const { d, base } = roundedTray(321.3, 580, 40, 43.1);
     const copy = pieceCopies(d).find((c) => c.pieceKey === base)!;
-    // 580 > 400 - 2 * 5, but turned: 580 <= 590 and 321.3 <= 390
+    // 580 > 488 - 2 * 5, but turned: 580 <= 678 and 321.3 <= 478
     expect(copy.h).toBeGreaterThan(CORR16.sheetH - 2 * d.sheetMargin);
     expect(copy.h).toBeLessThanOrEqual(CORR16.sheetW - 2 * d.sheetMargin);
     expect(validate(d).filter((i) => i.key === 'val.tooBigGrain').map((i) => i.target.id)).toEqual([base]);

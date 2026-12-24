@@ -30,14 +30,17 @@ export function cellSize(W: number, H: number): number {
 /** A piece's outline points turned to `rot`, its bounding box starting at (0, 0). */
 function outlines(c: PieceCopy, rot: Rot): { x: number; y: number }[][] {
   const xf = placementXform({ sheet: 0, x: 0, y: 0, rot, manual: false }, c.h, c.w);
-  return c.contours.filter((t) => t.role === 'outer').map((t) => flattenContour(t.contour as Contour, 0.2).map((q) => applyX(xf, q)));
+  return c.contours.filter((t) => t.role === 'outer').map((t) => flattenContour(t.contour as Contour, 0.2).map((q) => applyX(xf, c.mirrored ? { x: c.w - q.x, y: q.y } : q)));
 }
 
 /** Rasterise outlines on a grid of cell `s` (origin at the piece's box corner), grown by `k` cells. */
 function maskOf(polys: { x: number; y: number }[][], s: number, k: number): Mask {
-  const cells = new Set<number>();
-  const W = 1 << 15; // columns per row in the set's key (offset so negatives fit)
-  const key = (i: number, j: number) => (j + 64) * W + (i + 64);
+  let minX = 0, minY = 0, maxX = 0, maxY = 0;
+  for (const pts of polys) for (const q of pts) (minX = Math.min(minX, q.x)), (minY = Math.min(minY, q.y)), (maxX = Math.max(maxX, q.x)), (maxY = Math.max(maxY, q.y));
+  // a bitmap of the outline's box, `k` cells and one more to spare around it; its first cell is (i0, j0)
+  const i0 = Math.floor(minX / s) - k - 1, j0 = Math.floor(minY / s) - k - 1;
+  const nx = Math.floor(maxX / s) + k + 2 - i0, ny = Math.floor(maxY / s) + k + 2 - j0;
+  const cells = new Uint8Array(nx * ny);
   // the cells the outline crosses
   for (const pts of polys)
     for (let n = 0; n < pts.length; n++) {
@@ -45,15 +48,12 @@ function maskOf(polys: { x: number; y: number }[][], s: number, k: number): Mask
       const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (s / 4)));
       for (let t = 0; t <= steps; t++) {
         const x = a.x + ((b.x - a.x) * t) / steps, y = a.y + ((b.y - a.y) * t) / steps;
-        cells.add(key(Math.floor(x / s), Math.floor(y / s)));
+        cells[(Math.floor(y / s) - j0) * nx + Math.floor(x / s) - i0] = 1;
       }
     }
   // the cells whose centre is inside (even-odd over every outline)
-  let maxY = 0;
-  for (const pts of polys) for (const q of pts) maxY = Math.max(maxY, q.y);
-  const rowsN = Math.ceil(maxY / s) + 1;
-  for (let j = 0; j < rowsN; j++) {
-    const y = (j + 0.5) * s;
+  for (let j = 0; j < ny; j++) {
+    const y = (j + j0 + 0.5) * s;
     const xs: number[] = [];
     for (const pts of polys)
       for (let n = 0; n < pts.length; n++) {
@@ -62,35 +62,29 @@ function maskOf(polys: { x: number; y: number }[][], s: number, k: number): Mask
       }
     xs.sort((p, q) => p - q);
     for (let n = 0; n + 1 < xs.length; n += 2) {
-      for (let i = Math.ceil(xs[n] / s - 0.5); i + 0.5 <= xs[n + 1] / s; i++) cells.add(key(i, j));
+      for (let i = Math.ceil(xs[n] / s - 0.5); i + 0.5 <= xs[n + 1] / s; i++) cells[j * nx + i - i0] = 1;
     }
   }
-  // grown by k cells (a square: every point within k cells along each axis)
-  const byRow = new Map<number, number[]>();
-  for (const kk of cells) {
-    const j = Math.floor(kk / W) - 64, i = (kk % W) - 64;
-    for (let dj = -k; dj <= k; dj++) {
-      const row = byRow.get(j + dj) ?? [];
-      row.push(i - k, i + k);
-      byRow.set(j + dj, row);
+  // grown by k cells (a square: every point within k cells along each axis), row by row, as runs
+  const grown: [number, number][][] = [];
+  const near = new Uint8Array(nx);
+  for (let j = 0; j < ny; j++) {
+    near.fill(0);
+    for (let dj = Math.max(0, j - k); dj <= Math.min(ny - 1, j + k); dj++) for (let i = 0; i < nx; i++) near[i] |= cells[dj * nx + i];
+    const runs: [number, number][] = [];
+    for (let i = 0; i < nx; i++) {
+      if (!near[i]) continue;
+      const from = i;
+      while (i + 1 < nx && near[i + 1]) i++;
+      const last = runs[runs.length - 1], a = from + i0 - k, b = i + i0 + k;
+      if (last && a <= last[1] + 1) last[1] = b;
+      else runs.push([a, b]);
     }
+    grown.push(runs);
   }
-  const js = [...byRow.keys()].sort((p, q) => p - q);
-  const r0 = js[0] ?? 0;
-  const rows: [number, number][][] = [];
-  for (let j = r0; j <= (js[js.length - 1] ?? -1); j++) {
-    const raw = byRow.get(j) ?? [];
-    const iv: [number, number][] = [];
-    for (let n = 0; n < raw.length; n += 2) iv.push([raw[n], raw[n + 1]]);
-    iv.sort((p, q) => p[0] - q[0]);
-    const merged: [number, number][] = [];
-    for (const r of iv) {
-      const last = merged[merged.length - 1];
-      if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]);
-      else merged.push([r[0], r[1]]);
-    }
-    rows.push(merged);
-  }
+  const first = grown.findIndex((r) => r.length), end = grown.length - [...grown].reverse().findIndex((r) => r.length);
+  const r0 = first < 0 ? 0 : first + j0;
+  const rows = first < 0 ? [] : grown.slice(first, end);
   // the widest rows are checked first: they are the likeliest to collide
   const order = rows.map((_, n) => n).sort((p, q) => width(rows[q]) - width(rows[p]));
   return { rows, r0, order };
@@ -145,7 +139,7 @@ class Grid {
  * kept; earlier nesting is redone. Never takes more sheets than the
  * bounding-box packer: where it would, the packer's layout is returned.
  */
-export function nest(d: Design, copies = pieceCopies(d)): Record<string, SheetPlacement> {
+export function nest(d: Design, copies = pieceCopies(d), packed?: Record<string, SheetPlacement>, enough = 0): Record<string, SheetPlacement> {
   const kept = (c: PieceCopy) => {
     const p = d.placements[c.key];
     return p?.manual && !p.nested ? p : undefined;
@@ -154,11 +148,10 @@ export function nest(d: Design, copies = pieceCopies(d)): Record<string, SheetPl
   const mats = [...new Set(copies.map((c) => c.mat))];
   for (const id of mats) {
     const matId = id === d.material.id ? undefined : id;
-    Object.assign(out, nestOne(d, copies.filter((c) => c.mat === id), matId, kept));
+    Object.assign(out, nestOne(d, copies.filter((c) => c.mat === id), matId, kept, enough));
   }
   // never worse than the box packer (its layout with the student's moves kept)
-  const plain = { ...d, placements: Object.fromEntries(Object.entries(d.placements).filter(([, p]) => p.manual && !p.nested)) };
-  const boxes = pack(plain, copies);
+  const boxes = packed ?? pack({ ...d, placements: Object.fromEntries(Object.entries(d.placements).filter(([, p]) => p.manual && !p.nested)) }, copies);
   for (const id of mats) {
     const matId = id === d.material.id ? undefined : id;
     const mine = (p: SheetPlacement) => (p.mat ?? undefined) === matId;
@@ -168,8 +161,30 @@ export function nest(d: Design, copies = pieceCopies(d)): Record<string, SheetPl
   return out;
 }
 
-function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined): Record<string, SheetPlacement> {
-  const area = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
+/**
+ * Several designs' pieces on shared sheets (a project's download, a class batch): nested by true shape or packed by
+ * bounding boxes, whichever takes fewer sheets, then whichever leaves more of the last one free. `d` holds the sheet,
+ * its margin and its spacing, and no placements.
+ */
+export function layoutShared(d: Design, copies: PieceCopy[]): Record<string, SheetPlacement> {
+  const boxes = pack(d, copies);
+  // the sheets the board itself fills: where the boxes already take no more, or once a nest does, no layout takes fewer
+  const { sheetW, sheetH } = profileOf(d, undefined);
+  const enough = Math.ceil(copies.reduce((a, c) => a + areaOf(c), 0) / ((sheetW - 2 * d.sheetMargin) * (sheetH - 2 * d.sheetMargin)));
+  if (sheetCount(boxes) <= enough) return boxes;
+  const shapes = nest(d, copies, boxes, enough);
+  const n = sheetCount(boxes) - sheetCount(shapes);
+  if (n) return n > 0 ? shapes : boxes;
+  const low = (pl: Record<string, SheetPlacement>) => Math.min(...Object.values(pl).filter((p) => p.sheet === sheetCount(pl) - 1).map((p) => p.y));
+  return low(shapes) > low(boxes) + 1e-6 ? shapes : boxes;
+}
+
+const areaOf = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
+
+/** `enough`: a layout of this many sheets ends the search (0: every order is tried). */
+function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined, enough = 0): Record<string, SheetPlacement> {
+  const areas = new Map(copies.map((c) => [c.key, areaOf(c)]));
+  const area = (c: PieceCopy) => areas.get(c.key)!;
   const tie = (a: PieceCopy, b: PieceCopy) => (a.key < b.key ? -1 : 1);
   const free = copies.filter((c) => !kept(c));
   // a few orders (largest area, longest side, tallest), the best layout kept: fewest sheets, then the least of the last one
@@ -189,6 +204,7 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
     for (const how of ['high', 'narrow'] as const) {
       const r = nestRun(d, copies, order, matId, kept, masks, how);
       if (!best || r.sheets < best.sheets || (r.sheets === best.sheets && r.low > best.low + 1e-6)) best = r;
+      if (best.sheets <= enough) return best.out;
     }
   }
   return best!.out;
@@ -226,6 +242,8 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
     if (!mk) masks.set(key, (mk = maskOf(outlines(c, r), s, k)));
     return mk;
   };
+  // the highest row a shape was last found to fit on a sheet: sheets only fill, so its next copy starts there (or skips the sheet)
+  const from = new Map<string, number>();
   let low = H;
   for (const c of todo) {
     let best: { sheet: number; ox: number; oy: number; rot: Rot; right: number } | null = null;
@@ -240,9 +258,10 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
         const x0 = Math.ceil(m / s - 1e-9), x1 = Math.floor((W - m - w) / s + 1e-9);
         const y0 = Math.ceil(m / s - 1e-9), y1 = Math.floor((H - m - h) / s + 1e-9);
         if (x1 < x0 || y1 < y0) continue;
-        const mk = maskFor(c, rot);
+        const mk = maskFor(c, rot), seen = `${c.pieceKey}@${rot}@${sheet}`;
         // from the top down: the first row it fits in is its highest place (a lower one never beats a found one)
-        for (let oy = y1; oy >= y0 && !(how === 'high' && best && best.sheet === sheet && oy < best.oy); oy--) {
+        let oy = from.get(seen) ?? y1;
+        for (; oy >= y0 && !(how === 'high' && best && best.sheet === sheet && oy < best.oy); oy--) {
           let ox = x0;
           while (ox <= x1) {
             const next = g.test(mk, ox, oy);
@@ -254,6 +273,7 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
           if (beats(oy, ox, right)) best = { sheet, ox, oy, rot, right };
           break;
         }
+        from.set(seen, oy);
       }
     }
     if (!best) {

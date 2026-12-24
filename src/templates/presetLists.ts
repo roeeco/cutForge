@@ -76,6 +76,12 @@ export const PRESET_LISTS: Record<string, [string, string, string, string][]> = 
    "style.group.boxes"
   ],
   [
+   "ovalBox",
+   "roundBox",
+   "139ic2x",
+   "style.group.boxes"
+  ],
+  [
    "penCup",
    "penCup",
    "13v77k9",
