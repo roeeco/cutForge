@@ -1,4 +1,4 @@
-# Optimise: rebuild card and corrugated designs as proper packaging forms (concept, steps O0–O6)
+# Optimise: rebuild card and corrugated designs as proper packaging forms (concept, steps O0–O7)
 
 Status: concept, third version, 2026-12-24. Nothing in the app is changed; the numbers come from throwaway tests with the
 app's own engine and sheet packer. The owner has answered every question (§0); O0 is ready to build.
@@ -109,7 +109,7 @@ is flaps and not one board.
 
 **Fewer divider pieces.** Two dividers side by side could be one folded piece: divider, a strip along the wall, divider. The
 strip is glued to the wall once, in place of a flap at that end of each divider. That is one part fewer and one glued place
-fewer. Not tested; O2 tries it, and uses it where it passes the checks.
+fewer. Not tested; O3 tries it, and uses it where it passes the checks.
 
 **The bottom.** A slot, window or text cannot lie across the gap between two bottom flaps. When there is something on the
 bottom, one flap covers all of it, and the slots are cut there. That makes the strip taller, so the cross may then win.
@@ -122,34 +122,90 @@ bottom, one flap covers all of it, and the slots are cut there. That makes the s
 | Handles, hang holes, headers, extra boards | Kept; a form that cannot hold them is dropped |
 | Locks the student chose | Kept where that edge still exists; the result lists any that became a fold |
 
-## 6. In the app
+## 6. Stronger, for little board
+
+The owner, 24 December: *"another optimisation feature that offers a stronger design without too much sacrifice of
+material usage"*, such as longer, square flaps where nothing is in the way.
+
+**Most of the board for it is already paid for.** The corners of a cross are cut away and thrown out. Longer flaps fill
+them, and the piece takes the same rectangle on the sheet.
+
+![A cross with longer flaps, and a strip with an overlapping bottom](docs/optimise/stronger.svg)
+
+Tested in the app's engine, corrugated 1.6. Sheets are for twelve of the box, at the three sizes 160 × 110 × 45,
+120 × 80 × 50 and 70 × 70 × 100:
+
+| Way | What it helps | Board | Sheets, before → after |
+| --- | --- | --- | --- |
+| **Longer flaps**, 40 mm | Corners: 2.1 to 2.7 times the glued area | +7 to 14% | 3 → 3, 2 → 2, 3 → **6** |
+| **Overlapping bottom** on a strip (FEFCO 0202): the outer flaps lie 20 mm over each other | The bottom, under load | +7 to 12% | 3 → 3, 3 → 3, 2 → 2 |
+| Folded rim, 15 mm, on two walls of a cross | Open walls bowing out | +7 to 14% | 3 → 4, 2 → 2, 3 → 6 |
+| Double walls, two of four | Walls, and the rim | +37 to 42% | 3 → 6, 2 → 4, 3 → 5 |
+| Full bottom flaps (FEFCO 0203) | The bottom, much more | +23 to 71% | 3 → 6, 3 → 6, 2 → 3 |
+
+The first two are the ones to build first. The tall box shows the trap: its crosses fit into each other's corners, and
+even 25 mm flaps cost a fourth sheet. So **flaps are grown last, after the sheet is laid out**, each into the free board
+beside it. Grown that way they can never cost a sheet.
+
+**Ways that cost no board:**
+
+- **The right form.** In a strip the flutes run up all four walls. In a cross they run up two and lie along the other two,
+  which crush more easily under a stack.
+- **Square flaps.** The app cuts each flap back at 45°, by up to a third of its edge at each end. Square ones, with a small
+  slope so they slide in, would bring the example from 48 cm² to about 70. *Fold it* can already draw them; the ordinary
+  glue flap cannot.
+- **Rounded inside corners** on windows and slots, where card starts to tear.
+- **Gluing the overlap** of the bottom flaps, said in the instructions.
+- **Dividers**, which hold the walls they are glued to. Their end flaps can grow too.
+
+**Left out:** loose corner pieces and glued patches. They add parts.
+
+**When a flap may grow:** it stays on the board it is glued to, off windows, holes, printed text seen from inside, folds,
+other flaps and dividers, and inside its free space on the sheet. If one flap has to stop short, the others still grow. The
+app already checks for most of these clashes (`foldIssues`).
+
+**How it is offered.** Two levels:
+
+1. **Free**, always on in *Optimise*: whatever fits in the offcut and adds no flap, part or sheet.
+2. ***Stronger*** (*חזק יותר*), a button of its own that also works on a design kept in its form. It may use up to 15% more
+   board, and no extra sheet. Its card lists each change with its price, and each can be switched off: *Longer flaps:
+   +30 cm²*, *Overlapping bottom: +60 cm²*. Anything dearer (folded rim, double walls, full bottom) is listed below, off,
+   with its price in sheets.
+
+It never adds a flap or a part. It says what it did, *2.7 times the glued area*, and not *2.7 times stronger*: glued area is
+only a stand-in until boxes are loaded and broken in class.
+
+## 7. In the app
 
 *Optimise* (*ייעול*) is on the box's card and in the Cut step, for card and corrugated. In a project it can also do every
 design at once. The result shows both boxes, both flat layouts at one scale, and the sheet. Buttons: *Use this* · *Make a
 copy* · *Leave it*. One undo brings everything back.
 
-## 7. Order of building
+## 8. Order of building
 
 | Step | What | Done when |
 | --- | --- | --- |
 | **O0** | 688 × 488 as the default sheet, and as the largest in place of 787 × 488; the project and class downloads laid out by true shape | the 70 × 70 × 100 set takes 3 sheets, not 6; no set takes more than now |
 | **O1** | *Optimise* for an open box: strip, cross and T, with windows and text kept | the example box goes from 4 flaps to 1 |
-| **O2** | Dividers: tabs at the foot, the one-flap bottom, slots in it | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
-| **O3** | A whole project at once | the twelve boxes go from 3 sheets to 2 |
-| **O4** | Lids: the same choice with tops; a hinged lid as an option | no lid changes the side it opens on unless asked |
-| **O5** | Other outlines: L-shaped and many-sided boxes as a strip of walls with one glue flap | each passes every check |
-| **O6** | *Use less board* removed; boxes too long for the sheet split at a corner, or given another form | nothing it could do is lost |
+| **O2** | *Stronger* (§6): flaps grown into the offcut, square flaps, overlapping bottom | the example cross has at least 48 cm² glued, not 18, on the same sheets; no flap hits a flap, hole or divider |
+| **O3** | Dividers: tabs at the foot, the one-flap bottom, slots in it | one divider 7 → 3 flaps, two 10 → 5 or fewer, no warnings |
+| **O4** | A whole project at once | the twelve boxes go from 3 sheets to 2 |
+| **O5** | Lids: the same choice with tops; a hinged lid as an option | no lid changes the side it opens on unless asked |
+| **O6** | Other outlines: L-shaped and many-sided boxes as a strip of walls with one glue flap | each passes every check |
+| **O7** | *Use less board* removed; boxes too long for the sheet split at a corner, or given another form | nothing it could do is lost |
 
-A cardboard test of the strip with a divider belongs before O2 is called done.
+A cardboard test of the strip with a divider belongs before O3 is called done.
 
 **Hardest parts:** a divider's tabs in a bottom made of flaps, and time. Choosing forms for twelve boxes took 30 seconds
 in the test, trying one change at a time; it needs a faster way and must run in the background.
 
 **Later:** boxes that share one cut line where straight edges meet, which strips allow and crosses do not.
 
-**Not in this plan:** strength figures, curved boxes, plywood.
+**Before O2 is called done:** the same box glued with short and with long flaps, loaded until each gives way.
 
-## 8. What the new sheet limit touches
+**Not in this plan:** strength in kilograms, curved boxes, plywood.
+
+## 9. What the new sheet limit touches
 
 - **Default sheets now:** card 500 × 300; corrugated and plywood 600 × 400. O0 changes card and corrugated.
 - **Plywood** is not part of *Optimise*, and the school's plywood comes in 600 × 400 sheets, so that stays its default. Only
