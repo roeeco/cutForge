@@ -1,6 +1,6 @@
 // Interaction refinements (milestones 15–20).
 import { test, expect, type Page } from '@playwright/test';
-import { setNum } from './util';
+import { setNum, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState())));
@@ -9,7 +9,7 @@ const panelPt = (page: Page, id: string, x: number, y: number) => S<{ x: number;
 
 async function start(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
 }
 
@@ -22,7 +22,7 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
   await page.mouse.up();
 }
 
-test('milestone 15: push-pull wins at the edge midpoints, the grow pill keeps out of the gap', async ({ page }) => {
+test('milestone 15: push-pull wins at the edge midpoint, the grow pill keeps out of the gap; a grown wall has no width arrow', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await start(page, 'ply-3');
@@ -64,15 +64,10 @@ test('milestone 15: push-pull wins at the edge midpoints, the grow pill keeps ou
     await expect(page.getByTestId('grow-pill')).toBeVisible();
   }
 
-  // drag the width arrow from the right edge's midpoint: a resize, not a grow
-  const wMid = await panelPt(page, wall, W0, H0 / 2);
-  const wTo = await panelPt(page, wall, W0 + 30, H0 / 2);
-  await page.mouse.move(wMid.x, wMid.y, { steps: 2 });
-  await drag(page, wMid, wTo);
+  // its width is the edge's it stands on: no arrow pulls it (WORKSHOP_CONTROLS_PLAN.md)
+  expect(await S(page, () => (window as any).__cutforge.handleAt('pp-width'))).toBeNull();
+  // drag the height arrow from the top edge's midpoint: a resize, not a grow
   let st = await state(page);
-  expect(st.selection).toEqual({ kind: 'panel', id: wall });
-  expect(st.design.panels[wall].w).toBeGreaterThan(W0 + 10);
-  // and the height arrow from the top edge's midpoint
   d = st.design;
   const W1 = d.panels[wall].w;
   const hMid = await panelPt(page, wall, W1 / 2, H0);
@@ -166,6 +161,7 @@ test('milestone 17: turn a shape with the gizmo ring: 15° steps, Shift for 1°,
   });
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(400);
+  await page.keyboard.press('2'); // Turn
   const rot = async () => (await design(page)).panels[ids.wall].details[0].rot ?? 0;
   const c = await panelPt(page, ids.wall, 60, 35);
   const ringAt = (deg: number) => ({ x: c.x + 64 * Math.cos((deg * Math.PI) / 180), y: c.y - 64 * Math.sin((deg * Math.PI) / 180) });
@@ -203,12 +199,14 @@ test('milestone 17: turn a shape with the gizmo ring: 15° steps, Shift for 1°,
   }
   expect(await rot()).toBe(75);
   // the card shows it and takes an exact value
+  await page.getByTestId('detail-position-head').click();
   await expect(page.getByTestId('detail-rot')).toHaveValue('75');
   await setNum(page, 'detail-rot', '-15');
   expect(await rot()).toBe(-15);
 
   // a floor panel: the gizmo turns it (and its wall) about the vertical; the card takes an exact angle
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), ids.base);
+  await page.getByTestId('base-connect-head').click();
   await setNum(page, 'panel-yaw', '30');
   const d = await design(page);
   expect((Math.atan2(-d.panels[ids.base].frame.u[2], d.panels[ids.base].frame.u[0]) * 180) / Math.PI).toBeCloseTo(30, 6);
@@ -492,7 +490,8 @@ test('milestone 20: a through-cut is resized and turned from the back wall it re
   // the front wall is at z = 40 (x = −60 + local x), the back wall's mid-plane at z = −40 + 1.5
   const onBack = (x: number, y: number) => worldPt(page, -60 + x, y, -40 + 1.5);
   const onFront = (x: number, y: number) => worldPt(page, -60 + x, y, 40);
-  // resize from the back wall: its top-right corner (70, 30) dragged to (76, 34)
+  // resize from the back wall (3, Size): its top-right corner (70, 30) dragged to (76, 34)
+  await page.keyboard.press('3');
   const c2 = await onBack(70, 30), c2f = await onFront(70, 30);
   expect(Math.hypot(c2.x - c2f.x, c2.y - c2f.y)).toBeGreaterThan(25);
   const c2to = await onBack(76, 34);
@@ -501,7 +500,8 @@ test('milestone 20: a through-cut is resized and turned from the back wall it re
   expect(x.w).toBeGreaterThan(24);
   expect(x.h).toBeGreaterThan(12);
   expect(x.cx - x.w / 2).toBeCloseTo(50, 0); // the opposite corner stayed
-  // turn it with the gizmo ring on the back wall: 32° on screen → 30°
+  // turn it with the gizmo ring on the back wall (2, Turn): 32° on screen → 30°
+  await page.keyboard.press('2');
   const cB = await onBack(x.cx, x.cy);
   const ringAt = (deg: number) => ({ x: cB.x + 64 * Math.cos((deg * Math.PI) / 180), y: cB.y - 64 * Math.sin((deg * Math.PI) / 180) });
   await page.mouse.move(ringAt(0).x, ringAt(0).y);

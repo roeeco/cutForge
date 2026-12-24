@@ -1,6 +1,7 @@
 // The owner's report (6 December 2026): keys pressed while a dialog is open belong to the dialog. Delete behind the
 // export dialog used to delete the selected board; Esc did not close it.
 import { test, expect, type Page } from "@playwright/test";
+import { pickMaterial } from "./util";
 
 const S = <T>(page: Page, fn: (arg: any) => T, arg?: unknown) =>
   page.evaluate(fn as any, arg) as Promise<T>;
@@ -11,7 +12,7 @@ test("the export dialog: Delete leaves the selected board, Esc closes it", async
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await page.getByTestId("mat-card-0.5").click();
+  await pickMaterial(page, "card-0.5");
   await page.getByTestId("start-go").click();
   const id = await S<string>(page, () => {
     const cf = (window as any).__cutforge;

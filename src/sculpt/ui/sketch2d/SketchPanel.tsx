@@ -10,7 +10,8 @@ import { NumField, Segmented } from '../../../ui/NumField';
 import { Icon } from '../../../ui/icons';
 import { bounds, selPts, type SkSel } from '../../../sketch/model';
 import { align, curveThrough, mirror, movePts, setCons, setCorner, setLength, setLock, setSegKind, setSmooth, strokeWall, type AlignMode } from '../../../sketch/ops';
-import { copySel, deleteSel, outlinesIn, pasteClip, pasteOffset, scaleSelection, typedSize } from '../../../sketch/select';
+import { smartDuplicate } from '../../../sketch/repeat';
+import { deleteSel, outlinesIn, scaleSelection, typedSize } from '../../../sketch/select';
 import { segLength } from '../../../sketch/dims';
 import { sketchState } from '../../../sketch/regions';
 import { setHandle } from '../../../sketch/tools';
@@ -116,12 +117,13 @@ function Selection() {
     if (made) st().setSketch({ sel: made });
   };
   const act = (key: MsgKey, icon: string, onClick: () => void, testId: string, on?: boolean, danger?: boolean) => (
-    <button className={`ghost icon-btn ${on ? 'on' : ''} ${danger ? 'danger' : ''}`} onClick={onClick} title={t(key)} aria-label={t(key)} aria-pressed={on} data-testid={testId}>
+    <button className={`ghost icon-btn ${on ? 'on' : ''} ${danger ? 'danger' : ''}`} onClick={onClick} title={t(key === 'sketch.bar.duplicate' ? 'sketch.bar.duplicateTip' : key)} aria-label={t(key)} aria-pressed={on} data-testid={testId}>
       <Icon name={icon} />
     </button>
   );
   return (
-    <div className="subsection" data-testid="sketch-bar" onKeyDown={(e) => e.stopPropagation()}>
+    // typed numbers and a button's own Enter stay here; Ctrl+D and Ctrl+Z go on working after one of its buttons is clicked
+    <div className="subsection" data-testid="sketch-bar" onKeyDown={(e) => (e.ctrlKey || e.metaKey) && !(e.target as Element).matches('input, textarea') ? undefined : e.stopPropagation()}>
       <div className="card-head sk-sel-head">
         <h4>{selTitle(t, sk, sel as SkSel, ids)}</h4>
         <span className="sk-actions">
@@ -273,6 +275,8 @@ function BoardMakes() {
   const t = useT();
   const b = useStore((s) => s.sketch?.board);
   if (!b) return null;
+  // a board drawn again stays a board: what is grown on it and joined to it is its own
+  if (b.edit?.kind === 'panel') return <p className="note" data-testid="sketch-board-again">{t('sketch.board.again')}</p>;
   const set = (p: Partial<BoardSketch>) => st().setSketch({ board: { ...b, ...p } });
   const opt = (o: BoardSketchOp, icon: string, name: MsgKey, desc: MsgKey) => (
     <button key={o} role="radio" aria-checked={b.op === o} className={b.op === o ? 'on' : ''} data-op={o} onClick={() => set({ op: o })} data-testid={`sk-op-${o}`}>
@@ -285,8 +289,8 @@ function BoardMakes() {
   );
   return (
     <div className="subsection" data-testid="sketch-board-makes">
-      <h4>{t('tool.op')}</h4>
-      <div className="op-list" role="radiogroup" aria-label={t('tool.op')}>
+      <h4>{t(b.edit ? 'tool.thisIs' : 'tool.op')}</h4>
+      <div className="op-list" role="radiogroup" aria-label={t(b.edit ? 'tool.thisIs' : 'tool.op')}>
         {opt('cut', 'opCut', 'op.name.cut', 'op.desc.cut')}
         {opt('engrave', 'opEngrave', 'op.name.engrave', 'op.desc.engrave')}
         {opt('score', 'opScore', 'op.name.score', 'op.desc.score')}
@@ -306,7 +310,7 @@ export function SketchPanel() {
   const t = useT();
   const k = useStore((s) => s.sketch);
   const shape = useStore((s) => (s.sketch?.shapeId ? s.design.sculpt?.shapes[s.sketch.shapeId] : null));
-  const boardName = useStore((s) => (s.sketch?.board && s.design.panels[s.sketch.board.panelId] ? panelLabel(s.design, s.sketch.board.panelId, t as never) : ''));
+  const boardName = useStore((s) => (s.sketch?.board && s.design.panels[s.sketch.board.panelId] ? panelLabel(s.design, s.sketch.board.edit?.kind === 'panel' ? s.sketch.board.edit.id : s.sketch.board.panelId, t as never) : ''));
   if (!k) return null;
   const state = sketchState(k.draft);
   const n = state.open.length;
@@ -319,7 +323,7 @@ export function SketchPanel() {
     <div className="card-dock sk-card-dock">
       <aside className="card inspector sk-panel" aria-label={t('sketch.title')} dir="auto" data-testid="sketch-panel">
         <div className="card-head">
-          <h3 dir="auto">{k.board ? t('sketch.board.title', { panel: boardName }) : t('sketch.title')}</h3>
+          <h3 dir="auto">{k.board ? t(k.board.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: boardName }) : t('sketch.title')}</h3>
         </div>
         {k.board ? (
           <BoardMakes />
@@ -355,16 +359,17 @@ export function SketchPanel() {
   );
 }
 
-/** Duplicate the selection 10 mm away, on a spot where it touches nothing; the copy is selected. */
+/**
+ * Duplicate the selection 10 mm away, on a spot where it touches nothing; the copy is selected. A copy moved, turned or
+ * resized and duplicated again repeats that (sketch/repeat.ts).
+ */
 export function duplicateSketchSel() {
   const k = st().sketch;
   if (!k) return;
-  const clip = copySel(k.draft, k.sel);
-  if (!clip) return;
-  const d = pasteOffset(k.draft, clip);
-  let made: SkSel | null = null;
-  st().sketchEdit((x) => void (made = pasteClip(x as SketchGraph, clip, d)));
-  if (made) st().setSketch({ sel: made });
+  let r: ReturnType<typeof smartDuplicate> = null;
+  st().sketchEdit((x) => (r = smartDuplicate(x as SketchGraph, k.sel, k.copied)) !== null);
+  const made = r as ReturnType<typeof smartDuplicate>;
+  if (made) st().setSketch({ sel: made.sel, copied: made.copy });
 }
 
 sketchHandlers.duplicate = duplicateSketchSel;

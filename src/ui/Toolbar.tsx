@@ -5,6 +5,9 @@ import { shown, useFeature } from '../easy/features';
 import { QuickRail } from '../easy/QuickRail';
 import { LazySculptRail } from '../sculpt/ui/lazy';
 import { shapeViewHosts } from '../sculpt/ops';
+import { useMatePick } from '../store/matePick';
+import { DrawToolCard } from './DrawToolCard';
+import { SelectStrip } from './RailStrip';
 
 /** The Shapes tool's footprints (milestone 75), in the menu's order. */
 const FEET: { id: ShapeFoot; key: MsgKey; icon: string; kbd?: string; only3d?: boolean }[] = [
@@ -73,8 +76,14 @@ function WorkshopRail() {
   const inShapes = !!cur;
   const foot = cur?.foot ?? lastFoot;
   const feet = FEET.filter((f) => view === '3d' || !f.only3d);
+  // a drawing tool's options open out of the rail beside it: the footprints, then what the shape becomes. The rail
+  // keeps its length and the card at the other side keeps the selection (WORKSHOP_CONTROLS_PLAN.md)
+  const picking = useMatePick((s) => !!s.pick);
+  const hasShape = useStore((s) => s.selection?.kind === 'detail');
+  const fly = !picking && (inShapes || tool === 'text');
   return (
-    <nav className="rail" aria-label={t('tool.title')}>
+    <nav className={fly ? 'rail flying' : 'rail'} aria-label={t('tool.title')}>
+      {!fly && <SelectStrip />}
       {railBtn('select', 'tool.select', 'select', 'V')}
       {railBtn('ruler', 'tool.ruler', 'ruler', 'I')}
       {/* one Shapes tool: a footprint drawn as a board, or as a shape on one (milestone 75) */}
@@ -86,25 +95,31 @@ function WorkshopRail() {
           <kbd>{'P R U C G'}</kbd>
         </span>
       </button>
-      {inShapes && (
-        // the footprints as a vertical menu under the button: the rail's other buttons move down
-        <div className="rail-menu" role="radiogroup" aria-label={t('tool.shapes')} data-testid="shape-feet">
-          {feet.map((f) => (
-            <button key={f.id} role="radio" aria-checked={foot === f.id} className={foot === f.id ? 'on' : ''} aria-label={t(f.key)} onClick={() => useStore.getState().chooseShape(f.id)} data-testid={`foot-${f.id}`}>
-              <Icon name={f.icon} size={18} />
-              <span className="tip" aria-hidden>
-                {t(f.key)}
-                {f.kbd && <kbd>{f.kbd}</kbd>}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
       {/* dividers: a line drawn in a box (milestone 44), a gesture of its own */}
       {view === '3d' && railBtn('divider', 'tool.divider', 'divider', 'D')}
       {/* the shapes workbench's 2D sketcher on a board's face: pick the face, then sketch on it square-on */}
       {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K')}
       {railBtn('text', 'tool.text', 'text', 'T')}
+      {fly && (
+        <div className={view === '3d' ? 'rail-fly' : 'rail-fly flat'} data-testid="tool-fly">
+          {inShapes && (
+            <div className="rail-menu" role="radiogroup" aria-label={t('tool.shapes')} data-testid="shape-feet">
+              {feet.map((f) => (
+                <button key={f.id} role="radio" aria-checked={foot === f.id} className={foot === f.id ? 'on' : ''} aria-label={t(f.key)} onClick={() => useStore.getState().chooseShape(f.id)} data-testid={`foot-${f.id}`}>
+                  <Icon name={f.icon} size={18} />
+                  <span className="tip" aria-hidden>
+                    {t(f.key)}
+                    {f.kbd && <kbd>{f.kbd}</kbd>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="card fly-card">
+            <DrawToolCard hasDetailSel={hasShape} fly />
+          </div>
+        </div>
+      )}
     </nav>
   );
 }

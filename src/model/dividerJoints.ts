@@ -129,6 +129,26 @@ function otherFlaps(d: Design, near: Set<string>): { owner: string; on: string; 
   return out;
 }
 
+/** The boards a divider crosses in half-slots that lean on its base (`footprints` has only the upright ones). */
+function leaningAcross(d: Design, O: Panel, base: Panel): string[] {
+  const up = matDir(base.frame);
+  return Object.values(d.connections)
+    .filter((c) => c.kind === 'halflap' && (c.a.panelId === O.id || c.b.panelId === O.id))
+    .map((c) => (c.a.panelId === O.id ? c.b.panelId : c.a.panelId))
+    .filter((id) => d.panels[id] && Math.abs(v3dot(d.panels[id].frame.v, up)) < 0.999);
+}
+
+/**
+ * Where a leaning board passes a divider's foot, base-local: its thickness from the base's top down, along its lean,
+ * as far as a tab reaches. The two slide together that way, so a tab there would close the slot's mouth.
+ */
+function leanPath(d: Design, P: Panel, base: Panel): P2[] {
+  const reach = (2 * tOf(d, base.id)) / Math.max(0.2, Math.abs(v3dot(P.frame.v, matDir(base.frame))));
+  const pts: P2[] = [];
+  for (const x of [0, P.w]) for (const y of [0, -reach]) for (const z of [0, tOf(d, P.id)]) pts.push(toLocal(base.frame, v3add(toWorld(P.frame, x, y, 0), v3mul(matDir(P.frame), z))));
+  return ccw(pts);
+}
+
 /** What stands on or lies on a divider's base round it, base-local, each with how far to keep clear of it. */
 function footObstacles(d: Design, O: Panel, edge: string, base: Panel, x: Axes): Obstacle[] {
   const cl = matOf(d, base.id).clearance, tO = x.tO;
@@ -138,6 +158,8 @@ function footObstacles(d: Design, O: Panel, edge: string, base: Panel, x: Axes):
   const out: Obstacle[] = [];
   const feet = footprints(d, base.id, new Set(dividersOn(d, base.id)), O.id);
   for (const f of feet) out.push({ poly: ccw(f.quad), grow: cl + (ends.has(f.id) ? tO : 0), id: f.id, end: ends.has(f.id) });
+  // a leaning board it crosses in half-slots (7a) is no footprint: its slot's mouth is kept open all the same
+  for (const id of leaningAcross(d, O, base)) out.push({ poly: leanPath(d, d.panels[id], base), grow: cl, id });
   // flaps on the base, or standing on it (a tray's corner flaps), that are not a divider's
   const near = new Set([base.id, ...feet.map((f) => f.id)]);
   const [w0] = edgeWorld(O, edge);

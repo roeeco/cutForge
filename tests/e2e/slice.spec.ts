@@ -2,7 +2,7 @@
 // language toggle → material → panel in 3D → grow at 90° with finger joint →
 // cutouts in both views → numeric resize → switch views → undo →
 // autosave + reload → download SVG and DXF (checked with independent readers).
-import { setNum, drawBoard, shapeTool, exportOptions } from './util';
+import { setNum, drawBoard, shapeTool, exportOptions, pickMaterial, unfold } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -23,9 +23,8 @@ test('vertical slice', async ({ page }) => {
   // Hebrew, full RTL layout
   await page.getByTestId('lang-toggle-dialog').click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByTestId('mat-ply-3')).toContainText('דיקט');
-
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
+  await expect(page.getByTestId('mat-dropdown-trigger')).toContainText('דיקט');
 
   await page.getByTestId('start-go').click();
 
@@ -72,6 +71,7 @@ test('vertical slice', async ({ page }) => {
 
   // resize numerically
   await setNum(page, 'detail-diameter', '20');
+  await unfold(page, 'detail-position-head');
   await setNum(page, 'detail-x', '60');
   await expect.poll(async () => (await state(page)).panels[wall].details[0]).toMatchObject({ id: hole.id, w: 20, h: 20, cx: 60 });
   // the cutout is a ghost until ✓ (milestone 30)
@@ -141,10 +141,11 @@ test('vertical slice', async ({ page }) => {
     expect(report.svg.viewBox).toBe('0 0 600 400');
     expect(report.svg.paths.every((p: any) => p.closed)).toBe(true);
     const circle = report.dxf.entities.find((e: any) => e.type === 'CIRCLE');
-    expect(circle.r).toBeCloseTo(10, 6);
-    // both outlines are 120 mm wide at true size
+    // the kerf (0.15) is taken off in the file (18 December 2026): the hole half a kerf smaller all round
+    expect(circle.r).toBeCloseTo(9.925, 6);
+    // both outlines are 120 mm wide, and half a kerf more each side
     const widths = report.svg.paths.map((p: any) => Math.round((p.bbox[2] - p.bbox[0]) * 1000) / 1000);
-    expect(widths.filter((w: number) => w === 120)).toHaveLength(2);
+    expect(widths.filter((w: number) => w === 120.15)).toHaveLength(2);
   }
 
   await page.getByTestId('top-more').click();

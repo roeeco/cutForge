@@ -1,4 +1,5 @@
 // Pre-export checks, explained in plain language by the UI.
+import { lockedCrossings } from './crossOrder';
 import { outcomeHooks } from './pieces';
 import { lineOutside, lineSplits } from './lines';
 import type { Design, P2, Panel, V3 } from './types';
@@ -170,6 +171,7 @@ export function validate(d: Design): Issue[] {
     if (s.overlapping) issues.push({ key: 'val.overlap', vars: { a: name(s.a.panelId), b: name(s.b.panelId) }, target: { kind: 'panel', id: s.a.panelId }, pair: [s.a.panelId, s.b.panelId] });
   }
   issues.push(...contactIssues(d, issues));
+  for (const ids of lockedCrossings(d)) issues.push({ key: 'val.crossLocked', vars: {}, target: { kind: 'panel', id: ids.find((id) => d.panels[id].place?.tilt) ?? ids[0] } });
   issues.push(...bendIssues(d, guides));
   issues.push(...foldCheckIssues(d));
   issues.push(...lidLooseIssues(d));

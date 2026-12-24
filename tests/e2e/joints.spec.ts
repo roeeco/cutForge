@@ -1,6 +1,6 @@
 // Milestone 2 flows through the UI: closing seams, dividers with half-laps,
 // a leaning plywood panel held by side walls, and a folded card tray.
-import { setNum, drawBoard } from './util';
+import { setNum, drawBoard, pickMaterial, unfold } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -9,7 +9,7 @@ const select = (page: Page, id: string) => S(page, (i) => (window as any).__cutf
 
 async function start(page: Page, material: string, w: number, h: number) {
   await page.goto('/');
-  await page.getByTestId(`mat-${material}`).click();
+  await pickMaterial(page, material);
   await page.getByTestId('start-go').click();
   // a base panel of exact size (drawing by mouse is covered by the vertical-slice test)
   const box = (await page.locator('[data-testid=view3d] canvas').boundingBox())!;
@@ -78,6 +78,7 @@ test('plywood organiser: closing finger seams, dividers, half-laps', async ({ pa
   expect(kinds.filter((k) => k === 'halflap')).toHaveLength(1);
   expect(kinds.filter((k) => k === 'tabslot')).toHaveLength(6);
   await select(page, base);
+  await unfold(page, 'base-connect-head');
   await expect(page.getByTestId('clear-sizes')).toBeVisible();
 
   // move the first divider: half-lap follows, nothing breaks

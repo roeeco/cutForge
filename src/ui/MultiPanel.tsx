@@ -10,6 +10,8 @@ import { panelLabel } from '../model/names';
 import type { MsgKey } from '../i18n';
 import type { FeatureRef } from '../model/types';
 import { MatePairSection } from './MateUI';
+import { copyWhy, duplicateSelectedBoards } from './boardCopy';
+import { featureState, shown } from '../easy/features';
 
 const ALIGN: AlignMode[] = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'];
 const DIST: DistributeMode[] = ['hgap', 'vgap', 'hcenter', 'vcenter'];
@@ -23,11 +25,17 @@ export function MultiPanel({ ids }: { ids: string[] }) {
   const ok = 'surface' in c;
   const why = !ok ? (`multi.why.${c.why}` as MsgKey) : null;
   const divs = dividerGroup(d, live);
+  const noCopy = copyWhy(d, live, t);
   return (
     <section data-testid="inspector-multi-panel">
       <p className="kicker">{t('insp.part')}</p>
       <div className="card-head">
         <h3>{t('multiPanel.title', { n: live.length })}</h3>
+        {shown(featureState('keys.clipboard')) && (
+          <button className="ghost icon-btn" disabled={!!noCopy} onClick={() => duplicateSelectedBoards()} aria-label={t('multi.duplicate')} title={noCopy ?? t('board.copy.tip')} data-testid="duplicate-panel">
+            <Icon name="copy" />
+          </button>
+        )}
       </div>
       <p className="note" dir="auto">{live.map((id) => panelLabel(d, id, t)).join(', ')}</p>
       <div className="subsection" data-testid="multi-panel-align">

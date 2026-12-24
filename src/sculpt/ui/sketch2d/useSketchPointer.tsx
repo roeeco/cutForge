@@ -14,6 +14,7 @@ import { selPts } from '../../../sketch/model';
 import { setSegKind, setSmooth } from '../../../sketch/ops';
 import { hitTest } from '../../../sketch/hit';
 import { underlay } from '../../underlay';
+import { ringsUnder, type SnapKind, type Under } from '../../../sketch/snap';
 import { sketchHandlers } from '../commands';
 
 export type View = ReturnType<typeof useViewBox>;
@@ -38,7 +39,8 @@ export const sketchPick: { onLine: ((seg: string) => void) | null } = { onLine: 
 
 const TOOL_KEYS: Record<string, SkTool> = { v: 'select', '1': 'line', '2': 'bezier', '3': 'smooth', '4': 'points', a: 'arc', e: 'erase', t: 'tape' };
 
-export function useSketchPointer(view: View): Ptr {
+/** `face`: what a sketch on a board's face can snap to (the shapes under a shape's sketch are found here). */
+export function useSketchPointer(view: View, face: Under | null): Ptr {
   const t = useT();
   const tool = useStore((s) => s.sketch?.tool ?? 'select');
   const [state, setState] = useState<ToolState>(() => initTool(tool));
@@ -57,7 +59,7 @@ export function useSketchPointer(view: View): Ptr {
   const shapeId = useStore((s) => s.sketch?.shapeId ?? null);
   const M = useStore((s) => s.sketch?.M);
   const ready = useStore((s) => s.sculpt.ready);
-  const under = useMemo(() => (rigid && M && ready ? underlay(sc, shapeId, M).flatMap((u) => u.rings) : []), [sc, shapeId, M, rigid, ready]);
+  const under = useMemo(() => (rigid && M && ready ? ringsUnder(underlay(sc, shapeId, M).flatMap((u) => u.rings)) : null), [sc, shapeId, M, rigid, ready]);
 
   const env = (): Env => ({
     sk: () => st().sketch!.draft as SketchGraph,
@@ -74,7 +76,7 @@ export function useSketchPointer(view: View): Ptr {
     grid: (x, alt) => gridSnap(x, { altKey: alt }),
     smart: st().viewPrefs.snap,
     cons: !!st().sketch?.cons,
-    underlay: under,
+    under: face ?? under,
     sel: () => st().sketch!.sel,
     setSel: (x) => st().setSketch({ sel: x }),
   });
@@ -97,6 +99,22 @@ export function useSketchPointer(view: View): Ptr {
 
   sketchViewInfo.toSketch = (x, y) => (sketchViewInfo.canvas ? at({ clientX: x, clientY: y }) : null);
   sketchViewInfo.centre = { x: view.vb.x + view.vb.w / 2, y: -(view.vb.y + view.vb.h / 2) };
+
+  // Shift pressed or let go over the canvas: the snap goes or comes back at once, before the pointer moves
+  const hover = useRef<{ clientX: number; clientY: number } | null>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Shift' || e.repeat || !hover.current || !sketchViewInfo.canvas || !st().sketch) return;
+      if (!ref.current.snap || ref.current.drag) return;
+      run({ t: 'move', p: at(hover.current), mods: { shift: e.type === 'keydown', alt: e.altKey } });
+    };
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
+    };
+  });
 
   // keys: the tool's (Enter, Esc, Backspace, typed numbers), then the tool keys
   useEffect(() => {
@@ -178,6 +196,7 @@ export function useSketchPointer(view: View): Ptr {
   };
   const onMove = (ev: React.PointerEvent) => {
     if (ev.buttons) return;
+    hover.current = { clientX: ev.clientX, clientY: ev.clientY };
     run({ t: 'move', p: at(ev), mods: mods(ev) });
   };
   const onDouble = (ev: React.MouseEvent) => run({ t: 'double', p: at(ev) });
@@ -185,7 +204,21 @@ export function useSketchPointer(view: View): Ptr {
   return { onDown, onMove, onDouble, hint: t(hintKey), state, env };
 }
 
-const SNAP_LABEL: Record<string, MsgKey | undefined> = { end: 'sketch.snap.end', mid: 'sketch.snap.mid', centre: 'sketch.snap.centre', cross: 'sketch.snap.cross', body: 'sketch.snap.body', close: 'sketch.snap.close' };
+const SNAP_LABEL: Partial<Record<SnapKind, MsgKey>> = {
+  end: 'sketch.snap.end',
+  mid: 'sketch.snap.mid',
+  centre: 'sketch.snap.centre',
+  cross: 'sketch.snap.cross',
+  body: 'sketch.snap.body',
+  close: 'sketch.snap.close',
+  level: 'sketch.snap.level',
+  upright: 'sketch.snap.upright',
+  diagonal: 'sketch.snap.diagonal',
+  parallel: 'sketch.snap.parallel',
+  square: 'sketch.snap.square',
+  edge: 'sketch.snap.edge',
+  align: 'sketch.snap.align',
+};
 const pathOf = (pts: P2[]) => (pts.length ? `M${pts.map((p) => `${p.x} ${-p.y}`).join('L')}` : '');
 
 /** The tool's overlay: the rubber band, the snap marker, lengths and angles, typed numbers, an arc's preview, the tape and the erase box. */
@@ -269,10 +302,11 @@ export function SketchOverlay({ ptr, px }: { ptr: Ptr; px: number }) {
     }
   }
   if (s.box) out.push(<Marquee key="box" a={sv(s.box.a)} b={sv(s.box.b)} px={px} />);
-  // the snap marker
+  // the snap marker, and the lines it was found on
   const sn = s.snap;
-  if (sn && sn.kind !== 'grid' && sn.kind !== 'free' && sn.kind !== 'angle') {
+  if (sn && sn.kind !== 'grid' && sn.kind !== 'free') {
     const q = sv(sn.p);
+    sn.guides?.forEach((g, i) => out.push(<path key={`g${i}`} d={pathOf([g.a, g.b])} className={`sk-guide ${g.ref ? 'ref' : ''}`} strokeWidth={px * (g.ref ? 3 : 1.2)} strokeDasharray={g.ref ? undefined : `${px * 4} ${px * 3}`} pointerEvents="none" data-testid={g.ref ? 'sk-guide-ref' : 'sk-guide'} />));
     const join = !!s.drag && !!sn.ptId;
     out.push(<circle key="snap" cx={q.x} cy={q.y} r={px * 7} className="sk-snap" strokeWidth={px * 2} pointerEvents="none" data-testid="sk-snap" />);
     const key = join ? 'sketch.snap.join' : SNAP_LABEL[sn.kind];
@@ -280,6 +314,7 @@ export function SketchOverlay({ ptr, px }: { ptr: Ptr; px: number }) {
       out.push(
         <text key="snapl" x={q.x + px * 10} y={q.y + px * 18} className="sk-snap-label" fontSize={px * 11} pointerEvents="none" data-testid="sk-snap-label">
           {t(key)}
+          {sn.also && !join ? ` · ${t(SNAP_LABEL[sn.also]!)}` : ''}
         </text>,
       );
   }

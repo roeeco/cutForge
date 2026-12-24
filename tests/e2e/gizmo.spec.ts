@@ -1,6 +1,6 @@
 // Gizmo, joints, flaps and settings (milestones 21–24).
 import { test, expect, type Page } from '@playwright/test';
-import { openSettings, setNum } from './util';
+import { openSettings, pickMaterial, setNum } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState())));
@@ -9,7 +9,7 @@ const panelPt = (page: Page, id: string, x: number, y: number) => S<{ x: number;
 
 async function start(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
 }
 
@@ -123,6 +123,7 @@ test('milestone 21: turning two shapes keeps the pivot where the turn started', 
     [40, 35],
     [80, 35],
   ]);
+  await page.keyboard.press('2'); // Turn (WORKSHOP_CONTROLS_PLAN.md: one job's handles at a time)
   const c = await panelPt(page, ids.wall, 60, 35);
   const ringAt = (deg: number) => ({ x: c.x + 64 * Math.cos((deg * Math.PI) / 180), y: c.y - 64 * Math.sin((deg * Math.PI) / 180) });
   await page.mouse.move(ringAt(0).x, ringAt(0).y);
@@ -153,6 +154,7 @@ test('milestone 25: seen 5° from edge-on, the ring is a screen-facing ring: 32�
   await S(page, (t: [number, number, number]) => (window as any).__cutforge.setCamera([t[0] + 400 * Math.cos((5 * Math.PI) / 180), t[1], t[2] + 400 * Math.sin((5 * Math.PI) / 180)], t), target);
   await page.waitForTimeout(400);
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/ring-edge-on.png' });
+  await page.keyboard.press('2'); // Turn
   const c = await panelPt(page, ids.wall, 60, 35);
   const ringAt = (deg: number) => ({ x: c.x + 64 * Math.cos((deg * Math.PI) / 180), y: c.y - 64 * Math.sin((deg * Math.PI) / 180) });
   await page.mouse.move(ringAt(0).x, ringAt(0).y);
@@ -167,6 +169,7 @@ test('milestone 25: a turn that passes over the centre does not flip by 180°', 
   await start(page, 'ply-3');
   const ids = await wallWithShape(page);
   // the gizmo sits at mid-thickness: halfway between the two faces on screen
+  await page.keyboard.press('2'); // Turn
   const top = await panelPt(page, ids.wall, 60, 35);
   const bottom = await S<{ x: number; y: number }>(page, (id: string) => (window as any).__cutforge.project(id, 60, 35, false), ids.wall);
   const c = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 };
@@ -195,6 +198,7 @@ test('milestone 21: a floor panel seen almost edge-on moves by screen distance, 
   await S(page, () => (window as any).__cutforge.setCamera([0, 400 * Math.sin((5 * Math.PI) / 180), 400 * Math.cos((5 * Math.PI) / 180)], [0, 0, 0]));
   await page.waitForTimeout(300);
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/edge-on.png' });
+  await page.keyboard.press('1'); // Move: the pad
   const d0 = await design(page);
   const o0 = d0.panels[base].frame.o;
   const c = await panelPt(page, base, 60, 40);
@@ -343,6 +347,7 @@ test('milestones 23–24: the settings card changes every joint, shows the kept 
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(400);
   const c = await panelPt(page, w, 40, 20);
+  await page.keyboard.press('2'); // Turn
   const p7 = await panelPt(page, w, 47, 20);
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();

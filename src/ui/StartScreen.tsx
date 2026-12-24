@@ -92,7 +92,10 @@ export function StartScreen() {
   // the newest design kept in this browser, for *Keep working* when no design is open
   const [recent, setRecent] = useState<DesignMeta | null>(null);
   const [hasLibrary, setHasLibrary] = useState(false);
-  const [designsOpen, setDesignsOpen] = useState(false);
+  // asked for from the design menu's *Your designs*: the list open, and scrolled to once it is drawn
+  const [atDesigns] = useState(() => !!useStore.getState().startAtDesigns);
+  const [designsOpen, setDesignsOpen] = useState(atDesigns);
+  useEffect(() => useStore.setState({ startAtDesigns: false }), []);
   useEffect(() => {
     listDesigns()
       .then((l) => {
@@ -345,7 +348,7 @@ export function StartScreen() {
 
         {/* milestone 86: the designs kept in this browser; *Your designs* in the header scrolls here */}
         <div id="start-library" className="cs-library">
-          <Library open={designsOpen} onOpenChange={setDesignsOpen} />
+          <Library open={designsOpen} onOpenChange={setDesignsOpen} onReady={atDesigns ? toLibrary : undefined} />
         </div>
 
         <div className="start-foot">

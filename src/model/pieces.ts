@@ -1,5 +1,6 @@
 // Pieces: one connected flat outline to cut. Panels joined by folds form one
 // flat net (unfolded about their fold lines); everything else is separate.
+import { netSlits, type NetHinge, type NetPart, type Slit } from './netSlits';
 import { dashes, lineContours, lineDashes } from './lines';
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { safeDifference, safeUnion } from '../geom/clip';
@@ -240,10 +241,10 @@ export function panelPiece(d: Design, panelId: string): Piece {
 /** A bend pattern's cut path as a contour (milestone 66): a wave slit open, a diamond a closed hole. */
 function pathContour(pts: P2[], closed: boolean, ref: { panelId: string; foldId?: string }): TaggedContour {
   const segs = pts.slice(0, closed ? pts.length : pts.length - 1).map((p, i) => L(p, pts[(i + 1) % pts.length]));
-  return { op: 'cut', role: closed ? 'hole' : 'line', contour: { closed, segs }, ref };
+  return { op: 'cut', role: closed ? 'hole' : 'line', contour: { closed, segs }, ref: closed ? { ...ref, pattern: true } : ref };
 }
 
-export type FoldStrip = { parent: string; child: string; strip: P2[] | null; scores: { a: P2; b: P2 }[]; cuts?: { a: P2; b: P2 }[]; paths?: { pts: P2[]; closed: boolean }[] };
+export type FoldStrip = { parent: string; child: string; strip: P2[] | null; scores: { a: P2; b: P2 }[]; cuts?: { a: P2; b: P2 }[]; paths?: { pts: P2[]; closed: boolean }[]; /** Where the two join with no score: flat, or bending by itself. */ flat?: { a: P2; b: P2 } };
 
 /** A band's strip in the net (milestone 63): its developed width beyond the parent's cut-back edge, with its pattern's scores and slits. */
 function bandStrip(P: Panel, pe: string, A0: P2, B0: P2, b: Band): FoldStrip {
@@ -311,7 +312,7 @@ export function foldBand(d: Design, c: Connection): FoldStrip | null {
   if (c.grown && C) [A, B] = childStretch(d, P, pe, C, ce, A, B);
   // no allowance on a sloped edge: still a hairline strip, so the union joins the two despite float noise
   const strip = start > 1e-9 || (ov > 0 && start > -1e-9) ? [off(A, -ov), off(B, -ov), off(B, Math.max(0, start) + ov), off(A, Math.max(0, start) + ov)] : null;
-  return { parent: parentId, child, strip, scores: soft ? [] : [{ a: off(A, -lay.score), b: off(B, -lay.score) }] };
+  return { parent: parentId, child, strip, scores: soft ? [] : [{ a: off(A, -lay.score), b: off(B, -lay.score) }], ...(soft ? { flat: { a: A, b: B } } : {}) };
 }
 
 /**
@@ -362,21 +363,11 @@ export function foldToward(d: Design, parentId: string, childId: string): 1 | -1
 }
 
 /**
- * Does a board's laser score fold both ways? Thin card does (owner, 18 December 2026: a carton's, sleeve's and drawer
- * shell's corners and a ring box's sloped front came out perforated, laid outside up, while their flaps were scored);
- * greyboard and corrugated fold only towards their score, and are perforated where they fold away from it.
+ * How folds that bend away from the scored face are cut, on every board that folds: creased like the rest, unless the
+ * Cut plan's choice perforates them. (Greyboard and corrugated were perforated there by default until 22 December 2026:
+ * the owner found perforated folds too fragile.)
  */
-export const scoresBothWays = (m: Pick<MaterialProfile, 'kind' | 'thickness'>) => m.kind === 'card' && m.thickness <= SCORE_BOTH_MAX + 1e-9;
-/** The thickest card (mm) whose score folds both ways: boxboard up to 0.6 and the 0.5 card, not 1 mm greyboard. */
-export const SCORE_BOTH_MAX = 0.8;
-
-/** Is a board scored where it folds away from its score, in this design: the Cut plan's choice (`backFold`), else the board's own preference. */
-export function scoresBackIn(d: Pick<Design, 'backFold'>, m: Pick<MaterialProfile, 'kind' | 'thickness'>): boolean {
-  return d.backFold ? d.backFold === 'score' : scoresBothWays(m);
-}
-
-/** The Cut plan's choice as it stands: the design's own, else the working board's preference. */
-export const backFoldOf = (d: Pick<Design, 'backFold' | 'material'>): 'score' | 'perf' => d.backFold ?? (scoresBothWays(d.material) ? 'score' : 'perf');
+export const backFoldOf = (d: Pick<Design, 'backFold'>): 'score' | 'perf' => d.backFold ?? 'score';
 
 /** A fold's parent and child boards (the parent's net carries the fold's strip). */
 function foldEnds(c: Connection): { parent: string; child: string } {
@@ -390,14 +381,12 @@ function foldsBack(d: Design, c: Connection, parentXf: Xform2): boolean {
   return foldToward(d, parent, child) * faceOf(d, parent, parentXf) < 0;
 }
 
-/** How a fold's crease is cut: the student's choice, else a perforation where it folds away from the scored face (null: a score), unless the board is scored that way too (`scoresBackIn`). */
+/** How a fold's crease is cut: the student's own choice for it, else a score (null), or a perforation where it folds away from the scored face and the Cut plan perforates those (`backFoldOf`). */
 export function creaseOf(d: Design, c: Connection, parentXf: Xform2): 'perf' | 'cutcrease' | null {
   if (c.kind !== 'fold') return null;
   if (c.crease === 'score') return null;
   if (c.crease) return c.crease;
-  if (!foldsBack(d, c, parentXf)) return null;
-  const { parent, child } = foldEnds(c);
-  return scoresBackIn(d, matOf(d, parent)) && scoresBackIn(d, matOf(d, child)) ? null : 'perf';
+  return backFoldOf(d) === 'perf' && foldsBack(d, c, parentXf) ? 'perf' : null;
 }
 
 /**
@@ -494,12 +483,71 @@ function dedupeCollinearScores(contours: TaggedContour[]): TaggedContour[] {
   return out;
 }
 
+/**
+ * A sliver of board across a sloped fold line (none for a square one, whose sides meet exactly). It reaches to within
+ * `dropMicro`'s length of the fold's ends: stopping short, it left the outline a slit of no width there, which no kerf
+ * compensation can follow.
+ */
+function foldTie(a: P2, b: P2): P2[][] {
+  const l = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+  if (!(l > 1) || Math.abs(ux * uy) < 1e-9) return [];
+  const w = 1e-5, e = 5e-5;
+  const at = (s: number, k: number): P2 => ({ x: a.x + ux * s - uy * k, y: a.y + uy * s + ux * k });
+  return [[at(e, -w), at(l - e, -w), at(l - e, w), at(e, w)]];
+}
+
+/** The points of a net's narrow wedges of waste (under 60°), from its outline and holes. */
+function wedgePoints(m: MultiPolygon): P2[] {
+  const out: P2[] = [];
+  for (const poly of m)
+    poly.forEach((ring, ri) => {
+      const r = dropMicro(ring.slice(0, -1).map(([x, y]) => ({ x, y }))), n = r.length;
+      // the board is left of an outline running counter-clockwise, and right of a hole's
+      const sg = (polygonArea(r) >= 0 ? 1 : -1) * (ri ? -1 : 1);
+      r.forEach((p, i) => {
+        const o = r[(i + n - 1) % n], q = r[(i + 1) % n];
+        const u = { x: o.x - p.x, y: o.y - p.y }, v = { x: q.x - p.x, y: q.y - p.y };
+        if (sg * (v.x * u.y - v.y * u.x) < 0 && u.x * v.x + u.y * v.y > 0.5 * Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) out.push(p);
+      });
+    });
+  return out;
+}
+
+/** A net's cut with either end that stops in the board, a crease's offset (`near`) short of the outline, carried on to it. */
+function outlineEnds(x: Slit, all: Slit[], hinges: NetHinge[], m: MultiPolygon, near: number): [P2, P2] {
+  const l = Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) || 1;
+  const on = (p: P2, way: 1 | -1): P2 => {
+    const ux = ((x.b.x - x.a.x) / l) * way, uy = ((x.b.y - x.a.y) / l) * way;
+    /** How far on from p along the cut the segment a → b crosses it (Infinity: it does not). */
+    const reach = (a: P2, b: P2): number => {
+      const sa = (a.x - p.x) * uy - (a.y - p.y) * ux, sb = (b.x - p.x) * uy - (b.y - p.y) * ux;
+      if (Math.abs(sa - sb) < 1e-6 || Math.min(sa, sb) > 0.01 || Math.max(sa, sb) < -0.01) return Infinity;
+      const f = Math.max(0, Math.min(1, sa / (sa - sb)));
+      return (a.x + (b.x - a.x) * f - p.x) * ux + (a.y + (b.y - a.y) * f - p.y) * uy;
+    };
+    const there = (d: number) => Math.abs(d) <= 0.02;
+    if (hinges.some((h) => there(reach(h.p, h.q))) || all.some((o) => o !== x && there(reach(o.a, o.b)))) return p;
+    let best = Infinity;
+    // (or to a fold on the way there: never across one)
+    for (const h of hinges) { const d = reach(h.p, h.q); if (d > 0.02 && d < best) best = d; }
+    for (const poly of m)
+      for (const ring of poly)
+        for (let i = 0; i + 1 < ring.length; i++) {
+          const d = reach({ x: ring[i][0], y: ring[i][1] }, { x: ring[i + 1][0], y: ring[i + 1][1] });
+          if (d > -0.02 && d < best) best = d;
+        }
+    return best > 0.02 && best <= near ? { x: p.x + ux * best, y: p.y + uy * best } : p;
+  };
+  return [on(x.a, -1), on(x.b, 1)];
+}
+
 function groupPieces(d: Design, group: NetPanel[]): Piece[] {
   const folds = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c));
   {
     const polys: Polygon[] = [];
     const contours: TaggedContour[] = [];
     const ids = new Set(group.map((g) => g.panelId));
+    const laid: NetPart[] = [], hinges: NetHinge[] = [];
     for (const { panelId, xf } of group) {
       const p = d.panels[panelId];
       const tf = (q: P2) => applyX(xf, q);
@@ -507,21 +555,29 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       const notches = panelNotches(d, p);
       const ex = panelExtras(d, p);
       const square = Math.abs(Math.sin(2 * xf.rot)) < 1e-12;
+      const outs = own.rings.flatMap((ring) => panelOutlines(p, notches, ring));
+      if (group.length > 1) {
+        for (const o of outs) laid.push({ panel: panelId, ring: o.map(tf) });
+        for (const a of ex.adds) laid.push({ panel: panelId, ring: a.map(tf), add: true });
+        for (const s of ex.scores) hinges.push({ a: panelId, p: tf(s.a), q: tf(s.b) });
+      }
+      // a flap on a sloped edge: rounding leaves a gap of under a millionth of a millimetre at its fold, and the outline
+      // then runs along the fold and cuts the flap off, so a hair of board is laid across the fold
+      const ties = ex.adds.length ? ex.scores.flatMap((s) => foldTie(s.a, s.b)) : [];
       if (square || !ex.adds.length) {
-        for (const ring of own.rings) for (const o of panelOutlines(p, notches, ring)) polys.push([toRing(o.map(tf))]);
-        for (const a of ex.adds) polys.push([toRing(a.map(tf))]);
+        for (const o of outs) polys.push([toRing(o.map(tf))]);
+        for (const a of [...ex.adds, ...ties]) polys.push([toRing(a.map(tf))]);
       } else {
         // turned by an angle that is not square: join the panel and its own additions (flaps, fold-over rim and liner)
         // in its exact local coordinates first, so rounding after the turn cannot leave hairline gaps between them
-        const local: Polygon[] = [...own.rings.flatMap((ring) => panelOutlines(p, notches, ring).map((o) => [toRing(o)] as Polygon)), ...ex.adds.map((a) => [toRing(a)] as Polygon)];
+        const local: Polygon[] = [...outs.map((o) => [toRing(o)] as Polygon), ...[...ex.adds, ...ties].map((a) => [toRing(a)] as Polygon)];
         for (const poly of safeUnion(local)) polys.push(poly.map((r) => toRing(r.slice(0, -1).map(([x, y]) => tf({ x, y })))) as Polygon);
       }
       for (const h of own.holes) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const h of [...ex.holes, ...ex.linerHoles]) contours.push({ op: 'cut', role: 'hole', contour: polygonContour(h.map(tf)), ref: { panelId } });
       for (const s of ex.scores) {
-        // a flap that folds away from the scored face (a lid's): perforated so it folds that way (the overhaul of 19
-        // November), unless the board is scored that way too (thin card, 18 December 2026; the Cut plan's choice)
-        if (s.toward && s.toward * faceOf(d, panelId, xf) < 0 && !scoresBackIn(d, matOf(d, panelId))) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
+        // a flap that folds away from the scored face (a lid's): perforated where the Cut plan's choice says so
+        if (backFoldOf(d) === 'perf' && s.toward && s.toward * faceOf(d, panelId, xf) < 0) contours.push(...perfContours(d, panelId, tf(s.a), tf(s.b), { panelId }));
         else contours.push({ op: 'score', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });
       }
       for (const s of ex.lines) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(tf(s.a), tf(s.b))] }, ref: { panelId } });
@@ -556,8 +612,10 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       if (!band || !gx) continue;
       const tf = (q: P2) => applyX(gx.xf, q);
       if (band.strip) polys.push([toRing(band.strip.map(tf))]);
+      for (const ln of band.scores) hinges.push({ a: band.parent, b: band.child, p: tf(ln.a), q: tf(ln.b) });
+      if (band.flat) hinges.push({ a: band.parent, b: band.child, p: tf(band.flat.a), q: tf(band.flat.b), flat: true });
       // a crease cut as a perforation or a cut-crease (milestone 85): dashes on the CUT layer instead of a score;
-      // left automatic, a fold that turns away from the scored face is perforated (a lid's rims fold outwards)
+      // left automatic, a fold that turns away from the scored face (a lid's rims) follows the Cut plan's choice
       const crease = creaseOf(d, c, gx.xf);
       const dash = crease ? lineDashes(matOf(d, band.child))[crease === 'perf' ? 'perf' : 'crease'] : null;
       for (const ln of band.scores)
@@ -566,6 +624,9 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const ln of band.cuts ?? []) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(tf(ln.a), tf(ln.b))] }, ref: { panelId: band.child, foldId: c.id } });
       for (const q of band.paths ?? []) contours.push(pathContour(q.pts.map(tf), q.closed, { panelId: band.child, foldId: c.id }));
     }
+    // boards that lie edge to edge without folding there: the union below swallows that edge, so it is cut as a line
+    const near = 2 * tOf(d, group[0].panelId) + 0.1;
+    const slits = laid.length ? netSlits(laid, hinges, near, Math.max(2, 1.5 * tOf(d, group[0].panelId))) : [];
     let merged: MultiPolygon = safeUnion(polys);
     // material joints remove past a corner (layer 7)
     const cutPolys: Polygon[] = [];
@@ -575,6 +636,13 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const k of throughRegions(d, panelId)) cutPolys.push([toRing(k.map((q) => applyX(xf, q)))]);
     }
     if (cutPolys.length) merged = safeDifference(merged, cutPolys);
+    if (slits.length) {
+      // the point of a narrow wedge between two parts that lies at a corner where they touch on past it: cut on
+      const points = slits.some((x) => x.corner) ? wedgePoints(merged) : [];
+      const cut = slits.filter((x) => !x.corner || points.some((q) => [x.a, x.b].some((v) => Math.hypot(v.x - q.x, v.y - q.y) < 0.03)));
+      const at = (x: Slit) => outlineEnds(x, cut, hinges.filter((h) => !h.flat), merged, near);
+      for (const x of cut) contours.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(...at(x))] }, ref: { panelId: x.panel } });
+    }
     // 4d(ii): a strip bent all round, keyed in the middle of the wall it starts from: that wall's first half goes on
     // after the closing band, so the strip starts and ends in the middle of a straight wall
     {

@@ -29,6 +29,8 @@ export const BREAKS = new Set([
   'val.lineSplits',
   'val.flapHitsDividerEnd',
   'val.dustCollide',
+  // crossing dividers leaning both ways: they cannot be slid together
+  'val.crossLocked',
 ]);
 
 /** Problems an edit makes that are put right as it is made, as the student would: their fix changes nothing else. */

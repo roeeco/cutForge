@@ -22,7 +22,7 @@ import { outlineTargets, snapOutlinePoint, type OutlineSnap, type OutlineTargets
 import { SNAP_PX } from '../geom/types';
 import { fmtNum } from '../i18n';
 import { mmPerPx, StageHtml } from './widgets';
-import { NumField, Segmented } from '../ui/NumField';
+import { PolygonToolFields } from '../ui/PolygonToolFields';
 import { panelsCutBy } from '../model/through';
 import { STAGE } from './palette';
 import { frameMatrix, faceZ } from './three-geom';
@@ -687,39 +687,12 @@ export function PolygonToolCard() {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const mode = useStore((s) => s.polyMode);
-  const sides = useStore((s) => s.ngonSides);
-  const roundShape = useStore((s) => s.roundShape);
-  const roundCorner = useStore((s) => s.roundCorner);
   if (tool !== 'polygon') return null;
-  const set = useStore.getState().set;
   return (
     <div className="card poly-card" dir={uiDir()} data-testid="poly-card" data-mode={mode}>
       {/* the Shapes tool's menu chooses polygon corners or a regular polygon (milestone 75); the card keeps their settings */}
       <p className="kicker">{mode === 'round' || mode === 'rounded' || mode === 'line' ? t(`poly.mode.${mode}`) : t(mode === 'ngon' ? 'tool.regular' : 'tool.polygon')}</p>
-      {mode === 'ngon' && (
-        <div className="field stepper-row">
-          <span className="label">{t('poly.sides')}</span>
-          <button className="ghost" onClick={() => set({ ngonSides: Math.max(3, sides - 1) })} aria-label="−" data-testid="ngon-minus" disabled={sides <= 3}>
-            −
-          </button>
-          <output data-testid="ngon-sides">{sides}</output>
-          <button className="ghost" onClick={() => set({ ngonSides: Math.min(12, sides + 1) })} aria-label="+" data-testid="ngon-plus" disabled={sides >= 12}>
-            +
-          </button>
-        </div>
-      )}
-      {mode === 'round' && (
-        // milestone 62: a circle, a four-centre oval or a stadium filling the dragged box
-        <Segmented
-          label={t('round.shape')}
-          value={roundShape}
-          options={(['circle', 'oval', 'stadium'] as const).map((x) => ({ value: x, label: t(`round.${x}`), testId: `round-${x}` }))}
-          onChange={(v) => set({ roundShape: v as 'circle' | 'oval' | 'stadium' })}
-        />
-      )}
-      {mode === 'rounded' && <NumField label={t('round.corner')} value={roundCorner} unit={t('unit.mm')} min={0.5} max={500} onCommit={(v) => set({ roundCorner: v })} testId="round-corner" />}
-      {/* how to draw is the stage's hint at the bottom; the card keeps what the hint does not say */}
-      {mode === 'click' && <p className="note">{t('poly.help.click')}</p>}
+      <PolygonToolFields />
     </div>
   );
 }

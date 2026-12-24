@@ -745,6 +745,38 @@ function placeFlaps(P: Polyhedron, b: Pass, live: PEdge[], flap: (e: PEdge) => n
   return { flapOn, flapDepth, flapTaper, flapTaperB, flapInset, flapInsetB, dropped };
 }
 
+/**
+ * The flaps of the net that was chosen, set in at a corner where a crease slid a neighbour's face over them (by up to
+ * about a thickness): the flap starts where that face ends, rather than losing a wedge of its corner under it. Its top
+ * edge stays where it was, so it only ever gets smaller and nothing the net was tested for changes. One that no small
+ * inset clears is left as it is.
+ */
+function clearCorners(P: Polyhedron, b: Pass & { flaps: Flaps }, clear: number) {
+  if (!(clear > 0)) return;
+  const F = b.flaps;
+  for (const I of b.islands) {
+    const rings = I.faces.map((k) => P.faces[k].outer.map((p) => ap(I.xf.get(k)!, p)));
+    const boxes = rings.map(bbox), cvx = rings.map(convex);
+    for (const [key, on] of Object.entries(F.flapOn)) {
+      const e = P.edges[key], xf = I.xf.get(on);
+      if (!e || !xf) continue;
+      const ia = F.flapInset[key] ?? 0, ib = F.flapInsetB[key] ?? 0, ta = F.flapTaper[key], tb = F.flapTaperB[key];
+      const covered = (a: number, c: number) => {
+        const r = flapRing(P, e, on, F.flapDepth[key], xf, ta - (a - ia), tb - (c - ib), a, c), bb = bbox(r);
+        return rings.reduce((s, q, i) => s + (I.faces[i] === on || boxApart(boxes[i], bb, 1e-3) ? 0 : overlapArea(q, r, cvx[i])), 0);
+      };
+      if (covered(ia, ib) <= 1e-3) continue;
+      const steps = [0.5, 1, 1.5, 2].map((k) => k * clear);
+      // the least taken off that clears it
+      const tries = [0, ...steps].flatMap((x) => [0, ...steps].map((y) => [x, y])).filter(([x, y]) => x + y > 0).sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+      const got = tries.find(([x, y]) => x <= ta && y <= tb && x + y <= e.len / 4 && covered(ia + x, ib + y) <= 1e-3);
+      if (!got) continue;
+      if (got[0]) (F.flapInset[key] = ia + got[0]), (F.flapTaper[key] = ta - got[0]);
+      if (got[1]) (F.flapInsetB[key] = ib + got[1]), (F.flapTaperB[key] = tb - got[1]);
+    }
+  }
+}
+
 /** Unfold a solid (see the file's head). */
 export function unfold(P: Polyhedron, spec: UnfoldSpec): Unfolding {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -863,6 +895,7 @@ export function unfold(P: Polyhedron, spec: UnfoldSpec): Unfolding {
   const islands = b.islands.map((I) => I.faces.slice().sort()).sort((x, y) => y.length - x.length || (x[0] < y[0] ? -1 : 1));
   if (islands.length > 1) issues.push({ kind: 'split', n: islands.length, why: Object.values(fixed).includes('cut') && b.why.size === 0 ? 'fixed' : b.why.has('sheet') ? 'sheet' : 'overlap' });
   for (const k of b.flaps.dropped) issues.push({ kind: 'flapDropped', edge: k });
+  clearCorners(P, b, spec.clearance ?? 0);
   const { flapOn, flapDepth, flapTaper, flapTaperB, flapInset, flapInsetB } = b.flaps;
   const place: Record<FaceKey, Xform2> = {};
   for (const I of b.islands) for (const [k, t] of I.xf) place[k] = { tx: t.tx, ty: t.ty, rot: Math.atan2(t.s, t.c) };

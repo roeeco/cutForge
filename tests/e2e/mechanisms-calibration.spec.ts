@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 test('a Book wheel owns its artwork and trial turning stays out of the saved Book', async ({ page }) => {
   await page.addInitScript(() => {
@@ -34,13 +35,14 @@ test('a Book wheel owns its artwork and trial turning stays out of the saved Boo
 
 test('calibration downloads a numbered test, previews a snapshot and applies it in one undo', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await page.evaluate(() => {
     const app = (window as any).__cutforge;
     app.store.getState().apply((design: any) => app.ops.addRootPanel(design, 0, 0, 60, 40));
   });
   await page.getByTestId('material-pill').click();
+  await unfold(page, 'drawer-calibration-head');
   await page.getByRole('button', { name: 'Calibrate material' }).click();
   const dialog = page.getByRole('dialog', { name: 'Calibrate material' });
   await dialog.getByLabel('Thickness 1', { exact: true }).fill('3');

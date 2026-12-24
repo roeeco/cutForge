@@ -1,6 +1,7 @@
 // BUGFIX_PLAN B4: a design the editor cannot draw shows a recovery card (Undo,
 // Reload the last good version) instead of a blank app, and is never autosaved.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const panels = (page: Page) => S(page, () => Object.keys((window as any).__cutforge.store.getState().design.panels).length);
@@ -15,7 +16,7 @@ const breakDesign = (page: Page) =>
 
 test('a design that cannot be drawn shows the recovery card, and is never saved', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const dismiss = page.getByTestId('tour-nudge-dismiss');
   if (await dismiss.isVisible().catch(() => false)) await dismiss.click();

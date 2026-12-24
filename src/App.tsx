@@ -18,7 +18,7 @@ import { MissionPanel } from './easy/InsideUI';
 import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
-import { LazySculptView, LazyShapesMissionCard, LazyShapesOutliner, LazySketchView, LazySolidStatsBar } from './sculpt/ui/lazy';
+import { LazySculptView, LazyShapesMissionCard, LazyShapesOutliner, LazySketchView, LazySolidStatsBar, preloadSketchView } from './sculpt/ui/lazy';
 import { isSculpture, shapeViewHosts } from './sculpt/ops';
 import { isShapesMissionId } from './sculpt/missionDefs';
 import { loadShapes, registerOutcomeLoader } from './sculpt/load';
@@ -110,6 +110,7 @@ export function App() {
     const h = setTimeout(() => {
       // (fetched through the parts themselves, so the first switch to each renders at once, not a blank screen)
       for (const part of [Plan2D, NetView, ExportDialog, GuidedApp]) part.preload().catch(() => {});
+      preloadSketchView().catch(() => {});
     }, 0);
     return () => clearTimeout(h);
   }, [loaded, phone, popup]);

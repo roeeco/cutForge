@@ -173,8 +173,8 @@ test('Build from shapes: Face Edit toggle underneath card gates face editing and
   await page.getByTestId('fit-view').click();
   await expect.poll(() => page.evaluate(() => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
 
-  // Unified Layerling-style gizmo: Move, Lift, Scale, and Rotate handles are all present at once
-  await expect.poll(() => page.evaluate(() => {
+  // One job's handles at a time (WORKSHOP_CONTROLS_PLAN.md): 1 Move, 2 Turn, 3 Size, as the strip beside the rail says
+  const shown = () => page.evaluate(() => {
     const h = (window as any).__cutforge.handleSculpt;
     return {
       pad: !!h('shape-gizmo-pad'),
@@ -183,7 +183,13 @@ test('Build from shapes: Face Edit toggle underneath card gates face editing and
       scaleX: !!h('scale-xx'),
       rotY: !!h('shape-gizmo-ring'),
     };
-  })).toEqual({ pad: true, lift: true, scaleTop: true, scaleX: true, rotY: true });
+  });
+  const none = { pad: false, lift: false, scaleTop: false, scaleX: false, rotY: false };
+  for (const [key, job, on] of [['2', 'turn', { rotY: true }], ['3', 'size', { scaleTop: true, scaleX: true }], ['1', 'move', { pad: true, lift: true }]] as const) {
+    await page.keyboard.press(key);
+    await expect(page.getByTestId(`xform-${job}`)).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(shown).toEqual({ ...none, ...on });
+  }
 
   // Toggle sits underneath the context card and starts OFF
   const modesBar = page.getByTestId('sculpt-card-modes');

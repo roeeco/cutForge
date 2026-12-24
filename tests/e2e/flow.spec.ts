@@ -1,7 +1,7 @@
 // The brief's end-to-end flow (POLYGONS_AND_CUTS.md §14): draw a polygon base,
 // extrude it, push-pull the height, cut through a corner, check the warnings
 // and the export check, then save, reload and get the same SVG.
-import { shapeTool, opPick, exportOptions } from './util';
+import { shapeTool, opPick, exportOptions, pickMaterial } from './util';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
@@ -28,7 +28,7 @@ test('polygon base → extrude → push-pull → cut through a corner → warnin
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
 
   // a polygon base: a typed 120 mm segment, a Shift-locked vertical one, an apex, back to the start

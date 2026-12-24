@@ -1,7 +1,7 @@
 // ONE_FRAME_PLAN.md U10: one finish. The Ready badge at every level, the Cut step's card with each problem, Show and
 // its fix, and the export dialog on the problems and Download with its options folded.
 import { test, expect, type Page } from '@playwright/test';
-import { pickLevel } from './util';
+import { pickLevel, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -10,7 +10,7 @@ test('a board too big for its sheet: the badge, the Cut card, its fix, and the d
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const nudge = page.getByTestId('tour-nudge-dismiss');
   if (await nudge.isVisible().catch(() => false)) await nudge.click();
@@ -54,9 +54,10 @@ test('a board too big for its sheet: the badge, the Cut card, its fix, and the d
 });
 
 test('Guided has the same badge, and its dot on Cut agrees with it', async ({ page }) => {
+  needsLevel('guided');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const nudge = page.getByTestId('tour-nudge-dismiss');
   if (await nudge.isVisible().catch(() => false)) await nudge.click();

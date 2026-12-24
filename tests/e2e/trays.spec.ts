@@ -1,6 +1,6 @@
 // Milestone 10: extrude a polygon base into a tray, change its height, open and close a side.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum } from './util';
+import { setNum, pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -10,7 +10,7 @@ test('card hexagon: extrude, one net, shared height, open a side and wall it aga
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
 
   // a regular hexagon base with the polygon tool
@@ -74,7 +74,7 @@ test('card hexagon: extrude, one net, shared height, open a side and wall it aga
 
 test('corrugated tray: tab-and-slot corners switched to through tabs on the tray card', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-corr-4').click();
+  await pickMaterial(page, 'corr-4');
   await page.getByTestId('start-go').click();
   const base = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -87,6 +87,7 @@ test('corrugated tray: tab-and-slot corners switched to through tabs on the tray
   });
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
   // corrugated glues its corners with flaps by default (the owner, 6 December): tabs and slots are chosen here
+  await unfold(page, 'tray-head');
   await expect(page.getByTestId('tray-corner-kind')).toHaveValue('glue');
   await page.getByTestId('tray-corner-kind').selectOption('tabslot');
   await expect(page.getByTestId('tray-corner-kind')).toHaveValue('tabslot');

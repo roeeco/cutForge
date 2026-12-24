@@ -2,13 +2,13 @@
 // marked with why, Wall and Lid as the grow preview (its ✓ makes the board), Flap's own row, More… to the card; Quick
 // build has three, Guided none; a joint's card shows its kinds as drawings.
 import { test, expect, type Page } from '@playwright/test';
-import { pickLevel } from './util';
+import { pickLevel, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 async function boxEdge(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-sentence').click();
   await expect(page.getByTestId('view3d')).toBeVisible();
   return S<string>(page, () => {
@@ -71,6 +71,7 @@ test('Workshop, plywood: Lid’s ✓ makes the box’s lid', async ({ page }) =>
 });
 
 test('Quick build has Wall, Lid and Flap; Guided has none', async ({ page }) => {
+  needsLevel('quick');
   await page.setViewportSize({ width: 1366, height: 768 });
   await boxEdge(page, 'card-0.5');
   await pickLevel(page, 'quick');

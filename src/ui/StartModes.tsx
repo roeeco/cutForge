@@ -11,7 +11,7 @@ export function StartModes() {
   const locked = useStore((s) => !!s.viewPrefs.modeLocked);
   // the help without its level's name before it (*Workshop: every tool…*)
   const help = t(MODE_HELP[mode]).replace(/^[^:]+:\s*/, "");
-  // one level offered (easy/mode.ts OFFERED_LEVELS): nothing to switch
+  // one level offered (easy/offered.ts OFFERED_LEVELS): nothing to switch
   if (locked || levels().length < 2) return null;
   return (
     <div className="start-modes" data-testid="start-modes">

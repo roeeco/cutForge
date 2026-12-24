@@ -1,5 +1,6 @@
 // Milestone 103 (DIELINE_DNA_PLAN.md D0c): the 2D transform frame: side handles, keep proportions, typed pills.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const shape = (page: Page) => S<any>(page, () => { const s = (window as any).__cutforge.store.getState(); const p = s.design.panels[s.soloPanel]; return { ...p.details[0] }; });
@@ -17,7 +18,7 @@ const soloPt = (page: Page, x: number, y: number) =>
 
 async function setup(page: Page) {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await S(page, () => {
     const cf = (window as any).__cutforge;

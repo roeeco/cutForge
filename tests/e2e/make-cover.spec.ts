@@ -1,13 +1,14 @@
 // SHAPES_STUDIO_PLAN.md E1–E2: a made model must cover its shape. A cylinder standing on a box is made whole (its walls
-// glued on the box's top) and is ready to cut; a ring on boards leaves its inner walls out, which the cut step says,
-// naming the shape, and the 3D stage lights.
+// held on the box's top) and is ready to cut; so is a ring, made square in section. A face left out is said at the cut
+// step, naming the shape, and the 3D stage lights it.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 async function make(page: Page, shapes: [string, number, number, number, number][]) {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await S(page, async (list: [string, number, number, number, number][]) => {
@@ -16,6 +17,7 @@ async function make(page: Page, shapes: [string, number, number, number, number]
     st.apply((d: any) => list.forEach(([k, x, w, dd, h]) => addShape(d, primitiveShape(k, { x, z: 0, w, d: dd }, h))));
     st.select(null);
   }, shapes);
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => S<unknown>(page, () => (window as any).__cutforge.store.getState().assemble), { timeout: 60_000 }).toBeNull();
@@ -27,7 +29,7 @@ test('a cylinder on a box: every face made, ready to cut', async ({ page }) => {
   await make(page, [['box', 0, 120, 80, 70], ['cylinder', 30, 50, 50, 110]]);
   const d = await S<{ boards: number; boss: number; cover: unknown }>(page, () => {
     const d = (window as any).__cutforge.store.getState().design;
-    return { boards: d.order.length, boss: Object.values(d.connections).filter((c: any) => c.why === 'joint.why.boss').length, cover: d.make?.uncovered ?? null };
+    return { boards: d.order.length, boss: Object.values(d.connections).filter((c: any) => String(c.why).startsWith('joint.why.boss')).length, cover: d.make?.uncovered ?? null };
   });
   expect(d.boards).toBeGreaterThan(10);
   expect(d.boss).toBeGreaterThan(0);
@@ -36,23 +38,36 @@ test('a cylinder on a box: every face made, ready to cut', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('a ring on boards leaves its inner walls out: a problem that names it, lit in 3D', async ({ page }) => {
+test('a ring is made from boards, square in section, ready to cut', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await make(page, [['torus', 0, 140, 140, 40]]);
-  const u = await S<{ pct: number; faces: unknown[] } | null>(page, () => (window as any).__cutforge.store.getState().design.make?.uncovered ?? null);
-  expect(u).not.toBeNull();
-  expect(u!.pct).toBeLessThan(99);
-  expect(u!.faces.length).toBeGreaterThan(0);
+  // a top, a bottom, eight walls out and eight in
+  expect(await S<number>(page, () => (window as any).__cutforge.store.getState().design.order.length)).toBe(18);
+  await expect(page.getByTestId('ready-badge')).toHaveAttribute('data-ok', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('a face left out: a problem that names its shape, lit in 3D', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await make(page, [['box', 0, 120, 80, 70]]);
+  // Make covers every shape it offers now (tests/coverage.test.ts works out what is left out), so the record is set here
+  await S(page, () => {
+    const st = (window as any).__cutforge.store.getState();
+    const id = st.design.sculpt.order[0];
+    const face = (key: string, x: number) => ({ key: `${id}:${key}`, pts: [[x, 0, 40], [x, 0, -40], [x, 70, -40], [x, 70, 40]] });
+    st.apply((d: any) => void (d.make.uncovered = { pct: 75, faces: [face('+x', 60), face('-x', -60)] }));
+  });
   const badge = page.getByTestId('ready-badge');
   await expect(badge).toHaveAttribute('data-ok', 'false');
   await badge.click();
   const row = page.locator('[data-testid="ready-issue"][data-key="val.uncovered"]');
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText('Ring 1');
-  await expect(row).toContainText(`${u!.pct}%`);
+  await expect(row).toContainText('Box 1');
+  await expect(row).toContainText('75%');
   // the faces lit on the stage
-  expect(await S<number>(page, () => (window as any).__cutforge.litFaces)).toBe(u!.faces.length);
+  await expect.poll(() => S<number>(page, () => (window as any).__cutforge.litFaces)).toBe(2);
   expect(errors).toEqual([]);
 });
 
@@ -75,7 +90,7 @@ const span = (page: Page) =>
 
 test('E3: the made model is framed, however far out the shapes were seen', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-loading')).toBeHidden({ timeout: 20_000 });
   await S(page, async () => {
@@ -88,6 +103,7 @@ test('E3: the made model is framed, however far out the shapes were seen', async
   await page.mouse.move(700, 450);
   for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 600);
   await page.waitForTimeout(400);
+  await page.getByTestId('make-open').click();
   await page.getByTestId('make-boards').click();
   await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => S<unknown>(page, () => (window as any).__cutforge.store.getState().assemble), { timeout: 60_000 }).toBeNull();

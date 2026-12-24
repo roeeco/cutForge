@@ -1,6 +1,7 @@
 // PLYWOOD_PRESETS_PLAN.md §6 (P1): on plywood the first word lists its cards in seven groups, a merged card's kinds
 // under its own word; the design card's Kind switch reaches a merged kind on another structure.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
@@ -11,7 +12,7 @@ test('plywood lists seven groups, and the organiser switches to a scoop tray', a
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('cutforge'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
   await page.goto('/');
   await expect(page.getByTestId('material-dialog')).toBeVisible();
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('sen-structure').click();
   const list = page.getByTestId('sen-structure-list');
   await expect(list.getByTestId('sen-structure-group').first()).toBeVisible({ timeout: 60_000 });
@@ -24,6 +25,7 @@ test('plywood lists seven groups, and the organiser switches to a scoop tray', a
   const head = page.getByTestId('settings-head-template');
   await expect(head).toBeVisible({ timeout: 15_000 });
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await unfold(page, 'variant-change');
   await expect(page.getByTestId('variant-dividerTray')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
   await page.getByTestId('variant-scoopTray').click();
   await expect(page.getByTestId('variant-scoopTray')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });

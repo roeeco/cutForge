@@ -14,7 +14,11 @@ type Box = { minX: number; maxX: number; minY: number; maxY: number };
 
 export type SnapContext = { points: P2[]; boxes: Box[]; panel: Box };
 
-export function snapContext(d: Design, panelId: string, exclude: Set<string>): SnapContext | null {
+/**
+ * `boards`: where the other boards meet this face (its onion skin), where the view shows them: their corners, sides and
+ * middles are lined up with, and a shape is centred between two of them as between two shapes.
+ */
+export function snapContext(d: Design, panelId: string, exclude: Set<string>, boards: { pts: P2[] }[] = []): SnapContext | null {
   const p = d.panels[panelId];
   if (!p) return null;
   const points: P2[] = [];
@@ -52,6 +56,18 @@ export function snapContext(d: Design, panelId: string, exclude: Set<string>): S
       boxes.push(b);
       boxPts(b);
     }
+  }
+  for (const o of boards) {
+    if (o.pts.length < 3) continue;
+    const xs = o.pts.map((q) => q.x), ys = o.pts.map((q) => q.y);
+    const b = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    // one that leans across the face has its own corners; its box is only room it takes
+    o.pts.forEach((q, i) => {
+      const r = o.pts[(i + 1) % o.pts.length];
+      points.push({ x: q.x, y: q.y }, { x: (q.x + r.x) / 2, y: (q.y + r.y) / 2 });
+    });
+    points.push({ x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
+    boxes.push(b);
   }
   // a through-cut being moved or resized: the panels in its path, seen in its own plane
   const through = [...exclude].map((id) => p.details.find((dt) => dt.id === id)).find((dt) => dt?.op === 'cut' && dt.through);

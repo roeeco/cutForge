@@ -1,9 +1,10 @@
 // A board placed on another, turned about all three axes (the owner, 5 December 2026: "rotate added boards and dividers
 // in all axes (gizmo needs an update as well)"): besides its turn on its host, it rolls (one end lifted, pivoting on
 // the other) and tilts (a standing board leans on its bottom line; a flat one lifts its back or front), never sinking
-// into its host; a divider only leans, and not one crossing another.
+// into its host; a divider only leans, and one crossing another only on
+// plywood or thick corrugated (22 December 2026; what the slots do then: leaningCross.test.ts).
 import { describe, expect, it } from 'vitest';
-import { addDividerLine, addPlacedPanel, addRootPanel, autoConnect, createDesign, dividerCrossing, growPanel, setPlacedTurn, solve } from '../src/model/ops';
+import { addDividerLine, addPlacedPanel, addRootPanel, autoConnect, createDesign, dividerCrossing, growPanel, leanBlocked, setPlacedTurn, solve } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
 import { frameNormal, matDir, toWorld } from '../src/model/frame';
 import { TURN_MAX } from '../src/model/turn';
@@ -117,8 +118,8 @@ describe('the turn itself', () => {
 
 describe('a divider', () => {
   /** A 160 × 110 box with walls. */
-  function box() {
-    const d = createDesign(PLY);
+  function box(m = PLY) {
+    const d = createDesign(m);
     const base = addRootPanel(d, 0, 0, 160, 110);
     for (const e of [0, 1, 2, 3]) growPanel(d, base, e, { height: 50, angle: 90, dir: 'up', kind: 'finger' });
     autoConnect(d);
@@ -139,13 +140,15 @@ describe('a divider', () => {
     expect(d.panels[a].place!.roll).toBeUndefined();
   });
 
-  it('not one crossing another in half-slots', () => {
-    const { d, base } = box();
+  it.each([['ply-3', true], ['corr-4', true], ['corr-1.6', false], ['card-0.5', false]])('one crossing another in half-slots, on %s: %s', (m, leans) => {
+    const { d, base } = box(MATERIALS.find((x) => x.id === m)!);
     const a = addDividerLine(d, base, { x: 60, y: 10 }, { x: 60, y: 100 }, 35)!;
     addDividerLine(d, base, { x: 10, y: 50 }, { x: 150, y: 50 }, 35);
     solve(d);
     autoConnect(d);
     expect(dividerCrossing(d, a)).toBe(true);
-    expect(setPlacedTurn(d, a, { tilt: 15 })).toBe(false);
+    expect(leanBlocked(d, a)).toBe(!leans);
+    expect(setPlacedTurn(d, a, { tilt: 15 })).toBe(leans);
+    expect(d.panels[a].place!.tilt).toBe(leans ? 15 : undefined);
   });
 });

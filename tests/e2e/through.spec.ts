@@ -1,5 +1,5 @@
 // Milestone 12: through-cuts drawn on the stage, with the live "Cuts N panels" preview.
-import { shapeTool, opPick } from './util';
+import { shapeTool, opPick, pickMaterial } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -9,7 +9,7 @@ const panelPt = (page: Page, id: string, x: number, y: number, top = true) => S<
 
 async function start(page: Page) {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
 }
 
@@ -48,13 +48,17 @@ test('a through-cut chamfer: live count while drawing, every panel updates, link
   let d = await design(page);
   const cut = d.panels[front].details[0];
   expect(cut.through).toBe(true);
-  // the shape card says so too
-  await expect(page.getByTestId('detail-through')).toBeChecked();
+  // the shape card says so too; the choice beside the tool is the drawn shape's while it waits for its ✓
+  await expect(page.getByTestId('op-through')).toBeChecked();
   await expect(page.getByTestId('detail-through-count')).toHaveText('Cuts 2 panels');
 
   // the op row: Engrave hides the through toggle
   await opPick(page, 'engrave');
   await expect(page.getByTestId('op-through')).toHaveCount(0);
+  expect((await design(page)).panels[front].details[0].op).toBe('engrave');
+  await opPick(page, 'cut');
+  if (!(await page.getByTestId('op-through').isChecked())) await page.getByTestId('op-through').click();
+  expect((await design(page)).panels[front].details[0]).toMatchObject({ op: 'cut', through: true });
   // ✓ keeps the cut and goes back to Select (milestone 30)
   await page.getByTestId('ghost-ok').click();
 

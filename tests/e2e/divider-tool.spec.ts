@@ -3,6 +3,7 @@
 // *Divide box…* over a box shows rows × columns before ✓; a divider's card makes its row N equal compartments and
 // repeats it; Ctrl+D, Ctrl+C / Ctrl+V and the arrow keys work on a selected divider.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -14,7 +15,7 @@ const past = (page: Page) => S<number>(page, () => (window as any).__cutforge.st
 async function tray(page: Page, lang: 'en' | 'he' = 'en'): Promise<string> {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const base = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -119,6 +120,7 @@ test("a divider's card and keys: N compartments in its row, Repeat, Ctrl+D, Ctrl
   await expect(page.getByTestId('div-row-n')).toHaveText('3');
   expect(dividers(await design(page), base)).toHaveLength(2);
   // Repeat: a copy beside it, selected
+  await unfold(page, 'divider-more-head');
   await page.getByTestId('div-repeat').click();
   d = await design(page);
   expect(dividers(d, base)).toHaveLength(3);

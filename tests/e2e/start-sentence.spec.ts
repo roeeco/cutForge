@@ -1,6 +1,6 @@
 // Milestone 98 (SENTENCE_BUILDER_PLAN.md S5): the welcome screen's step 2 is Blank design or the sentence.
 import { test, expect, type Page } from '@playwright/test';
-import { chooseWord } from './util';
+import { chooseWord, pickMaterial } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 const MATS = ['card-0.5', 'corr-1.6', 'corr-4', 'ply-3'];
@@ -15,7 +15,7 @@ async function fresh(page: Page) {
 test('Blank design still gives an empty design in each material', async ({ page }) => {
   for (const m of MATS) {
     await fresh(page);
-    await page.getByTestId(`mat-${m}`).click();
+    await pickMaterial(page, m);
     await page.getByTestId('start-go').click();
     const d = await design(page);
     expect(d.material.id).toBe(m);
@@ -40,7 +40,7 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   };
   // a fresh launch, in card: the material shows in the top bar's material control and on the card
   await fresh(page);
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   await blank();
   await expect(page.getByTestId('material-pill')).toContainText('Card 0.5 mm');
@@ -62,7 +62,7 @@ test('Start blank opens the 3D stage with the first board’s card from any star
   await S(() => (window as any).__cutforge.store.getState().setTool('rect'));
   await page.getByTestId('project-menu').click();
   await page.getByTestId('new-design').click();
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await blank();
   await expect(page.getByTestId('material-pill')).toContainText('Plywood 3 mm');
@@ -99,7 +99,7 @@ test('Build from shapes opens the workbench on the 3D stage with Select, from th
   page.on('pageerror', (e) => errors.push(e.message));
   const state = () => page.evaluate(() => { const s = (window as any).__cutforge.store.getState(); return { view: s.view, tool: s.tool, kind: s.design.kind ?? null, sel: s.selection }; });
   await fresh(page);
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await page.evaluate(() => {
     const cf = (window as any).__cutforge;
@@ -109,7 +109,7 @@ test('Build from shapes opens the workbench on the 3D stage with Select, from th
   await page.evaluate(() => (window as any).__cutforge.store.getState().setTool('rect'));
   await page.getByTestId('project-menu').click();
   await page.getByTestId('new-design').click();
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('tpl-shapes').click();
   await expect(page.getByTestId('sculpt-view')).toBeVisible();
   expect(await state()).toMatchObject({ view: '3d', tool: 'select', kind: 'waffle', sel: null });
@@ -123,7 +123,7 @@ test(`every structure the sentence lists starts, in every material that lists it
   test.setTimeout(1_200_000);
   {
     await fresh(page);
-    await page.getByTestId(`mat-${m}`).click();
+    await pickMaterial(page, m);
     // the sentence checks its words again for the material first (a click while it does was lost, under load)
     await expect(page.getByTestId('sen-out')).not.toHaveText(/Checking/, { timeout: 15_000 });
     await page.getByTestId('sen-structure').click();
@@ -134,7 +134,7 @@ test(`every structure the sentence lists starts, in every material that lists it
     if (m === 'ply-3') expect(ids).not.toContain('carton');
     for (const id of ids) {
       await fresh(page);
-      await page.getByTestId(`mat-${m}`).click();
+      await pickMaterial(page, m);
       await chooseWord(page, 'structure', `${id}`);
       // a named style (milestone C1) is a structure with some of its words set
       const want = await page.getByTestId('sentence').getAttribute('data-structure');
@@ -150,7 +150,7 @@ test(`every structure the sentence lists starts, in every material that lists it
 
 test('a change of material after the sentence is filled in keeps what it can and notes the rest', async ({ page }) => {
   await fresh(page);
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('sen-structure').click();
   // milestone 146: on card a carton at its own words is the snap-lock style, listed once under that name
   await expect(page.getByTestId('sen-structure-opt-carton')).toHaveCount(0);
@@ -159,7 +159,7 @@ test('a change of material after the sentence is filled in keeps what it can and
   await page.getByTestId('sen-width').fill('90');
   await page.getByTestId('sen-width').press('Enter');
   await expect(page.getByTestId('sen-width')).toHaveValue('90');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'box');
   await expect(page.getByTestId('sen-width')).toHaveValue('90');
   await expect(page.getByTestId('sen-clause-lid')).toBeVisible();

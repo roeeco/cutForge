@@ -1,5 +1,6 @@
 // Milestone 104 (DIELINE_DNA_PLAN.md D0b-2): edit outlines in the 2D view, double-clicked into.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const soloPt = (page: Page, x: number, y: number) =>
@@ -29,7 +30,7 @@ for (const lang of ['en', 'he'] as const) {
   test(`a board's window and the board itself, edited in 2D (${lang})`, async ({ page }) => {
     await page.goto('/');
     if (lang === 'he') await page.getByTestId('lang-toggle-dialog').click();
-    await page.getByTestId('mat-ply-3').click();
+    await pickMaterial(page, 'ply-3');
     await page.getByTestId('start-go').click();
     const id = await S<string>(page, () => {
       const cf = (window as any).__cutforge;
@@ -86,7 +87,7 @@ for (const lang of ['en', 'he'] as const) {
 
 test('from the cut plan, a double-click on a shape opens it in 2D already being edited', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await S(page, () => {
     const cf = (window as any).__cutforge;

@@ -5,8 +5,9 @@ import type { Design, MaterialProfile, P2 } from '../model/types';
 import { boardClip, hasPrints, piecePrints, printClip, printInPiece } from '../model/prints';
 import { bridgeWidth, withBridges } from './bridges';
 import type { Contour, TaggedContour } from '../geom/types';
-import { applyX, flattenContour, pointInPolygon, xformContour } from '../geom/vec';
+import { applyX, flattenContour, L, pointInPolygon, xformContour } from '../geom/vec';
 import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
+import { bufferContour, gapLines } from './buffer';
 import { offsetContour } from './offset';
 import { refitArcs } from '../geom/arcfit';
 import { pieceLabel } from './label';
@@ -47,7 +48,11 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
     return { minX, minY, maxX, maxY };
   });
   let ok = true;
-  const out = contours.map((c) => {
+  const gaps: TaggedContour[] = [];
+  // a folded net (a fold is scored, or cut in dashes): its parts may touch, or pass closer than the kerf (a flat board
+  // cut to fit has no business to)
+  const net = contours.some((c) => !c.contour.closed && (c.op === 'score' || (c.op === 'cut' && !!c.ref?.foldId)));
+  const out = contours.flatMap((c): TaggedContour | TaggedContour[] => {
     // an open cut line (a living hinge's slit, milestone 63) is shortened by half the kerf at each end, so it cuts its drawn length
     if (c.op === 'cut' && !c.contour.closed) return { ...c, contour: shortenOpen(c.contour, kerf / 2) };
     const i = cuts.indexOf(c);
@@ -59,14 +64,19 @@ export function compensatePiece(contours: TaggedContour[], kerf: number): { cont
       return probe.x >= b.minX && probe.x <= b.maxX && probe.y >= b.minY && probe.y <= b.maxY && pointInPolygon(probe, p);
     }).length;
     const grow = depth % 2 === 0;
+    // (a shape cut out of a board is the maker's own, and a bend's pattern is made to its size: left as drawn, and
+    // refused where the beam cannot follow it)
+    const parts = net && !c.ref?.detailId && !c.ref?.pattern;
     const r: Contour | null = offsetContour(c.contour, grow ? kerf / 2 : -kerf / 2);
-    if (!r) {
+    if (!r && !parts) {
       ok = false;
       return c;
     }
-    return { ...c, contour: r };
+    const rings = r ? [{ contour: r, hole: !grow }] : bufferContour(c.contour, kerf / 2, !grow);
+    if (parts) for (const [p, q] of gapLines(c.contour, rings.map((x) => x.contour), kerf / 2, !grow)) gaps.push({ op: 'cut', role: 'line', contour: { closed: false, segs: [L(p, q)] }, ref: c.ref });
+    return rings.map((x) => ({ ...c, role: x.hole === !grow ? c.role : x.hole ? 'hole' : 'outer', contour: x.contour }));
   });
-  return { contours: out, ok };
+  return { contours: gaps.length ? [...out, ...gaps] : out, ok };
 }
 
 /** An open chain of straight segments with `k` mm taken off each end (a chain shorter than 2k is left as it is). */

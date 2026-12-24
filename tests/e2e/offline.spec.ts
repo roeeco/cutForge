@@ -1,12 +1,12 @@
 // With the network disabled after load, a student can design, save the
 // project file and download SVG and DXF.
-import { drawBoard, exportOptions } from './util';
+import { drawBoard, exportOptions, pickMaterial } from './util';
 import { test, expect } from '@playwright/test';
 
 test('works offline after load', async ({ page, context }) => {
   const requests: string[] = [];
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   // the parts loaded when first used (cut plan, download dialog) are fetched once the editor is up
   await page.waitForLoadState('networkidle');

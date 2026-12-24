@@ -2,7 +2,7 @@
 // edge takes a flap or a fold-over at its automatic length; the length and the fold are set on the card and with the
 // grown fold's handles on the stage; where two walls meet, a lip is there from the start.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum, settle } from './util';
+import { setNum, settle, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const flaps = (page: Page, id: string) => S<any[]>(page, (pid: string) => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design.panels[pid].edgeFlaps ?? [])), id);
@@ -12,7 +12,7 @@ const selected = (page: Page) => S<string>(page, () => (window as any).__cutforg
 async function setup(page: Page, lang: 'en' | 'he') {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   const b = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -72,7 +72,11 @@ for (const lang of ['en', 'he'] as const) {
     // on the stage: the length arrow and the hinge ring, as a grown fold has
     await settle(page);
     await expect.poll(() => S(page, () => (window as any).__cutforge.handleAt('end-len-e2'))).not.toBeNull();
+    // (the arrow with Size, the ring with Angle)
+    await page.keyboard.press('2');
     await expect.poll(() => S(page, () => (window as any).__cutforge.handleAt('end-hinge-e2'))).not.toBeNull();
+    await page.keyboard.press('3');
+    await expect.poll(() => S(page, () => (window as any).__cutforge.handleAt('end-len-e2'))).not.toBeNull();
     // click the arrow to type a length
     const at = (await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.handleAt('end-len-e2')))!;
     await page.mouse.click(at.x, at.y);

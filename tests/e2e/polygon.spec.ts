@@ -1,6 +1,7 @@
 // Milestone 8: the polygon tool (click corners and regular n-gon), outline
 // editing, and growing walls from polygon edges.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState())));
@@ -10,7 +11,7 @@ const panelPt = (page: Page, id: string, x: number, y: number) => S<{ x: number;
 
 async function start(page: Page, mat = 'ply-3') {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
 }
 
@@ -77,7 +78,8 @@ test('polygon base by clicks, n-gon, vertex editing and growing from a sloped ed
   await page.getByTestId('ngon-plus').click();
   await page.getByTestId('ngon-plus').click();
   await expect(page.getByTestId('ngon-sides')).toHaveText('8');
-  const c = await floorPt(page, -170, 0), r = await floorPt(page, -130, 0);
+  // on the floor in front, clear of the tool's options at the upper left
+  const c = await floorPt(page, -100, 110), r = await floorPt(page, -60, 110);
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();
   await page.mouse.move((c.x + r.x) / 2, c.y, { steps: 3 });
@@ -112,6 +114,6 @@ test('Hebrew polygon card is right-to-left', async ({ page }) => {
   await start(page);
   await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
   await page.keyboard.press('g');
-  await expect(page.getByTestId('poly-card')).toContainText('מצולע');
+  await expect(page.getByTestId('tool-fly')).toContainText('מצולע');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 });

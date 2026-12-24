@@ -147,6 +147,8 @@ export const FEATURES = {
   'stage.edges': 'show',
   /** A selected board's push-pull and size widgets. */
   'stage.panelWidgets': 'show',
+  /** *Move · Turn · Size* beside the rail, the stage showing one job's handles at a time (WORKSHOP_CONTROLS_PLAN.md). Where it is hidden, every handle shows. */
+  'stage.jobs': 'hide',
   /** The floor gizmo of a board lying on the floor. */
   'stage.floorGizmo': 'show',
   /** The gizmo of a placed (standing) board. */
@@ -258,6 +260,7 @@ export const GUIDED = {
   'export.kerf': 'auto',
   'stage.edges': 'hide',
   'stage.panelWidgets': 'hide',
+  'stage.jobs': 'hide',
   'stage.floorGizmo': 'hide',
   'stage.placedGizmo': 'hide',
   'stage.dividerButton': 'hide',

@@ -1,4 +1,4 @@
-import { answerDialog, exportOptions } from './util';
+import { answerDialog, exportOptions, pickMaterial } from './util';
 // Milestone 86 (LIDS_LINES_PROJECTS_PLAN.md §7.1, §8): designs kept in the browser, and two tabs on one design.
 import { test, expect, type Page } from '@playwright/test';
 
@@ -18,20 +18,25 @@ test('New keeps the open design; Your designs lists both, opens, duplicates, del
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await make(page, 'Box A');
   await page.getByTestId('project-menu').click();
   await page.getByTestId('new-design').click();
+  // after New the kept designs are folded under their heading, with a count
   await expect(page.getByTestId('library')).toBeVisible();
+  await expect(page.getByTestId('lib-card-0')).toHaveCount(0);
+  await page.getByTestId('lib-toggle').click();
   await expect(page.getByTestId('lib-card-0')).toContainText('Box A');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   await make(page, 'Box B');
   await page.getByTestId('project-menu').click();
   await page.getByTestId('menu-designs').click();
+  // *Your designs* opens with the list unfolded, and scrolls to it
   await expect(page.locator('[data-testid^="lib-card-"]')).toHaveCount(2);
   await expect(page.getByTestId('lib-card-0')).toContainText('Box B');
+  await expect(page.getByTestId('lib-card-0')).toBeInViewport();
   // open the older one
   await page.getByTestId('lib-open-1').click();
   await expect(page.getByTestId('library')).toHaveCount(0);
@@ -62,7 +67,7 @@ test('New keeps the open design; Your designs lists both, opens, duplicates, del
 
 test('a design changed in another tab is not overwritten: Reload or Keep mine', async ({ page, context }) => {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await make(page, 'Shared');
   const other = await context.newPage();
@@ -77,12 +82,12 @@ test('a design changed in another tab is not overwritten: Reload or Keep mine', 
 
 test('two designs moved into a project: grouped in the library; the download offers the whole project', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   await make(page, 'Board');
   await page.getByTestId('project-menu').click();
   await page.getByTestId('new-design').click();
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('start-go').click();
   await make(page, 'Tokens');
   await page.getByTestId('project-menu').click();

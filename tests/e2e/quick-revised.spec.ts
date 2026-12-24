@@ -4,7 +4,7 @@
 // across a box's top never makes a finger-jointed lid; a carton's card shows
 // Lid and Bottom and no other list; nothing Quick build hides is on screen.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE, exportOptions, openSettings } from './util';
+import { QUICK_STATE, needsLevel, exportOptions, openSettings, pickMaterial } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => (window as any).__cutforge.store.getState().design);
@@ -18,7 +18,7 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
 }
 async function start(page: Page, mat: string, lang: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   await S(page, (l: string) => (window as any).__cutforge.store.getState().setLang(l), lang);
   await S(page, () => (window as any).__cutforge.setCamera([0, 300, 260], [0, 0, 0]));
@@ -40,6 +40,7 @@ async function nothingHidden(page: Page) {
     await expect(page.getByTestId(id), id).toHaveCount(0);
 }
 
+needsLevel('quick');
 test.use({ storageState: QUICK_STATE });
 
 for (const lang of ['en', 'he'])
@@ -140,7 +141,7 @@ test.describe('Workshop', () => {
   test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
   test('the Lid section replaces the two buttons, with Arched; the lists and details are all there', async ({ page }) => {
     await page.goto('/');
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('start-go').click();
     const base = await S<string>(page, () => {
       const cf = (window as any).__cutforge;

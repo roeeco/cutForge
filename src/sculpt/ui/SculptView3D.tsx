@@ -3,7 +3,8 @@
 // ghost with a height arrow, ✓), size arrows, the 3D gizmo and groups.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, GizmoHelper, GizmoViewcube, Grid, OrbitControls } from '@react-three/drei';
+import { Edges, GizmoHelper, Grid } from '@react-three/drei';
+import { CubeOrtho, StageOrbit, useTurnStart, ViewCube } from '../../views/viewCube';
 import * as THREE from 'three';
 import { gridSnap, noSmartSnap, selectedShapeIds, shapeSel, useStore, useT } from '../../store/store';
 import type { Design, Quat, Sculpt, Shape3, V3 } from '../../model/types';
@@ -36,7 +37,7 @@ import { SketchLayer } from './SketchLayer';
 import { SketchMode, stageCamera } from './SketchCard';
 import { revolveBlocked } from '../sketch';
 import { outcomeOf, outcomeUi } from '../outcomes';
-import { activePartner, canGroup, groupSelected, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
+import { activePartner, canGroup, copyState, groupSelected, holdCopies, leaveGroup, lookAtWorkplane, pickPartner, stopPartner, toggleLocalAxes, toggleSculptOrtho, toggleSeeThrough } from './commands';
 import { upTo } from '../workplane';
 import { protractorReading } from '../protractor';
 import { FirstShapeCard } from './FirstShape';
@@ -146,54 +147,12 @@ function OverlapMesh({ m, matrix }: { m: Manifold; matrix: ReturnType<typeof par
   );
 }
 
-function MoveDeltaInput({ label, value, onCommit, testId }: { label: string; value: number; onCommit: (v: number) => void; testId: string }) {
-  const [text, setText] = useState(() => fmtNum(value, 1));
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (!editing) setText(fmtNum(value, 1));
-  }, [value, editing]);
-  const commit = (raw: string) => {
-    setEditing(false);
-    const v = evalNumber(raw, value);
-    if (v === null) return setText(fmtNum(value, 1));
-    if (Math.abs(v - value) > 1e-6) onCommit(v);
-    setText(fmtNum(v, 1));
-  };
-  return (
-    <label>
-      <span className="k">{label}</span>
-      <input
-        inputMode="decimal"
-        value={text}
-        onFocus={(e) => {
-          setEditing(true);
-          e.target.select();
-        }}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            commit(e.currentTarget.value);
-            e.currentTarget.blur();
-          } else if (e.key === 'Escape') {
-            setText(fmtNum(value, 1));
-            setEditing(false);
-            e.currentTarget.blur();
-          }
-          if (e.key !== 'Tab') e.stopPropagation();
-        }}
-        data-testid={testId}
-      />
-    </label>
-  );
-}
-
 /**
- * Layerling-inspired unified 3D transform gizmo: floor move pad + X/Z arrows, lift arrow above top center,
- * scale corner/side/top handles, and outer perimeter rotation handles all live together. Dragging any one
- * family temporarily hides the other two for an uncluttered view.
+ * The selected shapes' handles, one family at a time (Move · Turn · Size beside the rail, or 1, 2 and 3): the floor
+ * pad with its two arrows and the lift arrow; the three rings; or the frame's corners, sides and top with the sizes.
+ * All three at once were some twenty handles on one shape (WORKSHOP_CONTROLS_PLAN.md).
  */
-function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]; focusMode: 'move' | 'turn' | 'size' }) {
+function ShapeHandles({ d, ids, focusMode }: { d: Design; ids: string[]; focusMode: 'move' | 'turn' | 'size' }) {
   const { camera, size } = useThree();
   const sc = d.sculpt!;
   const box = unionBox(ids.map((id) => worldBox(sc, id)));
@@ -210,20 +169,6 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
   } | null>(null);
   const dragDelta = useRef<V3>([0, 0, 0]);
   const cloneIds = useRef<string[] | null>(null);
-  const [activeOp, setActiveOp] = useState<null | 'move' | 'rotate' | 'scale'>(null);
-  const [lastMove, setLastMove] = useState<{ key: string; dx: number; dy: number; dz: number } | null>(null);
-  const selKey = ids.join(',');
-  useEffect(() => {
-    setLastMove(null);
-    setActiveOp(null);
-  }, [selKey]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLastMove(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   const sets = useRef<{ mov: Features; tgts: Features[] } | null>(null);
   if (!box) return null;
   const centre: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
@@ -244,8 +189,6 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
   ];
   const begin = (ev?: PointerEvent | null) => {
     if (startBox.current) return;
-    setLastMove(null);
-    setActiveOp('move');
     dragDelta.current = [0, 0, 0];
     cloneIds.current = ev?.altKey ? ids.map(() => newId('s')) : null;
     const base = st().txnBase ?? st().design;
@@ -266,29 +209,21 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
     startAxes.current = null;
     sets.current = null;
     cloneIds.current = null;
-    setActiveOp(null);
     showSnap(null);
     if (cancel) st().cancel();
     else {
       st().commit();
-      if (created && Math.hypot(dx, dy, dz) > 1e-4) st().select(shapeSel(created));
-      else if (Math.hypot(dx, dy, dz) > 1e-4) setLastMove({ key: selKey, dx, dy, dz });
+      if (created && Math.hypot(dx, dy, dz) > 1e-4) {
+        st().select(shapeSel(created));
+        // Ctrl+D then goes on at the same spacing
+        holdCopies(ids, created);
+      }
     }
   };
   const applyOff = (off: V3) => {
     const created = cloneIds.current;
     if (created) st().preview((dd) => void duplicateShapes(dd as Design, ids, off, created));
     else st().preview((dd) => moveShapes(dd as Design, ids, off));
-  };
-  const refineMove = (axis: 0 | 1 | 2, nextDisplay: number) => {
-    if (!lastMove) return;
-    const nextWorld = axis === 2 ? -nextDisplay : nextDisplay;
-    const curWorld = axis === 0 ? lastMove.dx : axis === 1 ? lastMove.dy : lastMove.dz;
-    const diff = nextWorld - curWorld;
-    if (Math.abs(diff) < 1e-6) return;
-    const off: V3 = [axis === 0 ? diff : 0, axis === 1 ? diff : 0, axis === 2 ? diff : 0];
-    st().apply((dd) => moveShapes(dd as Design, ids, off));
-    setLastMove({ ...lastMove, [axis === 0 ? 'dx' : axis === 1 ? 'dy' : 'dz']: nextWorld });
   };
   const tol = () => 10 * mmPerPx(camera, size.height, new THREE.Vector3(...at));
   const snapped = (t: V3, free: V3[], ev: PointerEvent | null): V3 => {
@@ -299,12 +234,9 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
     return r.t;
   };
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const hideMove = activeOp === 'rotate' || activeOp === 'scale';
-  const showDelta = !!(lastMove && lastMove.key === selKey && !activeOp);
-  const showDy = showDelta && Math.abs(lastMove.dy) > 1e-4;
   return (
     <>
-      {!hideMove && (
+      {focusMode === 'move' && (
         <>
           <Gizmo
             at={at}
@@ -333,7 +265,6 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
             }}
             onEnd={end}
             testId="shape-gizmo"
-            ringColor="#3a9a4a"
           />
           <Gizmo
             at={liftAt}
@@ -352,35 +283,11 @@ function UnifiedTransformGizmo({ d, ids, focusMode }: { d: Design; ids: string[]
             }}
             onEnd={end}
             testId="shape-lift"
-            ringColor="#d4543c"
           />
         </>
       )}
-      <RotateGizmo3D
-        d={d}
-        ids={ids}
-        unified
-        emphasized={focusMode === 'turn'}
-        hidden={activeOp === 'move' || activeOp === 'scale'}
-        onActiveChange={(on) => setActiveOp(on ? 'rotate' : null)}
-      />
-      <ScaleFrame
-        d={d}
-        ids={ids}
-        unified
-        showDims={focusMode === 'size'}
-        hidden={activeOp === 'move' || activeOp === 'rotate'}
-        onActiveChange={(on) => setActiveOp(on ? 'scale' : null)}
-      />
-      {showDelta && (
-        <StageHtml position={[centre[0], box.min[1], box.max[2] + 8]} zIndexRange={HTML_Z}>
-          <div className="move-delta-bar" dir="ltr" data-testid="move-delta-bar" onPointerDown={(e) => e.stopPropagation()}>
-            <MoveDeltaInput label="ΔX" value={lastMove.dx} onCommit={(v) => refineMove(0, v)} testId="move-dx" />
-            <MoveDeltaInput label="ΔZ" value={-lastMove.dz} onCommit={(v) => refineMove(2, v)} testId="move-dz" />
-            {showDy && <MoveDeltaInput label="ΔY" value={lastMove.dy} onCommit={(v) => refineMove(1, v)} testId="move-dy" />}
-          </div>
-        </StageHtml>
-      )}
+      {focusMode === 'turn' && <RotateGizmo3D d={d} ids={ids} />}
+      {focusMode === 'size' && <ScaleFrame d={d} ids={ids} />}
     </>
   );
 }
@@ -747,7 +654,7 @@ function FloatingHoleCombine({ d, ids }: { d: Design; ids: string[] }) {
         title={`${t('sculpt.combineCut')} (Ctrl+G)`}
         data-testid="stage-combine-hole"
       >
-        <Icon name="group" size={14} /> {t('sculpt.combineSimple')}
+        <Icon name="group" size={18} /> {t('sculpt.combineSimple')}
       </button>
     </StageHtml>
   );
@@ -1119,8 +1026,9 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
     // P2: picking a second shape with a click, no key held
     if (pickPartner(id)) return;
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
-    // Face Edit mode: clicking any solid shape's face selects that face (highlighting it) and opens FaceCard.
-    if (sidesOn(id)) {
+    // Face Edit mode: clicking any solid shape's face selects that face (highlighting it) and opens FaceCard. Shift or
+    // Ctrl adds the shape to the selection there too, as everywhere else on the stage.
+    if (sidesOn(id) && !additive) {
       const pick = sideAt(e, id);
       const x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY;
       const up = (ev: PointerEvent) => {
@@ -1205,7 +1113,7 @@ function SculptScene({ onMarquee }: { onMarquee: (r: MarqueeRect | null) => void
         </group>
       )}
       {ui.stage === 'shape' && tool === 'select' && !faceMode && anyUnlocked && !!ids.length && !ghostIds.length && !ui.carrying && (
-        <UnifiedTransformGizmo d={d} ids={ids} focusMode={ui.xform} />
+        <ShapeHandles d={d} ids={ids} focusMode={ui.xform} />
       )}
       {ui.stage === 'shape' && ui.carrying && !!ids.length && !ghostIds.length && <CarryLayer ids={ids} />}
       {ui.stage === 'shape' && ui.alignMode && ids.length >= 2 && !ghostIds.length && (
@@ -1369,6 +1277,18 @@ function glide(T: number, fn: (k: number) => void) {
   tick();
 }
 
+/** Whether every corner of a box is on screen, `margin` pixels inside the view's edges. */
+function boxInView(rig: Rig, box: Box3, margin: number): boolean {
+  const { camera, size } = rig;
+  camera.updateMatrixWorld();
+  const mx = (2 * margin) / Math.max(1, size.width), my = (2 * margin) / Math.max(1, size.height);
+  for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    if (v.z > 1 || Math.abs(v.x) > 1 - mx || Math.abs(v.y) > 1 - my) return false;
+  }
+  return true;
+}
+
 /** How many pixels a box spans on screen (its diagonal, at its middle). */
 function screenSpan(rig: Rig, box: Box3): number {
   const c = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
@@ -1378,8 +1298,11 @@ function screenSpan(rig: Rig, box: Box3): number {
 /**
  * The camera: frames the sculpture when the design opens, frames the selection
  * (or everything) on the Frame button, and, while Follow is on, turns to what
- * was just selected: it becomes the point the view orbits, and the view moves
- * in when it is too small to work on (or out when it does not fit).
+ * was just selected when it is partly off screen: it becomes the point the view
+ * orbits, and the view moves in when it is too small to work on (or out when it
+ * does not fit). A selection already in view at a workable size leaves the view still
+ * when it is picked; the view comes round to it when the student starts to turn the
+ * view, so the turn is about the selection.
  */
 function FitRig({ signal }: { signal: number }) {
   const three = useThree() as unknown as Rig;
@@ -1459,6 +1382,10 @@ function FitRig({ signal }: { signal: number }) {
     const r = rig.current;
     const span = screenSpan(r, box);
     const room = Math.min(r.size.width, r.size.height);
+    // already on screen and not tiny: the view stays still, so the next shape clicked is where it was (a view that
+    // moved in on each pick made picking a second shape a chase, and hid it under the card). Frame (Home) still
+    // brings the selection to the middle and fills the view with it.
+    if (span >= 60 && span <= room * 0.9 && boxInView(r, box, 24)) return;
     // big enough to work on and it fits: only the orbit point moves to it
     if (span >= 150 && span <= room * 0.9) {
       const c = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
@@ -1473,6 +1400,31 @@ function FitRig({ signal }: { signal: number }) {
       });
     } else frameBox(r, box, { fill: 0.4, animate: true });
   }, [selKey, follow, ready, stage]);
+  // turning the view (a plain left drag on the stage) turns it about the selection: the orbit point glides to the
+  // selection's middle as the turn starts, the camera carried along so the turn itself is not disturbed. Picking a
+  // shape no longer moves the view (that made picking a second one a chase); this keeps the orbit about the pick.
+  useTurnStart(() => {
+    const st = useStore.getState();
+    const ids = selectedShapeIds(st.selection);
+    if (!ids.length || st.txnBase) return;
+    const box = boxOf(st.design, ids);
+    const c = rig.current.controls;
+    if (!box || !c) return;
+    const to = new THREE.Vector3((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
+    const from = c.target.clone();
+    if (from.distanceTo(to) < 1e-3) return;
+    const at = new THREE.Vector3();
+    glide(220, (k) => {
+      const rr = rig.current;
+      if (!rr.controls) return;
+      // move the orbit point and the camera by the same step, so the turn under way is kept
+      at.lerpVectors(from, to, k).sub(rr.controls.target);
+      rr.controls.target.add(at);
+      rr.camera.position.add(at);
+      rr.controls.update();
+      rr.invalidate();
+    });
+  }, ready && follow && stage === 'shape');
   return null;
 }
 
@@ -1665,6 +1617,7 @@ export function SculptView3D() {
     return !sh ? '' : sh.name || t('sculpt.named', { kind: t(`sculpt.kind.${sh.kind}` as 'sculpt.kind.box'), n: shapeNumber(s.design.sculpt!, sh.id) });
   });
   const faceMode = useStore((s) => !!s.sculpt.faceMode);
+  const copy = useStore(copyState);
   // the move hint names the card's *Combine with another shape*, shown only when there is another shape to combine with (S1)
   const combinable = useStore((s) => {
     const sc = s.design.sculpt;
@@ -1678,7 +1631,7 @@ export function SculptView3D() {
     if (!sc || ids.length < 2) return false;
     return ids.some((id) => sc.shapes[id] && !sc.shapes[id].hole) && ids.some((id) => sc.shapes[id] && !!sc.shapes[id].hole);
   });
-  const hint = faceMode && stage === 'shape' ? 'face.editBanner' : carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
+  const hint = faceMode && stage === 'shape' ? 'face.editBanner' : carrying ? 'sculpt.carryHint' : alignFacesState ? (alignFacesState.first ? 'sculpt.alignFacesSecond' : 'sculpt.alignFacesFirst') : alignMode ? 'sculpt.align3dHint' : prot ? 'sculpt.protractor' : picking ? 'sculpt.workplane' : ghost ? 'sculpt.hint.ghost' : tool === 'shapes' ? (magnet ? 'sculpt.hint.magnet' : 'sculpt.hint.shapes') : tool === 'sketch' ? 'sketch.hint.draw' : tool === 'radius' ? 'radius.hint' : stage === 'make' ? 'make.hint' : empty ? 'sculpt.empty' : copy ? (copy === 'ready' ? 'sculpt.hint.copyAgain' : 'sculpt.hint.copyNew') : nSel > 1 ? (mixedHoleSel ? 'sculpt.hint.multiHole' : 'sculpt.hint.multi') : nSel === 1 ? (xform === 'move' && !combinable ? 'sculpt.hint.moveOnly' : (`sculpt.hint.${xform}` as const)) : 'sculpt.hint.select';
   return (
     <div
       className="view3d sculpt-view"
@@ -1719,19 +1672,12 @@ export function SculptView3D() {
         <directionalLight position={[-400, 250, -300]} intensity={0.45} />
         <Grid position={[0, -0.08, 0]} args={[2, 2]} cellSize={10} cellThickness={0.6} cellColor={STAGE.gridMinor} sectionSize={50} sectionThickness={1} sectionColor={STAGE.gridMajor} fadeDistance={2600} fadeStrength={1.4} infiniteGrid raycast={() => null} />
         <OverlayContext.Provider value={overlay}>{ready && <SculptScene onMarquee={setMarquee} />}</OverlayContext.Provider>
-        <OrbitControls makeDefault enableDamping={false} />
+        <StageOrbit makeDefault enableDamping={false} />
         <GizmoHelper alignment={rtl ? 'bottom-left' : 'bottom-right'} margin={[82, 112]} renderPriority={1}>
-          <GizmoViewcube
-            faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]}
-            font='600 26px "Rubik UI", system-ui, sans-serif'
-            color="#ffffff"
-            hoverColor="#bdeee8"
-            textColor="#334155"
-            strokeColor="#94a3b8"
-            opacity={1}
-          />
+          <ViewCube faces={[t('cube.right'), t('cube.left'), t('cube.top'), t('cube.bottom'), t('cube.front'), t('cube.back')]} />
         </GizmoHelper>
         {ready && <FitRig signal={fit} />}
+        <CubeOrtho ortho={ortho} setOrtho={(o) => useStore.getState().setSculpt({ ortho: o })} />
         <SectionRig />
         <Invalidate />
         <ProjectHook />

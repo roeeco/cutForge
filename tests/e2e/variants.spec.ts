@@ -1,6 +1,7 @@
 // Milestone 151: the design card's variant switch. A reverse tuck carton's card shows the other tuck cartons as
 // pictures; picking the snap-lock makes the design one, in one undo step.
 import { test, expect } from '@playwright/test';
+import { unfold } from './util';
 
 test('a carton changes to another of its kind from the design card', async ({ page }) => {
   await page.goto('/');
@@ -19,6 +20,7 @@ test('a carton changes to another of its kind from the design card', async ({ pa
   const head = page.getByTestId('settings-head-template');
   await expect(head).toBeVisible({ timeout: 15_000 });
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await unfold(page, 'variant-change');
   const sw = page.getByTestId('variant-switch');
   await expect(sw).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('variant-rte')).toHaveAttribute('aria-checked', 'true');

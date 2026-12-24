@@ -1,13 +1,14 @@
 // 26 November: closing a box for good in Workshop (Fixed, every material), and joint kinds a design's construction
 // does not take greyed with why.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
 async function box(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
   return S<{ base: string; tray: string; back: string }>(page, () => {
     const { store, ops } = (window as any).__cutforge;
@@ -59,6 +60,7 @@ for (const mat of ['corr-1.6', 'corr-4', 'ply-3'])
     page.on('pageerror', (e) => errors.push(e.message));
     const { base } = await box(page, mat);
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
+    await unfold(page, 'lid-head');
     await page.getByTestId('lid-fixed').click();
     await expect(page.getByTestId('lid-section')).toHaveAttribute('data-lid', 'fixed');
     const d = await design(page);
@@ -74,7 +76,7 @@ test('a kind the construction does not take is greyed, with why: the settings ca
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   await S(page, () => (window as any).__cutforge.startTemplate('scoopTray', 'ply-3'));
   await S(page, () => (window as any).__cutforge.store.getState().select(null));

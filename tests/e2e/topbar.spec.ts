@@ -1,10 +1,10 @@
 // BUGFIX_PLAN U1: the top bar fits its window: nothing scrolls, and every button is inside the window and the bar.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE, WORKSHOP_STATE } from './util';
+import { QUICK_STATE, WORKSHOP_STATE, pickMaterial, needsLevel } from './util';
 
 async function start(page: Page, lang: 'en' | 'he', mode: 'workshop' | 'quick') {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const nudge = page.getByTestId('tour-nudge-dismiss');
   if (await nudge.isVisible().catch(() => false)) await nudge.click();
@@ -70,6 +70,7 @@ for (const [mode, state] of [['workshop', WORKSHOP_STATE], ['quick', QUICK_STATE
 // Guided's own bar (milestone 110): its steps are never folded into a menu, and Undo, Redo and the menu are on it
 for (const lang of ['en', 'he'] as const)
   test.describe(`guided ${lang}`, () => {
+    needsLevel('guided');
     test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided' }) }, { name: 'cutforge.lang', value: lang }, { name: 'cutforge.guidedDemo', value: '1' }] }] } });
     for (const size of SIZES)
       test(`${size.width} x ${size.height}`, async ({ page }) => {

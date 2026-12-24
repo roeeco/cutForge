@@ -2,6 +2,7 @@
 // slot's pictures; a tube refused on plywood says why; *Save as preset* keeps it, and the start screen offers it as a
 // card of its own that opens as the same record.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial, unfold } from './util';
 
 async function start(page: Page, mat: string, words: Record<string, unknown> = {}) {
   await page.evaluate(
@@ -44,7 +45,7 @@ test('a box made a preset of its own, saved, and started again from the start sc
   await page.evaluate(() => (window as any).__cutforge.store.getState().replaceDesign((window as any).__cutforge.store.getState().design, true));
   await page.evaluate(() => (window as any).__cutforge.store.setState({ needsMaterial: true }));
   await expect(page.getByTestId('my-presets')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('mat-card-0.5').click();
+  await pickMaterial(page, 'card-0.5');
   await page.getByTestId('my-preset-open-0').click();
   await expect.poll(() => page.evaluate(() => (window as any).__cutforge.store.getState().design.name)).toBe('Gusset tray');
   const corner = await page.evaluate(() => Object.values((window as any).__cutforge.store.getState().design.trays as Record<string, { cornerKind: string }>)[0].cornerKind);
@@ -56,6 +57,7 @@ test('a choice the engine refuses says why', async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).__cutforge);
   await start(page, 'ply-3');
   const tube = page.getByTestId('preset-opt-body-tube');
+  await unfold(page, 'preset-head-body');
   await expect(tube).toHaveAttribute('data-ok', 'false', { timeout: 30_000 });
   // greyed (aria-disabled), still clickable: it says why
   await tube.click({ force: true });

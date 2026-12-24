@@ -33,12 +33,12 @@ export function commonPlane(d: Design, ids: string[]): { surface: Surface } | { 
   return { why: 'notSameSurface' };
 }
 
-function surfaceFrame(d: Design, s: Surface): Frame | null {
+export function surfaceFrame(d: Design, s: Surface): Frame | null {
   return s.kind === 'floor' ? FLOOR_FRAME : (d.panels[s.host]?.frame ?? null);
 }
 
 /** A board's footprint box in the surface's coordinates (its outline, through its thickness). */
-function footprint(d: Design, F: Frame, id: string) {
+export function footprint(d: Design, F: Frame, id: string) {
   const p = d.panels[id];
   const pts: P2[] = [];
   for (const e of panelEdges(p)) for (const z of [0, tOf(d, id)]) pts.push(toLocal(F, toWorld(p.frame, e.a.x, e.a.y, z)));
@@ -46,7 +46,7 @@ function footprint(d: Design, F: Frame, id: string) {
 }
 
 /** Move a board in the surface's coordinates. */
-function shift(d: Design, s: Surface, id: string, dx: number, dy: number) {
+export function shift(d: Design, s: Surface, id: string, dx: number, dy: number) {
   if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) return;
   const p = d.panels[id];
   // a placed panel moves on its host (the floor's coordinates are the floor frame's); a floor panel in world x, z (y runs along −Z)

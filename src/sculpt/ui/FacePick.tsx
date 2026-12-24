@@ -10,7 +10,7 @@ import type { Design, V3 } from '../../model/types';
 import type { Polyhedron, PFace } from '../../model/polyhedron';
 import { faceWorld } from '../../model/polyhedron';
 import { kernelNow } from '../kernel';
-import { shapePolyhedron } from '../polyhedron';
+import { boardsSculpt, shapePolyhedron } from '../polyhedron';
 import { solidKey } from '../build';
 import { facetsFor } from '../../make/run';
 import { canMake } from '../../make/can';
@@ -35,7 +35,7 @@ export function stagePoly(d: Design): Polyhedron | null {
   if (cache.key !== key) {
     cache.key = key;
     try {
-      cache.P = shapePolyhedron(k, d.sculpt, f.n, f.byShape);
+      cache.P = shapePolyhedron(k, as === 'boards' ? boardsSculpt(d.sculpt) : d.sculpt, f.n, f.byShape);
     } catch {
       cache.P = null;
     }

@@ -1,7 +1,9 @@
 // Guided from the gallery to the file (milestones 105–109): only taps, in English and Hebrew, at 1366 and
 // 1024 px wide. No key is pressed and nothing is right-clicked; Workshop's and Quick build's controls are absent.
-import { pickLevel } from './util';
+import { needsLevel, pickLevel } from './util';
 import { expect, test, type Page } from '@playwright/test';
+
+needsLevel('guided');
 
 const GUIDED = (lang: 'en' | 'he') => ({
   cookies: [],

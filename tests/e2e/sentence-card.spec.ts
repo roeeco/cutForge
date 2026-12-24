@@ -1,6 +1,6 @@
 // Milestone 99 (SENTENCE_BUILDER_PLAN.md S6): after Start, the preset card follows the sentence's rules.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum, chooseWord } from './util';
+import { setNum, chooseWord, pickMaterial } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 
@@ -8,7 +8,7 @@ test('the card hides what does not apply, says what a change dropped, and refuse
   await page.goto('/');
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('cutforge'); q.onsuccess = q.onerror = q.onblocked = () => r(null); }));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await chooseWord(page, 'more', 'spacesBy');
   await expect(page.getByTestId('sen-nx')).toBeVisible({ timeout: 15_000 });
   // nine spaces (the range says 11, but past 9 the pieces would not cut cleanly at this size)

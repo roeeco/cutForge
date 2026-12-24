@@ -3,6 +3,7 @@
 // ready badge says so. *Show the box* selects its base (whose card has the box's height, joints and lid); *Keep as
 // separate boards* takes the box away again as one undo step, the boards staying as they are.
 import { test, expect, type Page } from '@playwright/test';
+import { pickMaterial } from './util';
 
 const S = <T>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const st = (page: Page) =>
@@ -14,7 +15,7 @@ const st = (page: Page) =>
 async function start(page: Page, mat: string, lang: 'en' | 'he') {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-go').click();
 }
 

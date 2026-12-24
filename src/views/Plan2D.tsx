@@ -13,6 +13,7 @@ import { frameDrag, fromOwn, typedSize, type FrameBox, type FrameHandle } from '
 import { evalNumber } from '../ui/NumField';
 import { isGuided, keepsCuttable, shown, useFeature, useMode } from '../easy/features';
 import { onionSkin } from '../model/onion';
+import { OnionLayer } from './OnionLayer';
 import { keepOutZones } from '../easy/guard';
 import { canEdit, movePoint, targetOf, type Edit2D } from '../sketch/edit2d';
 import { pointInPolygon } from '../geom/vec';
@@ -117,6 +118,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const net = !solo && planMode === 'net';
   const netsOk = shown(useFeature('plan.nets'));
   const freehandOk = shown(useFeature('dieline.freehand'));
+  // the 2D sketcher is the Workshop's
+  const canSketch = shown(useFeature('part.actions'));
   const boxOffer = useMemo(() => (!solo && !net ? readBox(d) : null), [d, solo, net]);
   const modeKey = solo ? `solo:${solo.id}` : net ? 'nets' : 'sheets';
 
@@ -481,7 +484,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       if (g.kind === 'move') {
         let dx = l.x - g.start.x, dy = l.y - g.start.y;
         const moved = { minX: g.box.minX + dx, maxX: g.box.maxX + dx, minY: g.box.minY + dy, maxY: g.box.maxY + dy };
-        const ctx = snapContext(st.txnBase ?? st.design, g.panelId, new Set(g.ids));
+        const ctx = snapContext(st.txnBase ?? st.design, g.panelId, new Set(g.ids), solo ? onion : []);
         const sn = ctx && !noSnap ? snapBox(ctx, moved, tol) : null;
         if (sn && (sn.dx || sn.dy)) {
           dx += sn.dx;
@@ -512,7 +515,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       } else if (g.kind === 'resize' || g.kind === 'gresize' || g.kind === 'draw') {
         let px = l.x, py = l.y;
         const exclude = new Set(g.kind === 'gresize' ? g.ids : [g.id]);
-        const ctx = snapContext(st.txnBase ?? st.design, g.panelId, exclude);
+        const ctx = snapContext(st.txnBase ?? st.design, g.panelId, exclude, solo ? onion : []);
         const sn = ctx && !noSnap ? snapPoint(ctx, { x: px, y: py }, tol) : null;
         px = sn?.dx ? px + sn.dx : grid(px, ev);
         py = sn?.dy ? py + sn.dy : grid(py, ev);
@@ -635,7 +638,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     // another drawing drops a shape still waiting for ✓
     st.cancelPending();
     let l = toLocal(pl, panelId, svgPoint(ev));
-    const ctx = snapContext(st.design, panelId, new Set());
+    const ctx = snapContext(st.design, panelId, new Set(), solo ? onion : []);
     const sn = ctx && !noSmartSnap(ev) ? snapPoint(ctx, l, SNAP_PX * mmPerPx()) : null;
     l = { x: sn?.dx ? l.x + sn.dx : grid(l.x, ev), y: sn?.dy ? l.y + sn.dy : grid(l.y, ev) };
     drag.current = { kind: 'draw', id: newId('x'), placed: pl, panelId, start: l };
@@ -716,6 +719,9 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     // milestone 104: double-clicked into a shape, a line or (in the face-on view) the board, its outline is edited here
     const target = edit2dOk ? edit2dAt(pl, panelId, at, ev.target as Element) : null;
     if (target) {
+      // a shape made in the 2D sketcher opens there again, with all its tools (the face seen as it is here)
+      const f = target.kind === 'shape' && canSketch ? findDetail(d, target.id) : null;
+      if (f?.detail.sketched && st.reopenBoardSketch({ kind: 'detail', id: target.id }, f.panel.frame.side)) return;
       // in Nets (milestone 113) outlines are edited where they are
       if (!solo && !net) st.openSolo(target.panelId);
       st.set({ edit2d: target, sel2d: null });
@@ -1203,31 +1209,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         {marquee && <Marquee a={marquee.a} b={marquee.b} px={px} />}
         {/* the onion skin (the owner, 11 December 2026): where the other boards meet this face, faint and named, so a
             hole that cannot go somewhere shows why */}
-        {solo && placedOf(solo.id) && onion.length > 0 && (
-          <g className="onion-2d" pointerEvents="none" data-testid="onion-2d">
-            {onion.map((o) => {
-              const pl = placedOf(solo.id)!;
-              const pts = o.pts.map((q) => toSvg(pl, solo.id, q));
-              const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
-              const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-              const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-              const name = panelLabel(d, o.id, t);
-              const fs = px * 11;
-              // named along its length when there is room for the name
-              const room = Math.max(w, h) > name.length * fs * 0.62;
-              return (
-                <g key={o.id} data-testid={`onion-${o.id}`}>
-                  <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} className="onion" strokeWidth={px * 1.1} strokeDasharray={`${px * 4} ${px * 3}`} />
-                  {room && (
-                    <text x={cx} y={cy} className="onion-name" fontSize={fs} textAnchor="middle" dominantBaseline="central" transform={h > w ? `rotate(-90 ${cx} ${cy})` : undefined}>
-                      {name}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-        )}
+        {solo && placedOf(solo.id) && <OnionLayer d={d} onion={onion} toSvg={(q) => toSvg(placedOf(solo.id)!, solo.id, q)} px={px} lit={guides?.panelId === solo.id ? guides.targets : undefined} />}
         {guardOn && solo && placedOf(solo.id) && (() => {
           const pl = placedOf(solo.id)!;
           const busy = ids.some((id) => solo.details.some((x) => x.id === id));

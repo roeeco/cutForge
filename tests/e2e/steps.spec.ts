@@ -1,7 +1,7 @@
 // ONE_FRAME_PLAN.md U6: one top bar and three steps. The level as three segments where they fit, Shape · Details · Cut
 // at every level, and the labelled add bar under the 3D view.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE, pickMaterial } from './util';
+import { QUICK_STATE, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const state = (page: Page) => S<{ step: string; view: string; tool: string; stage: string; outcome?: string }>(page, () => {
@@ -12,6 +12,7 @@ const state = (page: Page) => S<{ step: string; view: string; tool: string; stag
 test.use({ storageState: QUICK_STATE });
 
 test('a board design: the level as segments, the three steps, and the add bar of each step', async ({ page }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });
@@ -62,6 +63,7 @@ test('a board design: the level as segments, the three steps, and the add bar of
 
 // LEAN_LEVELS_PLAN.md: Quick build's only toolbar is the bar; Details is shapes on faces that cut out or engrave
 test("Quick build: no rail, Details' shapes cut out or engrave, the grow arrows rest, a key brings its step", async ({ page }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });
@@ -119,6 +121,7 @@ test("Quick build: no rail, Details' shapes cut out or engrave, the grow arrows 
 });
 
 test('a shapes design: Details waits for a shape, makes it, and Shape goes back to the shapes', async ({ page }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 850 });

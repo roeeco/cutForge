@@ -12,7 +12,7 @@ import { canStretch, scaleShape, scaleShapes, shapeSize } from '../scale';
 import { parentMatrix } from '../ops';
 import { m4, m4Apply, m4InvAffine, m4Mul, type M4 } from '../xform';
 import { unionBox, worldBox, type Box3 } from './geom';
-import { closestOnLine, DimLabel, mmPerPx, useMmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
+import { closestOnLine, Dimension, mmPerPx, priorityRaycast, ScreenSized, StageHtml, useHandleDrag, useRayFromScreen } from '../../views/widgets';
 import { snapAxis, type Features, type SnapMark } from '../snap';
 import { showSnap, snapSets } from './SnapMarks';
 
@@ -92,14 +92,12 @@ function HandleMesh({
   h,
   M,
   q,
-  unified = false,
   onDown,
   onHoverChange,
 }: {
   h: Handle;
   M: M4;
   q: THREE.Quaternion;
-  unified?: boolean;
   onDown: (e: any) => void;
   onHoverChange?: (hover: boolean) => void;
 }) {
@@ -107,8 +105,7 @@ function HandleMesh({
   const at = m4Apply(M, h.at);
   const innerColor = hover ? '#22c55e' : h.kind === 'side' ? '#1f2937' : '#ffffff';
   const borderColor = hover ? '#15803d' : '#16a34a';
-  const innerSz = unified ? (h.kind === 'top' ? 9 : 8.5) : 10;
-  const outerSz = unified ? (h.kind === 'top' ? 12 : 11.5) : 14;
+  const innerSz = 10, outerSz = 14;
   return (
     <ScreenSized position={at} quaternion={q}>
       <group
@@ -124,7 +121,7 @@ function HandleMesh({
         onPointerDown={onDown}
         userData={{ noAO: true, testId: `scale-${h.id}` }}
       >
-        {h.kind === 'top' && !unified ? (
+        {h.kind === 'top' ? (
           <mesh position={[0, 10, 0]} renderOrder={21} raycast={priorityRaycast}>
             <coneGeometry args={[7, 14, 18]} />
             <meshBasicMaterial color={hover ? '#16a34a' : '#ffffff'} {...onTop} />
@@ -144,21 +141,7 @@ function HandleMesh({
   );
 }
 
-export function ScaleFrame({
-  d,
-  ids,
-  unified = false,
-  showDims = true,
-  hidden = false,
-  onActiveChange,
-}: {
-  d: Design;
-  ids: string[];
-  unified?: boolean;
-  showDims?: boolean;
-  hidden?: boolean;
-  onActiveChange?: (active: boolean) => void;
-}) {
+export function ScaleFrame({ d, ids }: { d: Design; ids: string[] }) {
   const t = useT();
   const ray = useRayFromScreen();
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
@@ -211,7 +194,6 @@ export function ScaleFrame({
     end: (cancel) => {
       drag.current = null;
       setDragging(false);
-      onActiveChange?.(false);
       showSnap(null);
       if (cancel) st().cancel();
       else st().commit();
@@ -237,13 +219,9 @@ export function ScaleFrame({
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     return geo;
   }, [fr && JSON.stringify(fr)]);
-  // the measurements stand clear of the box, outside the side handles they used to cover: a fixed gap on screen
-  const centre: V3 = fr ? m4Apply(fr.M, [mid(fr.box, 0), mid(fr.box, 1), mid(fr.box, 2)]) : [0, 0, 0];
-  const gap = 44 * useMmPerPx(centre);
-  if (!fr || !lines || (hidden && !dragging)) return null;
+  if (!fr || !lines) return null;
   const b = fr.box;
   const handles = handlesOf(b, stretchable);
-  const showDimLabels = showDims || dragging || hovered;
   const commitDim = (i: number, v: number) => {
     const L = len(b, i);
     if (!(L > 0)) return;
@@ -252,10 +230,15 @@ export function ScaleFrame({
     st().apply((dd) => void scaleSelection(dd as Design, fr, ids, f, [mid(b, 0), b.min[1], mid(b, 2)], { smartGroup }));
   };
   const P = (p: V3) => m4Apply(fr.M, p);
+  // an edge of the box from a corner along an axis, and the way its measure stands out
+  const edge = (from: V3, i: number, by: V3) => {
+    const a = P(from), o = P([from[0] + by[0], from[1] + by[1], from[2] + by[2]]);
+    return { a, b: P(from.map((x, j) => (j === i ? b.max[i] : x)) as V3), out: [o[0] - a[0], o[1] - a[1], o[2] - a[2]] as V3 };
+  };
   return (
     <>
       <lineSegments geometry={lines} raycast={() => null} renderOrder={18}>
-        <lineBasicMaterial color="#16a34a" opacity={dragging ? 0.85 : hovered ? 0.55 : unified ? 0.28 : 0.7} {...onTop} />
+        <lineBasicMaterial color="#16a34a" opacity={dragging ? 0.85 : hovered ? 0.8 : 0.7} {...onTop} />
       </lineSegments>
       {handles.map((h) => (
         <HandleMesh
@@ -263,23 +246,18 @@ export function ScaleFrame({
           h={h}
           M={fr.M}
           q={q}
-          unified={unified}
           onHoverChange={setHovered}
           onDown={(e) => {
             drag.current = { h, fr, inv: m4InvAffine(fr.M), tgts: snapSets(d.sculpt!, ids)?.tgts ?? [] };
             setDragging(true);
-            onActiveChange?.(true);
             down(e);
           }}
         />
       ))}
-      {showDimLabels && (
-        <>
-          <DimLabel at={P([mid(b, 0), b.min[1], b.max[2] + gap])} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
-          <DimLabel at={P([b.max[0] + gap, b.min[1], mid(b, 2)])} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
-          <DimLabel at={P([b.max[0] + gap * 0.75, mid(b, 1), b.max[2] + gap * 0.75])} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
-        </>
-      )}
+      {/* clear of the side handles, each measurement on a side of its own: the height stands at the far corner, clear of the depth */}
+      <Dimension {...edge([b.min[0], b.min[1], b.max[2]], 0, [0, 0, 1])} px={44} k="W" value={len(b, 0)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(0, v)} testId="scale-dim-w" />
+      <Dimension {...edge([b.max[0], b.min[1], b.min[2]], 2, [1, 0, 0])} px={44} k="D" value={len(b, 2)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(2, v)} testId="scale-dim-d" />
+      <Dimension {...edge([b.min[0], b.min[1], b.max[2]], 1, [-1, 0, 1])} px={46} k="H" value={len(b, 1)} unit={t('unit.mm')} min={1} onCommit={(v) => commitDim(1, v)} testId="scale-dim-h" />
       {!stretchable && (
         <StageHtml position={P([mid(b, 0), b.max[1], mid(b, 2)])}>
           <span className="w-dim note" data-testid="scale-group-first">

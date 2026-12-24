@@ -1,5 +1,6 @@
 // The owner (6 December 2026): Guided, Workshop and Quick build can be chosen on the welcome screen.
 import { test, expect, type Page } from "@playwright/test";
+import { needsLevel } from './util';
 
 const S = <T>(page: Page, fn: (arg: any) => T, arg?: unknown) =>
   page.evaluate(fn as any, arg) as Promise<T>;
@@ -12,6 +13,7 @@ const mode = (page: Page) =>
 test("the welcome screen switches between Guided, Quick build and Workshop", async ({
   page,
 }) => {
+  needsLevel('quick');
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");

@@ -1,5 +1,5 @@
 // Milestone 9: Add and Cut shapes that change outlines, drawn on the stage.
-import { shapeTool, opPick } from './util';
+import { shapeTool, opPick, pickMaterial, settle } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -18,7 +18,7 @@ test('a Cut across a walled edge notches the base and splits its wall; an Add jo
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   // a base with a wall on its back edge (built through the model, then drawn on with the tools)
   const ids = await S<string[]>(page, () => {
@@ -33,7 +33,7 @@ test('a Cut across a walled edge notches the base and splits its wall; an Add jo
   });
   const [base, wall] = ids;
   await page.getByTestId('fit-view').click();
-  await page.waitForTimeout(300);
+  await settle(page);
 
   // Cut: a rectangle from inside the base out past its front edge
   await opPick(page, 'cut');

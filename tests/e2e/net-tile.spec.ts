@@ -2,13 +2,13 @@
 // selection both ways; Expand goes to the Cut step; a view setting turns it off; under 1200 px it is a button that
 // swaps it with the model.
 import { test, expect, type Page } from '@playwright/test';
-import { pickLevel } from './util';
+import { pickLevel, pickMaterial, needsLevel } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
 async function sentenceBox(page: Page, mat: string) {
   await page.goto('/');
-  await page.getByTestId(`mat-${mat}`).click();
+  await pickMaterial(page, mat);
   await page.getByTestId('start-sentence').click();
   await expect(page.getByTestId('view3d')).toBeVisible();
 }
@@ -53,6 +53,7 @@ test('a plywood box: every piece in the tile, the selection both ways, Expand, a
 });
 
 test('Guided has it too; a card net is one piece, and a board of it is lit inside it', async ({ page }) => {
+  needsLevel('guided');
   await page.setViewportSize({ width: 1366, height: 768 });
   await sentenceBox(page, 'card-0.5');
   await pickLevel(page, 'guided');

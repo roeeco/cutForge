@@ -1,12 +1,14 @@
 // Waffle commands shared by the rail, the card and the keyboard (WAFFLE_MODE.md §5).
 import { selectedShapeIds, shapeSel, useStore } from '../../store/store';
-import { featureState } from '../../easy/features';
+import { featureState, shown } from '../../easy/features';
 import type { Design, V3 } from '../../model/types';
+import { JOB_KEYS } from '../../ui/jobs';
 import { dropOffset } from '../workplane';
 import { outcomeOf, outcomeUi } from '../outcomes';
 
 import { combineAs, deleteShapes, duplicateShapes, groupShapes, hullShapes, intersectShapes, moveShapes, parentOf, setHole, ungroupShape } from '../ops';
 import { turnQuarter } from '../arrange';
+import { copyStep, repeatStep } from '../repeat';
 
 const st = () => useStore.getState();
 
@@ -113,9 +115,33 @@ export function toggleHole() {
 export function duplicateSelected() {
   const ids = selectedShapeIds(st().selection);
   if (!ids.length) return;
+  const cp = st().sculpt.copied;
+  // the copies just made, still held: once more what was done to them (a copy not changed yet has nothing to repeat, and
+  // another one just there would only be hidden)
+  const again = !!cp && cp.step.to.length === ids.length && cp.step.to.every((x) => ids.includes(x));
+  const from = again ? cp.step.to : ids;
   let out: string[] = [];
-  st().apply((d) => void (out = duplicateShapes(d as Design, ids)));
+  st().apply((dd) => {
+    const d = dd as Design;
+    out = again ? repeatStep(d, cp.step, !!st().viewPrefs.smartGroupResize) : duplicateShapes(d, ids, [0, 0, 0]);
+    // a copy is made to be moved, its lock is the first one's
+    for (const id of out) delete d.sculpt!.shapes[id].locked;
+  });
+  if (!out.length) return;
   st().select(shapeSel(out));
+  holdCopies(from, out, again);
+}
+/** The copies just made (also by an Alt-drag), so that duplicating again repeats what is done to them. */
+export function holdCopies(from: string[], to: string[], again = false) {
+  const sc = st().design.sculpt;
+  const step = sc && copyStep(sc, from, to);
+  st().setSculpt({ copied: step ? { step, was: to.map((id) => sc.shapes[id]), ...(again ? { again: true as const } : {}) } : null });
+}
+/** What the stage's hint says of the copies held: just made (`new`), or changed so that the next duplicate repeats it (`ready`). */
+export function copyState(s: ReturnType<typeof st>): 'new' | 'ready' | null {
+  const cp = s.sculpt.copied, sc = s.design.sculpt;
+  if (!cp || !sc || s.sculpt.stage !== 'shape' || !cp.step.to.every((id) => sc.shapes[id])) return null;
+  return cp.again || cp.step.to.some((id, i) => sc.shapes[id] !== cp.was[i]) ? 'ready' : 'new';
 }
 export function deleteSelected() {
   const ids = selectedShapeIds(st().selection);
@@ -379,6 +405,11 @@ export function sculptKey(e: KeyboardEvent): boolean {
     if (key === 'f' && !hasSel) return false;
     if (s.view !== '3d' && key !== 'v') s.setView('3d');
     s.setTool(keys[key]);
+    return true;
+  }
+  // 1, 2 and 3: Move, Turn and Size, as on boards
+  if (hasSel && !s.txnBase && JOB_KEYS[key] && shown(featureState('stage.jobs'))) {
+    s.setSculpt({ xform: JOB_KEYS[key] });
     return true;
   }
   if (key === 'h') {

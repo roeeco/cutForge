@@ -151,13 +151,15 @@ describe('the line tool', () => {
     expect(q.y - p.y).toBeCloseTo(25, 6);
   });
 
-  it('Shift gives multiples of 15°; under Alt the point is not on the grid', () => {
-    const h = harness();
+  it('a line drawn nearly level comes out level; under Shift it goes to the grid only, under Alt not even there', () => {
+    const h = harness(emptySketch(), { grid: (x, alt) => (alt ? Math.round(x * 100) / 100 : Math.round(x * 2) / 2) });
     h.click(0, 0);
-    h.click(50, 24, { shift: true, alt: false });
-    const p = last(h.sk);
-    const ang = (Math.atan2(p.y, p.x) * 180) / Math.PI;
-    expect(Math.abs(ang / 15 - Math.round(ang / 15))).toBeLessThan(1e-9);
+    h.click(50.1, 0.6);
+    expect(last(h.sk)).toMatchObject({ x: 50, y: 0 });
+    const f = harness(emptySketch(), { grid: h.env.grid });
+    f.click(0, 0);
+    f.click(50.1, 0.6, { shift: true, alt: false });
+    expect(last(f.sk)).toMatchObject({ x: 50, y: 0.5 });
     const g = harness();
     g.click(0.37, 0.41, { shift: false, alt: true });
     g.click(20.33, 7.77, { shift: false, alt: true });

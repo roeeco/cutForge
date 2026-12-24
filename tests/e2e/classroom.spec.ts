@@ -6,7 +6,7 @@
 // Worker (workerd, local D1 and R2).
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { WORKSHOP_STATE, startTemplate } from './util';
+import { WORKSHOP_STATE, startTemplate, pickMaterial, needsLevel } from './util';
 
 const KEY = 'e2e-teacher-key';
 
@@ -136,6 +136,7 @@ test('a class profile mismatch is explained; a failed submission offers the down
 });
 
 test('a class that locks Quick build: a student from its link starts there and cannot switch (milestone 37)', async ({ browser, page }) => {
+  needsLevel('quick');
   await teacherLogin(page);
   const cname = `Quick ${Date.now()}`;
   await page.getByTestId('new-class-name').fill(cname);
@@ -151,7 +152,7 @@ test('a class that locks Quick build: a student from its link starts there and c
   const ctx = await browser.newContext({ storageState: WORKSHOP_STATE });
   const st = await ctx.newPage();
   await st.goto(`/?class=${code}`);
-  await st.getByTestId('mat-ply-3').click();
+  await pickMaterial(st, 'ply-3');
   await st.getByTestId('start-go').click();
   await expect(st.getByTestId('add-bar')).toBeVisible();
   await expect(st.getByTestId('mode-toggle')).toHaveCount(0);
@@ -168,7 +169,7 @@ test('a class that locks Quick build: a student from its link starts there and c
   const ctx2 = await browser.newContext({ storageState: WORKSHOP_STATE });
   const st2 = await ctx2.newPage();
   await st2.goto(`/?class=${code}`);
-  await st2.getByTestId('mat-ply-3').click();
+  await pickMaterial(st2, 'ply-3');
   await st2.getByTestId('start-go').click();
   await expect(st2.getByTestId('add-bar')).toBeVisible();
   await expect(st2.getByTestId('mode-toggle')).toBeVisible();
@@ -176,6 +177,7 @@ test('a class that locks Quick build: a student from its link starts there and c
 });
 
 test('a class offers one mission; the submission shows it and its goals met (milestone 40)', async ({ browser, page }) => {
+  needsLevel('quick');
   await teacherLogin(page);
   const cname = `Missions ${Date.now()}`;
   await page.getByTestId('new-class-name').fill(cname);
@@ -197,7 +199,7 @@ test('a class offers one mission; the submission shows it and its goals met (mil
   const ctx = await browser.newContext();
   const st = await ctx.newPage();
   await st.goto(`/?class=${code}`);
-  await st.getByTestId('mat-ply-3').click();
+  await pickMaterial(st, 'ply-3');
   await st.getByTestId('start-missions').click();
   await expect(st.getByTestId('mission-pencil-box')).toBeVisible();
   await expect(st.getByTestId('mission-dice-tray')).toHaveCount(0);
@@ -219,6 +221,7 @@ test('a class offers one mission; the submission shows it and its goals met (mil
 });
 
 test('a class that starts in Guided, locked, with a board: the link starts there, Send to my teacher, the teacher sees the goals (milestone 109)', async ({ browser, page }) => {
+  needsLevel('guided');
   await teacherLogin(page);
   const cname = `Guided ${Date.now()}`;
   await page.getByTestId('new-class-name').fill(cname);

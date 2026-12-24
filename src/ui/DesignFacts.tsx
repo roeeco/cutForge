@@ -8,6 +8,7 @@ import { sheetUse } from '../easy/sheet';
 import { boxSize } from '../model/boxSize';
 import { sizedBox } from '../model/sizes';
 import { templateById } from '../templates/registry';
+import { isAlias, styleName, styleOf } from '../templates/styles';
 import { isSculpture } from '../sculpt/ops';
 import { fmtNum } from '../i18n';
 import { useStore, useT } from '../store/store';
@@ -22,7 +23,9 @@ export function designFacts(t: Translate, d: Design): Facts | null {
   const copies = pieceCopies(d);
   if (!copies.length) return null;
   const tpl = d.template && templateById(d.template.id);
-  const named = tpl ? t(tpl.name) : null;
+  // a named kind says its name (a crate was *A box*), as its Template section does
+  const style = tpl ? styleOf(tpl.id, d.template!.params) : null;
+  const named = style && !isAlias(style) ? t(styleName(style)) : tpl ? t(tpl.name) : null;
   const what = named ? named.charAt(0).toUpperCase() + named.slice(1) : isSculpture(d) ? t('facts.shapes') : t('facts.own');
   const box = sizedBox(d);
   // in the design's own intent (inside, outside or middle), as its sizes are typed beside it

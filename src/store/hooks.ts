@@ -2,6 +2,8 @@ import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
 import { isSculpture, shapeViewHosts } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
+import { JOB_KEYS } from '../ui/jobs';
+import { chooseJob } from '../ui/stageJobs';
 import { QUICK_KEYS, startAction } from '../easy/QuickRail';
 import { useEffect } from 'react';
 import { useStore } from './store';
@@ -13,7 +15,8 @@ import { designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } fr
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
-import { boxBaseOf, dividerClipOf, duplicateDivider, nudgeDivider, pasteDivider } from '../easy/dividerTools';
+import { duplicateSelectedBoards } from '../ui/boardCopy';
+import { boxBaseOf, dividerClipOf, nudgeDivider, pasteDivider } from '../easy/dividerTools';
 import type { Design } from '../model/types';
 import { isBad, rememberGood } from './goodDesign';
 
@@ -189,9 +192,10 @@ export function handleKey(e: KeyboardEvent) {
         const into = sel?.kind === 'panel' && !sel.ids?.length ? boxBaseOf(s.design, sel.id) : null;
         return void madeDivider((d) => pasteDivider(d, s.dividerClip!, into));
       }
-      if (clip && mod && e.key.toLowerCase() === 'd' && divSel) {
+      // a board or several, and what they carry: again while the copy is held repeats what was done to it
+      if (clip && mod && e.key.toLowerCase() === 'd' && sel?.kind === 'panel') {
         e.preventDefault();
-        return void madeDivider((d) => duplicateDivider(d, divSel));
+        return void duplicateSelectedBoards();
       }
       // a printed picture (cut and print): the arrows move it on the sheet (Shift: 10 mm), Delete removes it, Esc lets it go
       if (s.printSel && !mod) {
@@ -265,6 +269,9 @@ export function handleKey(e: KeyboardEvent) {
         // P again: the board lies flat or stands (as Workshop's P)
         else if (a === 'board' && s.view === '3d' && s.tool === 'panel') s.setBoardPose(s.panelPose === 'standing' ? 'flat' : 'standing');
         else if (s.view === '3d' || a === 'hole' || a === 'text') startAction(a);
+      } else if (shown(featureState('stage.jobs')) && !mod && !e.altKey && JOB_KEYS[e.key] && chooseJob(JOB_KEYS[e.key])) {
+        // 1, 2 and 3: Move, Turn and Size, for what is selected (chooseJob did it)
+        e.preventDefault();
       } else if (shown(featureState('keys.tools')) && !mod && !e.altKey && e.key.length === 1 && TOOL_KEYS[e.key.toLowerCase()]) {
         const k = TOOL_KEYS[e.key.toLowerCase()];
         // the Shapes tool (milestone 75): P is a rectangle that makes a board, P again flat ↔ standing;

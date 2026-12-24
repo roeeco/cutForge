@@ -5,14 +5,15 @@ import { useState } from 'react';
 import { Section } from './Section';
 import { refusedOn, useStore, useT, whenKept } from '../store/store';
 import { NumField, Segmented } from './NumField';
-import { dividerCrossing, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
+import { leanBlocked, flipPlacedSide, normDeg, rotatePlaced, setAllJoints, setConstruction, setDividerOffset, setPlacedPose, setPlacedTurn, solve, type JointChange } from '../model/ops';
 import { TURN_MAX } from '../model/turn';
 import { groupKinds, groupMix, groupShown } from '../model/jointDefaults';
 import { shown as featureShown, useFeature } from '../easy/features';
 import { jointResultText } from './jointNote';
 import type { ConnectionKind } from '../model/types';
 import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/dividers';
-import { duplicateDivider, rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
+import { duplicateSelectedBoards } from './boardCopy';
+import { rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
 import { Icon } from './icons';
 import { faceOut, isConstruction } from '../model/place';
 import { panelLabel } from '../model/names';
@@ -144,7 +145,7 @@ export function DividerSection({ panelId }: { panelId: string }) {
           </button>
         </span>
       </div>
-      {!p.place?.tilt && dividerCrossing(d, panelId) && (
+      {!p.place?.tilt && leanBlocked(d, panelId) && (
         <p className="note" data-testid="div-tilt-crossing">
           {t('div.leanCrossing')}
         </p>
@@ -170,17 +171,12 @@ export function DividerSection({ panelId }: { panelId: string }) {
           onCommit={(v) => apply((x) => rotatePlaced(x, panelId, normDeg(v - shown)))}
           testId="div-angle"
         />
-        <NumField label={t('div.lean')} value={tilt} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!tilt && dividerCrossing(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
+        <NumField label={t('div.lean')} value={tilt} unit={t('unit.deg')} min={-TURN_MAX} max={TURN_MAX} disabled={!tilt && leanBlocked(d, panelId)} onCommit={(v) => apply((x) => void setPlacedTurn(x, panelId, { tilt: v }))} testId="div-tilt" />
         <div className="field">
           <button
             className="pill"
             title={t('div.repeatHelp')}
-            onClick={() => {
-              let id: string | null = null;
-              apply((x) => void (id = duplicateDivider(x, panelId)));
-              setNoRoomFor(id ? null : useStore.getState().design);
-              if (id) useStore.getState().select({ kind: 'panel', id });
-            }}
+            onClick={() => setNoRoomFor(duplicateSelectedBoards(true) === 'noRoom' ? useStore.getState().design : null)}
             data-testid="div-repeat"
           >
             {t('div.repeat')}

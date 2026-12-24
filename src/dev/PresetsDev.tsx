@@ -7,12 +7,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { MATERIALS } from '../model/materials';
 import type { Design, MaterialProfile } from '../model/types';
 import { defaults, generate, templateById } from '../templates/registry';
-import { catalogueMissions, entryChoice, guidedCan, guidedEntries, sentenceEntries, variantOfValue, cardOfDesign } from '../templates/catalogue';
+import { catalogueMissions, entryChoice, guidedCan, guidedEntries, plyCardOf, sentenceEntries, variantOfValue, cardOfDesign } from '../templates/catalogue';
 import { guidedDesign } from '../templates/guidedDesigns';
 import { styleById, styleName, styleOf } from '../templates/styles';
 import { startMission } from '../easy/missions';
 import { designPicture, MISSION_PROP } from '../views/picture';
-import { presetAssetUrl } from '../views/presetArt';
+import { entryArtKey, presetAssetUrl } from '../views/presetArt';
 import { useT } from '../store/store';
 import type { MsgKey } from '../i18n';
 import type { Prop } from '../views/illustrate';
@@ -70,7 +70,7 @@ function tiles(m: MaterialProfile, t: (k: MsgKey) => string): Tile[] {
     if (!at || !r) continue;
     const s = styleOf(r.id, r.params);
     const name = String(v).startsWith('style:') ? t(styleName(styleById(String(v).slice(6))!)) : t(templateById(r.id)!.word ?? templateById(r.id)!.name);
-    out.push({ list: 'sentence', id: at.v.id, card: at.card.title, name: s && s.id !== at.v.id ? `${name} (${s.id})` : name, src: presetAssetUrl(m.id, at.card.id) ?? draw(generate(templateById(r.id)!, m, r.params), r.id === 'tray' ? 'sweets' : undefined) });
+    out.push({ list: 'sentence', id: at.v.id, card: (m.kind === 'plywood' ? plyCardOf(at.v.id)?.card : null)?.title ?? at.card.title, name: s && s.id !== at.v.id ? `${name} (${s.id})` : name, src: presetAssetUrl(m.id, entryArtKey(m, v) ?? at.card.id) ?? draw(generate(templateById(r.id)!, m, r.params), r.id === 'tray' ? 'sweets' : undefined) });
   }
   // Guided's plain things and ready shapes (its missions are the missions below)
   for (const { card, v, g } of guidedEntries()) {

@@ -1,7 +1,7 @@
 // Milestone 44 (DIVIDERS_PLAN.md): the Divider tool always makes a divider; its ends find the boards
 // around it; it lines up with the first divider (Shift: 30° steps); Quick build gains Standing board.
 import { test, expect, type Page } from '@playwright/test';
-import { QUICK_STATE } from './util';
+import { QUICK_STATE, pickMaterial, needsLevel, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -18,7 +18,7 @@ async function drag(page: Page, a: { x: number; y: number }, b: { x: number; y: 
 /** A 160 × 110 plywood tray, seen from above. */
 async function tray(page: Page): Promise<string> {
   await page.goto('/');
-  await page.getByTestId('mat-ply-3').click();
+  await pickMaterial(page, 'ply-3');
   await page.getByTestId('start-go').click();
   const base = await S<string>(page, () => {
     const cf = (window as any).__cutforge;
@@ -67,6 +67,7 @@ test.describe('Workshop: the Divider tool', () => {
     expect(x.w).toBeCloseTo(110, 3);
     // the card names what each end meets
     await expect(page.getByTestId('divider-section')).toBeVisible();
+    await unfold(page, 'divider-more-head');
     await expect(page.getByTestId('div-end-0-name')).toBeVisible();
   });
 
@@ -110,6 +111,7 @@ test.describe('Workshop: the Divider tool', () => {
     const [a] = dividers(d, base);
     const t = dividers(d, base).find((p) => p.id !== a.id);
     // which end meets the first divider
+    await unfold(page, 'divider-more-head');
     const k = (await page.getByTestId('div-end-0-more').isEnabled()) ? 0 : 1;
     await page.getByTestId(`div-end-${k}-more`).click();
     d = await design(page);
@@ -121,6 +123,7 @@ test.describe('Workshop: the Divider tool', () => {
 });
 
 test.describe('Quick build', () => {
+  needsLevel('quick');
   test.use({ storageState: QUICK_STATE });
 
   test('Standing board is the bar\'s Board, standing; D again switches between them; the Divider makes dividers only', async ({ page }) => {

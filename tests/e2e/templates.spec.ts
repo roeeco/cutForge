@@ -1,5 +1,5 @@
 // Milestone 5: start from a template, change parameters, keep user edits.
-import { QUICK_STATE, setNum, startTemplate, quickShape, chooseWord } from './util';
+import { QUICK_STATE, setNum, startTemplate, quickShape, chooseWord, pickMaterial, needsLevel } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -8,6 +8,7 @@ const design = (page: Page) => S(page, () => JSON.parse(JSON.stringify((window a
 // Workshop ends a template at the first change by hand (it asks first, 23 November 2026); Quick build keeps it, the
 // hand's cutouts with it, as here
 test.describe('in Quick build', () => {
+  needsLevel('quick');
   test.use({ storageState: QUICK_STATE });
   test('organiser template: parameters regenerate, user cutouts stay, lid follows', async ({ page }) => {
     await page.goto('/');
@@ -75,7 +76,7 @@ test.describe('in Quick build', () => {
 test('card stand template in corrugated', async ({ page }) => {
   await page.goto('/');
   // milestone 98: *a card stand* in the sentence
-  await page.getByTestId('mat-corr-1.6').click();
+  await pickMaterial(page, 'corr-1.6');
   await chooseWord(page, 'structure', 'stand');
   await expect(page.getByTestId('sentence')).toHaveAttribute('data-structure', 'stand');
   await page.getByTestId('start-sentence').click();

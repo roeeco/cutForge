@@ -3898,3 +3898,83 @@ Verification for the first release included English and Hebrew catalog checks, o
 - **Fold lines:** card up to 0.8 mm is scored where it folds away from the scored face too (`scoresBothWays`): the card carton, sleeve, drawer shell, ring box, gable, stand, organiser lid and lid rims lose their perforations. Greyboard and corrugated unchanged.
 - Tests: `tests/kerfDefault.test.ts` (4: the stops, defaults, a shelf's slots narrower and outlines wider by exactly the kerf, Guided's file name); `crease.test.ts` and `flapshapes.test.ts` per material; 12 card goldens and the card fingerprints regenerated (each change checked: 1.5 mm perforation dashes replaced by a score on the same line, nothing else). E2E specs that named the old field or file names updated, not run.
 - Not cut on stock yet: a card carton with scored corners, and a plywood joint at the default kerf compensated.
+
+## Workshop controls: options beside the tools, one job's handles at a time (`WORKSHOP_CONTROLS_PLAN.md`, 21 December 2026)
+- **A tool's options open beside the rail**, cascading: footprint → what the shape becomes → that choice's own options (Flat / Standing under *Board*, *Cut through* under *Cut out*; polygon, part and line fields in the same place). The levels are one piece with the rail: flush, one shadow, filled inner corners, the chosen colour running into what it opened. The card at the other side stays the selection's. A shape just drawn is changed by that same choice until its ✓; after ✓ it is not.
+- **Move · Turn · Size** (keys 1, 2, 3) beside the rail for a selected board, shape or 3D shape: the stage shows that job's handles only, with one line that says how to use them. `src/ui/jobs.ts` says which jobs a selection has.
+- **Handles belong to the selection:** a grown wall has the arrow of its own height and its angle; the width arrow, which pulled the parent board, is gone and its width label is read-only. *Move all* on a grown wall picks up the board it all stands on. A drawn shape has corner handles in Size.
+- **Build from shapes:** the one gizmo that drew move, lift, scale and three rings together now draws one of them; the tiles, Solid / Hole and the jobs are beside its rail.
+- On the cut plan and face-on, both are one narrow column under the view's own bar, clear of the sheet. Quick build and Guided (not offered now) are as they were (`stage.jobs` hidden).
+- Tests: `tests/jobs.test.ts`, `tests/e2e/workshop-controls.spec.ts`; specs that expected every handle at once, or the tool on the card, changed on purpose (`editor-clarity`, `turn`, `resize-sides`, `endings`, `refine`, `through`, `workshop-m3`, `boards`, `gizmo`, `polygon`, `maintenance`).
+
+## A divider across a leaning one (22 December 2026)
+
+- **Found through** a failing browser test (`turn.spec`): it expected plywood to refuse a divider across a leaning one.
+  Since 7a the two are half-slotted, so the edit is made; card and thin corrugated still refuse it.
+- **Fixed:** the foot of the crossing divider was laid out round upright boards only (`footprints`), so a tab or a glued
+  foot flap could close the slot's mouth in the cut piece, unreported (`leaningAcross`, `leanPath` in `dividerJoints.ts`).
+- **Tests:** `tests/leaningCross.test.ts` (slots open, the two slide together, the refusal); `turn.spec` for both stocks.
+- **Then allowed** (owner, 22 December 2026): a divider that crosses another may lean, on plywood and corrugated of 3 mm
+  or more (`leanBlocked`, by the same `rigidStock` as the slots); thinner stock still stands upright and its card says why.
+- **With it, in `seams.ts`:** slots follow any lean over a quarter of a degree (a 1 to 2.5° lean got straight slots and
+  the boards overlapped by up to 0.7 mm, unreported); a lean to either side goes as far; no nib at a slanted slot's mouth.
+- **`val.crossLocked`** (`src/model/crossOrder.ts`): a grid with dividers leaning both ways, each crossing fine alone,
+  that cannot be slid together is refused like any edit that breaks the box.
+- Not cut on stock yet. Changing such a design to thin card keeps its slanted slots, with no message.
+
+## Hoops to turn a shape by, and the easel stand's slots (22 December 2026)
+
+- **Turn, in Build from shapes** (`RotateGizmo3D.tsx`; the owner chose it from three sketches): a fine hoop round the
+  shape for each direction, as tight as the shape allows there (`hoopRadii`) and passing behind it, with a bent arrow on
+  the viewer's side (`spreadArrows` keeps them apart). Pointed at, it says *Tilt · X*, *Turn · Y* or *Side tilt · Z*;
+  in use it thickens, shows its degrees and the other two go. Snapping, Shift, R and typed degrees are as before.
+- **Easel stand** (`mouth` in `seams.ts`): a slot was cut 1 mm past the middle of a leg's sloping back, so a wedge of the
+  leg stayed in the plate's way (up to 1.8 mm deep in 4 mm board, unreported). It is now cut until both its sides are out.
+  Cut output changes for the easel at 30°, 45° and 60° on plywood and 4 mm board, and for no other preset swept.
+- **Tests:** `turnHoops.test.ts`, `turn-hoops.spec.ts`, `easelStand.test.ts` (the plate slides down onto its legs and
+  rests clear of them, 3 materials by 3 angles). Not cut on stock yet.
+
+## The five shapes browser tests (22 December 2026)
+
+- **Brought up to date** with the editor overhaul of 18 to 20 December and the one level offered since 21 December:
+  `shapes-pick`, `shapes-port` (three) and `shapes`. The material is picked from the dropdown, *Make…* opens the ways to
+  make it, two shapes are cut on the *Combine* card with Apply, and open sides are under *Corners & taper*. The Quick
+  build test now runs the same story in the Workshop, from a browser that had saved Quick build; its checks of what
+  Quick build itself hides are gone with the level.
+- **Fixed, found by them** (`SculptCard.tsx`): a cylinder or a ball has no *Corners & taper*, so a side opened on it was
+  neither listed on its card nor closed from there. It is listed now, with a test.
+
+## Creases by default, a ring from boards, and the browser suite caught up (22 December 2026) ✅
+- Folds are creased by default on every board, *Perforate* second (DECISIONS.md). Goldens and fingerprints of corrugated designs changed in their fold marks only.
+- *Your designs* opens its list and scrolls to it. A plywood or corrugated ring is made as a square-sectioned frame (`tests/ringBoards.test.ts`).
+- Browser tests caught up with the welcome screen's materials, the folding card sections, the closed top as first lid and the kerf taken off in the file; Guided's and Quick build's skip while hidden.
+- Open: `preset-sheet.spec.ts` lists pictures that look alike. most have not been looked at.
+- *Crate* on plywood had the open box's picture and cut plan in the start list (desktop and phone), and was *A box* on the settings card; it has its own now (`entryArtKey`, `tests/entryArt.test.ts`). The settings card names every named kind the same way.
+
+## The missing cuts in a folded shape's net (22 December 2026) ✅
+- A cube with a corner cut out, and other shapes joined or cut, get every cut and fold they need (`src/model/netSlits.ts`, `tests/netLines.test.ts`: 15 shapes in card and corrugated). Goldens and fingerprints changed in the gable carton, the corrugated cube and the twelve-sided tube, each by cuts that were missing.
+
+## Smart duplicate (22 December 2026) ✅
+- Ctrl+D or Cmd+D, or the button, repeats the last copy's move, turn and size, in Build from shapes and in the sketch editor (DECISIONS.md; `tests/smartDuplicate.test.ts`, `tests/smartDuplicateSketch.test.ts`, `tests/e2e/smart-duplicate.spec.ts`).
+
+## Notch cuts reach their folds (22 December 2026) ✅
+- Folded shapes: each cut between two faces runs to the crease beside it, flaps start clear of the face a crease slid over them, and the kerf-compensated file cuts narrow wedges to their point. Checked on 16 shapes, three boards and several nets each, nominal and compensated (`tests/netLines.test.ts`).
+
+## Folded nets whose parts touch, with the kerf taken off (22 December 2026) ✅
+- Kerf compensation no longer refuses a folded net whose outline touches or nearly touches itself (`src/export/buffer.ts`); 20 shapes on three boards, three nets each, in `tests/netLines.test.ts`. The gable carton's golden changed by one cut 0.35 mm longer. Not cut on stock yet.
+- A face laid out in flat parts (one with a hole in it) is no longer cut apart where they join.
+
+## Sketches and moved boards snap to the rest of the design (22 December 2026) ✅
+- A sketch on a face shows the other boards, and snaps to middles, centres, right angles, parallels, edges and line-ups; Shift lets go (DECISIONS.md; `tests/sketchSnap.test.ts`, `tests/e2e/sketch-snap.spec.ts`).
+- A board moved end first lands on the wall it meets and is joined to it (`tests/planesnap.test.ts`, `tests/e2e/move-joins.spec.ts`).
+- A board pulled taller or longer snaps to the tops, ends and faces of the boards it touches or crosses (`tests/resize.test.ts`, `tests/e2e/resize-sides.spec.ts`).
+
+## Landing marks, shapes by the other boards, sketches opened again (22 December 2026) ✅
+- A dragged board lights the edge it lands on and names the boards it will join; shapes in the face view snap to the other boards (`tests/landing.test.ts`, `tests/e2e/workshop-landing.spec.ts`).
+- A shape or board made in the 2D sketcher opens there again with all it was drawn with, and Finish changes it in place (`tests/reopenSketch.test.ts`).
+
+## Boards duplicated with their step, a shape's type on its card, drawn measures (22 December 2026) ✅
+- Ctrl+D or the card's button on boards: `tests/repeatBoard.test.ts`, `tests/e2e/workshop-copies.spec.ts`.
+- A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
+- Measures on the 3D stage are drawn from the edges they are of.
+- 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).

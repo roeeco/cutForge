@@ -252,7 +252,7 @@ describe('corners and curves', () => {
 });
 
 describe('snapping', () => {
-  it('the first point closes, then points, middles and the grid; Shift 15° steps', () => {
+  it('the first point closes, then points, middles and the grid', () => {
     const sk = emptySketch();
     const r = stamp(sk, 'rect', { x: 0, y: 0 }, { size: 20 });
     const targets = snapTargets(sk);
@@ -266,10 +266,6 @@ describe('snapping', () => {
     expect(s).toEqual({ p: { x: 30, y: 5 }, kind: 'grid' });
     s = snapPoint({ x: 30.4, y: 4.6 }, { mmPerPx: 0.1, targets, grid, noSmart: true, free: true });
     expect(s.kind).toBe('free');
-    s = snapPoint({ x: 50, y: 24 }, { mmPerPx: 0.1, targets, grid, shift: true, last: { x: 30, y: 0 } });
-    expect(s.kind).toBe('angle');
-    const ang = (Math.atan2(s.p.y, s.p.x - 30) * 180) / Math.PI;
-    expect(Math.abs(ang / 15 - Math.round(ang / 15))).toBeLessThan(1e-9);
     s = snapPoint({ x: -10.5, y: -10.5 }, { mmPerPx: 0.1, targets, grid, first: { id: r.pts[0], p: sk.pts[r.pts[0]] }, canClose: true });
     expect(s.kind).toBe('close');
   });

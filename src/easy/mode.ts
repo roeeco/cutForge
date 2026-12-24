@@ -8,18 +8,11 @@ import { isSculpture } from '../sculpt/ops';
 import type { Mode } from './features';
 import { api } from '../net/api';
 import type { MsgKey } from '../i18n';
+import { OFFERED_LEVELS } from './offered';
 
 /** Each level's name and its one-line help (milestone 105). */
 export const MODE_NAME = { guided: 'mode.guided', quick: 'mode.quick', workshop: 'mode.workshop' } as const satisfies Record<Mode, MsgKey>;
 export const MODE_HELP = { guided: 'mode.guidedHelp', quick: 'mode.quickHelp', workshop: 'mode.workshopHelp' } as const satisfies Record<Mode, MsgKey>;
-
-/**
- * The levels offered on the desktop. Guided and Quick build are hidden for now (the owner, 21 December 2026: the work
- * goes into Workshop, presets, pop-up and Build from shapes), so Workshop is the only one and the switches hide. Their
- * code stays: the phone still works at Guided's level, and adding a level back here brings back the switches, the
- * class setting and the saved choice.
- */
-export const OFFERED_LEVELS: readonly Mode[] = ['workshop'];
 
 export function levels(_p?: { guidedPreview?: boolean; mode?: Mode }): Mode[] {
   return [...OFFERED_LEVELS];

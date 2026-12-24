@@ -1,6 +1,6 @@
 // Milestone C1 (SENTENCE_STYLES_PLAN.md): named styles in the sentence's first word, and the same styles as cards.
 import { test, expect, type Page } from '@playwright/test';
-import { chooseWord } from './util';
+import { chooseWord, pickMaterial } from './util';
 
 const design = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
 async function fresh(page: Page, lang: 'en' | 'he') {
@@ -14,7 +14,7 @@ async function fresh(page: Page, lang: 'en' | 'he') {
 for (const lang of ['en', 'he'] as const) {
   test(`the first word lists styles by group; a style fills in its words and names itself (${lang})`, async ({ page }) => {
     await fresh(page, lang);
-    await page.getByTestId('mat-card-0.5').click();
+    await pickMaterial(page, 'card-0.5');
     await page.getByTestId('sen-structure').click();
     const list = page.getByTestId('sen-structure-list');
     await expect(list.getByTestId('sen-structure-group').first()).toBeVisible();
