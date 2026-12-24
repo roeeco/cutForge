@@ -22,7 +22,9 @@ import { linePolyline } from '../model/lines';
 import { Edit2DCard, Edit2DLayer, distToSegment } from './Edit2D';
 import { detailSel, gridSnap, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
 import { YieldBar } from '../ui/SplitUI';
-import { packedOf, pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
+import { pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
+import { placeByHand, type Laid } from '../model/layout';
+import { useLayout } from '../ui/useLayout';
 import { netOverlaps, panelPiece, pieceRoot } from '../model/pieces';
 import { isOutlineShape } from '../model/outline';
 import { contourPathD } from '../export/svg';
@@ -91,7 +93,7 @@ type Drag =
   | { kind: 'rotate'; ids: string[]; placed: Placed; panelId: string; pivot: Vec2; a0: number; last: number; deg: number }
   | { kind: 'gresize'; ids: string[]; placed: Placed; panelId: string; fixed: Vec2; corner: Vec2 }
   | { kind: 'draw'; id: string; placed: Placed; panelId: string; start: Vec2 }
-  | { kind: 'piece'; key: string; start: SheetPlacement; startSvg: Vec2; moved: boolean }
+  | { kind: 'piece'; key: string; start: SheetPlacement; /** The layout when the drag began: the other pieces stay in it. */ laid: Laid; at?: Pick<SheetPlacement, 'sheet' | 'x' | 'y' | 'rot'>; startSvg: Vec2; moved: boolean }
   | { kind: 'pt2d'; ptId: string; placed: Placed; panelId: string; startSvg: Vec2; moved: boolean }
   // milestone 114 (Nets): the grow ghost's height, a flap's length, a board's size, dragged in the flat
   | { kind: 'growH'; axis: Vec2; startSvg: Vec2; h0: number; marks: { y: number; key: MsgKey; vars?: Record<string, string> }[]; targets: number[] }
@@ -123,6 +125,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const boxOffer = useMemo(() => (!solo && !net ? readBox(d) : null), [d, solo, net]);
   const modeKey = solo ? `solo:${solo.id}` : net ? 'nets' : 'sheets';
 
+  const laid = useLayout(d);
   const layout = useMemo(() => {
     if (solo) {
       const piece = panelPiece(d, solo.id);
@@ -141,7 +144,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         });
       return { placed, slots: [] as Slot[], placements: {} as Record<string, SheetPlacement>, mixed: false };
     }
-    const { copies, placements } = packedOf(d);
+    const { copies, placements } = laid;
     // each material's sheets in a row, one material after another (milestone 36)
     const groups = sheetGroups(d, placements);
     const slots: Slot[] = [];
@@ -160,7 +163,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         return { copy: c, sheet: pl.sheet, xf: placementXform(pl, c.h, c.w), ox: k.ox, H: k.H };
       });
     return { placed, slots, placements, mixed: groups.length > 1 };
-  }, [d, solo, net]);
+  }, [d, solo, net, laid]);
   // nets that would not lie flat (milestone 35): the overlap regions, in red on the piece
   const netBad = useMemo(() => (solo ? [] : netOverlaps(d)), [d, solo]);
   // pieces flagged by validation (overlapping or off the sheet) are drawn in red
@@ -200,7 +203,11 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     return { x: -x0 / k, y: -y0 / k, w: cw / k, h: ch / k };
   };
   // the view box, its zoom and pan, kept per mode across remounts (src/views/canvas2d.tsx, milestone 102)
-  const { vb, setVB, svgPoint, mmPerPx, onWheel, zoom } = useViewBox(svgRef, modeKey, fitVB);
+  const { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, refit } = useViewBox(svgRef, modeKey, fitVB);
+  // a large set's nested layout replaces the one shown meanwhile, often on fewer sheets: fitted again
+  useEffect(() => {
+    if (laid.ready && !solo && !net) refit();
+  }, [laid.ready]);
   // the parts list's *Show on sheet* and Focus (Workshop M4): the copies of these boards' pieces (or the one copy
   // asked for) framed in the area the rail, the card and the open parts list leave free
   const focusReq = useStore((s) => s.planFocus);
@@ -458,7 +465,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         const sheet = Math.max(0, Math.min(mine.length, Math.floor((cur.x - first.ox + GAP / 2) / step)));
         const x = Math.round((g.start.x + dxs - (sheet - g.start.sheet) * step) * 2) / 2;
         const y = Math.round((g.start.y - dys) * 2) / 2;
-        st.preview((dd) => void (dd.placements[g.key] = { sheet, x, y, rot: g.start.rot, manual: true, ...(g.start.mat ? { mat: g.start.mat } : {}) }));
+        const at = (g.at = { sheet, x, y, rot: g.start.rot });
+        st.preview((dd) => placeByHand(dd, g.laid, g.key, at, false));
         return;
       }
       if (g.kind === 'rotate') {
@@ -574,6 +582,11 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           st.select(detailSel([g.id]));
           st.beginPending({ kind: 'shape', ids: [g.id], panelId: g.panelId });
         }
+      } else if (g.kind === 'piece') {
+        // pieces it was put down on make way
+        const at = g.at;
+        if (at) st.preview((dd) => placeByHand(dd, g.laid, g.key, at));
+        st.commit();
       } else if (g.kind === 'pt2d') {
         // a press without a move selects the point
         if (g.moved) st.commit();
@@ -670,7 +683,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     if (net) return;
     useStore.getState().set({ sheetCopy: pl.copy.key });
     const start = layout.placements[pl.copy.key];
-    if (start && planEdit) drag.current = { kind: 'piece', key: pl.copy.key, start, startSvg: svgPoint(ev), moved: false };
+    if (start && planEdit) drag.current = { kind: 'piece', key: pl.copy.key, start, laid, startSvg: svgPoint(ev), moved: false };
   };
   const onDetailDown = (pl: Placed, dt: Detail, panelId: string) => (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;

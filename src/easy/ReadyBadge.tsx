@@ -6,6 +6,7 @@ import { useStore, useT } from '../store/store';
 import type { Issue } from '../model/validate';
 import { navigateSculptStep } from '../ui/steps';
 import { sheetUse } from './sheet';
+import { useLayout } from '../ui/useLayout';
 import { IssueRows } from './IssueRows';
 import { setMode } from './mode';
 import { useReady } from './ready';
@@ -20,7 +21,8 @@ export function ReadyBadge() {
   const t = useT();
   const { d, output, issues, blockers, kerfErrors, checking, ok, empty } = useReady();
   const [open, setOpen] = useState(false);
-  const use = useMemo(() => (!empty && issues && output !== 'stale' ? sheetUse(d) : null), [d, issues, empty, output]);
+  const laid = useLayout(d);
+  const use = useMemo(() => (!empty && issues && output !== 'stale' ? sheetUse(d, laid) : null), [d, laid, issues, empty, output]);
   const fallback = useNoFix();
   if (output === 'empty-shapes') return null;
   if (output === 'stale') {

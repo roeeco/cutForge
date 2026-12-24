@@ -26,7 +26,7 @@ import { settleUnderFlaps } from '../model/settleDivider';
 import { GROOVE } from '../model/foldChecks';
 import { NOTE_KEYS } from '../easy/notes';
 import { joints } from '../model/split';
-import { pack, pieceCopies } from '../model/pack';
+import { layoutOf } from '../model/layout';
 import { layoutCost } from '../model/split';
 import { contourArea, flattenContour } from '../geom/vec';
 import { constructionSet } from '../model/place';
@@ -244,9 +244,8 @@ const TAB_KINDS = new Set(['tabslot', 'finger', 'lock', 'halflap', 'key', 'lean'
 export function measure(d: Design): Measure {
   // one box: every piece once, laid out afresh
   const one: Design = { ...d, pieces: {}, placements: {} };
-  const copies = pieceCopies(one);
-  const pl = pack(one, copies);
-  const { sheets } = layoutCost(one, copies, pl);
+  const { copies, placements } = layoutOf(one);
+  const { sheets } = layoutCost(one, copies, placements);
   let board = 0, cut = 0;
   for (const c of copies) {
     for (const x of c.contours) {

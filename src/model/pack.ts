@@ -1,7 +1,6 @@
 // Sheet layout: bounding-box shelf packing with optional 90° rotation.
 import type { Design, MaterialProfile, SheetPlacement } from './types';
 import { profileOf } from './materials';
-import { memo } from './derived';
 import type { TaggedContour, Xform2 } from '../geom/types';
 import { contourBBox, flattenContour, xformContour } from '../geom/vec';
 import { kissPanels } from './bands';
@@ -90,8 +89,10 @@ export const nestSize = (c: Pick<PieceCopy, 'w' | 'h' | 'contours'>) => ({ w: Ma
  * Is a placement still good for this piece: any but a nested one, which holds while the piece keeps its size (milestone
  * 69) and its outline (NESTING_PLAN.md N1; a layout saved before has the size alone)?
  */
-export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h' | 'contours'>): boolean {
+export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h' | 'contours' | 'mirror'>): boolean {
   if (!p.nested) return true;
+  // a layout nested before the file's mirrored pieces were looked at may have them on each other
+  if (c.mirror && !p.nested.o) return false;
   const s = nestSize(c), o = p.nested.o;
   return Math.abs(p.nested.w - s.w) < 0.011 && Math.abs(p.nested.h - s.h) < 0.011 && (!o || o.every((v, i) => Math.abs(v - s.o[i]) < 0.05));
 }
@@ -120,14 +121,6 @@ export function placedRect(p: SheetPlacement, w: number, h: number): Rect {
  * Copies rotate by 90° only when the material has no grain direction or the
  * student allowed rotation against the grain.
  */
-/** A design's piece copies and where each lies on the sheets, worked out once for each design (the cut plan and the parts list share it, Workshop M4). */
-export function packedOf(d: Design): { copies: PieceCopy[]; placements: Record<string, SheetPlacement> } {
-  return memo(d, 'packed', () => {
-    const copies = pieceCopies(d);
-    return { copies, placements: pack(d, copies) };
-  });
-}
-
 export function pack(d: Design, copies = pieceCopies(d)): Record<string, SheetPlacement> {
   // each material on its own sheets (milestone 36): the working material's placements name no material
   const mats = [...new Set(copies.map((c) => c.mat))];
@@ -206,21 +199,4 @@ export function sheetCount(placements: Record<string, SheetPlacement>): number {
   let n = 0;
   for (const p of Object.values(placements)) n = Math.max(n, p.sheet + 1);
   return Math.max(1, n);
-}
-
-/**
- * Turn one copy 90° on its sheet, keeping its top-left corner in place.
- * The copy becomes a manual placement. Returns false when the grain forbids it.
- */
-export function rotateCopy(d: Design, key: string): boolean {
-  const copies = pieceCopies(d);
-  const c = copies.find((x) => x.key === key);
-  if (c && profileOf(d, c.mat).grain !== 'none' && !d.allowRotate) return false;
-  const p = pack(d, copies)[key];
-  if (!c || !p) return false;
-  const r0 = placedRect(p, c.w, c.h);
-  const rot: 0 | 90 = p.rot === 90 || p.rot === 270 ? 0 : 90;
-  const r1 = placedRect({ ...p, rot }, c.w, c.h);
-  d.placements[key] = { sheet: p.sheet, x: p.x, y: r0.y1 - (r1.y1 - r1.y0), rot, manual: true, ...(p.mat ? { mat: p.mat } : {}) };
-  return true;
 }

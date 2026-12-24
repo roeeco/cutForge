@@ -1,7 +1,7 @@
 # Nesting: parts laid out closer on the sheet (steps N0–N7)
 
-Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1 is built** (24 December, §7); the rest is not.
-§1 and §2 describe the app before N1.
+Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1 and N3 are built** (24 December, §7 and §8);
+the rest is not. §1 and §2 describe the app before them.
 
 The owner, 23 December: *"by nesting I mean efficient layout arrangement of parts to cut."* This plan is about where the
 parts lie on the sheet. The parts themselves do not change: folds, flaps and joints belong to `OPTIMISE_PLAN.md` (branch
@@ -191,3 +191,25 @@ Twelve designs a set, as in §2; two sets a board. In brackets, counting only th
 
 On the larger sheet fewer whole sheets are saved, but the last one is left with more free board, which N6 turns into
 rectangles. That makes N6 worth more than it looked in §2.
+
+## 8. Built: N3 (24 December 2026)
+
+- **Nested without asking.** The cut plan, the sheet counts, the checks that depend on how a part lies, the printed plan
+  and every file read one layout (`layoutOf` in `src/model/layout.ts`). It is worked out from the design and not saved, so
+  it adds no undo step.
+- **Tidy rows stay where nesting gains nothing:** it must save a sheet, or 5 mm of the last one, or put fewer
+  parts on it (six trays lie five and one, not three and three). A part alone on its board
+  lies as it is drawn.
+- **Speed.** One design of each template in each material, 133 in all, took 6 ms in the middle and 66 ms at most here. Up
+  to eight parts are laid at once. More go to a worker, and until it answers the parts that did not change stay where they
+  were. The download window waits for the answer and says so.
+- **By hand.** A part put down stays there. The others are then kept where they lie, but for those it was put on or too
+  near to, which are laid again in the room that is left. A later change lays only the changed parts again. *Repack
+  sheets* gives everything back to the app.
+- ***Nest* and *Step by step* are gone.** *Use less board* only offers folds to cut, compared by their nested layouts; up to
+  four of the search's answers are laid out for real.
+- **Files that changed:** four golden designs (the organiser with a lid in three materials, and the plywood box with a
+  drop-in lid) have the same cuts in other places. The rest are byte for byte as they were.
+- **Differs from §4:** no *Use this layout now* (the wait is under a second) and no *Keep this layout* (the same design
+  always gets the same layout).
+- **Not moved to the worker:** the teacher's class batch and *Cut the whole project*. They belong to N2.

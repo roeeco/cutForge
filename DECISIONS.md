@@ -1357,3 +1357,6 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 - **A part the file cuts mirrored takes the room of both ways up**, rather than being drawn mirrored in the cut plan: the plan shows every part as designed, and clicks, pictures and measures depend on that. It costs a little board on lopsided kiss-scored parts only.
 - **Cells to search, the exact outline to finish**, not no-fit polygons: cells of half the size changed a layout by 0.13 of a sheet at most.
 - **A nested place remembers the outline** (`SheetPlacement.nested.o`: area, length and centre). Layouts saved before hold by their size, as they did.
+- **Nesting without asking** (N3; the owner: "automatic"). The layout is worked out, not saved. Once a part is moved by hand the whole arrangement is kept, so one small move does not shuffle the rest; the parts it is put on make way. *Nest* went, and *Use less board* only offers cuts.
+- **The packer's rows stay where nesting saves less than 5 mm of the last sheet and puts no fewer parts on it**, as they are easier to read and to lift out.
+- A layout saved with the old *Nest* stays as it was, except kiss-scored parts, which it could lay on each other in the file.

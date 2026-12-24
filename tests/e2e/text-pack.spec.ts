@@ -84,7 +84,7 @@ test('quantity, packing, manual placement and kerf modes', async ({ page }) => {
   await expect(page.locator('path.piece')).toHaveCount(30);
   await expect(page.locator('path.piece.bad')).toHaveCount(0);
 
-  // drag one copy partly off the sheet: it stays where it was put (manual), the others pack around it, and it is flagged
+  // drag one copy partly off the sheet: it stays where it was put (manual), the others stay as they lay, and it is flagged
   const b = (await page.locator('path.piece').nth(1).boundingBox())!;
   const sheet = (await page.locator('rect.sheet').first().boundingBox())!;
   await page.mouse.move(b.x + 6, b.y + 6); // a corner of the piece, away from its hole
@@ -92,7 +92,7 @@ test('quantity, packing, manual placement and kerf modes', async ({ page }) => {
   await page.mouse.move(sheet.x + sheet.width - 4, sheet.y + sheet.height / 2, { steps: 8 });
   await page.mouse.up();
   const d = await design(page);
-  expect(Object.values<any>(d.placements).filter((p) => p.manual)).toHaveLength(1);
+  expect(Object.values<any>(d.placements).filter((p) => p.manual && !p.nested)).toHaveLength(1);
   await expect(page.locator('path.piece.bad')).not.toHaveCount(0);
   await page.getByTestId('open-export').click();
   await expect(page.getByTestId('export-issues')).toContainText('outside its sheet');

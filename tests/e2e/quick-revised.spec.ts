@@ -167,7 +167,5 @@ test.describe('Workshop', () => {
     await expect(page.getByTestId('closure-lip')).toBeVisible();
     await page.getByTestId('view-2d').click();
     await expect(page.getByTestId('use-less')).toBeVisible();
-    await page.getByTestId('yield-steps').locator('summary').click();
-    await expect(page.getByTestId('nest')).toBeVisible();
   });
 });

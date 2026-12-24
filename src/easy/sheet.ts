@@ -1,13 +1,12 @@
 // The sheet meter (milestone 39) and the one-sheet goals of missions (milestone 40).
-import { pack, pieceCopies, placedRect, sheetCount } from '../model/pack';
+import { placedRect, sheetCount } from '../model/pack';
+import { layoutOf, type Laid } from '../model/layout';
 import { contourArea } from '../geom/vec';
 import { profileOf } from '../model/materials';
 import type { Design } from '../model/types';
 
 /** Sheets the pieces take and how much of them they use (the working material's sheets, for the thumbnail). */
-export function sheetUse(d: Design) {
-  const copies = pieceCopies(d);
-  const pl = pack(d, copies);
+export function sheetUse(d: Design, { copies, placements: pl }: Laid = layoutOf(d)) {
   const n = sheetCount(pl);
   let used = 0, total = 0;
   const seen = new Set<string>();

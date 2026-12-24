@@ -134,10 +134,8 @@ export const FEATURES = {
   split: 'auto',
   /** The cut plan's yield line: cut length, pieces, glue joints (69); the sheet meter already says sheets and percent. */
   yield: 'hide',
-  /** *Use less board* over the cut plan: nest, then offer the folds to cut that save board (§10.6). */
+  /** *Use less board* over the cut plan: offer the folds to cut that save board (§10.6); the pieces are nested already. */
   saveBoard: 'show',
-  /** *Nest* and *Save material* as two steps (69); Quick build has *Use less board*. */
-  'saveBoard.steps': 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
   'joints.noGlue': 'show',
   /** The download dialog's *Nominal · Compensated*: nominal, the kerf shown. */
@@ -255,7 +253,6 @@ export const GUIDED = {
   split: 'auto',
   yield: 'hide',
   saveBoard: 'show',
-  'saveBoard.steps': 'hide',
   'joints.noGlue': 'show',
   'export.kerf': 'auto',
   'stage.edges': 'hide',

@@ -8,6 +8,7 @@ import type { Paper } from '../export/spec';
 import type { Design } from '../model/types';
 import { issueSelection, useStore, useT } from '../store/store';
 import { useEscape } from '../store/hooks';
+import { useLayout } from './useLayout';
 import { prepareExport, type KerfMode } from '../export/prepare';
 import { bridgeWidth } from '../export/bridges';
 import { sheetToSvg, sheetsToSvg } from '../export/svg';
@@ -35,7 +36,30 @@ import { isStaleOrUnmade, outputStatus } from '../make/can';
 import { navigateSculptStep } from './steps';
 export { exportFiles };
 
+/** The download, once the pieces are laid out (a large set takes a moment; the window says so meanwhile). */
 export function ExportDialog() {
+  const d = useStore((s) => s.design);
+  const laid = useLayout(d);
+  // once open it stays open: a fix made from its list is laid out in place
+  const [open, setOpen] = useState(laid.ready);
+  if (!open && laid.ready) setOpen(true);
+  return open || laid.ready ? <ExportWindow /> : <ExportWaiting />;
+}
+
+function ExportWaiting() {
+  const t = useT();
+  const close = () => useStore.getState().set({ exportOpen: false });
+  useEscape(close);
+  return (
+    <div className="modal-back" onClick={close}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t('export.title')} onClick={(e) => e.stopPropagation()} data-testid="export-waiting">
+        <p className="note" role="status">{t('export.laying')}</p>
+      </div>
+    </div>
+  );
+}
+
+function ExportWindow() {
   const t = useT();
   const d = useStore((s) => s.design);
   const close = () => useStore.getState().set({ exportOpen: false });

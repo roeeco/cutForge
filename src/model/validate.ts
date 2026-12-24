@@ -21,7 +21,8 @@ import { MIN_CORNER } from './seams';
 import { templateIssues } from '../templates/registry';
 import { detailInstances, detailPolys, shapeContours, textBox } from './geometry';
 import { flattenContour, pointInPolygon, segDistPoint } from '../geom/vec';
-import { pack, pieceCopies, placementXform } from './pack';
+import { pack, placementXform, type PieceCopy } from './pack';
+import { copiesOf, layoutOf } from './layout';
 import { foldHolds, netOverlaps, pieceRoot } from './pieces';
 import { applyX } from '../geom/vec';
 import polygonClipping from 'polygon-clipping';
@@ -240,11 +241,11 @@ function foldCheckIssues(d: Design): Issue[] {
 function bendIssues(d: Design, guides: Set<string>): Issue[] {
   const out: Issue[] = [];
   // corrugated bends are checked against the flutes as their piece lies on the sheet (milestone 66): laid out once, when there are any
-  let layout: { copies: ReturnType<typeof pieceCopies>; pl: ReturnType<typeof pack> } | null = null;
+  let layout: { copies: PieceCopy[]; pl: ReturnType<typeof pack> } | null = null;
   const sheetAxis = (panelId: string, axis: P2): P2 | null => {
     layout ??= (() => {
-      const copies = pieceCopies(d);
-      return { copies, pl: pack(d, copies) };
+      const l = turned(d);
+      return { copies: l.copies, pl: l.placements };
     })();
     const copy = layout.copies.find((x) => x.copy === 0 && x.panels.some((n) => n.panelId === panelId));
     const n = copy?.panels.find((q) => q.panelId === panelId);
@@ -419,13 +420,19 @@ function fragmentsAfterThrough(d: Design, id: string): number {
   }
 }
 
+/** Which way each piece lies: only where pieces may be turned against the grain does that need the layout they are cut in. */
+function turned(d: Design): { copies: PieceCopy[]; placements: ReturnType<typeof pack> } {
+  if (d.allowRotate) return layoutOf(d);
+  const copies = copiesOf(d);
+  return { copies, placements: pack(d, copies) };
+}
+
 /** Fold-over rules (foldform's, plus webs, collisions and flute direction). */
 function foldOverIssues(d: Design): Issue[] {
   const out: Issue[] = [];
   const fos = allFoldOvers(d);
   if (!fos.length) return out;
-  const pl = pack(d);
-  const copies = pieceCopies(d);
+  const { copies, placements: pl } = turned(d);
   for (const { panelId, f, g } of fos) {
     const p = d.panels[panelId];
     const target = { kind: 'panel' as const, id: panelId };
@@ -554,7 +561,8 @@ function shapeIssues(d: Design): Issue[] {
 /** Pieces that overlap each other or lie outside their sheet (after manual moves). */
 function sheetIssues(d: Design): Issue[] {
   const out: Issue[] = [];
-  const copies = pieceCopies(d);
+  // the pieces the app lays never touch: only those kept or placed by hand can, and the packer has them where they are
+  const copies = copiesOf(d);
   const pl = pack(d, copies);
   const placed = copies
     .filter((c) => pl[c.key])

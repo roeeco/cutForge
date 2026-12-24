@@ -166,7 +166,6 @@ describe('the feature table (rule 3)', () => {
       'plan.nets',
       'rail.ops',
       'rail.tools',
-      'saveBoard.steps',
       'sculpt.tools',
       'size.as',
       'sizes',

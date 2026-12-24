@@ -2,6 +2,7 @@
 import type { Design } from '../../src/model/types';
 import { checkPathD, chained, finiteContour, parseDxf, parseSvg } from './check';
 import { pack, pieceCopies, placedRect, placementXform } from '../../src/model/pack';
+import { layoutOf } from '../../src/model/layout';
 import { profileOf } from '../../src/model/materials';
 import { kissPanels, prepareExport } from '../../src/export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../../src/export/svg';
@@ -111,6 +112,8 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
     }
   }
 
+  // the file has the nested layout, not the boxes checked above (NESTING_PLAN.md N3)
+  const laid = layoutOf(d).placements;
   const kissed = kissPanels(d);
   for (const mode of ['nominal', 'compensated'] as const) {
     let prep;
@@ -155,9 +158,9 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
       // geometry moved the right way, per copy
       for (const c of copies) {
         if (errKeys.has(c.pieceKey)) continue;
-        const p = pl[c.key];
+        const p = laid[c.key];
         if (!p) continue;
-        const xf = placementXform(p, c.h);
+        const xf = placementXform(p, c.h, c.w);
         const sheetIdx = prep.materials.find((g) => g.mat === (p.mat ?? d.material.id));
         const sheet = sheetIdx?.sheets[p.sheet];
         if (!sheet) {

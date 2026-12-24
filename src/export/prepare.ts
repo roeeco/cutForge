@@ -11,6 +11,7 @@ import { bufferContour, gapLines } from './buffer';
 import { offsetContour } from './offset';
 import { refitArcs } from '../geom/arcfit';
 import { labelInside, pieceLabel } from './label';
+import { copiesOf, layoutOf } from '../model/layout';
 export { kissPanels } from '../model/bands';
 
 export type KerfMode = 'nominal' | 'compensated';
@@ -98,13 +99,13 @@ export type ExportLabels = { kissUp: string; kissUpShort: string };
 const LABELS: ExportLabels = { kissUp: 'THIS SIDE UP (kiss scores)', kissUpShort: 'UP' };
 
 /** Export options beyond the kerf mode. `bridges`: leave holding bridges in plywood outlines (E8; not with printed pictures, whose marks keep clear of whole outlines). */
-export type PrepOpts = { bridges?: boolean };
+export type PrepOpts = { bridges?: boolean; /** Only the pieces matter, not where they lie: skip the nesting (a check for errors). */ boxes?: boolean };
 
 export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels: ExportLabels = LABELS, annotate?: (c: PieceCopy) => TaggedContour[], opts: PrepOpts = {}): Prepared {
   const bridges = !!opts.bridges && !hasPrints(d);
   const bridged = new Map<string, TaggedContour[]>();
-  const copies = pieceCopies(d);
-  const placements = pack(d, copies);
+  // nested by true shape, as the cut plan shows it (NESTING_PLAN.md N3)
+  const { copies, placements } = opts.boxes ? { copies: copiesOf(d), placements: pack(d, copiesOf(d)) } : layoutOf(d);
   // each material its own sheets (milestone 36), in the layout's order: the working material first
   const groups = sheetGroups(d, placements).map((g) => ({
     ...g,

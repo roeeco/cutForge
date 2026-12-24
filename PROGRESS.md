@@ -3871,10 +3871,10 @@ the settings card after Start next; short names later).
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
-- Packing is bounding-box based until *Nest* is pressed (true-shape raster nesting, milestone 69); class batches and whole projects always nest (NESTING_PLAN.md N1).
+- Every layout is nested by true shape, or left in rows where that gains nothing (NESTING_PLAN.md N1, N3). Class batches and whole projects are still nested on the main thread.
 - Bands (folds with a radius, rounded corners, round boxes) carry no shapes or text yet; a band is never cut to fit a sheet. (Milestone 65 planned shapes on a round box's wall; not done.)
 - Corrugated: the automatic bend pattern can choose Smooth for a bend that lies across the flutes on the sheet; the export check flags it and its Fix (per corner) perforates it.
-- Nesting and *Save material* run on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
+- *Use less board* runs on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
 - Pattern spacings, slit factors and the snap-lock bottom's proportions are starting values until cut on the school's materials.
 - Multiple selection covers shapes, not whole panels; box selection is 2D-only.
 - Half-laps are detected for upright panels only. (A grown panel can now stand on part of an edge, milestone 19.)
@@ -3981,4 +3981,5 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## Nesting: class batches, the true spacing, mirrored parts (24 December 2026) ✅
 - N1 of `NESTING_PLAN.md`: class batches and whole projects are nested by true shape (43 sheets to 39 on eight class sets); nested parts are as far apart as asked; kiss-scored parts, mirrored in the file, no longer overlap there; names stay on their own part (`src/model/nest.ts`, `src/export/batch.ts`, `src/export/label.ts`, `tests/nest.test.ts`).
-- Open: N2 to N6 (a longer search in the background, nesting without asking, *Fill the sheet*, moving by hand, leftovers cut to rectangles). Not cut on stock.
+- N3: nested without asking, in the cut plan, the counts and the files (`src/model/layout.ts`, `src/ui/useLayout.ts`, `src/model/nest.worker.ts`, `tests/layout.test.ts`, `tests/e2e/split.spec.ts`); a part moved by hand stays, and so do the others; *Nest* is gone.
+- Open: N2, N4, N5, N6 (a longer search, *Fill the sheet*, better moving by hand, leftovers cut to rectangles). Not cut on stock.

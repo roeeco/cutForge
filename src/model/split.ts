@@ -23,7 +23,8 @@ import { closureId } from './closures';
 import { noGlue, ownKind } from './flatnet';
 import { wingStrip } from './wings';
 import { heldBy } from './foldover';
-import { pack, pieceCopies, quantityRoot } from './pack';
+import { pack, quantityRoot } from './pack';
+import { layoutOf, type Laid } from './layout';
 
 export type SplitMode = 'must' | 'save' | 'never';
 export const splitMode = (d: Design): SplitMode => d.split ?? 'must';
@@ -308,10 +309,10 @@ export function joints(d: Design): number {
  * (then less sheet area), with as few cuts as that takes. A beam search over
  * the nets' folds, scored with the parts' boxes; the answer is then checked by
  * solving the design with the cuts and laying it out as the sheet meter does.
- * `measure` lays out a solved design (the bounding-box packer unless given).
+ * `measure` lays out a solved design (nested, as it is cut).
  * Null when no cut saves anything.
  */
-export function planSaveMaterial(d: Design, solveFn: (d: Design) => void, measure: (d: Design) => Yield): SavePlan | null {
+export function planSaveMaterial(d: Design, solveFn: (d: Design) => void, measure: (d: Design) => Yield = measureYield): SavePlan | null {
   const nets = wholeNets(d);
   const pts = panelPoints(d);
   const fixed = new Set(Object.values(d.connections).filter((c) => c.split).map((c) => c.id));
@@ -330,6 +331,8 @@ export function planSaveMaterial(d: Design, solveFn: (d: Design) => void, measur
   };
   const start = score([]);
   let best = start;
+  // each better answer found on the way: by its true shapes an earlier one can take less board than the last
+  const found: string[][] = [];
   let beam = [start];
   const seen = new Set<string>(['']);
   for (let depth = 0; depth < 3; depth++) {
@@ -345,36 +348,41 @@ export function planSaveMaterial(d: Design, solveFn: (d: Design) => void, measur
       }
     next.sort((a, b) => (better(a.key, b.key) ? -1 : better(b.key, a.key) ? 1 : 0));
     beam = next.slice(0, 3);
+    for (const b of beam) if (better(b.key, start.key)) found.push(b.cuts);
     if (beam[0] && better(beam[0].key, best.key)) best = beam[0];
     if (!beam.length) break;
   }
   if (!best.cuts.length) return null;
   // checked for real: solved with the cuts, laid out
   const before = measure(d);
-  const probe = structuredClone(d) as Design;
-  for (const id of best.cuts) if (probe.connections[id]) probe.connections[id].cut = 'cut';
-  probe.placements = Object.fromEntries(Object.entries(probe.placements).filter(([, p]) => p.manual && !p.nested));
-  solveFn(probe);
-  const after = measure(probe);
   // fewer sheets, or at least a twentieth of a sheet less
   const enough = 0.05 * d.material.sheetW * d.material.sheetH;
-  if (!(after.sheets < before.sheets || (after.sheets === before.sheets && after.area < before.area - enough))) return null;
-  return { cuts: best.cuts, before, after };
+  let plan: SavePlan | null = null;
+  for (const cuts of [best.cuts, ...found.filter((x) => x !== best.cuts)].slice(0, CHECKED)) {
+    const probe = structuredClone(d) as Design;
+    for (const id of cuts) if (probe.connections[id]) probe.connections[id].cut = 'cut';
+    probe.placements = Object.fromEntries(Object.entries(probe.placements).filter(([, p]) => p.manual && !p.nested));
+    solveFn(probe);
+    const after = measure(probe);
+    const than = plan?.after ?? before;
+    if (after.sheets < than.sheets || (after.sheets === than.sheets && after.area < than.area - enough)) plan = { cuts, before, after };
+  }
+  return plan;
 }
+/** How many of the search's answers are laid out for real. */
+const CHECKED = 4;
 
-/** A solved design's yield as the bounding-box packer lays it out (manual moves kept). */
-export function measureYield(d: Design, layout: (d: Design) => { copies: { key: string; w: number; h: number }[]; pl: Record<string, { sheet: number; x: number; y: number; rot: number; mat?: string }> }): Yield {
-  const { copies, pl } = layout(d);
-  const { sheets, area } = layoutCost(d, copies, pl);
+/** A solved design's yield as its pieces are laid out to be cut. */
+export function measureYield(d: Design): Yield {
+  const { copies, placements } = layoutOf(d);
+  const { sheets, area } = layoutCost(d, copies, placements);
   return { sheets, area, pieces: copies.length, glue: joints(d) };
 }
 
 /** The yield report (§9.3): sheets, percent of sheet used, total cut length (mm), pieces, glue joints. */
 export type YieldReport = { sheets: number; pct: number; cut: number; pieces: number; glue: number };
 
-export function yieldReport(d: Design): YieldReport {
-  const copies = pieceCopies(d);
-  const pl = pack(d, copies);
+export function yieldReport(d: Design, { copies, placements: pl }: Laid = layoutOf(d)): YieldReport {
   let used = 0, total = 0, cut = 0;
   const seen = new Set<string>();
   const len = new Map<string, number>();
@@ -401,11 +409,4 @@ export function yieldReport(d: Design): YieldReport {
     }
   }
   return { sheets: Math.max(1, seen.size), pct: total ? Math.round((100 * used) / total) : 0, cut, pieces: copies.length, glue: joints(d) };
-}
-
-/** The bounding-box packer's layout of a solved design, the student's own moves kept (what *Save material* compares). */
-export function boxPlan(d: Design) {
-  const copies = pieceCopies(d);
-  const keep = Object.fromEntries(Object.entries(d.placements).filter(([, p]) => p.manual && !p.nested));
-  return { copies, pl: pack({ ...d, placements: keep }, copies) };
 }

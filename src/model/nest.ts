@@ -12,14 +12,14 @@
 // piece the file cuts mirrored (kiss scores, `PieceCopy.mirror`) takes the room
 // of both ways up, so neither the plan nor the file has it on another piece.
 //
-// The result is stored as placements (`nested`, with the piece's size and
-// outline): kept like manual moves while the piece keeps them; a piece that
-// changed goes back to the bounding-box packer until the student nests again.
+// The layout is not saved: the cut plan and the files work it out (`layoutOf` in
+// layout.ts). What is saved, a student's own moves and the pieces beside them,
+// is laid around.
 import type { Design, P2, SheetPlacement } from './types';
 import type { Contour } from '../geom/types';
 import { applyX, contourArea, flattenContour, segDistPoint } from '../geom/vec';
 import { profileOf } from './materials';
-import { nestSize as sizeOf, pack, pieceCopies, placementXform, type PieceCopy } from './pack';
+import { nestHolds, pack, pieceCopies, placementXform, type PieceCopy } from './pack';
 
 type Rot = 0 | 90 | 180 | 270;
 /** Runs of cells: row, first column, last column. */
@@ -181,35 +181,77 @@ class Grid {
   }
 }
 
+/** How much less of the last sheet (mm of its height) a nested layout must take to be worth more than the boxes' tidy rows. */
+const WORTH = 5;
+
 /**
- * Nest every piece copy by its true shape. Manual moves the student made are
- * kept; earlier nesting is redone. Never takes more board than the bounding-box
- * packer: where it would, the packer's layout is returned.
+ * Lay every piece copy by its true shape. Placements that hold (`nestHolds`: a student's own moves, and the pieces kept
+ * where they lay beside them) stay. Never takes more board than the bounding-box packer: where nesting saves no sheet and
+ * leaves no more of the last one, the packer's layout is returned, whose rows are easier to read.
  */
 export function nest(d: Design, copies = pieceCopies(d)): Record<string, SheetPlacement> {
-  const kept = (c: PieceCopy) => {
-    const p = d.placements[c.key];
-    return p?.manual && !p.nested && (p.mat ?? d.material.id) === c.mat ? p : undefined;
-  };
+  const boxes = pack(d, copies);
   const out: Record<string, SheetPlacement> = {};
-  // the box packer's layout, with the student's moves kept
-  const boxes = pack({ ...d, placements: Object.fromEntries(Object.entries(d.placements).filter(([, p]) => p.manual && !p.nested)) }, copies);
   for (const id of new Set(copies.map((c) => c.mat))) {
     const mine = copies.filter((c) => c.mat === id);
     const matId = id === d.material.id ? undefined : id;
-    const nested = nestOne(d, mine, matId, kept);
-    const H = profileOf(d, matId).sheetH;
-    const a = extent(mine, nested, H), b = extent(mine, boxes, H);
-    const better = a.sheets < b.sheets || (a.sheets === b.sheets && a.used <= b.used + 1e-6);
-    for (const c of mine) out[c.key] = (better ? nested : boxes)[c.key];
+    const kept = (c: PieceCopy) => {
+      const p = d.placements[c.key];
+      return p?.manual && (p.mat ?? d.material.id) === c.mat && nestHolds(p, c) ? p : undefined;
+    };
+    const free = mine.filter((c) => !kept(c)).length;
+    let best = boxes;
+    // one piece alone lies as it is drawn
+    if (free && mine.length > 1) {
+      const nested = nestOne(d, mine, matId, kept);
+      const H = profileOf(d, matId).sheetH;
+      const a = extent(mine, nested, H), b = extent(mine, boxes, H);
+      // as far down the last sheet, but with fewer pieces on it: more of it is left in one part
+      const fuller = a.used < b.used + 1e-6 && a.last < 0.9 * b.last;
+      if (a.sheets < b.sheets || (a.sheets === b.sheets && (a.used < b.used - WORTH || (a.sheets > 1 && fuller)))) best = nested;
+    }
+    for (const c of mine) out[c.key] = best[c.key];
   }
   return out;
 }
 
-/** What a layout takes: its sheets, and how far down the last one it reaches (mm). */
-function extent(copies: PieceCopy[], pl: Record<string, SheetPlacement>, H: number): { sheets: number; used: number } {
-  const last = Math.max(...copies.map((c) => pl[c.key].sheet));
-  return { sheets: last + 1, used: Math.max(...copies.filter((c) => pl[c.key].sheet === last).map((c) => H - pl[c.key].y)) };
+/** The copies on the same sheet nearer to copy `key` than the part spacing, or on it, by their outlines as drawn and as cut. */
+export function tooNear(d: Design, copies: PieceCopy[], placements: Record<string, SheetPlacement>, key: string): string[] {
+  const gap = d.sheetSpacing - 1e-3;
+  const at = (c: PieceCopy) => {
+    const p = placements[c.key], turned = p.rot === 90 || p.rot === 270, w = turned ? c.h : c.w, h = turned ? c.w : c.h;
+    return { sheet: `${p.mat ?? ''}#${p.sheet}`, x0: p.x, y0: p.y, x1: p.x + w, y1: p.y + h, rings: () => ringsOf(c, p.rot).map((r) => r.map((q) => ({ x: p.x + q.x, y: p.y + h - q.y }))) };
+  };
+  const me = copies.find((c) => c.key === key);
+  if (!me) return [];
+  const a = at(me), mine = a.rings();
+  return copies
+    .filter((c) => {
+      if (c.key === key || !placements[c.key]) return false;
+      const b = at(c);
+      if (b.sheet !== a.sheet || b.x0 > a.x1 + gap || a.x0 > b.x1 + gap || b.y0 > a.y1 + gap || a.y0 > b.y1 + gap) return false;
+      const theirs = b.rings();
+      const sides = (r: P2[]): [P2, P2][] => r.map((q, i) => [q, r[(i + 1) % r.length]]);
+      return mine.some((r) => theirs.some((o) => inRing(r[0], o) || inRing(o[0], r) || sides(r).some(([p, q]) => sides(o).some(([s, t]) => !apart(p, q, s, t, gap)))));
+    })
+    .map((c) => c.key);
+}
+
+/** Is a point inside a ring? */
+function inRing(q: P2, r: P2[]): boolean {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > q.y !== r[j].y > q.y && q.x < ((r[j].x - r[i].x) * (q.y - r[i].y)) / (r[j].y - r[i].y) + r[i].x) c = !c;
+  return c;
+}
+
+/** The area of a piece's outlines (mm²). */
+const areaOf = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
+
+/** What a layout takes: its sheets, how far down the last one it reaches (mm), and the pieces' area on that one. */
+function extent(copies: PieceCopy[], pl: Record<string, SheetPlacement>, H: number): { sheets: number; used: number; last: number } {
+  const n = Math.max(...copies.map((c) => pl[c.key].sheet));
+  const on = copies.filter((c) => pl[c.key].sheet === n);
+  return { sheets: n + 1, used: Math.max(...on.map((c) => H - pl[c.key].y)), last: on.reduce((a, c) => a + areaOf(c), 0) };
 }
 
 function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined): Record<string, SheetPlacement> {
@@ -255,7 +297,7 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
 
   // a few orders (largest area, longest side, widest), each by a few rules; the best layout kept: the fewest sheets, then
   // the least of the last one
-  const area = new Map(copies.map((c) => [c.key, c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0)]));
+  const area = new Map(copies.map((c) => [c.key, areaOf(c)]));
   const A = (c: PieceCopy) => area.get(c.key)!, long = (c: PieceCopy) => Math.max(c.w, c.h), short = (c: PieceCopy) => Math.min(c.w, c.h);
   const by = (f: (c: PieceCopy) => number, g: (c: PieceCopy) => number) => [...free].sort((a, b) => f(b) - f(a) || g(b) - g(a) || (a.key < b.key ? -1 : 1));
   let best: { puts: Put[]; sheets: number; used: number } | null = null;
@@ -271,10 +313,10 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
   }
   const puts = best?.puts ?? [];
   settle(puts, fixed, gap, s);
-  for (const p of puts) out[p.c.key] = { sheet: p.sheet, x: m + p.u, y: mat.sheetH - m - p.v - p.shape.h, rot: p.rot, manual: true, nested: sizeOf(p.c), ...named };
+  for (const p of puts) out[p.c.key] = { sheet: p.sheet, x: m + p.u, y: mat.sheetH - m - p.v - p.shape.h, rot: p.rot, manual: false, ...named };
   // fits no sheet at any turn: on a sheet of its own at the margin (validation reports it)
   let next = Math.max(-1, ...Object.values(out).map((p) => p.sheet)) + 1;
-  for (const c of tooBig) out[c.key] = { sheet: next++, x: m, y: m, rot: 0, manual: true, nested: sizeOf(c), ...named };
+  for (const c of tooBig) out[c.key] = { sheet: next++, x: m, y: m, rot: 0, manual: false, ...named };
   return out;
 }
 

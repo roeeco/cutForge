@@ -4,6 +4,7 @@ import * as G from './goldenDesigns';
 import { MATERIALS } from '../src/model/materials';
 import { pack, pieceCopies, placementXform, sheetCount, type PieceCopy } from '../src/model/pack';
 import { nest } from '../src/model/nest';
+import { keepLayout, layoutOf, placeByHand } from '../src/model/layout';
 import { addRootPanel, addTray, createDesign, growPanel, solve } from '../src/model/ops';
 import { prepareExport } from '../src/export/prepare';
 import { batchExport } from '../src/export/batch';
@@ -115,7 +116,7 @@ describe('nesting', () => {
 
   it('a nested layout is kept, checks clean, and a piece that changes size goes back to the packer', () => {
     const d = tray(CARD, 60, 60, 50, 4);
-    d.placements = nest(d);
+    d.placements = keepLayout(d, layoutOf(d));
     solve(d);
     expect(sheetCount(pack(d))).toBe(1);
     expect(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.offSheet')).toEqual([]);
@@ -182,7 +183,7 @@ describe('nesting: the spacing, mirrored pieces, class batches', () => {
     for (const m of MATERIALS.filter((x) => x.kind === 'corrugated')) {
       const d = kissL(m, 8);
       expect(pieceCopies(d).every((c) => c.mirror), m.id).toBe(true);
-      d.placements = nest(d);
+      d.placements = keepLayout(d, layoutOf(d));
       const copies = pieceCopies(d), placed = placedPolys(d, copies, pack(d, copies));
       for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) if (placed[i].p.sheet === placed[j].p.sheet) expect(gapBetween(placed[i].polys, placed[j].polys)).toBeGreaterThanOrEqual(d.sheetSpacing - 0.01);
       expect(closest(prepareExport(d).sheets), m.id).toBeGreaterThanOrEqual(d.sheetSpacing - 0.01);
@@ -218,7 +219,7 @@ describe('nesting: the spacing, mirrored pieces, class batches', () => {
     growPanel(d, b, 2, { height: 50, angle: 90, dir: 'up', kind: 'fold', span: [0, 40] });
     d.pieces[b].quantity = 4;
     solve(d);
-    d.placements = nest(d);
+    d.placements = keepLayout(d, layoutOf(d));
     const was = pieceCopies(d)[0];
     expect(pack(d)[was.key].nested).toBeDefined();
     // the same box, the flap at its other end: the contours alone say so
