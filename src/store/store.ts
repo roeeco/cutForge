@@ -408,6 +408,8 @@ export type ViewPrefs = {
   smartGroupResize?: boolean;
   /** The export dialog's *More options* is open (ONE_FRAME_PLAN.md U10; folded by default). */
   exportMore?: boolean;
+  /** What is left of the sheets is cut to rectangles in every file (NESTING_PLAN.md N6): a habit of the workshop, off until chosen. */
+  cutLeftovers?: boolean;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';

@@ -47,6 +47,8 @@ function entity(tc: TaggedContour, dx: number, dy: number): string {
 export function sheetsToDxf(sheets: PreparedSheet[], gap = 20): string {
   const w = Math.max(...sheets.map((s) => s.w));
   const h = sheets.reduce((a, s) => a + s.h, 0) + gap * (sheets.length - 1);
+  // the leftovers' layer only where there are some: every other file is as it was
+  const ops = OP_ORDER.filter((op) => op !== 'leftover' || sheets.some((s) => s.contours.some((c) => c.op === op)));
   let out = pair(0, 'SECTION') + pair(2, 'HEADER');
   out += pair(9, '$ACADVER') + pair(1, 'AC1009');
   out += pair(9, '$INSUNITS') + pair(70, 4);
@@ -54,8 +56,8 @@ export function sheetsToDxf(sheets: PreparedSheet[], gap = 20): string {
   out += pair(9, '$EXTMIN') + pair(10, 0) + pair(20, 0) + pair(30, 0);
   out += pair(9, '$EXTMAX') + pair(10, fmt(w)) + pair(20, fmt(h)) + pair(30, 0);
   out += pair(0, 'ENDSEC');
-  out += pair(0, 'SECTION') + pair(2, 'TABLES') + pair(0, 'TABLE') + pair(2, 'LAYER') + pair(70, OP_ORDER.length);
-  for (const op of OP_ORDER) {
+  out += pair(0, 'SECTION') + pair(2, 'TABLES') + pair(0, 'TABLE') + pair(2, 'LAYER') + pair(70, ops.length);
+  for (const op of ops) {
     const L = LAYERS[op];
     out += pair(0, 'LAYER') + pair(2, L.name) + pair(70, 0) + pair(62, L.aci) + pair(6, 'CONTINUOUS');
   }

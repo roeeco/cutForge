@@ -19,6 +19,8 @@ import type { Design, P2, SheetPlacement } from './types';
 import type { Contour } from '../geom/types';
 import { applyX, contourArea, flattenContour, segDistPoint } from '../geom/vec';
 import { profileOf } from './materials';
+import { largestFree, leftOn, sizeIn } from './leftovers';
+import { leftoversFor, sheetAt } from './sheets';
 import { nestHolds, pack, pieceCopies, placementXform, type PieceCopy } from './pack';
 
 type Rot = 0 | 90 | 180 | 270;
@@ -38,7 +40,7 @@ export function cellSize(W: number, H: number): number {
 const EPS = 1e-7;
 
 /** A piece's outlines turned to `rot`, y down from its box's top-left corner; both ways up for a piece cut mirrored. */
-function ringsOf(c: PieceCopy, rot: Rot): P2[][] {
+export function ringsOf(c: PieceCopy, rot: Rot): P2[][] {
   const xf = placementXform({ sheet: 0, x: 0, y: 0, rot, manual: false }, c.h, c.w);
   const h = rot === 90 || rot === 270 ? c.w : c.h;
   const outers = c.contours.filter((t) => t.role === 'outer').map((t) => flattenContour(t.contour as Contour, 0.1));
@@ -50,7 +52,7 @@ function ringsOf(c: PieceCopy, rot: Rot): P2[][] {
 }
 
 /** The cells outlines touch, however little (each ring filled by itself). */
-function cellsOf(rings: P2[][], s: number): Runs {
+export function cellsOf(rings: P2[][], s: number): Runs {
   const rows = new Map<number, [number, number][]>();
   const add = (j: number, a: number, b: number) => {
     if (b < a) return;
@@ -106,7 +108,7 @@ function joined(rows: Map<number, [number, number][]>): Runs {
 }
 
 /** The cells any point of which may be nearer than `gap` to these cells, themselves among them. */
-function grow(runs: Runs, s: number, gap: number): Runs {
+export function grow(runs: Runs, s: number, gap: number): Runs {
   // for each row away, how many columns away is still too near
   const reach: number[] = [];
   for (let dj = 0; dj === 0 || (dj - 1) * s < gap - EPS; dj++) {
@@ -204,11 +206,12 @@ export function nest(d: Design, copies = pieceCopies(d)): Record<string, SheetPl
     // one piece alone lies as it is drawn
     if (free && mine.length > 1) {
       const nested = nestOne(d, mine, matId, kept);
-      const H = profileOf(d, matId).sheetH;
-      const a = extent(mine, nested, H), b = extent(mine, boxes, H);
+      const a = extent(d, mine, nested, matId), b = extent(d, mine, boxes, matId);
       // as far down the last sheet, but with fewer pieces on it: more of it is left in one part
       const fuller = a.used < b.used + 1e-6 && a.last < 0.9 * b.last;
-      if (a.sheets < b.sheets || (a.sheets === b.sheets && (a.used < b.used - WORTH || (a.sheets > 1 && fuller)))) best = nested;
+      // first the largest rectangle left to keep, then how far down it reaches
+      const more = a.sheets === b.sheets ? a.left() - b.left() : 0, some = WORTH * profileOf(d, matId).sheetW;
+      if (a.sheets < b.sheets || (a.sheets === b.sheets && (more > some || (more > -some && (a.used < b.used - WORTH || (a.sheets > 1 && fuller)))))) best = nested;
     }
     for (const c of mine) out[c.key] = best[c.key];
   }
@@ -247,17 +250,21 @@ function inRing(q: P2, r: P2[]): boolean {
 /** The area of a piece's outlines (mm²). */
 const areaOf = (c: PieceCopy) => c.contours.filter((t) => t.role === 'outer').reduce((a, t) => a + Math.abs(contourArea(t.contour as Contour)), 0);
 
-/** What a layout takes: its sheets, how far down the last one it reaches (mm), and the pieces' area on that one. */
-function extent(copies: PieceCopy[], pl: Record<string, SheetPlacement>, H: number): { sheets: number; used: number; last: number } {
+/** What a layout takes: its sheets, how far down the last one it reaches (mm), the pieces' area on that one, and the largest rectangle left on it to keep (mm²). */
+function extent(d: Design, copies: PieceCopy[], pl: Record<string, SheetPlacement>, matId: string | undefined): { sheets: number; used: number; last: number; left: () => number } {
   const n = Math.max(...copies.map((c) => pl[c.key].sheet));
   const on = copies.filter((c) => pl[c.key].sheet === n);
-  return { sheets: n + 1, used: Math.max(...on.map((c) => H - pl[c.key].y)), last: on.reduce((a, c) => a + areaOf(c), 0) };
+  const H = sheetAt(d, matId, n).h;
+  return { sheets: n + 1, used: Math.max(...on.map((c) => H - pl[c.key].y)), last: on.reduce((a, c) => a + areaOf(c), 0), left: () => leftOn(d, copies, pl, matId, n, 1).reduce((a, r) => a + r.w * r.h, 0) };
 }
 
 function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined): Record<string, SheetPlacement> {
   const mat = profileOf(d, matId);
   const m = d.sheetMargin, gap = d.sheetSpacing, s = cellSize(mat.sheetW, mat.sheetH);
   const W = mat.sheetW - 2 * m, H = mat.sheetH - 2 * m;
+  // the leftovers chosen for the design are filled first, each its own size (NESTING_PLAN.md N6)
+  const left = leftoversFor(d, matId).length;
+  const size = (sheet: number) => (sheet < left ? sheetAt(d, matId, sheet) : { w: mat.sheetW, h: mat.sheetH });
   const rots: Rot[] = mat.grain === 'none' || d.allowRotate ? [0, 90, 180, 270] : [0, 180];
   const named = matId ? { mat: matId } : {};
 
@@ -291,43 +298,54 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
     if (p) {
       out[c.key] = p;
       const shape = shapeOf(c, p.rot);
-      fixed.push({ c, rot: p.rot, shape, sheet: p.sheet, u: p.x - m, v: mat.sheetH - m - p.y - shape.h });
+      fixed.push({ c, rot: p.rot, shape, sheet: p.sheet, u: p.x - m, v: size(p.sheet).h - m - p.y - shape.h });
     } else (fits(c) ? free : tooBig).push(c);
   }
 
   // a few orders (largest area, longest side, widest), each by a few rules; the best layout kept: the fewest sheets, then
-  // the least of the last one
+  // the largest rectangle left on the last one to keep, then the least of its height
   const area = new Map(copies.map((c) => [c.key, areaOf(c)]));
   const A = (c: PieceCopy) => area.get(c.key)!, long = (c: PieceCopy) => Math.max(c.w, c.h), short = (c: PieceCopy) => Math.min(c.w, c.h);
   const by = (f: (c: PieceCopy) => number, g: (c: PieceCopy) => number) => [...free].sort((a, b) => f(b) - f(a) || g(b) - g(a) || (a.key < b.key ? -1 : 1));
-  let best: { puts: Put[]; sheets: number; used: number } | null = null;
+  let best: Run | null = null;
   const seen = new Set<string>();
   for (const order of [by(A, long), by(long, A), by(short, A)]) {
     const k = order.map(nameOf).join(';');
     if (seen.has(k)) continue;
     seen.add(k);
     for (const how of ['high', 'top', 'narrow'] as const) {
-      const r = nestRun(order, fixed, shapeOf, { W, H, s, gap, rots, how });
-      if (!best || r.sheets < best.sheets || (r.sheets === best.sheets && r.used < best.used - 1e-6)) best = r;
+      const r = nestRun(order, fixed, shapeOf, { room: (n) => ({ W: size(n).w - 2 * m, H: size(n).h - 2 * m }), s, gap, m, rots, how });
+      if (!best || r.sheets < best.sheets || (r.sheets === best.sheets && betterEnd(r, best))) best = r;
     }
   }
   const puts = best?.puts ?? [];
   settle(puts, fixed, gap, s);
-  for (const p of puts) out[p.c.key] = { sheet: p.sheet, x: m + p.u, y: mat.sheetH - m - p.v - p.shape.h, rot: p.rot, manual: false, ...named };
+  for (const p of puts) out[p.c.key] = { sheet: p.sheet, x: m + p.u, y: size(p.sheet).h - m - p.v - p.shape.h, rot: p.rot, manual: false, ...named };
   // fits no sheet at any turn: on a sheet of its own at the margin (validation reports it)
-  let next = Math.max(-1, ...Object.values(out).map((p) => p.sheet)) + 1;
+  let next = Math.max(left - 1, ...Object.values(out).map((p) => p.sheet)) + 1;
   for (const c of tooBig) out[c.key] = { sheet: next++, x: m, y: m, rot: 0, manual: false, ...named };
   return out;
 }
 
-type RunOpts = { W: number; H: number; s: number; gap: number; rots: Rot[]; how: How };
+type RunOpts = { /** A sheet's room inside its margin. */ room: (sheet: number) => { W: number; H: number }; s: number; gap: number; m: number; rots: Rot[]; how: How };
 
-/** One nesting pass in a given order: where each piece goes, the sheets used, and how far down the last one it reaches. */
-function nestRun(order: PieceCopy[], fixed: Put[], shapeOf: (c: PieceCopy, rot: Rot) => Shape, { W, H, s, gap, rots, how }: RunOpts) {
-  const nx = Math.ceil(W / s - EPS), ny = Math.ceil(H / s - EPS);
+/** A nesting pass: where each piece goes, the sheets used, how far down the last one it reaches, and the largest rectangle left there to keep (mm²). */
+type Run = { puts: Put[]; sheets: number; used: number; left: () => number };
+
+/** On as many sheets, does `a` leave more of the last one? A rectangle a hundredth larger counts; else the lower edge. */
+function betterEnd(a: Run, b: Run): boolean {
+  const p = a.left(), q = b.left();
+  return p > q * 1.01 + 1 || (p > q * 0.99 - 1 && a.used < b.used - 1e-6);
+}
+
+/** One nesting pass in a given order. */
+function nestRun(order: PieceCopy[], fixed: Put[], shapeOf: (c: PieceCopy, rot: Rot) => Shape, { room, s, gap, m, rots, how }: RunOpts): Run {
   const grids: Grid[] = [];
   const grid = (n: number) => {
-    while (grids.length <= n) grids.push(new Grid(nx, ny));
+    while (grids.length <= n) {
+      const { W, H } = room(grids.length);
+      grids.push(new Grid(Math.max(1, Math.ceil(W / s - EPS)), Math.max(1, Math.ceil(H / s - EPS))));
+    }
     return grids[n];
   };
   // the student's own moves first, where they are (off the cells: worked out from their own corner)
@@ -341,7 +359,7 @@ function nestRun(order: PieceCopy[], fixed: Put[], shapeOf: (c: PieceCopy, rot: 
   for (const c of order) {
     let best: { sheet: number; ox: number; oy: number; rot: Rot; shape: Shape; score: number } | null = null;
     for (let sheet = 0; !best; sheet++) {
-      const g = grid(sheet);
+      const g = grid(sheet), { W, H } = room(sheet);
       for (const rot of rots) {
         const shape = shapeOf(c, rot);
         const x1 = Math.floor((W - shape.w) / s + EPS), y1 = Math.floor((H - shape.h) / s + EPS);
@@ -370,7 +388,13 @@ function nestRun(order: PieceCopy[], fixed: Put[], shapeOf: (c: PieceCopy, rot: 
   }
   const all = [...fixed, ...puts];
   const last = Math.max(0, ...all.map((p) => p.sheet));
-  return { puts, sheets: last + 1, used: Math.max(0, ...all.filter((p) => p.sheet === last).map((p) => p.v + p.shape.h)) };
+  let kept: number | null = null;
+  const left = () => {
+    if (kept !== null) return kept;
+    const g = grid(last), { W, H } = room(last), r = largestFree(g.run, g.nx, g.ny, (c) => sizeIn(c, g.nx, g.ny, s, W + 2 * m, H + 2 * m, m));
+    return (kept = r ? r.w * r.h : 0);
+  };
+  return { puts, sheets: last + 1, left, used: Math.max(0, ...all.filter((p) => p.sheet === last).map((p) => p.v + p.shape.h)) };
 }
 
 /** Slide each piece up, then left, by its exact outline, as far as the spacing lets it (what the cells left over). */

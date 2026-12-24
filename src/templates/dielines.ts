@@ -242,8 +242,8 @@ export type Measure = { pieces: number; sheets: number; board: number; cut: numb
 const TAB_KINDS = new Set(['tabslot', 'finger', 'lock', 'halflap', 'key', 'lean']);
 
 export function measure(d: Design): Measure {
-  // one box: every piece once, laid out afresh
-  const one: Design = { ...d, pieces: {}, placements: {} };
+  // one box: every piece once, laid out afresh, on whole sheets
+  const one: Design = { ...d, pieces: {}, placements: {}, leftovers: undefined };
   const { copies, placements } = layoutOf(one);
   const { sheets } = layoutCost(one, copies, placements);
   let board = 0, cut = 0;
@@ -619,6 +619,7 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
   d.allowRotate = old.allowRotate;
+  if (old.leftovers) d.leftovers = old.leftovers.map((l) => ({ ...l }));
   if (old.backFold) d.backFold = old.backFold;
   if (old.split) d.split = old.split;
   if (old.sizes) d.sizes = JSON.parse(JSON.stringify(old.sizes));

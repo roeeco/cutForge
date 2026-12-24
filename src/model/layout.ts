@@ -45,7 +45,7 @@ function frameOf(d: Design, copies: PieceCopy[]): string {
     const m = profileOf(d, id);
     return `${id}:${m.sheetW}x${m.sheetH}:${m.grain}`;
   });
-  return `${mats.join(',')}/${d.sheetMargin}/${d.sheetSpacing}/${d.allowRotate ? 1 : 0}`;
+  return `${mats.join(',')}/${d.sheetMargin}/${d.sheetSpacing}/${d.allowRotate ? 1 : 0}${(d.leftovers ?? []).map((l) => `/${l.board}:${l.w}x${l.h}`).join('')}`;
 }
 
 /** A design's nesting job; its key names everything the layout depends on, so equal keys have equal layouts. */
@@ -66,7 +66,7 @@ export function nestJob(d: Design): NestJob {
     });
     return {
       key: [frameOf(d, copies), pieces.join(';'), ...seen.keys()].join('\n'),
-      d: { material: d.material, materials: d.materials, placements: held, sheetMargin: d.sheetMargin, sheetSpacing: d.sheetSpacing, allowRotate: d.allowRotate } as Design,
+      d: { material: d.material, materials: d.materials, placements: held, sheetMargin: d.sheetMargin, sheetSpacing: d.sheetSpacing, allowRotate: d.allowRotate, leftovers: d.leftovers } as Design,
       copies,
       free: copies.length - Object.keys(held).length,
     };

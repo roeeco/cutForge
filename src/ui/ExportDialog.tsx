@@ -31,6 +31,8 @@ import { fmtNum } from '../i18n';
 import type { Prepared } from '../export/prepare';
 
 import { exportFiles } from '../export/files';
+import { CutLeftoversSwitch, leftoverText, useCutLeftovers } from './Leftovers';
+import { cutOf, noteCut } from '../store/leftovers';
 import { printPlan } from './printPlan';
 import { isStaleOrUnmade, outputStatus } from '../make/can';
 import { navigateSculptStep } from './steps';
@@ -78,6 +80,8 @@ function ExportWindow() {
   const plyHere = d.material.kind === 'plywood' && !hasPrints(d);
   const [bridges, setBridges] = useState(false);
   const bridgesOn = bridges && plyHere;
+  // what is left of the sheets, cut to rectangles (NESTING_PLAN.md N6)
+  const leftF = shown(useFeature('leftovers')), cutLeft = useCutLeftovers();
   const annF = shown(useFeature('export.annotations'));
   const prepared = useMemo(
     () =>
@@ -92,9 +96,9 @@ function ExportWindow() {
               return annotationContours(list, { gluePolys: annotate && annF ? glueAreaPolys(d, c) : undefined, engraveSeams: engraveSeamsOn });
             }
           : undefined,
-        { bridges: bridgesOn },
+        { bridges: bridgesOn, leftovers: cutLeft },
       ),
-    [d, mode, t, annotate, annF, bridgesOn, engraveSeamsOn],
+    [d, mode, t, annotate, annF, bridgesOn, engraveSeamsOn, cutLeft],
   );
   const issues = useMemo(() => validate(d), [d]);
   // the problems at every level (U10); Workshop's export check also lists what is only good to know
@@ -113,7 +117,7 @@ function ExportWindow() {
   // one file per material (milestone 36), each with its own kerf; one material keeps the old names
   const files = exportFiles(d.name, prepared, mode);
   // milestone 87: the open design's project, when it has other designs: cut it all, one batch per material
-  const [project, setProjectState] = useState<{ name: string; designs: Design[] } | null>(null);
+  const [project, setProjectState] = useState<{ id: string; name: string; designs: Design[] } | null>(null);
   const [scope, setScope] = useState<'design' | 'project'>('design');
   useEffect(() => {
     let live = true;
@@ -121,20 +125,22 @@ function ExportWindow() {
       .then(async (pj) => {
         if (!pj || !live) return;
         const designs = (await projectDesigns(pj.id)).map((r) => migrateDesign(r)).map((x) => (x.id === d.id ? d : x));
-        if (live && designs.length > 1) setProjectState({ name: pj.name, designs });
+        if (live && designs.length > 1) setProjectState({ id: pj.id, name: pj.name, designs });
       })
       .catch(() => undefined);
     return () => void (live = false);
   }, [d.id]);
   const batches = useMemo(() => scope === 'project' && project
-    ? projectBatches(project.designs.map((part) => part.id === d.id ? d : part), mode) : [], [scope, project, d, mode]);
+    ? projectBatches(project.designs.map((part) => part.id === d.id ? d : part), mode, cutLeft) : [], [scope, project, d, mode, cutLeft]);
   const projectBlocked = batches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length);
+  // the rectangles this download leaves, as the list will have them
+  const left = cutOf(scope === 'project' ? batches.flatMap((b) => ('error' in b.result ? [] : [{ profile: b.material, sheets: b.result.sheets }])) : prepared.materials).left;
   const output = outputStatus(d);
   const needsRebuild = isStaleOrUnmade(d);
   const goProject = () => {
     if (!project || projectBlocked) return;
     const live = useStore.getState().design;
-    const liveBatches = projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode);
+    const liveBatches = projectBatches(project.designs.map((part) => part.id === live.id ? live : part), mode, cutLeft);
     if (liveBatches.some(({ result }) => 'error' in result || result.errors.length || result.skipped.length)) return;
     for (const b of liveBatches) {
       if ('error' in b.result) return;
@@ -143,6 +149,7 @@ function ExportWindow() {
       if (format === 'dxf') downloadText(`${base}.dxf`, sheetsToDxf(sheets), 'application/dxf');
       else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0]) : sheetsToSvg(sheets), 'image/svg+xml');
     }
+    noteCut({ id: `project:${project.id}`, name: project.name }, liveBatches.flatMap((b) => ('error' in b.result ? [] : [{ profile: b.material, sheets: b.result.sheets }])));
     close();
   };
   // milestone 88: the master and each size, as chosen; each size checked and named in its messages
@@ -175,19 +182,26 @@ function ExportWindow() {
       return true;
     }
   });
-  const goSizes = () => {
+  // a size's own file: on whole sheets, as the leftovers chosen are for the design itself
+  const sizeDesign = (from: Design, sz: (typeof sizes)[number]) => {
+    const x = applySize(from, sz);
+    delete x.leftovers;
+    return x;
+  };
+  const goSizes = (made: Prepared['materials']) => {
     const live = useStore.getState().design;
     if (isStaleOrUnmade(live)) return false;
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
-      const x = applySize(live, sz);
+      const x = sizeDesign(live, sz);
       const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
       if (p.errors.length > 0) return false;
     }
     for (const sz of sizes) {
       if (!sizeOn[sz.id]) continue;
-      const x = applySize(live, sz);
-      const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn });
+      const x = sizeDesign(live, sz);
+      const p = prepareExport(x, mode, { kissUp: t('export.kissUp'), kissUpShort: t('export.kissUpShort') }, undefined, { bridges: bridgesOn, leftovers: cutLeft });
+      made.push(...p.materials);
       for (const f of exportFiles(`${live.name || 'cutforge'}-${sz.name}`, p, mode)) {
         if (format === 'dxf') downloadText(`${f.base}.dxf`, sheetsToDxf(f.sheets), 'application/dxf');
         else downloadText(`${f.base}.svg`, f.sheets.length === 1 ? sheetToSvg(f.sheets[0]) : sheetsToSvg(f.sheets), 'image/svg+xml');
@@ -228,11 +242,13 @@ function ExportWindow() {
             return annotationContours(list, { gluePolys: annotate && annF ? glueAreaPolys(live, c) : undefined, engraveSeams: engraveSeamsOn });
           }
         : undefined,
-      { bridges: bridgesOn },
+      { bridges: bridgesOn, leftovers: cutLeft },
     );
     if (livePrepared.errors.length > 0) return;
-    if (!goSizes()) return;
-    if (sizes.length && sizeOn.master === false) return close();
+    const made: Prepared['materials'] = [];
+    const job = { id: live.id, name: live.name };
+    if (!goSizes(made)) return;
+    if (sizes.length && sizeOn.master === false) return noteCut(job, made), close();
     const liveFiles = exportFiles(live.name, livePrepared, mode);
     // the pictures' files, read once: data: URLs for the SVG, decoded pictures for the PNG
     const ids = [...new Set(livePrepared.sheets.flatMap((s) => (s.prints ?? []).map((p) => p.image)))];
@@ -274,6 +290,7 @@ function ExportWindow() {
       else downloadText(`${base}.svg`, sheets.length === 1 ? sheetToSvg(sheets[0], svgPrints) : sheetsToSvg(sheets, 20, svgPrints), 'image/svg+xml');
     }
     for (const b of bitmaps.values()) if ('close' in b && typeof b.close === 'function') b.close();
+    noteCut(job, [...livePrepared.materials, ...made]);
     close();
     if (missing.size) void tellUser(t('export.printsMissing', { list: [...missing].join(', ') }));
   };
@@ -297,6 +314,12 @@ function ExportWindow() {
           </div>
         )}
         <p className="note">{t('export.sheets', { n: prepared.sheets.length, p: pieces })}</p>
+        {leftF && (
+          <div className="export-left" data-testid="export-left">
+            <CutLeftoversSwitch testId="export-cut-leftovers" />
+            {cutLeft && <p className="note" data-testid="export-left-note">{left.length ? t('export.left', { list: left.map(leftoverText).join(', ') }) : t('export.leftNone')}</p>}
+          </div>
+        )}
         {files.length > 1 && (
           <p className="note" data-testid="export-per-material">
             {t('export.perMaterial', { list: files.map((f) => `${f.base}.${format}`).join(', ') })}

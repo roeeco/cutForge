@@ -1,6 +1,7 @@
 // Sheet layout: bounding-box shelf packing with optional 90° rotation.
 import type { Design, MaterialProfile, SheetPlacement } from './types';
 import { profileOf } from './materials';
+import { leftoversFor, sheetAt, type SheetSize } from './sheets';
 import type { TaggedContour, Xform2 } from '../geom/types';
 import { contourBBox, flattenContour, xformContour } from '../geom/vec';
 import { kissPanels } from './bands';
@@ -131,19 +132,25 @@ export function pack(d: Design, copies = pieceCopies(d)): Record<string, SheetPl
 }
 
 /** The materials a layout uses, the working material first, with their sheet counts. */
-export function sheetGroups(d: Design, placements: Record<string, SheetPlacement>): { mat: string; profile: MaterialProfile; sheets: number }[] {
+export function sheetGroups(d: Design, placements: Record<string, SheetPlacement>): { mat: string; profile: MaterialProfile; sheets: number; /** Each sheet's size: the leftovers chosen (all of them, used or not), then whole ones. */ sizes: SheetSize[] }[] {
   const n = new Map<string, number>([[d.material.id, 0]]);
   for (const p of Object.values(placements)) {
     const k = p.mat ?? d.material.id;
     n.set(k, Math.max(n.get(k) ?? 0, p.sheet + 1));
   }
-  const out = [...n].map(([mat, sheets]) => ({ mat, profile: profileOf(d, mat), sheets: Math.max(1, sheets) }));
+  const out = [...n].map(([mat, used]) => {
+    const sheets = Math.max(1, used, leftoversFor(d, mat).length);
+    return { mat, profile: profileOf(d, mat), sheets, sizes: Array.from({ length: sheets }, (_, i) => sheetAt(d, mat, i)) };
+  });
   // a design of other materials only: no empty working-material sheet
   return out.length > 1 && !Object.values(placements).some((p) => !p.mat) ? out.slice(1) : out;
 }
 
 function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: string | undefined): Record<string, SheetPlacement> {
-  const { sheetW, sheetH, grain } = mat;
+  const { grain } = mat;
+  // leftovers chosen for the design come first, each its own size (NESTING_PLAN.md N6)
+  const left = leftoversFor(d, matId).length;
+  const size = (sheet: number) => (sheet < left ? sheetAt(d, matId, sheet) : { w: mat.sheetW, h: mat.sheetH });
   const m = d.sheetMargin, gap = d.sheetSpacing;
   const canRotate = grain === 'none' || !!d.allowRotate;
   const result: Record<string, SheetPlacement> = {};
@@ -159,6 +166,7 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
   const auto = copies.filter((c) => !result[c.key]);
   auto.sort((a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h));
   const free = (sheet: number, x: number, y: number, w: number, h: number) => {
+    const { w: sheetW, h: sheetH } = size(sheet);
     if (x < m - 1e-9 || y < m - 1e-9 || x + w > sheetW - m + 1e-9 || y + h > sheetH - m + 1e-9) return false;
     return !occupied.some((r) => r.sheet === sheet && x < r.x1 + gap - 1e-9 && x + w > r.x0 - gap + 1e-9 && y < r.y1 + gap - 1e-9 && y + h > r.y0 - gap + 1e-9);
   };
@@ -168,7 +176,8 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
     const orients: [number, number, 0 | 90][] = [[c.w, c.h, 0]];
     if (canRotate && Math.abs(c.w - c.h) > 1e-9) orients.push([c.h, c.w, 90]);
     let placed: SheetPlacement | null = null;
-    for (let sheet = 0; sheet <= Math.max(0, lastSheet + 1) && !placed; sheet++) {
+    for (let sheet = 0; sheet <= Math.max(left, lastSheet + 1) && !placed; sheet++) {
+      const sheetH = size(sheet).h;
       let best: { x: number; y: number; rot: 0 | 90; w: number; h: number } | null = null;
       for (const [w, h, rot] of orients) {
         // candidate corners: sheet corner, right of / below existing pieces (top-left fill)
@@ -185,7 +194,7 @@ function packOne(d: Design, mat: MaterialProfile, copies: PieceCopy[], matId: st
     }
     if (!placed) {
       // does not fit an empty sheet: put it on a new sheet at the margin; validation flags it
-      lastSheet++;
+      lastSheet = Math.max(left, lastSheet + 1);
       placed = { sheet: lastSheet, x: m, y: m, rot: 0, manual: false, ...(matId ? { mat: matId } : {}) };
     }
     lastSheet = Math.max(lastSheet, placed.sheet);

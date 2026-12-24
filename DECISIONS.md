@@ -1360,3 +1360,6 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 - **Nesting without asking** (N3; the owner: "automatic"). The layout is worked out, not saved. Once a part is moved by hand the whole arrangement is kept, so one small move does not shuffle the rest; the parts it is put on make way. *Nest* went, and *Use less board* only offers cuts.
 - **The packer's rows stay where nesting saves less than 5 mm of the last sheet and puts no fewer parts on it**, as they are easier to read and to lift out.
 - A layout saved with the old *Nest* stays as it was, except kiss-scored parts, which it could lay on each other in the file.
+- **Leftovers** (N6; the owner: "maybe we should also cut leftovers to easily stored rectangles"): 200 × 150 mm or more is kept. Cutting them is off until chosen, then remembered in the browser, as LightBurn needs settings for the new orange layer first.
+- **The list of leftovers belongs to the browser, the ones chosen to the design**, so that a design lies the same wherever it is opened. The list is a record of downloads, not of cuts, so every entry can be corrected.
+- **The largest rectangle left decides between layouts on as many sheets**, before how far down the last one they reach.

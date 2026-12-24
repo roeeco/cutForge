@@ -1,13 +1,14 @@
 // Pack compatible student or project pieces onto shared sheets, each with
 // its owner on the guide layer.
-import type { Design } from '../model/types';
+import type { Design, SheetLeftover } from '../model/types';
+import { boardOf } from '../model/sheets';
 import type { TaggedContour } from '../geom/types';
 import { createDesign } from '../model/ops';
 import { pieceCopies, placementXform, sheetGroups, type PieceCopy } from '../model/pack';
 import { nest } from '../model/nest';
 import { polygonContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
-import { compensatePiece, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
+import { blankSheets, compensatePiece, finishSheets, type KerfMode, type PreparedSheet, type PrepError } from './prepare';
 import { bendOf, mixedMaterials } from '../model/materials';
 import { isStaleOrUnmade } from '../make/can';
 import { lineDashes } from '../model/lines';
@@ -40,7 +41,10 @@ export function productionDifferences(designs: readonly Design[], mode: KerfMode
     rest.some((current) => JSON.stringify(current[k]) !== JSON.stringify(first[k])));
 }
 
-export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal') {
+/** `cut`: cut what is left of the sheets to rectangles; `from`: leftovers to lay the pieces on first (NESTING_PLAN.md N6). */
+export type BatchOpts = { cut?: boolean; from?: SheetLeftover[] };
+
+export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal', opts: BatchOpts = {}) {
   const groups = new Map<string, BatchItem[]>();
   for (const item of items) {
     const key = productionKey(item.design, mode);
@@ -48,9 +52,14 @@ export function productionBatches(items: BatchItem[], mode: KerfMode = 'nominal'
     group.push(item);
     groups.set(key, group);
   }
-  return [...groups.values()].map((group, i) => ({
-    number: i + 1, items: group, material: group[0].design.material, result: batchExport(group, mode),
-  }));
+  // a leftover is cut once: the first batch of its board has it
+  const taken = new Set<string>();
+  return [...groups.values()].map((group, i) => {
+    const material = group[0].design.material, from = opts.from?.filter((l) => l.board === boardOf(material) && !taken.has(l.id));
+    const result = batchExport(group, mode, { ...opts, from });
+    if (!('error' in result)) for (const s of result.sheets) if (s.leftover) taken.add(s.leftover);
+    return { number: i + 1, items: group, material, result };
+  });
 }
 
 /** The kiss-score note (the export's own words; a teacher's batch has no student language). */
@@ -81,7 +90,7 @@ function label(text: string, w: number, h: number): TaggedContour[] {
   return o.polys.map((p) => ({ op: 'guide' as const, role: 'line' as const, contour: polygonContour(p.map((q) => ({ x: q.x - cx + w / 2, y: q.y - cy + h / 2 }))) }));
 }
 
-export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'): BatchResult {
+export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal', opts: BatchOpts = {}): BatchResult {
   if (!items.length) return { error: 'empty' };
   if (items.some((it) => mixedMaterials(it.design))) return { error: 'mixedDesign' };
   const stale = items.filter((it) => isStaleOrUnmade(it.design)).map((it) => ({ id: it.id, label: it.label }));
@@ -93,6 +102,7 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   synth.sheetMargin = first.sheetMargin;
   synth.sheetSpacing = first.sheetSpacing;
   synth.allowRotate = first.allowRotate;
+  if (opts.from?.length) synth.leftovers = opts.from;
   // one submission that cannot be cut (a damaged design) is left out and named, never the whole batch
   const skipped: string[] = [];
   // a piece with kiss-scored bends is cut inside up, mirrored, with its note (as a student's own export does)
@@ -106,7 +116,7 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
   });
   // by true shape (NESTING_PLAN.md N1), or as boxes where that takes less board; equal pieces share their shapes
   const placements = copies.length ? nest(synth, copies) : {};
-  const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === synth.material.id ? {} : { mat: g.mat }) })) }));
+  const groups = sheetGroups(synth, placements).map((g) => ({ ...g, list: blankSheets(g, synth.material.id) }));
   const errors: PrepError[] = [];
   for (const c of copies) {
     const pl = placements[c.key];
@@ -127,6 +137,6 @@ export function batchExport(items: BatchItem[], kerfMode: KerfMode = 'nominal'):
     const notes = labelInside(c.mirror ? [pieceLabel(KISS_UP, c.w, c.h / 2, KISS_UP_SHORT).map(up), label(c.owner, c.w, c.h / 2)] : [label(c.owner, c.w, c.h)], cut);
     for (const tc of [...cut, ...notes]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
   }
-  const sheets = groups.flatMap((g) => g.list);
+  const sheets = groups.flatMap((g) => finishSheets(synth, g, copies, placements, !!opts.cut && copies.length > 0));
   return { sheets, errors, skipped };
 }

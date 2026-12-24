@@ -225,7 +225,9 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
     try {
       const dx = parseDxf(sheetsToDxf(prep.sheets));
       const names = new Set(Object.values(LAYERS).map((l) => l.name));
-      for (const L of names) if (!dx.layers.includes(L)) fail('dxf missing layer', L);
+      // the leftovers' layer only in a file that has some (NESTING_PLAN.md N6)
+      const left = prep.sheets.some((x) => x.contours.some((c) => c.op === 'leftover'));
+      for (const L of names) if (dx.layers.includes(L) !== (L !== LAYERS.leftover.name || left)) fail('dxf missing layer, or one it has no use for', L);
       for (const e of dx.entities) if (!names.has(e.layer)) fail('dxf entity on unknown layer', e.type + ' ' + e.layer);
       // closed contours -> 1 POLYLINE or CIRCLE each; open -> one LINE/ARC per segment
       const all = prep.sheets.flatMap((s) => s.contours);

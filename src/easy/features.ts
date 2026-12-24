@@ -136,6 +136,8 @@ export const FEATURES = {
   yield: 'hide',
   /** *Use less board* over the cut plan: offer the folds to cut that save board (§10.6); the pieces are nested already. */
   saveBoard: 'show',
+  /** *Leftovers* over the cut plan and in the download: cut what is left to rectangles, and cut from those kept (N6). */
+  leftovers: 'hide',
   /** *Slit lock* for corners (68): in Quick build one switch, *No glue*, in the settings card. */
   'joints.noGlue': 'show',
   /** The download dialog's *Nominal · Compensated*: nominal, the kerf shown. */
@@ -253,6 +255,7 @@ export const GUIDED = {
   split: 'auto',
   yield: 'hide',
   saveBoard: 'show',
+  leftovers: 'hide',
   'joints.noGlue': 'show',
   'export.kerf': 'auto',
   'stage.edges': 'hide',

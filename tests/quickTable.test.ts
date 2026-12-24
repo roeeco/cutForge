@@ -157,6 +157,8 @@ describe('the feature table (rule 3)', () => {
       'foldover',
       'hints',
       'keys.tools',
+      // NESTING_PLAN.md N6: Workshop only for now
+      'leftovers',
       'match',
       'net.build',
       'op.scoreAdd',

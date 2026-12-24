@@ -25,6 +25,8 @@ import { wingStrip } from './wings';
 import { heldBy } from './foldover';
 import { pack, quantityRoot } from './pack';
 import { layoutOf, type Laid } from './layout';
+import { leftOn } from './leftovers';
+import { leftoversFor, sheetAt } from './sheets';
 
 export type SplitMode = 'must' | 'save' | 'never';
 export const splitMode = (d: Design): SplitMode => d.split ?? 'must';
@@ -256,15 +258,19 @@ function boxLayout(d: Design, parts: Part[]): { sheets: number; area: number } {
   return layoutCost(d, copies, pl);
 }
 
-/** Sheets a layout takes and the area it covers (whole sheets, then the used part of each material's last sheet). */
-export function layoutCost(d: Design, copies: { key: string; w: number; h: number }[], pl: Record<string, { sheet: number; x: number; y: number; rot: number; mat?: string }>): { sheets: number; area: number } {
+/**
+ * Sheets a layout takes and the area it covers: whole sheets, then the used part of each material's last sheet (`kept`:
+ * the part of it left once the largest rectangle worth keeping is taken off). Leftovers the design is cut from are free.
+ */
+export function layoutCost(d: Design, copies: { key: string; w: number; h: number }[], pl: Record<string, { sheet: number; x: number; y: number; rot: number; mat?: string }>, kept?: (mat: string | undefined, sheet: number) => number): { sheets: number; area: number } {
   const last = new Map<string, number>();
   for (const p of Object.values(pl)) last.set(p.mat ?? '', Math.max(last.get(p.mat ?? '') ?? 0, p.sheet));
   let sheets = 0, area = 0;
   for (const [mat, n] of last) {
-    const m = profileOf(d, mat || undefined);
-    sheets += n + 1;
-    area += n * m.sheetW * m.sheetH;
+    const m = profileOf(d, mat || undefined), free = leftoversFor(d, mat || undefined).length;
+    if (n < free) continue;
+    sheets += n + 1 - free;
+    area += (n - free) * m.sheetW * m.sheetH;
     // the used band of the last sheet: from its top edge (the packer fills from the top-left) to the lowest piece
     let low = m.sheetH;
     for (const c of copies) {
@@ -272,7 +278,8 @@ export function layoutCost(d: Design, copies: { key: string; w: number; h: numbe
       if (!p || (p.mat ?? '') !== mat || p.sheet !== n) continue;
       low = Math.min(low, p.y);
     }
-    area += m.sheetW * (m.sheetH - low);
+    const band = m.sheetW * (m.sheetH - low);
+    area += kept ? Math.min(band, m.sheetW * m.sheetH - kept(mat || undefined, n)) : band;
   }
   return { sheets, area };
 }
@@ -375,15 +382,15 @@ const CHECKED = 4;
 /** A solved design's yield as its pieces are laid out to be cut. */
 export function measureYield(d: Design): Yield {
   const { copies, placements } = layoutOf(d);
-  const { sheets, area } = layoutCost(d, copies, placements);
+  const { sheets, area } = layoutCost(d, copies, placements, (mat, n) => leftOn(d, copies, placements, mat, n, 1).reduce((a, r) => a + r.w * r.h, 0));
   return { sheets, area, pieces: copies.length, glue: joints(d) };
 }
 
-/** The yield report (§9.3): sheets, percent of sheet used, total cut length (mm), pieces, glue joints. */
-export type YieldReport = { sheets: number; pct: number; cut: number; pieces: number; glue: number };
+/** The yield report (§9.3): whole sheets, leftovers cut from, percent of them used, total cut length (mm), pieces, glue joints. */
+export type YieldReport = { sheets: number; leftovers: number; pct: number; cut: number; pieces: number; glue: number };
 
 export function yieldReport(d: Design, { copies, placements: pl }: Laid = layoutOf(d)): YieldReport {
-  let used = 0, total = 0, cut = 0;
+  let used = 0, total = 0, cut = 0, leftovers = 0;
   const seen = new Set<string>();
   const len = new Map<string, number>();
   for (const c of copies) {
@@ -404,9 +411,10 @@ export function yieldReport(d: Design, { copies, placements: pl }: Laid = layout
     const k = `${p.mat ?? ''}#${p.sheet}`;
     if (!seen.has(k)) {
       seen.add(k);
-      const m = profileOf(d, p.mat);
-      total += m.sheetW * m.sheetH;
+      const m = sheetAt(d, p.mat, p.sheet);
+      if (m.leftover) leftovers++;
+      total += m.w * m.h;
     }
   }
-  return { sheets: Math.max(1, seen.size), pct: total ? Math.round((100 * used) / total) : 0, cut, pieces: copies.length, glue: joints(d) };
+  return { sheets: Math.max(leftovers ? 0 : 1, seen.size - leftovers), leftovers, pct: total ? Math.round((100 * used) / total) : 0, cut, pieces: copies.length, glue: joints(d) };
 }

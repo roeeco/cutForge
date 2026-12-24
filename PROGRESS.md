@@ -3982,4 +3982,5 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Nesting: class batches, the true spacing, mirrored parts (24 December 2026) ✅
 - N1 of `NESTING_PLAN.md`: class batches and whole projects are nested by true shape (43 sheets to 39 on eight class sets); nested parts are as far apart as asked; kiss-scored parts, mirrored in the file, no longer overlap there; names stay on their own part (`src/model/nest.ts`, `src/export/batch.ts`, `src/export/label.ts`, `tests/nest.test.ts`).
 - N3: nested without asking, in the cut plan, the counts and the files (`src/model/layout.ts`, `src/ui/useLayout.ts`, `src/model/nest.worker.ts`, `tests/layout.test.ts`, `tests/e2e/split.spec.ts`); a part moved by hand stays, and so do the others; *Nest* is gone.
-- Open: N2, N4, N5, N6 (a longer search, *Fill the sheet*, better moving by hand, leftovers cut to rectangles). Not cut on stock.
+- N6: leftovers of 200 × 150 mm or more cut to rectangles on their own last layer, marked, kept in a list and cut from first (`src/model/leftovers.ts`, `src/model/sheets.ts`, `src/export/leftovers.ts`, `src/store/leftovers.ts`, `src/ui/Leftovers.tsx`, `tests/leftovers.test.ts`, `tests/e2e/leftovers.spec.ts`).
+- Open: N2, N4, N5 (a longer search, *Fill the sheet*, better moving by hand). Not cut on stock.

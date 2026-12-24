@@ -1,6 +1,6 @@
 # Nesting: parts laid out closer on the sheet (steps N0–N7)
 
-Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1 and N3 are built** (24 December, §7 and §8);
+Status: plan of 2026-12-23, decided by the owner on 24 December (§6). **N1, N3 and N6 are built** (24 December, §7 to §9);
 the rest is not. §1 and §2 describe the app before them.
 
 The owner, 23 December: *"by nesting I mean efficient layout arrangement of parts to cut."* This plan is about where the
@@ -213,3 +213,28 @@ rectangles. That makes N6 worth more than it looked in §2.
 - **Differs from §4:** no *Use this layout now* (the wait is under a second) and no *Keep this layout* (the same design
   always gets the same layout).
 - **Not moved to the worker:** the teacher's class batch and *Cut the whole project*. They belong to N2.
+
+## 9. Built: N6 (24 December 2026)
+
+- **Making them.** Of the layouts that take the same sheets, the one that leaves the largest rectangle worth keeping wins
+  (`largestFree` in `src/model/leftovers.ts`). Of 133 designs, one of each template in each material, seven now leave more,
+  by a tenth to four fifths, none less, and none takes another sheet. Laying one out takes 13 ms in the middle (it was 7).
+- **Worth keeping:** 200 × 150 mm or more, either way round, reaching the sheet's own edges and the part spacing from the
+  parts. Up to six a sheet.
+- **Cutting them.** *Cut leftovers to rectangles*, in the cut plan's *Leftovers*, the download and the class batch. It is
+  off until chosen and then remembered in that browser. The lines are on a new last layer, `LEFTOVER`, orange (LightBurn's
+  C05); a file without them is byte for byte as it was. A side two leftovers share is cut once.
+- **Marking them.** Size, thickness and, on a board with grain or flutes, a two-headed arrow, engraved in the bottom-right
+  corner, which the nester covers last. The thickness stands for the board's name, so that the mark reads the same in
+  Hebrew and English.
+- **Using them.** The list is kept in the browser by kind and thickness of board. The ones chosen are saved in the design
+  (`Design.leftovers`) and filled in order before whole sheets, each its own size. One with room for no part is left out
+  of the file.
+- **The download keeps the list:** it adds what it leaves and marks what it is cut from as used. The same design downloaded
+  again takes the place of its last download. Sizes can be corrected, entries added, removed or put back.
+- **The class batch** has the same switch and the teacher's list; what students chose in their own designs is not used
+  there, nor when the teacher downloads one submission. A size's own file (*Sizes*) uses whole sheets.
+- **Files that changed:** two golden designs in 0.5 mm card (the organiser and the drawer) have the same cuts in other
+  places, as they now leave a larger rectangle.
+- **To check on the laser:** the orange layer's place in LightBurn's list (last), and whether a line that ends at the
+  sheet's edge frees the leftover cleanly.

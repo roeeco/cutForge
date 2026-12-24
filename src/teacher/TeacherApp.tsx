@@ -7,6 +7,10 @@ import type { Mode } from '../easy/features';
 import { levels, MODE_NAME } from '../easy/mode';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
+import { cutOf, noteCut } from '../store/leftovers';
+import { chooseLeftovers } from '../model/sheets';
+import { CutLeftoversSwitch, LeftoverList, leftoverText } from '../ui/Leftovers';
+import type { MaterialProfile, SheetLeftover } from '../model/types';
 import { api, type ApiError, type Submission, type TeacherClass } from '../net/api';
 import { parseProject } from '../model/serialize';
 import { prepareExport } from '../export/prepare';
@@ -342,7 +346,12 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
 
 const projects = new Map<string, Design>();
 async function loadDesign(id: string): Promise<Design> {
-  if (!projects.has(id)) projects.set(id, parseProject(await api.project(id)));
+  if (!projects.has(id)) {
+    const d = parseProject(await api.project(id));
+    // the leftovers a student chose are in their own list: the teacher's files start from whole sheets
+    if (d.leftovers) chooseLeftovers(d, []);
+    projects.set(id, d);
+  }
   return projects.get(id)!;
 }
 
@@ -352,7 +361,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
   const [history, setHistory] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [batch, setBatch] = useState<{ groups: { sheets: PreparedSheet[]; kerf: number; number: number }[]; pieces: number; split: ReturnType<typeof productionDifferences> } | null>(null);
+  const [batch, setBatch] = useState<{ groups: { sheets: PreparedSheet[]; kerf: number; number: number; material: MaterialProfile; job: string }[]; from: SheetLeftover[]; again: (from: SheetLeftover[], cut: boolean) => void; pieces: number; split: ReturnType<typeof productionDifferences> } | null>(null);
   const [msg, setMsg] = useState('');
   const refresh = async () => {
     const s = await api.submissions(cls.id, history);
@@ -386,6 +395,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       setMsg(t('teach.loadFailed'));
     }
   };
+  const cutLeft = useStore((s) => !!s.viewPrefs.cutLeftovers);
   const makeBatch = async () => {
     setMsg('');
     setBatch(null);
@@ -400,27 +410,33 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
         failed.push(s.id);
       }
     }
-    const batches = productionBatches(items, 'compensated');
+    laySheets(items, [], failed, chosen);
+  };
+  // laid out again when a leftover is chosen, or their cutting is turned on or off
+  const laySheets = (items: BatchItem[], from: SheetLeftover[], failed: string[], chosen: Submission[], cut = cutLeft) => {
+    const batches = productionBatches(items, 'compensated', { cut, from });
     const staleBatch = batches.find((b) => 'error' in b.result && b.result.error === 'stale');
     if (staleBatch && 'error' in staleBatch.result && staleBatch.result.error === 'stale') {
       return setMsg(t('batch.stale', { names: staleBatch.result.stale.map((x) => x.label).join(', ') }));
     }
     if (batches.some(({ result }) => 'error' in result)) return setMsg(t('batch.mixedDesign'));
     const left = new Set(failed);
-    const groups = batches.flatMap(({ result, material, number }) => {
+    const groups = batches.flatMap(({ result, material, number, items: group }) => {
       if ('error' in result) return [];
       result.skipped.forEach((id) => left.add(id));
-      return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number }] : [];
+      return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number, material, job: `batch:${cls.id}:${group.map((x) => x.id).sort().join(',')}` }] : [];
     });
     if (left.size) setMsg(t('teach.skipped', { names: chosen.filter((s) => left.has(s.id)).map((s) => s.displayName).join(', ') }));
-    if (groups.length) setBatch({ groups, split: productionDifferences(items.map((item) => item.design), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
+    if (groups.length) setBatch({ groups, from, again: (f, c) => laySheets(items, f, failed, chosen, c), split: productionDifferences(items.map((item) => item.design), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
 
   };
+  useEffect(() => batch?.again(batch.from, cutLeft), [cutLeft]);
   const mark = async (ids: string[], status: 'new' | 'cut') => {
     await api.setStatus(ids, status);
     await refresh();
     reload();
   };
+  const batchLeft = batch ? cutOf(batch.groups.map((g) => ({ profile: g.material, sheets: g.sheets }))).left : [];
   const selected = useMemo(() => subs.filter((s) => sel.has(s.id)), [subs, sel]);
   return (
     <section className="card subs" data-testid="submissions">
@@ -539,15 +555,20 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
         <div className="kerf-box" data-testid="batch-ready">
           <p>{t('teach.batchReady', { n: batch.groups.reduce((n, group) => n + group.sheets.length, 0), p: batch.pieces })}</p>
           {batch.groups.length > 1 && <p role="status">{t('batch.split')} {batch.split.map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
+          <CutLeftoversSwitch testId="batch-cut-leftovers" />
+          {cutLeft && <p className="note" data-testid="batch-left">{batchLeft.length ? t('export.left', { list: batchLeft.map(leftoverText).join(', ') }) : t('export.leftNone')}</p>}
+          <LeftoverList materials={batch.groups.map((g) => g.material)} chosen={batch.from} choose={(from) => batch.again(from, cutLeft)} />
           {batch.groups.map((group) => {
+            // the class's name, as the students' own names stay out of the list
+            const note = () => noteCut({ id: group.job, name: cls.name }, [{ profile: group.material, sheets: group.sheets }]);
             const base = `batch-${safeName(cls.name)}-${group.number}-compensated-kerf${group.kerf}mm`;
             return <section key={group.number}>
               <p className="note" data-testid="batch-kerf">{group.number}. {t('teach.batchKerf', { kerf: group.kerf })}</p>
               <div className="row">
-                <button className="primary" onClick={() => downloadText(`${base}.svg`, group.sheets.length === 1 ? sheetToSvg(group.sheets[0]) : sheetsToSvg(group.sheets), 'image/svg+xml')} data-testid="batch-svg">
+                <button className="primary" onClick={() => (downloadText(`${base}.svg`, group.sheets.length === 1 ? sheetToSvg(group.sheets[0]) : sheetsToSvg(group.sheets), 'image/svg+xml'), note())} data-testid="batch-svg">
                   {t('teach.batchSvg')}
                 </button>
-                <button onClick={() => downloadText(`${base}.dxf`, sheetsToDxf(group.sheets), 'application/dxf')} data-testid="batch-dxf">
+                <button onClick={() => (downloadText(`${base}.dxf`, sheetsToDxf(group.sheets), 'application/dxf'), note())} data-testid="batch-dxf">
                   {t('teach.batchDxf')}
                 </button>
               </div>

@@ -10,6 +10,7 @@ import { applySavePlan, setFoldCut, solve } from '../model/ops';
 import type { Connection, Design } from '../model/types';
 import { fmtNum } from '../i18n';
 import { shown, useFeature } from '../easy/features';
+import { LeftoversButton } from './Leftovers';
 
 /** A fold's cut choice: let the app decide, keep the net whole here, or cut it here. */
 export function CutChoice({ c }: { c: Connection }) {
@@ -49,16 +50,17 @@ export function YieldBar() {
   const y = useMemo(() => (d.order.length ? yieldReport(d, laid) : null), [d, laid]);
   // the answer belongs to the design it was asked of
   const [less, setLess] = useState<{ d: Design; plan: SavePlan | null } | null>(null);
-  const fYield = shown(useFeature('yield')), fLess = shown(useFeature('saveBoard'));
+  const fYield = shown(useFeature('yield')), fLess = shown(useFeature('saveBoard')), fLeft = shown(useFeature('leftovers'));
+  const [leftOpen, setLeftOpen] = useState(false);
   if (!y) return null;
-  const sheetsText = (n: number) => (n === 1 ? t('yield.sheet1') : t('yield.sheets', { n }));
+  const sheetsText = (n: number) => (n === 0 ? t('yield.sheet0') : n === 1 ? t('yield.sheet1') : t('yield.sheets', { n }));
   const glueText = (n: number) => (n === 1 ? t('less.glue1') : t('less.glue', { n }));
   const plan = less?.plan;
   return (
     <div className="yield-bar" dir="auto" data-testid="yield" data-sheets={y.sheets} data-pieces={y.pieces} data-ready={laid.ready}>
       {fYield && (
         <span className="yield-text" title={t('yield.title')}>
-          {t('yield.line', { sheets: sheetsText(y.sheets), pct: y.pct, cut: fmtNum(y.cut / 1000, 1), pieces: y.pieces === 1 ? t('yield.piece1') : t('yield.pieces', { n: y.pieces }), glue: y.glue === 1 ? t('yield.glue1') : t('yield.glues', { n: y.glue }) })}
+          {t('yield.line', { sheets: y.leftovers ? [t('yield.leftovers', { n: y.leftovers }), ...(y.sheets ? [sheetsText(y.sheets)] : [])].join(' + ') : sheetsText(y.sheets), pct: y.pct, cut: fmtNum(y.cut / 1000, 1), pieces: y.pieces === 1 ? t('yield.piece1') : t('yield.pieces', { n: y.pieces }), glue: y.glue === 1 ? t('yield.glue1') : t('yield.glues', { n: y.glue }) })}
         </span>
       )}
       {/* the pieces are nested already; what is left to save is cutting along other folds, which changes the design */}
@@ -66,6 +68,7 @@ export function YieldBar() {
         <button
           onClick={() => {
             const now = useStore.getState().design;
+            setLeftOpen(false);
             setLess({ d: now, plan: planSaveMaterial(now, solve) });
           }}
           title={t('less.help')}
@@ -74,6 +77,7 @@ export function YieldBar() {
           {t('less.button')}
         </button>
       )}
+      {fLeft && <LeftoversButton open={leftOpen} setOpen={(v) => (setLeftOpen(v), v && setLess(null))} />}
       {less && less.d === live && (
         <div className="save-pop card" role="dialog" aria-label={t('less.button')} data-testid="less-pop">
           <p data-testid="less-text">

@@ -678,6 +678,9 @@ export type ConnGeom = {
  */
 export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number; o?: number[] } };
 
+/** A leftover chosen for a design to be cut from (NESTING_PLAN.md N6): its board (`boardOf`) and size as it lies, its grain the way the board's runs. */
+export type SheetLeftover = { id: string; board: string; w: number; h: number };
+
 export type PieceSettings = { quantity: number };
 
 /** An object resting in a box (milestone 40): which one, how many, where on the base (base-local centre), its own size for a custom one. */
@@ -702,6 +705,8 @@ export type Design = {
   sheetMargin: number;
   /** Let the packer turn pieces 90° against the grain/flute direction. */
   allowRotate?: boolean;
+  /** Leftovers its pieces are laid on before whole sheets (NESTING_PLAN.md N6); absent: whole sheets only. */
+  leftovers?: SheetLeftover[];
   /**
    * Milestone 69: when a net is cut into pieces: only when it does not fit its
    * sheet (absent, the default), also where the student applies *Save

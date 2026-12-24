@@ -22,6 +22,10 @@ import { linePolyline } from '../model/lines';
 import { Edit2DCard, Edit2DLayer, distToSegment } from './Edit2D';
 import { detailSel, gridSnap, noSmartSnap, selectedDetailIds, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
 import { YieldBar } from '../ui/SplitUI';
+import { leftoverText, useCutLeftovers } from '../ui/Leftovers';
+import { leftOn } from '../model/leftovers';
+import { leftoverSize } from '../export/leftovers';
+import { leftoversFor } from '../model/sheets';
 import { pieceCopies, placementXform, quantityOf, sheetGroups, type PieceCopy } from '../model/pack';
 import { placeByHand, type Laid } from '../model/layout';
 import { useLayout } from '../ui/useLayout';
@@ -151,8 +155,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     let x = 0;
     for (const g of groups)
       for (let i = 0; i < g.sheets; i++) {
-        slots.push({ mat: g.mat, profile: g.profile, i, n: g.sheets, ox: x, W: g.profile.sheetW, H: g.profile.sheetH });
-        x += g.profile.sheetW + GAP;
+        slots.push({ mat: g.mat, profile: g.profile, i, n: g.sheets, ox: x, W: g.sizes[i].w, H: g.sizes[i].h });
+        x += g.sizes[i].w + GAP;
       }
     const slotOf = (pl: SheetPlacement) => slots.find((k) => k.mat === (pl.mat ?? d.material.id) && k.i === pl.sheet) ?? slots[0];
     const placed: Placed[] = copies
@@ -164,6 +168,13 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       });
     return { placed, slots, placements, mixed: groups.length > 1 };
   }, [d, solo, net, laid]);
+  // what is left of each sheet, to be cut to rectangles (NESTING_PLAN.md N6); not while a piece is dragged
+  const cutLeft = useCutLeftovers();
+  const dragging = useStore((s) => !!s.txnBase);
+  const leftRects = useMemo(
+    () => (!cutLeft || dragging || solo || net || !laid.ready ? [] : layout.slots.flatMap((k) => leftOn(d, laid.copies, laid.placements, k.mat, k.i).map((r) => ({ ...r, ox: k.ox, H: k.H, key: `${k.mat}#${k.i}@${r.x},${r.y}` })))),
+    [cutLeft, dragging, solo, net, laid, layout, d],
+  );
   // nets that would not lie flat (milestone 35): the overlap regions, in red on the piece
   const netBad = useMemo(() => (solo ? [] : netOverlaps(d)), [d, solo]);
   // pieces flagged by validation (overlapping or off the sheet) are drawn in red
@@ -208,6 +219,14 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   useEffect(() => {
     if (laid.ready && !solo && !net) refit();
   }, [laid.ready]);
+  // a leftover chosen or left out changes the row of sheets: fitted again
+  const leftKey = (d.leftovers ?? []).map((l) => l.id).join();
+  const leftWas = useRef(leftKey);
+  useEffect(() => {
+    if (leftWas.current === leftKey) return;
+    leftWas.current = leftKey;
+    if (!solo && !net) refit();
+  }, [leftKey]);
   // the parts list's *Show on sheet* and Focus (Workshop M4): the copies of these boards' pieces (or the one copy
   // asked for) framed in the area the rail, the card and the open parts list leave free
   const focusReq = useStore((s) => s.planFocus);
@@ -460,11 +479,12 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         g.moved = true;
         // a piece stays on its own material's sheets (or one more of them)
         const mine = layout.slots.filter((k) => k.mat === (g.start.mat ?? st.design.material.id));
-        const first = mine[0] ?? layout.slots[0];
-        const step = first.W + GAP;
-        const sheet = Math.max(0, Math.min(mine.length, Math.floor((cur.x - first.ox + GAP / 2) / step)));
-        const x = Math.round((g.start.x + dxs - (sheet - g.start.sheet) * step) * 2) / 2;
-        const y = Math.round((g.start.y - dys) * 2) / 2;
+        // (sheets lie top-aligned, a leftover among them its own size: a placement counts from its own sheet's corner)
+        const over = mine.findIndex((k) => k.ox + k.W + GAP / 2 > cur.x), sheet = over < 0 ? mine.length : over;
+        const last = mine[mine.length - 1], was = mine[g.start.sheet] ?? last;
+        const to = mine[sheet] ?? { ox: last.ox + last.W + GAP, H: last.profile.sheetH };
+        const x = Math.round((g.start.x + dxs - (to.ox - was.ox)) * 2) / 2;
+        const y = Math.round((g.start.y - dys + (to.H - was.H)) * 2) / 2;
         const at = (g.at = { sheet, x, y, rot: g.start.rot });
         st.preview((dd) => placeByHand(dd, g.laid, g.key, at, false));
         return;
@@ -881,7 +901,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
             const fs = Math.max(8, px * 12);
             const { W, H, profile: pm } = k;
             const name = materialName(t, pm);
-            const chip = `${t('view.sheet', { n: k.i + 1 })} · ${name} · ${W} × ${H} ${t('unit.mm')}`;
+            const spare = leftoversFor(d, k.mat).length;
+            const chip = `${k.i < spare ? t('left.sheet') : t('view.sheet', { n: k.i + 1 - spare })} · ${name} · ${W} × ${H} ${t('unit.mm')}`;
             // with more than one material, a heading over each material's sheets
             const heading = layout.mixed && k.i === 0 ? (k.n > 1 ? t('plan.matHeadingN', { name, a: 1, b: k.n }) : t('plan.matHeading', { name, a: 1 })) : null;
             return (
@@ -898,6 +919,12 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
               </g>
             );
           })}
+        {leftRects.map((r) => (
+          <g key={r.key} className="leftover" data-testid="leftover" data-size={leftoverText(leftoverSize(r))} pointerEvents="none">
+            <rect x={r.ox + r.x} y={r.H - r.y - r.h} width={r.w} height={r.h} strokeWidth={px * 1.5} strokeDasharray={`${px * 6} ${px * 4}`} />
+            <text x={r.ox + r.x + r.w / 2} y={r.H - r.y - r.h / 2} fontSize={Math.max(10, px * 13)} textAnchor="middle" dominantBaseline="middle" direction="ltr">{leftoverText(leftoverSize(r))}</text>
+          </g>
+        ))}
         {layout.placed.map((pl) => {
           const also = selectedPanelIds(sel);
           const isSel = !!selPanelId && pl.copy.panels.some((n) => n.panelId === selPanelId || also.includes(n.panelId));
@@ -1368,7 +1395,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       <Ruler2DHud />
       {/* milestone 89: what each colour and dash means, always (Guided names no layers, milestone 108) */}
       {fLegend && tool !== 'ruler' && <div className="plan-legend" dir={uiDir()} data-testid="plan-legend">
-        {(['cut', 'score', 'engrave', 'guide'] as const).map((op) => (
+        {(['cut', 'score', 'engrave', 'guide', ...(leftRects.length ? (['leftover'] as const) : [])] as const).map((op) => (
           <span key={op}>
             <i style={{ background: LAYERS[op].hex }} /> {t(`ann.legend.${op}`)}
           </span>

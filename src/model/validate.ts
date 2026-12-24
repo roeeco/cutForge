@@ -14,6 +14,7 @@ import type { MsgKey } from '../i18n';
 import { crossesItself, detailBBox, panelExtras, panelNotches, panelOutline, panelOutlines } from './geometry';
 import { bboxOf } from '../geom/vec';
 import { bendOf, matOf, minWeb as materialMinWeb, profileOf, tOf } from './materials';
+import { sheetAt } from './sheets';
 import { findOpenSeams } from './seams';
 import { leanSupported, pairKey } from './ops';
 import { panelContacts, TOUCH_EPS } from './contact';
@@ -571,8 +572,8 @@ function sheetIssues(d: Design): Issue[] {
       const outer = c.contours.find((x) => x.role === 'outer');
       const pts = outer ? flattenContour(outer.contour, 0.2).map((q) => applyX(xf, q)) : [];
       const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
-      const m = profileOf(d, pl[c.key].mat);
-      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), cut: c.mirror && outer ? ring(flattenContour(outer.contour, 0.2).map((q) => applyX(xf, { x: c.w - q.x, y: q.y }))) : null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      const m = sheetAt(d, pl[c.key].mat, pl[c.key].sheet);
+      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.w, H: m.h, poly: ring(pts), cut: c.mirror && outer ? ring(flattenContour(outer.contour, 0.2).map((q) => applyX(xf, { x: c.w - q.x, y: q.y }))) : null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
     });
   const name = (k: string) => d.panels[pieceRoot(k)]?.name ?? '?';
   // a piece (its whole folded net) that cannot fit inside the margin, turned only where the grain allows (BUGFIX_PLAN B15)
