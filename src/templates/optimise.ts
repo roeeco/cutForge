@@ -22,6 +22,7 @@ import { ownOutline } from '../model/outline';
 import { partPerSheet } from './perSheet';
 import { foldIssues } from '../model/foldChecks';
 import { matDir, toLocal, toWorld } from '../model/frame';
+import { flapWidth } from '../model/jointDefaults';
 import { matOf, tOf } from '../model/materials';
 import { autoConnect, setConnection, setTrayEnds, solve } from '../model/ops';
 import { validate } from '../model/validate';
@@ -204,6 +205,20 @@ function ranked(d: Design, t: Tray, r: Ring): NetPlan[] {
 
 // ---- the strip ----
 
+/** The narrowest the flap that closes a strip is made (mm): room for the glue, and for the fingers that press it. */
+const LEAST_FLAP = 12;
+
+/** Make the flap that closes a strip as much narrower as the strip is longer than `long`, where enough of it is left. */
+function narrower(x: Design, r: Ring, long: number) {
+  solve(x);
+  const walls = new Set(r.sides.map((s) => s.wall)), at = pieceCopies(x).find((c) => c.panels.some((p) => walls.has(p.panelId)));
+  const seam = Object.values(x.connections).filter((c) => c.kind === 'glue' && walls.has(c.a.panelId) && walls.has(c.b.panelId));
+  const over = at ? Math.max(at.w, at.h) - long : 0;
+  if (over <= 0 || seam.length !== 1) return;
+  const flap = Math.floor((flapWidth(x, seam[0]) - over) * 10) / 10;
+  if (flap >= LEAST_FLAP) seam[0].flap = flap;
+}
+
 /** Why a box cannot be a strip on flaps, or null. */
 function noStrip(d: Design, t: Tray, r: Ring): MsgKey | null {
   const base = d.panels[t.baseId];
@@ -317,11 +332,12 @@ function start(d: Design): Work {
   // placed by hand on the sheet are the first dieline's own)
   delete x.sizes;
   x.placements = {};
-  // walls raised one by one round a board are a box too
+  // walls raised one by one round a board are a box too, each as high as the student made it
   for (const id of x.order) {
     if (Object.values(x.trays).some((t) => t.baseId === id)) continue;
-    const r = wallRing(x, id);
+    const r = wallRing(x, id) ?? wallRing(x, id, true);
     if (!r) continue;
+    if (!wallRing(x, id)) for (const w of r.walls) x.panels[w].customHeight = true;
     const tid = `opt:${id}`;
     x.trays[tid] = { id: tid, baseId: id, height: r.height, wallKind: r.wallKind, cornerKind: r.cornerKind, openEdges: [] };
     for (const c of [...r.wallConns, ...r.corners]) x.connections[c].trayId = tid;
@@ -362,8 +378,9 @@ function work(d: Design, form: DielineForm, bottom: DielineChoice['bottom'], str
         if (cut) x.trays[id].net = { hinge: {}, through: true };
         for (const c of feet) (x.connections[c.id].kind = 'tabslot'), (x.connections[c.id].pref = 'tabslot');
         setBoxSize(x, id, size!, 'inside');
-        // too long for the sheet: cut at a corner that folds, glued there too
-        if (half === undefined) return;
+        // a little too long for the sheet: its one glue flap is as much narrower
+        if (half === undefined) return void narrower(x, ring, room(x, x.trays[id]).long);
+        // much too long: cut at a corner that folds, glued there too
         const start = ring.sides.findIndex((s) => !x.trays[id].fixPlan?.hinge?.[s.edge]);
         x.trays[id].net = { ...x.trays[id].net, hinge: {}, cuts: [ring.sides[(Math.max(0, start) + half) % ring.sides.length].edge] };
         solve(x);

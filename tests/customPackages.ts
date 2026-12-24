@@ -4,7 +4,7 @@
 import { MATERIALS } from '../src/model/materials';
 import { setBoxSize } from '../src/model/boxSize';
 import { setBoxLid } from '../src/easy/lid';
-import { addDetail, addDividerLine, addPolygonPanel, addRootPanel, addText, addTray, autoConnect, createDesign, growPanel, setConnection, solve } from '../src/model/ops';
+import { addDetail, addDividerLine, addPolygonPanel, addRootPanel, addText, addTray, autoConnect, createDesign, growPanel, setConnection, setWallCorner, solve } from '../src/model/ops';
 import type { Design, MaterialProfile, P2 } from '../src/model/types';
 
 export type Keep = { compartments?: number; lid?: 'hinged' | 'liftoff'; cuts?: number; texts?: number; boxes?: number; extraBoards?: number };
@@ -59,6 +59,22 @@ const KINDS: Record<string, (m: MaterialProfile, s: Size) => { design: Design; k
   wallByWall: (m, [w, dd, h]) => {
     const d = createDesign(m), base = addRootPanel(d, 0, 0, w, dd);
     for (const e of [0, 1, 2, 3]) growPanel(d, base, e, { height: h, angle: 90, dir: 'up', kind: 'fold' });
+    return { design: done(d), keep: {} };
+  },
+  // each wall its own height, one by one (the owner's test, 24 December 2026): the front and the left high, the others low
+  unevenWalls: (m, [w, dd, h]) => {
+    const d = createDesign(m), base = addRootPanel(d, 0, 0, w, dd);
+    for (const [e, k] of [[2, 0.5], [3, 1], [0, 1], [1, 0.5]] as const) growPanel(d, base, e, { height: h * k, angle: 90, dir: 'up', kind: 'fold' });
+    return { design: done(d), keep: {} };
+  },
+  // the same with the high walls' tops sloping down to the low ones
+  slopedWalls: (m, [w, dd, h]) => {
+    const d = createDesign(m), base = addRootPanel(d, 0, 0, w, dd);
+    const at = Object.fromEntries(([[2, 0.5], [3, 1], [0, 1], [1, 0.5]] as const).map(([e, k]) => [e, growPanel(d, base, e, { height: h * k, angle: 90, dir: 'up', kind: 'fold' })!.panelId]));
+    const low = d.panels[at[1]].h, down = d.panels[at[0]].h - low;
+    // the front falls towards the right wall, the left one towards the back
+    setWallCorner(d, at[0], 'tr', { dx: 0, dy: -down });
+    setWallCorner(d, at[3], 'tl', { dx: 0, dy: -down });
     return { design: done(d), keep: {} };
   },
   hingedLid: (m, s) => {

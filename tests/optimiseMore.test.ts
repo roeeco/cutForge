@@ -206,6 +206,6 @@ describe('what Optimise leaves', () => {
     addDividerLine(d, b, { x: 80, y: 0 }, { x: 80, y: 110 }, 40);
     solve(d);
     expect(cutDesign({ ...d, dieline: { form: 'strip', use: 'original' } })).toMatchObject({ order: d.order });
-    expect(optimise({ ...d, dieline: { form: 'strip', use: 'optimised' } })).toMatchObject({ ok: true, form: 'net', slotted: 1, next: { glue: 6 } });
+    expect(optimise({ ...d, dieline: { form: 'strip', use: 'optimised' } })).toMatchObject({ ok: true, form: 'strip', slotted: 1, next: { glue: 3 } });
   });
 });

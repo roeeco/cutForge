@@ -10,7 +10,7 @@ import { translate } from '../src/i18n';
 import { MATERIALS } from '../src/model/materials';
 import { setBoxLid } from '../src/easy/lid';
 import { boxSize, setBoxSize } from '../src/model/boxSize';
-import { addDetail, addDividerLine, addRootPanel, createDesign, deletePanel, growPanel, autoConnect, setConnection, setMaterial, solve } from '../src/model/ops';
+import { addDetail, addDividerLine, addRootPanel, addText, createDesign, deletePanel, growPanel, autoConnect, setConnection, setMaterial, solve } from '../src/model/ops';
 import { applySize } from '../src/model/sizes';
 import { pieceCopies } from '../src/model/pack';
 import { migrateDesign, parseProject, serializeProject } from '../src/model/serialize';
@@ -72,8 +72,8 @@ function heldEdges(d: Design, x: Design, bottoms: Map<string, string>, what: str
   }
 }
 
-describe('the 128 packages from blank', () => {
-  const total = { was: 0, is: 0 };
+describe('the packages from blank', () => {
+  const total = { was: 0, is: 0 }, strips = { was: 0, is: 0 };
   for (const m of CUSTOM_MATERIALS)
     it(m.id, () => {
       for (const p of customPackages(m)) {
@@ -86,6 +86,7 @@ describe('the 128 packages from blank', () => {
         const now = best?.now.glue ?? measure(p.design).glue;
         total.was += now;
         total.is += best?.next.glue ?? now;
+        if (best?.form === 'strip') (strips.was += now), (strips.is += best.next.glue);
         for (const form of DIELINE_FORMS) {
           const o = dielineIn(p.design, form);
           if (!o.ok) {
@@ -95,6 +96,8 @@ describe('the 128 packages from blank', () => {
           const what = `${p.name}, ${form}`;
           expect(o.next.glue, what).toBeLessThanOrEqual(o.now.glue);
           heldEdges(p.design, o.design, o.bottoms, what);
+          // each glued edge has its flap to glue (a divider's ends lost theirs to the flaps under its foot)
+          for (const c of Object.values(o.design.connections)) if (c.kind === 'glue' && !c.broken && c.geom?.dividerNote !== 'endsOnly') expect(c.geom?.adds.length, `${what}: ${p.design.panels[c.a.panelId]?.name}–${p.design.panels[c.b.panelId]?.name}`).toBeGreaterThan(0);
           expect(o.next.pieces, what).toBeLessThanOrEqual(o.now.pieces);
           // only a divider's foot takes tabs that were not there
           expect(o.next.tabs, what).toBeLessThanOrEqual(o.now.tabs + o.slotted);
@@ -114,15 +117,20 @@ describe('the 128 packages from blank', () => {
           });
           // what is cut has every window and word of it: none is lost with a board that is not cut
           const cut = new Set(prepareExport(o.design).sheets.flatMap((x) => x.contours.map((c) => c.ref?.detailId)));
-          for (const x of p.design.order.flatMap((id) => p.design.panels[id].details)) expect(cut.has(x.id), `${what}: ${x.id}`).toBe(true);
+          // (one in a bottom that is flaps here is cut through each flap it lies over: see below)
+          const flaps = new Set(o.bottoms.values());
+          for (const x of p.design.order.filter((id) => !flaps.has(id)).flatMap((id) => p.design.panels[id].details)) expect(cut.has(x.id), `${what}: ${x.id}`).toBe(true);
         }
         expect(JSON.stringify(p.design), p.name).toBe(was);
       }
     }, 60_000);
 
-  it('takes less than half the glue flaps, with no edge left open for it', () => {
+  it('takes less than half the glue flaps where a strip fits, with no edge left open for it', () => {
     expect(total.was).toBeGreaterThan(700);
-    expect(total.is).toBeLessThan(total.was / 2);
+    expect(strips.was).toBeGreaterThan(0.75 * total.was);
+    expect(strips.is).toBeLessThan(0.45 * strips.was);
+    // (the rest: other outlines, and corrugated boxes too long for the sheet)
+    expect(total.is).toBeLessThan(0.55 * total.was);
   });
 
   it('is a strip on every box of four square walls, dividers and a window in the bottom included', () => {
@@ -131,7 +139,7 @@ describe('the 128 packages from blank', () => {
       return o.ok ? [o.next.glue, o.slotted] : o.reason;
     };
     for (const bottom of [undefined, 'snap'] as const) {
-      for (const kind of ['open', 'wallByWall', 'windowAndWord', 'hingedLid', 'header', 'chosenLock', 'windowInBottom']) expect(strip(kind, 0, bottom), kind).toEqual([1, 0]);
+      for (const kind of ['open', 'wallByWall', 'unevenWalls', 'slopedWalls', 'windowAndWord', 'hingedLid', 'header', 'chosenLock', 'windowInBottom']) expect(strip(kind, 0, bottom), kind).toEqual([1, 0]);
       expect(strip('twoBoxes', 0, bottom)).toEqual([2, 0]);
       // the ends of a divider stay glued, its foot stands in slots
       expect(strip('oneDivider', 0, bottom)).toEqual([3, 1]);
@@ -192,6 +200,38 @@ describe('the 128 packages from blank', () => {
 });
 
 describe('a box raised wall by wall', () => {
+  it('keeps walls of different heights, and tops that slope, each with its own flap of the bottom', () => {
+    for (const kind of ['unevenWalls', 'slopedWalls'])
+      for (const m of [0, 3, 7]) {
+        const d = pack(kind, m).design, o = dielineIn(d, 'strip');
+        if (!o.ok) throw new Error(`${kind} ${m}: ${o.reason}`);
+        const walls = [...o.bottoms.keys()];
+        expect(walls).toHaveLength(4);
+        for (const id of walls) {
+          const P = d.panels[id], Q = o.design.panels[id];
+          expect(Math.abs(P.h - Q.h), kind).toBeLessThan(0.01);
+          expect(JSON.stringify((Q.sketch as { corners?: unknown }).corners), kind).toBe(JSON.stringify((P.sketch as { corners?: unknown }).corners));
+        }
+        expect([o.next.pieces, o.next.glue], kind).toEqual([1, 1]);
+        // its design is not made a box by it
+        expect(Object.keys(d.trays)).toEqual([]);
+      }
+  });
+
+  it('a strip a few millimetres too long for the sheet has a narrower glue flap', () => {
+    // the owner's box: 192 × 133 mm of 1.6 mm board, 40 and 78 mm high, 679 mm long as a strip on 678 mm
+    const d = createDesign(MATERIALS[1]), base = addRootPanel(d, 0, 0, 192, 133);
+    for (const [e, h] of [[2, 40], [3, 78], [0, 78], [1, 40]]) growPanel(d, base, e, { height: h, angle: 90, dir: 'up', kind: 'fold' });
+    (solve(d), autoConnect(d), solve(d));
+    for (const bottom of [undefined, 'snap'] as const) {
+      const o = dielineIn(d, 'strip', bottom);
+      expect(o.ok && [o.next.pieces, o.next.glue]).toEqual([1, 1]);
+      const [c] = pieceCopies((o as { design: Design }).design);
+      expect(Math.max(c.w, c.h)).toBeLessThanOrEqual(678);
+      expect(Math.max(c.w, c.h)).toBeGreaterThan(676);
+    }
+  });
+
   it('keeps a shape on the wall it is on', () => {
     const d = createDesign(MATERIALS[1]);
     const base = addRootPanel(d, 0, 0, 120, 80);
@@ -259,10 +299,15 @@ describe('one design, two dielines', () => {
       const b = d.trays[mainTray(d)!].baseId, P = d.panels[b];
       addDividerLine(d, b, { x: P.w / 2, y: 0 }, { x: P.w / 2, y: P.h }, 35);
     });
+    // a divider's foot stands in slots through the strip's flaps
+    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'strip', slotted: 1 });
+    // a word on the bottom would lie across them: its one board is kept, and the divider stands in slots in that
+    S().apply((d) => void addText(d, d.trays[mainTray(d)!].baseId, 40, 40, 'Hi', 'engrave', 'rubik', 8));
     expect(S().design.dieline).toEqual(USE);
-    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'net', instead: 'opt.why.dividers', slotted: 1 });
+    expect(optimise(S().design)).toMatchObject({ ok: true, form: 'net', instead: 'opt.why.bottom', slotted: 1 });
     expect(dielineFallback(S().design)).toBeNull();
     // a lid is held by the strip itself
+    S().undo();
     S().undo();
     S().apply((d) => void setBoxLid(d, mainTray(d)!, 'hinged'));
     expect(optimise(S().design)).toMatchObject({ ok: true, form: 'strip', next: { glue: 1 } });
