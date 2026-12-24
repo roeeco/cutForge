@@ -229,7 +229,7 @@ edit of the design, with its undo.
 
 **O0 and O1a are built** (24 December 2026). In O1a the only form is the strip, for an open box with four straight walls and
 any windows, text and drawings on them. For anything else *Optimise* says why, and the original is cut: lids, dividers, boards
-grown on the box, a shape in the bottom, other outlines, two boxes, and a strip too long for the sheet. These are O1b and later.
+grown on the box, a shape in the bottom, rounded folds, other outlines, two boxes, and a strip too long for the sheet. These are O1b and later.
 
 | Step | What | Done when |
 | --- | --- | --- |

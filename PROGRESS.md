@@ -3987,5 +3987,6 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## *Optimise*: a second dieline, the design left alone (24 December 2026, `OPTIMISE_PLAN.md` O1a) ✅
 - *Optimise* on the box's card and in the Cut step, for card and corrugated: the original and the optimised dieline at one scale, and the optimised one folded. The first form is the strip: one glue flap, not four, with a slotted or snap-lock bottom.
 - A switch over the flat view, *Original* · *Optimised*: what is chosen is what is cut, in the download, the checks, the project and the class hand-in. The 3D design never changes; the optimised dieline follows every edit.
-- What the strip cannot hold yet (lids, dividers, a shape in the bottom, added boards, other outlines) is named, and the original is cut.
+- What the strip cannot hold yet (lids, dividers, a shape in the bottom, added boards, rounded folds, other outlines) is named, and the original is cut.
 - `src/templates/optimise.ts`, `tests/optimise.test.ts` (on all 128 packages from blank), `tests/e2e/optimise.spec.ts`.
+- Pull request 14 is brought in: *Fit closer* keeps kiss-scored pieces apart in the cut file. Its nester and the shared sheets' faster one are now one (`src/model/nest.ts`).
