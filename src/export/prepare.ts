@@ -11,8 +11,8 @@ import { bufferContour, gapLines } from './buffer';
 import { offsetContour } from './offset';
 import { refitArcs } from '../geom/arcfit';
 import { pieceLabel } from './label';
-import { bandOf } from '../model/bands';
-import { wingBands } from '../model/wings';
+
+export { kissPanels } from '../model/bands';
 
 export type KerfMode = 'nominal' | 'compensated';
 
@@ -98,16 +98,6 @@ export function shortenOpen(c: Contour, k: number): Contour {
 export type ExportLabels = { kissUp: string; kissUpShort: string };
 const LABELS: ExportLabels = { kissUp: 'THIS SIDE UP (kiss scores)', kissUpShort: 'UP' };
 
-/** Boards whose bends are kiss-scored (milestone 66): their piece is cut with the band's inside face up. */
-export function kissPanels(d: Design): Set<string> {
-  const out = new Set<string>();
-  for (const c of Object.values(d.connections)) {
-    const bs = c.wing ? wingBands(d, c) : [bandOf(d, c)].filter((b): b is NonNullable<typeof b> => !!b);
-    if (bs.some((b) => b.pattern.id === 'kiss')) out.add(bs[0].parent);
-  }
-  return out;
-}
-
 /** Export options beyond the kerf mode. `bridges`: leave holding bridges in plywood outlines (E8; not with printed pictures, whose marks keep clear of whole outlines). */
 export type PrepOpts = { bridges?: boolean };
 
@@ -115,7 +105,6 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
   const bridges = !!opts.bridges && !hasPrints(d);
   const bridged = new Map<string, TaggedContour[]>();
   const copies = pieceCopies(d);
-  const kissed = kissPanels(d);
   const placements = pack(d, copies);
   // each material its own sheets (milestone 36), in the layout's order: the working material first
   const groups = sheetGroups(d, placements).map((g) => ({
@@ -148,7 +137,7 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
     }
     const xf = placementXform(pl, c.h, c.w);
     // a piece with kiss-scored bends is cut inside up: mirrored in its box, with a note on the guide layer (milestone 66)
-    const kiss = c.panels.some((n) => kissed.has(n.panelId));
+    const kiss = !!c.kiss;
     const flip = (tc: TaggedContour): TaggedContour => (kiss ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
     const extra = [...(kiss ? pieceLabel(labels.kissUp, c.w, c.h, labels.kissUpShort) : []), ...(annotate ? annotate(c) : [])];
     for (const tc of [...contours.map(flip), ...extra]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });

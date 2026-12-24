@@ -5,13 +5,18 @@
 // material has no grain or the student allowed turning. Pieces go in largest
 // first, each at the highest place it fits (the sheet fills from its top-left,
 // as the bounding-box packer does), then furthest left. Pieces are never
-// mirrored: scores and engraving belong to one face. Two masks that share no
-// cell are at least the spacing apart, so nested pieces never come closer than
-// the spacing (and never into the margin).
+// mirrored to fit: scores and engraving belong to one face. Two masks that
+// share no cell are at least the spacing apart, so nested pieces never come
+// closer than the spacing (and never into the margin).
+//
+// A piece with kiss-scored bends is drawn on the cut plan as designed but cut
+// mirrored in its box, so a sheet with one is filled twice over, as drawn and
+// as cut, and a piece goes only where it is clear in both.
 //
 // The result is stored as placements (`nested`, with the piece's size): kept
 // like manual moves while the piece keeps its size; a piece that changed size
-// goes back to the bounding-box packer until the student nests again.
+// goes back to the bounding-box packer until the student nests again, and so
+// does one whose bends became kiss-scored, or no longer are.
 import type { Design, SheetPlacement } from './types';
 import type { Contour } from '../geom/types';
 import { applyX, contourArea, flattenContour } from '../geom/vec';
@@ -27,10 +32,21 @@ export function cellSize(W: number, H: number): number {
   return Math.max(1, Math.ceil(Math.sqrt((W * H) / 200_000) * 2) / 2);
 }
 
-/** A piece's outline points turned to `rot`, its bounding box starting at (0, 0). */
-function outlines(c: PieceCopy, rot: Rot): { x: number; y: number }[][] {
+/** A piece's outline points turned to `rot`, its bounding box starting at (0, 0); `mirror`: mirrored in its box first. */
+function outlines(c: PieceCopy, rot: Rot, mirror = false): { x: number; y: number }[][] {
   const xf = placementXform({ sheet: 0, x: 0, y: 0, rot, manual: false }, c.h, c.w);
-  return c.contours.filter((t) => t.role === 'outer').map((t) => flattenContour(t.contour as Contour, 0.2).map((q) => applyX(xf, q)));
+  return c.contours.filter((t) => t.role === 'outer').map((t) => flattenContour(t.contour as Contour, 0.2).map((q) => applyX(xf, mirror ? { x: c.w - q.x, y: q.y } : q)));
+}
+
+/** Is a piece cut another shape than it is drawn: kiss-scored, and not the same mirrored in its box? */
+function cutOther(c: PieceCopy): boolean {
+  if (!c.kiss) return false;
+  const edges = (mirror: boolean) =>
+    outlines(c, 0, mirror)
+      .flatMap((pts) => pts.map((a, n) => [a, pts[(n + 1) % pts.length]].map((q) => `${Math.round(q.x * 100)},${Math.round(q.y * 100)}`).sort().join(' ')))
+      .sort()
+      .join(';');
+  return edges(false) !== edges(true);
 }
 
 /** Rasterise outlines on a grid of cell `s` (origin at the piece's box corner), grown by `k` cells. */
@@ -140,6 +156,27 @@ class Grid {
   }
 }
 
+/** A piece's mask as the cut plan draws it, and as the file cuts it (the same one unless `cutOther`). */
+type Masks = { drawn: Mask; cut: Mask };
+
+/** One sheet as drawn and, where a piece of its material is cut mirrored, as cut. */
+class Sheet {
+  drawn: Grid;
+  cut?: Grid;
+  constructor(nx: number, ny: number, mirrored: boolean) {
+    this.drawn = new Grid(nx, ny);
+    if (mirrored) this.cut = new Grid(nx, ny);
+  }
+  /** 0 when the piece fits at (ox, oy) both ways; else the next column worth trying. */
+  test(m: Masks, ox: number, oy: number): number {
+    return this.drawn.test(m.drawn, ox, oy) || (this.cut?.test(m.cut, ox, oy) ?? 0);
+  }
+  put(m: Masks, ox: number, oy: number) {
+    this.drawn.put(m.drawn, ox, oy);
+    this.cut?.put(m.cut, ox, oy);
+  }
+}
+
 /**
  * Nest every piece copy by its true shape. Manual moves the student made are
  * kept; earlier nesting is redone. Never takes more sheets than the
@@ -178,7 +215,10 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
     [...free].sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || area(b) - area(a) || tie(a, b)),
     [...free].sort((a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h) || area(b) - area(a) || tie(a, b)),
   ];
-  const masks = new Map<string, Mask>();
+  const masks = new Map<string, Masks>();
+  // pieces cut mirrored fit into one another only head to tail (clear both ways): tried with the first one turned, too
+  const other = new Set(copies.filter((c) => c.copy === 0 && cutOther(c)).map((c) => c.pieceKey));
+  const flips = other.size ? [false, true] : [false];
   let best: { out: Record<string, SheetPlacement>; sheets: number; low: number } | null = null;
   const seen = new Set<string>();
   for (const order of orders) {
@@ -186,16 +226,17 @@ function nestOne(d: Design, copies: PieceCopy[], matId: string | undefined, kept
     if (seen.has(k)) continue;
     seen.add(k);
     // each piece at its highest place, choosing the turn that sits highest, or the one that reaches least far right
-    for (const how of ['high', 'narrow'] as const) {
-      const r = nestRun(d, copies, order, matId, kept, masks, how);
-      if (!best || r.sheets < best.sheets || (r.sheets === best.sheets && r.low > best.low + 1e-6)) best = r;
-    }
+    for (const how of ['high', 'narrow'] as const)
+      for (const flip of flips) {
+        const r = nestRun(d, copies, order, matId, kept, masks, other, how, flip);
+        if (!best || r.sheets < best.sheets || (r.sheets === best.sheets && r.low > best.low + 1e-6)) best = r;
+      }
   }
   return best!.out;
 }
 
 /** One nesting pass in a given order: placements, sheets used, and how high the last sheet's lowest piece sits. */
-function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined, masks: Map<string, Mask>, how: 'high' | 'narrow') {
+function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: string | undefined, kept: (c: PieceCopy) => SheetPlacement | undefined, masks: Map<string, Masks>, other: Set<string>, how: 'high' | 'narrow', flip: boolean) {
   const mat = profileOf(d, matId);
   const { sheetW: W, sheetH: H } = mat;
   const m = d.sheetMargin, s = cellSize(W, H);
@@ -203,10 +244,19 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
   const nx = Math.ceil(W / s), ny = Math.ceil(H / s);
   const turn = mat.grain === 'none' || !!d.allowRotate;
   const rots: Rot[] = turn ? [0, 90, 180, 270] : [0, 180];
-  const grids: Grid[] = [];
+  // of two turns that sit as well (to a cell across: the grid's rounding), the first tried is taken
+  if (flip) rots.reverse();
+  const tie = flip ? 1 : 0;
+  const grids: Sheet[] = [];
   const grid = (n: number) => {
-    while (grids.length <= n) grids.push(new Grid(nx, ny));
+    while (grids.length <= n) grids.push(new Sheet(nx, ny, other.size > 0));
     return grids[n];
+  };
+  /** A piece's masks at a turn, its box's corner `dx`, `dy` into its first cell. */
+  const masksOf = (c: PieceCopy, r: Rot, dx = 0, dy = 0): Masks => {
+    const mask = (mirror: boolean) => maskOf(outlines(c, r, mirror).map((pts) => pts.map((q) => ({ x: q.x + dx, y: q.y + dy }))), s, k);
+    const drawn = mask(false);
+    return { drawn, cut: other.has(c.pieceKey) ? mask(true) : drawn };
   };
   const out: Record<string, SheetPlacement> = {};
   // the student's own moves first, where they are
@@ -216,21 +266,22 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
     out[c.key] = p;
     // a manual move sits anywhere: its mask on the grid from its own corner (rounded down: the grown mask covers the rest)
     const offX = p.x / s - Math.floor(p.x / s), offY = p.y / s - Math.floor(p.y / s);
-    const polys = outlines(c, p.rot as Rot).map((pts) => pts.map((q) => ({ x: q.x + offX * s, y: q.y + offY * s })));
-    grid(p.sheet).put(maskOf(polys, s, k), Math.floor(p.x / s), Math.floor(p.y / s));
+    grid(p.sheet).put(masksOf(c, p.rot as Rot, offX * s, offY * s), Math.floor(p.x / s), Math.floor(p.y / s));
   }
   // one mask per piece and turn (copies share theirs)
   const maskFor = (c: PieceCopy, r: Rot) => {
     const key = `${c.pieceKey}@${r}`;
     let mk = masks.get(key);
-    if (!mk) masks.set(key, (mk = maskOf(outlines(c, r), s, k)));
+    if (!mk) masks.set(key, (mk = masksOf(c, r)));
     return mk;
   };
+  // the highest row not ruled out yet, per sheet, piece and turn: a sheet only fills up, so a copy need not look above it
+  const top = new Map<string, number>();
   let low = H;
   for (const c of todo) {
     let best: { sheet: number; ox: number; oy: number; rot: Rot; right: number } | null = null;
     const beats = (oy: number, ox: number, right: number) =>
-      !best || (how === 'high' ? oy > best.oy || (oy === best.oy && ox < best.ox) : right < best.right - 1e-6 || (Math.abs(right - best.right) <= 1e-6 && oy > best.oy));
+      !best || (how === 'high' ? oy > best.oy || (oy === best.oy && ox < best.ox - tie) : right < best.right - 1e-6 || (Math.abs(right - best.right) <= 1e-6 && oy > best.oy));
     // the sheets in use, then one new sheet
     const last = grids.length;
     for (let sheet = 0; sheet <= last && !best; sheet++) {
@@ -242,7 +293,9 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
         if (x1 < x0 || y1 < y0) continue;
         const mk = maskFor(c, rot);
         // from the top down: the first row it fits in is its highest place (a lower one never beats a found one)
-        for (let oy = y1; oy >= y0 && !(how === 'high' && best && best.sheet === sheet && oy < best.oy); oy--) {
+        const seen = `${sheet}:${c.pieceKey}@${rot}`;
+        let oy = Math.min(y1, top.get(seen) ?? y1);
+        for (; oy >= y0 && !(how === 'high' && best && best.sheet === sheet && oy < best.oy); oy--) {
           let ox = x0;
           while (ox <= x1) {
             const next = g.test(mk, ox, oy);
@@ -254,6 +307,7 @@ function nestRun(d: Design, copies: PieceCopy[], todo: PieceCopy[], matId: strin
           if (beats(oy, ox, right)) best = { sheet, ox, oy, rot, right };
           break;
         }
+        top.set(seen, oy);
       }
     }
     if (!best) {

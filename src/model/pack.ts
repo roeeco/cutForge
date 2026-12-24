@@ -2,6 +2,7 @@
 import type { Design, MaterialProfile, SheetPlacement } from './types';
 import { profileOf } from './materials';
 import { memo } from './derived';
+import { kissPanels } from './bands';
 import type { TaggedContour, Xform2 } from '../geom/types';
 import { contourBBox, xformContour } from '../geom/vec';
 import { buildPieces, pieceKeyOf, pieceMat, pieceRoot, type NetPanel } from './pieces';
@@ -21,11 +22,15 @@ export type PieceCopy = {
   frag?: { i: number; n: number };
   /** The material it is cut from (a profile id; the working material's id for boards without their own). */
   mat: string;
+  /** Has kiss-scored bends: cut inside up, so mirrored left to right in its box in the file (the cut plan draws it as designed). */
+  kiss?: boolean;
 };
 
 export function pieceCopies(d: Design): PieceCopy[] {
   const out: PieceCopy[] = [];
+  const kissed = kissPanels(d);
   for (const piece of buildPieces(d)) {
+    const kiss = piece.panels.some((n) => kissed.has(n.panelId));
     const raw = piece.contours;
     const outers = raw.filter((c) => c.role === 'outer');
     const bbs = outers.map((c) => contourBBox(c.contour));
@@ -35,7 +40,7 @@ export function pieceCopies(d: Design): PieceCopy[] {
     const contours = raw.map((c) => ({ ...c, contour: xformContour(shift, c.contour) }));
     const q = quantityOf(d, pieceRoot(piece.key));
     for (let i = 0; i < q; i++)
-      out.push({ key: `${piece.key}#${i}`, pieceKey: piece.key, copy: i, contours, w: maxX - minX, h: maxY - minY, origin: { x: minX, y: minY }, panels: piece.panels, frag: piece.frag, mat: pieceMat(d, piece.key) });
+      out.push({ key: `${piece.key}#${i}`, pieceKey: piece.key, copy: i, contours, w: maxX - minX, h: maxY - minY, origin: { x: minX, y: minY }, panels: piece.panels, frag: piece.frag, mat: pieceMat(d, piece.key), ...(kiss ? { kiss } : {}) });
   }
   return out;
 }
@@ -57,11 +62,15 @@ export function quantityRoot(d: Design, root: string): string {
 }
 
 /** A piece's size as the nester records it. */
-export const nestSize = (c: Pick<PieceCopy, 'w' | 'h'>) => ({ w: Math.round(c.w * 100) / 100, h: Math.round(c.h * 100) / 100 });
+export const nestSize = (c: Pick<PieceCopy, 'w' | 'h' | 'kiss'>): NonNullable<SheetPlacement['nested']> => ({ w: Math.round(c.w * 100) / 100, h: Math.round(c.h * 100) / 100, ...(c.kiss ? { mirror: true } : {}) });
 
-/** Is a placement still good for this piece: any but a nested one, which holds while the piece keeps its size (milestone 69)? */
-export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h'>): boolean {
+/**
+ * Is a placement still good for this piece: any but a nested one, which holds while the piece keeps its size (milestone
+ * 69) and is still cut the way round it was nested for (mirrored, with kiss-scored bends)?
+ */
+export function nestHolds(p: SheetPlacement, c: Pick<PieceCopy, 'w' | 'h' | 'kiss'>): boolean {
   if (!p.nested) return true;
+  if (!!p.nested.mirror !== !!c.kiss) return false;
   const s = nestSize(c);
   return Math.abs(p.nested.w - s.w) < 0.011 && Math.abs(p.nested.h - s.h) < 0.011;
 }
