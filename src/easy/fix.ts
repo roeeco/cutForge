@@ -215,6 +215,7 @@ function applyFix(d: Design, i: Issue): boolean {
       if (!f) return false;
       f.detail.op = 'engrave';
       delete f.detail.through;
+      delete f.detail.spare;
       return true;
     }
     case 'val.tooBig': {

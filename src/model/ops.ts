@@ -2412,6 +2412,7 @@ export function updateDetail(d: Design, detailId: string, patch: Partial<Pick<De
   if (dt.r !== undefined) dt.r = Math.max(0, Math.min(dt.r, dt.w / 2, dt.h / 2));
   // only a Cut goes through
   if (dt.op !== 'cut' || !dt.through) delete dt.through;
+  if (!dt.through) delete dt.spare;
   // a kept outline graph follows the new size (milestone 104)
   if (patch.w !== undefined || patch.h !== undefined) fitShapeSketch(dt);
   // a part stretched by its box is a plain shape from now on (milestone 183): its sizes no longer draw it

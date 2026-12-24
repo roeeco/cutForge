@@ -3,7 +3,7 @@
 import { netSlits, type NetHinge, type NetPart, type Slit } from './netSlits';
 import { dashes, lineContours, lineDashes } from './lines';
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { safeDifference, safeUnion } from '../geom/clip';
+import { safeDifference, safeIntersection, safeUnion } from '../geom/clip';
 import type { Connection, Design, MaterialProfile, P2, Panel } from './types';
 import type { EdgeArg } from './edges';
 import type { TaggedContour, Xform2 } from '../geom/types';
@@ -17,7 +17,7 @@ import { foldLay } from './crease';
 import { cornerDepths, cornerFit } from './seams';
 import { seamFit, type SeamFit } from './seamFold';
 import { SOFT_FOLD } from './foldRules';
-import { cleanPolygon, detailContours, panelExtras, panelNotches, panelOutlines } from './geometry';
+import { cleanPolygon, detailContours, flatAdds, panelExtras, panelNotches, panelOutlines } from './geometry';
 import { panelCellGrid } from './cellGrid';
 import { matIdOf, matOf, tOf } from './materials';
 import { constructionSet } from './place';
@@ -541,6 +541,30 @@ function outlineEnds(x: Slit, all: Slit[], hinges: NetHinge[], m: MultiPolygon, 
   return [on(x.a, -1), on(x.b, 1)];
 }
 
+/** The parts of a line (0 to 1 along it) outside some polygons. */
+function outsideOf(a: P2, b: P2, polys: P2[][]): [number, number][] {
+  const at = (f: number): P2 => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+  const side = (o: P2, p: P2, q: P2) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const stops = [0, 1];
+  for (const poly of polys)
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length], sp = side(a, b, p), sq = side(a, b, q);
+      if (sp > 0 === sq > 0) return;
+      const f = sp / (sp - sq), x = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
+      const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, s = ((x.x - a.x) * (b.x - a.x) + (x.y - a.y) * (b.y - a.y)) / l2;
+      if (s > 0 && s < 1) stops.push(s);
+    });
+  stops.sort((x, y) => x - y);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const [s, e] = [stops[i], stops[i + 1]];
+    if (e - s < 1e-9 || polys.some((r) => pointInPolygon(at((s + e) / 2), r))) continue;
+    if (out.length && out[out.length - 1][1] === s) out[out.length - 1][1] = e;
+    else out.push([s, e]);
+  }
+  return out;
+}
+
 function groupPieces(d: Design, group: NetPanel[]): Piece[] {
   const folds = Object.values(d.connections).filter((c) => (c.grown || c.hingeOf || c.wing) && foldHolds(d, c));
   {
@@ -548,6 +572,8 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
     const contours: TaggedContour[] = [];
     const ids = new Set(group.map((g) => g.panelId));
     const laid: NetPart[] = [], hinges: NetHinge[] = [];
+    /** Fold strips with the two boards they join. */
+    const strips: { on: string[]; poly: Polygon }[] = [];
     for (const { panelId, xf } of group) {
       const p = d.panels[panelId];
       const tf = (q: P2) => applyX(xf, q);
@@ -611,7 +637,21 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       const gx = band && group.find((g) => g.panelId === band.parent);
       if (!band || !gx) continue;
       const tf = (q: P2) => applyX(gx.xf, q);
-      if (band.strip) polys.push([toRing(band.strip.map(tf))]);
+      // no crease where a through-cut took the board it is on: from the fold's base, and from the board folded there
+      const gone = [band.parent, band.child].flatMap((id) => {
+        const g = group.find((x) => x.panelId === id);
+        return g ? throughRegions(d, id).map((r) => r.map((q) => applyX(g.xf, q))) : [];
+      });
+      if (gone.length)
+        band.scores = band.scores.flatMap((ln) => {
+          const at = (f: number): P2 => ({ x: ln.a.x + (ln.b.x - ln.a.x) * f, y: ln.a.y + (ln.b.y - ln.a.y) * f });
+          return outsideOf(tf(ln.a), tf(ln.b), gone).map(([s, e]) => ({ a: at(s), b: at(e) }));
+        });
+      if (band.strip) {
+        const poly: Polygon = [toRing(band.strip.map(tf))];
+        polys.push(poly);
+        strips.push({ on: [band.parent, band.child], poly });
+      }
       for (const ln of band.scores) hinges.push({ a: band.parent, b: band.child, p: tf(ln.a), q: tf(ln.b) });
       if (band.flat) hinges.push({ a: band.parent, b: band.child, p: tf(band.flat.a), q: tf(band.flat.b), flat: true });
       // a crease cut as a perforation or a cut-crease (milestone 85): dashes on the CUT layer instead of a score;
@@ -632,8 +672,18 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
     const cutPolys: Polygon[] = [];
     for (const { panelId, xf } of group) {
       for (const k of panelExtras(d, d.panels[panelId]).cuts) cutPolys.push([toRing(k.map((q) => applyX(xf, q)))]);
-      // through-cuts from other panels (layer 5)
-      for (const k of throughRegions(d, panelId)) cutPolys.push([toRing(k.map((q) => applyX(xf, q)))]);
+      // through-cuts from other panels (layer 5). In a net each cuts its own board only, and the fold strips beside it:
+      // a cut seen edge-on is a strip without end, and ran on over every board laid out in line with it
+      const regions = throughRegions(d, panelId).map((k): Polygon => [toRing(k.map((q) => applyX(xf, q)))]);
+      if (!regions.length) continue;
+      if (group.length === 1) {
+        cutPolys.push(...regions);
+        continue;
+      }
+      const p = d.panels[panelId], notches = panelNotches(d, p), flat = flatAdds(d, p);
+      const own: Polygon[] = [...ownOutline(p).rings.flatMap((r) => panelOutlines(p, notches, r)), ...flat.joint, ...flat.stack].map((k): Polygon => [toRing(k.map((q) => applyX(xf, q)))]);
+      const area = safeUnion([...own, ...strips.filter((x) => x.on.includes(panelId)).map((x) => x.poly)]);
+      for (const k of regions) cutPolys.push(...safeIntersection([k], area));
     }
     if (cutPolys.length) merged = safeDifference(merged, cutPolys);
     if (slits.length) {

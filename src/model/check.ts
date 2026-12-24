@@ -133,6 +133,8 @@ function detail(dt: unknown, where: string) {
   // milestone 183: a part's sizes; a damaged one is dropped (its drawn outline stays, a plain shape)
   if (x.part !== undefined && !(isObj(x.part) && (PART_KINDS as string[]).includes(x.part.kind) && isObj(x.part.p) && Object.values(x.part.p).every((v) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length < 40)))) delete x.part;
   if (x.labelOf !== undefined && typeof x.labelOf !== 'string') delete x.labelOf;
+  // the boards a through-cut leaves whole: a damaged list is dropped, the cut kept
+  if (x.spare !== undefined && !(x.through === true && Array.isArray(x.spare) && x.spare.length > 0 && x.spare.every((id: unknown) => typeof id === 'string' && id.length < 200))) delete x.spare;
   if (x.array !== undefined && x.array !== null) {
     if (!isObj(x.array)) fail(`${where}.array`, 'not an array setting');
     const a = x.array;
