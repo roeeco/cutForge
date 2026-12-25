@@ -57,6 +57,7 @@ import { MATERIAL_COLORS, boardTintCss } from './palette';
 import { panelLabel } from '../model/names';
 import { annotations, glueAreaPolys } from '../export/annotate';
 import { materialName } from '../ui/materialName';
+import { openCompareWays } from '../ui/steps';
 import { snapAngle } from './widgets';
 import { ConfirmBarHtml, PendingBarHtml } from './panelTool';
 import { Icon } from '../ui/icons';
@@ -1366,12 +1367,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         {!solo && !net && boxOffer && (!boxOffer.freehand || freehandOk) && (
           <button
             type="button"
-            onClick={() => {
-              const baseId = boxOffer.freehand ? boxOffer.freehand.baseId : d.trays[boxOffer.tray]?.baseId;
-              const st = useStore.getState();
-              if (baseId) st.select({ kind: 'panel', id: baseId });
-              st.set({ openDielineCompare: true });
-            }}
+            onClick={() => openCompareWays(boxOffer.freehand ? boxOffer.freehand.baseId : d.trays[boxOffer.tray]?.baseId)}
             data-testid="plan-layout-compare"
           >
             <Icon name="box" size={14} /> {t('dl.compareWays')}

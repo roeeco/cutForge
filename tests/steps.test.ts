@@ -2,10 +2,10 @@
 // outside Guided, Details on a shapes design is the made model, and a level change leaves nothing of the last one.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStore } from '../src/store/store';
-import { createDesign, setMaterial } from '../src/model/ops';
+import { addRootPanel, addTray, createDesign, setMaterial } from '../src/model/ops';
 import { MATERIALS } from '../src/model/materials';
 import { setMode } from '../src/easy/mode';
-import { goStep, STEP_ID, STEPS, stepOpen } from '../src/ui/steps';
+import { goStep, openCompareWays, STEP_ID, STEPS, stepOpen } from '../src/ui/steps';
 import { kernel } from '../src/sculpt/kernel';
 import { addShape, createWaffleDesign, primitiveShape, updateShape } from '../src/sculpt/ops';
 import { makeNow } from '../src/make/run';
@@ -24,6 +24,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   s().setPrefs({ mode: 'quick', modeLocked: false });
+  s().set({ openDielineCompare: false });
   s().replaceDesign(createDesign());
   s().apply((d) => setMaterial(d, PLY));
   s().setView('3d');
@@ -139,5 +140,45 @@ describe('a level change leaves nothing of the last level', () => {
     s().setStep('cut');
     setMode('workshop');
     expect(s()).toMatchObject({ step: 'cut', view: '2d' });
+  });
+});
+
+describe('Compare ways to build, pressed on the cut plan', () => {
+  // the comparison is on the box's card, which the Cut step does not show: pressed there, nothing seemed to happen
+  it('goes to Build with the box selected and the comparison asked for, and adds nothing to undo', () => {
+    setMode('workshop');
+    let base = '';
+    s().apply((d) => {
+      base = addRootPanel(d as Design, -60, 40, 120, 80);
+      addTray(d as Design, base, 50);
+    });
+    goStep('cut');
+    const past = s().past.length;
+    openCompareWays(base);
+    expect(s()).toMatchObject({ step: 'shape', view: '3d', selection: { kind: 'panel', id: base }, openDielineCompare: true });
+    expect(s().past.length).toBe(past);
+  });
+
+  it('in a design made from shapes goes to the made boards, not back to the shapes', async () => {
+    setMode('workshop');
+    shapes();
+    await makeNow('fold', {}, { play: false });
+    goStep('cut');
+    const board = s().design.order[0];
+    openCompareWays(board);
+    expect(s()).toMatchObject({ step: 'details', view: '3d', sculpt: { stage: 'make' }, openDielineCompare: true });
+    expect(s().selection?.kind).toBe('panel');
+  });
+
+  it('shapes changed since they were made: the Make chooser is asked first, and no comparison waits', async () => {
+    setMode('workshop');
+    const id = shapes();
+    await makeNow('fold', {}, { play: false });
+    goStep('shape');
+    s().apply((d) => updateShape(d as Design, id, { size: [60, 80, 60] }));
+    s().setView('2d');
+    openCompareWays(s().design.order[0]);
+    expect(s().sculpt.makeChooserOpen).toBe(true);
+    expect(s().openDielineCompare).toBe(false);
   });
 });

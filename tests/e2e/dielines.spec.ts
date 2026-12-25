@@ -81,3 +81,23 @@ for (const lang of ['en', 'he'] as const)
     expect(await S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design))).toBe(before);
     expect(errors).toEqual([]);
   });
+
+// the button is on the cut plan, the comparison on the box's card in Build: pressed there it only selected the base
+test('Compare ways to build, pressed on the cut plan, goes to Build with the comparison open', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await pickMaterial(page, 'ply-3');
+  await page.getByTestId('start-sentence').click();
+  await page.getByTestId('view-2d').click();
+  await page.getByTestId('plan-layout-compare').click();
+  await expect(page.getByTestId('view-3d')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('layout-compare')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.dieline-item').first()).toBeVisible({ timeout: 30_000 });
+  // shut, it stays shut when the cut plan and Build are gone between
+  await page.getByTestId('layout-keep').click();
+  await page.getByTestId('view-2d').click();
+  await page.getByTestId('view-3d').click();
+  await expect(page.getByTestId('layout-compare')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -3,6 +3,7 @@
 // remember the requested destination without auto-downloading, and never push history entries.
 import { useStore, type Step } from '../store/store';
 import { outputStatus } from '../make/can';
+import { isSculpture } from '../sculpt/ops';
 
 export const STEPS: Step[] = ['shape', 'details', 'cut'];
 /** The tabs' test ids: Shape and Cut keep the two view tabs' (`view-3d`, `view-2d`). */
@@ -81,4 +82,19 @@ export function navigateSculptStep(dest: SculptDest) {
 /** Go to a step (a tab pressed). */
 export function goStep(s: Step) {
   navigateSculptStep(s);
+}
+
+/**
+ * *Compare ways to build*, pressed on the cut plan: the comparison is on the box's own card, which the Cut step does not
+ * show, so go to the boards (Build; Details in a design made from shapes), select the box and open it there.
+ */
+export function openCompareWays(baseId: string | undefined) {
+  const d = useStore.getState().design;
+  goStep(isSculpture(d) && d.outcome ? 'details' : 'shape');
+  const st = useStore.getState();
+  // shapes changed since they were made: the way to make them is asked first
+  if (st.sculpt.makeChooserOpen) return;
+  // after the step: going to Details lets the selection go
+  if (baseId) st.select({ kind: 'panel', id: baseId });
+  st.set({ openDielineCompare: true });
 }
