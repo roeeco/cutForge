@@ -6,7 +6,7 @@
 // Every number here is a starting value, unverified on real stock (DECISIONS.md).
 import type { Connection, ConnectionKind, MaterialProfile } from './types';
 import type { MsgKey } from '../i18n';
-import { CARD_FOLD_MAX, gluesByDefault } from './materials';
+import { CARD_FOLD_MAX, gluesByDefault, slantFingers } from './materials';
 
 export type SeamRole = 'fold' | 'seam' | 'corner';
 export type SeamCtx = {
@@ -88,7 +88,7 @@ export function chooseJoint(c: SeamCtx): SeamChoice {
   if (role === 'fold') return { kind: 'butt', params: {}, why: 'joint.why.noFold' };
   if (dihedral < BOARD_MIN || dihedral > BOARD_MAX || len < 4 * t) return { kind: 'butt', params: {}, why: len < 4 * t ? 'joint.why.short' : 'joint.why.outsideAngle' };
   if (c.closesLast) return { kind: 'tabslot', params: { tabs: Math.max(1, Math.round(len / 40)) }, why: 'joint.why.tabsLast' };
-  if (dihedral >= 60 && dihedral <= 120) return { kind: 'finger', params: { fingers: fingersFor(mat, len) }, why: 'joint.why.fingers' };
+  if (slantFingers(dihedral)) return { kind: 'finger', params: { fingers: fingersFor(mat, len) }, why: 'joint.why.fingers' };
   return { kind: 'tabslot', params: { tabs: Math.max(1, Math.round(len / 40)) }, why: 'joint.why.angledTabs' };
 }
 

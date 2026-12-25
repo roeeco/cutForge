@@ -18,6 +18,7 @@ import { checkHinge, fromHinge } from '../model/hinge';
 import type { ConnectionKind } from '../model/types';
 import { AngleDial, hingeText } from './AngleDial';
 import { Icon } from './icons';
+import { JointMenu } from './JointMenu';
 import { edgeLabel, panelLabel } from '../model/names';
 import { shown, useFeature } from '../easy/features';
 import { closeChoice, closeChoices } from '../easy/lid';
@@ -167,16 +168,15 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
               />
             </div>
             {options.length > 0 && (
-              <div className="field">
-                <label htmlFor="grow-kind">{t('edge.connection')}</label>
-                <select id="grow-kind" value={effKind} onChange={(e) => setGrow({ kind: e.target.value as ConnectionKind })} data-testid="grow-kind">
-                  {options.map((o) => (
-                    <option key={o} value={o}>
-                      {t(`conn.${o}` as 'conn.fold')}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <JointMenu
+                board={matOfEB(design, panelId).kind}
+                value={effKind}
+                kinds={options}
+                name={(k) => t(k === 'fold' && matOfEB(design, panelId).kind === 'plywood' ? 'bend.hinge' : (`conn.${k}` as 'conn.fold'))}
+                label={t('edge.connection')}
+                onChange={(k) => setGrow({ kind: k })}
+                testId="grow-kind"
+              />
             )}
             {eg.offset === 0 && (
               <div className="span-row">

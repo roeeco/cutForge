@@ -199,6 +199,8 @@ export function hingeText(t: (k: MsgKey) => string, c: HingeCheck): string | und
       return t('hinge.floor');
     case 'outward':
       return t('hinge.outward');
+    case 'pinEnd':
+      return t('hinge.pinEnd');
     case 'needsWalls':
       return t('edge.leanNeedsWalls');
     default:

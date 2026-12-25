@@ -111,17 +111,18 @@ const cache = new Map<string, OwnOutline>();
 export function ownOutline(p: Edged): OwnOutline {
   const ring = sketchRing(p);
   const shaped = (p.details ?? []).filter((dt) => dt.op === 'add' || dt.op === 'cut');
-  if (!shaped.length) return { rings: [ring], holes: [], consumed: new Set() };
-  const sig = JSON.stringify([p.w, p.h, p.sketch, (p as { ext?: unknown }).ext, shaped.map((dt) => [dt.id, dt.op, dt.shape, dt.cx, dt.cy, dt.w, dt.h, dt.r, dt.text, dt.path, dt.array])]);
+  const hinge = (p as { hinge?: Panel['hinge'] }).hinge;
+  if (!shaped.length && !hinge) return { rings: [ring], holes: [], consumed: new Set() };
+  const sig = JSON.stringify([p.w, p.h, p.sketch, (p as { ext?: unknown }).ext, (p as { mitre?: unknown }).mitre, hinge, shaped.map((dt) => [dt.id, dt.op, dt.shape, dt.cx, dt.cy, dt.w, dt.h, dt.r, dt.text, dt.path, dt.array])]);
   const hit = cache.get(sig);
   if (hit) return hit;
-  const res = compute(ring, shaped);
+  const res = compute(ring, shaped, hinge);
   if (cache.size > 400) cache.clear();
   cache.set(sig, res);
   return res;
 }
 
-function compute(ring: EdgeSeg[], shaped: Detail[]): OwnOutline {
+function compute(ring: EdgeSeg[], shaped: Detail[], hinge?: Panel['hinge']): OwnOutline {
   const sk = ring.map((e) => e.a);
   const adds: { id: string; inst: number; polys: P2[][] }[] = [];
   const cuts: { id: string; inst: number; polys: P2[][] }[] = [];
@@ -129,7 +130,9 @@ function compute(ring: EdgeSeg[], shaped: Detail[]): OwnOutline {
   const consumed = new Set<string>(adds.map((a) => `${a.id}#${a.inst}`));
   // a cut entirely inside the sketch (with no Adds around) stays a hole
   const crossing = cuts.filter((c) => adds.length > 0 || !insidePoly(c.polys, sk));
-  if (!adds.length && !crossing.length) return { rings: [ring], holes: [], consumed };
+  // what pin hinges take out of the board and then add to it (`Panel.hinge`)
+  const made = [...(hinge?.cuts ?? []), ...(hinge?.adds ?? []), ...(hinge?.holes ?? [])].map((b, i) => ({ id: `hinge${i}`, inst: 0, polys: [b] }));
+  if (!adds.length && !crossing.length && !hinge) return { rings: [ring], holes: [], consumed };
   let mat: MultiPolygon = [[toRing(sk)]];
   try {
     const addPolys: Polygon[] = adds.flatMap((a) => a.polys.map((p) => [toRing(p)] as Polygon));
@@ -146,13 +149,16 @@ function compute(ring: EdgeSeg[], shaped: Detail[]): OwnOutline {
     for (const c of realCross) consumed.add(`${c.id}#${c.inst}`);
     const cutPolys: Polygon[] = realCross.flatMap((c) => c.polys.map((p) => [toRing(p)] as Polygon));
     if (cutPolys.length) mat = polygonClipping.difference(mat, ...cutPolys);
+    if (hinge?.cuts.length) mat = polygonClipping.difference(mat, ...hinge.cuts.map((c) => [toRing(c)] as Polygon));
+    if (hinge?.adds.length) mat = polygonClipping.union(mat, ...hinge.adds.map((c) => [toRing(c)] as Polygon));
+    if (hinge?.holes.length) mat = polygonClipping.difference(mat, ...hinge.holes.map((c) => [toRing(c)] as Polygon));
   } catch {
     return { rings: [ring], holes: [], consumed: new Set() };
   }
   // sources for naming the result's segments
   const sources: Source[] = ring.map((e) => ({ key: e.key, a: e.a, b: e.b, sketch: true }));
-  for (const s of [...adds, ...cuts]) {
-    if (!consumed.has(`${s.id}#${s.inst}`)) continue;
+  for (const s of [...adds, ...cuts, ...made]) {
+    if (!s.id.startsWith('hinge') && !consumed.has(`${s.id}#${s.inst}`)) continue;
     let k = 0;
     for (const poly of s.polys)
       for (let i = 0; i < poly.length; i++, k++) sources.push({ key: s.inst ? `${s.id}.${s.inst}_${k}` : `${s.id}.${k}`, a: poly[i], b: poly[(i + 1) % poly.length], sketch: false });
@@ -173,6 +179,14 @@ function compute(ring: EdgeSeg[], shaped: Detail[]): OwnOutline {
     });
   }
   rings.sort((a, b) => b.area - a.area);
+  // a hinge's cut that took a whole edge leaves the one along it in its place: the same edge, further in
+  if (hinge)
+    for (const e of ring) {
+      if (rings.some((r) => r.segs.some((s) => s.key === e.key))) continue;
+      const L = segLength(e), along = (s: { a: P2; b: P2 }) => ((s.b.x - s.a.x) * (e.b.x - e.a.x) + (s.b.y - s.a.y) * (e.b.y - e.a.y)) / L;
+      const best = rings.flatMap((r) => r.segs).filter((s) => s.key.startsWith('hinge') && along(s) > 0.999 * segLength(s as EdgeSeg)).sort((a, b) => along(b) - along(a))[0];
+      if (best) best.key = e.key;
+    }
   // number the pieces of an edge that was split, in order along the source edge
   const all = rings.flatMap((r) => r.segs);
   const count = new Map<string, number>();

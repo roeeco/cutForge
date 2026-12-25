@@ -4,23 +4,31 @@
 // thing (`useTourProgress`); Skip applies the step's result with model ops.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore, useT, type EditorState, type TourState } from '../store/store';
-import { anchorOf, TOUR_STEPS, type Anchor, type TourStep } from './steps';
+import { anchorOf, stepsOf, type Anchor, type TourStep } from './steps';
 import { projectWorld } from './stage';
+import { familyOf, growTourSeen, type BoardFamily } from './practice';
+import { isSculpture } from '../sculpt/ops';
 
 /** How long a finished step stays on screen before the next one, so the student sees what happened. */
 const ADVANCE_MS = 600;
-/** The steps after the welcome card, numbered 1–12. */
-const COUNT = TOUR_STEPS.length - 1;
-
 type Box = { x: number; y: number; w: number; h: number };
+
+/** The element an anchor points at: the first of its selectors that is on screen. */
+function anchorEl(a: Anchor): Element | null {
+  if (!('dom' in a)) return null;
+  for (const q of [a.dom, ...(a.or ?? [])]) {
+    const el = document.querySelector(q), r = el?.getBoundingClientRect();
+    if (r && r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
 
 /** The anchor's box on screen (stage points: a small square around the projected point), or null when it is not shown. */
 function anchorBox(a: Anchor, d: EditorState['design']): Box | null {
   if ('centre' in a) return null;
   if ('dom' in a) {
-    const el = document.querySelector(a.dom);
-    const r = el?.getBoundingClientRect();
-    return r && r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+    const r = anchorEl(a)?.getBoundingClientRect();
+    return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
   }
   const p = a.stage(d);
   const q = p && projectWorld(p);
@@ -40,7 +48,7 @@ export function useTourProgress(tour: TourState | null): boolean {
   const [doneAtEntry, setDoneAtEntry] = useState(false);
   useEffect(() => {
     if (!tour) return;
-    const step = TOUR_STEPS[tour.step];
+    const step = stepsOf(tour)[tour.step];
     if (!step) {
       useStore.getState().endTour();
       return;
@@ -90,8 +98,15 @@ export function skipStep(step: TourStep, tour: TourState) {
  * point on the stage gets it well away, toward the rail's side, so the model
  * and the card dock stay free to work on.
  */
-function placeCard(a: Box | null, card: { w: number; h: number }, rtl: boolean, stage: boolean): { left: number; top: number } {
+function placeCard(a: Box | null, card: { w: number; h: number }, rtl: boolean, stage: boolean, side = false): { left: number; top: number } {
   const vw = window.innerWidth, vh = window.innerHeight, m = 8, top0 = 68, rail = 88;
+  if (side) {
+    // below the strip of jobs beside the rail; at the foot of the stage when what it points at is up there
+    const left = rtl ? vw - rail - card.w : rail, high = Math.max(top0, Math.min(150, vh - card.h - m)), room = 24;
+    const apart = (at: number, len: number, from: number, size: number) => at >= from + size + room || at + len <= from - room;
+    const over = !!a && !apart(a.x, a.w, left, card.w) && !apart(a.y, a.h, high, card.h);
+    return { left, top: over ? Math.max(top0, vh - card.h - 64) : high };
+  }
   const gap = stage ? 150 : 16;
   // the rail's side is kept clear for a point on the stage
   const lo = stage && !rtl ? rail : m, hi = stage && rtl ? vw - rail : vw - m;
@@ -114,8 +129,29 @@ function placeCard(a: Box | null, card: { w: number; h: number }, rtl: boolean, 
 export function TourOverlay() {
   const tour = useStore((s) => s.tour);
   const doneAtEntry = useTourProgress(tour);
-  if (!tour || !TOUR_STEPS[tour.step]) return null;
-  return <TourCard tour={tour} step={TOUR_STEPS[tour.step]} doneAtEntry={doneAtEntry} />;
+  const step = tour && stepsOf(tour)[tour.step];
+  if (!tour || !step) return null;
+  return <TourCard tour={tour} step={step} doneAtEntry={doneAtEntry} />;
+}
+
+/** Starts the grow tutorial once for each kind of board, when the editor is up in the Workshop and nothing is under way. */
+export function GrowTourStart() {
+  const due = useStore(growTourDue);
+  useEffect(() => {
+    if (!due) return;
+    // a moment to see where one is first
+    const h = setTimeout(() => growTourDue(useStore.getState()) && useStore.getState().startGrowTour(), 900);
+    return () => clearTimeout(h);
+  }, [due]);
+  return null;
+}
+
+/** Whether the grow tutorial would start now: the kind of board it is due for, or null. */
+export function growTourDue(s: EditorState): BoardFamily | null {
+  const busy = s.tour || s.needsMaterial || s.txnBase || s.pending || s.extrude || s.edgePick || s.sketch || s.drawerOpen || s.exportOpen || s.exactBoard || s.selection?.kind === 'edge' || s.tool !== 'select' || s.view !== '3d' || s.assemble !== null;
+  if (busy || s.viewPrefs.mode !== 'workshop' || s.viewPrefs.joints || s.viewPrefs.outlineMode || s.design.mission || isSculpture(s.design)) return null;
+  const f = familyOf(s.design.material);
+  return growTourSeen(f) ? null : f;
 }
 
 function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep; doneAtEntry: boolean }) {
@@ -124,7 +160,7 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
   // the anchor as a key (a selector, the stage or the centre), so a new anchor object does not re-render
   const anchorKey = useStore((s) => {
     const a = anchorOf(step, s);
-    return 'dom' in a ? a.dom : 'stage' in a ? 'stage' : 'centre';
+    return 'dom' in a ? [a.dom, ...(a.or ?? [])].join('|') : 'stage' in a ? 'stage' : 'centre';
   });
   const notQuite = useStore((s) => step.notQuite?.(s, tour.entry) ?? null);
   const [box, setBox] = useState<Box | null>(null);
@@ -133,9 +169,13 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
   const stage = anchorKey === 'stage';
   // the anchor's box, followed every frame (the camera orbits, cards open and close)
   useEffect(() => {
-    let raf = 0, cur: Box | null = null;
+    let raf = 0, cur: Box | null = null, on: Element | null = null;
     const tick = () => {
       const s = useStore.getState();
+      // what it comes to point at may be further down its card
+      const el = anchorEl(anchorOf(step, s));
+      if (el && el !== on) el.scrollIntoView({ block: 'nearest' });
+      on = el;
       const b = anchorBox(anchorOf(step, s), s.design);
       if (!same(b, cur)) setBox((cur = b));
       raf = requestAnimationFrame(tick);
@@ -156,15 +196,16 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
   const st = useStore.getState;
   const n = tour.step;
   const centre = anchorKey === 'centre';
-  const pos = placeCard(centre ? null : box, size, lang === 'he', stage);
+  const pos = placeCard(centre ? null : box, size, lang === 'he', stage, step.side);
   const pad = stage ? 0 : 6;
   const ring = box && !centre ? { left: box.x - pad, top: box.y - pad, width: box.w + 2 * pad, height: box.h + 2 * pad } : null;
   const explain = !!step.next || doneAtEntry;
-  const last = n === TOUR_STEPS.length - 1;
+  const count = stepsOf(tour).length - 1, last = n === count;
+  const body = useStore((s) => (typeof step.body === 'function' ? step.body(s.design) : step.body));
   return (
     <>
       {(ring || centre) && <div className={`tour-dim ${centre ? 'full' : ''}`} aria-hidden data-testid="tour-dim" />}
-      {ring && <div className={`tour-ring ${stage ? 'stage' : ''}`} style={ring} aria-hidden data-testid="tour-ring" />}
+      {ring && <div className={`tour-ring ${stage ? 'stage' : ''} ${step.side ? 'light' : ''}`} style={ring} aria-hidden data-testid="tour-ring" />}
       {step.id === 'base' && box && <DragHint at={box} />}
       <div
         ref={card}
@@ -179,9 +220,9 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
         data-n={n}
       >
         <div aria-live="polite">
-          {n > 0 && <p className="tour-count" data-testid="tour-count">{t('tour.stepOf', { n, total: COUNT })}</p>}
+          {n > 0 && <p className="tour-count" data-testid="tour-count">{t('tour.stepOf', { n, total: count })}</p>}
           <h3 id="tour-title">{t(step.title)}</h3>
-          <p className="tour-body">{t(step.body)}</p>
+          <p className="tour-body">{t(body)}</p>
           {notQuite && (
             <p className="tour-not-quite" data-testid="tour-not-quite">
               {t(notQuite)}
@@ -196,7 +237,7 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
               </button>
               <span className="spacer" />
               <button className="primary" onClick={() => st().tourNext()} data-testid="tour-go">
-                {t('tour.start')}
+                {t(tour.name === 'grow' ? 'grow.tour.go' : 'tour.start')}
               </button>
             </>
           ) : (

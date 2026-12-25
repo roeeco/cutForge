@@ -27,14 +27,18 @@ const NOOP = () => {};
 const NO_SHUT: Record<string, boolean> = {};
 const ISO = new THREE.Vector3(1, 1, 1).normalize();
 
-function Model({ d }: { d: Design }) {
+/** Boards drawn away from their place, by id (mm): a joint's picture lifts its wall off, so its teeth and slots are seen. */
+export type Apart = Record<string, readonly [number, number, number]>;
+
+function Model({ d, apart }: { d: Design; apart?: Apart }) {
   // as the stage shows a design at rest: folds closed, lids beside their box or opened back, a wrap's lid open
   const display = useMemo(() => {
     const r = foldDisplay(d, 1);
     applyLidPoses(d, r, { shut: NO_SHUT, selected: [], foldT: 1, assembling: false });
     openWrapOnStage(d, r, { shut: NO_SHUT, selected: [], foldT: 1 });
+    for (const [id, v] of Object.entries(apart ?? {})) r.xf.set(id, new THREE.Matrix4().makeTranslation(...v).multiply(r.xf.get(id) ?? IDM));
     return r;
-  }, [d]);
+  }, [d, apart]);
   const foldData = useMemo(() => computeFoldPullbacks(d), [d]);
   const foldOvers = useMemo(() => allFoldOvers(d), [d]);
   // a pillow pack bowed open (L13), in place of its two boards and their flaps
@@ -158,9 +162,14 @@ class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, {
  * phone's stage, PHONE_SENTENCE_PLAN.md §2.5). `dpr`: the most pixels per CSS pixel it draws (a phone's is capped).
  * `home`: a number that, when it changes, turns the view back too (the stage's own button).
  */
-export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeAsk = 0, bare = false, view, shadow = 1 }: { design: Design | null; fallback?: ReactNode; zoom?: boolean; dpr?: number; home?: number; /** No floor grid and a see-through background, its shadow kept (the presets' pictures, `src/dev/PresetShots.tsx`). */ bare?: boolean; /** Bare only: how dark the floor's soft shadow is (0: none; lighter pictures). */ shadow?: number; /** Bare only: the way the camera looks from, towards the design (from under the floor too, its shadow then left out: a carton's bottom). */ view?: readonly [number, number, number] }) {
+export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeAsk = 0, bare = false, view, shadow = 1, apart }: { design: Design | null; fallback?: ReactNode; zoom?: boolean; dpr?: number; home?: number; /** No floor grid and a see-through background, its shadow kept (the presets' pictures, `src/dev/PresetShots.tsx`). */ bare?: boolean; /** Bare only: how dark the floor's soft shadow is (0: none; lighter pictures). */ shadow?: number; /** Bare only: the way the camera looks from, towards the design (from under the floor too, its shadow then left out: a carton's bottom). */ view?: readonly [number, number, number]; /** Bare only: boards drawn away from their place. */ apart?: Apart }) {
   const under = bare && !!view && view[1] < 0;
-  const box = useMemo(() => (design ? shownBox(design) : new THREE.Box3()), [design]);
+  const box = useMemo(() => {
+    const b = design ? shownBox(design) : new THREE.Box3();
+    // (the pictures' boards are only ever lifted: room above is all they need)
+    for (const v of Object.values(apart ?? {})) b.max.y += Math.max(0, v[1]);
+    return b;
+  }, [design, apart]);
   const [home, setHome] = useState(0);
   const lastTap = useRef(0);
   useEffect(() => {
@@ -207,7 +216,7 @@ export function Preview3D({ design, fallback, zoom = false, dpr = 2, home: homeA
         {!under && (!bare || shadow > 0) && <GroundShadow strength={bare ? shadow : 1} />}
         {/* seen from below, a light from below as well (the stage's own all come from above) */}
         {under && <directionalLight position={[360, -520, 420]} intensity={0.55 * Math.PI} />}
-        {design && <Model d={design} />}
+        {design && <Model d={design} apart={apart} />}
         {/* turned like a turntable: from above down to level with the floor, never from under it */}
         <OrbitControls makeDefault enableDamping={false} enablePan={false} enableZoom={zoom} minZoom={0.05} maxZoom={60} minPolarAngle={0.05} maxPolarAngle={under ? Math.PI - 0.02 : Math.PI / 2 - 0.02} />
         <Rig box={box} home={home} tight={bare} view={bare ? view : undefined} />

@@ -1,7 +1,7 @@
 // 26 November: closing a box for good in Workshop (Fixed, every material), and joint kinds a design's construction
 // does not take greyed with why.
 import { test, expect, type Page } from '@playwright/test';
-import { pickMaterial, unfold } from './util';
+import { pickMaterial, unfold, openJointMenu } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -82,6 +82,8 @@ test('a kind the construction does not take is greyed, with why: the settings ca
   await S(page, () => (window as any).__cutforge.store.getState().select(null));
   if (!(await page.getByTestId('joints-base').count())) await page.getByTestId('settings-head-joints').click();
   // tabs and slots would cut a slot too near an edge of this tray
+  await openJointMenu(page, 'joints-base');
+  await openJointMenu(page, 'joints-corner');
   await expect(page.getByTestId('joints-base-tabslot')).toBeDisabled();
   await expect(page.getByTestId('joints-base-why')).toContainText('Tabs and slots');
   await expect(page.getByTestId('joints-corner-finger')).toBeEnabled();
@@ -94,7 +96,7 @@ test('a kind the construction does not take is greyed, with why: the settings ca
     s.set({ openJoint: c.id });
   });
   if (!(await page.getByTestId('inspector-connection').count())) await page.getByRole('button', { name: /Joints/ }).first().click();
-  await expect(page.getByTestId('conn-kind')).toHaveValue('fold');
+  await expect(page.getByTestId('conn-kind')).toHaveAttribute('data-value', 'fold');
   await expect(page.getByTestId('conn-kind-glue')).toBeDisabled();
   await expect(page.getByTestId('conn-kind-why')).toContainText('the way this box is built keeps this joint as it is');
   expect(errors).toEqual([]);

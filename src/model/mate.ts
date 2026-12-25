@@ -146,7 +146,8 @@ export function canMate(
   return { ok: true };
 }
 
-function subtreePanels(d: Design, rootId: string): string[] {
+/** A board and everything grown on it, on and on. */
+export function subtreePanels(d: Design, rootId: string): string[] {
   const out = [rootId];
   const seen = new Set(out);
   const conns = Object.values(d.connections).filter((c) => c.grown);

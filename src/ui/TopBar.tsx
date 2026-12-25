@@ -15,6 +15,7 @@ import { isStaleOrUnmade } from '../make/can';
 import { EditNote } from './EditNote';
 import { useFeature } from '../easy/features';
 import { TOUR_OFFERED, startTourConfirmed } from '../tour/TourNudge';
+import { isSculpture } from '../sculpt/ops';
 import { SketchTopBar } from './SketchTopBar';
 import { StepTabs } from './StepTabs';
 import { LevelSwitch } from './LevelSwitch';
@@ -280,6 +281,12 @@ export function TopBar() {
         </button>
         {more && (
           <div className="menu more-menu" role="menu">
+            {/* the grow tutorial again (25 December 2026): on a practice board, so nothing of this design to ask about */}
+            {mode === 'workshop' && !s.tour && !isSculpture(d) && (
+              <button role="menuitem" onClick={() => (setMore(false), s.startGrowTour())} data-testid="menu-grow-tour">
+                <Icon name="grow" /> {t('top.growTour')}
+              </button>
+            )}
             <button role="menuitem" onClick={() => { setMore(false); if (isStaleOrUnmade(s.design)) navigateSculptStep('export'); else setSubmitOpen(true); }} data-testid="open-submit">
               <Icon name="send" /> {t('sub.button')}
             </button>

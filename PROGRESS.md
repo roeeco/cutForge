@@ -3978,3 +3978,18 @@ Verification for the first release included English and Hebrew catalog checks, o
 - A drawn shape's type is on its card; the new-shape menu is unchanged. `tests/e2e/workshop-controls.spec.ts` changed on purpose for it.
 - Measures on the 3D stage are drawn from the edges they are of.
 - 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).
+
+## A grown wall bends by a hoop round its hinge (25 December 2026) ✅
+- The turning hoop of Build from shapes, on the hinge of a selected grown wall, with every job; it stops at the board and the floor and says why (DECISIONS.md; `tests/hingeHoop.test.ts`, `tests/e2e/wall-hoop.spec.ts`). The card has the angle as a figure in place of the dial.
+
+## Joints from pictures, and the grow tutorial (25 December 2026) ✅
+- Every place that chooses a joint has the same folding menu of pictures, with what each joint is good for and what it costs (`src/ui/JointMenu.tsx`, `public/joints/`; `tests/jointMenu.test.ts`, `tests/e2e/edge-menu.spec.ts`). *Joints* is its own section on a part's card.
+- The first time in the Workshop, once on foldable board and once on plywood, a tutorial on a practice board: grow two walls, see their joint, change a joint from the wall's card and from the base's (`src/tour/grow.ts`, `src/tour/practice.ts`; `tests/growTour.test.ts`, `tests/e2e/grow-tour.spec.ts`). It runs again from the ⋯ menu.
+
+## Plywood walls joined at an angle (25 December 2026) ✅
+- A grown plywood wall turned off square keeps fingers from 60° to 120° and takes tabs and slots from 30° to 150°, and the walls beside it are cut to its slope, on every board (DECISIONS.md; `tests/slantWalls.test.ts`: boxes at six angles, one wall and all four, checked in 3D that no board runs into another). Saved designs and templates keep their leaning joints.
+- To test-cut: a box with one wall at 60° and one with all four at 120° on 3 mm plywood: do the fingers go together, and how far do they stand proud?
+
+## A pin hinge between two plywood boards (25 December 2026) ✅
+- *Pin hinge* in the joint menu of a plywood board with a wall at each side: the board turns on its own pins, *Integrated* (sunk between the walls) or *Exposed* (over them, with ears), and its other edges come free (DECISIONS.md; `tests/pinJoint.test.ts`: a lid and a wall, both ways, on 3 and 6 mm, opened from 90° to 180° and checked in 3D that no board runs into another).
+- To test-cut: a small box with an *Integrated* lid and one with an *Exposed* one on 3 mm plywood: do the pins turn freely without rattling, does the foot clear the back wall, and do the ears hold?

@@ -48,7 +48,7 @@ describe('the tour steps', () => {
     const { en } = await import('../src/i18n/en');
     const { he } = await import('../src/i18n/he');
     expect(TOUR_STEPS).toHaveLength(13);
-    for (const s of TOUR_STEPS) for (const k of [s.title, s.body]) expect(en[k] && he[k]).toBeTruthy();
+    for (const s of TOUR_STEPS) for (const k of [s.title, typeof s.body === 'function' ? s.body(start()) : s.body]) expect(en[k] && he[k]).toBeTruthy();
     // every step either waits for something to be done or is explain-only
     for (const s of TOUR_STEPS.slice(1)) expect(!!s.done !== !!s.next).toBe(true);
   });

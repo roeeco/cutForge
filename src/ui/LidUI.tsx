@@ -26,7 +26,7 @@ function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'hinged' && lid.pins) return 'lid.help.pins';
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
-  if (lid.kind === 'fixed') return 'lid.help.fixed';
+  if (lid.kind === 'fixed') return lid.swings ? 'lid.help.ownPins' : 'lid.help.fixed';
   if (lid.kind === 'follow') return 'lid.help.follow';
   if (lid.kind === 'flaps') return 'lid.help.flaps';
   return 'lid.help.none';
@@ -72,7 +72,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   }));
   // a lid that follows the walls (5 December 2026): shown, not chosen here (it is grown off a wall's top, or made by Best fit)
   if (lid.kind === 'follow') options.push({ value: 'follow', label: t('lid.kind.follow'), pic: 'hinged', testId: 'lid-follow' });
-  const value = lid.kind === 'flaps' ? null : lid.kind;
+  const value = lid.kind === 'flaps' || (lid.kind === 'fixed' && lid.swings) ? null : lid.kind;
   const choose = (c: LidChoice | 'follow') => {
     if (c === 'follow') return;
     let r = { ok: true, dropped: 0 };
@@ -112,7 +112,7 @@ export function LidSection({ panelId }: { panelId: string }) {
   const hasps = flatTop ? d.panels[flatTop]?.lidOf?.hasps : undefined;
   const top = lid.kind === 'liftoff' ? lid.top : lid.kind === 'hinged' || lid.kind === 'arched' || lid.kind === 'fixed' || lid.kind === 'follow' ? lid.lid : null;
   const lidSectionId = onLid ? 'workshop.lid.lid' : workshop ? 'workshop.base.lid' : 'quick.base.lid';
-  const lidSummary = lid.kind === 'liftoff' ? `${t('lid.kind.liftoff')} · ${t(`lid.style.${lid.style}`)}` : t(`lid.kind.${lid.kind}` as MsgKey);
+  const lidSummary = lid.kind === 'liftoff' ? `${t('lid.kind.liftoff')} · ${t(`lid.style.${lid.style}`)}` : t(lid.kind === 'fixed' && lid.swings ? 'lid.kind.hinged' : (`lid.kind.${lid.kind}` as MsgKey));
   const hasLidWarn = !!(failed && failed !== lid.kind) || !!(grew && grew.design === d) || dropped > 0;
   const lidWarning = hasLidWarn ? (
     <>

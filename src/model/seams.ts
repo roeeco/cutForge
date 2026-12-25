@@ -4,6 +4,7 @@ import { wingGeom } from './wings';
 import { bandEndGeom } from './dividers';
 import { dividerRole, endPlan, footFlaps, footRelief, footTabRuns } from './dividerJoints';
 import { closureCovers, closureGeom } from './closures';
+import { pinHosts } from './pinJoint';
 // cuts into them. Everything here is derived from panel frames and sizes, so
 // joints follow dimension, thickness, clearance, count, spacing and angle
 // changes automatically.
@@ -72,6 +73,17 @@ export function cornerFit(A: Panel, eA: EdgeArg, B: Panel, eB: EdgeArg, minLen =
 }
 
 /**
+ * The corner a grown board makes with its parent (`c.a`, `c.b`): where their outer faces meet, which for one grown
+ * down (hinge angles over 180°) is the parent's other face. (Until 25 December 2026 that face was not looked at, so
+ * fingers on a plywood board hanging at 270° were always broken.)
+ */
+export function grownFit(d: Design, c: Connection, minLen = 1, range?: [number, number]): CornerFit | null {
+  const P = d.panels[c.a.panelId], B = d.panels[c.b.panelId];
+  if (!P || !B) return null;
+  return c.dir === 'down' ? faceCornerFit(P, c.a.edge, B, c.b.edge, minLen, range, tOf(d, P.id), 0) : cornerFit(P, c.a.edge, B, c.b.edge, minLen, range, { tA: tOf(d, P.id), tB: tOf(d, B.id) });
+}
+
+/**
  * How far a wall's end reaches past a rigid outside corner (`Tray.outsideCorners`): its end edges (e3 its start, e1 its
  * end), or undefined where it is not one. 0 at an acute corner (only its end left whole).
  */
@@ -86,8 +98,7 @@ export function reachAt(P: Panel, e: EdgeArg): number | undefined {
  */
 function faceCornerFit(A: Panel, eA: EdgeArg, B: Panel, eB: EdgeArg, minLen: number, range: [number, number] | undefined, zA: number, zB: number, shA = 0, shB = 0): CornerFit | null {
   const perp = Math.abs(v3dot(frameNormal(A.frame), frameNormal(B.frame))) <= PERP;
-  const flip = zA > 0 ? -1 : 1;
-  const mA = v3mul(matDir(A.frame), flip), mB = v3mul(matDir(B.frame), flip);
+  const mA = v3mul(matDir(A.frame), zA > 0 ? -1 : 1), mB = v3mul(matDir(B.frame), zB > 0 ? -1 : 1);
   const inA = shA ? v3mul(inwardWorld(A, eA), shA) : null, inB = shB ? v3mul(inwardWorld(B, eB), shB) : null;
   const [a0, a1] = edgeWorld(A, eA).map((p) => v3add(v3add(p, v3mul(matDir(A.frame), zA)), inA ?? [0, 0, 0])), [b0, b1] = edgeWorld(B, eB).map((p) => v3add(v3add(p, v3mul(matDir(B.frame), zB)), inB ?? [0, 0, 0]));
   const La = v3len(v3sub(a1, a0)), dirA = v3norm(v3sub(a1, a0));
@@ -585,13 +596,15 @@ export function seamContact(d: Design, c: Connection): number {
   if ((c.a.edge !== FACE && !findEdge(A, c.a.edge)) || (c.b.edge !== FACE && !findEdge(B, c.b.edge))) return 0;
   if (c.kind === 'halflap' || c.kind === 'laminate') return 0;
   if (c.b.edge !== FACE && !c.grown) {
-    const f = cornerFit(A, c.a.edge, B, c.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) });
+    const f = c.grown ? grownFit(d, c, 1e-6) : cornerFit(A, c.a.edge, B, c.b.edge, 1e-6, undefined, { tA: tOf(d, A.id), tB: tOf(d, B.id) });
     if (f) return f.s1 - f.s0;
   }
   const o = ownerOf(c);
-  const f = c.grown ? faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), false, 1e-6, undefined, false, tOf(d, o.owner)) : closingFaceFit(d, d.panels[o.owner], o.edge, d.panels[o.receiver], 1e-6);
+  const f = c.grown ? faceFit(d.panels[o.owner], o.edge, d.panels[o.receiver], tOf(d, o.receiver), slantTabs(c), 1e-6, undefined, false, tOf(d, o.owner)) : closingFaceFit(d, d.panels[o.owner], o.edge, d.panels[o.receiver], 1e-6);
   return f ? f.s1 - f.s0 : 0;
 }
+
+export const slantTabs = (c: Connection) => !!c.grown && c.kind === 'tabslot' && Math.abs(c.angle - 90) > 1e-6;
 
 /** Owner (feature-carrying edge) and receiver of an edge-on-face connection. */
 export function ownerOf(c: Connection): { owner: string; edge: string; receiver: string } {
@@ -728,6 +741,8 @@ function connectionGeomRaw(d: Design, c: Connection): ConnGeom | null {
   if (c.kind === 'closure') return closureGeom(d, c);
   // two boards glued face to face (milestone 173): nothing cut, only where the glue goes
   if (c.kind === 'laminate') return laminateGeom(d, c);
+  // a pin hinge: its pins and their holes are part of the boards' outlines (`cutPinJoints`)
+  if (c.kind === 'pins') return pinHosts(d, c) ? { edges: [], holes: [], adds: [], scores: [], flaps3d: [] } : null;
   // a closing seam on an edge a cut split into pieces: one joint per pair of pieces that meet
   if (!c.grown && c.kind !== 'halflap') {
     const A = d.panels[c.a.panelId], B = d.panels[c.b.panelId];
@@ -920,7 +935,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   if (c.kind === 'fold' || c.kind === 'lean' || (c.kind === 'butt' && c.grown)) return g;
 
   if (c.kind === 'finger') {
-    const fit = cornerFit(A, c.a.edge, B, c.b.edge, 1, rng, { tA, tB });
+    const fit = c.grown ? grownFit(d, c, 1, rng) : cornerFit(A, c.a.edge, B, c.b.edge, 1, rng, { tA, tB });
     if (!fit) return null;
     if (!rng) {
       // a through-cut took part of the contact: lay fingers out on what is left
@@ -1006,11 +1021,13 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
   // edge-on-face kinds: tabslot, slide, glue
   const { owner, edge, receiver } = ownerOf(c);
   const O = d.panels[owner], R = d.panels[receiver];
-  const corner = !c.grown && c.b.edge !== FACE;
+  // a grown board off square on tabs: at the parent's edge, as a corner between two boards
+  const slant = slantTabs(c);
+  const corner = slant || (!c.grown && c.b.edge !== FACE);
   // tabs and flaps are the owner's material; slots and fit the receiver's
   const mO = matOf(d, owner), tO = mO.thickness, clR = matOf(d, receiver).clearance;
   let tR = tOf(d, receiver);
-  let fit = c.grown ? faceFit(O, edge, R, tR, false, 2, rng, false, tO) : closingFaceFit(d, O, edge, R, 2, rng);
+  let fit = c.grown ? faceFit(O, edge, R, tR, slant, 2, rng, false, tO) : closingFaceFit(d, O, edge, R, 2, rng);
   // a butt corner the owner's edge does not stand against (edge to edge only): plain edges while they meet
   if (!fit) return buttCorner && !rng && cornerFit(A, c.a.edge, B, c.b.edge, 1, undefined, { tA, tB }) ? g : null;
   // a notched receiver: the joint is laid out on every stretch the owner edge still meets
@@ -1054,7 +1071,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     g.dividerNote = 'cornerFlap';
     return g;
   }
-  if (corner && c.kind === 'tabslot') return cornerTabs(d, c, O, edge, R, c.b.edge, fit);
+  if (corner && c.kind === 'tabslot') return cornerTabs(d, c, O, edge, R, slant ? c.a.edge : c.b.edge, fit);
   if (corner && c.kind === 'glue' && fit.m !== 0) return cornerGlue(d, c, O, edge, R, c.b.edge, fit);
 
   if (c.kind === 'slide' || c.kind === 'butt') {
@@ -1303,7 +1320,7 @@ function cornerTabs(d: Design, c: Connection, O: Panel, eO: string, R: Panel, eR
   // the corner stays flush (the overhaul of 19 November): the receiver's end is not carried past the
   // owner's outer face for a web; where a slot reaches its end it is an open notch there (a box joint)
   const re = findEdge(R, eR);
-  const cf = cornerFit(O, eO, R, eR);
+  const cf = c.grown ? grownFit(d, c) : cornerFit(O, eO, R, eR);
   const L = re ? segLength(re) : 0;
   const rn: Notch[] = [];
   for (const poly of slots) {

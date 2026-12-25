@@ -52,8 +52,12 @@ describe('what can be built at each angle', () => {
   it('plywood on the floor: only impossible angles block; the rest are notes', () => {
     const { d, id } = base();
     expect(checkHinge(d, id, 0, 90, 50)).toMatchObject({ zone: 'ok', blocking: false });
-    expect(checkHinge(d, id, 0, 60, 50)).toMatchObject({ zone: 'support', reason: 'needsWalls', blocking: false, sideWalls: true, kinds: ['lean', 'butt', 'fold'] });
-    expect(checkHinge(d, id, 0, 120, 50)).toMatchObject({ zone: 'support', reason: 'outward', blocking: false, kinds: ['butt', 'fold'] });
+    expect(checkHinge(d, id, 0, 60, 50)).toMatchObject({ zone: 'ok', blocking: false, sideWalls: true, kinds: ['finger', 'tabslot', 'lean', 'butt', 'fold'] });
+    expect(checkHinge(d, id, 0, 45, 50)).toMatchObject({ zone: 'ok', blocking: false, kinds: ['tabslot', 'lean', 'butt', 'fold'] });
+    expect(checkHinge(d, id, 0, 120, 50)).toMatchObject({ zone: 'ok', blocking: false, sideWalls: false, kinds: ['finger', 'tabslot', 'butt', 'fold'] });
+    // past what a laser cuts square: side walls, or glue
+    expect(checkHinge(d, id, 0, 20, 50)).toMatchObject({ zone: 'support', reason: 'needsWalls', blocking: false, sideWalls: true, kinds: ['lean', 'butt', 'fold'] });
+    expect(checkHinge(d, id, 0, 160, 50)).toMatchObject({ zone: 'support', reason: 'outward', blocking: false, kinds: ['butt', 'fold'] });
     expect(checkHinge(d, id, 0, 180, 50)).toMatchObject({ zone: 'support', reason: 'flat', blocking: false });
     expect(checkHinge(d, id, 0, 270, 50)).toMatchObject({ zone: 'bad', reason: 'floor', blocking: true });
     expect(checkHinge(d, id, 0, 5, 50)).toMatchObject({ zone: 'bad', reason: 'onPanel', blocking: true });
@@ -69,7 +73,7 @@ describe('what can be built at each angle', () => {
   it('side walls turn a needs-support lean into a buildable one', () => {
     const { d, id } = base();
     addSideWalls(d, id, 0, 60, 50);
-    expect(checkHinge(d, id, 0, 60, 50)).toMatchObject({ zone: 'ok', kinds: ['lean', 'butt', 'fold'] });
+    expect(checkHinge(d, id, 0, 60, 50)).toMatchObject({ zone: 'ok', sideWalls: false });
     const r = growPanel(d, id, 0, { height: 50, ...fromHinge(60), kind: 'lean' })!;
     expect(leanSupported(d, r.panelId)).toBe(true);
   });

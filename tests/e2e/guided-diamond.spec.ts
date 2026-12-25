@@ -6,7 +6,7 @@ import { needsLevel } from './util';
 test.use({
   storageState: {
     cookies: [],
-    origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided', guidedPreview: true }) }] }],
+    origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided', guidedPreview: true }) }] }],
   },
 });
 

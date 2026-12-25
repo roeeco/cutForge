@@ -15,6 +15,7 @@ import { dividerEnds, dividerRow, rowGaps, stepDividerEnd } from '../model/divid
 import { duplicateSelectedBoards } from './boardCopy';
 import { rowCompartments, rowMaxCompartments, setRowCompartments } from '../easy/dividerTools';
 import { Icon } from './icons';
+import { JointMenu } from './JointMenu';
 import { faceOut, isConstruction } from '../model/place';
 import { panelLabel } from '../model/names';
 import type { Design, MsgKeyLike } from './placedTypes';
@@ -235,20 +236,17 @@ function DividerJoints() {
   };
   return (
     <>
-      <div className="field" title={t('div.jointsHelp')}>
-        <label htmlFor="div-joints">{t('div.joints')}</label>
-        <select id="div-joints" value={cur ?? ''} onChange={(e) => e.target.value && choose(e.target.value as ConnectionKind)} data-testid="div-joints" data-mixed={cur === undefined || undefined}>
-          {cur === undefined && (
-            <option value="" disabled>
-              {t('settings.mixed', { mix: groupMix(d, 'divider').map((x) => `${x.n} ${short_(x.kind)}`).join(', ') })}
-            </option>
-          )}
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {t(`conn.${k}` as 'conn.fold')}
-            </option>
-          ))}
-        </select>
+      <div title={t('div.jointsHelp')}>
+        <JointMenu
+          board={d.material.kind}
+          value={cur ?? null}
+          kinds={kinds}
+          name={(k) => t(`conn.${k}` as 'conn.fold')}
+          label={t('div.joints')}
+          mixed={t('settings.mixed', { mix: groupMix(d, 'divider').map((x) => `${x.n} ${short_(x.kind)}`).join(', ') })}
+          onChange={choose}
+          testId="div-joints"
+        />
       </div>
       {result && result.design === d && (
         <p className="note" data-testid="div-joints-result" data-changed={result.changed} data-kept={result.kept} data-held={result.held}>

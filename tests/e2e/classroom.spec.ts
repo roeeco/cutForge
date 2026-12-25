@@ -196,7 +196,7 @@ test('a class offers one mission; the submission shows it and its goals met (mil
   await expect.poll(async () => (await listed()).filter((x) => ['pencil-box', 'dice-tray', 'card-stand', 'game-organiser'].includes(x))).toEqual(['pencil-box']);
   expect(await listed()).toEqual(expect.arrayContaining(['box', 'box-lid', 'round-box', 'carton']));
 
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ storageState: WORKSHOP_STATE });
   const st = await ctx.newPage();
   await st.goto(`/?class=${code}`);
   await pickMaterial(st, 'ply-3');
