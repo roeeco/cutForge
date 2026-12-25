@@ -410,6 +410,10 @@ export type ViewPrefs = {
   exportMore?: boolean;
   /** What is left of the sheets is cut to rectangles in every file (NESTING_PLAN.md N6): a habit of the workshop, off until chosen. */
   cutLeftovers?: boolean;
+  /** A teacher's batch is cut as kits, each student's parts in a frame (KITS_PLAN.md); absent: loose parts. */
+  kits?: boolean;
+  /** The kits' tabs and frames for a board (`boardOf`), where they are not the usual ones. */
+  kitSizes?: Record<string, { tab?: number; every?: number; frame?: number }>;
 };
 /** What Quick build's Box makes (LIDS_LINES_PROJECTS_PLAN.md §10.3): an open box, a box with a lid of its own, or a carton. */
 export type BoxKind = 'open' | 'lid' | 'carton';

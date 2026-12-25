@@ -14,12 +14,13 @@ import { labelInside, pieceLabel } from './label';
 import { copiesOf, layoutOf } from '../model/layout';
 import { leftOn, type FreeRect } from '../model/leftovers';
 import { leftoverContours } from './leftovers';
+import type { SheetKit } from './kits';
 export { kissPanels } from '../model/bands';
 
 export type KerfMode = 'nominal' | 'compensated';
 
 /** `index` counts the sheets of its material; `mat` names that material when it is not the working one. */
-export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[]; registrationInset?: number; /** The leftover this sheet is (its id); absent: a whole sheet. */ leftover?: string; /** The rectangles cut from what is left of it, when asked for. */ left?: FreeRect[] };
+export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[]; registrationInset?: number; /** The leftover this sheet is (its id); absent: a whole sheet. */ leftover?: string; /** The rectangles cut from what is left of it, when asked for. */ left?: FreeRect[]; /** The students' frames on it (a class batch cut as kits). */ kits?: SheetKit[] };
 /**
  * A printed picture on a sheet (sheet millimetres, y up): its corners (the picture's bottom-left, bottom-right,
  * top-right, top-left) and the closed cut outlines of its piece, which it is cut to (even-odd). `face`: printed on the

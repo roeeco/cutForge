@@ -1256,6 +1256,11 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 .leftover text { fill: #9a4a00; font-family: 'Rubik UI', system-ui, sans-serif; }
 .left-wrap { position: relative; flex: none; }
 .save-pop.left-pop { width: 400px; max-height: min(60vh, 460px); overflow: auto; }
+.kit-sizes { border: 0; padding: 0; margin: 8px 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: end; gap: 4px 14px; }
+.kit-sizes .field { margin: 0; }
+.kit-sizes input { background: var(--surface); }
+.batch-sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; margin: 8px 0; direction: ltr; }
+.batch-sheets img { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
 .left-list { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
 .left-list ul { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .left-list li { min-width: 0; display: flex; align-items: center; gap: 6px; }

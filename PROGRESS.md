@@ -4019,3 +4019,8 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Dividers' ends have their glue flaps back in both forms, and stand on a level bottom.
 - *Cut through all* cuts the same in the plan as in 3D, and lists the boards it goes through, each with a box (`src/model/through.ts`, `src/ui/ThroughBoards.tsx`, `tests/throughNet.test.ts`, `tests/e2e/through.spec.ts`).
 - Open: no strip for other outlines; nothing cut and folded in real board yet.
+
+## Class kits (25 December 2026, `KITS_PLAN.md`) ✅
+- *A kit for each student* in the teacher's batch: each design's parts in one frame with the student's name, held by tabs, the frames touching on the sheets and cut last. Tab width, tab spacing and frame width can be changed for each board; the sheets are pictured before the download.
+- `src/export/kits.ts`, `src/export/bridges.ts` (`tabbed`), `src/export/batch.ts`, `src/teacher/Kits.tsx`; `tests/kits.test.ts`, `tests/e2e/classroom.spec.ts`.
+- Not cut on stock yet.

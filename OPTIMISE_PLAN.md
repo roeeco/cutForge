@@ -250,7 +250,7 @@ flaps and 217 to 208 parts, for 7% more board. 19 keep the original dieline, and
 
 **Left out:**
 
-- A strip for a hexagon, a trapezoid or an L: its bottom flaps would not close. Those keep their glue flaps.
+- A strip for a hexagon, a trapezoid or an L: its bottom flaps would not close. Those keep their glue flaps. The owner, 25 December: left for later.
 - Two dividers folded as one piece (§5), the folded rim, double walls and the full bottom (§6's dearer three).
 - A box with a wall missing, or with all four folds at the bottom rounded, keeps its original dieline.
 - The tests in class: a cardboard strip with a divider, and boxes loaded until they break. Until then the app says *times the

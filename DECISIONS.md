@@ -1415,3 +1415,9 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 - **In a bottom of four flaps the side ones lie under the front and back ones**, not over them, so that what stands in the box stands on one level floor.
 - **A flap lying on the floor does not stop a divider's end flap**, which starts above it. Dividers in strips had lost their end flaps that way: counted as glued, with nothing to glue.
 - **The foot of a divider held by its ends alone is not counted as a glue flap**, as it has none.
+
+### Class kits (the owner, 25 December 2026, `KITS_PLAN.md`)
+- **A class batch can be cut as a kit for each student**, a choice beside loose parts, with the sheets of both shown.
+- **The waste between the parts holds them**, in place of a thin border alone: one rectangle, small tabs, and nothing more to cut.
+- **The frames are cut last, on the leftovers' orange layer**, so no layer was added to the files.
+- **The tabs' and frames' sizes are common ones** the teacher can change for each board (the owner: "use a common default and let me adjust the setting if needed").

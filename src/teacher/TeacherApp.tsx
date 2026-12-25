@@ -19,6 +19,8 @@ import { sheetToSvg, sheetsToSvg } from '../export/svg';
 import { sheetsToDxf } from '../export/dxf';
 import { productionDifferences, type BatchItem } from '../export/batch';
 import { sharedBatches } from '../export/project';
+import { kitSettings } from '../export/kits';
+import { BatchSheets, KitChoice, KitSizes } from './Kits';
 import { downloadText, safeName } from '../ui/download';
 import { MATERIALS } from '../model/materials';
 import { MISSIONS, missionById } from '../easy/missions';
@@ -363,7 +365,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
   const [history, setHistory] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [batch, setBatch] = useState<{ groups: { sheets: PreparedSheet[]; kerf: number; number: number; material: MaterialProfile; job: string }[]; from: SheetLeftover[]; again: (from: SheetLeftover[], cut: boolean) => void; pieces: number; split: ReturnType<typeof productionDifferences> } | null>(null);
+  const [batch, setBatch] = useState<{ groups: { sheets: PreparedSheet[]; kerf: number; number: number; material: MaterialProfile; job: string }[]; from: SheetLeftover[]; again: (from: SheetLeftover[]) => void; pieces: number; kits: number; /** How many sheets loose parts take, and kits, where it was worked out. */ takes: { loose?: number; kits?: number }; split: ReturnType<typeof productionDifferences> } | null>(null);
   const [msg, setMsg] = useState('');
   const refresh = async () => {
     const s = await api.submissions(cls.id, history);
@@ -398,6 +400,7 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
     }
   };
   const cutLeft = useStore((s) => !!s.viewPrefs.cutLeftovers);
+  const kits = useStore((s) => !!s.viewPrefs.kits), kitSizes = useStore((s) => s.viewPrefs.kitSizes);
   const makeBatch = async () => {
     setMsg('');
     setBatch(null);
@@ -414,9 +417,14 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
     }
     laySheets(items, [], failed, chosen);
   };
-  // laid out again when a leftover is chosen, or their cutting is turned on or off
-  const laySheets = (items: BatchItem[], from: SheetLeftover[], failed: string[], chosen: Submission[], cut = cutLeft) => {
-    const { batches } = sharedBatches(items, 'compensated', { cut, from });
+  // laid out again when a leftover is chosen, their cutting is turned on or off, or the kits' choice or sizes change
+  const laySheets = (items: BatchItem[], from: SheetLeftover[], failed: string[], chosen: Submission[]) => {
+    const { viewPrefs } = useStore.getState(), cut = !!viewPrefs.cutLeftovers, asKits = !!viewPrefs.kits;
+    const loose = sharedBatches(items, 'compensated', { cut, from }).batches;
+    // a student with two designs in it has their names on the frames too
+    const twice = (x: BatchItem) => items.some((y) => y !== x && y.label === x.label);
+    const batches = asKits ? sharedBatches(items.map((x) => (twice(x) ? { ...x, label: `${x.label} · ${chosen.find((s) => s.id === x.id)?.title ?? ''}` } : x)), 'compensated', { cut, from, kits: { title: cls.name, of: (m) => kitSettings(m, viewPrefs.kitSizes) } }).batches : loose;
+    const count = (bs: typeof batches) => bs.reduce((n, b) => n + ('error' in b.result ? 0 : b.result.sheets.length), 0);
     const staleBatch = batches.find((b) => 'error' in b.result && b.result.error === 'stale');
     if (staleBatch && 'error' in staleBatch.result && staleBatch.result.error === 'stale') {
       return setMsg(t('batch.stale', { names: staleBatch.result.stale.map((x) => x.label).join(', ') }));
@@ -428,11 +436,13 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       result.skipped.forEach((id) => left.add(id));
       return result.sheets.length ? [{ sheets: result.sheets, kerf: material.kerf, number, material, job: `batch:${cls.id}:${group.map((x) => x.id).sort().join(',')}` }] : [];
     });
-    if (left.size) setMsg(t('teach.skipped', { names: chosen.filter((s) => left.has(s.id)).map((s) => s.displayName).join(', ') }));
-    if (groups.length) setBatch({ groups, from, again: (f, c) => laySheets(items, f, failed, chosen, c), split: productionDifferences(batches.flatMap((b) => b.items.map((x) => x.design)), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
+    const big = new Set(batches.flatMap(({ result }) => ('error' in result ? [] : result.big ?? [])));
+    const named = (ids: Set<string>) => chosen.filter((s) => ids.has(s.id)).map((s) => s.displayName).join(', ');
+    setMsg([left.size ? t('teach.skipped', { names: named(left) }) : '', big.size ? t('kits.big', { names: named(big) }) : ''].filter(Boolean).join(' '));
+    if (groups.length || big.size) setBatch({ groups, from, again: (f) => laySheets(items, f, failed, chosen), takes: { loose: count(loose), ...(asKits ? { kits: count(batches) } : {}) }, kits: groups.reduce((n, g) => n + g.sheets.reduce((k, s) => k + (s.kits?.length ?? 0), 0), 0), split: productionDifferences(batches.flatMap((b) => b.items.map((x) => x.design)), 'compensated'), pieces: chosen.filter((s) => !left.has(s.id) && !big.has(s.id)).reduce((n, s) => n + s.pieceCount, 0) });
 
   };
-  useEffect(() => batch?.again(batch.from, cutLeft), [cutLeft]);
+  useEffect(() => batch?.again(batch.from), [cutLeft, kits, kitSizes]);
   const mark = async (ids: string[], status: 'new' | 'cut') => {
     await api.setStatus(ids, status);
     await refresh();
@@ -555,17 +565,20 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
       )}
       {batch && (
         <div className="kerf-box" data-testid="batch-ready">
-          <p>{t('teach.batchReady', { n: batch.groups.reduce((n, group) => n + group.sheets.length, 0), p: batch.pieces })}</p>
+          <KitChoice {...batch.takes} />
+          {batch.groups.length > 0 && <p data-testid="batch-sum">{t(kits ? 'teach.batchKits' : 'teach.batchReady', { n: batch.groups.reduce((n, group) => n + group.sheets.length, 0), p: batch.pieces, k: batch.kits })}</p>}
+          {kits && <KitSizes materials={batch.groups.map((g) => g.material)} />}
           {batch.groups.length > 1 && <p role="status">{t('batch.split')} {batch.split.map((key) => t(`batch.diff.${key}`)).join(' · ')}</p>}
           <CutLeftoversSwitch testId="batch-cut-leftovers" />
           {cutLeft && <p className="note" data-testid="batch-left">{batchLeft.length ? t('export.left', { list: batchLeft.map(leftoverText).join(', ') }) : t('export.leftNone')}</p>}
-          <LeftoverList materials={batch.groups.map((g) => g.material)} chosen={batch.from} choose={(from) => batch.again(from, cutLeft)} />
+          <LeftoverList materials={batch.groups.map((g) => g.material)} chosen={batch.from} choose={batch.again} />
           {batch.groups.map((group) => {
             // the class's name, as the students' own names stay out of the list
             const note = () => noteCut({ id: group.job, name: cls.name }, [{ profile: group.material, sheets: group.sheets }]);
-            const base = `batch-${safeName(cls.name)}-${group.number}-compensated-kerf${group.kerf}mm`;
+            const base = `${kits ? 'kits' : 'batch'}-${safeName(cls.name)}-${group.number}-compensated-kerf${group.kerf}mm`;
             return <section key={group.number}>
               <p className="note" data-testid="batch-kerf">{group.number}. {t('teach.batchKerf', { kerf: group.kerf })}</p>
+              <BatchSheets sheets={group.sheets} />
               <div className="row">
                 <button className="primary" onClick={() => (downloadText(`${base}.svg`, group.sheets.length === 1 ? sheetToSvg(group.sheets[0]) : sheetsToSvg(group.sheets), 'image/svg+xml'), note())} data-testid="batch-svg">
                   {t('teach.batchSvg')}
