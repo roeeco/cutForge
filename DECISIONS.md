@@ -1424,7 +1424,8 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 
 ### Strong glue flaps and plywood's kerf (the owner, 25 December 2026, `STRONG_FLAPS.md`)
 - **Glue flaps are strong by default**: square ends at the regular depth. Longer ones stay with *Stronger*, as they take more board.
-- **The whole flap goes back to regular** when one of its corners is in the way, not that end alone (the owner: "will revert back to a regular one").
+- **Only the end whose corner is in the way goes back**, the other stays square (the owner, later that day: "square just the free end"; at first the whole flap went back).
+- **A flap's free corners are rounded** by a fifth of its depth, 3 mm at most, on regular ends too, so a box looks of a piece (the owner: "a little corner radius so it will all feel more refined"). Fit is checked on the sharp corner. The radius is mine to change.
 - **Designs saved before keep their flaps**, as with every change of a default, so a file cut twice is the same twice; a switch gives them strong ones.
 - **It is worked out after everything else is**, on the finished joints, so a flap's ends never change how a box is laid out.
 - **Plywood's kerf is 0.25 mm at every thickness**, in place of 0.15 scaled by thickness (the owner: "default kerf for plywood should 0.25").

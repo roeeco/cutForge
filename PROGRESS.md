@@ -4026,7 +4026,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Not cut on stock yet.
 
 ## Strong glue flaps, and plywood's kerf (25 December 2026, `STRONG_FLAPS.md`) ✅
-- Glue flaps have square ends in the design itself, not only after *Optimise*. One whose corner would meet another flap, a board, a fold, a hole or a part beside it on the sheet stays regular. A switch in the design settings (off on designs saved before) and one on each joint's card.
+- Glue flaps have square ends in the design itself, not only after *Optimise*. An end whose corner would meet another flap, a board, a fold, a hole or a part beside it on the sheet stays cut back, the other is square. Free corners are rounded a little (3 mm at most). A switch in the design settings (off on designs saved before) and one on each joint's card.
 - `src/model/strongFlaps.ts`, the last step of `solve`; `tests/strongFlaps.test.ts`, `tests/e2e/strong-flaps.spec.ts`. On the 144 packages from blank: no new warning, no overlap.
 - Plywood's default kerf is 0.25 mm at every thickness (it was 0.15 at 3 mm, more on thicker board). Designs keep the kerf they were saved with.
 - Not cut on stock yet.

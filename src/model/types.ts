@@ -512,6 +512,8 @@ export type Connection = {
    * design with `strongFlaps`; cut back on any other. *Stronger* sets it on an optimised dieline (OPTIMISE_PLAN.md §6).
    */
   flapSquare?: boolean;
+  /** Which of a square flap's ends are square, two for each flap of the joint (absent: all). Only while they are worked out (`strongFlaps`), never saved. */
+  flapEnds?: boolean[];
   /**
    * Tab-and-slot: tabs flush with the receiver's far face (default), or long
    * enough to pass through and fold under (`lockDepth` mm past the far face,
@@ -652,8 +654,8 @@ export type ConnGeom = {
   scores: { panelId: string; a: P2; b: P2; toward?: 1 | -1 }[];
   /** Glue flaps folded in 3D: polygon in the receiving panel's local coords, slab z range there. */
   flaps3d: Flap3d[];
-  /** The flap's ends were made square by the app (`strongFlaps`). */
-  square?: true;
+  /** The app made the flap's ends square (`strongFlaps`): all of them, or those with room. */
+  square?: 'all' | 'some';
   /** Where glue goes on a part that is not a glue flap of its own (milestone C3: a crash-lock bottom's glue triangles), named on the cut plan. */
   glueAt?: { panelId: string; at: P2 }[];
   /**

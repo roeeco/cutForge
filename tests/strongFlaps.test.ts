@@ -7,6 +7,7 @@ import { netOverlaps } from '../src/model/pieces';
 import { validate } from '../src/model/validate';
 import { parseProject, serializeProject } from '../src/model/serialize';
 import { defaults, generate, templateById } from '../src/templates/registry';
+import { flapRadius } from '../src/model/strongFlaps';
 import { gluedArea } from '../src/templates/stronger';
 import { CUSTOM_MATERIALS, customPackages } from './customPackages';
 import { loadFonts } from './fuzz/gen';
@@ -48,26 +49,44 @@ describe('strong glue flaps', () => {
     expect(squares(set(back, true))).toBe(4);
   });
 
-  it('go back to regular on a hexagon, whose walls lie close on the sheet', () => {
-    const d = set(find(CARD, 'hexagon'), true);
-    expect(squares(d)).toBe(0);
-    expect(shapes(d)).toBe(shapes(set(d, false)));
+  it('on a hexagon, whose walls lie close on the sheet, only the free end is square', () => {
+    for (const m of CUSTOM_MATERIALS) {
+      const d = set(find(m, 'hexagon'), true), g = glued(d);
+      expect(g.map((c) => c.geom!.square)).toEqual(g.map(() => 'some'));
+      expect(gluedArea(d)).toBeGreaterThan(gluedArea(set(d, false)) * 1.02);
+    }
   });
 
-  it('go back to regular where a lid\'s tuck comes down on them, on the front corners', () => {
-    const d = set(find(CORR, 'hingedLid'), true);
-    expect(squares(d)).toBeLessThan(glued(d).length);
-    expect(squares(d)).toBeGreaterThan(0);
+  it('the free corners are a little round, as cut and as folded, and the crease stays', () => {
+    expect([5, 10, 15, 40].map(flapRadius)).toEqual([1, 2, 3, 3]);
+    for (const m of CUSTOM_MATERIALS) {
+      const a = set(find(m, 'open'), false), b = set(a, true);
+      for (const c of glued(b)) {
+        const flat = c.geom!.adds[0].poly, up = c.geom!.flaps3d[0].poly, was = a.connections[c.id].geom!;
+        expect(flat.length).toBeGreaterThan(6);
+        expect(up.length).toBe(flat.length);
+        // no turn sharper than an arc's step, but at the crease
+        const turn = (p: { x: number; y: number }[], i: number) => { const n = p.length, [u, v, w] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n]]; const t = Math.atan2(w.y - v.y, w.x - v.x) - Math.atan2(v.y - u.y, v.x - u.x); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
+        for (const p of [flat, up]) for (let i = 1; i < p.length - 1; i++) expect(turn(p, i)).toBeLessThan(0.6);
+        expect(was.adds[0].poly.length).toBe(4);
+      }
+    }
   });
 
-  it('one whose corner would cover a hole goes back, and no other', () => {
+  it('where a lid\'s tuck comes down, on the front corners, only the end under it is cut back', () => {
+    const d = set(find(CORR, 'hingedLid'), true), kinds = glued(d).map((c) => c.geom!.square);
+    expect(kinds).toContain('some');
+    expect(kinds).not.toContain(undefined);
+  });
+
+  it('an end whose corner would cover a hole goes back, and no other', () => {
     const d = set(find(CARD, 'open'), true), c = glued(d)[0], f = c.geom!.flaps3d[0], plain = set(d, false).connections[c.id].geom!.flaps3d[0].poly;
     // a hole in the corner the square flap takes and the regular one leaves
     const far = f.poly[1], was = plain[1], cx = far.x, cy = (far.y + was.y) / 2 + (far.y - was.y) * 0.25;
     addDetail(d, f.panelId, 'circle', 'cut', cx, cy, 3, 0);
     solve(d);
-    expect(d.connections[c.id].geom!.square).toBeUndefined();
-    expect(squares(d)).toBe(glued(d).length - 1);
+    expect(d.connections[c.id].geom!.square).toBe('some');
+    expect(glued(d).filter((x) => x.geom!.square === 'all').length).toBe(glued(d).length - 1);
   });
 
   it('two that only touch what stands beside them stay strong, all alike (a stand\'s supports)', () => {
@@ -75,7 +94,7 @@ describe('strong glue flaps', () => {
       const t = templateById('stand')!, d = generate(t, m, defaults(t));
       const ends = glued(d).filter((c) => /support\d.*side/.test(c.id));
       expect(ends.length).toBe(6);
-      expect(ends.every((c) => c.geom!.square), m.id).toBe(true);
+      expect(ends.every((c) => c.geom!.square === 'all'), m.id).toBe(true);
     }
   });
 
@@ -103,7 +122,7 @@ describe('strong glue flaps', () => {
         const a = set(p.design, false), b = set(p.design, true), was = said(a);
         for (const [k, n] of said(b)) expect(n, `${p.name}: ${k}`).toBeLessThanOrEqual(was.get(k) ?? 0);
         expect(netOverlaps(b, 0.25).length, p.name).toBeLessThanOrEqual(netOverlaps(a, 0.25).length);
-        expect(gluedArea(b), p.name).toBeGreaterThanOrEqual(gluedArea(a) - 1e-6);
+        expect(gluedArea(b), p.name).toBeGreaterThan(gluedArea(a) * 0.999); // (round corners)
         const once = shapes(b);
         solve(b);
         expect(shapes(b), p.name).toBe(once);

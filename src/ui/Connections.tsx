@@ -170,7 +170,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
             <input type="checkbox" checked={c.flapSquare !== false} onChange={(e) => apply((x) => setConnection(x, c.id, { flapSquare: e.target.checked ? undefined : false }))} data-testid="conn-strong" />
             {t('conn.strong')}
           </label>
-          {c.flapSquare === undefined && !c.geom?.square && <p className="note" data-testid="conn-strong-why">{t('conn.strongWhy')}</p>}
+          {c.flapSquare === undefined && c.geom?.square !== 'all' && <p className="note" data-testid="conn-strong-why">{t(c.geom?.square ? 'conn.strongSome' : 'conn.strongWhy')}</p>}
         </>
       )}
       {c.kind === 'glue' && flapWhy(d, c) && <p className="note" data-testid="conn-flap-why">{t(flapWhy(d, c) as MsgKey)}</p>}

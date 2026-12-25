@@ -1,7 +1,8 @@
 // Strong glue flaps (the owner, 25 December 2026; STRONG_FLAPS.md): *Stronger*'s square ends, in the design itself. A glue
 // flap's ends are nearly square (5°) instead of cut back at 45°, so it holds along its whole edge and takes no more of
-// the sheet. A flap whose corner would meet another flap, a board or a fold, a hole or a print goes back to the regular
-// one: only that flap, and of two flaps that meet the one whose own corner is in the way (both, when both are).
+// the sheet. An end whose corner would meet another flap, a board or a fold, a hole or a print stays cut back: only that
+// end, and of two flaps that meet the one whose own corner is in the way (both, when both are). Every flap's free
+// corners are rounded a little.
 import type { Polygon } from 'polygon-clipping';
 import type { ConnGeom, Connection, Design, Flap3d, Frame, P2, V3 } from './types';
 import { constructionSet } from './place';
@@ -13,6 +14,7 @@ import { detailInstances, shapeContours } from './geometry';
 import { isOutlineShape } from './outline';
 import { applyX, flattenContour, pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
 import type { Xform2 } from '../geom/types';
+import { roundAt } from '../geom/fillet';
 import { toLocal, toWorld, matDir } from './frame';
 import { v3dot, v3sub } from '../geom/v3';
 import { tOf } from './materials';
@@ -67,27 +69,59 @@ const same = (a: ConnGeom, b: ConnGeom) => JSON.stringify([a.adds, a.flaps3d, a.
 
 const glued = (g: ConnGeom) => g.flaps3d.reduce((s, f) => s + Math.abs(polygonArea(f.poly)), 0);
 
-type Try = { c: Connection; plain: ConnGeom; square: ConnGeom; flat: { plain: Slab[]; square: Slab[] } };
+/** One end of a joint's flaps: its half of the flap, regular and square (so what the other end meets is not held against it). */
+type Try = { c: Connection; k: number; plain: ConnGeom; square: ConnGeom; flat: { plain: Slab[]; square: Slab[] } };
+const half = (g: ConnGeom, k: number): ConnGeom => {
+  const mid = (a: P2, b: P2): P2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const cut = ([a, b, c, e]: P2[]): P2[] => (k % 2 ? [mid(a, e), mid(b, c), c, e] : [a, b, mid(b, c), mid(a, e)]);
+  const a = g.adds[k >> 1], f = g.flaps3d[k >> 1];
+  return { ...g, adds: [{ ...a, poly: cut(a.poly) }], flaps3d: [{ ...f, poly: cut(f.poly) }] };
+};
 
-/** Makes the glue flaps strong where there is room (the last step of `solve`, on the joints as they were just worked out). */
+/** Makes the glue flaps strong where there is room, and rounds their corners (the last step of `solve`, on the joints as they were just worked out). */
 export function strongFlaps(d: Design): void {
-  if (!d.strongFlaps) return;
+  if (d.strongFlaps) squareEnds(d);
+  for (const c of Object.values(d.connections)) if (d.strongFlaps ? c.kind === 'glue' && !c.seam && !c.wing && !c.bandEnd : c.kind === 'glue' && c.flapSquare) roundCorners(c);
+}
+
+/** How round a flap's free corners are (mm): a fifth of its depth, 3 at most. */
+export const flapRadius = (depth: number): number => Math.min(3, 0.2 * depth);
+function roundCorners(c: Connection): void {
+  const g = c.geom;
+  if (!g || c.broken) return;
+  const soft = (q: P2[]): P2[] => {
+    if (q.length !== 4) return q;
+    const L = Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y) || 1;
+    const depth = Math.abs((q[1].x - q[0].x) * (q[3].y - q[0].y) - (q[1].y - q[0].y) * (q[3].x - q[0].x)) / L;
+    return roundAt(q, [1, 2], flapRadius(depth));
+  };
+  c.geom = { ...g, adds: g.adds.map((a) => (a.flat || a.band ? a : { ...a, poly: soft(a.poly) })), flaps3d: g.flaps3d.map((f) => ({ ...f, poly: soft(f.poly) })) };
+}
+
+function squareEnds(d: Design): void {
   const guides = constructionSet(d);
   const slabs = (g: ConnGeom) => g.flaps3d.filter((f) => f.poly.length > 2).flatMap((f) => flapSlab(d, f));
-  const tries: Try[] = [];
+  const tries: Try[] = [], others: Slab[] = [], regular = new Map<Connection, ConnGeom>();
+  const made = (c: Connection, flapEnds?: boolean[]) => connectionGeom(d, { ...c, flapSquare: true, flapEnds });
+  const four = (g: ConnGeom) => g.adds.length === g.flaps3d.length && [...g.adds, ...g.flaps3d].every((x) => x.poly.length === 4);
   for (const c of automatic(d)) {
-    const plain = connectionGeom(d, c), square = connectionGeom(d, { ...c, flapSquare: true });
+    const plain = connectionGeom(d, c), square = made(c);
     // (one changed since it was worked out, by a tray's net or a hinge, stays as it is)
-    // (nor one a square end would make smaller: on thick board it is set in further than a short flap is cut back)
-    if (!plain || !square || !same(plain, c.geom!) || glued(square) <= glued(plain) + TOUCH) continue;
-    tries.push({ c, plain, square, flat: { plain: slabs(plain), square: slabs(square) } });
+    if (!plain || !square || !same(plain, c.geom!) || !four(plain) || !four(square) || square.adds.length !== plain.adds.length) continue;
+    regular.set(c, plain);
+    for (let k = 0; k < 2 * plain.adds.length; k++) {
+      const p = half(plain, k), q = half(square, k);
+      // (nor an end that would make it smaller: on thick board it is set in further than a short flap is cut back)
+      if (glued(q) > glued(p) + TOUCH / 2) tries.push({ c, k, plain: p, square: q, flat: { plain: slabs(p), square: slabs(q) } });
+      else others.push(...slabs(p));
+    }
   }
   if (!tries.length) return;
-  const back = new Set<Try>(), trying = new Set(tries.map((x) => x.c.id));
+  const back = new Set<Try>();
 
   // folded: the boards, the flaps that stay as they are, and what the flap lies on
   const boards = d.order.filter((id) => d.panels[id] && !guides.has(id)).map((id) => ({ id, s: slab(d.panels[id].frame, panelEdges(d.panels[id]).map((e) => e.a), 0, tOf(d, id)) }));
-  const others = Object.values(d.connections).filter((c) => !trying.has(c.id) && c.geom).flatMap((c) => slabs(c.geom!));
+  for (const c of Object.values(d.connections)) if (c.geom && !regular.has(c)) others.push(...slabs(c.geom));
   for (const x of tries) {
     const own = new Set(x.square.flaps3d.map((f) => f.panelId).concat(x.square.adds.map((a) => a.panelId)));
     const hit = x.flat.square.some((s) => boards.some((b) => !own.has(b.id) && meets(s, b.s)) || others.some((o) => meets(s, o))) || x.square.flaps3d.some((f, i) => covers(d, f, x.plain.flaps3d[i]));
@@ -100,7 +134,7 @@ export function strongFlaps(d: Design): void {
     if (mine || !its) back.add(a);
     if (its || !mine) back.add(b);
   };
-  const pairs = (hit: (a: Try, b: Try) => (p: 'plain' | 'square', q: 'plain' | 'square') => boolean) => tries.forEach((a, i) => tries.slice(i + 1).forEach((b) => !(back.has(a) && back.has(b)) && settle(a, b, hit(a, b))));
+  const pairs = (hit: (a: Try, b: Try) => (p: 'plain' | 'square', q: 'plain' | 'square') => boolean) => tries.forEach((a, i) => tries.slice(i + 1).forEach((b) => a.c !== b.c && !(back.has(a) && back.has(b)) && settle(a, b, hit(a, b))));
   pairs((a, b) => (p, q) => clash(back.has(a) ? a.flat.plain : a.flat[p], back.has(b) ? b.flat.plain : b.flat[q]));
 
   // on the sheet: beside the other parts of its net, and the flaps beside it on its own board
@@ -123,7 +157,11 @@ export function strongFlaps(d: Design): void {
   }
   pairs((a, b) => (p, q) => touch(back.has(a) ? flats.get(a)!.plain : flats.get(a)![p], back.has(b) ? flats.get(b)!.plain : flats.get(b)![q]));
 
-  for (const x of tries) if (!back.has(x)) x.c.geom = { ...x.square, square: true };
+  for (const [c, plain] of regular) {
+    const ends = Array.from({ length: 2 * plain.adds.length }, (_, k) => tries.some((x) => x.c === c && x.k === k && !back.has(x)));
+    const g = ends.includes(true) ? made(c, ends) : null;
+    if (g && g.flaps3d.length === plain.flaps3d.length) c.geom = { ...g, square: ends.includes(false) ? 'some' : 'all' };
+  }
 }
 
 const bounds = (q: P2[], by: number) => ({ x0: Math.min(...q.map((p) => p.x)) - by, y0: Math.min(...q.map((p) => p.y)) - by, x1: Math.max(...q.map((p) => p.x)) + by, y1: Math.max(...q.map((p) => p.y)) + by });

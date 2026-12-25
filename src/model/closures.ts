@@ -20,7 +20,7 @@ import { autoFlap } from './seams';
 import { bandOf } from './bands';
 import { endGeom, endHinge, hangerId, reconcileEnds, topLidId, trayRing } from './cartons';
 import { BETWEEN_ROLLS, linedDepth, linerRect, rolledTop, rollLidOver, type LinerRect } from './foldover';
-import { arcPoints, fillets } from '../geom/fillet';
+import { roundAt } from '../geom/fillet';
 
 /** The id prefix of a resting lid's closure: a lid on its walls held by its own tuck flaps (`restClosure`). */
 export const REST = 'rest:';
@@ -751,13 +751,6 @@ function rollCoverGeom(d: Design, g: ConnGeom, s: Seal, cl: Closure, rolls: Roll
       const zc = v3dot(v3sub(world[0], S.frame.o), mS);
       g.flaps3d.push({ panelId: F.id, poly: world.map((w) => toLocal(S.frame, w)), z0: zc - tL / 2, z1: zc + tL / 2, ...onLid, frame: { o: [...S.frame.o], u: [...S.frame.u], v: [...S.frame.v], side: S.frame.side }, planeOf: S.id });
     }
-}
-
-/** A polygon with the corners at `at` rounded to radius r (pacxio's `_rounded`; the arcs within 0.02 of a circle). */
-function roundAt(poly: P2[], at: number[], r: number): P2[] {
-  if (!(r > 0)) return poly;
-  const fs = fillets(poly.map((q, i) => (at.includes(i) ? { ...q, curve: 'round', r } : q)), 0);
-  return poly.flatMap((q, i) => (fs[i] ? arcPoints(fs[i]!) : [q]));
 }
 
 /**
