@@ -4055,3 +4055,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Pictures on every dieline (25 December 2026) ✅
 - *Picture* on the Workshop's rail, *Pictures* as its own section on the card, outside of a box by default, and carried to the optimised dieline (DECISIONS.md; `src/model/carryPrints.ts`, `src/ui/insertPicture.ts`; `tests/carryPrints.test.ts`, `tests/e2e/pictures.spec.ts`).
 - To test: print and cut one optimised box with a picture over all of it: does it meet at the folds and at the glued corner?
+
+## The grow tutorial follows the main flow, and comes once (26 December 2026) ✅
+- Eight steps on the stage and the main buttons, a click on a lit edge first: a wall, a hole in it, another wall, their joint, *Joints*, *Outlines*, a divider, *Download for laser*; no steps on the card (DECISIONS.md; `src/tour/grow.ts`; `tests/growTour.test.ts`, `tests/e2e/grow-tour.spec.ts` by mouse in plywood and card).
+- It counts as seen when it comes up, so a reload or another design in the middle no longer brings it back (`src/tour/practice.ts`). It still runs again from the ⋯ menu.

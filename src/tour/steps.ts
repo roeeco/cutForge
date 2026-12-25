@@ -31,8 +31,8 @@ export type TourStep = {
   /** Where to point; a function when it moves on as the student goes (the tool, then the stage). */
   anchor: Anchor | ((s: EditorState) => Anchor);
   title: MsgKey;
-  /** (A function where the words depend on the board.) */
-  body: MsgKey | ((d: Design) => MsgKey);
+  /** (A function where the words depend on the board, or on how far the student is.) */
+  body: MsgKey | ((d: Design, s?: EditorState) => MsgKey);
   /** The card stays by the tools' rail, out of the way of the stage and of the card it speaks of. */
   side?: boolean;
   /** Done when this turns true (the student did it); `entry` is the design when the step was entered. */
@@ -47,6 +47,8 @@ export type TourStep = {
   prepare?: (s: EditorState) => void;
   /** An explain-only step: the card offers Next. */
   next?: boolean;
+  /** The boards' edges lit on the stage until one is chosen, as `board edge`. */
+  lit?: (d: Design) => string[];
   /** Panels left off the stage during the step (view only): the lid while the student draws inside the box. */
   hide?: (d: Design) => string[];
 };
@@ -345,6 +347,12 @@ export const TOUR_STEPS: TourStep[] = [
 
 /** The steps of the tour that is on: the first-use one, or the grow tutorial (`grow.ts`). */
 export const stepsOf = (t: Pick<TourState, 'name'>): TourStep[] => (t.name === 'grow' ? GROW_STEPS : TOUR_STEPS);
+
+/** The edges the tour lights now, as `board edge`. */
+export function litEdges(s: EditorState): string[] {
+  if (!s.tour || s.selection?.kind === 'edge' || s.edgePick) return [];
+  return stepsOf(s.tour)[s.tour.step]?.lit?.(s.design) ?? [];
+}
 
 /** The anchor of a step for the current state. */
 export function anchorOf(step: TourStep, s: EditorState): Anchor {

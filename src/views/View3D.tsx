@@ -112,7 +112,7 @@ import { PanelsSlider } from '../ui/PanelsSlider';
 import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
-import { stepsOf } from '../tour/steps';
+import { litEdges, stepsOf } from '../tour/steps';
 import { bowSplit, pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
 import { buildFoldFillets, computeFoldPullbacks, flapBaseEdge, type PanelFoldData } from './foldFillet';
@@ -1539,7 +1539,8 @@ function EdgeHandle({ p, seg, t, z0, z1, show, active, pick }: { p: Panel; seg: 
     const s = (l.x - seg.a.x) * dir.x + (l.y - seg.a.y) * dir.y;
     setPillS(clampToRanges(s, rangesRef.current));
   };
-  const lit = hover || active || pick === 'lit';
+  const taught = useStore((s) => !!s.tour && litEdges(s).includes(`${p.id} ${edge}`));
+  const lit = hover || active || taught || pick === 'lit';
   const pill = at(pillS ?? clampToRanges(L * 0.3, rangesRef.current) ?? L * 0.3);
   const setPickFocus = (on: boolean) => {
     const ep = useStore.getState().edgePick;
@@ -3833,6 +3834,8 @@ function CameraRig({ ortho, fitSignal, onAutoFit, preview }: { ortho: boolean; f
   useEffect(() => {
     if (seenId.current === designId) return;
     seenId.current = designId;
+    // (the tour's practice board is seen as its steps set it)
+    if (useStore.getState().tour?.home?.practice === designId) return;
     const id = setTimeout(onAutoFit, 150);
     return () => clearTimeout(id);
   }, [designId]);
