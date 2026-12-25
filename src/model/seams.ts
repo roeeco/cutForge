@@ -12,7 +12,7 @@ import { pinHosts } from './pinJoint';
 import './outline';
 import type { ConnGeom, Connection, ConnectionKind, Design, Flap3d, MaterialProfile, Notch, P2, Panel, TabLock, V3 } from './types';
 import { edgeInwardLocal, edgeLength, edgeLocal, edgeWorld, frameNormal, matDir, toLocal, toWorld } from './frame';
-import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, sketchRing, withEdgeMemo, type EdgeArg } from './edges';
+import { edgeNeighbours, edgePieces, FACE, findEdge, isCurveKey, panelEdges, segDir, segInward, segLength, sketchRing, withEdgeMemo, type EdgeArg, type EdgeSeg } from './edges';
 import { gluesByDefault, matOf, minWeb, pairFilter, tOf } from './materials';
 import { throughHits, throughRegions } from './through';
 import { pointInPolygon } from '../geom/vec';
@@ -540,6 +540,17 @@ export function autoTabs(len: number): number {
 }
 /** A square flap's ends (`Connection.flapSquare`): set in clear of what lies `clear` thick across them, then 5° off square so it slides in. */
 const squareEnds = (clear: number) => ({ inset: clear + 0.5, taper: (depth: number) => depth * Math.tan((5 * Math.PI) / 180) });
+/** Where along an edge the line `depth` in from it starts and ends inside the board: short of the edge's ends at corners under 90°. */
+function sharpEnds(p: Panel, edge: string, depth: number): [number, number] {
+  const e = findEdge(p, edge), nb = edgeNeighbours(p, edge);
+  if (!e || !nb) return [0, Infinity];
+  const back = (n: EdgeSeg) => {
+    const u = segDir(e), v = segDir(n), cos = u.x * v.x + u.y * v.y, sin = Math.abs(u.x * v.y - u.y * v.x);
+    // (the board's angle there: 90° where the two run square)
+    return cos < -1e-9 && sin > 1e-3 ? (depth * -cos) / sin : 0;
+  };
+  return [back(nb[0]), segLength(e) - back(nb[1])];
+}
 type FlapEnds = { inset: number; taper: (depth: number) => number };
 /** How far one end of a glue flap is set in, and cut back over its depth `fh`: `k` 0 its start, 1 its end, 2 the next flap's start …; `len` its crease's. */
 const endAt = (c: Connection, ends: FlapEnds | null, k: number, fh: number, len: number) => {
@@ -1145,7 +1156,9 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const at = (k: number, depth = fh, l = len) => endAt(c, ends, k, depth, l);
     const t0 = lockCard ? Math.min(LOCK.relief + LOCK.bevel, len / 3) : at(0).taper, t1 = lockCard ? t0 : at(1).taper;
     // (the last flap's end: a divider's foot or end may be two flaps or more)
-    const f0 = fit.s0 + at(0).inset, f1 = fit.s1 - at((c.flapEnds?.length ?? 2) - 1).inset;
+    // (nor past the board's own corners: cut back by the joint, a sloped side is shorter at a sharp corner)
+    const [c0, c1] = fit.d1 > 1e-9 && !c.flapOut ? sharpEnds(O, edge, fit.d1) : [0, Infinity];
+    const f0 = Math.max(fit.s0 + at(0).inset, c0), f1 = Math.min(fit.s1 - at((c.flapEnds?.length ?? 2) - 1).inset, c1);
     // outside (`flapOut`, a corner only): the owner to the receiver's outer face, the receiver cut back to the owner's
     // inner face, the flap from there round the corner
     const outFlap = !!c.flapOut && corner;

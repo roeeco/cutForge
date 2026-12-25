@@ -20,8 +20,8 @@ const MIN_AREA = 1e-3;
 const off = (p: Vec2, w: Vec2, d: number): Vec2 => ({ x: p.x + w.x * d, y: p.y + w.y * d });
 
 /** A closed contour's edges, counter-clockwise, each with the side its waste is on (`w`). */
-function edgesOf(c: Contour, hole: boolean): Edge[] {
-  const pts = flattenContour(contourArea(c) >= 0 ? c : reverseContour(c), 0.005);
+function edgesOf(c: Contour, hole: boolean, tol = 0.005): Edge[] {
+  const pts = flattenContour(contourArea(c) >= 0 ? c : reverseContour(c), tol);
   // points on top of the one before, or on the straight between their neighbours (rounding leaves some a ten-millionth
   // off it, and a hairline between their two strips), are no corners
   for (let i = 0; i < pts.length && pts.length > 3; ) {
@@ -73,7 +73,9 @@ export function bufferContour(c: Contour, k: number, hole: boolean): Ring[] {
 
 /** Lines down the waste beside `c` that is too narrow for the cuts `moved` (its outline moved by `k`) to reach into. */
 export function gapLines(c: Contour, moved: Contour[], k: number, hole: boolean): [Vec2, Vec2][] {
-  const edges = edgesOf(c, hole);
+  // (an arc's chords lie inside it: closer to it than the 2% below, or a narrow kerf's moved arc passes outside them, and
+  // each rounded corner looks like a gap)
+  const edges = edgesOf(c, hole, Math.min(0.005, 0.005 * k));
   const rings = moved.map((m) => ({ pts: flattenContour(m, 2e-4) }));
   // is a point of the waste side still board once cut?
   const board = (q: Vec2) => {

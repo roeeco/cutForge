@@ -496,6 +496,34 @@ function foldTie(a: P2, b: P2): P2[][] {
   return [[at(e, -w), at(l - e, -w), at(l - e, w), at(e, w)]];
 }
 
+/**
+ * That sliver along every sloped line where something added to a board (a flap) meets its outline, or another addition.
+ * Not along the crease: a glue flap's lies in the board, half its thickness from where the two meet, so there it held
+ * nothing, and stuck out past the ends of a flap folded round the outside. (The owner's box with a leaning wall,
+ * 25 December 2026: the wall beside it has a sloped side, and the outline ran in along its glue flap's foot, or cut the
+ * flap off.)
+ */
+function joinTies(outs: P2[][], adds: P2[][]): P2[][] {
+  const ties: P2[][] = [], rings = [...outs, ...adds];
+  adds.forEach((add, k) => {
+    for (let i = 0; i < add.length; i++) {
+      const a = add[i], b = add[(i + 1) % add.length], l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!(l > 1)) continue;
+      const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+      if (Math.abs(ux * uy) < 1e-9) continue;
+      const on = (p: P2) => ({ s: (p.x - a.x) * ux + (p.y - a.y) * uy, o: Math.abs((p.y - a.y) * ux - (p.x - a.x) * uy) });
+      for (const ring of rings.slice(0, outs.length + k))
+        for (let j = 0; j < ring.length; j++) {
+          const c = on(ring[j]), e = on(ring[(j + 1) % ring.length]);
+          if (c.o > 1e-5 || e.o > 1e-5) continue;
+          const s0 = Math.max(0, Math.min(c.s, e.s)), s1 = Math.min(l, Math.max(c.s, e.s));
+          if (s1 - s0 > 1) ties.push(...foldTie({ x: a.x + ux * s0, y: a.y + uy * s0 }, { x: a.x + ux * s1, y: a.y + uy * s1 }));
+        }
+    }
+  });
+  return ties;
+}
+
 /** The points of a net's narrow wedges of waste (under 60°), from its outline and holes. */
 function wedgePoints(m: MultiPolygon): P2[] {
   const out: P2[] = [];
@@ -588,8 +616,8 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
         for (const s of ex.scores) hinges.push({ a: panelId, p: tf(s.a), q: tf(s.b) });
       }
       // a flap on a sloped edge: rounding leaves a gap of under a millionth of a millimetre at its fold, and the outline
-      // then runs along the fold and cuts the flap off, so a hair of board is laid across the fold
-      const ties = ex.adds.length ? ex.scores.flatMap((s) => foldTie(s.a, s.b)) : [];
+      // then runs along the fold and cuts the flap off, so a hair of board is laid across where they meet
+      const ties = joinTies(outs, ex.adds);
       if (square || !ex.adds.length) {
         for (const o of outs) polys.push([toRing(o.map(tf))]);
         for (const a of [...ex.adds, ...ties]) polys.push([toRing(a.map(tf))]);
@@ -686,6 +714,11 @@ function groupPieces(d: Design, group: NetPanel[]): Piece[] {
       for (const k of regions) cutPolys.push(...safeIntersection([k], area));
     }
     if (cutPolys.length) merged = safeDifference(merged, cutPolys);
+    // the pointed tip of a sloped side can come off where a joint is cut in beside it: waste, not a part
+    if (merged.length > 1) {
+      const crumb = Math.max(0.5, tOf(d, group[0].panelId) ** 2), parts = merged.filter((m) => multiArea([m]) >= crumb);
+      if (parts.length) merged = parts;
+    }
     if (slits.length) {
       // the point of a narrow wedge between two parts that lies at a corner where they touch on past it: cut on
       const points = slits.some((x) => x.corner) ? wedgePoints(merged) : [];

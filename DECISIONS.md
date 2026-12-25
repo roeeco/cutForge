@@ -1472,3 +1472,11 @@ The owner: "we can also define a hinge as a joint in plywood", "defining one joi
 - **It needs an upright wall at each side**, with room for a hole and wood round it, and is offered only then. A board that loses one says so. It is never a design's or a box's joint for everything, and never what a new wall is grown with.
 - **To know when building:** the board goes in before the second side wall is glued. A wall hinged on the base with nothing across its top has nothing to shut against.
 - **Left open:** the plays are starting values, not cut on stock yet.
+
+## Glue flaps on sloped sides, and round corners in the file (25 December 2026)
+From the owner's box with one leaning wall, where the cut file cut along half of a glue flap's fold.
+- **What happened.** A wall beside a leaning one has a sloped side. Its flap is joined to it there, and on a slope the two can be a billionth of a millimetre apart: the outline then ran in along the flap's foot. The hair of board laid to close that gap lay along the crease, which on thick board is half a thickness away from the foot. With a regular flap the whole flap was cut off.
+- **Now** the hair is laid where flap and board really meet (`joinTies`, `src/model/pieces.ts`), and a flap never starts past the board's own corner where that corner is sharp (`sharpEnds`, `src/model/seams.ts`).
+- **A crumb is waste, not a part.** The tip of a sloped side that a joint cuts free (under one thickness squared, half a mm² at least) is left out of the plan.
+- **Round corners, *Adjust for kerf* on.** The check for gaps too narrow for the beam followed an arc in chords 0.005 mm inside it. With a 0.1 mm kerf that looked like a gap, and each round corner got tiny cuts of its own. It now follows arcs more closely than its own margin (`gapLines`, `src/export/buffer.ts`).
+- **Tests:** `tests/slopedFlaps.test.ts`, with the checks in `tests/cutSlits.ts`: slits in an outline, parts cut off, and lines the kerf adds where no gap asks for one.
