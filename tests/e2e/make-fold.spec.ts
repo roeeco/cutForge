@@ -166,8 +166,18 @@ test('a box’s top made a lid: hinged on the back, then the side picked; Fold i
   });
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
-  const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
   await page.getByTestId('toggle-faces').click();
+  // once the view stands still: *Fit view* may still be moving it, and a point taken then is no longer on the top
+  const top = () => S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));
+  let at = await top();
+  await expect
+    .poll(async () => {
+      const was = at;
+      await page.waitForTimeout(150);
+      at = await top();
+      return Math.hypot(at.x - was.x, at.y - was.y);
+    })
+    .toBeLessThan(0.5);
   await page.mouse.click(at.x, at.y);
   const card = page.getByTestId('face-card');
   await expect(card).toContainText('Top');
