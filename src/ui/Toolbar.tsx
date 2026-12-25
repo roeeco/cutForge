@@ -63,9 +63,13 @@ function WorkshopRail() {
   const polyMode = useStore((s) => s.polyMode);
   const shapeBoard = useStore((s) => s.shapeBoard);
   const lastFoot = useStore((s) => s.shapeFoot);
-  const railBtn = (id: Tool, key: MsgKey, icon: string, kbd: string) => (
+  // a word under every tool (the owner, 25 December 2026); the longer name and its key stay on hover
+  const railBtn = (id: Tool, key: MsgKey, icon: string, kbd: string, word: MsgKey = key) => (
     <button key={id} className={tool === id ? 'on' : ''} aria-pressed={tool === id} aria-label={t(key)} onClick={() => setTool(id)} data-testid={`tool-${id}`}>
       <Icon name={icon} />
+      <span className="rail-word" aria-hidden>
+        {t(word)}
+      </span>
       <span className="tip" aria-hidden>
         {t(key)}
         <kbd>{kbd}</kbd>
@@ -83,27 +87,32 @@ function WorkshopRail() {
   const hasShape = useStore((s) => s.selection?.kind === 'detail');
   const fly = !picking && (inShapes || tool === 'text');
   return (
-    <nav className={fly ? 'rail flying' : 'rail'} aria-label={t('tool.title')}>
+    <nav className={fly ? 'rail worded flying' : 'rail worded'} aria-label={t('tool.title')}>
       {!fly && <SelectStrip />}
       {railBtn('select', 'tool.select', 'select', 'V')}
       {railBtn('ruler', 'tool.ruler', 'ruler', 'I')}
       {/* one Shapes tool: a footprint drawn as a board, or as a shape on one (milestone 75) */}
-      <button className={inShapes ? 'on' : ''} aria-pressed={inShapes} aria-expanded={inShapes} aria-label={t('step.details')} onClick={() => (inShapes ? setTool('select') : useStore.getState().chooseShape(view === '3d' ? lastFoot : lastFoot === 'polygon' || lastFoot === 'regular' || lastFoot === 'part' ? 'rect' : lastFoot))} data-testid="tool-shapes">
+      <button className={inShapes ? 'on' : ''} aria-pressed={inShapes} aria-expanded={inShapes} aria-label={t('tool.shapes')} onClick={() => (inShapes ? setTool('select') : useStore.getState().chooseShape(view === '3d' ? lastFoot : lastFoot === 'polygon' || lastFoot === 'regular' || lastFoot === 'part' ? 'rect' : lastFoot))} data-testid="tool-shapes">
         <Icon name={FEET.find((f) => f.id === foot)!.icon} />
-        {/* named as Quick build's and Guided's second step (LEAN_LEVELS_PLAN.md): the shapes on a board are its details */}
+        <span className="rail-word" aria-hidden>
+          {t('tool.shapes')}
+        </span>
         <span className="tip" aria-hidden>
-          {t('step.details')}
+          {t('tool.shapes')}
           <kbd>{'P R U C G'}</kbd>
         </span>
       </button>
       {/* dividers: a line drawn in a box (milestone 44), a gesture of its own */}
       {view === '3d' && railBtn('divider', 'tool.divider', 'divider', 'D')}
       {/* the shapes workbench's 2D sketcher on a board's face: pick the face, then sketch on it square-on */}
-      {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K')}
+      {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K', 'tool.short.sketch')}
       {railBtn('text', 'tool.text', 'text', 'T')}
       {/* a printed picture: on the selected board, or over the whole dieline */}
       <button aria-label={t('tool.picture')} onClick={() => choosePicture(t)} data-testid="tool-picture">
         <Icon name="image" />
+        <span className="rail-word" aria-hidden>
+          {t('tool.picture')}
+        </span>
         <span className="tip" aria-hidden>
           {t('tool.picture')}
         </span>

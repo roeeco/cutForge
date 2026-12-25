@@ -3,7 +3,7 @@
 // on, the next click on the stage says which. Its pin and its slot are then moved on the stage by their handles
 // (src/views/motionStage.tsx) with Move, Turn and Size, and dragging the board tries it, so the card needs few controls.
 import { useEffect, useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { boardSel, useStore, useT } from '../store/store';
 import { justMade, makeMove, useMatePick, chooseMoveHost } from '../store/matePick';
 import { shown, useFeature } from '../easy/features';
 import type { Design, MaterialKind, MotionSpec } from '../model/types';
@@ -232,7 +232,7 @@ export function MotionSection({ panelId, sectionId }: { panelId: string; section
       {carried.length > 0 && (
         <div className="btn-grid" data-testid="motion-carried">
           {carried.map((c) => (
-            <button key={c.id} type="button" className="link" onClick={() => useStore.getState().select({ kind: 'panel', id: c.moverId })}>
+            <button key={c.id} type="button" className="link" onClick={() => useStore.getState().select(boardSel(c.moverId))}>
               {t('motion.carried', { board: panelLabel(d, c.moverId, t) })}
             </button>
           ))}

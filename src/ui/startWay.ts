@@ -3,7 +3,8 @@
 // selected and nothing left half-made from the design before. Each then shows one labelled first action: *Draw your
 // first board* on an empty stage, *Add your first shape* on an empty workbench, or the made box with its sizes open on
 // the card.
-import { useStore } from '../store/store';
+import { boxesFirst, useStore } from '../store/store';
+import { boxesIn } from '../easy/wholeBox';
 import { generate, templateById } from '../templates/registry';
 import { createDesign, setMaterial } from '../model/ops';
 import { createWaffleDesign, isSculpture } from '../sculpt/ops';
@@ -35,5 +36,10 @@ export function startWay(what: string, mat: MaterialProfile, sentence: Pick<Sent
   // view and tool were in use (the Workshop brief, 5 December 2026; ONE_FRAME_PLAN.md U1 T1 for the shapes, U11 for all)
   useStore.getState().enterBlank();
   // the described box's first action is its sizes, on the card (they fold away again once folded by hand)
-  if (tp || ms) useStore.setState({ sizesFirst: true });
+  if (tp || ms) {
+    useStore.setState({ sizesFirst: true });
+    // Workshop: the box itself selected, its essentials on its card (CASCADING_WORKSHOP_PLAN.md §4)
+    const now = useStore.getState(), box = boxesFirst(now) ? boxesIn(now.design)[0] : undefined;
+    if (box) now.select({ kind: 'panel', id: box });
+  }
 }

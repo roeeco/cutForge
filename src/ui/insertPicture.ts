@@ -1,7 +1,7 @@
 // Putting a picture on the design (cut and print): from the rail's *Picture*, a board's card, or a file dropped on the
 // stage or a plan. It is printed on the outside of a box unless it is dropped on the inside of it in 3D. With a board selected it goes on that board; with none, over the whole of the largest dieline, as one
 // print that folds with it.
-import { selectPrint, useStore, type useT } from '../store/store';
+import { boxSelected, selectPrint, useStore, type useT } from '../store/store';
 import { copiesOf } from '../model/layout';
 import { addPrint, fitPrint, newPrintAt, outerFace } from '../model/prints';
 import { IMAGE_TYPES, isImageFile, putImage, retryMissing } from '../io/images';
@@ -65,7 +65,8 @@ export function choosePicture(t: T) {
     const f = input.files?.[0];
     if (!f) return;
     const { design, selection } = useStore.getState();
-    const board = selectedBoard(design, selection);
+    // the whole box selected: over its dieline, as with nothing selected
+    const board = boxSelected(useStore.getState()) ? null : selectedBoard(design, selection);
     void insertPicture(f, t, board ? { panelId: board } : undefined);
   };
   input.click();

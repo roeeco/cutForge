@@ -34,14 +34,14 @@ export function kindOf(d: Design): 'box' | 'template' | 'solid' | 'more' {
 /** The box Build changes (its tray id), or null: the first tray that is not a lid (as the structures' `mainTray`). */
 export const boxTrayOf = (d: Design): string | null => Object.values(d.trays ?? {}).find((t) => !t.lidOf)?.id ?? null;
 
-export function insideSize(d: Design): BoxDims | null {
-  const t = boxTrayOf(d);
+export function insideSize(d: Design, tray?: string): BoxDims | null {
+  const t = tray ?? boxTrayOf(d);
   return t ? boxSize(d, t, 'inside') : null;
 }
 
 /** Set the clear inside (any of the three); dividers keep their distance from the left and the front. */
-export function setInsideSize(d: Design, s: Partial<BoxDims>) {
-  const t = boxTrayOf(d);
+export function setInsideSize(d: Design, s: Partial<BoxDims>, tray?: string) {
+  const t = tray ?? boxTrayOf(d);
   if (t) setBoxSize(d, t, s, 'inside');
 }
 

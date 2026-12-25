@@ -310,7 +310,7 @@ export function ClearSizes({ panelId }: { panelId: string }) {
  * a note when it needs one, and side walls where they help. It is turned by its hoop on the stage (HingeHoop.tsx): the
  * dial that was here turned the wall without showing what of it turned, or round what.
  */
-export function PanelHinge({ panelId }: { panelId: string }) {
+export function PanelHinge({ panelId, apart = false }: { panelId: string; apart?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   // why an angle was refused, until the board turns or another is selected
@@ -328,7 +328,6 @@ export function PanelHinge({ panelId }: { panelId: string }) {
     setNo(now.zone === 'bad' ? { of: `${c.id} ${h}`, why: t('hinge.cantSet', { reason: hingeText(t, now) ?? '' }) } : null);
     if (now.zone !== 'bad') st().apply((x) => setConnection(x, c.id, { ...fromHinge(a), slant: true }));
   };
-  const { angle, dir } = fromHinge(h);
   const statusMsg = refused ?? (check.reason === 'needsWalls' || !held ? undefined : hingeText(t, check));
   return (
     <>
@@ -340,16 +339,39 @@ export function PanelHinge({ panelId }: { panelId: string }) {
           </p>
         )}
       </div>
-      {((check.sideWalls && c.kind === 'lean') || !held) && (
-        <div className="warn" data-testid="hinge-support">
-          <strong>{held ? hingeText(t, check) : t('lean.unsupported')}</strong>
-          {c.kind === 'lean' && <p className="note">{t('edge.leanHelp')}</p>}
-          <button onClick={() => st().apply((x) => addSideWalls(x, c.a.panelId, c.a.edge, angle, p.h, dir))} data-testid="insp-add-side-walls">
-            {t('edge.addSideWalls')}
-          </button>
-        </div>
-      )}
+      {!apart && <HingeSupport panelId={panelId} />}
     </>
+  );
+}
+
+/** Does a leaning board need walls at its sides, or stand on nothing? */
+function supportOf(d: Design, panelId: string) {
+  const c = Object.values(d.connections).find((x) => x.grown && x.b.panelId === panelId);
+  const p = d.panels[panelId];
+  if (!c || !p) return null;
+  const h = hingeOf(c.angle, c.dir);
+  const check = checkHinge(d, c.a.panelId, c.a.edge, h, p.h, c);
+  const held = c.kind !== 'lean' || leanSupported(d, panelId);
+  return (check.sideWalls && c.kind === 'lean') || !held ? { c, p, h, check, held } : null;
+}
+export const needsSupport = (d: Design, panelId: string) => !!supportOf(d, panelId);
+
+/** Its warning, with the button that adds them: under the angle, or on a closed section's head. */
+export function HingeSupport({ panelId }: { panelId: string }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const x0 = supportOf(d, panelId);
+  if (!x0) return null;
+  const { c, p, h, check, held } = x0, st = useStore.getState;
+  const { angle, dir } = fromHinge(h);
+  return (
+    <div className="warn" data-testid="hinge-support">
+      <strong>{held ? hingeText(t, check) : t('lean.unsupported')}</strong>
+      {c.kind === 'lean' && <p className="note">{t('edge.leanHelp')}</p>}
+      <button onClick={() => st().apply((x) => addSideWalls(x, c.a.panelId, c.a.edge, angle, p.h, dir))} data-testid="insp-add-side-walls">
+        {t('edge.addSideWalls')}
+      </button>
+    </div>
   );
 }
 

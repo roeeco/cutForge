@@ -1,6 +1,6 @@
 // The stage's job (src/ui/jobs.ts) read from and written to the store: for the strip beside the rail, the 3D view
 // and the keys.
-import { useStore } from '../store/store';
+import { boxSelected, useStore } from '../store/store';
 import { useMatePick } from '../store/matePick';
 import { shown, useFeature } from '../easy/features';
 import { jobNow, jobsOf, type Job, type JobSet } from './jobs';
@@ -20,9 +20,12 @@ export function useStageJobs(): { set: JobSet; job: Job } | null {
   const d = useStore((s) => s.design);
   const sel = useStore((s) => s.selection);
   const jobs = useStore((s) => s.stageJobs);
+  const whole = useStore((s) => !!boxSelected(s));
   const picking = useMatePick((s) => !!s.pick && s.pick.design === d.id);
   if (!on || !show || picking) return null;
-  const set = jobsOf(d, sel);
+  const one = jobsOf(d, sel);
+  // the whole box: its hints speak of the box
+  const set = one && whole && !one.hint ? { ...one, hint: 'box' as const } : one;
   return set && set.jobs.length > 1 ? { set, job: jobNow(set, jobs) } : null;
 }
 

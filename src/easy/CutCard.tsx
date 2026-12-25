@@ -1,7 +1,7 @@
 // The Cut step's card (ONE_FRAME_PLAN.md U10; milestone 5 of WORKSHOP_UX_PLAN.md; EDITOR_CLARITY_PLAN.md §3 & §8.2):
 // says first whether the design is ready to cut, stale after shape edits, unmade/empty, or blocked by kerf compensation.
 import { useMemo } from 'react';
-import { useStore, useT } from '../store/store';
+import { boardSel, useStore, useT } from '../store/store';
 import { backFoldCount, backFoldOf } from '../model/pieces';
 import { navigateSculptStep } from '../ui/steps';
 import { pressOutcome } from '../ui/MakeButtons';
@@ -77,7 +77,7 @@ export function CutCard() {
                 className="link"
                 onClick={() => {
                   const st = useStore.getState();
-                  st.select({ kind: 'panel', id: e.panelId ?? e.pieceKey });
+                  st.select(boardSel(e.panelId ?? e.pieceKey));
                   st.showParts([e.panelId ?? e.pieceKey], 'sheet');
                 }}
                 data-testid="cut-kerf-show"

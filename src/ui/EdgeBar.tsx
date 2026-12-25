@@ -2,7 +2,7 @@
 // aside). The hinge angle (0–360°) is also on the stage as a ring with a
 // handle at the hinge; height also has a push-pull arrow there.
 import { designKind } from '../model/jointDefaults';
-import { growKind, useStore, useT } from '../store/store';
+import { boardSel, growKind, useStore, useT } from '../store/store';
 import { NumField, Segmented } from './NumField';
 import { followPreview, type FollowChoice } from '../views/follow';
 import type { Design } from '../model/types';
@@ -65,7 +65,7 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
   const join = growJoin(design, panelId, effKind, gc?.closeAs ?? null);
   const partial = !!eg.span && eg.span[1] - eg.span[0] < L - 0.05;
   const sizeLabel = result === 'wall' ? t('edge.height') : result === 'lid' ? t('insp.depth') : t('grow.size.ext');
-  const cancel = () => useStore.getState().select({ kind: 'panel', id: panelId });
+  const cancel = () => useStore.getState().select(boardSel(panelId));
   return (
     <div className="card-dock">
       <div ref={card} className="card inspector grow-card-inner" role="toolbar" aria-label={t('edge.grow')} data-testid="edgebar">
@@ -73,7 +73,7 @@ export function EdgeBar({ panelId, edge }: { panelId: string; edge: string }) {
         <div className="card-head">
           {/* the source: the board and its edge the new one grows from (lit on the stage) */}
           <h3 dir="auto" data-testid="grow-source">{t('edge.title', { edge: edgeLabel(design, panelId, edge, t), panel: panelLabel(design, panelId, t) })}</h3>
-          <button className="ghost icon-btn" onClick={() => useStore.getState().select({ kind: 'panel', id: panelId })} aria-label={t('sub.close')} title={t('sub.close')}>
+          <button className="ghost icon-btn" onClick={() => useStore.getState().select(boardSel(panelId))} aria-label={t('sub.close')} title={t('sub.close')}>
             <Icon name="close" />
           </button>
         </div>

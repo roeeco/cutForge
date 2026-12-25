@@ -9,7 +9,7 @@ import { isConstruction } from '../model/place';
 import { minWeb } from '../model/validate';
 import type { CellGridClip, CellGridOp, CellGridShape, PanelCellGrid } from '../model/types';
 
-export function CellGridSection({ panelId }: { panelId: string }) {
+export function CellGridSection({ panelId, inline = false }: { panelId: string; inline?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
@@ -47,6 +47,8 @@ export function CellGridSection({ panelId }: { panelId: string }) {
   return (
     <Section
       id="cellGrid"
+      // in Workshop's *Surface* section: its head as a title, its rows shown (no section in a section)
+      fixed={inline}
       testId="cell-grid-section"
       headTestId="cell-grid-toggle"
       title={t('cellGrid.title')}
@@ -55,6 +57,7 @@ export function CellGridSection({ panelId }: { panelId: string }) {
       warning={warnNode}
       defaultOpen={!!g}
     >
+      {inline && <h4>{t('cellGrid.title')}</h4>}
       {!g ? (
         <div>
           <p className="note">{t('cellGrid.help')}</p>

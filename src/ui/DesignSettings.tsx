@@ -27,6 +27,7 @@ import { Section } from './Section';
 import { DesignFacts } from './DesignFacts';
 import { sizedBox, sizesWhy } from '../model/sizes';
 import { angledTrays } from '../model/trays';
+import { BoxRows } from './BoxCard';
 import { templateById } from '../templates/registry';
 import type { Tray } from '../model/types';
 import { shown, useFeature, useMode } from '../easy/features';
@@ -71,7 +72,8 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
   );
   const tplSum = templateSummary(t, d);
   // milestone 158: a record editor in Workshop only (Quick build keeps to the template's own words)
-  const presetSum = useMode() === 'workshop' ? presetSummary(t, d) : null;
+  const workshop = useMode() === 'workshop';
+  const presetSum = workshop ? presetSummary(t, d) : null;
   const short_ = (k: ConnectionKind | undefined) => (k ? t(`conn.short.${k}` as 'conn.short.fold') : t('settings.mixedShort'));
   const m = d.material;
   // boxes with angled corners (rigid corners change them); a template with its own corners word sets them there
@@ -147,11 +149,13 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
       </span>
     </button>
   );
+  const boxRows = workshop && !inCut && <BoxRows />;
   if (folded)
     return (
       <section ref={ref} data-testid="inspector-design" data-folded="true">
         {head}
         <DesignFacts />
+        {boxRows}
       </section>
     );
   return (
@@ -165,6 +169,7 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
         </>
       )}
       <DesignFacts />
+      {boxRows}
       {tplSum !== null && section('template', t('tpl.title'), tplSum, <TemplateSection bare />)}
       {/* milestone 158: the box or carton as a record, its slots as choices, saved as a preset of its own (Workshop) */}
       {presetSum !== null && section('preset', t('custom.title'), presetSum, <PresetEditor />)}

@@ -22,7 +22,7 @@ export const ENDING_PICS: Record<Ending, PicName> = { none: 'endNone', plain: 'f
 /** The words for a joint where two edges meet (a glue flap is called one here too, as on the box card; it was *Lip*). */
 export const jointWord = (k: ConnectionKind): MsgKey => (k === LIP ? 'endings.lip' : (`conn.${k}` as MsgKey));
 
-export function EndingsSection({ panelId }: { panelId: string }) {
+export function EndingsSection({ panelId, inline = false }: { panelId: string; inline?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   // shut by the older setting (milestone 161) until opened or closed here
@@ -31,6 +31,15 @@ export function EndingsSection({ panelId }: { panelId: string }) {
   if (!on) return null;
   const rows = boardEndings(d, panelId);
   if (!rows.length) return null;
+  // inside a section of the card (Workshop's *Angle and endings*): its rows, not a section in a section
+  if (inline)
+    return (
+      <div className="subsection endings" data-testid="endings-section" data-open="true">
+        <h4>{t('endings.title')}</h4>
+        <p className="note">{t('endings.help')}</p>
+        {rows.map((r) => (r.kind === 'free' ? <FreeRow key={r.edge} panelId={panelId} r={r} /> : <MeetRow key={r.edge} panelId={panelId} r={r} />))}
+      </div>
+    );
   return (
     <Section
       id="endings"

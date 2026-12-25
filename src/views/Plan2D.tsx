@@ -6,7 +6,7 @@ import { PlanPrints, PrintGizmo, PrintMissing } from './prints2d';
 import { isImageFile } from '../io/images';
 import { insertPicture } from '../ui/insertPicture';
 import { findPrint, hasPrints } from '../model/prints';
-import { selectPrint } from '../store/store';
+import { boardSel, selectPrint } from '../store/store';
 import { foldChips, ghostInNet, netEdges, type NetEdge } from './netPick';
 import type { Selection as StoreSelection } from '../store/store';
 import { Handles, Marquee, RotRing, useViewBox, type Box, type VB } from './canvas2d';
@@ -690,10 +690,10 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     if (solo) {
       // in solo view the panel fills the view: dragging on it draws a selection box
       drag.current = { kind: 'marquee', a: svgPoint(ev), b: svgPoint(ev), additive: false, base: [] };
-      useStore.getState().select({ kind: 'panel', id: panelId });
+      useStore.getState().select(boardSel(panelId));
       return;
     }
-    useStore.getState().select({ kind: 'panel', id: panelId });
+    useStore.getState().select(boardSel(panelId));
     if (net) return;
     useStore.getState().set({ sheetCopy: pl.copy.key });
     const start = layout.placements[pl.copy.key];
@@ -1131,7 +1131,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
             onPointerDown={(ev) => {
               if (ev.button !== 0) return;
               ev.stopPropagation();
-              useStore.getState().select({ kind: 'panel', id: h.panelId });
+              useStore.getState().select(boardSel(h.panelId));
               // the release comes back here even over the folded preview (it handles pointers itself)
               (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
               drag.current = { kind: 'boardSize', panelId: h.panelId, dim: h.dim, axis: h.axis, startSvg: svgPoint(ev), v0: h.v0 };
@@ -1276,7 +1276,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           x={ghostBarAt.x}
           y={ghostBarAt.y}
           onOk={() => growC.ok()}
-          onCancel={() => sel?.kind === 'edge' && useStore.getState().select({ kind: 'panel', id: sel.panelId })}
+          onCancel={() => sel?.kind === 'edge' && useStore.getState().select(boardSel(sel.panelId))}
           okDisabled={growC.disabled}
           okLabel={growWhat ? t(growWhat) : undefined}
           testId="grow-ghost-bar"
@@ -1512,7 +1512,7 @@ function NetPicks({ d, pl, px, sel, onFold }: { d: Design; pl: Placed; px: numbe
     const st = useStore.getState();
     if (e.foldId) return onFold(e.foldId)(ev);
     if (e.jointId) {
-      st.select({ kind: 'panel', id: e.panelId });
+      st.select(boardSel(e.panelId));
       st.set({ openJoint: e.jointId });
       return;
     }

@@ -2,7 +2,7 @@
 // Workshop rail it opens out of the tool's button (Toolbar.tsx, WORKSHOP_CONTROLS_PLAN.md); without a rail (Quick
 // build's More…) it is on the card.
 import { Fragment, useRef } from 'react';
-import { detailSel, useStore, useT, type ShapeFoot, type Tool } from '../store/store';
+import { boardSel, detailSel, useStore, useT, type ShapeFoot, type Tool } from '../store/store';
 import type { P2 } from '../model/types';
 import { importSvg } from '../io/svgImport';
 import { addLine, addPathShape, addPolygonPanel, findDetail, updateDetail } from '../model/ops';
@@ -121,7 +121,7 @@ export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fl
     });
     const pendingIds = [...(detailId ? [detailId] : []), ...lineIds];
     if (detailId) s.select(detailSel([detailId]));
-    else if (lineIds.length) s.select({ kind: 'panel', id: panelId });
+    else if (lineIds.length) s.select(boardSel(panelId));
     if (pendingIds.length) s.beginPending({ kind: 'shape', ids: pendingIds, panelId });
     const notes = r.problems.filter((x) => x === 'openDropped' || x === 'simplified');
     if (notes.length) void tellUser(t('import.notes', { notes: notes.map((n) => t(`import.${n}` as MsgKey)).join('; ') }));

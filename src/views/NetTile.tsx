@@ -10,7 +10,7 @@ import { contourPathD } from '../export/svg';
 import { applyX, invertPoint } from '../geom/vec';
 import type { Design } from '../model/types';
 import type { Vec2 } from '../geom/types';
-import { selectedPanelIds, uiDir, useStore, useT } from '../store/store';
+import { boardSel, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
 import { shown, useFeature } from '../easy/features';
 import { goStep } from '../ui/steps';
 import { boardTintCss } from './palette';
@@ -140,7 +140,7 @@ export function NetTile() {
     const id = boardAt(d, p, at);
     const st = useStore.getState();
     if (!st.design.panels[id]) return;
-    st.select({ kind: 'panel', id });
+    st.select(boardSel(id));
     // the model turns to it (a view change: no undo step)
     st.showParts([id], '3d');
     if (swap) setSwap(false);

@@ -2,7 +2,7 @@
 // Clicking "Align / Connect to…" (or "Connect these") enters 3D pick mode with live preview on the stage,
 // center/edge/hole/centerline snapping, and a single Segmented outcome row (Align · Fixed · Spin · Swing · Slide).
 import { useEffect, useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { boardSel, useStore, useT } from '../store/store';
 import { inferOutcome, useMatePick, type MateOutcome, type MatePick, type SnapLabel } from '../store/matePick';
 import { shown, useFeature } from '../easy/features';
 import type { Design, FeatureRef, MateSpec, P2, Panel } from '../model/types';
@@ -249,7 +249,7 @@ export function MatePickCard({ d }: { d: Design }) {
             const moveId = pick.second.panelId;
             apply((x) => applyPickToDesign(x, pick));
             done();
-            useStore.getState().select({ kind: 'panel', id: moveId });
+            useStore.getState().select(boardSel(moveId));
           }}
           data-testid="mate-apply"
         >

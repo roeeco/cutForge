@@ -17,6 +17,7 @@ import { settleEdit } from '../easy/prepareEdit';
 import type { LayoutPreview } from '../templates/layoutPreview';
 import { mainTray } from '../templates/structures/box';
 import { releaseBox } from '../model/adoptBox';
+import { boxHome } from '../easy/wholeBox';
 import { fixAll as fixAllIn, fixIssue } from '../easy/fix';
 import { keepsCuttable, type Mode } from '../easy/features';
 import { produce, type Draft } from 'immer';
@@ -52,8 +53,11 @@ import { describeEdit } from './history';
 import { FIRST_JOBS, type StageJobs } from '../ui/jobs';
 
 export type Selection =
-  /** `ids`: every selected panel (milestone 31), `id` the last clicked; absent: just `id`. */
-  | { kind: 'panel'; id: string; ids?: string[] }
+  /**
+   * `ids`: every selected panel (milestone 31), `id` the last clicked; absent: just `id`. In Workshop's 3D view a box's
+   * base stands for the whole box (`boxSelected`, CASCADING_WORKSHOP_PLAN.md §4); `alone`: that base by itself.
+   */
+  | { kind: 'panel'; id: string; ids?: string[]; alone?: true }
   | { kind: 'edge'; panelId: string; edge: string }
   /** One or more shapes; `id` is the primary (last clicked), `ids` all of them. */
   | { kind: 'detail'; id: string; ids: string[] }
@@ -75,7 +79,7 @@ export function issueSelection(i: { target: { kind: 'panel' | 'detail' | 'shape'
   if (i.target.kind === 'none') return null;
   if (i.target.kind === 'detail') return { kind: 'detail', id: i.target.id, ids: [i.target.id] };
   if (i.pair) return { kind: 'panel', id: i.pair[0], ids: [i.pair[0], i.pair[1]] };
-  return { kind: 'panel', id: i.target.id };
+  return boardSel(i.target.id);
 }
 /**
  * Whether the edit just made on `before` was refused (it would have broken the box, src/easy/afterEdit.ts): the design
@@ -107,6 +111,24 @@ export function selectedPanelIds(s: Selection): string[] {
 /** A panel selection of these ids (the last is the one clicked). */
 export function panelSel(ids: string[]): Selection {
   return ids.length ? (ids.length === 1 ? { kind: 'panel', id: ids[0] } : { kind: 'panel', id: ids[ids.length - 1], ids }) : null;
+}
+/** One board by itself, also where it is a box's base (which otherwise stands for the whole box). */
+export const boardSel = (id: string): Selection => ({ kind: 'panel', id, alone: true });
+
+/** Is a first click on the stage for a whole box: Workshop's 3D view, not while its joints or outlines are looked at? */
+export function boxesFirst(s: Pick<State, 'viewPrefs' | 'view'>): boolean {
+  return s.viewPrefs.mode === 'workshop' && s.view === '3d' && !s.viewPrefs.joints && !s.viewPrefs.outlineMode;
+}
+/** The base of the box selected as a whole, or null (CASCADING_WORKSHOP_PLAN.md §4). */
+export function boxSelected(s: Pick<State, 'viewPrefs' | 'view' | 'selection' | 'design' | 'editOutline'>): string | null {
+  const sel = s.selection;
+  if (sel?.kind !== 'panel' || sel.alone || (sel.ids?.length ?? 0) > 1 || !boxesFirst(s) || s.editOutline === sel.id) return null;
+  return boxHome(s.design, sel.id) === sel.id ? sel.id : null;
+}
+/** The box the selection is on or in: a board of it, or a shape or an edge on one. */
+export function boxAround(d: Design, s: Selection): string | null {
+  const id = s?.kind === 'panel' ? s.id : s?.kind === 'edge' ? s.panelId : s?.kind === 'detail' ? findDetail(d, s.id)?.panel.id : null;
+  return id ? boxHome(d, id) : null;
 }
 export function detailSel(ids: string[]): Selection {
   return ids.length ? { kind: 'detail', id: ids[ids.length - 1], ids } : null;
@@ -908,9 +930,19 @@ function pasteInto(d: Draft<Design> | Design, panelId: string, x: number, y: num
 }
 
 /** Drop a selection that no longer points at anything. */
+/** A whole carton is selected by its open base, which only the box's card can show: elsewhere, its first wall. */
+function drawnBase(s: State): { selection?: Selection } {
+  const box = boxSelected(s), card = box && boxCardOf(s.design, box);
+  return card && card !== box ? { selection: { kind: 'panel', id: card } } : {};
+}
+
 function validSelection(d: Design, s: Selection): Selection {
   if (!s) return s;
-  if (s.kind === 'panel') return panelSel(selectedPanelIds(s).filter((id) => d.panels[id]));
+  if (s.kind === 'panel') {
+    const now = panelSel(selectedPanelIds(s).filter((id) => d.panels[id]));
+    // `alone` says something of a box's base only
+    return now?.kind === 'panel' && s.alone && !now.ids && useStore.getState().viewPrefs.mode === 'workshop' && boxHome(d, now.id) === now.id ? { ...now, alone: true } : now;
+  }
   if (s.kind === 'edge') return d.panels[s.panelId] ? s : null;
   if (s.kind === 'shape') return shapeSel(s.ids.filter((id) => !!d.sculpt?.shapes[id]));
   if (s.kind === 'slice') return d.outcome === 'waffle' ? s : null;
@@ -1637,8 +1669,9 @@ export const useStore = create<State>()((set, get) => ({
   // (a design opened in the middle of the grow tutorial ends it: that is what the student wants to work on now)
   replaceDesign: (d, needsMaterial = false) => set({ ...(get().tour?.home ? { tour: null } : {}), viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, boardCopy: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null }),
   select: (s) => {
-    // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
-    if (s?.kind === 'panel' && !s.ids?.length) {
+    // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead (where
+    // boxes are selected first it stands for the whole carton)
+    if (s?.kind === 'panel' && !s.ids?.length && (s.alone || !boxesFirst(get()))) {
       const card = boxCardOf(get().design, s.id);
       if (card !== s.id) s = { ...s, id: card };
     }
@@ -1723,15 +1756,17 @@ export const useStore = create<State>()((set, get) => ({
     if (b) return f === 'rect' ? get().setTool('panel') : poly(f === 'rounded' ? 'rounded' : 'round');
     get().setTool(f === 'rect' ? 'rect' : f === 'rounded' ? 'roundrect' : 'circle');
   },
-  setView: (v) => set({ view: v, ...(get().viewPrefs.mode === 'guided' ? {} : { step: stepFor(v, get()) }), exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
+  setView: (v) => set({ view: v, ...(v !== '3d' ? drawnBase(get()) : {}), ...(get().viewPrefs.mode === 'guided' ? {} : { step: stepFor(v, get()) }), exactBoard: null, edgePick: null, divideBox: null, ...(get().exactBoard ? { panelGhost: null } : {}), ...(v !== 'sketch' && get().sketch ? { sketch: null } : {}), tool: v !== '3d' && ONLY_3D.has(get().tool) ? 'select' : get().tool, soloPanel: v === 'solo' ? get().soloPanel : null }),
   openSolo: (panelId) => {
     const cur = get().view;
     set({ view: 'solo', soloPanel: panelId, prevView: cur === 'solo' || cur === 'sketch' ? get().prevView : cur, tool: ONLY_3D.has(get().tool) ? 'select' : get().tool });
   },
   closeSolo: () => set({ view: get().prevView, soloPanel: null, edit2d: null, sel2d: null }),
   clickPanel: (id, additive) => {
-    const cur = selectedPanelIds(get().selection);
-    if (!additive) return get().select({ kind: 'panel', id });
+    // a board added to a whole box: one of its own boards begins a group of boards, another joins its base
+    const whole = boxSelected(get());
+    const cur = whole && boxHome(get().design, id) === whole ? [] : selectedPanelIds(get().selection);
+    if (!additive) return get().select(boardSel(id));
     get().select(panelSel(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   },
   clickShape: (id, additive) => {
@@ -1771,7 +1806,7 @@ export const useStore = create<State>()((set, get) => ({
     } catch {
       /* ignore */
     }
-    set({ viewPrefs: next });
+    set({ viewPrefs: next, ...(p.joints || p.outlineMode ? drawnBase(get()) : {}) });
     if (p.outlineMode === true) {
       // the mode edits what is selected (or the next board picked) with the Select tool
       const sel = get().selection;
@@ -1920,7 +1955,7 @@ export function selectPrint(id: string | null) {
   if (!id) return void (st.printSel && useStore.setState({ printSel: null }));
   const f = findPrint(st.design, id);
   if (!f) return;
-  if (!(st.selection?.kind === 'panel' && st.selection.id === f.panelId && !st.selection.ids?.length)) st.select({ kind: 'panel', id: f.panelId });
+  if (!(st.selection?.kind === 'panel' && st.selection.id === f.panelId && !st.selection.ids?.length) || boxSelected(st)) st.select(boardSel(f.panelId));
   useStore.setState({ printSel: id });
   useStore.getState().requestRevealSection('pictures');
 }

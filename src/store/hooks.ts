@@ -7,11 +7,12 @@ import { chooseJob } from '../ui/stageJobs';
 import { QUICK_KEYS, startAction } from '../easy/QuickRail';
 import { useEffect } from 'react';
 import { useStore } from './store';
+import { deleteBox } from '../easy/wholeBox';
 import { libraryChannel, loadLocal, saveLocal, TAB } from './persist';
 import { migrateDesign } from '../model/serialize';
 import { deletePanel } from '../model/ops';
 import { deleteDetails, duplicateDetails, moveDetailsVisual } from '../model/edit';
-import { designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } from './store';
+import { boxAround, boxesFirst, boxSelected, designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } from './store';
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
@@ -238,7 +239,10 @@ export function handleKey(e: KeyboardEvent) {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (ids.length) s.apply((d) => deleteDetails(d, ids));
         // Guided removes only a divider (its sides and bottom are the thing itself)
-        else if (sel?.kind === 'panel' && !s.editOutline && (s.viewPrefs.mode !== 'guided' || isDivider(s.design.panels[sel.id]))) s.apply((d) => deletePanel(d, sel.id));
+        else if (sel?.kind === 'panel' && !s.editOutline && (s.viewPrefs.mode !== 'guided' || isDivider(s.design.panels[sel.id]))) {
+          const box = boxSelected(s);
+          s.apply((d) => (box ? deleteBox(d as Design, box) : deletePanel(d, sel.id)));
+        }
         e.preventDefault();
       } else if (e.key === 'Escape') {
         if (s.txnBase) return; // views cancel their own gestures
@@ -255,7 +259,11 @@ export function handleKey(e: KeyboardEvent) {
         // *Divide box…* open: closed, the Divider tool kept
         if (s.divideBox) return void s.set({ divideBox: null });
         if (s.tool !== 'select') s.setTool('select');
-        else if (s.selection) s.select(null);
+        else if (s.selection) {
+          // a board of a box goes back to its box first (CASCADING_WORKSHOP_PLAN.md §4)
+          const box = s.selection.kind === 'panel' && !s.selection.ids && !s.editOutline && boxesFirst(s) && !boxSelected(s) ? boxAround(s.design, s.selection) : null;
+          s.select(box ? { kind: 'panel', id: box } : null);
+        }
         else if (s.view === 'solo') s.closeSolo();
       } else if (!mod && !e.altKey && e.key.toLowerCase() === 'i') {
         // Snapping Ruler shortcut works in both Quick build and Workshop across 3D, 2D, and solo

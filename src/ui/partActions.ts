@@ -1,7 +1,7 @@
 // The Shapes tool's Parts (milestone 183): a click puts the chosen part down, on the board clicked (cut, engraved,
 // scored or added, as the shape card says) or, with the operator *Board*, as a board of its own on the floor. Each
 // waits for ✓ as any new shape does. A puzzle cut is lines over the board clicked.
-import { detailSel, useStore } from '../store/store';
+import { boardSel, detailSel, useStore } from '../store/store';
 import { addPartBoard, addPartShape, addPuzzle, addRootPanel } from '../model/ops';
 import { defaultPart } from '../model/parts';
 
@@ -12,7 +12,7 @@ export function placePart(panelId: string, x: number, y: number) {
   if (!st.design.panels[panelId]) return;
   if (st.partKind === 'puzzle') {
     st.apply((d) => void addPuzzle(d, panelId, st.puzzlePiece));
-    st.select({ kind: 'panel', id: panelId });
+    st.select(boardSel(panelId));
     return;
   }
   let id: string | null = null;

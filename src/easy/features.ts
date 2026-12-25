@@ -318,6 +318,9 @@ export const SECTIONS: Record<string, Feature | null> = {
   // cut and print: a board's printed pictures, added, placed and removed in every mode
   'prints-section': null,
   'inside-section': null,
+  // the whole box's card, and a wall's (CASCADING_WORKSHOP_PLAN.md §3)
+  'spaces-section': null,
+  'angles-section': 'endings',
   'cell-grid-section': 'cellGrid',
   // a board
   'bend-section': 'bend',

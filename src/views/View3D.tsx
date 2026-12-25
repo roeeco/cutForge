@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, selectPrint, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
+import { boardSel, boxAround, boxesFirst, boxSelected, detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, selectPrint, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
 import { isImageFile } from '../io/images';
 import { insertPicture } from '../ui/insertPicture';
 import { netMirror } from '../model/prints';
@@ -90,7 +90,8 @@ import { polygonContour } from '../geom/vec';
 import { clampToRanges, EDGE_GAP_PX, EDGE_MIN_HIT_PX, edgeGaps, edgeHitRanges, pushPullAnchors } from './edgeGaps';
 import { pullHeight, resizableFromAnySide, resizeFrom, resizeSides, sizeLanding, type ResizeSide } from '../model/resize';
 import { LandingMarks, planeSegs, showLanding } from './LandingMarks';
-import type { Job } from '../ui/jobs';
+import { jobNow, jobsOf, type Job } from '../ui/jobs';
+import { boxBoards, boxHome, boxRoots, moveBox, turnBox } from '../easy/wholeBox';
 import { useStageJobs } from '../ui/stageJobs';
 import { boardCopyState } from '../ui/boardCopy';
 import { StageLit, StagePreview, StageSeeThrough, featureState, isGuided, keepsCuttable, shown, useFeature, useMode, type Mode } from '../easy/features';
@@ -124,6 +125,22 @@ const CUBE_MARGIN = [82, 112] as const;
 
 // mm grid (from the settings, 1 mm by default) used when no smart-snap target is near
 const snap = (x: number, ev?: { altKey: boolean } | null) => gridSnap(x, ev);
+
+/** Run `then` when this press ends where it began: a click, not a drag that turned the view. */
+function onClickAt(e: PointerEvent, then: () => void) {
+  const { clientX: x, clientY: y, pointerId } = e;
+  const off = () => {
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', off, true);
+  };
+  const up = (u: PointerEvent) => {
+    if (u.pointerId !== pointerId) return;
+    off();
+    if (Math.hypot(u.clientX - x, u.clientY - y) < 4) then();
+  };
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', off, true);
+}
 
 type Drag =
   | { kind: 'panel-draw'; start: V3; cur: V3 }
@@ -446,7 +463,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         const dx = fl ? fl.dx : sn ? sn.dx : snap(raw[0], ev), dz = fl ? -fl.dy : sn ? sn.dz : snap(raw[1], ev);
         showLanding(g.ids ?? [g.id], fl ? planeSegs(base, g.id, FLOOR_FRAME, fl.lines) : floorSegs(sn));
         st.preview((d) => {
-          for (const id of g.ids ?? [g.id]) movePanel(d, id, dx, dz);
+          // (a box with the loose boards built into it)
+          for (const id of g.ids ?? [g.id]) moveBox(d as Design, boxRoots(base, id), dx, dz);
         });
       }
     };
@@ -554,7 +572,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
     if (folded || inPreviewStage) {
       if (e.button !== 0) return;
       e.stopPropagation();
-      useStore.getState().select({ kind: 'panel', id: p.id });
+      useStore.getState().select(boardSel(p.id));
       return;
     }
     if (tool === 'polygon') return polyRef.current?.start(e, p);
@@ -629,7 +647,16 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       }
       // a panel already among several selected keeps the group (to drag it)
       const group = selectedPanelIds(stx.selection);
-      if (!(group.length > 1 && group.includes(p.id))) useStore.getState().select({ kind: 'panel', id: p.id });
+      // the box first, then the board (CASCADING_WORKSHOP_PLAN.md §4): the first press on a board of a box selects the
+      // whole box; a click (not a drag, which turns the view) on the box selected selects that board; and while one of
+      // its boards is selected the others are pressed directly
+      const box = boxesFirst(stx) ? boxHome(design, p.id) : null;
+      const whole = !!box && boxSelected(stx) === box;
+      if (!(group.length > 1 && group.includes(p.id))) {
+        if (whole) {
+          if (e.button === 0) onClickAt(e.nativeEvent, () => boxSelected(useStore.getState()) === box && useStore.getState().select(boardSel(p.id)));
+        } else useStore.getState().select(box && boxAround(design, stx.selection) !== box ? { kind: 'panel', id: box } : boardSel(p.id));
+      }
       // a panel placed on a face moves in that face's plane
       // a board that moves is dragged as the job says: elsewhere, round, or along its movement to try it
       const mv = e.button === 0 && !(group.length > 1 && group.includes(p.id)) ? motionOf(design, p.id) : undefined;
@@ -637,6 +664,16 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       if (tried) {
         setControls(false);
         drag.current = { kind: 'motion-try', g: tried };
+        return;
+      }
+      // a box is dragged by its base, or by any of its boards while *Move* is on
+      const now = boxSelected(useStore.getState());
+      if (now && now === box && p.id !== box) {
+        const st = useStore.getState();
+        if (whole && e.button === 0 && !locked(box) && !design.panels[box].place?.host && !parentConnection(design, box) && jobsOf(design, st.selection) && jobNow(jobsOf(design, st.selection)!, st.stageJobs) === 'move') {
+          setControls(false);
+          drag.current = { kind: 'panel-move', id: box, start: [e.point.x, e.point.y, e.point.z], plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -e.point.y) };
+        }
         return;
       }
       const pl = p.place;
@@ -877,6 +914,15 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const filletHidden = useMemo(() => (bowIds.length ? new Set([...hiddenIds, ...bowIds]) : hiddenIds), [hiddenIds, bowKey]);
   const selEdge = sel?.kind === 'edge' ? sel : null;
   const selAlso = selectedPanelIds(sel);
+  // the whole box selected (CASCADING_WORKSHOP_PLAN.md §4): all its boards are lit; and the box a click would select
+  const wholeBase = useStore(boxSelected);
+  const boxLit = useMemo(() => (wholeBase ? new Set(boxBoards(design, wholeBase)) : null), [design, wholeBase]);
+  const hoverBase = useStore((s) => {
+    const b = s.hoverPart && s.tool === 'select' && boxesFirst(s) ? boxHome(s.design, s.hoverPart) : null;
+    return b && boxAround(s.design, s.selection) !== b ? b : null;
+  });
+  const litKey = boxLit ? [...boxLit].join(' ') : selKey;
+  const hoverLit = useMemo(() => (hoverBase && !folded ? new Set(boxBoards(design, hoverBase)) : null), [design, hoverBase, folded]);
   // several panels selected (milestone 31): the group gizmo instead of one panel's widgets
   const multi = selAlso.length > 1;
   const selPanel = sel?.kind === 'panel' && !multi ? sel.id : null;
@@ -892,7 +938,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const selDetailPanels = useMemo(() => new Set(selectedDetailIds(sel).map((id) => findDetail(design, id)?.panel.id)), [sel, design]);
   // see-through reaches a card box's flaps and folds too (the owner: *"joints and lids aren't made translucent"*):
   // the boards that stay solid, the rest faded with their flaps and the folds between them
-  const solidKey = !seeThrough ? '' : [...(lit ?? []), ...(selPanel ? [selPanel] : []), ...selAlso, ...selDetailPanels, ...(selEdge ? [selEdge.panelId] : [])].filter(Boolean).sort().join(' ');
+  const solidKey = !seeThrough ? '' : [...(lit ?? []), ...(selPanel ? [selPanel] : []), ...selAlso, ...(boxLit ?? []), ...selDetailPanels, ...(selEdge ? [selEdge.panelId] : [])].filter(Boolean).sort().join(' ');
   const through = useMemo(() => (seeThrough ? new Set(solidKey ? solidKey.split(' ') : []) : null), [seeThrough, solidKey]);
   const guideBases = useMemo(() => openBases(design), [design]);
   const focus = selPanel;
@@ -943,7 +989,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         if (p.mechHelper && !p.mechHelper.customized && selPanel !== id && !selAlso.includes(id)) return null;
         // a carton's or sleeve's open base is no board: only its footprint, while the card with its box settings is open
         if (guideBases.has(id)) return selPanel && (selPanel === id || boxCardOf(design, id) === selPanel) ? <BaseFootprint key={id} p={p} m={display.xf.get(id) ?? IDM} /> : null;
-        const selected = selPanel === id || selAlso.includes(id) || selDetailPanels.has(id) || selEdge?.panelId === id;
+        const selected = selPanel === id || selAlso.includes(id) || !!boxLit?.has(id) || selDetailPanels.has(id) || selEdge?.panelId === id;
         return (
           <PanelObject
             key={id}
@@ -951,11 +997,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
             p={p}
             index={index}
             m={display.xf.get(id) ?? IDM}
-            selected={selPanel === id || selAlso.includes(id)}
+            selected={selPanel === id || selAlso.includes(id) || !!boxLit?.has(id)}
             emphasis={problemLit ? (problemLit.has(id) ? 1 : -1) : selected ? 1 : sel ? -1 : lit ? (lit.has(id) ? 1 : -1) : hoverPart === id ? 0.5 : 0}
             glow={(!sel || !!problemLit) && !!lit?.has(id)}
             ghost={seeThrough && !selected && !lit?.has(id)}
-            hover={hoverPart === id}
+            hover={hoverPart === id || !!hoverLit?.has(id)}
             outlines={prefs.outlines}
             showEdges={(tool === 'select' || tool === 'wall') && !folded && !jointsOn && (selPanel === id || hoverPart === id) && !locked(id)}
             edges={!jointsOn && fEdges}
@@ -997,7 +1043,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, waiting, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
+      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={litKey} closeK={phases.closeK} hidden={[isoHidden, waiting, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
       {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
       {!folded && design.make?.uncovered && <UncoveredFaces faces={design.make.uncovered.faces} />}
@@ -1009,7 +1055,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         xf={display.xf}
         foldT={shownT}
         shut={lidShut}
-        selected={selKey}
+        selected={litKey}
         closeK={phases.closeK}
         pullbacks={foldData}
         hidden={filletHidden}
@@ -2437,7 +2483,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
         at={barAt}
         far
         onOk={() => gc?.ok()}
-        onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
+        onCancel={() => useStore.getState().select(boardSel(panelId))}
         okDisabled={!gc || gc.disabled}
         okLabel={t(growAddKey(growResult(ghost.p, !!(closes || closesW))))}
         okTestId="grow-go"
@@ -2708,7 +2754,7 @@ function FollowGhost({ d, panelId, edge, lock, m, ok, disabled }: { d: Design; p
         at={at}
         below
         onOk={ok}
-        onCancel={() => useStore.getState().select({ kind: 'panel', id: panelId })}
+        onCancel={() => useStore.getState().select(boardSel(panelId))}
         okDisabled={disabled}
         okLabel={t('grow.add.lid')}
         okTestId="grow-go"
@@ -3149,13 +3195,12 @@ function FloorGizmo({ d, p, m, tolAt, job }: { d: Design; p: Panel; m: THREE.Mat
         else if (sn) [dx, dz] = [sn.dx, sn.dz];
         else if (ev) [dx, dz] = [snap(dx, ev), snap(dz, ev)];
         showLanding([p.id], fl ? planeSegs(base, p.id, FLOOR_FRAME, fl.lines) : floorSegs(sn));
-        st().preview((dd) => movePanel(dd, p.id, dx, dz));
+        st().preview((dd) => moveBox(dd as Design, boxRoots(base, p.id), dx, dz));
         return { du: dx * u[0] + dz * u[2], dv: dx * v[0] + dz * v[2] };
       }}
       onRotate={(deg) => {
-        const b = (st().txnBase ?? st().design).panels[p.id] ?? p;
-        const c0 = toWorld(b.frame, b.w / 2, b.h / 2);
-        st().preview((dd) => rotatePanel(dd, p.id, deg, [c0[0], c0[2]]));
+        const base = st().txnBase ?? st().design;
+        st().preview((dd) => turnBox(dd as Design, boxRoots(base, p.id), deg));
       }}
       onEnd={(cancel) => (cancel ? st().cancel() : st().commit())}
       testId="floor-gizmo"
@@ -3618,7 +3663,7 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                     className="link"
                     onClick={() => {
                       const st = useStore.getState();
-                      if (st.selection?.kind !== 'panel' || st.selection.id !== owner) st.select({ kind: 'panel', id: owner });
+                      if (st.selection?.kind !== 'panel' || st.selection.id !== owner) st.select(boardSel(owner));
                       st.set({ openJoint: c.id });
                       setMenu(null);
                       requestAnimationFrame(() => document.querySelector('[data-testid=inspector-connection]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));

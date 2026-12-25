@@ -193,6 +193,12 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .rail > button svg.ico { width: 22px; height: 22px; }
 .rail > button:hover:not(:disabled) { background: var(--rail-hover); color: white; }
 .rail > button.on, .rail > button.on:hover:not(:disabled) { background: var(--rail-on); color: #0b2724; }
+/* Workshop's rail: a word under every tool (CASCADING_WORKSHOP_PLAN.md) */
+.rail.worded { width: 68px; gap: 2px; padding: 6px; }
+.rail.worded > button { width: 56px; height: 50px; align-content: center; gap: 3px; }
+.rail.worded > button svg.ico { width: 20px; height: 20px; }
+.rail-word { font-size: 11px; line-height: 1.1; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; }
+.rail.worded.flying > button.on, .rail.worded:has(.rail-strip) > button.on:first-of-type { width: 62px; padding-inline-end: 6px; }
 /* Beside the rail (WORKSHOP_CONTROLS_PLAN.md): a drawing tool's options, and what can be done with the selection, grow
    out of the rail as one piece with it. Each level stands flush against the one before, under one shadow, its inner
    corners filled in, and the chosen thing's colour runs into the level it opened: rail → footprints → options. It ends
@@ -251,7 +257,7 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 }
 .strip-head { margin: 0 4px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
 /* the 3D shapes' figures stand clear of the strip */
-.main:has(.rail-strip) .solid-stats-bar { inset-inline-start: 306px; max-width: calc(100% - var(--dock-w) - 334px); }
+.main:has(.rail-strip) .solid-stats-bar { inset-inline-start: 318px; max-width: calc(100% - var(--dock-w) - 346px); }
 /* the cut plan and the face-on view: their bar is at the top and the sheet begins beside the rail, so what is chosen
    there is one narrow column, under the bar and clear of the sheet */
 .rail-fly.flat { top: 100px; min-height: 0; }
@@ -340,6 +346,17 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .inspector:empty { display: none; }
 .card-head { display: flex; align-items: center; gap: 8px; margin-block-end: 10px; }
 .card-head h3 { flex: 1; font-size: 16px; font-weight: 600; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-crumb { display: flex; align-items: center; gap: 3px; color: var(--ink-faint); }
+.box-crumb .link { font: inherit; letter-spacing: inherit; text-transform: none; font-size: 12.5px; min-height: 0; padding: 2px 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir='rtl'] .box-crumb svg { transform: scaleX(-1); }
+.box-rows { display: grid; gap: 4px; margin-block: 8px 4px; }
+.box-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start; }
+.box-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.box-row-size { font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
+[dir='rtl'] .box-row > svg:last-child { transform: scaleX(-1); }
+.spaces-split button { flex: 1; justify-content: center; }
+.box-pieces { margin-block-start: 10px; }
+.make-fit { width: 100%; margin-block: 6px; }
 .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); margin: 0 0 2px; }
 .inspector h4, .section-title { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 6px; }
 .subsection { border-block-start: 1px solid var(--line); margin-block-start: 8px; padding-block-start: 8px; }
@@ -1169,7 +1186,7 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 /* The Panel tool's second click: flat or standing */
 .joint-menu-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: grid; gap: 2px; }
 /* Workshop's shape card: which shape, and what it does to the board (icons and words, not colour dots) */
-.shape-card { width: 250px; top: auto; bottom: 16px; inset-inline-start: 84px; } /* clear of the rail, as the polygon card */
+.shape-card { width: 250px; top: auto; bottom: 16px; inset-inline-start: 96px; } /* clear of the rail, as the polygon card */
 .shape-card h4 { margin: 8px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
 .shape-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .shape-pick button { display: grid; justify-items: center; gap: 2px; min-height: 0; padding: 6px 2px; font-size: 11px; border-radius: var(--r-md); }
@@ -2152,6 +2169,17 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
   .cs-ways > :last-child:nth-child(3n + 2) { grid-column: span 2; }
   .cs-ways > :last-child:nth-child(3n + 1) .line-long, .cs-ways > :last-child:nth-child(3n + 2) .line-long { display: block; }
   .cs-ways > :last-child:nth-child(3n + 1) .line-short, .cs-ways > :last-child:nth-child(3n + 2) .line-short { display: none; }
+}
+/* four ways in one row (Follow a mission beside Start blank, 25 December 2026): narrower cards, without the arrow */
+@media (min-width: 1121px) {
+  .cs-ways-main:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cs-ways-main:has(> :nth-child(4)) > .way-card { grid-column: auto; }
+  .cs-ways-main:has(> :nth-child(4)) .way-go { display: none; }
+  .cs-ways-main:has(> :nth-child(4)) .art { width: 92px; }
+  .cs-ways-main:has(> :nth-child(4)) .way-card .cap { padding: 14px; }
+  .cs-ways-main:has(> :nth-child(4)) .way-card .cap strong { font-size: 16px; }
+  .cs-ways-main:has(> :nth-child(4)) > .way-card .line-long { display: none; }
+  .cs-ways-main:has(> :nth-child(4)) > .way-card .line-short { display: block; }
 }
 .way-card { flex: 1; display: flex; flex-direction: row; align-items: center; padding: 0; overflow: hidden; text-align: start; font: inherit; color: var(--ink); cursor: pointer;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-soft); position: relative; transition: border-color 0.15s, transform 0.15s; }

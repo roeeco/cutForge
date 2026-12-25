@@ -1,19 +1,25 @@
 // What goes inside (milestone 40): the box card's list of objects, and the
 // mission card on the stage with its checklist and stars.
 import { useDeferredValue, useMemo, useState } from 'react';
-import { issueSelection, useStore, useT } from '../store/store';
+import { useStore, useT } from '../store/store';
 import { NumField, Stepper } from '../ui/NumField';
 import { fmtNum } from '../i18n';
-import type { Content } from '../model/types';
+import type { Content, Design } from '../model/types';
+import { Section } from '../ui/Section';
+import { fitContent, fitInPlace } from '../guided/fit';
 import { newId } from '../model/ops';
 import { OBJECTS, bestCell, boxBases, compartments, contentFit, objectById, sizeOf } from './objects';
 import { missionState } from './missions';
 
-/** The box card's *What goes inside*: add objects, how many, their own size, whether they fit. */
-export function InsideSection({ panelId }: { panelId: string }) {
+/**
+ * The box card's *What goes inside*: add objects, how many, their own size, whether they fit. `asSection`: Workshop's
+ * card, a section of its own that says what is inside while it is closed, with *Make it fit* (CASCADING_WORKSHOP_PLAN.md).
+ */
+export function InsideSection({ panelId, asSection = false }: { panelId: string; asSection?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
+  const [noSheet, setNoSheet] = useState<{ design: Design; id: string } | null>(null);
   const isBox = useMemo(() => boxBases(d).includes(panelId), [d, panelId]);
   if (!isBox) return null;
   const mine = (d.contents ?? []).filter((c) => c.baseId === panelId);
@@ -32,9 +38,12 @@ export function InsideSection({ panelId }: { panelId: string }) {
       (x.contents ??= []).push({ id: newId('o'), object, baseId: panelId, x: Math.round((cell.x0 + cell.x1) / 2), y: Math.round((cell.y0 + cell.y1) / 2), count: 1 });
     });
   const mm = t('unit.mm');
-  return (
-    <div className="subsection" data-testid="inside-section">
-      <h4>{t('inside.title')}</h4>
+  const makeFit = (id: string) => {
+    if (!fitContent(d, id)) return setNoSheet({ design: d, id });
+    apply((x) => void fitInPlace(x as Design, id));
+  };
+  const body = (
+    <>
       <ul className="inside-list">
         {mine.map((c) => {
           const fit = contentFit(d, c);
@@ -46,6 +55,12 @@ export function InsideSection({ panelId }: { panelId: string }) {
               <span className={fit.ok ? 'fit-ok' : 'fit-no'} data-testid="inside-fit">
                 {fit.ok ? `✓ ${t('inside.fits')}` : fit.cell ? t('inside.needs', { what: need }) : t('inside.noCell')}
               </span>
+              {asSection && !fit.ok && fit.cell && (
+                <button className="primary make-fit" onClick={() => makeFit(c.id)} data-testid="inside-make-fit">
+                  {t('g.fit.make')}
+                </button>
+              )}
+              {noSheet?.design === d && noSheet.id === c.id && <p className="note warn-text" data-testid="inside-no-sheet">{t('g.fit.noSheet')}</p>}
               <Stepper label={t('inside.count')} value={c.count ?? 1} min={1} max={200} slider={false} onCommit={(v) => edit(c.id, { count: Math.round(v) })} testId="inside-count" />
               {c.object === 'custom' && (
                 <>
@@ -68,7 +83,29 @@ export function InsideSection({ panelId }: { panelId: string }) {
           </button>
         ))}
       </div>
-    </div>
+    </>
+  );
+  if (!asSection)
+    return (
+      <div className="subsection" data-testid="inside-section">
+        <h4>{t('inside.title')}</h4>
+        {body}
+      </div>
+    );
+  const name = (c: Content) => t(objectById(c.object).key);
+  const tight = mine.filter((c) => !contentFit(d, c).ok);
+  return (
+    <Section
+      id="workshop.box.inside"
+      testId="inside-section"
+      headTestId="inside-head"
+      icon="box"
+      title={t('inside.title')}
+      summary={mine.length ? mine.map((c) => t('inside.item', { n: c.count ?? 1, what: name(c) })).join(' · ') : t('inside.none')}
+      warning={tight.length ? <p className="note warn-text" data-testid="inside-warn">{tight.map((c) => t('inside.noFit', { what: name(c) })).join(' · ')}</p> : undefined}
+    >
+      {body}
+    </Section>
   );
 }
 
@@ -95,7 +132,7 @@ export function MissionPanel() {
         <ul>
           {st.goals.map((g) => (
             <li key={g.goal.id} className={g.ok ? 'ok' : ''} data-testid={`goal-${g.goal.id}`} data-ok={g.ok}>
-              <button onClick={() => g.target && d.panels[g.target] && useStore.getState().select(issueSelection({ target: { kind: 'panel', id: g.target } }))}>
+              <button onClick={() => g.target && d.panels[g.target] && useStore.getState().select({ kind: 'panel', id: g.target })}>
                 <span className="mark">{g.ok ? '✓' : ''}</span>
                 {t(g.goal.label, g.goal.vars)}
               </button>

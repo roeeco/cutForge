@@ -18,7 +18,7 @@ import { GROUND_FRAME, frameNormal, toLocal, toWorld } from '../model/frame';
 import { addLine, addPlacedOutline, addPolygonPanel, addPolygonShape, addRoundedRect, addRoundPanel, addWallInsert, deleteVertex, deleteWallInsert, insertVertex, isSimplePolygon, moveVertex, moveWallInsert, regularPolygon, setWallCorner } from '../model/ops';
 import { sketchRing, straightRing, wallCorners, type EdgeSeg } from '../model/edges';
 import { defaultEnd, roundPts } from '../model/round';
-import { detailSel, gridSnap, noSmartSnap, uiDir, useStore, useT } from '../store/store';
+import { boardSel, detailSel, gridSnap, noSmartSnap, uiDir, useStore, useT } from '../store/store';
 import { outlineTargets, snapOutlinePoint, type OutlineSnap, type OutlineTargets } from '../model/snap';
 import { SNAP_PX } from '../geom/types';
 import { fmtNum } from '../i18n';
@@ -160,7 +160,7 @@ export const PolygonTool = forwardRef<PolyToolHandle, { setControls: (on: boolea
     const pid = d.panelId;
     st.cancelPending();
     st.apply((x) => void addLine(x, pid, pts, st.lineType));
-    st.select({ kind: 'panel', id: pid });
+    st.select(boardSel(pid));
   };
 
   const finish = (pts: P2[], regular?: number) => {
@@ -447,7 +447,7 @@ const handleRaycast = (faint: boolean) => (faint ? THREE.Mesh.prototype.raycast 
  */
 function claim(id: string) {
   const st = useStore.getState();
-  if (st.editOutline !== id) st.select({ kind: 'panel', id });
+  if (st.editOutline !== id) st.select(boardSel(id));
   if (st.viewPrefs.outlineMode && useStore.getState().editOutline !== id) useStore.getState().set({ editOutline: id });
 }
 

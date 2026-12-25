@@ -3,7 +3,7 @@
 // stale-shape warnings, kerf-compensation blockers, or geometry blockers.
 import { cutDesign } from '../templates/optimise';
 import { useMemo, useState } from 'react';
-import { useStore, useT } from '../store/store';
+import { boardSel, useStore, useT } from '../store/store';
 import type { Issue } from '../model/validate';
 import { navigateSculptStep } from '../ui/steps';
 import { sheetUse } from './sheet';
@@ -93,7 +93,7 @@ export function ReadyBadge() {
                     className="link"
                     onClick={() => {
                       const st = useStore.getState();
-                      st.select({ kind: 'panel', id: e.panelId ?? e.pieceKey });
+                      st.select(boardSel(e.panelId ?? e.pieceKey));
                       st.showParts([e.panelId ?? e.pieceKey], 'sheet');
                       setOpen(false);
                     }}

@@ -7,7 +7,7 @@ import { ProjectOptimise } from './ProjectOptimise';
 import { applySize } from '../model/sizes';
 import type { Paper } from '../export/spec';
 import type { Design } from '../model/types';
-import { issueSelection, useStore, useT } from '../store/store';
+import { boardSel, issueSelection, useStore, useT } from '../store/store';
 import { useEscape } from '../store/hooks';
 import { useLayout } from './useLayout';
 import { prepareExport, type KerfMode } from '../export/prepare';
@@ -339,7 +339,7 @@ function ExportWindow() {
             <ul>
               {prepared.errors.map((e, k) => (
                 <li key={k}>
-                  <button className="link" onClick={() => (useStore.getState().select({ kind: 'panel', id: e.panelId ?? e.pieceKey }), close())}>
+                  <button className="link" onClick={() => (useStore.getState().select(boardSel(e.panelId ?? e.pieceKey)), close())}>
                     {t('export.compError', { panel: d.panels[e.panelId ?? e.pieceKey]?.name ?? '?' })}
                   </button>
                 </li>

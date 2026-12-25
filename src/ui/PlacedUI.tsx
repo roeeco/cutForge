@@ -162,7 +162,7 @@ export function DividerSection({ panelId }: { panelId: string }) {
             {t('div.slanted')}
           </p>
         )}
-      <Section id="workshop.divider.more" title={t('base.settings')} summary={moreSummary} testId="divider-more-section" headTestId="divider-more-head">
+      <Section id="workshop.divider.more" title={t('div.more')} summary={moreSummary} testId="divider-more-section" headTestId="divider-more-head">
         <NumField
           label={t('div.angle')}
           value={shown}

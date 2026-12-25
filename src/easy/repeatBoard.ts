@@ -23,6 +23,7 @@ import { tOf } from '../model/materials';
 import { v3add, v3dot, v3mul, v3sub } from '../geom/v3';
 import { TURN_MAX } from '../model/turn';
 import { duplicateDivider } from './dividerTools';
+import { boxOn } from './wholeBox';
 
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -65,6 +66,11 @@ function carried(d: Design, id: string): string[] {
 function renamed<T>(chunk: T, ids: string[]): T {
   const text = JSON.stringify(chunk);
   const map = new Map(ids.map((id) => [id, newId('p')]));
+  // what a box makes for itself is found by the box's name in its own (a wall, a carton's flap: `<tray>/…`)
+  for (const id of ids) {
+    const of = ids.find((x) => id.startsWith(`${x}/`));
+    if (of) map.set(id, map.get(of)! + id.slice(of.length));
+  }
   // shapes, lines, pictures and folds have ids of their own; a groove's name says what it is and is kept
   for (const m of text.matchAll(/"id":"([^"\\]+)"/g)) if (!map.has(m[1]) && /[_:]/.test(m[1]) && !m[1].startsWith(GROOVE)) map.set(m[1], newId('x'));
   const long = [...map.keys()].filter((id) => /_[a-z0-9]{6,}$/.test(id));
@@ -78,10 +84,15 @@ function renamed<T>(chunk: T, ids: string[]): T {
   ) as T;
 }
 
-/** A second of a board and all it carries, exactly where the first is, not joined to anything else yet. */
-function cloneBoard(d: Design, id: string): { id: string; pairs: [string, string][] } {
-  const ids = carried(d, id), set = new Set(ids);
-  const own = (c: Connection) => set.has(c.a.panelId) && set.has(c.b.panelId);
+/**
+ * A second of a board and all it carries, exactly where the first is, not joined to anything else yet. A box's base
+ * brings the whole box: its lid beside it and the loose boards built into it too.
+ */
+function cloneBoard(d: Design, id: string): { id: string; pairs: [string, string][]; loose: string[] } {
+  const box = boxOn(d, id);
+  const ids = box ? box.boards : carried(d, id), set = new Set(ids);
+  // (how a lid closes is worked out from its closure on every solve, and is made again for the copy)
+  const own = (c: Connection) => set.has(c.a.panelId) && set.has(c.b.panelId) && !(c.kind === 'closure' && c.auto);
   const trays = Object.values(d.trays ?? {}).filter((t) => set.has(t.baseId));
   const chunk = {
     panels: ids.map((x) => d.panels[x]),
@@ -104,7 +115,8 @@ function cloneBoard(d: Design, id: string): { id: string; pairs: [string, string
   if (c.trays.length) for (const t of c.trays) (d.trays ??= {})[t.id] = t;
   if (c.closures.length) for (const [k, v] of c.closures) (d.closures ??= {})[k] = v;
   if (c.apart.length) d.noAutoSeams = [...(d.noAutoSeams ?? []), ...c.apart.map((k) => [...k].sort().join('|'))];
-  return { id: c.panels[ids.indexOf(id)].id, pairs: ids.map((x, i) => [x, c.panels[i].id]) };
+  const copyOf = (x: string) => c.panels[ids.indexOf(x)].id;
+  return { id: copyOf(id), pairs: ids.map((x) => [x, copyOf(x)]), loose: box ? box.roots.slice(1).map(copyOf) : [] };
 }
 
 /** Join a copy to the boards it meets, each joint as chosen for the original's with the same board. */
@@ -129,6 +141,27 @@ function joinAs(d: Design, pairs: [string, string][]) {
     setConnection(d, n.id, { fingers: c.fingers, tabs: c.tabs, flap: c.flap, ...(c.tabLen && c.tabLen !== n.tabLen ? { tabLen: c.tabLen } : {}) });
   }
   solve(d);
+}
+
+/** The loose boards of a copied box, carried to where its base went (they were made where the first ones are). */
+function bring(d: Design, loose: string[], from: Frame, to: Frame) {
+  if (!loose.length) return;
+  const axes = (f: Frame): V3[] => [f.u, f.v, matDir(f)];
+  const S = axes(from), C = axes(to);
+  const clean = (x: V3) => x.map((k) => Math.round(k * 1e9) / 1e9) as V3;
+  const move = (x: V3): V3 => S.reduce<V3>((a, e, i) => v3add(a, v3mul(C[i], v3dot(x, e))), [0, 0, 0]);
+  const add0 = (t: Frame, s: Frame, o: V3) => v3add(t.o, move(v3sub(o, s.o)));
+  for (const id of loose) {
+    const f = d.panels[id].frame, pl = d.panels[id].place;
+    // one put on the floor is where its place says
+    if (pl) {
+      const at = v3sub(add0(to, from, f.o), f.o);
+      pl.x += at[0];
+      pl.y -= at[2];
+      continue;
+    }
+    d.panels[id].frame = { ...f, o: clean(v3add(to.o, move(v3sub(f.o, from.o)))), u: clean(move(f.u)), v: clean(move(f.v)) };
+  }
 }
 
 const turn = (q: P2, deg: number): P2 => {
@@ -181,7 +214,9 @@ function beside(d: Design, ids: string[]): P2 | null {
     const b = xs.map((id) => footprint(d, F, id));
     return { minX: Math.min(...b.map((q) => q.minX)), maxX: Math.max(...b.map((q) => q.maxX)), minY: Math.min(...b.map((q) => q.minY)), maxY: Math.max(...b.map((q) => q.maxY)) };
   };
-  const me = box(ids);
+  // a box takes the room of all its boards, its lid beside it too
+  const all = ids.flatMap((id) => boxOn(d, id)?.boards ?? carried(d, id));
+  const me = box(ids.some((id) => boxOn(d, id)) ? all : ids);
   const host = c.surface.kind === 'face' ? box([c.surface.host]) : null;
   const pl = d.panels[ids[0]].place;
   if (ids.length === 1 && pl?.pose === 'standing') {
@@ -193,7 +228,7 @@ function beside(d: Design, ids: string[]): P2 | null {
     return { x: r6(n.x * k * by), y: r6(n.y * k * by) };
   }
   const W = me.maxX - me.minX + 10, H = me.maxY - me.minY + 10;
-  const mine = new Set(ids.flatMap((id) => carried(d, id)));
+  const mine = new Set(all);
   const others = d.order.filter((id) => !mine.has(id) && (host ? d.panels[id].place?.host === pl!.host : !d.panels[id].place?.host && !parentConnection(d, id))).map((id) => footprint(d, F, id));
   const clear = (x: number, y: number) => !others.some((o) => o.minX < me.maxX + x - 0.01 && o.maxX > me.minX + x + 0.01 && o.minY < me.maxY + y - 0.01 && o.maxY > me.minY + y + 0.01);
   const within = (x: number, y: number) => !host || (me.minX + x >= host.minX - 0.01 && me.maxX + x <= host.maxX + 0.01 && me.minY + y >= host.minY - 0.01 && me.maxY + y <= host.maxY + 0.01);
@@ -253,7 +288,10 @@ export function duplicateBoards(d: Design, ids: string[], last?: BoardStep | nul
     const c = commonPlane(d, from.length > 1 ? from : [from[0], from[0]]);
     if (!by || !('surface' in c)) return { why: from.length > 1 ? 'mixed' : 'fitted' };
     const made = from.map((id) => cloneBoard(d, id));
-    for (const m of made) shift(d, c.surface, m.id, by.x, by.y);
+    made.forEach((m, i) => {
+      shift(d, c.surface, m.id, by.x, by.y);
+      bring(d, m.loose, d.panels[from[i]].frame, d.panels[m.id].frame);
+    });
     for (const m of made) joinAs(d, m.pairs);
     return finish(d, stands, made.map((m) => m.id), false);
   }
@@ -274,6 +312,7 @@ export function duplicateBoards(d: Design, ids: string[], last?: BoardStep | nul
     if (Math.abs(n.w - p.w) > 1e-6 || Math.abs(n.h - p.h) > 1e-6) setPanelSize(d, m.id, Math.abs(n.w - p.w) > 1e-6 ? n.w : undefined, Math.abs(n.h - p.h) > 1e-6 ? n.h : undefined);
   });
   solve(d);
+  made.forEach((m, i) => bring(d, m.loose, d.panels[from[i]].frame, d.panels[m.id].frame));
   if (on && !made.every((m) => onHost(d, m.id))) return { why: 'noRoom' };
   for (const m of made) joinAs(d, m.pairs);
   return finish(d, stands, made.map((m) => m.id), true);

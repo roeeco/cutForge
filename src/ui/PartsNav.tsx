@@ -6,9 +6,9 @@
 // an edit or an undo step. On the sheets a board is told apart from its copies: the picked board lists each copy it is
 // cut as, and the sheet it lies on.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isolationHides, selectedPanelIds, useStore, useT } from '../store/store';
+import { boardSel, boxSelected, isolationHides, selectedPanelIds, useStore, useT } from '../store/store';
 import { panelLabel, partRoles } from '../model/names';
-import { boxBaseOf } from '../model/trays';
+import { boxBoards, boxHome } from '../easy/wholeBox';
 import { pieceKeyOf } from '../model/pieces';
 import { quantityOf } from '../model/pack';
 import { copiesOf } from '../model/layout';
@@ -26,18 +26,6 @@ import type { PieceCopy } from '../model/pack';
 type Row = { id: string; name: string; color: string; q: number; root: string; mates: number; group: string | null };
 type Where = '3d' | 'sheets' | 'nets';
 
-/** The box a board belongs to, by its base (a box's lid with its box), or null for a board of no box. */
-function groupOf(d: Design, id: string): string | null {
-  const trays = Object.values(d.trays ?? {});
-  let base = trays.some((x) => x.baseId === id) ? id : boxBaseOf(d, id);
-  // a lid made as a box of its own goes with the box it closes
-  const lid = trays.find((x) => x.baseId === base && x.lidOf);
-  if (lid?.lidOf && d.trays[lid.lidOf]) base = d.trays[lid.lidOf].baseId;
-  const ownLid = base ? d.panels[base]?.lidOf : undefined;
-  if (ownLid && d.trays[ownLid.tray]) base = d.trays[ownLid.tray].baseId;
-  return base && d.panels[base] ? base : null;
-}
-
 export function PartsNav() {
   const t = useT();
   // the design as it was when a drag began, so the list and its pictures stay still while a board is dragged
@@ -51,7 +39,9 @@ export function PartsNav() {
   const hiddenKey = useStore((s) => isolationHides(s).join(','));
   const sheetCopy = useStore((s) => s.sheetCopy);
   const where: Where = view === '2d' ? (nets ? 'nets' : 'sheets') : '3d';
-  const picked = selectedPanelIds(selection).filter((id) => d.panels[id]);
+  // the whole box selected: all its boards are picked
+  const whole = useStore(boxSelected);
+  const picked = (whole ? boxBoards(d, whole) : selectedPanelIds(selection)).filter((id) => d.panels[id]);
   const hidden = useMemo(() => new Set(hiddenKey ? hiddenKey.split(',') : []), [hiddenKey]);
 
   const rows = useMemo((): Row[] => {
@@ -68,7 +58,7 @@ export function PartsNav() {
       q: quantityOf(d, root),
       root,
       mates: mates.get(root) ?? 1,
-      group: groupOf(d, id),
+      group: boxHome(d, id),
     }));
   }, [d, t]);
   // where each board's copies lie on the sheets (the cut plan's own layout)
@@ -122,7 +112,7 @@ export function PartsNav() {
   const toggle = () => st().setPrefs({ partsOpen: open ? undefined : true });
   const pick = (id: string, additive: boolean) => st().clickPanel(id, additive);
   const focusOne = (id: string) => {
-    if (!picked.includes(id)) st().select({ kind: 'panel', id });
+    if (whole || !picked.includes(id)) st().select(boardSel(id));
     st().showParts([id], 'here');
   };
   const isoBar = iso && (

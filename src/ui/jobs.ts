@@ -16,7 +16,7 @@ export type JobSet = {
   /** A grown board is joined where it stands: *Move* moves the board it all stands on, with everything grown on it. */
   root?: string;
   /** What the hints speak of where that is not the kind: a board that turns or slides on another is dragged to try it. */
-  hint?: 'spin' | 'slide';
+  hint?: 'spin' | 'slide' | 'box';
 };
 export type StageJobs = Record<JobKind, Job>;
 
