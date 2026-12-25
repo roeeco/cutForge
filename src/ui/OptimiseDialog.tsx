@@ -67,7 +67,7 @@ export function OptimiseDialog() {
   const o: Optimised = useMemo(() => all.find((x) => x.form === picked) ?? all.at(0) ?? optimise(d), [d, all, picked]);
   const strip = o.form === 'strip';
   // forms with fewer parts or flaps than the one picked, passed over: not offered again after an edit
-  const over = all.slice(0, Math.max(0, all.findIndex((x) => x.form === o.form))).map((x) => x.form);
+  const over = o.ok ? all.filter((x) => x.next.pieces < o.next.pieces || (x.next.pieces === o.next.pieces && x.next.glue < o.next.glue)).map((x) => x.form) : [];
   const choice: DielineChoice = { form: o.form, ...(bottom && strip ? { bottom } : {}), ...(strong.length ? { strong } : {}), ...(over.length ? { over } : {}), use: 'optimised' };
   const pics = useMemo(() => {
     if (!o.ok) return null;

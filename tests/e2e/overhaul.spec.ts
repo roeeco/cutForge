@@ -1,6 +1,6 @@
 // Visual overhaul: start screen, material drawer, stage widgets (angle dial,
 // flip badge, in-place dimensions), seam pills and the fold slider.
-import { answerDialog, setNum, startTemplate, pickMaterial } from './util';
+import { pickJoint, answerDialog, setNum, startTemplate, pickMaterial } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -89,13 +89,16 @@ test('start screen, drawer, stage widgets, seam pills and folding', async ({ pag
   expect((await state(page)).grow.angle).toBe(60);
   await page.getByTestId('grow-angle-60').press('ArrowDown');
   expect((await state(page)).grow.angle).toBe(55);
+  // (it takes tabs and slots at this angle, which need no walls; held in their slots it does: 25 December 2026)
+  await expect(page.getByTestId('lean-needs-walls')).toHaveCount(0);
+  await pickJoint(page, 'grow-kind', 'lean');
   await expect(page.getByTestId('lean-needs-walls')).toBeVisible();
   await page.getByTestId('grow-angle-270').click();
   expect((await state(page)).grow.angle).toBe(270);
   await page.getByTestId('grow-angle-value').click();
-  await page.getByTestId('grow-angle-input').fill('120');
+  await page.getByTestId('grow-angle-input').fill('160');
   await page.getByTestId('grow-angle-input').press('Enter');
-  expect((await state(page)).grow.angle).toBe(120);
+  expect((await state(page)).grow.angle).toBe(160);
   await expect(page.getByTestId('grow-angle-msg')).toContainText('only a glued edge');
   await expect(page.getByTestId('grow-go')).toBeEnabled();
   await page.getByTestId('grow-angle-0').click();
