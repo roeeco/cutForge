@@ -6,7 +6,6 @@ import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
 import { canMatch, convertToPoints, copyOutlineFrom, curveBlocked, deleteDetail, deletePanel, findDetail, leaderOf, matchWall, normDeg, ownOutline, panelYaw, parentConnection, pointCurve, setCornerRadius, setPanelSize, setPanelYaw, setPointCurve, setPointRound, setRoundShape, setTrayHeight, updateDetail } from '../model/ops';
 import { followersOf } from '../model/match';
-import { findOpenSeams } from '../model/seams';
 import { pieceKeyOf, pieceRoot, placementPiece } from '../model/pieces';
 import { matOf } from '../model/materials';
 import { CardModes } from './CardModes';
@@ -377,7 +376,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const connectSummary = connectCount > 0 ? t('base.connectCount', { n: connectCount }) : t('base.none');
       const surfaceCount = (p.lines?.length ?? 0) + (p.prints?.length ?? 0) + (p.cellGrid ? 1 : 0);
       const surfaceSummary = surfaceCount > 0 ? t('base.surfaceSummary', { n: surfaceCount }) : t('base.none');
-      const openSeamsN = findOpenSeams(d, id).length;
       const showSketch = railShown && !guideBase && partActionsShown;
       const showOutline = !guideBase && !outlineWhy(d, id) && view === '3d';
       const faceSrc = p.src?.face;
@@ -523,6 +521,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
               <PointCurve panelId={id} />
             </Gate>
           )}
+          {/* its joints, on the card itself (25 December 2026): they were in Part settings, a fold inside a fold */}
+          <Gate f="joints">
+            <JointsAdvanced panelId={id} />
+          </Gate>
           {!isBase && (
             <>
               <EndingsSection panelId={id} />
@@ -599,7 +601,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             icon="sliders"
             title={t('base.settings')}
             summary={materialName(t, matOf(d, id))}
-            warning={openSeamsN > 0 ? <p className="note warn-text">{t('seam.pending', { n: openSeamsN })}</p> : undefined}
             legacy={foldRare ? partMore : undefined}
           >
               <>
@@ -627,9 +628,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   <FoldOverSection panelId={id} />
                 </Gate>
                 <SheetPlacementControls panelId={id} />
-                <Gate f="joints">
-                  <JointsAdvanced panelId={id} />
-                </Gate>
                 {foldRare && growCount > 0 && (
                   <div className="subsection" data-testid="edges-section">
                     <button className="sub-toggle" aria-expanded={!!edgesOpen} onClick={() => useStore.getState().setPrefs({ edgesOpen: !edgesOpen })} data-testid="edges-toggle">

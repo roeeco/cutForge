@@ -19,12 +19,12 @@ import { CHEST_OPEN, applyChestHinges, chestFrame, chestHaspPlan, chestLidHeight
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
-import { v3cross, v3dot } from '../geom/v3';
+import { v3cross, v3dot, v3sub } from '../geom/v3';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
 import { boardEnding, hingeToFlap, LIP, refreshAutoFlaps, type Ending } from './endings';
-import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, tOf } from './materials';
+import { DEFAULT_MATERIAL, bendOf, connectionsFor, matOf, minWeb, normalizeMaterials, slantFingers, tOf } from './materials';
 import { allowedKinds, choiceFor, designKind, dividerKind, faceOrder, groupConnections, isDividerBoard, jointGroup, jointsOf, newTrayKinds, normalizeJoints, ownerMaterial, ownGroupJoints, pairKinds, patchJoints, type JointGroup } from './jointDefaults';
 import { edgeLength, frameNormal, growFrame, GROUND_FRAME, matDir as matDirOf, toLocal as toLocalOf, toWorld as toWorldOfFrame, type GrowDir, type Seating } from './frame';
 import { panelEdges as panelEdgesOf } from './edges';
@@ -41,7 +41,7 @@ import { motionBoundaryPairs, reconcileMates } from './mate';
 import { reconcileMotions } from './motion';
 import { TURN_MAX } from './turn';
 const toWorldOf = (p: Panel, x: number, y: number) => toWorldOfFrame(p.frame, x, y);
-import { baseKey, connectionGeom, findOpenSeams, minContact, rigidStock, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
+import { baseKey, connectionGeom, cornerAngle, cornerFit, findOpenSeams, minContact, rigidStock, seamContact, seamKey, seamKinds, seamStillFits, seamTypeOf, type OpenSeam } from './seams';
 import { keepingStatedSizes } from './boxSize';
 import { fitShapeSketch } from '../sketch/cutforge';
 import { gaugeLayout, holeCentres, isPiece, partBox, partOutline, partParams, partPlate, puzzleLines, type PartSpec } from './parts';
@@ -90,8 +90,11 @@ export function parentConnection(d: Design, panelId: string): Connection | undef
   return Object.values(d.connections).find((c) => c.grown && c.b.panelId === panelId);
 }
 
-export function seatingOf(kind: ConnectionKind): Seating {
-  return kind === 'finger' ? 'overlap' : 'onTop';
+/** Upright on its parent: a stored angle of 90°. */
+export const squareUp = (angle: number) => Math.abs(angle - 90) < 1e-6;
+
+export function seatingOf(kind: ConnectionKind, angle = 90): Seating {
+  return kind === 'finger' || (kind === 'tabslot' && !squareUp(angle)) ? 'overlap' : 'onTop';
 }
 
 /**
@@ -211,6 +214,8 @@ function insideAngle(parent: Panel, e: EdgeSeg, other: EdgeSeg, before: boolean)
  * Worked out on every solve, so the wall follows its neighbours back out. Null: the whole edge.
  */
 function seatSpan(d: Design, parent: Panel, c: Connection): [number, number] | null {
+  // (one cut to meet its neighbours ends on them already)
+  if (d.panels[c.b.panelId]?.mitre) return null;
   if (c.trayId || isDividerOffset(d, c)) return null;
   const e = findEdge(parent, c.a.edge), nb = edgeNeighbours(parent, c.a.edge);
   if (!e || !nb || isCurveKey(e.key)) return null;
@@ -250,6 +255,69 @@ function extensionInputs(d: Design): string {
     .sort()
     .join(',');
   return `${kinds}|${plans}`;
+}
+
+/** Grown boards that stand at (or, on tabs and slots, just in from) their parent's edge and may be cut to meet a neighbour. */
+const meetsNeighbour = (d: Design, c: Connection) => c.grown && !!d.panels[c.b.panelId] && !c.span && c.kind !== 'lean' && !isDividerOffset(d, c);
+
+/**
+ * Walls beside a wall turned off square (`Connection.slant`): each of the two ends on the line where their outer faces
+ * meet, as two faces of a shape do, so they are joined there along their whole height: the wall beside a leaning one
+ * gets a slanted side, and two that lean the same way both do. (The owner, 25 December 2026: until now they stayed
+ * rectangles, so a wall turned in cut through its neighbours' face and one turned out left the corner open.)
+ */
+function mitreWalls(d: Design) {
+  for (const id of d.order) if (d.panels[id]?.mitre) delete d.panels[id].mitre;
+  const turned = (c: Connection) => !!c.slant && !squareUp(c.angle);
+  const walls = Object.values(d.connections).filter((c) => meetsNeighbour(d, c));
+  if (!walls.some(turned)) return;
+  const frameOf = (c: Connection) => growFrame(d.panels[c.a.panelId], c.a.edge, c.angle, c.dir, tOf(d, c.a.panelId), seatingOf(c.kind, c.angle), c.offset, tOf(d, c.b.panelId));
+  // where a wall's outer face meets the other's, across the wall: at its foot and at its top
+  const across = (c: Connection, n: Connection): [number, number] | null => {
+    const f = frameOf(c), g = frameOf(n), N = frameNormal(g);
+    const kx = v3dot(f.u, N), ky = v3dot(f.v, N), k0 = v3dot(v3sub(g.o, f.o), N);
+    return Math.abs(kx) < 1e-3 ? null : [k0 / kx, (k0 - ky * d.panels[c.b.panelId].h) / kx];
+  };
+  // the stretch of its edge a wall covers before it is cut to meet the next
+  const spanAt = (c: Connection, w: number) => (c.trayId ? insetSpan(d, d.panels[c.a.panelId], c.a.edge, c.offset, c.trayId) : null) ?? [0, w];
+  type Cut = { id: string; by: [number, number] };
+  let meets: { ends: Cut; starts: Cut }[] = [];
+  for (const c of walls) {
+    const parent = d.panels[c.a.panelId], e = findEdge(parent, c.a.edge), nb = edgeNeighbours(parent, c.a.edge);
+    if (!e || !nb || isCurveKey(e.key)) continue;
+    const n = walls.find((x) => x !== c && x.a.panelId === parent.id && x.dir === c.dir && findEdge(parent, x.a.edge)?.key === nb[1].key);
+    // (an outside corner only: at an inside one the walls run past each other)
+    if (!n || (!turned(c) && !turned(n)) || insideAngle(parent, e, nb[1], false) === null) continue;
+    const end = across(c, n), start = across(n, c);
+    if (!end || !start) continue;
+    const w = segLength(e), s1 = spanAt(c, w)[1], s0 = spanAt(n, segLength(nb[1]))[0];
+    meets.push({ ends: { id: c.b.panelId, by: [end[0] - s1, end[1] - s1] }, starts: { id: n.b.panelId, by: [s0 - start[0], s0 - start[1]] } });
+  }
+  // a wall whose two sides would cross, or leave next to nothing at its foot or its top, meets neither neighbour
+  const least = (id: string) => {
+    const e = meets.find((m) => m.ends.id === id)?.ends.by ?? [0, 0], s = meets.find((m) => m.starts.id === id)?.starts.by ?? [0, 0];
+    return d.panels[id].w + Math.min(e[0] + s[0], e[1] + s[1]);
+  };
+  for (;;) {
+    const thin = meets.flatMap((m) => [m.ends.id, m.starts.id]).find((id) => least(id) < Math.max(MIN_PANEL, 4 * tOf(d, id)));
+    if (!thin) break;
+    meets = meets.filter((m) => m.ends.id !== thin && m.starts.id !== thin);
+  }
+  const put = (x: Cut, side: 's' | 'e') => {
+    if (x.by.every((k) => Math.abs(k) < 1e-6)) return;
+    const p = d.panels[x.id];
+    p.mitre = { s: p.mitre?.s ?? [0, 0], e: p.mitre?.e ?? [0, 0], [side]: x.by };
+  };
+  for (const m of meets) put(m.ends, 'e'), put(m.starts, 's');
+}
+
+/** A corner between two walls cut to meet (`Panel.mitre`): fingers where its angle takes them, else tabs, unless the student picked its joint. */
+function fitMitredCorner(d: Design, c: Connection) {
+  const A = d.panels[c.a.panelId], B = d.panels[c.b.panelId];
+  if (c.grown || c.picked || !(A?.mitre || B?.mitre) || c.a.edge === FACE || c.b.edge === FACE) return;
+  if ((c.pref ?? c.kind) !== 'finger') return;
+  const fit = findEdge(A, c.a.edge) && findEdge(B, c.b.edge) ? cornerFit(A, c.a.edge, B, c.b.edge) : null;
+  if (fit) (c.pref = 'finger'), (c.kind = slantFingers(cornerAngle(fit)) ? 'finger' : 'tabslot');
 }
 
 function solveOnce(d: Design) {
@@ -292,6 +360,7 @@ function solveOnce(d: Design) {
     },
     (a, b) => Object.values(d.connections).find((x) => !x.grown && ((x.a.panelId === a && x.b.panelId === b) || (x.a.panelId === b && x.b.panelId === a)))?.kind,
   );
+  mitreWalls(d);
   // dividers find their ends on the boards around them (milestone 44)
   reconcileDividers(d);
   // placed panels (milestone 28) follow their host: hosts first, in the same pass as grown panels (a host may be grown)
@@ -327,17 +396,24 @@ function solveOnce(d: Design) {
       // the parent edge is gone (a vertex was deleted): keep the panel where it was, flagged
       if (!findEdge(parent, c.a.edge)) continue;
       const ok = pairKinds(d, c);
-      fitKind(c, ok, designKind(d, 'base', ok, matOf(d, child.id).kind));
+      // (a leaning board of a template, or of a design from before the slant joints, stays as it was held)
+      const fits = c.slant || squareUp(c.angle) ? ok : ok.filter((k) => k !== 'finger' && k !== 'tabslot');
+      fitKind(c, fits, designKind(d, 'base', fits, matOf(d, child.id).kind));
+      // turned off square it is joined at the edge itself; upright again, tabs and slots stand in from it as before
+      if (c.slant && !c.trayId && !isDividerOffset(d, c)) {
+        if (c.kind === 'finger' || (c.kind === 'tabslot' && !squareUp(c.angle))) c.offset = 0;
+        else if (c.kind === 'tabslot' && c.offset === 0) c.offset = defaultOffset(d, c.kind, parent.id);
+      }
       // a tray wall changed so its net lies flat; a tray wall stands in by its joint's own offset
       if (c.trayId) fixKind(d, c);
       // a fold cut so the net fits its sheet, or where the student asked (milestone 69)
       applyCut(d, c);
-      if (c.trayId) c.offset = defaultOffset(d, c.kind, parent.id);
+      if (c.trayId) c.offset = defaultOffset(d, c.kind, parent.id, c.angle);
       // part of the edge (a partial width); a tray wall standing in from the edge spans the inset ring's edge, so
       // its ends meet its neighbours' instead of running past them (QA 2026-11-20 J-a: with tabs and slots into
       // the base, the walls stood 3 mm in at full length, crossed at the corners and became half-laps)
       const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : (c.span ?? seatSpan(d, parent, c));
-      child.frame = spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind), c.offset, span, tOf(d, child.id));
+      child.frame = spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind, c.angle), c.offset, span, tOf(d, child.id));
       const [s0, s1] = spanOf(parent, c.a.edge, span);
       child.w = s1 - s0;
       child.h = Math.max(child.h, MIN_PANEL);
@@ -379,6 +455,7 @@ function solveOnce(d: Design) {
       fitKind(c, ok, choiceFor(d, c, ok, ownerMaterial(d, c).kind));
       // a tray corner made a fold so a wall lies flat beside its neighbour
       if (c.trayId || c.hingeOf) fixKind(d, c);
+      fitMitredCorner(d, c);
     }
     const g = connectionGeom(d as Design, c as Connection);
     if (g) {
@@ -1028,12 +1105,15 @@ export type GrowOpts = {
   pref?: ConnectionKind;
   /** Part of the parent edge to stand on ([s0, s1] mm from its start); absent: the whole edge. */
   span?: [number, number] | null;
+  /** Made by hand (`Connection.slant`): off square, it is joined as a corner of that angle. */
+  slant?: boolean;
   /** The new panel's outline (wall corners and inserts), e.g. trimmed to its neighbours. */
   sketch?: WallSketch | null;
 };
 
 /** Default distance from the edge for a tab-and-slot wall: leaves a safe web outside its slots. */
-export function defaultOffset(d: Design, kind: ConnectionKind, parentId?: string): number {
+export function defaultOffset(d: Design, kind: ConnectionKind, parentId?: string, angle = 90): number {
+  if (!squareUp(angle)) return 0;
   // the parent's material: the web is left in it, outside its slots
   const m = parentId ? matOf(d, parentId) : d.material;
   // the slots grow by half the clearance: the web outside them stays at least the material's minimum
@@ -1044,7 +1124,7 @@ export function growPanel(d: Design, parentId: string, edgeArg: EdgeArg, opts: G
   const parent = d.panels[parentId];
   const edge = ek(edgeArg);
   if (!parent || !findEdge(parent, edge) || isCurveKey(edge)) return null;
-  const offset = opts.offset ?? defaultOffset(d, opts.kind, parentId);
+  const offset = opts.offset ?? defaultOffset(d, opts.kind, parentId, opts.angle);
   const L = edgeLength(parent, edge);
   const partial = opts.span && spanOf(parent, edge, opts.span)[1] - spanOf(parent, edge, opts.span)[0] < L - 1e-6 ? spanOf(parent, edge, opts.span) : null;
   if (offset === 0) {
@@ -1060,7 +1140,7 @@ export function growPanel(d: Design, parentId: string, edgeArg: EdgeArg, opts: G
     w: partial ? partial[1] - partial[0] : L,
     h: Math.max(MIN_PANEL, opts.height),
     sketch: { kind: 'wall', ...(opts.sketch ? plain({ corners: opts.sketch.corners, inserts: opts.sketch.inserts }) : {}) },
-    frame: spanFrame(parent, edge, opts.angle, opts.dir, tOf(d, parentId), seatingOf(opts.kind), offset, partial),
+    frame: spanFrame(parent, edge, opts.angle, opts.dir, tOf(d, parentId), seatingOf(opts.kind, opts.angle), offset, partial),
     details: [],
     // a grown board takes its parent's material
     ...(parent.material ? { material: parent.material } : {}),
@@ -1086,6 +1166,7 @@ export function growPanel(d: Design, parentId: string, edgeArg: EdgeArg, opts: G
     flap: null,
     foldDir: opts.dir === 'up' ? 'valley' : 'mountain',
     ...(partial ? { span: [partial[0], partial[1]] as [number, number] } : {}),
+    ...(opts.slant ? { slant: true as const } : {}),
   };
   solve(d);
   // an angled plywood panel is held by side walls: connect to any that are there
@@ -2670,6 +2751,8 @@ export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | '
   radius?: number | null;
   /** A band's pattern and density (milestone 63); null: automatic. */
   bend?: Connection['bend'] | null;
+  /** The angle was set by hand (`Connection.slant`). */
+  slant?: true;
 };
 
 export function setConnection(d: Design, connectionId: string, patch: ConnPatch) {
@@ -2678,10 +2761,13 @@ export function setConnection(d: Design, connectionId: string, patch: ConnPatch)
   if (patch.angle !== undefined && c.grown) {
     c.angle = patch.angle;
     fitKind(c, pairKinds(d, c));
+    // turned by hand: joined and met as a corner of a shape (`Connection.slant`)
+    if (patch.slant) c.slant = true;
   }
   if (patch.kind) {
     const allowed = pairKinds(d, c);
     if (allowed.includes(patch.kind)) {
+      if (c.grown && !squareUp(c.angle) && (patch.kind === 'finger' || patch.kind === 'tabslot')) c.slant = true;
       applyKind(d, c, patch.kind, patch.offset !== undefined);
       c.auto = false;
       // set by hand: a change of material keeps it (milestone 135)
@@ -2729,7 +2815,7 @@ function applyKind(d: Design, c: Connection, kind: ConnectionKind, keepOffset = 
     if (c.why) c.why = 'joint.why.yours';
   }
   if (c.grown && c.kind !== 'tabslot' && !keepOffset && c.offset > 0 && !isDividerOffset(d, c)) c.offset = 0;
-  if (c.grown && c.kind === 'tabslot' && c.offset === 0) c.offset = defaultOffset(d, 'tabslot', c.a.panelId);
+  if (c.grown && c.kind === 'tabslot' && c.offset === 0) c.offset = defaultOffset(d, 'tabslot', c.a.panelId, c.angle);
 }
 
 /**

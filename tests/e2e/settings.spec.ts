@@ -1,7 +1,7 @@
 // The settings card on a short stage (milestone 27) and design-wide joints the
 // material does not allow (milestone 26).
 import { test, expect, type Page } from '@playwright/test';
-import { openSettings, startTemplate, pickMaterial } from './util';
+import { openSettings, startTemplate, pickMaterial, pickJoint } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -79,7 +79,7 @@ test('milestone 26: a design-wide joint the new material does not allow is named
     cf.store.getState().select(null);
   });
   await openSettings(page, 'joints');
-  await page.getByTestId('joints-corner').selectOption('finger');
+  await pickJoint(page, 'joints-corner', 'finger');
   await expect(page.getByTestId('joints-corner-inactive')).toHaveCount(0);
   // switch to card in the drawer
   await page.getByTestId('settings-head-material').click();
@@ -90,14 +90,13 @@ test('milestone 26: a design-wide joint the new material does not allow is named
   await expect(note).toBeVisible();
   await expect(note).toContainText('Finger joint does not work on card');
   await expect(note).toContainText('plywood');
-  const used = await page.getByTestId('joints-corner').inputValue();
-  await expect(note).toContainText(await page.getByTestId('joints-corner').locator(`option[value="${used}"]`).innerText());
+  await expect(note).toContainText(await page.getByTestId('joints-corner').locator('.joint-now-name').innerText());
   expect((await design(page)).joints).toEqual({ plywood: { corner: 'finger' } });
   // back to plywood: fingers again, no note
   await page.getByTestId('open-drawer').click();
   await page.getByTestId('drawer-mat-ply-3').click();
   await page.getByTestId('drawer-close').click();
   await expect(page.getByTestId('joints-corner-inactive')).toHaveCount(0);
-  await expect(page.getByTestId('joints-corner')).toHaveValue('finger');
+  await expect(page.getByTestId('joints-corner')).toHaveAttribute('data-value', 'finger');
   expect(errors).toEqual([]);
 });

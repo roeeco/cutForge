@@ -47,7 +47,7 @@ test('vertical slice', async ({ page }) => {
   await page.getByTestId('grow-from-0').click();
   await expect(page.getByTestId('edgebar')).toBeVisible();
   await setNum(page, 'grow-height', '50');
-  await expect(page.getByTestId('grow-kind')).toHaveValue('finger');
+  await expect(page.getByTestId('grow-kind')).toHaveAttribute('data-value', 'finger');
   await page.getByTestId('grow-go').click();
   await expect(page.getByTestId('panel-hinge-field')).toBeVisible();
   d = await state(page);

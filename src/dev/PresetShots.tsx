@@ -3,6 +3,7 @@
 // kept), and `tools/render-presets.mjs` drives it through `window.__presetShots`:
 //   list(matId)       every card the welcome screen lists on that board, the kinds its Kind switch can show (a word
 //                     away, and a word away from those), Guided's things and the missions, each with its file name
+//   joints(matId)     the joint menu's pictures: each kind that board makes, on a small pair of boards
 //   shot(matId, key, quality, steps)  that one, as a 420 × 280 WebP data URL (quality 0 to 1, 0.9 unless said;
 //                     steps: how many levels of see-through it keeps, all unless said)
 // Each preset is drawn at its own sizes (its structure's defaults, a variant's or a style's own), as the owner asked
@@ -10,7 +11,7 @@
 // lock, a tuck from either panel, flaps) is drawn twice side by side, from above and from below, so kinds that differ
 // only underneath show how they fold.
 import { useEffect, useState } from 'react';
-import { Preview3D } from '../views/Preview3D';
+import { Preview3D, type Apart } from '../views/Preview3D';
 import { profileById } from '../model/boards';
 import type { Design } from '../model/types';
 import type { Params } from '../templates/types';
@@ -19,17 +20,21 @@ import { catalogueMissions, entryChoice, guidedCan, guidedEntries, plyCardOf, CA
 import { styleById } from '../templates/styles';
 import { guidedDesign } from '../templates/guidedDesigns';
 import { startMission } from '../easy/missions';
+import { jointShots, type JointShot } from './jointDesigns';
 
 const W = 420, H = 280, SCALE = 2;
 
 /** `key` as `presetManifest.ts` names it, `file` as `public/presets/<material>/` does. */
 type Item = { key: string; file: string };
 
+/** The joint menu's pictures, by material and key: the view and how far its boards are drawn apart. */
+const jointLook = new Map<string, JointShot>();
+
 /** The designs `list` found, by material and key, for `shot` to draw. */
 const made = new Map<string, () => Design>();
 
 type View = readonly [number, number, number];
-type Shown = { d: Design; view: View; half: boolean; shadow: number };
+type Shown = { d: Design; view: View; half: boolean; shadow: number; apart?: Apart };
 const ABOVE: View = [1, 1, 1], BELOW: View = [1, -2, 1];
 
 let setShown: ((s: Shown | null) => void) | null = null;
@@ -134,6 +139,15 @@ function list(matId: string): Item[] {
   return out;
 }
 
+/** Every joint kind that board makes, each on a small pair of boards (the joint menu's pictures: `jointDesigns.ts`). */
+function joints(matId: string): Item[] {
+  return Object.entries(jointShots(profileById(matId)!)).map(([k, j]) => {
+    made.set(`${matId}|joint:${k}`, () => j.d);
+    jointLook.set(`${matId}|joint:${k}`, j);
+    return { key: `joint:${k}`, file: `${k}.webp` };
+  });
+}
+
 /** Is this a carton with a bottom that closes (its kinds differ underneath: a snap lock, a crash lock, a tuck from either panel)? */
 function hasBottom(d: Design): boolean {
   const t = d.template;
@@ -163,7 +177,8 @@ async function shot(matId: string, key: string, quality = 0.9, steps = 0, shadow
   c.height = H;
   const g = c.getContext('2d')!;
   const two = hasBottom(d);
-  if (!(await draw({ d, view: ABOVE, half: two, shadow }, g, 0, two ? W / 2 : W))) return null;
+  const joint = jointLook.get(`${matId}|${key}`);
+  if (!(await draw({ d, view: joint?.view ?? ABOVE, half: two, shadow, apart: joint?.apart }, g, 0, two ? W / 2 : W))) return null;
   if (two && !(await draw({ d, view: BELOW, half: true, shadow }, g, W / 2, W / 2))) return null;
   if (steps > 1) lighten(g, steps);
   return c.toDataURL('image/webp', quality);
@@ -179,7 +194,7 @@ function lighten(g: CanvasRenderingContext2D, steps: number) {
   g.putImageData(img, 0, 0);
 }
 
-(window as unknown as { __presetShots: unknown }).__presetShots = { list, shot };
+(window as unknown as { __presetShots: unknown }).__presetShots = { list, joints, shot };
 
 export function PresetShots() {
   const [s, setS] = useState<Shown | null>(null);
@@ -193,7 +208,7 @@ export function PresetShots() {
   const w = (s?.half ? W / 2 : W) * SCALE;
   return (
     <div className="preset-shot" style={{ width: w, height: H * SCALE, background: 'transparent' }} data-ready={!!setShown}>
-      <Preview3D design={s?.d ?? null} bare dpr={1} view={s?.view ?? ABOVE} shadow={s?.shadow ?? 1} />
+      <Preview3D design={s?.d ?? null} bare dpr={1} view={s?.view ?? ABOVE} shadow={s?.shadow ?? 1} apart={s?.apart} />
     </div>
   );
 }

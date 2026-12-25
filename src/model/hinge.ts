@@ -10,7 +10,7 @@
 import type { ConnectionKind, Design } from './types';
 import type { GrowDir } from './frame';
 import { edgeLength, growFrame, toWorld } from './frame';
-import { connectionsFor, matOf } from './materials';
+import { connectionsFor, matOf, slantCut } from './materials';
 import { defaultOffset, hasSideWalls, seatingOf } from './ops';
 import type { EdgeArg } from './edges';
 
@@ -49,6 +49,7 @@ export type HingeZone = 'ok' | 'support' | 'bad';
 export type HingeReason = 'onPanel' | 'flat' | 'floor' | 'outward' | 'needsWalls';
 export type HingeCheck = {
   zone: HingeZone;
+  /** (Set too where a board is joined well at its edge but, as `lean`, side walls would have to hold it.) */
   reason?: HingeReason;
   /** Connections that work at this angle (empty when nothing does). */
   kinds: ConnectionKind[];
@@ -78,9 +79,12 @@ export function checkHinge(d: Design, parentId: string, edge: EdgeArg, h: number
   const note = (reason: HingeReason, sideWalls = false): HingeCheck => ({ zone: 'support', reason, kinds, blocking: false, sideWalls });
   if (Math.abs(x - 180) < 0.5) return note('flat');
   if (isSquare(x) || m.kind !== 'plywood') return { zone: 'ok', kinds, blocking: false, sideWalls: false };
-  // plywood off 90°: square-cut slots only hold it from side walls standing over the parent
+  // side walls standing over the parent can hold a plywood board that leans in, in slanted slots (`lean`)
+  const byWalls = leansInward(x) && !hasSideWalls(d, parentId, edge, dir);
+  // plywood off 90° joins as a corner of that angle does (the owner, 25 December 2026): fingers, or tabs and slots
+  if (slantCut(angle)) return { zone: 'ok', kinds, blocking: false, sideWalls: byWalls, ...(byWalls ? { reason: 'needsWalls' as const } : {}) };
   if (!leansInward(x)) return note('outward');
-  return hasSideWalls(d, parentId, edge, dir) ? { zone: 'ok', kinds, blocking: false, sideWalls: false } : note('needsWalls', true);
+  return byWalls ? note('needsWalls', true) : { zone: 'ok', kinds, blocking: false, sideWalls: false };
 }
 
 /** Would the new panel dip below the floor (world y = 0)? */
@@ -88,12 +92,14 @@ function belowFloor(d: Design, parentId: string, edge: EdgeArg, angle: number, d
   const parent = d.panels[parentId];
   const m = matOf(d, parentId), t = m.thickness;
   const kind = connectionsFor(m, Math.abs(angle - 90) < EPS ? 90 : angle)[0];
-  const f = growFrame(parent, edge, angle, dir, t, seatingOf(kind), defaultOffset(d, kind, parentId));
+  const f = growFrame(parent, edge, angle, dir, t, seatingOf(kind, angle), defaultOffset(d, kind, parentId, angle));
   const w = edgeLength(parent, edge);
   let lo = Infinity;
   for (const [px, py] of [[0, 0], [w, 0], [w, height], [0, height]])
     for (const z of [0, t]) lo = Math.min(lo, toWorld(f, px, py, z)[1]);
-  return lo < -0.05;
+  // (cut square, the ends of slanted fingers and tabs stand proud of the parent's far face, by less than a thickness)
+  const proud = Math.abs(angle - 90) >= EPS && (kind === 'finger' || kind === 'tabslot') ? t : 0;
+  return lo < -proud - 0.05;
 }
 
 /**
@@ -106,4 +112,54 @@ export function snapHinge(raw: number, fine = false): number {
   if (!fine && Math.abs(x - m45) <= 3) return norm360(m45);
   const step = fine ? 1 : 5;
   return norm360(Math.round(x / step) * step);
+}
+
+/**
+ * Turn a panel on its hinge from `from` toward `to` (degrees, counted on past 0 and 360), as a real one turns: it stops
+ * where it meets the parent or the floor and does not pass through to the far side. A panel already where it cannot be
+ * goes straight to `to`, if that is a place it can.
+ */
+export function turnHinge(from: number, to: number, zoneAt: (h: number) => HingeZone): { at: number; stopped: boolean } {
+  const bad = (h: number) => zoneAt(norm360(h)) === 'bad';
+  if (bad(from)) return bad(to) ? { at: from, stopped: true } : { at: to, stopped: false };
+  const way = Math.sign(to - from);
+  let at = from;
+  while (way) {
+    const next = way > 0 ? Math.min(to, Math.floor(at + EPS) + 1) : Math.max(to, Math.ceil(at - EPS) - 1);
+    if (bad(next)) return { at, stopped: true };
+    at = next;
+    if (Math.abs(at - to) < EPS) break;
+  }
+  return { at: to, stopped: false };
+}
+
+export type HingeRun = { a0: number; a1: number; zone: HingeZone };
+
+/** The whole turn, 0–360°, as runs of what can be built, each end found to half a degree. */
+export function hingeRuns(zoneAt: (h: number) => HingeZone): HingeRun[] {
+  const STEP = 5;
+  const runs: HingeRun[] = [];
+  const add = (a0: number, a1: number, zone: HingeZone) => {
+    const last = runs[runs.length - 1];
+    if (last?.zone === zone) last.a1 = a1;
+    else if (a1 > a0) runs.push({ a0, a1, zone });
+  };
+  for (let a = 0; a < 360; a += STEP) {
+    // (a zone one angle wide, like flat at 180°, is passed over)
+    const z0 = zoneAt(a + 0.6), z1 = zoneAt(a + STEP - 0.6);
+    if (z0 === z1) {
+      add(a, a + STEP, z0);
+      continue;
+    }
+    let lo = a + 0.6, hi = a + STEP - 0.6;
+    while (hi - lo > 0.5) {
+      const mid = (lo + hi) / 2;
+      if (zoneAt(mid) === z0) lo = mid;
+      else hi = mid;
+    }
+    const at = Math.round(lo + hi) / 2;
+    add(a, at, z0);
+    add(at, a + STEP, z1);
+  }
+  return runs;
 }

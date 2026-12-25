@@ -1,6 +1,6 @@
 // Milestone 2 flows through the UI: closing seams, dividers with half-laps,
 // a leaning plywood panel held by side walls, and a folded card tray.
-import { setNum, drawBoard, pickMaterial, unfold } from './util';
+import { setNum, drawBoard, pickMaterial, unfold, pickJoint } from './util';
 import { test, expect, type Page } from '@playwright/test';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
@@ -24,7 +24,7 @@ async function grow(page: Page, base: string, edge: number, height: number, angl
   await page.getByTestId(`grow-from-${edge}`).click();
   await page.getByTestId(`grow-angle-${angle}`).click();
   await setNum(page, 'grow-height', String(height));
-  if (kind) await page.getByTestId('grow-kind').selectOption(kind);
+  if (kind) await pickJoint(page, 'grow-kind', kind);
   await page.getByTestId('grow-go').click();
 }
 
@@ -91,11 +91,15 @@ test('plywood organiser: closing finger seams, dividers, half-laps', async ({ pa
   expect(await issues(page)).toBe('');
 });
 
-test('leaning plywood panel needs side walls', async ({ page }) => {
+test('a plywood board held in slots at an angle needs side walls', async ({ page }) => {
   const base = await start(page, 'ply-3', 100, 80);
   await select(page, base);
   await page.getByTestId('grow-from-0').click();
   await page.getByTestId('grow-angle-30').click();
+  // (at 30° it takes tabs and slots in the base, which need no walls: 25 December 2026)
+  await expect(page.getByTestId('grow-kind')).toHaveAttribute('data-value', 'tabslot');
+  await expect(page.getByTestId('lean-needs-walls')).toHaveCount(0);
+  await pickJoint(page, 'grow-kind', 'lean');
   await expect(page.getByTestId('lean-needs-walls')).toContainText('An angled panel needs a side wall to hold it');
   // a note, not an error: it can still be grown (the export check flags it), or held with side walls
   await expect(page.getByTestId('grow-go')).toBeEnabled();

@@ -23,6 +23,8 @@ const quality = Number(arg('quality', '0.9'));
 const steps = Number(arg('steps', '0'));
 // how dark the floor's soft shadow is (0: none): the shadow is most of a picture's bytes
 const shadow = Number(arg('shadow', '1'));
+// the joint menu's pictures instead (public/joints): --joints --mat card-0.5,corr-4,ply-3 --out public/joints
+const joints = process.argv.includes('--joints');
 if (!out) {
   console.error('--out <folder> is required');
   process.exit(1);
@@ -30,7 +32,8 @@ if (!out) {
 
 // the installed Chrome by default (--channel chromium for Playwright's own, once downloaded)
 const channel = arg('channel', 'chrome');
-const browser = await chromium.launch({ channel: channel === 'chromium' ? undefined : channel, args: ['--enable-webgl', '--ignore-gpu-blocklist'] });
+const executablePath = process.env.PW_CHROMIUM_PATH;
+const browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: channel === 'chromium' ? undefined : channel }), args: ['--enable-webgl', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
 await page.goto(`${url}/?presetshots`);
 await page.waitForFunction(() => !!window.__presetShots && document.querySelector('.preset-shot canvas'));
@@ -38,7 +41,7 @@ let n = 0;
 for (const mat of mats) {
   const dir = join(out, mat);
   mkdirSync(dir, { recursive: true });
-  const items = await page.evaluate((m) => window.__presetShots.list(m), mat);
+  const items = await page.evaluate(([m, j]) => (j ? window.__presetShots.joints(m) : window.__presetShots.list(m)), [mat, joints]);
   for (const it of items) {
     if (keys && !keys.includes(it.key)) continue;
     const data = await page.evaluate(([m, k, q, a, sh]) => window.__presetShots.shot(m, k, q, a, sh), [mat, it.key, quality, steps, shadow]);

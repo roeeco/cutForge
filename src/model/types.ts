@@ -226,6 +226,12 @@ export type Panel = {
    */
   reach?: { s?: number; e?: number };
   /**
+   * Derived (re-made by `solve`): a wall whose neighbour, or itself, is turned off square (`Connection.slant`): how far
+   * its two sides move out so that they end on the line where the two walls' outer faces meet, at its foot and its top
+   * (`s` its start, `e` its end; less than 0 is in).
+   */
+  mitre?: { s: [number, number]; e: [number, number] };
+  /**
    * The board's own material (a profile id: one of `Design.materials`, or a
    * built-in one). Absent: the working material (`Design.material`).
    */
@@ -578,6 +584,12 @@ export type Connection = {
   why?: string;
   /** Milestone 125: the student picked this joint's kind; a change of material keeps it. */
   picked?: true;
+  /**
+   * A grown board turned by hand (the owner, 25 December 2026): off square, plywood joins at the parent's edge as a corner
+   * of that angle does in Build from boards, and it and the walls beside it are cut to the line where they meet. Absent
+   * (a design made before, a template's leaning board): held in slots or glued, as it was.
+   */
+  slant?: true;
   /** Milestone 123: the edge of the face graph this seam was made from (`EdgeKey`). */
   src?: string;
 };

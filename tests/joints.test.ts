@@ -101,12 +101,15 @@ describe('folds and glue flaps (card and corrugated)', () => {
     expect(validate(d)).toEqual([]);
   });
 
-  it('folds and glue flaps are offered at angles; slots only at 90°', () => {
+  it('folds and glue flaps are offered at angles; on card, slots only at 90°; on plywood, what a corner of that angle takes', () => {
     expect(connectionsFor(CARD, 45)).toEqual(['fold', 'glue', 'lock']);
     expect(connectionsFor(CARD, 90)).toContain('tabslot');
     // a living hinge (milestone 63) at every angle, never the default
-    expect(connectionsFor(PLY, 30)).toEqual(['lean', 'butt', 'fold']);
-    expect(connectionsFor(PLY, 120)).toEqual(['butt', 'fold']);
+    expect(connectionsFor(PLY, 20)).toEqual(['lean', 'butt', 'fold']);
+    expect(connectionsFor(PLY, 30)).toEqual(['tabslot', 'lean', 'butt', 'fold']);
+    expect(connectionsFor(PLY, 60)).toEqual(['finger', 'tabslot', 'lean', 'butt', 'fold']);
+    expect(connectionsFor(PLY, 120)).toEqual(['finger', 'tabslot', 'butt', 'fold']);
+    expect(connectionsFor(PLY, 160)).toEqual(['butt', 'fold']);
     expect(connectionsFor(PLY, 90)).toEqual(['finger', 'tabslot', 'butt', 'fold']);
   });
 

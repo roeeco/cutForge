@@ -9,7 +9,7 @@ const SAYS = {
   he: { tuck: 'לשונית התחיבה היא חמישית מעומק הקופסה', snap: 'הדשים הגדולים מגיעים לשלושה רבעים מהעומק' },
 };
 
-test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
+test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
 
 for (const lang of ['en', 'he'] as const)
   test(`a carton's ends say how their flaps are sized (${lang})`, async ({ page }) => {

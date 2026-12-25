@@ -18,6 +18,7 @@ import { fmtNum } from '../i18n';
 import { groupKindWhy } from '../easy/jointWhy';
 import { useKindWhys } from './useKindWhys';
 import { KindWhyNote } from './KindWhyNote';
+import { JointMenu } from './JointMenu';
 import { TemplateSection, templateSummary } from './TemplateUI';
 import { PresetEditor, presetSummary } from './PresetEditor';
 import { useMaterialEdit } from './MaterialDrawer';
@@ -315,21 +316,7 @@ function GroupKindSelect({ d, group, label, mixed, onChoose }: { d: Design; grou
   const whys = useKindWhys(d, kinds, (k) => groupKindWhy(d, group, k), group);
   return (
     <>
-      <div className="field">
-        <label htmlFor={`joints-${group}`}>{label}</label>
-        <select id={`joints-${group}`} value={shown ?? ''} onChange={(e) => e.target.value && onChoose(e.target.value as ConnectionKind)} data-testid={`joints-${group}`} data-mixed={shown === undefined || undefined}>
-          {shown === undefined && (
-            <option value="" disabled>
-              {mixed}
-            </option>
-          )}
-          {kinds.map((k) => (
-            <option key={k} value={k} disabled={!!whys[k]} data-testid={`joints-${group}-${k}`}>
-              {t(`conn.${k}` as 'conn.fold')}
-            </option>
-          ))}
-        </select>
-      </div>
+      <JointMenu board={d.material.kind} value={shown ?? null} kinds={kinds} name={(k) => t(`conn.${k}` as 'conn.fold')} whys={whys} label={label} mixed={mixed} onChange={onChoose} again testId={`joints-${group}`} />
       <KindWhyNote whys={whys} label={(k) => t(`conn.${k}` as 'conn.fold')} testId={`joints-${group}-why`} />
     </>
   );

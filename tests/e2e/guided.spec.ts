@@ -10,7 +10,7 @@ const GUIDED = (lang: 'en' | 'he') => ({
   origins: ['http://localhost:5199'].map((origin) => ({
     origin,
     localStorage: [
-      { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided', guidedPreview: true }) },
+      { name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided', guidedPreview: true }) },
       { name: 'cutforge.lang', value: lang },
     ],
   })),

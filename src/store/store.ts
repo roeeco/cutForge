@@ -27,6 +27,7 @@ import { connectionsFor, matOf, MATERIALS } from '../model/materials';
 import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve, updateDetail, updateLine } from '../model/ops';
 import { boxCardOf } from '../model/trays';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
+import { familyOf, markGrowTourSeen, practiceDesign } from '../tour/practice';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
 import { sizeByTemplate } from '../templates/sizeByTemplate';
@@ -228,7 +229,9 @@ export type CloseAs = 'liftoff' | 'hinged' | 'fixed' | `style:${ClosureStyle}`;
 export type Pending = { kind: 'shape' | 'panel' | 'sculpt'; ids: string[]; panelId: string; base: Design; pastLen: number };
 
 /** The design autosave writes (milestone 92): while a draft waits for ✓, the design from before it, so a reload never keeps an unconfirmed draft. */
-export function designToSave(s: { design: Design; pending: Pending | null }): Design {
+export function designToSave(s: { design: Design; pending: Pending | null; tour?: TourState | null }): Design {
+  // (nor is the grow tutorial's practice board: a reload during it is back at the student's design)
+  if (s.tour?.home?.practice === s.design.id) return s.tour.home.design;
   return s.pending ? s.pending.base : s.design;
 }
 
@@ -460,7 +463,14 @@ function initialPrefs(): ViewPrefs {
 export type Step = 'shape' | 'details' | 'cut';
 
 /** The first-use tour (milestone 43): the step shown, and the design when it was entered (what the step compares with). Not saved. */
-export type TourState = { step: number; entry: Design };
+export type TourState = {
+  step: number;
+  entry: Design;
+  /** Which tour: the first-use one unless said, or the grow tutorial (`src/tour/grow.ts`). */
+  name?: 'grow';
+  /** The grow tutorial runs on a practice board (`practice`, its design's id): the student's own design and its history, to come back to. */
+  home?: { practice: string; design: Design } & Pick<EditorState, 'past' | 'future' | 'pastLabels' | 'futureLabels'>;
+};
 
 /** Set when the first-use tour was finished or ended (milestone 43). */
 export const TOUR_DONE_KEY = 'cutforge.tourDone';
@@ -843,6 +853,8 @@ type State = {
   tour: TourState | null;
   /** Start the tour: Workshop, a new blank plywood 3 mm design (as Start with Blank), the welcome screen closed, a known camera. */
   startTour: () => void;
+  /** Start the grow tutorial (`src/tour/grow.ts`): its welcome card, over the design as it is. The practice board comes with its first step. */
+  startGrowTour: () => void;
   tourNext: () => void;
   tourBack: () => void;
   /** Commit an immutable LayoutPreview (L1) in one undo step only when source object identity and mode still match. */
@@ -1283,15 +1295,43 @@ export const useStore = create<State>()((set, get) => ({
     set({ past: [], future: [], pastLabels: [], futureLabels: [], needsMaterial: false, view: '3d', tool: 'select', extrude: null, drawerOpen: false, exportOpen: false, tour: { step: 0, entry: get().design } });
     requestCamera(...TOUR_CAMERA);
   },
+  startGrowTour: () => {
+    if (get().pending) get().cancelPending();
+    if (get().txnBase) get().cancel();
+    if (get().view !== '3d') get().setView('3d');
+    set({ drawerOpen: false, exportOpen: false, extrude: null, edgePick: null, tour: { step: 0, entry: get().design, name: 'grow' } });
+  },
   tourNext: () => {
     const t = get().tour;
-    if (t) set({ tour: { step: t.step + 1, entry: get().design } });
+    if (!t) return;
+    if (t.name === 'grow' && t.step === 0) {
+      const { design, past, future, pastLabels, futureLabels } = get();
+      const own = t.home ?? { practice: '', design, past, future, pastLabels, futureLabels };
+      const board = practiceDesign(own.design.material, translate(get().lang, 'grow.tour.practice'));
+      get().replaceDesign(board);
+      set({ tour: { ...t, step: 1, entry: board, home: { ...own, practice: board.id } } });
+      return;
+    }
+    set({ tour: { ...t, step: t.step + 1, entry: get().design } });
   },
   tourBack: () => {
     const t = get().tour;
-    if (t) set({ tour: { step: Math.max(0, t.step - 1), entry: get().design } });
+    if (t) set({ tour: { ...t, step: Math.max(0, t.step - 1), entry: get().design } });
   },
   endTour: () => {
+    const t = get().tour;
+    if (t?.name === 'grow') {
+      markGrowTourSeen(familyOf((t.home?.design ?? get().design).material));
+      set({ tour: null });
+      // back to the student's own design as it was left, its undo steps too
+      if (t.home && t.home.practice === get().design.id) {
+        const { design, past, future, pastLabels, futureLabels } = t.home;
+        get().replaceDesign(design);
+        set({ past, future, pastLabels, futureLabels, tool: 'select' });
+        get().frameAll();
+      }
+      return;
+    }
     try {
       localStorage.setItem(TOUR_DONE_KEY, '1');
     } catch {
@@ -1567,7 +1607,8 @@ export const useStore = create<State>()((set, get) => ({
   },
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
-  replaceDesign: (d, needsMaterial = false) => set({ viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, boardCopy: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  // (a design opened in the middle of the grow tutorial ends it: that is what the student wants to work on now)
+  replaceDesign: (d, needsMaterial = false) => set({ ...(get().tour?.home ? { tour: null } : {}), viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, boardCopy: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {

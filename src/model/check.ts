@@ -279,6 +279,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     else if (!Number.isFinite(x.ext.s) || !Number.isFinite(x.ext.e)) delete x.ext;
   }
   // derived with ext
+  if (x.mitre !== undefined && !(isObj(x.mitre) && [x.mitre.s, x.mitre.e].every((v) => Array.isArray(v) && v.length === 2 && v.every((k) => Number.isFinite(k))))) delete x.mitre;
   if (x.reach !== undefined && (!isObj(x.reach) || [x.reach.s, x.reach.e].some((v) => v !== undefined && !Number.isFinite(v)))) delete x.reach;
   if (x.material !== undefined && typeof x.material !== 'string') fail(`${where}.material`, 'not a material id');
   if (x.place !== undefined) {
@@ -410,6 +411,7 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
   if (x.seam !== undefined && x.seam !== true) delete x.seam;
   if (x.why !== undefined && typeof x.why !== 'string') delete x.why;
   if (x.picked !== undefined && x.picked !== true) delete x.picked;
+  if (x.slant !== undefined && x.slant !== true) delete x.slant;
   if (x.flapTaper !== undefined && !(typeof x.flapTaper === 'number' && Number.isFinite(x.flapTaper) && x.flapTaper >= 0 && x.flapTaper < 1000)) delete x.flapTaper;
   if (x.flapTaperB !== undefined && !(typeof x.flapTaperB === 'number' && Number.isFinite(x.flapTaperB) && x.flapTaperB >= 0 && x.flapTaperB < 1000)) delete x.flapTaperB;
   for (const k of ['flapInset', 'flapInsetB'] as const) if (x[k] !== undefined && !(typeof x[k] === 'number' && Number.isFinite(x[k]) && x[k]! >= 0 && x[k]! < 1000)) delete x[k];

@@ -2,7 +2,7 @@
 // keeps in step with every edit, the stage's floating labels stay clear of
 // the cards, and the contextual card's controls keep their room.
 import { test, expect, type Page } from '@playwright/test';
-import { answerDialog, boardTool, startTemplate, pickMaterial } from './util';
+import { answerDialog, boardTool, startTemplate, pickMaterial, pickJoint } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -29,7 +29,7 @@ test('changing a joint redraws the panel and its highlight in 3D, as on the cut 
   expect(before.drawn).toBe(before.edges);
   // the joint to the base, from finger joints to tabs and slots
   await page.getByTestId('joints-advanced').click();
-  await page.getByTestId('conn-kind').first().selectOption('tabslot');
+  await pickJoint(page, 'conn-kind', 'tabslot');
   await expect.poll(async () => (await design(page)).connections[Object.keys(d.connections)[0]].kind).toBe('tabslot');
   // the slab has the new outline, and the whole of its new highlight is drawn (it used to keep the old one, or draw stray lines)
   await expect.poll(async () => (await edges(page))[front].edges).not.toBe(before.edges);

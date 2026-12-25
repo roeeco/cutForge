@@ -87,8 +87,10 @@ describe('edges of a polygon base', () => {
     expect(checkHinge(d, id, 'e2', 90, 40).zone).toBe('ok');
     expect(checkHinge(d, id, 'e2', 5, 40)).toMatchObject({ zone: 'bad', reason: 'onPanel' });
     expect(checkHinge(d, id, 'e2', 270, 40)).toMatchObject({ zone: 'bad', reason: 'floor' });
-    expect(checkHinge(d, id, 'e2', 60, 40)).toMatchObject({ zone: 'support', reason: 'needsWalls', sideWalls: true });
-    addSideWalls(d, id, 'e2', 60, 40);
-    expect(checkHinge(d, id, 'e2', 60, 40).zone).toBe('ok');
+    // plywood joins there at that angle; past what is cut for it, side walls hold it
+    expect(checkHinge(d, id, 'e2', 60, 40)).toMatchObject({ zone: 'ok', sideWalls: true });
+    expect(checkHinge(d, id, 'e2', 20, 40)).toMatchObject({ zone: 'support', reason: 'needsWalls', sideWalls: true });
+    addSideWalls(d, id, 'e2', 20, 40);
+    expect(checkHinge(d, id, 'e2', 20, 40)).toMatchObject({ zone: 'ok', sideWalls: false });
   });
 });
