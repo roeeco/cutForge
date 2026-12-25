@@ -8,6 +8,9 @@ import { v3dot, v3sub } from '../src/geom/v3';
 import { applyX, invertPoint, pointInPolygon } from '../src/geom/vec';
 import { addPrint, findPrint, fitPrint, netPlaces, newPrintAt, outerFace, piecePrints, printFlip, printUV } from '../src/model/prints';
 import { cutDesign, dielineIn, optimise } from '../src/templates/optimise';
+import { fillJob, filled, planFill } from '../src/model/fill';
+import { boardRings } from '../src/model/prints';
+import { CUSTOM_MATERIALS, SIZES, customPackages } from './customPackages';
 import { prepareExport } from '../src/export/prepare';
 import { sheetsToSvg } from '../src/export/svg';
 import type { Design, P2, Print } from '../src/model/types';
@@ -186,4 +189,53 @@ describe('pictures on an optimised dieline', () => {
     expect(svg).toContain('<clipPath');
     expect(findPrint(d, pid)!.print.of).toBeUndefined();
   });
+});
+
+describe('pictures on every kind of package made from blank', () => {
+  const m = CUSTOM_MATERIALS[1], size = SIZES[m.id][0].join('×');
+  const KEEP = ['hingedLid', 'liftOffLid', 'twoDividers', 'crossedDividers', 'header', 'slopedWalls', 'windowInBottom', 'twoBoxes', 'lShaped'];
+  for (const p of customPackages(m).filter((x) => KEEP.includes(x.kind) && x.name.includes(size)))
+    it(`${p.kind}: each board shows what it did, stronger or not`, () => {
+      const d = structuredClone(p.design), done = new Set<string>();
+      for (const id of d.order) {
+        const key = netPlaces(d, id)[0]?.copy.key;
+        if (!key || done.has(key)) continue;
+        done.add(key);
+        fitPrint(d, addPrint(d, id, newPrintAt(d, id, img, undefined, outerFace(d, id) ?? 'front'))!, 'piece');
+      }
+      let made = 0;
+      for (const [form, strong] of [['strip', []], ['strip', ['flaps', 'overlap']], ['net', []]] as const) {
+        const o = dielineIn(d, form, undefined, [...strong]);
+        if (!o.ok) continue;
+        made++;
+        const under = new Set(o.bottoms.values());
+        for (const id of d.order) {
+          if (under.has(id)) continue;
+          const P = d.panels[id], Q = o.design.panels[id], flip = v3dot(frameNormal(P.frame), frameNormal(Q.frame)) < 0 ? -1 : 1;
+          for (const [x, y] of [[0.5, 0.5], [0.15, 0.3], [0.8, 0.7]]) {
+            const q = { x: P.w * x, y: P.h * y };
+            if (!boardRings(d, id).some((r) => pointInPolygon(q, r))) continue;
+            const w = toLocal(Q.frame, toWorld(P.frame, q.x, q.y));
+            for (const side of [1, -1] as const) near(seen(d, id, q, side), seen(o.design, id, { x: w.x, y: w.y }, (side * flip) as 1 | -1), (3 * m.thickness + 0.5) / 100, `${form} ${strong} ${id} ${x},${y} ${side}`);
+          }
+        }
+      }
+      expect(made).toBeGreaterThan(0);
+    });
+});
+
+describe('pictures on a filled sheet', () => {
+  for (const mat of ['card-0.5', 'ply-3'])
+    it(`every copy has its picture (${mat})`, () => {
+      const { d, walls } = box(mat);
+      const pid = addPrint(d, walls[0], newPrintAt(d, walls[0], img, undefined, 'back'))!;
+      fitPrint(d, pid, 'contain');
+      if (mat === 'card-0.5') d.dieline = { use: 'optimised', form: 'strip' };
+      const one = prepareExport(cutDesign(d)).sheets.flatMap((s) => s.prints ?? []).length;
+      const plan = planFill(fillJob(d)!);
+      expect(plan.sets).toBeGreaterThan(1);
+      const all = prepareExport(cutDesign(filled(d, plan.sets))).sheets.flatMap((s) => s.prints ?? []);
+      expect(one).toBeGreaterThan(0);
+      expect(all).toHaveLength(one * plan.sets);
+    });
 });

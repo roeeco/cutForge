@@ -22,7 +22,7 @@ export function PrintsSection({ panelId, sectionId }: { panelId: string; section
   if (!p) return null;
   const prints = p.prints ?? [];
   return (
-    <Section id={sectionId} revealKey="pictures" className="prints-section" testId="prints-section" headTestId="prints-head" icon="image" title={t('print.title')} summary={prints.length ? String(prints.length) : t('base.none')} defaultOpen={prints.length > 0}>
+    <Section id={sectionId} revealKey="pictures" className="subsection prints-section" testId="prints-section" headTestId="prints-head" icon="image" title={t('print.title')} summary={prints.length ? String(prints.length) : t('base.none')} defaultOpen={prints.length > 0}>
       {prints.map((pr, i) => (
         <PrintRow key={pr.id} pr={pr} i={i} n={prints.length} open={sel === pr.id} panelId={panelId} />
       ))}

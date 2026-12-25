@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { justMade, makeMove, useMatePick, chooseMoveHost } from '../store/matePick';
 import { shown, useFeature } from '../easy/features';
-import type { MaterialKind, MotionSpec } from '../model/types';
+import type { Design, MaterialKind, MotionSpec } from '../model/types';
 import type { FastenerKind } from '../model/motionTypes';
 import { removeMotion } from '../model/motion';
 import { changeMove, MOVE_KINDS, motionOf, motionsOn, movableOn, moveKindOf, setSlideLength, whyNotMovable, type MoveKind } from '../model/moving';
@@ -108,6 +108,9 @@ function PlayScrubber({ m, byHand }: { m: MotionSpec; byHand: boolean }) {
   );
 }
 
+/** Is this board joined to others? */
+const joinedUp = (d: Design, id: string) => Object.values(d.connections).some((c) => c.a.panelId === id || c.b.panelId === id);
+
 export function MotionSection({ panelId, sectionId }: { panelId: string; sectionId: string }) {
   const t = useT();
   const d = useStore((s) => s.design);
@@ -127,6 +130,9 @@ export function MotionSection({ panelId, sectionId }: { panelId: string; section
   const hosts = m ? [] : movableOn(d, panelId);
   const why: MsgKey | null = m ? (netRoot(d, m.anchorId) === netRoot(d, m.moverId) ? 'motion.why.joined' : null) : hosts.length ? null : `motion.why.${whyNotMovable(d, panelId) ?? 'noBoard'}`;
   const asking = pick?.purpose === 'host' && pick.design === d.id && pick.first.panelId === panelId ? pick : null;
+
+  // a box standing alone has nothing to move on: no row for it until there is another board (a lone board says why)
+  if (!m && !carried.length && why === 'motion.why.noBoard' && joinedUp(d, panelId)) return null;
 
   const choose = (k: MoveKind) => {
     if (m) {

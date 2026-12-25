@@ -30,7 +30,8 @@ import { prepareExport } from '../export/prepare';
 import { NOTE_KEYS } from '../easy/notes';
 import { v3dot, v3len, v3sub } from '../geom/v3';
 import { nest } from '../model/nest';
-import { pack, pieceCopies, sheetCount } from '../model/pack';
+import { pack, pieceCopies, quantityOf, quantityRoot, sheetCount } from '../model/pack';
+import { pieceKeyOf } from '../model/pieces';
 import { joints } from '../model/split';
 import { withPrints } from '../model/carryPrints';
 import { measure, type Measure } from './dielines';
@@ -476,6 +477,20 @@ function strengthen(w: Work, strong: Strength[], strips: Set<string>): { glued: 
   return { glued: { with: g.area, without }, strong: added };
 }
 
+/**
+ * How many of each piece are cut: as many as of the design's piece its boards come from (the most, where it is made of
+ * several). The count is kept under one board of a piece, and that is often another board on a dieline folded another way.
+ */
+function copiesFor(d: Design, x: Design, bottoms: ReadonlyMap<string, string>): Design['pieces'] {
+  const most = new Map<string, number>();
+  for (const id of x.order) {
+    const root = quantityRoot(x, pieceKeyOf(x, id));
+    for (const from of [id, bottoms.get(id)])
+      if (from && d.panels[from]) most.set(root, Math.max(most.get(root) ?? 1, quantityOf(d, pieceKeyOf(d, from))));
+  }
+  return { ...x.pieces, ...Object.fromEntries([...most].map(([id, quantity]) => [id, { ...x.pieces[id], quantity }])) };
+}
+
 // worked out once for each design and choice: designs are never changed in place once the store has them
 const done = new WeakMap<Design, Map<string, Optimised>>();
 
@@ -489,6 +504,7 @@ export function dielineIn(d: Design, form: DielineForm, bottom?: DielineChoice['
     out = work(d, form, bottom, strong);
     // (laid out afresh: the design's own placements are of other pieces)
     if (out.ok) out.design.placements = {};
+    if (out.ok) out.design.pieces = copiesFor(d, out.design, out.bottoms);
     // (the design's own dieline with longer flaps has its nets: the pictures lie on them as they do)
     if (out.ok && form !== 'own') out.design = withPrints(d, out.design, out.bottoms);
   } catch {

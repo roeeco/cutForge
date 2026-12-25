@@ -1361,7 +1361,7 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
    now keep 8px apart, sections 14px, and wrapped button labels stay legible. */
 .inspector .card-head { margin-block-end: 6px; gap: 6px; }
 .inspector .subsection { margin-block-start: 10px; padding-block-start: 10px; }
-.inspector .subsection { margin-block-start: 4px; padding-block-start: 4px; }
+.inspector .subsection { margin-block-start: 2px; padding-block-start: 3px; }
 /* the settings card's sections are headers that fold open: closer together, so its five fit a short stage */
 section[data-testid='inspector-design'] .subsection { margin-block-start: 10px; padding-block-start: 10px; }
 .inspector h4 { margin: 0 0 8px; }

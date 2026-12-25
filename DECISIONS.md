@@ -1496,3 +1496,8 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **Each part runs 2 mm and a thickness over its folds**, never onto a neighbouring board, so no bare line shows at a crease.
 - **The parts are worked out, never saved.** The design keeps the one picture; moving a part on the optimised dieline moves that picture.
 - **In 3D a picture is seen only from its own face.** On thin card it used to show through on the other.
+
+## Copies of an optimised dieline, and a shorter card (25 December 2026)
+- **An optimised dieline is cut as many times as the design says** (`copiesFor`, `src/templates/optimise.ts`; `tests/optimiseCopies.test.ts`). The count is kept under one board of a piece; folded another way, a piece was counted from another board, and a design set to twelve was cut once. A piece made of several takes the most of theirs.
+- ***Make it move* is not on the card of a box standing alone**: there is nothing for it to move on. It is there as soon as there is another board, and on a lone board, where it says why.
+- **Class kits and class sheets have no pictures.** A picture's file stays in the browser it was added in, so the teacher's has nothing to print.
