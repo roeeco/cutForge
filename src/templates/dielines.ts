@@ -618,6 +618,7 @@ export function swapForDieline(old: Design, structure: string, params: Params): 
   d.name = old.name;
   d.sheetMargin = old.sheetMargin;
   d.sheetSpacing = old.sheetSpacing;
+  d.strongFlaps = old.strongFlaps;
   d.allowRotate = old.allowRotate;
   if (old.leftovers) d.leftovers = old.leftovers.map((l) => ({ ...l }));
   if (old.backFold) d.backFold = old.backFold;

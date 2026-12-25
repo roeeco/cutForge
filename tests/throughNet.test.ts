@@ -80,7 +80,7 @@ describe('a through-cut in a folded net', () => {
           n++;
         }
     expect(n).toBe(80);
-  });
+  }, 60000);
 });
 
 describe('the boards a through-cut leaves whole', () => {

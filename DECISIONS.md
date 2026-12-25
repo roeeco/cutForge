@@ -1421,3 +1421,10 @@ The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts m
 - **The waste between the parts holds them**, in place of a thin border alone: one rectangle, small tabs, and nothing more to cut.
 - **The frames are cut last, on the leftovers' orange layer**, so no layer was added to the files.
 - **The tabs' and frames' sizes are common ones** the teacher can change for each board (the owner: "use a common default and let me adjust the setting if needed").
+
+### Strong glue flaps and plywood's kerf (the owner, 25 December 2026, `STRONG_FLAPS.md`)
+- **Glue flaps are strong by default**: square ends at the regular depth. Longer ones stay with *Stronger*, as they take more board.
+- **The whole flap goes back to regular** when one of its corners is in the way, not that end alone (the owner: "will revert back to a regular one").
+- **Designs saved before keep their flaps**, as with every change of a default, so a file cut twice is the same twice; a switch gives them strong ones.
+- **It is worked out after everything else is**, on the finished joints, so a flap's ends never change how a box is laid out.
+- **Plywood's kerf is 0.25 mm at every thickness**, in place of 0.15 scaled by thickness (the owner: "default kerf for plywood should 0.25").

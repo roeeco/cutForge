@@ -404,7 +404,7 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
   oneOf(x.foldDir, ['valley', 'mountain'] as const, `${where}.foldDir`);
   if (x.crease !== undefined && x.crease !== 'score' && x.crease !== 'perf' && x.crease !== 'cutcrease') delete x.crease;
   if (x.flapOut !== undefined && x.flapOut !== true) delete x.flapOut;
-  if (x.flapSquare !== undefined && x.flapSquare !== true) delete x.flapSquare;
+  if (x.flapSquare !== undefined && typeof x.flapSquare !== 'boolean') delete x.flapSquare;
   if (x.tabLen !== undefined) oneOf(x.tabLen, TAB_LOCKS, `${where}.tabLen`);
   if (x.lockDepth !== undefined && x.lockDepth !== null) num(x.lockDepth, `${where}.lockDepth`, { min: 0, max: 1000 });
   if (x.trayId !== undefined && typeof x.trayId !== 'string') fail(`${where}.trayId`, 'not an id');
@@ -564,6 +564,7 @@ export function checkDesign(raw: unknown): asserts raw is Design {
   if (typeof d.sheetSpacing !== 'number' || !Number.isFinite(d.sheetSpacing) || d.sheetSpacing < 0 || d.sheetSpacing > 1000) d.sheetSpacing = 3;
   if (typeof d.sheetMargin !== 'number' || !Number.isFinite(d.sheetMargin) || d.sheetMargin < 0 || d.sheetMargin > 1000) d.sheetMargin = 5;
   if (d.allowRotate !== undefined && typeof d.allowRotate !== 'boolean') d.allowRotate = false;
+  if (d.strongFlaps !== undefined && typeof d.strongFlaps !== 'boolean') delete d.strongFlaps;
   if (d.leftovers !== undefined) {
     const side = (v: unknown) => typeof v === 'number' && v >= 20 && v <= COORD_LIMIT;
     d.leftovers = Array.isArray(d.leftovers) ? d.leftovers.filter((l: any) => isObj(l) && !badId(l.id) && typeof l.board === 'string' && side(l.w) && side(l.h)).slice(0, 50) : [];

@@ -2,6 +2,7 @@
 import { HANGER, TEAR } from './cartonRules';
 import { planWings, reconcileWings } from './wings';
 import { autoFlap } from './seams';
+import { strongFlaps } from './strongFlaps';
 import { closureCovers, closureOf, reachFor, reconcileClosures } from './closures';
 import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStrips, reconcileTopLids, trayRing } from './cartons';
 // from the store) and mutates it. `solve` re-derives everything that is
@@ -80,6 +81,7 @@ export function createDesign(material: MaterialProfile = DEFAULT_MATERIAL): Desi
     trays: {},
     sheetSpacing: 3,
     sheetMargin: 5,
+    strongFlaps: true,
   };
 }
 
@@ -126,6 +128,8 @@ export function solve(d: Design) {
     settle(d);
     refreshAutoFlaps(d);
   }
+  // the glue flaps strong where nothing is in the way, once every joint is where it is
+  strongFlaps(d);
 }
 
 function settle(d: Design) {
@@ -2668,7 +2672,7 @@ export function applyJointChoices(d: Design) {
   }
 }
 
-export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | 'flap' | 'foldDir' | 'crease' | 'angle' | 'offset' | 'dir' | 'tabLen' | 'lockDepth'>> & {
+export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | 'flap' | 'flapSquare' | 'foldDir' | 'crease' | 'angle' | 'offset' | 'dir' | 'tabLen' | 'lockDepth'>> & {
   /** A fold's inner bend radius (milestone 63); null: the material's default (a crease, or plywood's living hinge). */
   radius?: number | null;
   /** A band's pattern and density (milestone 63); null: automatic. */
@@ -2694,6 +2698,10 @@ export function setConnection(d: Design, connectionId: string, patch: ConnPatch)
   if (patch.fingers !== undefined) c.fingers = patch.fingers === null ? null : Math.max(3, Math.round(patch.fingers) | 1);
   if (patch.tabs !== undefined) c.tabs = patch.tabs === null ? null : Math.max(1, Math.round(patch.tabs));
   if (patch.flap !== undefined) c.flap = patch.flap === null ? null : Math.max(3, patch.flap);
+  if ('flapSquare' in patch) {
+    if (patch.flapSquare === undefined) delete c.flapSquare;
+    else c.flapSquare = patch.flapSquare;
+  }
   if (patch.foldDir) c.foldDir = patch.foldDir;
   // how a crease is cut (milestone 85): an explicit undefined is automatic again
   if ('crease' in patch) {

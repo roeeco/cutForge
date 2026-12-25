@@ -10,10 +10,12 @@ export type BoardGrade = MaterialProfile & { family: BoardFamily };
 
 const base = (id: string) => MATERIALS.find((m) => m.id === id)!;
 const r05 = (v: number) => Math.max(0.05, Math.round(v / 0.05) * 0.05);
-/** A grade of thickness t from a built-in: kerf scaled by √(t / its t), its clearance (plywood 0.1), no fold allowance. */
+/** A board's starting kerf at thickness t, from a built-in: scaled by √(t / its t); plywood's is the same at every thickness (owner, 25 December 2026). */
+const kerfAt = (b: MaterialProfile, t: number) => (b.kind === 'plywood' ? b.kerf : r05(b.kerf * Math.sqrt(t / b.thickness)));
+/** A grade of thickness t from a built-in: its kerf (`kerfAt`), its clearance (plywood 0.1), no fold allowance. */
 function scaled(from: string, id: string, t: number, family: BoardFamily, extra: Partial<MaterialProfile> = {}): BoardGrade {
   const b = base(from);
-  return { ...b, id, thickness: t, kerf: r05(b.kerf * Math.sqrt(t / b.thickness)), clearance: b.kind === 'plywood' ? 0.1 : b.clearance, foldAllowance: 0, nameKey: `mat.grade.${id.replace(/[.-]/g, '')}`, family, ...extra };
+  return { ...b, id, thickness: t, kerf: kerfAt(b, t), clearance: b.kind === 'plywood' ? 0.1 : b.clearance, foldAllowance: 0, nameKey: `mat.grade.${id.replace(/[.-]/g, '')}`, family, ...extra };
 }
 /** Greyboard bends far less tightly than thin card (starting values, unverified). */
 const grey = (t: number) => ({ bend: { smoothR: 20 * t, patternR: 6 * t, pitch: 2.5, k: 0.5 }, density: 0.75 });
@@ -57,11 +59,11 @@ export const KERF_STOPS: readonly number[] = Array.from({ length: 10 }, (_, i) =
 
 /**
  * A material's default kerf: its built-in's or its grade's (an edited `…-custom` copy keeps its base's); a board of
- * no known grade (one made with *Custom…*) is scaled from the nearest built-in of its kind by √(t / its t), as grades are.
+ * no known grade (one made with *Custom…*) is worked out from the nearest built-in of its kind, as grades are (`kerfAt`).
  */
 export function defaultKerf(m: Pick<MaterialProfile, 'id' | 'kind' | 'thickness' | 'kerf'>): number {
   const own = profileById(m.id.replace(/-custom$/, ''));
   if (own && own.kind === m.kind && Math.abs(own.thickness - m.thickness) < 1e-6) return own.kerf;
   const near = MATERIALS.filter((x) => x.kind === m.kind).sort((a, b) => Math.abs(a.thickness - m.thickness) - Math.abs(b.thickness - m.thickness))[0];
-  return near ? r05(near.kerf * Math.sqrt(m.thickness / near.thickness)) : m.kerf;
+  return near ? kerfAt(near, m.thickness) : m.kerf;
 }

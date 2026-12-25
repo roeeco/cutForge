@@ -212,6 +212,13 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
               {t('settings.flapAuto', { n: fmtNum(autoFlap(m), 1) })}
             </button>
           )}
+          {/* STRONG_FLAPS.md: square ends where nothing is in the way; a design saved before has it off */}
+          {paper && !noGlueOn(d) && (
+            <label className="check" title={t('settings.strongFlapsHelp')}>
+              <input type="checkbox" checked={!!d.strongFlaps} onChange={(e) => apply((x) => void (x.strongFlaps = e.target.checked))} data-testid="settings-strong-flaps" />
+              {t('settings.strongFlaps')}
+            </label>
+          )}
           {/* rigid corners (exploratory test report, the coffin box): a box with angled corners, not one whose template has the word */}
           {angled.length > 0 && !tplCorners && (
             <label className="check" title={t('settings.rigidHelp')}>

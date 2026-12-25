@@ -1,0 +1,102 @@
+// STRONG_FLAPS.md: glue flaps have square ends where nothing is in the way, and regular ones where a corner would meet something.
+import { describe, expect, it } from 'vitest';
+import type { Connection, Design } from '../src/model/types';
+import { addDetail, setConnection, solve } from '../src/model/ops';
+import { foldIssues } from '../src/model/foldChecks';
+import { netOverlaps } from '../src/model/pieces';
+import { validate } from '../src/model/validate';
+import { parseProject, serializeProject } from '../src/model/serialize';
+import { gluedArea } from '../src/templates/stronger';
+import { CUSTOM_MATERIALS, customPackages } from './customPackages';
+import { loadFonts } from './fuzz/gen';
+
+loadFonts();
+const [CARD, CORR] = CUSTOM_MATERIALS;
+// (made once: a material's packages take a second or two)
+const packages = new Map(CUSTOM_MATERIALS.map((m) => [m.id, customPackages(m)]));
+const find = (m: typeof CARD, name: string): Design => structuredClone(packages.get(m.id)!.find((p) => p.name.startsWith(name))!.design);
+const set = (d: Design, on: boolean | undefined): Design => {
+  const x = structuredClone(d);
+  if (on === undefined) delete x.strongFlaps;
+  else x.strongFlaps = on;
+  solve(x);
+  return x;
+};
+const glued = (d: Design): Connection[] => Object.values(d.connections).filter((c) => c.kind === 'glue' && !c.broken && !!c.geom?.flaps3d.length);
+const squares = (d: Design) => glued(d).filter((c) => c.geom!.square).length;
+const shapes = (d: Design) => JSON.stringify(glued(d).map((c) => [c.id, c.geom!.adds, c.geom!.flaps3d]));
+
+describe('strong glue flaps', () => {
+  it('a new box has them at every corner, as deep as before and glued over more', () => {
+    for (const m of CUSTOM_MATERIALS) {
+      const d = find(m, 'open'), a = set(d, false), b = set(d, true);
+      expect(d.strongFlaps).toBe(true);
+      expect(squares(b)).toBe(glued(b).length);
+      expect(gluedArea(b)).toBeGreaterThan(gluedArea(a) * 1.04);
+      const depth = (x: Design) => glued(x).map((c) => { const xs = c.geom!.flaps3d[0].poly; return Math.round(Math.max(Math.max(...xs.map((q) => q.x)) - Math.min(...xs.map((q) => q.x))) * 100); });
+      expect(depth(b)).toEqual(depth(a));
+    }
+  });
+
+  it('a design saved before keeps its flaps, and can be given them', () => {
+    const old = set(find(CARD, 'open'), undefined);
+    expect(squares(old)).toBe(0);
+    const back = parseProject(serializeProject(old));
+    solve(back);
+    expect(shapes(back)).toBe(shapes(old));
+    expect(squares(set(back, true))).toBe(4);
+  });
+
+  it('go back to regular on a hexagon, whose walls lie close on the sheet', () => {
+    const d = set(find(CARD, 'hexagon'), true);
+    expect(squares(d)).toBe(0);
+    expect(shapes(d)).toBe(shapes(set(d, false)));
+  });
+
+  it('go back to regular where a lid\'s tuck comes down on them, on the front corners', () => {
+    const d = set(find(CORR, 'hingedLid'), true);
+    expect(squares(d)).toBeLessThan(glued(d).length);
+    expect(squares(d)).toBeGreaterThan(0);
+  });
+
+  it('one whose corner would cover a hole goes back, and no other', () => {
+    const d = set(find(CARD, 'open'), true), c = glued(d)[0], f = c.geom!.flaps3d[0], plain = set(d, false).connections[c.id].geom!.flaps3d[0].poly;
+    // a hole in the corner the square flap takes and the regular one leaves
+    const far = f.poly[1], was = plain[1], cx = far.x, cy = (far.y + was.y) / 2 + (far.y - was.y) * 0.25;
+    addDetail(d, f.panelId, 'circle', 'cut', cx, cy, 3, 0);
+    solve(d);
+    expect(d.connections[c.id].geom!.square).toBeUndefined();
+    expect(squares(d)).toBe(glued(d).length - 1);
+  });
+
+  it('one joint can be kept regular, and given back', () => {
+    const d = set(find(CARD, 'open'), true), id = glued(d)[0].id;
+    setConnection(d, id, { flapSquare: false });
+    solve(d);
+    expect(d.connections[id].geom!.square).toBeUndefined();
+    expect(squares(d)).toBe(3);
+    const back = parseProject(serializeProject(d));
+    expect(back.connections[id].flapSquare).toBe(false);
+    setConnection(d, id, { flapSquare: undefined });
+    solve(d);
+    expect(squares(d)).toBe(4);
+  });
+
+  for (const m of CUSTOM_MATERIALS)
+    it(`bring no new warning and no overlap on the sheet, and settle: ${m.id}`, () => {
+      const said = (d: Design) => {
+        const n = new Map<string, number>();
+        for (const x of [...validate(d), ...foldIssues(d)]) n.set(x.key, (n.get(x.key) ?? 0) + 1);
+        return n;
+      };
+      for (const p of packages.get(m.id)!) {
+        const a = set(p.design, false), b = set(p.design, true), was = said(a);
+        for (const [k, n] of said(b)) expect(n, `${p.name}: ${k}`).toBeLessThanOrEqual(was.get(k) ?? 0);
+        expect(netOverlaps(b, 0.25).length, p.name).toBeLessThanOrEqual(netOverlaps(a, 0.25).length);
+        expect(gluedArea(b), p.name).toBeGreaterThanOrEqual(gluedArea(a) - 1e-6);
+        const once = shapes(b);
+        solve(b);
+        expect(shapes(b), p.name).toBe(once);
+      }
+    }, 60000);
+});

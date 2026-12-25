@@ -1,7 +1,7 @@
 // The owner, 18 December 2026: "the prints are still too loose". The download takes the kerf off in the file, and
 // the kerf is the material's default or a custom stop on a slider of ten, 0.05 to 0.50 mm.
 import { describe, expect, it } from 'vitest';
-import { defaultKerf, KERF_STOPS, profileById } from '../src/model/boards';
+import { ALL_PROFILES, defaultKerf, KERF_STOPS, profileById } from '../src/model/boards';
 import { MATERIALS } from '../src/model/materials';
 import { defaults, generate, templateById } from '../src/templates/registry';
 import { prepareExport } from '../src/export/prepare';
@@ -26,12 +26,15 @@ describe('the kerf slider', () => {
 
   it("a material's default is its built-in's or grade's, kept when other numbers are edited", () => {
     for (const m of MATERIALS) expect(defaultKerf(m)).toBe(m.kerf);
-    expect(defaultKerf({ ...PLY, id: 'ply-3-custom', kerf: 0.3 })).toBe(0.15);
+    expect(defaultKerf({ ...PLY, id: 'ply-3-custom', kerf: 0.3 })).toBe(0.25);
     const g = profileById('ply-6')!;
     expect(defaultKerf({ ...g, kerf: 0.05 })).toBe(g.kerf);
-    // a board of no known grade: scaled from the nearest built-in of its kind, to a stop of 0.05
-    expect(defaultKerf({ ...PLY, id: 'mine', thickness: 12, kerf: 0.4 })).toBeCloseTo(0.3, 9);
-    expect(defaultKerf({ ...PLY, id: 'ply-3-custom', thickness: 12, kerf: 0.4 })).toBeCloseTo(0.3, 9);
+    // plywood: 0.25 at every thickness (owner, 25 December 2026)
+    for (const m of ALL_PROFILES) if (m.kind === 'plywood') expect(m.kerf, m.id).toBe(0.25);
+    expect(defaultKerf({ ...PLY, id: 'mine', thickness: 12, kerf: 0.4 })).toBe(0.25);
+    expect(defaultKerf({ ...PLY, id: 'ply-3-custom', thickness: 12, kerf: 0.4 })).toBe(0.25);
+    // another board of no known grade: scaled from the nearest built-in of its kind, to a stop of 0.05
+    expect(defaultKerf({ ...MATERIALS[0], id: 'mine', thickness: 2, kerf: 0.4 })).toBeCloseTo(0.2, 9);
   });
 });
 

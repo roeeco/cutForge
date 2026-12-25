@@ -4024,3 +4024,9 @@ Verification for the first release included English and Hebrew catalog checks, o
 - *A kit for each student* in the teacher's batch: each design's parts in one frame with the student's name, held by tabs, the frames touching on the sheets and cut last. Tab width, tab spacing and frame width can be changed for each board; the sheets are pictured before the download.
 - `src/export/kits.ts`, `src/export/bridges.ts` (`tabbed`), `src/export/batch.ts`, `src/teacher/Kits.tsx`; `tests/kits.test.ts`, `tests/e2e/classroom.spec.ts`.
 - Not cut on stock yet.
+
+## Strong glue flaps, and plywood's kerf (25 December 2026, `STRONG_FLAPS.md`) ✅
+- Glue flaps have square ends in the design itself, not only after *Optimise*. One whose corner would meet another flap, a board, a fold, a hole or a part beside it on the sheet stays regular. A switch in the design settings (off on designs saved before) and one on each joint's card.
+- `src/model/strongFlaps.ts`, the last step of `solve`; `tests/strongFlaps.test.ts`. On the 144 packages from blank: no new warning, no overlap.
+- Plywood's default kerf is 0.25 mm at every thickness (it was 0.15 at 3 mm, more on thicker board). Designs keep the kerf they were saved with.
+- Not cut on stock yet.

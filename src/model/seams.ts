@@ -1148,7 +1148,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       planned = plan.sign;
       pieces = plan.runs.map(([a, b]) => {
         const h = Math.min(plan.fh, (b - a) / 2);
-        return { f0: a, f1: b, fh: h, taper: h };
+        return { f0: a, f1: b, fh: h, taper: ends ? Math.min(ends.taper(h), (b - a) / 3) : h };
       });
     } else if (ep?.relief) {
       const [r0, r1] = ep.relief;
@@ -1161,7 +1161,7 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
         [Math.max(f0, r1), f1],
       ]) {
         if (ep.note || b - a < 2 * MIN_PIECE) continue;
-        pieces.push({ f0: a, f1: b, fh, taper: Math.min(fh, (b - a) / 3) });
+        pieces.push({ f0: a, f1: b, fh, taper: Math.min(ends ? ends.taper(fh) : fh, (b - a) / 3) });
       }
     }
     if (!pieces.length) return g;

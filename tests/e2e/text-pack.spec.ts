@@ -109,9 +109,9 @@ test('quantity, packing, manual placement and kerf modes', async ({ page }) => {
   // kerf: nominal vs compensated
   await setNum(page, 'panel-qty', '1');
   const nom = await download(page, 'svg', 'nominal');
-  expect(nom.name).toMatch(/-nominal-kerf0\.15mm\.svg$/);
+  expect(nom.name).toMatch(/-nominal-kerf0\.25mm\.svg$/);
   const comp = await download(page, 'svg', 'compensated');
-  expect(comp.name).toMatch(/-compensated-kerf0\.15mm\.svg$/);
-  expect(comp.text).toMatch(/A4\.925 4\.925/); // hole radius 5 - 0.075
+  expect(comp.name).toMatch(/-compensated-kerf0\.25mm\.svg$/);
+  expect(comp.text).toMatch(/A4\.875 4\.875/); // hole radius 5 - 0.125
   expect(nom.text).toMatch(/A5 5 /);
 });
