@@ -175,7 +175,7 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
           face: x.print.face ?? 'front',
           corners: printInPiece(x.print, x.xf).map(place),
           clip,
-          ...(x.print.only ? { within: boardClip(d, x.panelId, (q) => place(applyX(x.xf, q))) } : {}),
+          ...(x.print.only ? { within: boardClip(d, x.panelId, (q) => place(applyX(x.xf, q)), x.print.within) } : {}),
         });
     }
   }

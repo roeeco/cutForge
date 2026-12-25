@@ -17,7 +17,7 @@ import { gluesByDefault, matOf, minWeb, pairFilter, tOf } from './materials';
 import { throughHits, throughRegions } from './through';
 import { pointInPolygon } from '../geom/vec';
 import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
-import { constructionSet, flatOnHost } from './place';
+import { constructionSet, flatOnHost, movingPartOf } from './place';
 import { rimGlue, seamFit, seamGlue } from './seamFold';
 import { laminateFit, laminateGeom } from './laminate';
 import { isStripBand, stripTrimmed } from './stripTrim';
@@ -1796,6 +1796,7 @@ function findOpenSeamsNow(d: Design, only?: string): OpenSeam[] {
   const ids = d.order.filter((id) => d.panels[id] && !guides.has(id));
   const conns = Object.values(d.connections);
   const covered = closureCovers(d);
+  const partOf = movingPartOf(d);
   for (let i = 0; i < ids.length; i++)
     for (let j = i + 1; j < ids.length; j++) {
       const A = d.panels[ids[i]], B = d.panels[ids[j]];
@@ -1810,6 +1811,8 @@ function findOpenSeamsNow(d: Design, only?: string): OpenSeam[] {
       // here (an edge on a face at an inside corner, a wall along a hole's rim) is one of those seams seen another
       // way, and a second joint on it lays a flap over the net
       if (d.make?.as === 'fold' && A.src && B.src) continue;
+      // a board that turns or slides on another lies against it, and joined to it it would not move
+      if (partOf(A.id) !== partOf(B.id)) continue;
       if (!nearEachOther(d, A, B)) continue;
       const found = seamsBetween(d, A, B);
       if (!found.length) continue;

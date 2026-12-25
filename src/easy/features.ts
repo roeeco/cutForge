@@ -331,7 +331,6 @@ export const SECTIONS: Record<string, Feature | null> = {
   'mate-section': 'assembly.mate',
   'mate-pair-section': 'assembly.mate',
   'motion-section': 'motion.trial',
-  'motion-relocate-banner': 'motion.author',
   'board-material-section': 'boardMaterial',
   'joints-section': 'joints',
   'open-seams': 'joints',

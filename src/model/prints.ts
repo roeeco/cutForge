@@ -8,6 +8,9 @@ import { applyX, invertPoint } from '../geom/vec';
 import { copiesOf, layoutOf } from './layout';
 import type { PieceCopy } from './pack';
 import { ownOutline } from './outline';
+import { frameNormal, toWorld } from './frame';
+import { tOf } from './materials';
+import { v3dot, v3mul, v3sub } from '../geom/v3';
 
 let counter = 0;
 const printId = () => `pr_${Math.random().toString(36).slice(2, 8)}${(counter = (counter + 1) % 1e6).toString(36)}`;
@@ -80,6 +83,47 @@ export function netPlaces(d: Design, panelId: string): { copy: PieceCopy; xf: Xf
 
 /** Whether a board lies mirrored in its net (its prints are drawn mirrored in its own coordinates, `printFlip`). */
 export const netMirror = (d: Design, panelId: string) => !!netPlaces(d, panelId)[0]?.xf.mirror;
+
+/**
+ * Which face of the sheet is the outside of what a board is folded or joined into: a box's walls all stand to one side of
+ * its boards, and the other is looked at. Null for a board with none beside it, or with as many on either side.
+ */
+export function outerFace(d: Design, panelId: string): 'front' | 'back' | null {
+  const at = netPlaces(d, panelId)[0];
+  if (!at) return null;
+  const boards = new Map(at.copy.panels.map((n) => [n.panelId, !!n.xf.mirror]));
+  let up = 0;
+  for (const c of Object.values(d.connections))
+    for (const [me, other] of [[c.a.panelId, c.b.panelId], [c.b.panelId, c.a.panelId]]) {
+      const P = d.panels[me], Q = d.panels[other];
+      if (!P || !Q || !boards.has(me)) continue;
+      const off = v3dot(v3sub(toWorld(Q.frame, Q.w / 2, Q.h / 2), P.frame.o), frameNormal(P.frame));
+      // (one in the board's own plane is on neither side)
+      if (Math.abs(off) > 2 * tOf(d, me)) up += Math.sign(off) * (boards.get(me) ? -1 : 1);
+    }
+  return up > 0 ? 'back' : up < 0 ? 'front' : null;
+}
+
+/** Does a picture over a whole piece stand on its head on the wall that looks most to the front? */
+function upsideDown(d: Design, panelId: string, pr: Print): boolean {
+  const at = netPlaces(d, panelId)[0];
+  let front = 0.5, up = 0;
+  for (const n of at?.copy.panels ?? []) {
+    const P = d.panels[n.panelId];
+    if (!P) continue;
+    // the way the printed face looks, and where the picture's top is on it
+    const looks = v3mul(frameNormal(P.frame), !!n.xf.mirror === (pr.face === 'back') ? 1 : -1)[2];
+    if (looks <= front) continue;
+    const flip = printFlip(pr, !!at!.xf.mirror);
+    const to = (v: number) => {
+      const q = invertPoint(n.xf, applyX(at!.xf, printAt(pr, flip, 0.5, v)));
+      return toWorld(P.frame, q.x, q.y)[1];
+    };
+    front = looks;
+    up = to(1) - to(0);
+  }
+  return up < -1e-6;
+}
 
 /** The prints of a piece copy, each with its board's place in the piece. */
 export function piecePrints(d: Design, copy: Pick<PieceCopy, 'panels'>): { panelId: string; print: Print; xf: Xform2 }[] {
@@ -162,7 +206,10 @@ export function fitPrint(d: Design, id: string, how: 'contain' | 'cover' | 'piec
     const rot = ((xf.mirror ? xf.rot : -xf.rot) * 180) / Math.PI;
     const s = fitSize(pr.px, 0, copy.w, copy.h, 'cover');
     // over the whole piece: no longer kept to its own board
-    return updatePrint(d, id, { cx: c.x, cy: c.y, rot: Math.round(rot * 1e6) / 1e6, ...s, only: false });
+    updatePrint(d, id, { cx: c.x, cy: c.y, rot: Math.round(rot * 1e6) / 1e6, ...s, only: false });
+    // on the outside of a box it reads upright on the front
+    if ((pr.face ?? 'front') === outerFace(d, f.panelId) && upsideDown(d, f.panelId, pr)) updatePrint(d, id, { rot: Math.round((rot > 0 ? rot - 180 : rot + 180) * 1e6) / 1e6 });
+    return;
   }
   const b = boardBox(d, f.panelId);
   const s = fitSize(pr.px, pr.rot ?? 0, b.x1 - b.x0, b.y1 - b.y0, how);
@@ -184,8 +231,8 @@ export function boardRings(d: Design, panelId: string): P2[][] {
 }
 
 /** The same as closed contours, each point placed by `at` (e.g. the board's place in its piece). */
-export function boardClip(d: Design, panelId: string, at: (q: P2) => P2): Contour[] {
-  return boardRings(d, panelId)
+export function boardClip(d: Design, panelId: string, at: (q: P2) => P2, rings = boardRings(d, panelId)): Contour[] {
+  return rings
     .filter((r) => r.length >= 3)
     .map((r) => {
       const q = r.map(at);

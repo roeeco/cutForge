@@ -66,7 +66,7 @@ for (const lang of ['en', 'he'] as const)
     expect(d.panels[id].place.tilt).toBeGreaterThan(20);
     expect(d.panels[id].place.tilt).toBeLessThan(40);
     expect(d.panels[id].place.roll).toBeUndefined();
-    await page.getByTestId('base-connect-head').click(); // Connect & move: its angles are folded away until asked for
+    await page.getByTestId('base-connect-head').click(); // Connect & align: its angles are folded away until asked for
     await expect(page.getByTestId('turn-help')).toBeVisible();
     // seen across it (world z): the blue ring; its side lifts
     await S(page, () => (window as any).__cutforge.setCamera([0, 40, 520], [0, 0, 0]));

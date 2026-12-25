@@ -24,7 +24,8 @@ const steps = Number(arg('steps', '0'));
 // how dark the floor's soft shadow is (0: none): the shadow is most of a picture's bytes
 const shadow = Number(arg('shadow', '1'));
 // the joint menu's pictures instead (public/joints): --joints --mat card-0.5,corr-4,ply-3 --out public/joints
-const joints = process.argv.includes('--joints');
+// or *Make it move*'s (public/motion): --motion --mat card-0.5,corr-4,ply-3 --out public/motion
+const set = process.argv.includes('--joints') ? 'joints' : process.argv.includes('--motion') ? 'motions' : 'list';
 if (!out) {
   console.error('--out <folder> is required');
   process.exit(1);
@@ -41,7 +42,7 @@ let n = 0;
 for (const mat of mats) {
   const dir = join(out, mat);
   mkdirSync(dir, { recursive: true });
-  const items = await page.evaluate(([m, j]) => (j ? window.__presetShots.joints(m) : window.__presetShots.list(m)), [mat, joints]);
+  const items = await page.evaluate(([m, j]) => window.__presetShots[j](m), [mat, set]);
   for (const it of items) {
     if (keys && !keys.includes(it.key)) continue;
     const data = await page.evaluate(([m, k, q, a, sh]) => window.__presetShots.shot(m, k, q, a, sh), [mat, it.key, quality, steps, shadow]);

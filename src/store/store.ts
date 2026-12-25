@@ -1926,5 +1926,5 @@ export function selectPrint(id: string | null) {
   if (!f) return;
   if (!(st.selection?.kind === 'panel' && st.selection.id === f.panelId && !st.selection.ids?.length)) st.select({ kind: 'panel', id: f.panelId });
   useStore.setState({ printSel: id });
-  useStore.getState().requestRevealSection('surface');
+  useStore.getState().requestRevealSection('pictures');
 }

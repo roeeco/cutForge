@@ -10,8 +10,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { detailSel, gridSnap, growKind, isolationHides, noSmartSnap, selectedDetailIds, selectedPanelIds, selectPrint, uiDir, useStore, useT, type GrowOptions, type Quality } from '../store/store';
-import { isImageFile, putImage, retryMissing } from '../io/images';
-import { addPrint, netMirror, newPrintAt } from '../model/prints';
+import { isImageFile } from '../io/images';
+import { insertPicture } from '../ui/insertPicture';
+import { netMirror } from '../model/prints';
 import { tellUser } from '../ui/AppDialog';
 import type { Connection, Content, Design, Detail, Flap3d, FollowLock, Frame, LineType, Notch, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
@@ -39,7 +40,11 @@ import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
 import { applyMotionPose, trialBoards } from './motionPose';
 import { useMatePick } from '../store/matePick';
-import { applyMatePreview, MatePickMarkers, MechanismPins, pickEdge, pickHole, pickOnBoard } from './matePick3d';
+import { applyMatePreview, MatePickMarkers, pickEdge, pickHole, pickOnBoard } from './matePick3d';
+import { MechanismPins } from './mechanismPins';
+import { beginMotionTry, dragMotion, MotionHandles, type MotionTry } from './motionStage';
+import { motionOf, moveKindOf } from '../model/moving';
+import { slotFit } from '../model/motion';
 import { endingHandles, type EndingHandle, type LocalPt } from '../model/endingHandles';
 import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
@@ -128,6 +133,8 @@ type Drag =
   | { kind: 'ghost-draw'; plane: THREE.Plane; H: Frame; targets: FaceTargets; a0: P2; raw: P2 }
   /** A placed panel dragged in its host's plane. */
   | { kind: 'placed-move'; id: string; plane: THREE.Plane; H: Frame; start: P2 }
+  /** A moving board dragged: its movement tried, or itself moved or turned (*Move*, *Turn*). */
+  | { kind: 'motion-try'; g: MotionTry }
   | { kind: 'content-move'; id: string; plane: THREE.Plane; H: Frame; start: P2; at: P2 };
 
 /** Text tool: place a text shape where the student clicked, select it, back to Select. */
@@ -158,21 +165,12 @@ const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.items ?? []).
 async function dropOnStage(file: File, clientX: number, clientY: number, t: ReturnType<typeof useT>) {
   const hit = stageDrop.hit?.(clientX, clientY);
   if (!hit) return void tellUser(t('print.dropOnFace'));
-  let img: Awaited<ReturnType<typeof putImage>>;
-  try {
-    img = await putImage(file);
-  } catch {
-    return void tellUser(t('print.badFile', { name: file.name }));
-  }
-  retryMissing();
   const st = useStore.getState();
   const flat = foldPhases(st.design, st.foldT, st.assemble).bodyFold < 0.001;
   // the sheet's face that is this side of the board: its +z face is the face up in the cut plan unless it lies mirrored there
   const mirror = netMirror(st.design, hit.panelId);
   const face: 'front' | 'back' = hit.top !== mirror ? 'front' : 'back';
-  let id: string | null = null;
-  st.apply((dd) => void (id = addPrint(dd, hit.panelId, { ...newPrintAt(dd, hit.panelId, img, hit.at, face), ...(flat ? {} : { only: true }) })));
-  if (id) selectPrint(id);
+  await insertPicture(file, t, { panelId: hit.panelId, at: hit.at, face, only: !flat });
 }
 
 function useRay() {
@@ -339,7 +337,11 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       const g = drag.current;
       if (!g) return;
       const st = useStore.getState();
-      if (g.kind === 'panel-draw') {
+      if (g.kind === 'motion-try') {
+        const p = ray(ev.clientX, ev.clientY, g.g.plane);
+        const said = p && dragMotion(g.g, new THREE.Vector3(...p), ev);
+        if (said) setLabel({ text: said, x: ev.clientX, y: ev.clientY });
+      } else if (g.kind === 'panel-draw') {
         const p = ray(ev.clientX, ev.clientY, GROUND);
         if (!p) return;
         g.cur = [snap(p[0], ev), 0, snap(p[2], ev)];
@@ -626,6 +628,14 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
       const group = selectedPanelIds(stx.selection);
       if (!(group.length > 1 && group.includes(p.id))) useStore.getState().select({ kind: 'panel', id: p.id });
       // a panel placed on a face moves in that face's plane
+      // a board that moves is dragged as the job says: elsewhere, round, or along its movement to try it
+      const mv = e.button === 0 && !(group.length > 1 && group.includes(p.id)) ? motionOf(design, p.id) : undefined;
+      const tried = mv && beginMotionTry(design, mv, display.xf, e.point, job, tolAt([e.point.x, e.point.y, e.point.z]));
+      if (tried) {
+        setControls(false);
+        drag.current = { kind: 'motion-try', g: tried };
+        return;
+      }
       const pl = p.place;
       const hf = pl && pl.host !== null ? hostFace(design, pl.host, pl.face) : null;
       if (locked(p.id)) return;
@@ -885,6 +895,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const focus = selPanel;
   const selGrown = selPanel ? parentConnection(design, selPanel) : undefined;
   const selLocked = locked(selPanel);
+  // (its own handles: the floor's and a face's arrows cannot move a board that a pin holds)
+  const selMotion = selPanel ? motionOf(design, selPanel) : undefined;
   // Workshop: the handles of one job at a time, Move, Turn or Size (null: every handle, as Quick build has them)
   const job = useStageJobs()?.job ?? null;
   const does = (j: Job) => !job || job === j;
@@ -1054,7 +1066,10 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         <DividerSlide key="divider-slide" d={design} id={selPanel} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} />
       )}
       {multi && tool === 'select' && !picking && !folded && !jointsOn && !selAlso.some(locked) && fFloorGizmo && <GroupGizmo d={design} ids={selAlso} tolAt={tolAt} />}
-      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && !selGrown && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
+      {selMotion && tool === 'select' && !picking && !folded && !jointsOn && editOutline !== selPanel && !selLocked && !multi && fPlacedGizmo && (
+        <MotionHandles d={design} m={selMotion} xf={display.xf} tolAt={tolAt} job={selGrown ? 'size' : job} />
+      )}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && !selGrown && !selMotion && editOutline !== selPanel && !selLocked && design.panels[selPanel] && (
         design.panels[selPanel].place?.host ? (
           fPlacedGizmo && <>
             <PlacedGizmo d={design} p={design.panels[selPanel]} m={display.xf.get(selPanel) ?? IDM} tolAt={tolAt} job={job} />
@@ -3430,7 +3445,10 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
   // the measures run along the bottom and left edges, just outside the panel, on its material's face
   const Wv = (x: number, y: number) => W(m, p.frame, x, y, th);
   const u = Wdir(m, p.frame.u), v = Wdir(m, p.frame.v);
-  const pp = pushPullAnchors(p);
+  // a slider's slot runs out from under two of its sides: their arrows and figure stand clear of its ends' handles
+  const mo = motionOf(d, p.id), slot = mo?.kind === 'slide' && mo.moverId === p.id && moveKindOf(mo) ? slotFit(d, mo).along : null;
+  const aside = { x: slot && Math.abs(slot.y) > Math.abs(slot.x) ? 1 : 0, y: slot && Math.abs(slot.x) >= Math.abs(slot.y) ? 1 : 0 };
+  const pp = pushPullAnchors(p, { x: aside.x ? 0.9 : 0.5, y: aside.y ? 0.9 : 0.5 });
   // a board on another board or on the floor (not a wall, not a divider): an arrow on each side, the side across from
   // it staying where it is, the side pulled snapping to the edges and boards around it (Shift: no snap)
   const sides = resizableFromAnySide(d, p.id) ? resizeSides(p) : [];
@@ -3471,9 +3489,9 @@ function PanelWidgets({ d, p, m, dims }: { d: Design; p: Panel; m: THREE.Matrix4
       {sides.includes('bottom') && pushPull('pp-bottom', pp.bottom, v3mul(v, -1), p.h, -pp.bottom.y, pull('bottom'))}
       {dims && !grazing && (
         <>
-          <Dimension a={Wv(0, 0)} b={Wv(p.w, 0)} out={stands ? v3mul(n, front) : v3mul(v, -1)} px={sides.includes('bottom') ? 72 : 28} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={!ownWidth ? undefined : (w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
+          <Dimension a={Wv(0, 0)} b={Wv(p.w, 0)} out={stands ? v3mul(n, front) : v3mul(v, -1)} px={sides.includes('bottom') ? 72 : 28} along={aside.x ? 0 : 0.5} k={dimK('w', stated)} value={stated ? stated.w.value : p.w} unit={t('unit.mm')} onCommit={!ownWidth ? undefined : (w) => st().apply((x) => (stated ? stated.w.commit(x, w) : setPanelSize(x, p.id, w, undefined)))} testId="dim-w" />
           {/* a board lying level: its depth, as its card says (the Workshop brief, 5 December 2026) */}
-          <Dimension a={Wv(0, 0)} b={Wv(0, p.h)} out={v3mul(u, -1)} px={sides.includes('left') ? 84 : 36} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
+          <Dimension a={Wv(0, 0)} b={Wv(0, p.h)} out={v3mul(u, -1)} px={sides.includes('left') ? 84 : 36} along={aside.y ? 0 : 0.5} k={dimK(liesLevel(d, p) ? 'd' : 'h', stated)} value={stated ? stated.d.value : p.h} unit={t('unit.mm')} onCommit={(h) => st().apply((x) => (stated ? stated.d.commit(x, h) : setPanelSize(x, p.id, undefined, h)))} testId="dim-h" />
         </>
       )}
     </>
@@ -4147,7 +4165,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
           className="dim-label"
           style={{ position: 'absolute', left: label.x - wrap.current.getBoundingClientRect().left, top: label.y - wrap.current.getBoundingClientRect().top, pointerEvents: 'none' }}
         >
-          {label.text} {t('unit.mm')}
+          {label.text.endsWith('°') ? label.text : `${label.text} ${t('unit.mm')}`}
         </div>
       )}
       {fDock && <div className="view-dock" dir={uiDir()}>
@@ -4199,7 +4217,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
                 </div>
               );
             // the handles on the stage say what they are for, and with a wall selected how a divider starts
-            const own = jobs && (hint === 'tool.hint.select' || hint === 'div.pickHint') ? t(`job.hint.${jobs.set.kind}.${jobs.job}`) : '';
+            const own = jobs && (hint === 'tool.hint.select' || hint === 'div.pickHint') ? t(`job.hint.${jobs.set.hint ?? jobs.set.kind}.${jobs.job}`) : '';
             // copies just made: how the next one repeats what is done to them
             if (copyHint && tool === 'select') return <div className="view-hint" dir={uiDir()} data-testid="copy-hint">{t(copyHint === 'ready' ? 'board.copy.again' : 'board.copy.new')}</div>;
             const line = [own, k ? t(k) : ''].filter(Boolean).join(' ');

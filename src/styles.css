@@ -480,6 +480,13 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .joint-menu .joint-tiles { width: 236px; border-radius: var(--r-sm); }
 .joint-menu .joint-tiles button { display: flex; padding: 4px 4px 6px; text-align: center; font-size: 12px; gap: 2px; background: var(--surface); border: 1.5px solid transparent; }
 .joint-menu .joint-tiles button.on { border-color: var(--accent); background: var(--accent-soft); }
+/* a movement's picture (MotionUI.tsx): ten frames side by side, from one end of it to the other and back */
+.film { display: block; aspect-ratio: 3 / 2; background-size: 1000% 100%; background-position: 77.777% 0; background-repeat: no-repeat; }
+.film.play, .joint-tiles button:hover > .film, .joint-tiles button:focus-visible > .film { animation: film 1.1s steps(10, jump-none) infinite alternate; }
+@keyframes film { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .film, .film.play, .joint-tiles button > .film { animation: none !important; } }
+.joint-tiles button.off > .film { animation: none; }
+.motion-play input[type='range'] { flex: 1; min-width: 0; }
 /* known packaging styles that fit (PACXIO_PORT_PLAN.md §4, Part B) */
 .dieline-offer { display: flex; flex-direction: column; gap: 6px; }
 .dieline-offer h4.dieline-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }

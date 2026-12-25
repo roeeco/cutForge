@@ -1,8 +1,18 @@
 // The flat view of the optimised dieline (OPTIMISE_PLAN.md §3 and §7), in place of the cut plan while it is the one
 // chosen. It is looked at and measured, never edited: its boards are not the design's. Clicking a board or a shape on it
-// selects the design's own one it stands for, which the card beside it and the 3D view then show.
+// selects the design's own one it stands for, which the card beside it and the 3D view then show. A printed picture is the
+// exception: it changes no cut, so one is dropped, moved, sized and turned here as on the design's own dieline
+// (src/model/carryPrints.ts lays the design's pictures on these boards).
 import { Suspense, lazy, useMemo, useRef, useState } from 'react';
-import { applyX, xformContour } from '../geom/vec';
+import { applyX, invertPoint, pointInPolygon, xformContour } from '../geom/vec';
+import { withPrints } from '../model/carryPrints';
+import { toLocal, toWorld } from '../model/frame';
+import { boardRings, findPrint, hasPrints, netMirror, printAt, printFlip, printUV } from '../model/prints';
+import type { Print } from '../model/types';
+import { isImageFile } from '../io/images';
+import { insertPicture } from '../ui/insertPicture';
+import { tellUser } from '../ui/AppDialog';
+import { PlanPrints, PrintGizmo, PrintMissing } from './prints2d';
 import type { Vec2 } from '../geom/types';
 import { placementXform, sheetGroups, type PieceCopy } from '../model/pack';
 import { pieceRoot } from '../model/pieces';
@@ -11,7 +21,7 @@ import { contourPathD } from '../export/svg';
 import { LAYERS } from '../export/layers';
 import { annotations, glueAreaPolys } from '../export/annotate';
 import { optimise } from '../templates/optimise';
-import { selectedDetailIds, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
+import { selectedDetailIds, selectedPanelIds, selectPrint, uiDir, useStore, useT } from '../store/store';
 import { materialName } from '../ui/materialName';
 import { Icon } from '../ui/icons';
 import { DielineSwitch } from '../ui/Optimise';
@@ -40,8 +50,12 @@ export function OptimisedPlan() {
   const textDir = useStore((s) => (s.lang === 'he' ? 'rtl' : 'ltr'));
   const wide = useWide(1200);
   const svgRef = useRef<SVGSVGElement>(null);
-  const o = useMemo(() => optimise(d), [d]);
-  const cut = o.ok ? o.design : d;
+  const printSel = useStore((s) => s.printSel);
+  const printsOn = useStore((s) => s.viewPrefs.printsPlan !== false);
+  // while a picture is dragged the dieline stays as it is: only the pictures are laid on it again
+  const held = useStore((s) => (s.printSel ? s.txnBase : null));
+  const o = useMemo(() => optimise(held ?? d), [held ?? d]);
+  const cut = useMemo(() => (!o.ok ? d : held ? withPrints(d, o.design, o.bottoms) : o.design), [o, held && d]);
 
   const laid = useLayout(cut);
   const layout = useMemo(() => {
@@ -92,6 +106,46 @@ export function OptimisedPlan() {
       .filter((c) => c.role === 'outer')
       .map((c) => contourPathD(xformContour(pl.xf, c.contour), pl.H, pl.ox, 0))
       .join(' ');
+  /** The board of this dieline whose part of the selected picture is held (`Print.of`): the one clicked, else its own. */
+  const [grip, setGrip] = useState<string | null>(null);
+  const [dropOver, setDropOver] = useState(false);
+  const holding = useMemo(() => {
+    const f = printSel ? findPrint(d, printSel) : null;
+    if (!f || !printsOn) return null;
+    const parts = layout.placed
+      .filter((pl) => pl.copy.copy === 0)
+      .flatMap((pl) => pl.copy.panels.flatMap((n) => (cut.panels[n.panelId]?.prints ?? []).filter((x) => (x.of ?? x.id) === printSel).map((part) => ({ pl, n, part }))));
+    const at = parts.find((x) => x.part.id === grip) ?? parts.find((x) => x.n.panelId === f.panelId) ?? parts[0];
+    if (!at) return null;
+    // the picture as the design has it and as it lies here: a point of its board, by where it is on the picture
+    const mirror = netMirror(d, f.panelId), own = printFlip(f.print, mirror), here = printFlip(at.part, !!at.n.xf.mirror);
+    const via = (from: Print, a: boolean, to: Print, b: boolean, q: Vec2) => printAt(to, b, ...printUV(from, a, q));
+    return {
+      panelId: f.panelId,
+      mirror,
+      part: at.part.id,
+      toSvg: (q: Vec2) => onSheet(at.pl, at.n.panelId, via(f.print, own, at.part, here, q)),
+      toLocal: (s: Vec2) => {
+        const q = invertPoint(at.pl.xf, { x: s.x - at.pl.ox, y: at.pl.H - s.y }), o = at.pl.copy.origin;
+        return via(at.part, here, f.print, own, invertPoint(at.n.xf, { x: q.x + o.x, y: q.y + o.y }));
+      },
+    };
+  }, [d, cut, layout, printSel, printsOn, grip]);
+  /** A picture dropped on a board here is the design's, on that board alone: past its edges other boards lie here than there. */
+  const dropPicture = (file: File, s: Vec2) => {
+    for (const pl of layout.placed) {
+      const q = invertPoint(pl.xf, { x: s.x - pl.ox, y: pl.H - s.y });
+      for (const n of pl.copy.panels) {
+        const P = d.panels[n.panelId], Q = cut.panels[n.panelId];
+        if (!P || !Q) continue;
+        const b = invertPoint(n.xf, { x: q.x + pl.copy.origin.x, y: q.y + pl.copy.origin.y });
+        if (!boardRings(cut, n.panelId).some((r) => pointInPolygon(b, r))) continue;
+        const at = toLocal(P.frame, toWorld(Q.frame, b.x, b.y));
+        return void insertPicture(file, t, { panelId: n.panelId, at: { x: at.x, y: at.y }, only: true });
+      }
+    }
+    void tellUser(t('print.dropOnPiece'));
+  };
   /** Hovering and clicking a board here does it to the design's own. */
   const picks = (id: string) => ({
     onPointerEnter: () => useStore.getState().set({ hoverPart: id }),
@@ -117,11 +171,27 @@ export function OptimisedPlan() {
         }}
         onPointerMove={(ev) => tool === 'ruler' && setHover(snapAt2D(svgPoint(ev), features, px))}
         onPointerLeave={() => hover && setHover(null)}
+        className={dropOver ? 'drop-over' : undefined}
+        onDragOver={(e) => {
+          if (!Array.from(e.dataTransfer.items ?? []).some((it) => it.kind === 'file')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!dropOver) setDropOver(true);
+        }}
+        onDragLeave={() => dropOver && setDropOver(false)}
+        onDrop={(e) => {
+          setDropOver(false);
+          const file = Array.from(e.dataTransfer.files ?? []).find(isImageFile);
+          if (!file) return;
+          e.preventDefault();
+          dropPicture(file, svgPoint(e));
+        }}
       >
         <defs>
           <pattern id="opt-flutes" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform={cut.material.grain === 'x' ? 'rotate(90)' : undefined}>
             <line x1="0" y1="0" x2="0" y2="4" stroke="#7a5a30" strokeOpacity="0.07" strokeWidth="0.6" />
           </pattern>
+          <PrintMissing />
         </defs>
         {layout.slots.map((k) => {
           const fs = Math.max(8, px * 12);
@@ -176,6 +246,19 @@ export function OptimisedPlan() {
                 />
               );
             })}
+            <PlanPrints
+              d={cut}
+              copyKey={pl.copy.key}
+              panels={pl.copy.panels}
+              contours={pl.copy.contours}
+              pathOf={(c) => contourPathD(xformContour(pl.xf, c), pl.H, pl.ox, 0)}
+              toSvg={(pid, q) => onSheet(pl, pid, q)}
+              onPick={(x) => {
+                setGrip(x.id);
+                selectPrint(x.of ?? x.id);
+              }}
+              whole={holding?.part ?? null}
+            />
             {pl.copy.contours
               .filter((c) => c.role !== 'outer')
               .map((c, i) => {
@@ -237,6 +320,7 @@ export function OptimisedPlan() {
           </g>
           );
         })}
+        {holding && tool !== 'ruler' && <PrintGizmo d={d} panelId={holding.panelId} mirror={holding.mirror} toSvg={(_, q) => holding.toSvg(q)} toLocal={(_, q) => holding.toLocal(q)} svgPoint={svgPoint} px={px} />}
         {tool === 'ruler' && <Ruler2DLayer hover={hover} px={px} />}
       </svg>
       <div className="plan-dock" dir={uiDir()}>
@@ -258,6 +342,11 @@ export function OptimisedPlan() {
         <button type="button" className={tool === 'ruler' ? 'on' : ''} aria-pressed={tool === 'ruler'} onClick={() => useStore.getState().setTool(tool === 'ruler' ? 'select' : 'ruler')} title={`${t('tool.ruler')} (I)`} data-testid="plan-ruler-btn">
           <Icon name="ruler" size={14} /> {t('tool.ruler')}
         </button>
+        {hasPrints(d) && (
+          <button className={printsOn ? 'on' : ''} aria-pressed={printsOn} onClick={() => useStore.getState().setPrefs({ printsPlan: printsOn ? false : undefined })} data-testid="plan-prints-toggle">
+            {t('print.show')}
+          </button>
+        )}
         {wide && (
           <button className={folded ? 'on' : ''} aria-pressed={folded} onClick={() => useStore.getState().setPrefs({ netPreview: folded ? false : undefined })} data-testid="optimised-fold-toggle">
             {t('opt.fold')}
@@ -267,7 +356,7 @@ export function OptimisedPlan() {
       {wide && folded && o.ok && (
         <figure className="opt-inset" data-testid="optimised-folded" aria-label={t('opt.folded')}>
           <Suspense fallback={null}>
-            <Preview3D design={o.design} />
+            <Preview3D design={cut} />
           </Suspense>
         </figure>
       )}

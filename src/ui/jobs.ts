@@ -5,6 +5,7 @@
 import type { Design } from '../model/types';
 import { findDetail, parentConnection } from '../model/ops';
 import { boxCardOf } from '../model/trays';
+import { motionOf, moveKindOf } from '../model/moving';
 
 export type Job = 'move' | 'turn' | 'size';
 /** What is selected, as far as its handles go. A shape on a board keeps its own job, apart from a board's. */
@@ -14,6 +15,8 @@ export type JobSet = {
   jobs: Job[];
   /** A grown board is joined where it stands: *Move* moves the board it all stands on, with everything grown on it. */
   root?: string;
+  /** What the hints speak of where that is not the kind: a board that turns or slides on another is dragged to try it. */
+  hint?: 'spin' | 'slide';
 };
 export type StageJobs = Record<JobKind, Job>;
 
@@ -54,7 +57,8 @@ export function jobsOf(d: Design, sel: Sel): JobSet | null {
       // a carton's open base is not drawn, so it cannot be picked up either
       return root && boxCardOf(d, root) === root ? { kind: 'grown', jobs: ['move', 'turn', 'size'], root } : { kind: 'grown', jobs: ['turn', 'size'] };
     }
-    return { kind: p.divider ? 'divider' : 'board', jobs: ['move', 'turn', 'size'] };
+    const m = motionOf(d, sel.id), moves = m && moveKindOf(m);
+    return { kind: p.divider ? 'divider' : 'board', jobs: ['move', 'turn', 'size'], ...(moves ? { hint: moves } : {}) };
   }
   if (sel?.kind === 'detail' && sel.ids?.length) {
     if (sel.ids.length > 1) return { kind: 'shape', jobs: ['move', 'turn'] };

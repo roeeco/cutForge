@@ -31,7 +31,7 @@ function cutHalfSpan(d: Design, m: NonNullable<Design['motions']>[string], isAnc
   return Math.max(tOf(d, isAnchor ? m.anchorId : m.moverId), 2) / 2;
 }
 
-function panelPoly2D(p: Panel): P2[] {
+export function panelPoly2D(p: Panel): P2[] {
   if (p.sketch.kind === 'poly' && p.sketch.pts.length >= 3) return p.sketch.pts;
   return [
     { x: 0, y: 0 },

@@ -21,10 +21,11 @@ export const EDGE_MIN_HIT_PX = 12;
  * two more: on its left side at half height and its bottom at half width.
  */
 export type PushPullAnchors = { width: P2; height: P2; left: P2; bottom: P2 };
-export function pushPullAnchors(p: Panel): PushPullAnchors {
+/** `off`: how far along each side its arrow stands (the middle, unless something else is there). */
+export function pushPullAnchors(p: Panel, off: { x: number; y: number } = { x: 0.5, y: 0.5 }): PushPullAnchors {
   const segs = panelEdges(p);
   let right = -Infinity, top = -Infinity, left = Infinity, bottom = Infinity;
-  const yh = p.h / 2, xm = p.w / 2;
+  const yh = p.h * off.y, xm = p.w * off.x;
   for (const { a, b } of segs) {
     if ((a.y - yh) * (b.y - yh) <= 0 && a.y !== b.y) {
       const x = a.x + ((yh - a.y) / (b.y - a.y)) * (b.x - a.x);

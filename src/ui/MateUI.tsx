@@ -6,9 +6,8 @@ import { useStore, useT } from '../store/store';
 import { inferOutcome, useMatePick, type MateOutcome, type MatePick, type SnapLabel } from '../store/matePick';
 import { shown, useFeature } from '../easy/features';
 import type { Design, FeatureRef, MateSpec, P2, Panel } from '../model/types';
-import type { SlideMotion, SwingMotion } from '../model/motionTypes';
 import { canMate, featureFrame, matePanels, unmatePanel } from '../model/mate';
-import { addSlideMotion, addSpinMotion, addSwingMotion, oppositeEdgeKey, snapPointOnPanel } from '../model/motion';
+import { addSlideMotion, addSpinMotion, snapPointOnPanel } from '../model/motion';
 import { netRoot } from '../model/place';
 import { panelLabel } from '../model/names';
 import { NumField, Segmented } from './NumField';
@@ -109,19 +108,9 @@ function applyPickToDesign(d: Design, pick: MatePick) {
 
   if (pick.outcome === 'spin') {
     addSpinMotion(d, aRef.panelId, mRef.panelId, { at: aPt, moverAt: mPt, fastener: pick.fastener });
-  } else if (pick.outcome === 'swing') {
-    const eA = aRef.kind === 'edge' ? aRef.edge : 'face';
-    const eB = mRef.kind === 'edge' ? mRef.edge : (eA === 'face' ? 'e0' : oppositeEdgeKey(eA));
-    addSwingMotion(d, aRef.panelId, mRef.panelId, {
-      style: pick.swingStyle,
-      edgeA: eA,
-      edgeB: eB,
-      angleDeg: pick.angleDeg,
-      fastener: pick.fastener,
-    });
   } else {
     addSlideMotion(d, aRef.panelId, mRef.panelId, {
-      style: pick.slideStyle,
+      style: 'slot',
       axis: pick.slideVert ? { x: 0, y: 1 } : { x: 1, y: 0 },
       origin: aPt,
       fastener: pick.fastener,
@@ -153,7 +142,6 @@ export function MatePickCard({ d }: { d: Design }) {
     ...(motionAuthorShown
       ? [
           { value: 'spin' as const, label: t('motion.kind.spin'), testId: 'mate-out-spin' },
-          { value: 'swing' as const, label: t('motion.kind.swing'), testId: 'mate-out-swing' },
           { value: 'slide' as const, label: t('motion.kind.slide'), testId: 'mate-out-slide' },
         ]
       : []),
@@ -205,11 +193,7 @@ export function MatePickCard({ d }: { d: Design }) {
             label={t('mate.outcome')}
             value={pick.outcome}
             options={outcomeOpts}
-            onChange={(v) => {
-              const out = v as MateOutcome;
-              const nextAngle = out === 'swing' && pick.first.kind === 'face' && pick.second?.kind === 'edge' ? 90 : out === 'swing' ? 0 : pick.angleDeg;
-              update({ outcome: out, angleDeg: nextAngle });
-            }}
+            onChange={(v) => update({ outcome: v as MateOutcome })}
             testId="mate-outcome"
           />
 
@@ -248,25 +232,6 @@ export function MatePickCard({ d }: { d: Design }) {
                   update({ second: sec, secondSnap: code === 'face' ? 'center' : code.startsWith('edge:') ? 'edge' : 'hole', outcome: inferOutcome(pick.first, sec) });
                 }}
               />
-              {pick.outcome === 'swing' && (
-                <div className="field">
-                  <label>{t('motion.swingStyle')}</label>
-                  <select value={pick.swingStyle} onChange={(e) => update({ swingStyle: e.target.value as SwingMotion['style'] })}>
-                    <option value="knuckle">{t('motion.swingStyle.knuckle')}</option>
-                    <option value="living">{t('motion.swingStyle.living')}</option>
-                  </select>
-                </div>
-              )}
-              {pick.outcome === 'slide' && (
-                <div className="field">
-                  <label>{t('motion.slideStyle')}</label>
-                  <select value={pick.slideStyle} onChange={(e) => update({ slideStyle: e.target.value as SlideMotion['style'] })}>
-                    <option value="rails">{t('motion.slideStyle.rails')}</option>
-                    <option value="tFoot">{t('motion.slideStyle.tFoot')}</option>
-                    <option value="slot">{t('motion.slideStyle.slot')}</option>
-                  </select>
-                </div>
-              )}
               <NumField label={t('mate.angle')} value={pick.angleDeg} unit={t('unit.deg')} min={-360} max={360} onCommit={(angleDeg) => update({ angleDeg })} testId="mate-angle" />
               <NumField label={t('mate.gap')} value={pick.gapMm} unit={t('unit.mm')} min={-100} max={100} onCommit={(gapMm) => update({ gapMm })} testId="mate-gap" />
             </div>
@@ -292,43 +257,6 @@ export function MatePickCard({ d }: { d: Design }) {
         </button>
         <button type="button" onClick={cancel} data-testid="mate-cancel">
           {t('mate.cancel')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Top banner shown whenever 3D relocate mode (`purpose === 'relocate'`) is active so Finish/Cancel is always reachable. */
-export function RelocateBanner({ d }: { d: Design }) {
-  const t = useT();
-  const pick = useMatePick((s) => s.pick);
-  if (!pick || pick.purpose !== 'relocate' || pick.design !== d.id) return null;
-  const aPanel = d.panels[pick.first.panelId];
-  const mPanel = pick.second ? d.panels[pick.second.panelId] : undefined;
-  return (
-    <div className="subsection mate" data-testid="motion-relocate-banner">
-      <h4>{t('motion.relocate')}</h4>
-      <p className="note" data-testid="motion-relocate-hint">
-        {t('motion.relocateHint')}
-      </p>
-      {(aPanel || mPanel) && (
-        <p className="note">
-          {aPanel && (
-            <>
-              <strong style={{ color: '#b45309' }}>{t('mate.anchor')}:</strong> {panelLabel(d, aPanel.id, t)} · {featureLabel(d, pick.first, t)}
-            </>
-          )}
-          {mPanel && pick.second && (
-            <>
-              {' · '}
-              <strong style={{ color: '#0f766e' }}>{t('mate.mover')}:</strong> {panelLabel(d, mPanel.id, t)} · {featureLabel(d, pick.second, t)}
-            </>
-          )}
-        </p>
-      )}
-      <div className="dieline-actions">
-        <button type="button" className="primary" onClick={() => useMatePick.getState().done()} data-testid="motion-relocate-done">
-          {t('motion.relocateDone')}
         </button>
       </div>
     </div>
@@ -413,7 +341,6 @@ export function MateBoardSection({ panelId }: { panelId: string }) {
   const apply = useStore((s) => s.apply);
   const pick = useMatePick((s) => s.pick);
   const mateShown = shown(useFeature('assembly.mate'));
-  const motionAuthorShown = shown(useFeature('motion.author'));
   const [showAdjust, setShowAdjust] = useState(false);
 
   useEffect(() => {
@@ -437,7 +364,9 @@ export function MateBoardSection({ panelId }: { panelId: string }) {
 
   const rootId = netRoot(d, panelId);
   const root = d.panels[rootId];
+  // (a moving board is held by its pin: its own section is *Make it move*)
   const mate: MateSpec | undefined = root?.mate;
+  if (mate?.motionId && d.motions?.[mate.motionId]) return null;
   const moverFeat = defaultFeatureForPanel(d, panelId);
   const targets = d.order.filter((oid) => oid !== panelId && !d.panels[oid]?.construction && canMate(d, defaultFeatureForPanel(d, oid), moverFeat).ok);
 
@@ -446,7 +375,6 @@ export function MateBoardSection({ panelId }: { panelId: string }) {
     mate && mate.anchor.kind === 'face' && anchorPanel
       ? (mate.anchor.at ?? { x: anchorPanel.w / 2, y: anchorPanel.h / 2 })
       : null;
-  const hasMotionOnPanel = Object.values(d.motions ?? {}).some((m) => m.moverId === panelId || m.anchorId === panelId);
 
   return (
     <div className="subsection" data-testid="mate-section">
@@ -595,7 +523,6 @@ export function MateBoardSection({ panelId }: { panelId: string }) {
               />
             </div>
           )}
-          {motionAuthorShown && !hasMotionOnPanel && <p className="note muted">{t('mate.motionNote')}</p>}
           <button type="button" onClick={() => apply((x) => unmatePanel(x, panelId))} data-testid="mate-unlink">
             {t('mate.unlink')}
           </button>

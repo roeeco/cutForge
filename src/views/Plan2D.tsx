@@ -2,9 +2,10 @@
 // for the solo panel view (one panel face-on). Both edit the same panels as
 // the 3D workspace, with the same tools, selection and history.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PlanPrints, PrintGizmo } from './prints2d';
-import { isImageFile, putImage, retryMissing } from '../io/images';
-import { addPrint, findPrint, hasPrints, newPrintAt } from '../model/prints';
+import { PlanPrints, PrintGizmo, PrintMissing } from './prints2d';
+import { isImageFile } from '../io/images';
+import { insertPicture } from '../ui/insertPicture';
+import { findPrint, hasPrints } from '../model/prints';
 import { selectPrint } from '../store/store';
 import { foldChips, ghostInNet, netEdges, type NetEdge } from './netPick';
 import type { Selection as StoreSelection } from '../store/store';
@@ -311,18 +312,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const dropPicture = async (file: File, q: Vec2) => {
     const hit = boardAt(q);
     if (!hit) return void tellUser(t('print.dropOnPiece'));
-    let img: Awaited<ReturnType<typeof putImage>>;
-    try {
-      img = await putImage(file);
-    } catch {
-      return void tellUser(t('print.badFile', { name: file.name }));
-    }
-    retryMissing();
-    const st = useStore.getState();
-    let id: string | null = null;
     // face-on, the picture is kept to the board shown (as a picture dropped on a face in 3D)
-    st.apply((dd) => void (id = addPrint(dd, hit.panelId, { ...newPrintAt(dd, hit.panelId, img, hit.at), ...(solo ? { only: true } : {}) })));
-    if (id) selectPrint(id);
+    await insertPicture(file, t, { ...hit, only: !!solo });
   };
   // milestone 114: building in the flat (the grow ghost, its ✓, the flap and board handles)
   const buildOk = shown(useFeature('net.build'));
@@ -889,11 +880,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           <pattern id="flutes" width="4" height="4" patternUnits="userSpaceOnUse">
             <line x1="0" y1="0" x2="0" y2="4" stroke="#7a5a30" strokeOpacity="0.07" strokeWidth="0.6" />
           </pattern>
-          {/* a printed picture this browser does not have (cut and print: pictures are kept locally) */}
-          <pattern id="print-missing" width="0.08" height="0.08" patternUnits="userSpaceOnUse">
-            <rect width="0.08" height="0.08" fill="#00000012" />
-            <line x1="0" y1="0" x2="0.08" y2="0.08" stroke="#00000030" strokeWidth="0.01" />
-          </pattern>
+          <PrintMissing />
           <pattern id="flutes-x" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
             <line x1="0" y1="0" x2="0" y2="4" stroke="#7a5a30" strokeOpacity="0.07" strokeWidth="0.6" />
           </pattern>

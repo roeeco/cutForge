@@ -63,7 +63,7 @@ import { recogniseFreehandBox } from '../model/freehandBox';
 import { DielineOffer } from './DielineOffer';
 import { OptimiseButton } from './Optimise';
 import { PartFields, partTitle } from './PartUI';
-import { MateBoardSection, MatePickCard, RelocateBanner } from './MateUI';
+import { MateBoardSection, MatePickCard } from './MateUI';
 import { useMatePick } from '../store/matePick';
 import { MotionSection } from './MotionUI';
 import { CLOSED_STOP, hasStageLid, snapFoldSlider } from '../views/foldPhase';
@@ -375,10 +375,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const depthLbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
       const connectCount =
         Object.values(d.connections).filter((c) => c.a.panelId === id || c.b.panelId === id).length +
-        (p.mate ? 1 : 0) +
-        Object.values(d.motions ?? {}).filter((m) => m.anchorId === id || m.moverId === id).length;
+        (p.mate && !p.mate.motionId ? 1 : 0);
       const connectSummary = connectCount > 0 ? t('base.connectCount', { n: connectCount }) : t('base.none');
-      const surfaceCount = (p.lines?.length ?? 0) + (p.prints?.length ?? 0) + (p.cellGrid ? 1 : 0);
+      const surfaceCount = (p.lines?.length ?? 0) + (p.cellGrid ? 1 : 0);
       const surfaceSummary = surfaceCount > 0 ? t('base.surfaceSummary', { n: surfaceCount }) : t('base.none');
       const showSketch = railShown && !guideBase && partActionsShown;
       const showOutline = !guideBase && !outlineWhy(d, id) && view === '3d';
@@ -541,6 +540,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           )}
           {!soloOr2d && <TraySection panelId={cardBase} omitHeight={hasTopHeight} />}
           {!soloOr2d && <LidSection panelId={id} />}
+          {!soloOr2d && !guideBase && <MotionSection panelId={id} sectionId={`${secPrefix}.move`} />}
           {!guideBase && (
             <Section
               id={`${secPrefix}.connect`}
@@ -572,12 +572,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   </>
                 )}
                 {!soloOr2d && <MateBoardSection panelId={id} />}
-                {!soloOr2d && <MotionSection panelId={id} />}
                 <InsideSection panelId={id} />
                 <ClearSizes panelId={id} />
               </>
             </Section>
           )}
+          {!guideBase && <PrintsSection panelId={id} sectionId={`${secPrefix}.pictures`} />}
           {!guideBase && (
             <Section
               id={`${secPrefix}.surface`}
@@ -590,7 +590,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             >
               <>
                 <LinesSection panelId={id} />
-                <PrintsSection panelId={id} />
                 <Gate f="cellGrid">
                   <CellGridSection panelId={id} />
                 </Gate>
@@ -684,9 +683,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
     }
   } else if (!sel) {
     // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
-    body = picking && pick!.purpose === 'relocate' ? (
-      <RelocateBanner d={d} />
-    ) : inCut ? (
+    body = inCut ? (
         <>
           <CutCard />
           {drawCard}
@@ -698,15 +695,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           <DesignSettings />
         </>
       );
-  }
-
-  if (picking && pick!.purpose === 'relocate' && sel) {
-    body = (
-      <>
-        <RelocateBanner d={d} />
-        {body}
-      </>
-    );
   }
 
   if (!body) return null;

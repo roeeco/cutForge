@@ -83,7 +83,7 @@ for (const lang of ['en', 'he'] as const)
     // spread over its piece again: no longer kept
     await S(page, () => (window as any).__cutforge.store.getState().setView('3d'));
     await S(page, () => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: 't:wall-e0' }));
-    await unfold(page, 'base-surface-head');
+    await unfold(page, 'prints-head');
     await page.getByTestId('print-select-0').click();
     await page.getByTestId('print-only').uncheck();
     expect((await prints(page))[0].only).toBeUndefined();

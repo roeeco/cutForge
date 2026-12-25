@@ -4047,3 +4047,11 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## A pin hinge between two plywood boards (25 December 2026) ✅
 - *Pin hinge* in the joint menu of a plywood board with a wall at each side: the board turns on its own pins, *Integrated* (sunk between the walls) or *Exposed* (over them, with ears), and its other edges come free (DECISIONS.md; `tests/pinJoint.test.ts`: a lid and a wall, both ways, on 3 and 6 mm, opened from 90° to 180° and checked in 3D that no board runs into another).
 - To test-cut: a small box with an *Integrated* lid and one with an *Exposed* one on 3 mm plywood: do the pins turn freely without rattling, does the foot clear the back wall, and do the ears hold?
+
+## Two ways to move, set on the stage (25 December 2026) ✅
+- *Make it move* on a board's card is two moving pictures, *Turns* and *Slides*. Everything else is set on the stage with *Move*, *Turn* and *Size* (DECISIONS.md; `src/model/moving.ts`, `src/views/motionStage.tsx`, `src/ui/MotionUI.tsx`; `tests/moving.test.ts`, `tests/e2e/motion-pivot.spec.ts`).
+- To test-cut: a slider in a slot at 45° and a turning arm, on card, corrugated and 3 mm plywood: do they move freely without rattling?
+
+## Pictures on every dieline (25 December 2026) ✅
+- *Picture* on the Workshop's rail, *Pictures* as its own section on the card, outside of a box by default, and carried to the optimised dieline (DECISIONS.md; `src/model/carryPrints.ts`, `src/ui/insertPicture.ts`; `tests/carryPrints.test.ts`, `tests/e2e/pictures.spec.ts`).
+- To test: print and cut one optimised box with a picture over all of it: does it meet at the folds and at the glued corner?

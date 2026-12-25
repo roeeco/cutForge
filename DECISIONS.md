@@ -1480,3 +1480,19 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **A crumb is waste, not a part.** The tip of a sloped side that a joint cuts free (under one thickness squared, half a mm² at least) is left out of the plan.
 - **Round corners, *Adjust for kerf* on.** The check for gaps too narrow for the beam followed an arc in chords 0.005 mm inside it. With a 0.1 mm kerf that looked like a gap, and each round corner got tiny cuts of its own. It now follows arcs more closely than its own margin (`gapLines`, `src/export/buffer.ts`).
 - **Tests:** `tests/slopedFlaps.test.ts`, with the checks in `tests/cutSlits.ts`: slits in an outline, parts cut off, and lines the kerf adds where no gap asks for one.
+
+## Two ways to move, set on the stage (the owner, 25 December 2026)
+"Hide gears for now and start on motion"; "drag and rotate the mechanisms to relocate it freely with the main transform tools. Resize tool can control slide length".
+- **Two kinds are offered**: a board *turns* on a pin or *slides* in a slot. Gears and the older kinds are not offered; a design that has them opens and works as before. The gear *shape* in the shapes menu stays.
+- **The stage does the setting.** *Move* puts the mechanism elsewhere on the board that holds it, *Turn* turns it (a slider turns with its slot, to any angle), and *Size* pulls the slot's ends. Dragging the moving board itself tries the motion and changes nothing.
+- **The card** keeps what the stage cannot show: the two pictures, which board holds it, *Play*, the slide's length as a number, what holds it, and *Stop it moving*.
+- **Two boards of different moving parts are never asked to be connected**, though they meet where they stand.
+
+## Pictures on every dieline (the owner, 25 December 2026)
+"We should really reimplement image on dieline … it functions with all changes made in the engine". Pictures had been folded into a closed section on 18 December, and the optimised dieline of 24 December neither drew nor took them.
+- **Where they start**: *Picture* on the Workshop's rail. With no board selected the picture goes over the whole dieline of the largest piece; with one, on that board. *Pictures* is its own section on a board's card.
+- **Outside first.** On a box the card says *Outside* and *Inside* instead of the sheet's front and back, and a new picture goes outside (`outerFace`). A picture over a whole box is upright on its front.
+- **An optimised dieline carries the design's pictures** (`src/model/carryPrints.ts`). Each board shows what it shows in the design, so a picture that ran across the first net is cut into parts that meet again when the box is folded. On a bottom made of flaps, each flap has its part of the bottom's picture.
+- **Each part runs 2 mm and a thickness over its folds**, never onto a neighbouring board, so no bare line shows at a crease.
+- **The parts are worked out, never saved.** The design keeps the one picture; moving a part on the optimised dieline moves that picture.
+- **In 3D a picture is seen only from its own face.** On thin card it used to show through on the other.

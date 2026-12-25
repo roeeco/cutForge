@@ -32,6 +32,7 @@ import { v3dot, v3len, v3sub } from '../geom/v3';
 import { nest } from '../model/nest';
 import { pack, pieceCopies, sheetCount } from '../model/pack';
 import { joints } from '../model/split';
+import { withPrints } from '../model/carryPrints';
 import { measure, type Measure } from './dielines';
 import { gluedArea, grower, MORE_BOARD, wellGlued } from './stronger';
 
@@ -227,8 +228,9 @@ function noStrip(d: Design, t: Tray, r: Ring): MsgKey | null {
   if (r.sides.length !== 4 || r.sides.some((x) => !x.wall) || Math.abs(Math.abs(area) - base.w * base.h) > 0.01 * base.w * base.h || (s.kind === 'poly' && (s.round || s.pts.some((p) => p.curve)))) return 'opt.why.outline';
   // a lid's top is what is looked at: one board, not flaps
   if (t.lidOf) return 'opt.why.lid';
-  // what is cut in the bottom goes through its flaps; what is drawn on it would lie across their edges
-  if (base.details.some((x) => x.op !== 'cut') || ownOutline(base).consumed.size || !nothing(base.prints) || !nothing(base.lines) || !nothing(base.foldOvers) || !nothing(base.edgeFlaps)) return 'opt.why.bottom';
+  // what is cut in the bottom goes through its flaps, and a picture on it is printed on them (carryPrints.ts); what is
+  // drawn on it would lie across their edges
+  if (base.details.some((x) => x.op !== 'cut') || ownOutline(base).consumed.size || !nothing(base.lines) || !nothing(base.foldOvers) || !nothing(base.edgeFlaps)) return 'opt.why.bottom';
   const feet = new Set(r.sides.map((x) => x.foot!.id));
   const stand = new Set(dividersOn(d, base.id));
   if (Object.values(d.connections).some((c) => !feet.has(c.id) && !stand.has(c.a.panelId) && (c.a.panelId === base.id || c.b.panelId === base.id)) || Object.values(d.panels).some((p) => p.place?.host === base.id && !stand.has(p.id))) return 'opt.why.bottom';
@@ -487,6 +489,8 @@ export function dielineIn(d: Design, form: DielineForm, bottom?: DielineChoice['
     out = work(d, form, bottom, strong);
     // (laid out afresh: the design's own placements are of other pieces)
     if (out.ok) out.design.placements = {};
+    // (the design's own dieline with longer flaps has its nets: the pictures lie on them as they do)
+    if (out.ok && form !== 'own') out.design = withPrints(d, out.design, out.bottoms);
   } catch {
     out = { ok: false, form, reason: 'opt.why.clash' };
   }

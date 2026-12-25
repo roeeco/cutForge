@@ -247,6 +247,13 @@ export function priorityRaycast(this: THREE.Mesh, rc: THREE.Raycaster, out: THRE
   for (let i = n; i < out.length; i++) out[i].distance = 1e-3 * (i - n + 1);
 }
 
+/** The same for a small handle that may lie over another: it is taken before that one. */
+export function topRaycast(this: THREE.Mesh, rc: THREE.Raycaster, out: THREE.Intersection[]) {
+  const n = out.length;
+  THREE.Mesh.prototype.raycast.call(this, rc, out);
+  for (let i = n; i < out.length; i++) out[i].distance = 1e-5;
+}
+
 /** Arrow handle at `at`, pointing along `axis`; dragging changes `value` (the distance from at − axis·value). */
 /** The size arrow, flat, along +y in screen pixels: a head each way and a stem; and the same a little larger (its rim). */
 const arrowShape = (k: number) => {
@@ -614,16 +621,16 @@ const DIM_BLUE = '#2f6feb';
 /**
  * A dimension as a drawing has it: two thin lines out from the ends of the edge it measures, the measure between their
  * arrows, and its figure on the line. `a` to `b` is what is measured, `out` the way its line stands out from it,
- * `px` how far on screen. With the pointer
+ * `px` how far on screen, `along` how far from `a` to `b` its figure is (the middle). With the pointer
  * on the figure the edge itself is lit. Drawn on top, in the sketch's blue.
  */
-export function Dimension({ a, b, out: way, px: far, ...label }: { a: V3; b: V3; out: V3; px: number } & Omit<ComponentProps<typeof DimLabel>, 'at' | 'onLine' | 'onHover'>) {
+export function Dimension({ a, b, out: way, px: far, along: part = 0.5, ...label }: { a: V3; b: V3; out: V3; px: number; along?: number } & Omit<ComponentProps<typeof DimLabel>, 'at' | 'onLine' | 'onHover'>) {
   const [lit, setLit] = useState(false);
   const v = (p: V3) => new THREE.Vector3(...p);
   const k = useMmPerPx([0, 1, 2].map((i) => (a[i] + b[i]) / 2) as V3);
   const { lines, at } = useMemo(() => {
     const A = v(a), B = v(b), out = v(way).normalize(), O = out.clone().multiplyScalar(far * k), along = B.clone().sub(A), L = along.length();
-    const mid = A.clone().add(B).multiplyScalar(0.5).add(O);
+    const mid = A.clone().lerp(B, part).add(O);
     if (!k || L < 1e-6) return { lines: [], at: mid.toArray() as V3 };
     along.divideScalar(L);
     const p = A.clone().add(O), q = B.clone().add(O), px = L / k;
@@ -638,7 +645,7 @@ export function Dimension({ a, b, out: way, px: far, ...label }: { a: V3; b: V3;
     // a figure wider than its measure stands out past the line
     const w = 7 * (label.k.length + fmtNum(label.value).length + label.unit.length) + 22;
     return { lines: pts, at: (px > w + 24 ? mid : mid.addScaledVector(out, 15 * k)).toArray() as V3 };
-  }, [a.join(), b.join(), way.join(), far, k, label.k, label.value, label.unit]);
+  }, [a.join(), b.join(), way.join(), far, part, k, label.k, label.value, label.unit]);
   return (
     <group userData={{ noAO: true, testId: label.testId ? `${label.testId}-line` : undefined }}>
       {lit && <Line points={[v(a), v(b)]} color={DIM_BLUE} lineWidth={4} depthTest={false} transparent opacity={0.9} renderOrder={16} raycast={() => null} />}
