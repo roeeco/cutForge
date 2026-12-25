@@ -7,7 +7,7 @@ import { boxesIn, boxHome } from '../easy/wholeBox';
 import { compartments, type Compartment } from '../easy/objects';
 import { boxSize } from '../model/boxSize';
 import { missionById } from '../easy/missions';
-import { canSplit, splitSpace, type SplitDir } from '../guided/box';
+import { canSplit, splitSpace, type SplitDir } from '../easy/spaces';
 import { fmtNum } from '../i18n';
 import { Section } from './Section';
 import { Icon } from './icons';

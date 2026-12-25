@@ -6,7 +6,7 @@ import { NumField, Stepper } from '../ui/NumField';
 import { fmtNum } from '../i18n';
 import type { Content, Design } from '../model/types';
 import { Section } from '../ui/Section';
-import { fitContent, fitInPlace } from '../guided/fit';
+import { fitContent, fitInPlace } from './fit';
 import { newId } from '../model/ops';
 import { OBJECTS, bestCell, boxBases, compartments, contentFit, objectById, sizeOf } from './objects';
 import { missionState } from './missions';

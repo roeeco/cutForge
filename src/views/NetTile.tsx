@@ -10,7 +10,8 @@ import { contourPathD } from '../export/svg';
 import { applyX, invertPoint } from '../geom/vec';
 import type { Design } from '../model/types';
 import type { Vec2 } from '../geom/types';
-import { boardSel, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
+import { boardSel, boxSelected, selectedPanelIds, uiDir, useStore, useT } from '../store/store';
+import { boxBoards } from '../easy/wholeBox';
 import { shown, useFeature } from '../easy/features';
 import { goStep } from '../ui/steps';
 import { boardTintCss } from './palette';
@@ -115,7 +116,9 @@ export function NetTile() {
   const [swap, setSwap] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const layout = useMemo(() => tileLayout(d, swap ? 2 : 1.7), [d, swap]);
-  const selIds = useMemo(() => selectedPanelIds(sel), [sel]);
+  // the whole box selected: all its pieces
+  const whole = useStore(boxSelected);
+  const selIds = useMemo(() => (whole ? boxBoards(d, whole) : selectedPanelIds(sel)), [sel, whole, d]);
   if (!layout) return null;
   const side = uiDir() === 'rtl' ? 'right' : 'left';
   // narrow: a button that swaps the tile and the model

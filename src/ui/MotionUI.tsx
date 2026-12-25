@@ -111,7 +111,7 @@ function PlayScrubber({ m, byHand }: { m: MotionSpec; byHand: boolean }) {
 /** Is this board joined to others? */
 const joinedUp = (d: Design, id: string) => Object.values(d.connections).some((c) => c.a.panelId === id || c.b.panelId === id);
 
-export function MotionSection({ panelId, sectionId }: { panelId: string; sectionId: string }) {
+export function MotionSection({ panelId, sectionId, closed = false }: { panelId: string; sectionId: string; closed?: boolean }) {
   const t = useT();
   const d = useStore((s) => s.design);
   const apply = useStore((s) => s.apply);
@@ -152,8 +152,8 @@ export function MotionSection({ panelId, sectionId }: { panelId: string; section
       icon="turn"
       title={t('motion.title')}
       summary={m ? t(`motion.kind.${m.kind}`) : t('base.none')}
-      // (open where there is something to do in it)
-      defaultOpen={!!m || !why || carried.length > 0}
+      // (open where there is something to do in it; closed on a whole box's card, as all its rows are)
+      defaultOpen={!closed && (!!m || !why || carried.length > 0)}
     >
       {authorShown && (
         <PictureTiles

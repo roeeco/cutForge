@@ -508,7 +508,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             </>
           )}
           {/* (a box standing alone has nothing outside it to move on) */}
-          {!soloOr2d && !(whole && d.order.every((x) => boxHome(d, x) === id)) && <MotionSection panelId={id} sectionId={`${secPrefix}.move`} />}
+          {!soloOr2d && !(whole && d.order.every((x) => boxHome(d, x) === id)) && <MotionSection panelId={id} sectionId={`${secPrefix}.move`} closed={whole} />}
           <Section
             id={`${secPrefix}.connect`}
             testId="base-connect-section"
