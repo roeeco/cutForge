@@ -1,4 +1,5 @@
 // Nested without asking (NESTING_PLAN.md N3): one layout for the cut plan, the counts and the file; moves by hand stay.
+import { refitArcs } from '../src/geom/arcfit';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CARD_500 as CARD, CORR_600 as CORR } from './testMaterials';
 import { addRootPanel, addTray, createDesign, growPanel, setPanelSize, solve } from '../src/model/ops';
@@ -38,7 +39,8 @@ describe('the layout of a design', () => {
     // each piece is cut where the plan has it
     for (const c of l.copies) {
       const p = l.placements[c.key], xf = placementXform(p, c.h, c.w);
-      const want = flattenContour(c.contours.find((t) => t.role === 'outer')!.contour, 0.1).map((q) => applyX(xf, q));
+      // (round corners are cut as true arcs)
+      const want = flattenContour(refitArcs(c.contours.find((t) => t.role === 'outer')!.contour), 0.1).map((q) => applyX(xf, q));
       const cut = sheets[p.sheet].contours.find((t) => t.role === 'outer' && t.ref?.pieceKey === c.key)!;
       const got = flattenContour(cut.contour, 0.1);
       expect(got).toHaveLength(want.length);

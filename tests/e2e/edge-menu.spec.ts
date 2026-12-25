@@ -2,7 +2,7 @@
 // marked with why, Wall and Lid as the grow preview (its ✓ makes the board), Flap's own row, More… to the card; Quick
 // build has three, Guided none; a joint's card shows its kinds as drawings.
 import { test, expect, type Page } from '@playwright/test';
-import { pickLevel, pickMaterial, needsLevel } from './util';
+import { pickLevel, pickMaterial, needsLevel, answerDialog } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -89,7 +89,7 @@ test('Quick build has Wall, Lid and Flap; Guided has none', async ({ page }) => 
   await expect(page.getByTestId('edge-menu')).toHaveCount(0);
 });
 
-test('a joint’s card shows its kinds as drawings, and a drawing changes it', async ({ page }) => {
+test('a joint’s card shows its kinds as pictures, what each is good for, and a picture changes it', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const wall = await boxEdge(page, 'ply-3');
   await S(page, (w: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: w }), wall);
@@ -97,10 +97,26 @@ test('a joint’s card shows its kinds as drawings, and a drawing changes it', a
   // a grown wall's card opens its joint to the board it grew from; open the first one if it is not
   const row = page.getByTestId('joint-row-finger').first();
   if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
-  const pics = page.getByTestId('joint-pics');
-  await expect(pics).toBeVisible();
-  await expect(page.getByTestId('joint-pic-finger')).toHaveAttribute('aria-checked', 'true');
-  expect(await pics.locator('button').count()).toBeLessThanOrEqual(4);
-  await page.getByTestId('joint-pic-tabslot').click();
-  await expect(page.getByTestId('conn-kind')).toHaveValue('tabslot');
+  const tiles = page.getByTestId('conn-kind-tiles');
+  await expect(tiles).toBeVisible();
+  await expect(page.getByTestId('conn-kind-finger')).toHaveAttribute('aria-checked', 'true');
+  // every kind it can take has its picture, and each picture is there
+  await expect(tiles.locator('img')).toHaveCount(await tiles.locator('button').count());
+  await expect.poll(() => tiles.locator('img').evaluateAll((is) => is.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  // resting on one tells what it is good for and what it costs
+  await page.getByTestId('conn-kind-tabslot').hover();
+  const tip = page.getByTestId('joint-tip');
+  await expect(tip).toHaveAttribute('data-kind', 'tabslot');
+  await expect(tip).toContainText('Good');
+  await expect(tip).toContainText('Less good');
+  await page.getByTestId('conn-kind-tabslot').click();
+  // (the first change by hand of a made box asks whether to keep it)
+  expect(await answerDialog(page)).toContain('Change this design by hand?');
+  await expect(page.getByTestId('conn-kind')).toHaveAttribute('data-value', 'tabslot');
+  await page.mouse.move(5, 5);
+  await expect(tip).toHaveCount(0);
+  // folded, it stays folded for the next board's joint, and says the kind
+  await page.getByTestId('conn-kind').click();
+  await expect(tiles).toHaveCount(0);
+  await expect(page.getByTestId('conn-kind')).toContainText('Tabs and slots');
 });

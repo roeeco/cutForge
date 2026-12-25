@@ -46,7 +46,7 @@ test('a lid grown across a plywood box: hinged by default, lifts off when chosen
 });
 
 test.describe('a first visit: the quieter card', () => {
-  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] }] } });
+  test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] }] } });
   test('settings fold once there is a board; the grow card keeps its More… row shut; Edges is closed with its count', async ({ page }) => {
     const { base, back } = await box(page, 'card-0.5');
     await S(page, () => (window as any).__cutforge.store.getState().select(null));

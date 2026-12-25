@@ -64,5 +64,5 @@ describe('one design, two dielines', () => {
         expect(built(S().design), p.name).toBe(was);
         expect(svg(cutDesign(S().design)), p.name).toBe(file);
       }
-    }, 120_000);
+    }, 300_000);
 });

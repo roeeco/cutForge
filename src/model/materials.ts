@@ -37,16 +37,25 @@ export const foldsAsCarton = (m: Pick<MaterialProfile, 'kind' | 'thickness'>, co
 
 export const ANGLES = [90, 60, 45, 30, 15] as const;
 
+/** Corner angles joints are cut for (a laser cuts square through the sheet), and the ones of them that take fingers. */
+export const slantCut = (angle: number) => angle >= 30 - 1e-6 && angle <= 150 + 1e-6;
+export const slantFingers = (angle: number) => angle >= 60 - 1e-6 && angle <= 120 + 1e-6;
+
 /**
  * Connections offered when growing a panel, by the fold angle. A laser cuts
  * square through the sheet, so slots and fingers only fit panels at 90°.
- * Plywood leaning over its parent is held by side walls (or glued edge to
- * edge); leaning out past the edge, only a glued edge holds it.
+ * Plywood off 90° joins its parent as a corner of that angle does, from 30° to
+ * 150°; leaning over it, side walls can hold it instead; past that, glue does.
  */
 export function connectionsFor(m: MaterialProfile, angle: number): ConnectionKind[] {
   const square = Math.abs(angle - 90) < 1e-6;
   // plywood folds only round a living hinge (milestone 63): offered last, never a default
-  if (m.kind === 'plywood') return square ? ['finger', 'tabslot', 'butt', 'fold'] : angle < 90 ? ['lean', 'butt', 'fold'] : ['butt', 'fold'];
+  if (m.kind === 'plywood') {
+    // off square (the owner, 25 December 2026), the joints Build from boards takes at a corner of that angle: fingers
+    // while they reach well into each other, tabs where they no longer do, a glued edge past what a laser cuts square
+    const cut: ConnectionKind[] = square || slantFingers(angle) ? ['finger', 'tabslot'] : slantCut(angle) ? ['tabslot'] : [];
+    return [...cut, ...(!square && angle < 90 ? ['lean' as const] : []), 'butt', 'fold'];
+  }
   // milestone 163 (owner, 21 November): 4 mm board is rigid enough to hold a leaning board by angled tabs in side
   // walls' slots, as plywood is; offered last, so a board grown at an angle still folds unless it is asked for
   if (!square && angle < 90 && holdsLean(m)) return ['fold', 'glue', 'lock', 'lean'];

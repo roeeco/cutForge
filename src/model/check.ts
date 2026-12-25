@@ -35,7 +35,7 @@ const oneOf = <T,>(v: unknown, all: readonly T[], where: string): T => (all.incl
 const arr = (v: unknown, where: string): any[] => (Array.isArray(v) ? v : fail(where, 'not a list'));
 
 const MATERIAL_KINDS = ['card', 'corrugated', 'plywood'] as const;
-const CONNECTION_KINDS = ['finger', 'tabslot', 'slide', 'fold', 'glue', 'halflap', 'lean', 'key', 'closure', 'lock', 'gusset', 'laminate', 'butt'] as const;
+const CONNECTION_KINDS = ['finger', 'tabslot', 'slide', 'fold', 'glue', 'halflap', 'lean', 'key', 'closure', 'lock', 'gusset', 'laminate', 'pins', 'butt'] as const;
 const PATTERNS = ['auto', 'smooth', 'score', 'perf', 'kiss', 'slits', 'wave', 'diamond'] as const;
 const CURVE_KINDS = ['teeth', 'tabslot', 'none'] as const;
 const SHAPES = ['rect', 'roundrect', 'circle', 'text', 'path', 'polygon'] as const;
@@ -281,6 +281,8 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
     else if (!Number.isFinite(x.ext.s) || !Number.isFinite(x.ext.e)) delete x.ext;
   }
   // derived with ext
+  if (x.mitre !== undefined && !(isObj(x.mitre) && [x.mitre.s, x.mitre.e].every((v) => Array.isArray(v) && v.length === 2 && v.every((k) => Number.isFinite(k))) && (x.mitre.foot === undefined || Number.isFinite(x.mitre.foot)))) delete x.mitre;
+  if (x.hinge !== undefined && !(isObj(x.hinge) && [x.hinge.cuts, x.hinge.adds, x.hinge.holes].every((l) => Array.isArray(l) && l.every((r) => Array.isArray(r) && r.length > 2 && r.every((q) => isObj(q) && Number.isFinite(q.x) && Number.isFinite(q.y)))))) delete x.hinge;
   if (x.reach !== undefined && (!isObj(x.reach) || [x.reach.s, x.reach.e].some((v) => v !== undefined && !Number.isFinite(v)))) delete x.reach;
   if (x.material !== undefined && typeof x.material !== 'string') fail(`${where}.material`, 'not a material id');
   if (x.place !== undefined) {
@@ -414,6 +416,8 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
   if (x.seam !== undefined && x.seam !== true) delete x.seam;
   if (x.why !== undefined && typeof x.why !== 'string') delete x.why;
   if (x.picked !== undefined && x.picked !== true) delete x.picked;
+  if (x.slant !== undefined && x.slant !== true) delete x.slant;
+  if (x.pinSide !== undefined && x.pinSide !== 'in' && x.pinSide !== 'out') delete x.pinSide;
   if (x.flapTaper !== undefined && !(typeof x.flapTaper === 'number' && Number.isFinite(x.flapTaper) && x.flapTaper >= 0 && x.flapTaper < 1000)) delete x.flapTaper;
   if (x.flapTaperB !== undefined && !(typeof x.flapTaperB === 'number' && Number.isFinite(x.flapTaperB) && x.flapTaperB >= 0 && x.flapTaperB < 1000)) delete x.flapTaperB;
   for (const k of ['flapInset', 'flapInsetB'] as const) if (x[k] !== undefined && !(typeof x[k] === 'number' && Number.isFinite(x[k]) && x[k]! >= 0 && x[k]! < 1000)) delete x[k];

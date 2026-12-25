@@ -820,12 +820,8 @@ export function netOverlaps(d: Design, min = 0.5, only?: (g: NetPanel[]) => bool
       for (let j = i + 1; j < flats.length; j++) {
         const A = boxes[i], B = boxes[j];
         if (A.x0 > B.x1 || B.x0 > A.x1 || A.y0 > B.y1 || B.y0 > A.y1) continue;
-        let r: MultiPolygon = [];
-        try {
-          r = polygonClipping.intersection(flats[i].m, flats[j].m);
-        } catch {
-          continue;
-        }
+        // (tried again a little rounded where it fails: a failure was once taken for no overlap, and a stacking tray lost its feet)
+        const r = safeIntersection(flats[i].m, flats[j].m);
         let area = multiArea(r);
         // two boards of a seam fold share the crease's strip, as wide as the fold takes up: that is one board, not an overlap
         area -= seamStrip(d, flats[i].id, flats[j].id);

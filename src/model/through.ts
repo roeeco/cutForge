@@ -190,7 +190,7 @@ function allHits(d: Design): Hits {
     srcs.map((s) => [s.panel.id, s.id, s.polys, s.panel.frame, s.spare]),
     d.order.map((id) => {
       const p = d.panels[id];
-      return p ? [id, p.frame, p.w, p.h, p.sketch, (p as { ext?: unknown }).ext, p.details.filter((x) => x.op === 'add' || x.op === 'cut').map((x) => [x.id, x.cx, x.cy, x.w, x.h, x.op])] : null;
+      return p ? [id, p.frame, p.w, p.h, p.sketch, (p as { ext?: unknown }).ext, p.mitre, p.hinge, p.details.filter((x) => x.op === 'add' || x.op === 'cut').map((x) => [x.id, x.cx, x.cy, x.w, x.h, x.op])] : null;
     }),
     Object.values(d.connections).filter((c) => c.grown).map((c) => [c.a.panelId, c.a.edge, c.b.panelId]),
   ]);

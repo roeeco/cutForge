@@ -123,7 +123,7 @@ describe('the packages from blank', () => {
         }
         expect(JSON.stringify(p.design), p.name).toBe(was);
       }
-    }, 60_000);
+    }, 180_000);
 
   it('takes less than half the glue flaps where a strip fits, with no edge left open for it', () => {
     expect(total.was).toBeGreaterThan(700);

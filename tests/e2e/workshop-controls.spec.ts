@@ -47,7 +47,8 @@ test('a grown wall has its own height arrow and its angle, never the arrows of t
   await pick(page, wall);
   await expect(page.getByTestId('xform-size')).toHaveAttribute('aria-checked', 'true');
   const none = Object.fromEntries(BOARD.map((k) => [k, false]));
-  await expect.poll(() => has(page, BOARD)).toEqual({ ...none, 'pp-height': true });
+  // its hoop is there whichever job is on (the owner, 25 December 2026)
+  await expect.poll(() => has(page, BOARD)).toEqual({ ...none, 'pp-height': true, 'panel-hinge': true });
   await page.keyboard.press('2');
   await expect.poll(() => has(page, BOARD)).toEqual({ ...none, 'panel-hinge': true });
   // Move all: a joined wall moves with its box, so the box's base is picked up, ready to move

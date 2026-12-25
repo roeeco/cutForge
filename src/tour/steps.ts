@@ -4,7 +4,7 @@
 // of the editor's state against the design the step started with), and what
 // Skip applies (model ops, so later steps still make sense).
 import type { Design, V3 } from '../model/types';
-import type { EditorState } from '../store/store';
+import type { EditorState, TourState } from '../store/store';
 import type { MsgKey } from '../i18n';
 import { addDetail, addDividerFor, addRootPanel, addTray, parentConnection, setAllJoints, setMaterial } from '../model/ops';
 import { MATERIALS, tOf } from '../model/materials';
@@ -14,6 +14,7 @@ import { trayWalls } from '../model/trays';
 import { groupKinds, groupShown, jointsOf } from '../model/jointDefaults';
 import { quickWallHeight, wallRecipe } from '../easy/recipes';
 import { requestCamera, TOUR_CAMERA } from './stage';
+import { GROW_STEPS } from './grow';
 
 /** The divider step's camera: higher up, looking into the box. */
 const INSIDE_CAMERA: [V3, V3] = [
@@ -22,14 +23,18 @@ const INSIDE_CAMERA: [V3, V3] = [
 ];
 
 /** What the spotlight and the card point at. */
-export type Anchor = { dom: string } | { stage: (d: Design) => V3 | null } | { centre: true };
+/** (`or`: what to point at instead while the first is not on screen, in order.) */
+export type Anchor = { dom: string; or?: string[] } | { stage: (d: Design) => V3 | null } | { centre: true };
 
 export type TourStep = {
   id: string;
   /** Where to point; a function when it moves on as the student goes (the tool, then the stage). */
   anchor: Anchor | ((s: EditorState) => Anchor);
   title: MsgKey;
-  body: MsgKey;
+  /** (A function where the words depend on the board.) */
+  body: MsgKey | ((d: Design) => MsgKey);
+  /** The card stays by the tools' rail, out of the way of the stage and of the card it speaks of. */
+  side?: boolean;
   /** Done when this turns true (the student did it); `entry` is the design when the step was entered. */
   done?: (s: EditorState, entry: Design) => boolean;
   /** A short "Not quite" line when the state clearly went another way. */
@@ -337,6 +342,9 @@ export const TOUR_STEPS: TourStep[] = [
   },
   { id: 'finish', anchor: dom('open-export'), title: 'tour.finish.title', body: 'tour.finish.body', next: true },
 ];
+
+/** The steps of the tour that is on: the first-use one, or the grow tutorial (`grow.ts`). */
+export const stepsOf = (t: Pick<TourState, 'name'>): TourStep[] => (t.name === 'grow' ? GROW_STEPS : TOUR_STEPS);
 
 /** The anchor of a step for the current state. */
 export function anchorOf(step: TourStep, s: EditorState): Anchor {

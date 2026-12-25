@@ -2,7 +2,7 @@ import { openFromLibrary } from './ui/Library';
 import { saveLocal } from './store/persist';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { preloadable } from './ui/preloadable';
-import { useStore, useT } from './store/store';
+import { designToSave, useStore, useT } from './store/store';
 import { useAutosave, useKeyboard } from './store/hooks';
 import { StepAddBar } from './ui/StepAddBar';
 import { TopBar } from './ui/TopBar';
@@ -13,7 +13,7 @@ import { PartsNav } from './ui/PartsNav';
 import { StartScreen } from './ui/StartScreen';
 import { MaterialDrawer } from './ui/MaterialDrawer';
 import { TourNudge } from './tour/TourNudge';
-import { TourOverlay } from './tour/TourOverlay';
+import { GrowTourStart, TourOverlay } from './tour/TourOverlay';
 import { Gate } from './easy/Gate';
 import { MissionPanel } from './easy/InsideUI';
 import { joinClassFromLink } from './easy/mode';
@@ -248,7 +248,7 @@ export function App() {
               useStore.setState({ otherTab: false });
               // save mine now: it becomes the saved version
               useStore.getState().set({ saveState: 'saving' });
-              void saveLocal(useStore.getState().design).then(() => useStore.getState().set({ saveState: 'saved' }));
+              void saveLocal(designToSave(useStore.getState())).then(() => useStore.getState().set({ saveState: 'saved' }));
             }}
             data-testid="other-tab-keep"
           >
@@ -269,6 +269,7 @@ export function App() {
       )}
       {/* the first-use tour over everything, while it runs (milestone 43) */}
       <TourOverlay />
+      {!guided && <GrowTourStart />}
     </div>
   );
 }

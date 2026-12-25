@@ -69,7 +69,7 @@ const only = (x: object, known: Set<string>) => Object.entries(x).every(([k, v])
  * What may be on a joint or a tray whose way of holding together is changed: what says how it is cut and glued. Anything
  * else on it (a rounded fold, a crease of its own, a tear strip, something added to the app later) leaves that box as it is.
  */
-const JOINT = new Set(['id', 'kind', 'a', 'b', 'grown', 'angle', 'dir', 'offset', 'fingers', 'tabs', 'flap', 'foldDir', 'pref', 'auto', 'geom', 'trayId', 'thin', 'flapOut', 'tabLen', 'lockDepth', 'hingeOf', 'cut', 'autoCut', 'split', 'seam', 'flapTaper', 'flapTaperB', 'flapInset', 'flapInsetB', 'why', 'picked', 'src']);
+const JOINT = new Set(['id', 'kind', 'a', 'b', 'grown', 'angle', 'dir', 'offset', 'fingers', 'tabs', 'flap', 'foldDir', 'pref', 'auto', 'geom', 'trayId', 'thin', 'flapOut', 'tabLen', 'lockDepth', 'hingeOf', 'cut', 'autoCut', 'split', 'seam', 'flapTaper', 'flapTaperB', 'flapInset', 'flapInsetB', 'why', 'picked', 'src', 'flapSquare', 'slant']);
 const TRAY = new Set(['id', 'baseId', 'height', 'wallKind', 'cornerKind', 'openEdges', 'top', 'topWall', 'hanger', 'tabLen', 'flat', 'fixes', 'fixPlan', 'pin', 'closeAt', 'seamRun', 'curveKind', 'insideCorners', 'outsideCorners', 'lidOf', 'lidAt']);
 const ownChoice = (c: Connection) => !!c.picked && c.kind !== 'fold' && c.kind !== 'glue';
 

@@ -213,7 +213,7 @@ export function pinAxis(d: Design, lidId: string): { o: V3; dir: V3; open: numbe
 }
 
 /** A point turned about a line (a point on it, its unit direction) by `a` radians, right-handed. */
-function rotAbout(axis: { o: V3; dir: V3 }, p: V3, a: number): V3 {
+export function rotAbout(axis: { o: V3; dir: V3 }, p: V3, a: number): V3 {
   const k = axis.dir, c = Math.cos(a), s = Math.sin(a);
   const v: V3 = [p[0] - axis.o[0], p[1] - axis.o[1], p[2] - axis.o[2]];
   const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];

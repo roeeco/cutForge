@@ -180,7 +180,7 @@ export function panelContacts(d: Design, all = false): Contact[] {
     ids.map((id) => {
       // milestone 174: a strip's board as its bands leave it (stripTrim.ts); any other board as it is
       const p = stripTrimmed(d, d.panels[id]);
-      return [id, tOf(d, id), p.frame, p.w, p.h, p.sketch, p.ext, p.details.filter((x) => x.op === 'add' || x.op === 'cut').map((x) => [x.id, x.op, x.shape, x.cx, x.cy, x.w, x.h, x.r, x.path, x.array, x.through])];
+      return [id, tOf(d, id), p.frame, p.w, p.h, p.sketch, p.ext, p.mitre, p.hinge, p.details.filter((x) => x.op === 'add' || x.op === 'cut').map((x) => [x.id, x.op, x.shape, x.cx, x.cy, x.w, x.h, x.r, x.path, x.array, x.through])];
     }),
   ]);
   const hit = cache.get(sig);

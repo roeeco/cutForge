@@ -198,7 +198,7 @@ test('the five actions: Box, two Dividers, Lid, Hole, Text and a Sticker, each o
 });
 
 test.describe('Workshop', () => {
-  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
+  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
   test('on a box’s base: the Board tool’s standing line is a standing board; the Divider tool’s line is a divider (milestone 44)', async ({ page }) => {
     await page.goto('/');
     await pickMaterial(page, 'ply-3');
@@ -267,7 +267,7 @@ test('guardrails: a circle dragged toward the edge stops at the keep-out zone, s
 });
 
 test.describe('Workshop to Quick build', () => {
-  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
+  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] })) } });
   test('a panel resized under its shape in Workshop: Quick build says 1 thing to fix, and the fix clears it (milestone 39)', async ({ page }) => {
     needsLevel('quick');
     await page.goto('/');

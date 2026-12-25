@@ -23,7 +23,7 @@ export async function setNum(page: Page, testId: string, value: string) {
 /** A browser that has used CutForge before: it opens in the Workshop (milestone 37), the grow card's More… and the settings card open (milestone 78). */
 export const WORKSHOP_STATE = {
   cookies: [],
-  origins: ['http://localhost:5199', 'http://localhost:5299', 'http://127.0.0.1:8787', 'http://localhost:8787'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop', growMore: true, settingsOpen: true, edgesOpen: true, partMore: true }) }] })),
+  origins: ['http://localhost:5199', 'http://localhost:5299', 'http://127.0.0.1:8787', 'http://localhost:8787'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop', growMore: true, settingsOpen: true, edgesOpen: true, partMore: true }) }] })),
 };
 
 /** Open the Shapes tool (milestone 75) if its menu is not showing. */
@@ -72,7 +72,7 @@ export async function opPick(page: Page, op: 'add' | 'cut' | 'engrave' | 'score'
 /** A browser that chose Quick build (a new browser starts in the Workshop). */
 export const QUICK_STATE = {
   cookies: [],
-  origins: ['http://localhost:5199', 'http://localhost:5299', 'http://127.0.0.1:8787', 'http://localhost:8787'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'quick', settingsOpen: true, edgesOpen: true, partMore: true }) }] })),
+  origins: ['http://localhost:5199', 'http://localhost:5299', 'http://127.0.0.1:8787', 'http://localhost:8787'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'quick', settingsOpen: true, edgesOpen: true, partMore: true }) }] })),
 };
 
 /**
@@ -177,4 +177,16 @@ export async function unfold(page: Page, head: string) {
   await expect(h).toBeVisible();
   if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click();
   await expect(h).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** Open a joint menu (`JointMenu.tsx`) if it is folded: `id` is its button's test id, each tile's is that and its kind. */
+export async function openJointMenu(page: Page, id: string) {
+  const b = page.getByTestId(id).first();
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+}
+
+/** Choose a joint kind from its menu. */
+export async function pickJoint(page: Page, id: string, kind: string) {
+  await openJointMenu(page, id);
+  await page.getByTestId(`${id}-${kind}`).first().click();
 }

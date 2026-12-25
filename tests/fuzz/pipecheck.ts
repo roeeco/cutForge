@@ -170,7 +170,8 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
         const kerf = profileOf(d, c.mat).kerf;
         const { kept } = gapCuts(c.contours, kerf);
         const mine = sheet.contours.filter((x) => x.ref?.pieceKey === c.key).slice(0, kept);
-        const nominal = c.contours.map((x) => xformContour(xf, x.contour));
+        // (round corners, a glue flap's among them, are cut as true arcs)
+        const nominal = c.contours.map((x) => xformContour(xf, x.op === 'cut' && x.contour.closed ? refitArcs(x.contour) : x.contour));
         // moved as an area, where its parts touch: the outline comes from its curves laid out to 0.005 mm
         const outer = c.contours.find((x) => x.role === 'outer');
         const area = !!outer && !offsetContour(refitArcs(outer.contour), kerf / 2);

@@ -1,4 +1,5 @@
 // OPTIMISE_PLAN.md O0: 688 × 488 sheets, and several designs on shared sheets by their true shape.
+import { ARC_TOL } from '../src/geom/fillet';
 import { describe, expect, it } from 'vitest';
 import { batchExport } from '../src/export/batch';
 import { projectBatches } from '../src/export/project';
@@ -67,7 +68,7 @@ function checkSheets(ds: Design[], name: string) {
     const outers = s.contours.filter((c) => c.role === 'outer').map((c) => ({ key: c.ref!.pieceKey!, pts: flat(c) }));
     for (const { pts } of outers)
       for (const q of pts) {
-        expect(Math.min(q.x - m, q.y - m, s.w - m - q.x, s.h - m - q.y), name).toBeGreaterThanOrEqual(-1e-6);
+        expect(Math.min(q.x - m, q.y - m, s.w - m - q.x, s.h - m - q.y), name).toBeGreaterThanOrEqual(-ARC_TOL); // (a round corner is cut as a true arc, laid out in chords)
       }
     for (let i = 0; i < outers.length; i++)
       for (let j = i + 1; j < outers.length; j++) {

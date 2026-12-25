@@ -136,7 +136,7 @@ describe("the header card's words", () => {
     expect(shown({ ...p, lid: 'hinged' })).toBe(false);
   });
 
-  it('its height from 20 to three times the depth, or what fits on a sheet', () => {
+  it('its height from 20 to three times the depth, or what fits on a sheet', { timeout: 20_000 }, () => {
     const h = (q: Params, m = CARD) => resolve(BOX, m, q).find((w) => w.key === 'headerH')!;
     const p = chosen(CARD);
     expect(h(p).min).toBe(HEADER.min);

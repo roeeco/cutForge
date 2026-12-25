@@ -1,6 +1,6 @@
 // Milestone 43: the first-use tour from the welcome screen (TOUR_PLAN.md).
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { setNum } from './util';
+import { setNum, openJointMenu } from './util';
 
 // the tour is off (TOUR_OFFERED in src/tour/TourNudge.tsx) until its issues are fixed
 test.skip(true, 'the tour is not offered for now');
@@ -136,9 +136,8 @@ test('the tour in English, every step done by hand: a box with a lid, a divider 
   await atStep(page, 'corners');
   const corner = page.getByTestId('joints-corner');
   await ringOn(page, corner);
-  const now = await corner.inputValue();
-  const other = (await corner.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== now)!;
-  await corner.selectOption(other);
+  await openJointMenu(page, 'joints-corner');
+  await page.getByTestId('joints-corner-tiles').locator('button[aria-checked="false"]:not([aria-disabled])').first().click();
   // 9 back to plywood
   await atStep(page, 'plywood');
   await page.getByTestId('material-pill').click();
@@ -250,7 +249,7 @@ test('a first-time student who chose Start gets one "New here?" note; it opens t
 });
 
 test.describe('a class that locks Quick build', () => {
-  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199', 'http://localhost:5299'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'quick', modeLocked: true }) }] })) } });
+  test.use({ storageState: { cookies: [], origins: ['http://localhost:5199', 'http://localhost:5299'].map((origin) => ({ origin, localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'quick', modeLocked: true }) }] })) } });
   test('the welcome screen does not offer the tour', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('material-dialog')).toBeVisible();

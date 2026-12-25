@@ -36,7 +36,7 @@ export function effectiveGrow(d: Design, parentId: string, edge: string, grow: G
   const kind = growKind(d, grow, parentId);
   const { angle, dir } = fromHinge(grow.angle);
   const parent = d.panels[parentId];
-  const offset = defaultOffset(d, kind, parentId);
+  const offset = defaultOffset(d, kind, parentId, angle);
   let span: [number, number] | null = grow.span ?? null;
   if (!span && parent && findEdge(parent, edge) && offset === 0) {
     // the largest free stretch; the whole edge stays "no span"
@@ -45,7 +45,7 @@ export function effectiveGrow(d: Design, parentId: string, edge: string, grow: G
     const best = free.reduce<[number, number] | null>((b, x) => (!b || x[1] - x[0] > b[1] - b[0] ? x : b), null);
     if (best && !(best[0] < 1e-6 && best[1] > L - 1e-6)) span = best;
   }
-  const spec = { height: grow.height, angle, dir, kind, offset, seating: seatingOf(kind), span };
+  const spec = { height: grow.height, angle, dir, kind, offset, seating: seatingOf(kind, angle), span };
   const plain = ghostPanel(d, parentId, edge, spec);
   const adaptive = grow.adapt !== false && plain ? adaptiveSketch(d, plain, ghostNeighbours(d, parentId)) : null;
   const sketch = grow.sketch ?? adaptive;
@@ -93,7 +93,7 @@ export function growWith(d: Design, panelId: string, edge: string, grow: GrowOpt
   const m = matOf(d, panelId);
   const sq = connectionsFor(m, 90);
   const pref = own ?? (grow.kind && grow.kind === effKind ? effKind : (designKind(d, 'base', sq, m.kind) ?? sq[0]));
-  return growPanel(d, panelId, edge, { height: grow.height, angle, dir, kind: effKind, pref, span: eg.span, sketch: eg.sketch });
+  return growPanel(d, panelId, edge, { height: grow.height, angle, dir, kind: effKind, pref, span: eg.span, sketch: eg.sketch, slant: true });
 }
 
 /**
@@ -105,7 +105,7 @@ export function growOverlap(d: Design, panelId: string, edge: string, grow: Grow
   if (eg.kind !== 'fold') return [];
   const copy: Design = JSON.parse(JSON.stringify(d));
   const { angle, dir } = fromHinge(grow.angle);
-  const r = growPanel(copy, panelId, edge, { height: grow.height, angle, dir, kind: 'fold', span: eg.span, sketch: eg.sketch });
+  const r = growPanel(copy, panelId, edge, { height: grow.height, angle, dir, kind: 'fold', span: eg.span, sketch: eg.sketch, slant: true });
   if (!r) return [];
   return netOverlaps(copy)
     .filter((o) => o.a === r.panelId || o.b === r.panelId)

@@ -12,7 +12,8 @@ import {
 import { turnQuarter } from '../src/sculpt/arrange';
 import { worldBox } from '../src/sculpt/box';
 import { eulerDegToQuat, qRot, quatToEulerDeg } from '../src/sculpt/xform';
-import { localFrameOf, solveRotateDrag } from '../src/sculpt/ui/RotateGizmo3D';
+import { localFrameOf } from '../src/sculpt/ui/RotateGizmo3D';
+import { solveRotateDrag } from '../src/views/hoop';
 import { sculptKey } from '../src/sculpt/ui/commands';
 import { shapeSel, useStore } from '../src/store/store';
 import type { V3 } from '../src/model/types';

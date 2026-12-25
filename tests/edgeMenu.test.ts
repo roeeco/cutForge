@@ -14,7 +14,6 @@ import { effectiveGrow } from '../src/views/ghost';
 import { closeChoices } from '../src/easy/lid';
 import { featureState } from '../src/easy/features';
 import { translate } from '../src/i18n';
-import { jointPic } from '../src/ui/Connections';
 
 const s = () => useStore.getState();
 const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
@@ -119,22 +118,6 @@ describe('endings say why the app chose one', () => {
     const id = addRootPanel(flat, 0, 0, 120, 80);
     solve(flat);
     expect(endingAdvice(flat, id, 'e0')).toEqual({ ending: 'plain', why: 'endings.advice.plain' });
-  });
-});
-
-describe('a joined edge’s joint kinds, drawn', () => {
-  it('finger, tabs and slots, slit lock, glue flap, fold, and a living hinge for a fold in plywood', () => {
-    const ply = box();
-    const card = box(CARD);
-    const c = Object.values(ply.connections)[0];
-    const cc = Object.values(card.connections)[0];
-    expect(jointPic(ply, c, 'finger')).toBe('jointFinger');
-    expect(jointPic(ply, c, 'tabslot')).toBe('jointTabslot');
-    expect(jointPic(card, cc, 'lock')).toBe('jointLock');
-    expect(jointPic(card, cc, 'glue')).toBe('jointGlue');
-    expect(jointPic(card, cc, 'fold')).toBe('jointFold');
-    expect(jointPic(ply, c, 'fold')).toBe('jointLiving');
-    expect(jointPic(ply, c, 'butt')).toBeNull();
   });
 });
 

@@ -71,7 +71,7 @@ for (const [mode, state] of [['workshop', WORKSHOP_STATE], ['quick', QUICK_STATE
 for (const lang of ['en', 'he'] as const)
   test.describe(`guided ${lang}`, () => {
     needsLevel('guided');
-    test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided' }) }, { name: 'cutforge.lang', value: lang }, { name: 'cutforge.guidedDemo', value: '1' }] }] } });
+    test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'guided' }) }, { name: 'cutforge.lang', value: lang }, { name: 'cutforge.guidedDemo', value: '1' }] }] } });
     for (const size of SIZES)
       test(`${size.width} x ${size.height}`, async ({ page }) => {
         await page.setViewportSize(size);

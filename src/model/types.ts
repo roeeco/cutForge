@@ -228,6 +228,14 @@ export type Panel = {
    */
   reach?: { s?: number; e?: number };
   /**
+   * Derived (re-made by `solve`): a wall whose neighbour, or itself, is turned off square (`Connection.slant`): how far
+   * its two sides move out so that they end on the line where the two walls' outer faces meet, at its foot and its top
+   * (`s` its start, `e` its end; less than 0 is in).
+   */
+  mitre?: { s: [number, number]; e: [number, number]; /** A wall hinged on pins (`pinJoint.ts`): how far its foot ends short of its parent. */ foot?: number };
+  /** Derived (re-made by `solve`): what pin hinges take out of the board, what they then add to it, and the holes for the pins, in its own coordinates (`cutPinJoints`). */
+  hinge?: { cuts: P2[][]; adds: P2[][]; holes: P2[][] };
+  /**
    * The board's own material (a profile id: one of `Design.materials`, or a
    * built-in one). Absent: the working material (`Design.material`).
    */
@@ -441,6 +449,7 @@ export type ConnectionKind =
   | 'lean' // angled panel resting on its parent, held by side walls (plywood; corrugated of 3 mm or more since milestone 163)
   | 'key' // two boards end to end, held by a puzzle key cut across the seam (milestone 64)
   | 'closure' // how a lid closes the box it seals: its lip, dust flaps, locks (milestone 67; derived from `Design.closures`)
+  | 'pins' // a pin hinge: the grown board swings on pins of its own in the walls beside it (plywood, 25 December 2026)
   | 'laminate' // two boards face to face, glued over the area they share: nothing cut (milestone 173, E1)
   | 'butt'; // edge to edge, no joint
 
@@ -587,6 +596,14 @@ export type Connection = {
   why?: string;
   /** Milestone 125: the student picked this joint's kind; a change of material keeps it. */
   picked?: true;
+  /**
+   * A grown board turned by hand (the owner, 25 December 2026): off square, plywood joins at the parent's edge as a corner
+   * of that angle does in Build from boards, and it and the walls beside it are cut to the line where they meet. Absent
+   * (a design made before, a template's leaning board): held in slots or glued, as it was.
+   */
+  slant?: true;
+  /** A pin hinge (`kind` 'pins'): the board sunk between its side walls (absent, or `in`), or over them, its pins in ears (`out`). */
+  pinSide?: 'in' | 'out';
   /** Milestone 123: the edge of the face graph this seam was made from (`EdgeKey`). */
   src?: string;
 };

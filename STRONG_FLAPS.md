@@ -23,7 +23,7 @@ and cut back at the other. Of two flaps that meet, the end whose own corner is i
 touching is no clash: a stand's flaps end just where the next support stands. An end that would make the flap smaller (a short
 one on thick board) stays cut back too. The check is made on the sharp corner, so rounding only adds room.
 
-Never changed: a carton's or sleeve's side seam (it has a rule of its own), a flap on the outside, a made shape's seams, and a
+Never changed, nor rounded: a carton's or sleeve's side seam (it has a rule of its own), a flap on the outside, a made shape's seams, and a
 flap the flat net trims.
 
 ## Where it is set

@@ -4029,4 +4029,21 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Glue flaps have square ends in the design itself, not only after *Optimise*. An end whose corner would meet another flap, a board, a fold, a hole or a part beside it on the sheet stays cut back, the other is square. Free corners are rounded a little (3 mm at most). A switch in the design settings (off on designs saved before) and one on each joint's card.
 - `src/model/strongFlaps.ts`, the last step of `solve`; `tests/strongFlaps.test.ts`, `tests/e2e/strong-flaps.spec.ts`. On the 144 packages from blank: no new warning, no overlap.
 - Plywood's default kerf is 0.25 mm at every thickness (it was 0.15 at 3 mm, more on thicker board). Designs keep the kerf they were saved with.
+- Merged with the hoop, joint pictures, angled walls and pin hinge (25 December): *Optimise* reads a box raised by hand, whose walls now say so (`slant`), and one with a glue flap kept regular; both were refused (`tests/optimiseHandBuilt.test.ts`).
+- Found on the way: on 4 mm corrugated a stacking tray's feet lay on its bottom in the flat net for one wall, because a failed overlap test was taken for no overlap (`netOverlaps`).
 - Not cut on stock yet.
+
+## A grown wall bends by a hoop round its hinge (25 December 2026) ✅
+- The turning hoop of Build from shapes, on the hinge of a selected grown wall, with every job; it stops at the board and the floor and says why (DECISIONS.md; `tests/hingeHoop.test.ts`, `tests/e2e/wall-hoop.spec.ts`). The card has the angle as a figure in place of the dial.
+
+## Joints from pictures, and the grow tutorial (25 December 2026) ✅
+- Every place that chooses a joint has the same folding menu of pictures, with what each joint is good for and what it costs (`src/ui/JointMenu.tsx`, `public/joints/`; `tests/jointMenu.test.ts`, `tests/e2e/edge-menu.spec.ts`). *Joints* is its own section on a part's card.
+- The first time in the Workshop, once on foldable board and once on plywood, a tutorial on a practice board: grow two walls, see their joint, change a joint from the wall's card and from the base's (`src/tour/grow.ts`, `src/tour/practice.ts`; `tests/growTour.test.ts`, `tests/e2e/grow-tour.spec.ts`). It runs again from the ⋯ menu.
+
+## Plywood walls joined at an angle (25 December 2026) ✅
+- A grown plywood wall turned off square keeps fingers from 60° to 120° and takes tabs and slots from 30° to 150°, and the walls beside it are cut to its slope, on every board (DECISIONS.md; `tests/slantWalls.test.ts`: boxes at six angles, one wall and all four, checked in 3D that no board runs into another). Saved designs and templates keep their leaning joints.
+- To test-cut: a box with one wall at 60° and one with all four at 120° on 3 mm plywood: do the fingers go together, and how far do they stand proud?
+
+## A pin hinge between two plywood boards (25 December 2026) ✅
+- *Pin hinge* in the joint menu of a plywood board with a wall at each side: the board turns on its own pins, *Integrated* (sunk between the walls) or *Exposed* (over them, with ears), and its other edges come free (DECISIONS.md; `tests/pinJoint.test.ts`: a lid and a wall, both ways, on 3 and 6 mm, opened from 90° to 180° and checked in 3D that no board runs into another).
+- To test-cut: a small box with an *Integrated* lid and one with an *Exposed* one on 3 mm plywood: do the pins turn freely without rattling, does the foot clear the back wall, and do the ears hold?

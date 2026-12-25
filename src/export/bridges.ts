@@ -100,6 +100,9 @@ const TABS = 16, LOOK = 1.5;
 /** From this far off (mm) a corner no longer weakens a tab. */
 const FAR = 15;
 
+/** A corner rounded by no more than this (mm) is still a corner: a glue flap's, a handle's. */
+const SMALL = 6;
+
 /**
  * A closed outline with gaps left in it to hold the part, near evenly round it: on straight runs clear of the corners
  * and creases, off the glue flaps, where the outline has such places nearby; else on what it has, round outlines too, so
@@ -127,7 +130,7 @@ export function tabbed(c: Contour, { gap, every, creases = [], flaps = [] }: Tab
   const around = (a: number, b: number) => Math.min((a - b + 2 * total) % total, (b - a + 2 * total) % total);
   const turns = real.flatMap((i, k) => {
     const s = c.segs[i], t = dir(s, false) - dir(c.segs[real[(k + real.length - 1) % real.length]], true);
-    return [{ s: starts[i], t: Math.atan2(Math.sin(t), Math.cos(t)) }, ...(s.k === 'A' && lens[i] < 2 ? [{ s: starts[i] + lens[i] / 2, t: angleOf(s) }] : [])];
+    return [{ s: starts[i], t: Math.atan2(Math.sin(t), Math.cos(t)) }, ...(s.k === 'A' && (lens[i] < 2 || s.r <= SMALL) ? [{ s: starts[i] + lens[i] / 2, t: angleOf(s) }] : [])];
   }).filter((q) => Math.abs(q.t) > 1e-4);
   const corners = turns.filter((q) => Math.abs(turns.reduce((a, x) => a + (around(x.s, q.s) <= 1 ? x.t : 0), 0)) > Math.PI / 9 || Math.abs(q.t) > Math.PI / 9).map((q) => q.s);
   const run = (s: number) => {

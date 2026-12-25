@@ -31,7 +31,7 @@ for the sides of the parent board are not relevant … the unified gizmo in the 
 | Selected | Jobs | Opens on |
 |---|---|---|
 | A board on the floor, or put on another | Move, Turn, Size | Size (its body drags to move it) |
-| A grown wall or lid | Move all, Angle, Size (its height only) | Size |
+| A grown wall or lid | Move all, Angle, Size (its height only), and its hinge hoop with every job | Size |
 | A divider | Move, Turn, Size | Move |
 | A shape on a board | Move, Turn, Size | Move |
 | A circle | Move, Size | Move |
@@ -46,6 +46,12 @@ its card, with *Cut through*, and the strip beside the rail holds only Move, Tur
 card both show it, and either changes it. On the cut plan and face-on there is therefore no strip, only the tool's menu.
 The same rule for 3D shapes (23 December 2026): *Solid* or *Hole* of the next shape is in the Shapes tool's menu, of a made
 one on its card.
+
+**Changed on 25 December 2026** (the owner: bending a grown wall "is possible but a bit unintuitive … adopt a rotation
+gizmo from build from shapes and adapt it to our grow wall mechanism. it should always show when the grown wall is
+selected unless joints or outline edit modes are toggled"): the **hinge hoop** (`src/views/HingeHoop.tsx`). It is the one
+handle that does not wait for its job: it stands round the hinge whichever of Move all, Angle and Size is on, and goes
+only with the joints view or an outline being edited. DECISIONS.md has how it turns.
 
 ## One piece, not islands
 

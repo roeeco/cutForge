@@ -16,6 +16,7 @@ import { tellUser } from '../ui/AppDialog';
 import type { Connection, Content, Design, Detail, Flap3d, FollowLock, Frame, LineType, Notch, P2, Panel, V3, WallSketch } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { addTray, leanBlocked, movePlaced, rotatePlaced, setPlacedTurn, trayFlatInfo, addText, edgeConnection, MIN_PANEL, addRootPanel, addDetail, findDetail, newId, updateDetail, movePanel, parentConnection, setPanelSize, seatingOf, defaultOffset, setConnection, rotateDetails, rotatePanel, setDividerOffset, planDividerFor, addDividerFor, wallPicks, flipPlacedSide, withSeam, setEndingHinge, setEndingLength } from '../model/ops';
+import { subtreePanels } from '../model/mate';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { hingeText, shownDeg } from '../ui/AngleDial';
 import { inwardWorld, ownerOf, tabLocks } from '../model/seams';
@@ -44,7 +45,10 @@ import { applyLidPoses } from './lidPose';
 import { clippedLine } from '../model/lines';
 import { panelCellGrid } from '../model/cellGrid';
 import { AngleArc, Dimension, DimLine, Gizmo, type GizmoMode, MeshEdges, OverlayContext, PushPull, type PushDrag, ScreenSized, StageHtml, closestOnLine, mmPerPx, priorityRaycast, useGrazing, useTowardCamera, useHandleDrag, useRayFromScreen } from './widgets';
+import { HingeHoop, type Avoid } from './HingeHoop';
 import { Icon } from '../ui/icons';
+import { JointTiles } from '../ui/JointMenu';
+import { pinAxis } from '../model/pinJoint';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
@@ -102,7 +106,7 @@ import { assembleLift, playAssembly } from '../easy/assemble';
 import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
-import { TOUR_STEPS } from '../tour/steps';
+import { stepsOf } from '../tour/steps';
 import { bowSplit, pillowOf } from './bowMesh';
 import { BowObject } from './bow3d';
 import { buildFoldFillets, computeFoldPullbacks, flapBaseEdge, type PanelFoldData } from './foldFillet';
@@ -264,7 +268,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   const [faceHover, setFaceHover] = useState<{ panelId: string; face: 1 | -1 } | null>(null);
   // the tour can leave panels off the stage for a step (the lid while drawing inside the box, milestone 43)
   const tourHidden = useStore((s) => {
-    const st = s.tour && TOUR_STEPS[s.tour.step];
+    const st = s.tour && stepsOf(s.tour)[s.tour.step];
     return st?.hide ? st.hide(s.design).join(',') : '';
   });
   // the parts list's *Show only these* (Workshop M4): the other boards, their flaps, joints and contents are left out
@@ -1042,7 +1046,8 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
         <OutlineHandles key={outlineHover} p={design.panels[outlineHover]} m={display.xf.get(outlineHover) ?? IDM} t={design.material.thickness} faint />
       )}
       <Ruler3DLayer features={rulerFeatures} />
-      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && does('turn') && <HingeWidget d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} open={job === 'turn'} />}
+      {/* a grown wall's hoop: there whichever job is on (the owner, 25 December 2026), but not with the joints or outlines */}
+      {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fHinge && fWidgets && !selLocked && <HingeWidget key={selGrown.id} d={design} c={selGrown} m={display.xf.get(selGrown.a.panelId) ?? IDM} />}
       {/* milestone 163: the grown fold's handles on each of the board's edge endings */}
       {selPanel && tool === 'select' && !picking && !folded && !jointsOn && selGrown && editOutline !== selPanel && fEndings && fWidgets && !selLocked && <EndingHandles d={design} panelId={selPanel} xf={display.xf} foldT={foldT} job={job} />}
       {selPanel && tool === 'select' && !picking && !folded && !jointsOn && design.panels[selPanel]?.divider && editOutline !== selPanel && !selLocked && fDividerSlide && does('move') && (
@@ -2319,11 +2324,11 @@ function ghostFar(d: Design, panelId: string, edge: string, grow: GrowOptions, m
   return g ? W(m, g.frame, g.w / 2, pushPullAnchors(g).height.y, tOf(d, panelId) / 2) : null;
 }
 
-/** Hinge point (at the knob's place along the edge) and its 0° / 90° directions (into the parent, out of its material face), in display space. */
-function hingeBasis(d: Design, parent: Panel, edge: string, m: THREE.Matrix4, s0 = 0, w?: number) {
+/** Hinge point (at the knob's place along the edge, or `at`) and its 0° / 90° directions (into the parent, out of its material face), in display space. */
+function hingeBasis(d: Design, parent: Panel, edge: string, m: THREE.Matrix4, s0 = 0, w?: number, at?: number) {
   const [a, b] = edgeLocal(parent, edge);
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const k = (s0 + knobAt(w ?? len)) / len;
+  const k = (s0 + (at ?? knobAt(w ?? len))) / len;
   const o = W(m, parent.frame, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, tOf(d, parent.id) / 2);
   return { o, x: Wdir(m, inwardWorld(parent, edge)), y: Wdir(m, matDir(parent.frame)) };
 }
@@ -2344,7 +2349,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const span = eg?.span ?? null;
   const frameAt = (h: number) => {
     const { angle, dir } = fromHinge(h);
-    return spanFrame(parent, edge, angle, dir, th, seatingOf(kind), defaultOffset(d, kind, panelId), span);
+    return spanFrame(parent, edge, angle, dir, th, seatingOf(kind, angle), defaultOffset(d, kind, panelId, angle), span);
   };
   const [snapped, setSnapped] = useState<number | null>(null);
   const ghost = useMemo(() => {
@@ -2357,7 +2362,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
   const arcR = Math.max(10, Math.min(grow.height * 0.4, 45));
   const pointAt = useMemo(() => (a: number) => W(m, frameAt(a), knobAt(w), arcR, th / 2), [m, parent, edge, kind, arcR, w, span?.[0], span?.[1]]);
   const zoneAt = useMemo(() => (a: number) => checkHinge(d, panelId, edge, a, grow.height).zone, [d, panelId, edge, grow.height]);
-  const angTargets = useMemo(() => (parent ? angleTargets(d, panelId, edge, grow.height, defaultOffset(d, kind), span) : []), [d, panelId, edge, grow.height, kind, span?.[0], span?.[1]]);
+  const angTargets = useMemo(() => (parent ? angleTargets(d, panelId, edge, grow.height, defaultOffset(d, kind, panelId, grow.angle), span) : []), [d, panelId, edge, grow.height, grow.angle, kind, span?.[0], span?.[1]]);
   // heights that mean something (milestone 78): the far wall a lid reaches, the neighbours' heights; named while the arrow is on one
   const marks = useMemo(() => (eg?.plain ? heightMarks(d, panelId, eg.plain) : []), [d, eg?.plain, panelId]);
   const hTargets = useMemo(() => (eg?.plain ? [...heightTargets(d, eg.plain, new Set([panelId])), ...marks.map((k) => k.y)] : []), [d, eg?.plain, panelId, marks]);
@@ -2458,7 +2463,7 @@ function GrowGhost({ d, panelId, edge, m }: { d: Design; panelId: string; edge: 
         value={grow.angle}
         onChange={(a) => setGrow({ angle: a, sketch: grow.editGhost ? grow.sketch : null })}
         label={`${grow.angle}°`}
-        message={hingeText(t, check)}
+        message={check.zone === 'ok' ? undefined : hingeText(t, check)}
         testId="ghost-hinge"
         targets={angTargets}
       />}
@@ -2876,47 +2881,62 @@ function EndingHinge({ h, edge, panelId, m, name, testId }: { h: NonNullable<End
   );
 }
 
-/** Selected grown panel: the hinge ring at its parent edge, to turn it in place. */
-function HingeWidget({ d, c, m, open }: { d: Design; c: Connection; m: THREE.Matrix4; open?: boolean }) {
+/** Selected grown panel: the hoop round its parent edge, to turn it in place; shown whichever job is on (HingeHoop.tsx). */
+function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }) {
   const t = useT();
   const parent = d.panels[c.a.panelId], child = d.panels[c.b.panelId];
-  const th = tOf(d, c.a.panelId), tc = tOf(d, c.b.panelId);
   const h = hingeOf(c.angle, c.dir);
-  const [refused, setRefused] = useState<string | undefined>();
-  const pointAt = useMemo(() => {
-    if (!parent || !child) return () => [0, 0, 0] as V3;
-    const r = Math.max(10, Math.min(child.h * 0.4, 45));
-    return (a: number) => {
-      const { angle, dir } = fromHinge(a);
-      return W(m, spanFrame(parent, c.a.edge, angle, dir, th, seatingOf(c.kind), c.offset, c.trayId ? null : c.span, tc), knobAt(child.w), r, tc / 2);
-    };
-  }, [m, parent, child?.h, child?.w, c.a.edge, c.kind, c.offset, th, c.span?.[0], c.span?.[1]]);
-  const zoneAt = useMemo(() => (a: number) => (child ? checkHinge(d, c.a.panelId, c.a.edge, a, child.h).zone : 'ok'), [d, c.a.panelId, c.a.edge, child?.h]);
+  // why an angle was refused, until the wall turns
+  const [refused, setRefused] = useState<{ h: number; why: string } | null>(null);
+  const check = (a: number) => checkHinge(d, c.a.panelId, c.a.edge, a, child.h, c);
+  const zoneAt = useMemo(() => (a: number) => (child ? check(a).zone : 'ok'), [d, c.a.panelId, c.a.edge, child?.h]);
+  const span = c.trayId ? null : c.span;
+  // where it would rest on the other boards: not the ones that turn with it
+  const targets = useMemo(() => {
+    if (!parent || !child) return [];
+    const mine = subtreePanels(d, child.id);
+    return angleTargets({ ...d, order: d.order.filter((id) => !mine.includes(id)) }, parent.id, c.a.edge, child.h, c.offset, span);
+  }, [d, parent?.id, child?.id, child?.h, c.a.edge, c.offset, span?.[0], span?.[1]]);
   if (!parent || !child) return null;
-  const check = checkHinge(d, c.a.panelId, c.a.edge, h, child.h);
+  const top = pushPullAnchors(child).height, tc = tOf(d, child.id);
+  // off the middle, where the height arrow and the width's figure are
+  // (a pin hinge turns about its pin, off the corner)
+  const pin = c.kind === 'pins' ? pinAxis(d, c) : null;
+  const on = (at: number) => {
+    const b = hingeBasis(d, parent, c.a.edge, m, span ? Math.min(...span) : 0, child.w, at);
+    if (!pin) return b;
+    const o = new THREE.Vector3(...pin.o).applyMatrix4(m), r = o.sub(new THREE.Vector3(...b.o)), n = new THREE.Vector3(...pin.dir).transformDirection(m);
+    r.addScaledVector(n, -r.dot(n));
+    return { ...b, o: v3add(b.o, [r.x, r.y, r.z]) };
+  };
+  const hinge = on(child.w * 0.75);
+  const far = W(m, child.frame, top.x, top.y, tc / 2);
+  // the height arrow, and the figures of its width and height (PanelWidgets)
+  const cw = (x: number, y: number) => W(m, child.frame, x, y, tc);
+  const avoid: Avoid[] = [
+    { at: far, out: Wdir(m, child.frame.v), px: 20, w: 22, h: 26 },
+    { at: cw(child.w / 2, 0), out: Wdir(m, frameNormal(child.frame)), px: 28, toward: true, w: 38, h: 12 },
+    { at: cw(0, child.h / 2), out: Wdir(m, v3mul(child.frame.u, -1)), px: 36, w: 34, h: 12 },
+  ];
   return (
-    <AngleArc
-      pointAt={pointAt}
-      hinge={hingeBasis(d, parent, c.a.edge, m, c.span && !c.trayId ? Math.min(...c.span) : 0, child.w)}
-      zoneAt={zoneAt}
+    <HingeHoop
+      hinge={hinge}
+      reach={Math.hypot(v3dot(v3sub(far, hinge.o), hinge.x), v3dot(v3sub(far, hinge.o), hinge.y))}
+      ends={[on(0).o, on(child.w).o]}
       value={h}
-      onChange={(a) => {
-        setRefused(undefined);
-        useStore.getState().preview((x) => setConnection(x, c.id, fromHinge(a)));
+      zoneAt={zoneAt}
+      messageAt={(a) => hingeText(t, check(a))}
+      targets={targets}
+      avoid={avoid}
+      refused={refused?.h === h ? refused.why : undefined}
+      onChange={(a) => useStore.getState().preview((x) => setConnection(x, c.id, { ...fromHinge(a), slant: true }))}
+      onEnd={(cancel) => (cancel ? useStore.getState().cancel() : useStore.getState().commit())}
+      onType={(a) => {
+        const st = useStore.getState(), now = st.design.connections[c.id];
+        if (check(a).zone === 'bad') setRefused({ h: now ? hingeOf(now.angle, now.dir) : h, why: t('hinge.cantSet', { reason: hingeText(t, check(a)) ?? '' }) });
+        else st.apply((x) => setConnection(x, c.id, { ...fromHinge(a), slant: true }));
       }}
-      onEnd={(cancel) => {
-        const st = useStore.getState();
-        const cc = st.design.connections[c.id];
-        const now = cc ? checkHinge(st.design, c.a.panelId, c.a.edge, hingeOf(cc.angle, cc.dir), child.h) : null;
-        if (cancel || !now || now.zone === 'bad') {
-          if (now && now.zone === 'bad' && !cancel) setRefused(t('hinge.cantSet', { reason: hingeText(t, now) ?? '' }));
-          st.cancel();
-        } else st.commit();
-      }}
-      label={`${shownDeg(h)}°`}
-      message={refused ?? hingeText(t, check)}
       testId="panel-hinge"
-      open={open}
     />
   );
 }
@@ -3490,6 +3510,8 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
   // the joints view: the selected panel's joints only (none while nothing is selected); otherwise the broken ones
   const list = Object.values(d.connections).filter((c) => (all ? !!focus && (c.a.panelId === focus || c.b.panelId === focus) : c.broken) && !hidden?.has(c.a.panelId) && !hidden?.has(c.b.panelId));
   const [menu, setMenu] = useState<string | null>(null);
+  // a label low on the stage opens its menu upwards, the pictures being taller than the words were
+  const [up, setUp] = useState(false);
   // a click elsewhere, or Esc, closes the menu
   useEffect(() => {
     if (!menu) return;
@@ -3518,7 +3540,10 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                 className={`w-pill ${c.broken ? 'broken' : ''} ${openJoint === c.id || open ? 'on' : ''}`}
                 title={t('conn.with', { kind: t(connKindKey(d, c, c.kind)), panel: panelLabel(d, other, t) })}
                 aria-expanded={open}
-                onClick={() => setMenu(open ? null : c.id)}
+                onClick={(e) => {
+                  setUp(e.currentTarget.getBoundingClientRect().top > window.innerHeight * 0.5);
+                  setMenu(open ? null : c.id);
+                }}
                 data-testid={`seam-pill-${c.kind}`}
               >
                 <Icon name={c.broken ? 'alert' : c.kind} />
@@ -3526,7 +3551,7 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
               </button>
               {open && (
                 // a joint's own menu (it was only in the card's advanced section)
-                <div className="joint-menu" role="menu" data-testid="joint-menu" onPointerDown={(e) => e.stopPropagation()}>
+                <div className={`joint-menu ${up ? 'up' : ''}`} role="menu" data-testid="joint-menu" onPointerDown={(e) => e.stopPropagation()}>
                   <p className="joint-menu-head" dir="auto">
                     {panelLabel(d, c.a.panelId, t)} · {panelLabel(d, c.b.panelId, t)}
                   </p>
@@ -3535,21 +3560,18 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                       {t(jointWhy(c)!)}
                     </p>
                   )}
-                  {kinds.map((k) => (
-                    <button
-                      key={k}
-                      role="menuitemradio"
-                      aria-checked={c.kind === k}
-                      className={c.kind === k ? 'on' : ''}
-                      onClick={() => {
-                        if (k !== c.kind) useStore.getState().apply((x) => void setConnection(x, c.id, { kind: k }));
-                        setMenu(null);
-                      }}
-                      data-testid={`joint-kind-${k}`}
-                    >
-                      <Icon name={k} size={16} /> {t(connKindKey(d, c, k))}
-                    </button>
-                  ))}
+                  <JointTiles
+                    board={matOf(d, c.a.panelId).kind}
+                    value={c.kind}
+                    kinds={kinds}
+                    name={(k) => t(connKindKey(d, c, k))}
+                    label={t('edge.connection')}
+                    onChange={(k) => {
+                      useStore.getState().apply((x) => void setConnection(x, c.id, { kind: k }));
+                      setMenu(null);
+                    }}
+                    tileId="joint-kind"
+                  />
                   {c.kind === 'tabslot' && (
                     // how the tabs hold: flush, folded under, self-locking, bolted
                     <div className="joint-menu-sub" role="group" aria-label={t('conn.tabLen')}>
