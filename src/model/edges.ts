@@ -227,6 +227,7 @@ export function straightRing(p: Pick<Panel, 'w' | 'h'> & { sketch?: Sketch; ext?
     c[3] = { x: c[3].x - mitre.s[1], y: c[3].y };
     c[1] = { x: c[1].x + mitre.e[0], y: c[1].y };
     c[2] = { x: c[2].x + mitre.e[1], y: c[2].y };
+    if (mitre.foot) for (const i of [0, 1]) c[i] = { x: c[i].x, y: c[i].y + mitre.foot };
   }
   const out: EdgeSeg[] = [];
   for (let i = 0; i < 4; i++) {

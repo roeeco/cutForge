@@ -3989,3 +3989,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Plywood walls joined at an angle (25 December 2026) ✅
 - A grown plywood wall turned off square keeps fingers from 60° to 120° and takes tabs and slots from 30° to 150°, and the walls beside it are cut to its slope, on every board (DECISIONS.md; `tests/slantWalls.test.ts`: boxes at six angles, one wall and all four, checked in 3D that no board runs into another). Saved designs and templates keep their leaning joints.
 - To test-cut: a box with one wall at 60° and one with all four at 120° on 3 mm plywood: do the fingers go together, and how far do they stand proud?
+
+## A pin hinge between two plywood boards (25 December 2026) ✅
+- *Pin hinge* in the joint menu of a plywood board with a wall at each side: the board turns on its own pins, *Integrated* (sunk between the walls) or *Exposed* (over them, with ears), and its other edges come free (DECISIONS.md; `tests/pinJoint.test.ts`: a lid and a wall, both ways, on 3 and 6 mm, opened from 90° to 180° and checked in 3D that no board runs into another).
+- To test-cut: a small box with an *Integrated* lid and one with an *Exposed* one on 3 mm plywood: do the pins turn freely without rattling, does the foot clear the back wall, and do the ears hold?

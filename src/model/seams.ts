@@ -4,6 +4,7 @@ import { wingGeom } from './wings';
 import { bandEndGeom } from './dividers';
 import { dividerRole, endPlan, footFlaps, footRelief, footTabRuns } from './dividerJoints';
 import { closureCovers, closureGeom } from './closures';
+import { pinHosts } from './pinJoint';
 // cuts into them. Everything here is derived from panel frames and sizes, so
 // joints follow dimension, thickness, clearance, count, spacing and angle
 // changes automatically.
@@ -740,6 +741,8 @@ function connectionGeomRaw(d: Design, c: Connection): ConnGeom | null {
   if (c.kind === 'closure') return closureGeom(d, c);
   // two boards glued face to face (milestone 173): nothing cut, only where the glue goes
   if (c.kind === 'laminate') return laminateGeom(d, c);
+  // a pin hinge: its pins and their holes are part of the boards' outlines (`cutPinJoints`)
+  if (c.kind === 'pins') return pinHosts(d, c) ? { edges: [], holes: [], adds: [], scores: [], flaps3d: [] } : null;
   // a closing seam on an edge a cut split into pieces: one joint per pair of pieces that meet
   if (!c.grown && c.kind !== 'halflap') {
     const A = d.panels[c.a.panelId], B = d.panels[c.b.panelId];

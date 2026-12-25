@@ -264,6 +264,7 @@ const P: Record<string, ReactElement> = {
   fold: <path d="M4 18 12 6l8 12M12 6v0" strokeDasharray="2.2 2.2" />,
   glue: <path d="M4 7h16v4H4zM6 11l2 6h8l2-6" />,
   halflap: <path d="M4 12h6V6h4v6h6M10 18v-4h4v4" />,
+  pins: <path d="M4 20h11M4 16h11M15 16V4M11 16V4M18 16a3 3 0 1 0 0.01 0M18 18.6v0.8" />,
   lean: <path d="M4 19h16M6 19 16 6M14.5 19V9" />,
   slide: <path d="M4 16h16M8 16V6M12 10l4 0M14 8l2 2-2 2" />,
   butt: <path d="M4 12h7M13 12h7M12 6v12" />,

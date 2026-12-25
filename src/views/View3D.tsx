@@ -47,6 +47,7 @@ import { AngleArc, Dimension, DimLine, Gizmo, type GizmoMode, MeshEdges, Overlay
 import { HingeHoop, type Avoid } from './HingeHoop';
 import { Icon } from '../ui/icons';
 import { JointTiles } from '../ui/JointMenu';
+import { pinAxis } from '../model/pinJoint';
 import { SeeThroughButton } from '../ui/SeeThroughButton';
 import { FoldSlider } from '../ui/Inspector';
 import { netGroups, netOverlaps } from '../model/pieces';
@@ -2886,7 +2887,7 @@ function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }
   const h = hingeOf(c.angle, c.dir);
   // why an angle was refused, until the wall turns
   const [refused, setRefused] = useState<{ h: number; why: string } | null>(null);
-  const check = (a: number) => checkHinge(d, c.a.panelId, c.a.edge, a, child.h);
+  const check = (a: number) => checkHinge(d, c.a.panelId, c.a.edge, a, child.h, c);
   const zoneAt = useMemo(() => (a: number) => (child ? check(a).zone : 'ok'), [d, c.a.panelId, c.a.edge, child?.h]);
   const span = c.trayId ? null : c.span;
   // where it would rest on the other boards: not the ones that turn with it
@@ -2898,7 +2899,15 @@ function HingeWidget({ d, c, m }: { d: Design; c: Connection; m: THREE.Matrix4 }
   if (!parent || !child) return null;
   const top = pushPullAnchors(child).height, tc = tOf(d, child.id);
   // off the middle, where the height arrow and the width's figure are
-  const on = (at: number) => hingeBasis(d, parent, c.a.edge, m, span ? Math.min(...span) : 0, child.w, at);
+  // (a pin hinge turns about its pin, off the corner)
+  const pin = c.kind === 'pins' ? pinAxis(d, c) : null;
+  const on = (at: number) => {
+    const b = hingeBasis(d, parent, c.a.edge, m, span ? Math.min(...span) : 0, child.w, at);
+    if (!pin) return b;
+    const o = new THREE.Vector3(...pin.o).applyMatrix4(m), r = o.sub(new THREE.Vector3(...b.o)), n = new THREE.Vector3(...pin.dir).transformDirection(m);
+    r.addScaledVector(n, -r.dot(n));
+    return { ...b, o: v3add(b.o, [r.x, r.y, r.z]) };
+  };
   const hinge = on(child.w * 0.75);
   const far = W(m, child.frame, top.x, top.y, tc / 2);
   // the height arrow, and the figures of its width and height (PanelWidgets)

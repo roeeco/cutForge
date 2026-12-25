@@ -37,7 +37,7 @@ export type BoxLid =
   | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string; /** G1: the second pin-hinged lid, on the front wall, meeting `lid` over a divider. */ second?: string }
   | { kind: 'arched'; lid: string; flap: string }
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
-  | { kind: 'fixed'; lid: string }
+  | { kind: 'fixed'; lid: string; /** Not closed for good: given a pin hinge as its joint (`pinJoint.ts`, 25 December 2026), shut or open. */ swings?: true }
   /** A carton's top closed by four flaps. */
   | { kind: 'flaps' }
   /** A lid that follows the walls (5 December 2026): folded boards off a wall's top, lying on the walls' tops whatever their outline. */
@@ -109,9 +109,10 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   }
   // a board grown from a wall's top edge, square, across to the far wall
   for (const c of Object.values(d.connections)) {
-    if (!c.grown || !ring.includes(c.a.panelId) || !topEdge(c.a.edge) || Math.abs(c.angle - 90) > 1e-6) continue;
+    if (!c.grown || !ring.includes(c.a.panelId) || !topEdge(c.a.edge) || (c.kind !== 'pins' && Math.abs(c.angle - 90) > 1e-6)) continue;
     const L = d.panels[c.b.panelId];
     if (!L) continue;
+    if (c.kind === 'pins') return { kind: 'fixed', lid: L.id, swings: true };
     if (c.kind === 'fold' && sealOf(d, L.id)) return { kind: 'hinged', lid: L.id, living: matOf(d, L.id).kind === 'plywood' };
     if (c.kind !== 'fold' && sealFor(d, L, c.a.panelId, c.id)) return { kind: 'fixed', lid: L.id };
   }
@@ -202,7 +203,7 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return { ok: false, dropped: 0 };
   const cur = boxLid(d, trayId);
-  if (cur.kind === choice && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style)) && (choice !== 'hinged' || !hinge || hingeStyleOf(cur) === hinge)) return { ok: true, dropped: 0 };
+  if (cur.kind === choice && !(cur.kind === 'fixed' && cur.swings) && (choice !== 'liftoff' || !style || (cur.kind === 'liftoff' && cur.style === style)) && (choice !== 'hinged' || !hinge || hingeStyleOf(cur) === hinge)) return { ok: true, dropped: 0 };
   // a carton closes with its tuck top or not at all
   if (t.base === 'open' && choice !== 'hinged' && choice !== 'none') return { ok: false, dropped: 0 };
   // a flat hinged lid on plywood turns on pins unless another hinge is asked for (the owner, 11 December 2026,

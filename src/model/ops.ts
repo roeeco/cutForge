@@ -20,6 +20,7 @@ import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatc
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
 import { pointInPolygon, polygonArea, segDistPoint } from '../geom/vec';
 import { v3cross, v3dot, v3sub } from '../geom/v3';
+import { cutPinJoints, hingedFrame } from './pinJoint';
 import { panelNotches, panelOutline } from './geometry';
 import { SCHEMA_VERSION } from './types';
 import { edgeFeatureKind, flapDefaultLen } from './edgeFeatures';
@@ -258,7 +259,7 @@ function extensionInputs(d: Design): string {
 }
 
 /** Grown boards that stand at (or, on tabs and slots, just in from) their parent's edge and may be cut to meet a neighbour. */
-const meetsNeighbour = (d: Design, c: Connection) => c.grown && !!d.panels[c.b.panelId] && !c.span && c.kind !== 'lean' && !isDividerOffset(d, c);
+const meetsNeighbour = (d: Design, c: Connection) => c.grown && !!d.panels[c.b.panelId] && !c.span && c.kind !== 'lean' && c.kind !== 'pins' && !isDividerOffset(d, c);
 
 /**
  * Walls beside a wall turned off square (`Connection.slant`): each of the two ends on the line where their outer faces
@@ -321,6 +322,8 @@ function fitMitredCorner(d: Design, c: Connection) {
 }
 
 function solveOnce(d: Design) {
+  // what the pin hinges take out of the boards is worked out afresh once they stand (`cutPinJoints`)
+  for (const id of d.order) if (d.panels[id]?.hinge) delete d.panels[id].hinge;
   normalizeJoints(d);
   normalizeMaterials(d);
   d.trays ??= {};
@@ -412,8 +415,9 @@ function solveOnce(d: Design) {
       // part of the edge (a partial width); a tray wall standing in from the edge spans the inset ring's edge, so
       // its ends meet its neighbours' instead of running past them (QA 2026-11-20 J-a: with tabs and slots into
       // the base, the walls stood 3 mm in at full length, crossed at the corners and became half-laps)
-      const span = c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : (c.span ?? seatSpan(d, parent, c));
-      child.frame = spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind, c.angle), c.offset, span, tOf(d, child.id));
+      // (a board hinged on pins is cut to the walls beside it where they stand: `cutPinJoints`)
+      const span = c.kind === 'pins' ? (c.span ?? null) : c.trayId ? insetSpan(d, parent, c.a.edge, c.offset, c.trayId) : (c.span ?? seatSpan(d, parent, c));
+      child.frame = (c.kind === 'pins' ? hingedFrame(d, c) : null) ?? spanFrame(parent, c.a.edge, c.angle, c.dir, tOf(d, parent.id), seatingOf(c.kind, c.angle), c.offset, span, tOf(d, child.id));
       const [s0, s1] = spanOf(parent, c.a.edge, span);
       child.w = s1 - s0;
       child.h = Math.max(child.h, MIN_PANEL);
@@ -436,6 +440,8 @@ function solveOnce(d: Design) {
   reconcileFlatLids(d, (t) => trayRing(d, t).map((r) => r.wall));
   // milestone 176: pin-hinged lids on their boxes, their knuckles on the hinge line
   reconcilePinLids(d);
+  // boards hinged on pins, and the boards round them (25 December 2026)
+  cutPinJoints(d);
   // an integrated hinge's discs in their knuckles (6 December 2026)
   reconcileChestDiscs(d);
   reconcileClosures(d);
@@ -2753,6 +2759,8 @@ export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | '
   bend?: Connection['bend'] | null;
   /** The angle was set by hand (`Connection.slant`). */
   slant?: true;
+  /** A pin hinge: sunk between its side walls, or over them with ears. */
+  pinSide?: 'in' | 'out';
 };
 
 export function setConnection(d: Design, connectionId: string, patch: ConnPatch) {
@@ -2788,6 +2796,8 @@ export function setConnection(d: Design, connectionId: string, patch: ConnPatch)
     else delete c.tabLen;
     c.auto = false;
   }
+  if (patch.pinSide === 'out') c.pinSide = 'out';
+  else if (patch.pinSide) delete c.pinSide;
   if (patch.lockDepth !== undefined) c.lockDepth = patch.lockDepth === null ? null : Math.max(2, patch.lockDepth);
   if (patch.dir && c.grown) c.dir = patch.dir;
   if (patch.offset !== undefined && c.grown) c.offset = Math.max(0, patch.offset);

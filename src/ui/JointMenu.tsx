@@ -19,7 +19,7 @@ import { setSectionOpen, useSectionOpen } from './Section';
 export const JOINT_SHOTS: Record<MaterialKind, readonly ConnectionKind[]> = {
   card: ['butt', 'fold', 'glue', 'gusset', 'halflap', 'laminate', 'lock', 'slide', 'tabslot'],
   corrugated: ['butt', 'fold', 'glue', 'gusset', 'halflap', 'laminate', 'lean', 'lock', 'slide', 'tabslot'],
-  plywood: ['butt', 'finger', 'fold', 'halflap', 'laminate', 'lean', 'slide', 'tabslot'],
+  plywood: ['butt', 'finger', 'fold', 'halflap', 'laminate', 'lean', 'pins', 'slide', 'tabslot'],
 };
 
 /** A joint's picture on that board, or null for a kind that has none (it shows its icon). */

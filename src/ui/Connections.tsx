@@ -7,6 +7,7 @@ import { hingeText } from './AngleDial';
 import { checkHinge, fromHinge, hingeOf } from '../model/hinge';
 import { Icon } from './icons';
 import { JointMenu } from './JointMenu';
+import { pinHosts, pinSide } from '../model/pinJoint';
 import { Section } from './Section';
 import { edgeLabel, panelLabel } from '../model/names';
 import { FACE } from '../model/edges';
@@ -135,6 +136,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
           {d.material.kind === 'corrugated' && <p className="note">{t('conn.minTab', { w: fmtNum(minTabWidth(d.material), 1) })}</p>}
         </>
       )}
+      {c.kind === 'pins' && <PinHinge c={c} />}
       {c.kind === 'glue' && <NumField label={t('conn.flap')} value={flapWidth(d, c)} unit={mm} min={3} max={100} onCommit={(v) => apply((x) => setConnection(x, c.id, { flap: v }))} />}
       {c.kind === 'glue' && flapWhy(d, c) && <p className="note" data-testid="conn-flap-why">{t(flapWhy(d, c) as MsgKey)}</p>}
       {c.kind === 'glue' && heldBy(d, c) && <p className="note" data-testid="conn-held">{t('conn.held', { wall: panelLabel(d, heldBy(d, c)!, t) })}</p>}
@@ -173,6 +175,28 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
         </button>
       )}
     </div>
+  );
+}
+
+/** A pin hinge's own settings: sunk between its side walls or over them with ears, and how it goes together. */
+function PinHinge({ c }: { c: Connection }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  const side = pinSide(c);
+  return (
+    <>
+      <Segmented
+        label={t('conn.pinSide')}
+        value={side}
+        options={(['in', 'out'] as const).map((v) => ({ value: v, label: t(`conn.pinSide.${v}`), testId: `conn-pinside-${v}` }))}
+        onChange={(v) => apply((x) => setConnection(x, c.id, { pinSide: v as 'in' | 'out' }))}
+        testId="conn-pinside"
+      />
+      <p className="note" data-testid="conn-pin-note">
+        {pinHosts(d, c) ? `${t(`conn.pinNote.${side}`)} ${t('conn.pinBuild')}` : t('conn.pinNoWalls')}
+      </p>
+    </>
   );
 }
 
@@ -287,10 +311,10 @@ export function PanelHinge({ panelId }: { panelId: string }) {
   const st = useStore.getState;
   const h = hingeOf(c.angle, c.dir);
   const refused = no?.of === `${c.id} ${h}` ? no.why : undefined;
-  const check = checkHinge(d, c.a.panelId, c.a.edge, h, p.h);
+  const check = checkHinge(d, c.a.panelId, c.a.edge, h, p.h, c);
   const held = c.kind !== 'lean' || leanSupported(d, panelId);
   const set = (a: number) => {
-    const now = checkHinge(d, c.a.panelId, c.a.edge, a, p.h);
+    const now = checkHinge(d, c.a.panelId, c.a.edge, a, p.h, c);
     setNo(now.zone === 'bad' ? { of: `${c.id} ${h}`, why: t('hinge.cantSet', { reason: hingeText(t, now) ?? '' }) } : null);
     if (now.zone !== 'bad') st().apply((x) => setConnection(x, c.id, { ...fromHinge(a), slant: true }));
   };

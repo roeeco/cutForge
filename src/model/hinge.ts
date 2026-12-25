@@ -7,10 +7,11 @@
 // under the parent. The model keeps storing the fold angle (0–180) and the
 // face it rises from (`dir`), so existing projects need no migration:
 // Up a = a, Down a = 360 − a.
-import type { ConnectionKind, Design } from './types';
+import type { Connection, ConnectionKind, Design } from './types';
 import type { GrowDir } from './frame';
 import { edgeLength, growFrame, toWorld } from './frame';
-import { connectionsFor, matOf, slantCut } from './materials';
+import { connectionsFor, matOf, slantCut, tOf } from './materials';
+import { hingedFrame } from './pinJoint';
 import { defaultOffset, hasSideWalls, seatingOf } from './ops';
 import type { EdgeArg } from './edges';
 
@@ -46,7 +47,7 @@ export function leansInward(h: number): boolean {
 export const MIN_HINGE = 10;
 
 export type HingeZone = 'ok' | 'support' | 'bad';
-export type HingeReason = 'onPanel' | 'flat' | 'floor' | 'outward' | 'needsWalls';
+export type HingeReason = 'onPanel' | 'flat' | 'floor' | 'outward' | 'needsWalls' | 'pinEnd';
 export type HingeCheck = {
   zone: HingeZone;
   /** (Set too where a board is joined well at its edge but, as `lean`, side walls would have to hold it.) */
@@ -68,8 +69,9 @@ export type HingeCheck = {
  * angles get a note (and side walls where they would hold the panel), and the
  * export check still flags a leaning panel that nothing holds.
  */
-export function checkHinge(d: Design, parentId: string, edge: EdgeArg, h: number, height: number): HingeCheck {
+export function checkHinge(d: Design, parentId: string, edge: EdgeArg, h: number, height: number, joint?: Connection): HingeCheck {
   const x = norm360(h);
+  if (joint?.kind === 'pins') return checkPins(d, joint, x);
   const m = matOf(d, parentId);
   const parent = d.panels[parentId];
   if (x < MIN_HINGE - EPS || x > 360 - MIN_HINGE + EPS) return { zone: 'bad', reason: 'onPanel', kinds: [], blocking: true, sideWalls: false };
@@ -85,6 +87,17 @@ export function checkHinge(d: Design, parentId: string, edge: EdgeArg, h: number
   if (slantCut(angle)) return { zone: 'ok', kinds, blocking: false, sideWalls: byWalls, ...(byWalls ? { reason: 'needsWalls' as const } : {}) };
   if (!leansInward(x)) return note('outward');
   return byWalls ? note('needsWalls', true) : { zone: 'ok', kinds, blocking: false, sideWalls: false };
+}
+
+/** A board hinged on pins opens from shut, square on its parent, to flat beyond it. */
+function checkPins(d: Design, c: Connection, x: number): HingeCheck {
+  const kinds = connectionsFor(matOf(d, c.b.panelId), 90);
+  const no = (reason: HingeReason): HingeCheck => ({ zone: 'bad', reason, kinds, blocking: true, sideWalls: false });
+  const angle = c.dir === 'up' ? x : norm360(360 - x);
+  if (angle < 90 - EPS || angle > 180 + EPS) return no('pinEnd');
+  const B = d.panels[c.b.panelId], f = hingedFrame(d, { ...c, angle });
+  if (f && B && Math.min(...[0, B.w].flatMap((a) => [0, B.h].flatMap((b) => [0, tOf(d, B.id)].map((z) => toWorld(f, a, b, z)[1])))) < -0.05) return no('floor');
+  return { zone: 'ok', kinds, blocking: false, sideWalls: false };
 }
 
 /** Would the new panel dip below the floor (world y = 0)? */

@@ -3,7 +3,7 @@
 // the editor's own operations, so a picture shows the joint as the app cuts it. The wall is drawn lifted off its base:
 // put together, a glue flap, a slit lock and no joint at all look the same.
 import type { ConnectionKind, Design, MaterialProfile } from '../model/types';
-import { addDivider, addRootPanel, addSideWalls, connectSeam, createDesign, growPanel, setConnection } from '../model/ops';
+import { addDivider, addRootPanel, addSideWalls, autoConnect, connectSeam, createDesign, growPanel, setConnection } from '../model/ops';
 import { findOpenSeams } from '../model/seams';
 import { holdsLean } from '../model/materials';
 import type { Apart } from '../views/Preview3D';
@@ -62,6 +62,20 @@ export function jointShots(m: MaterialProfile): Partial<Record<ConnectionKind, J
   if (!ply) {
     const g = corner(m, 'gusset');
     if (g) out.gusset = { d: g, view: INSIDE };
+  }
+  if (ply) {
+    // a lid on its back wall, partly open, between side walls: the pin and its hole at the near corner
+    const d = createDesign(m);
+    const base = addRootPanel(d, 0, 0, W, D + 6);
+    const walls = ['e0', 'e1', 'e2', 'e3'].map((e) => growPanel(d, base, e, { height: H + 4, angle: 90, dir: 'up', kind: 'finger' }));
+    const lid = walls[2] && growPanel(d, walls[2].panelId, 'e2', { height: D + 6, angle: 90, dir: 'up', kind: 'finger' });
+    if (lid) {
+      autoConnect(d);
+      setConnection(d, lid.connectionId, { kind: 'pins', pinSide: 'out' });
+      setConnection(d, lid.connectionId, { angle: 125, slant: true });
+      autoConnect(d);
+      out.pins = { d, view: [1, 0.75, 0.6] };
+    }
   }
   const one = dividers(m, false);
   if (one) {

@@ -1,4 +1,5 @@
 // Design-wide joint kinds (milestone 23). Joints fall in three groups: *wall to
+import { pinHosts } from './pinJoint';
 import { wingKindsFor } from './wings';
 // base* (a grown panel on the panel it grows from, and an edge standing on a
 // face: edge-on-face seams), *corners* (wall-to-wall closing seams) and
@@ -96,7 +97,8 @@ export function jointGroup(c: Pick<Connection, 'grown' | 'kind' | 'b'> & { wing?
  */
 export function allowedKinds(d: Design, c: Connection): ConnectionKind[] {
   if (!c.grown) return pairKinds(d, c);
-  const k = pairKinds(d, c);
+  // (a pin hinge only where a wall at each side can hold its pins)
+  const k = pairKinds(d, c).filter((x) => x !== 'pins' || c.kind === 'pins' || !!pinHosts(d, c));
   if (!standsOnFace(d, c)) return k;
   const face = seamKinds(matOf(d, c.b.panelId), 'face', matOf(d, c.a.panelId));
   const both = k.filter((x) => face.includes(x));
@@ -112,7 +114,8 @@ export function pairKinds(d: Design, c: Pick<Connection, 'grown' | 'angle' | 'ki
   if (c.wing && c.id && d.connections[c.id]) return wingKindsFor(d, d.connections[c.id]);
   if (c.kind === 'closure') return ['closure'];
   const ma = matOf(d, c.a.panelId), mb = matOf(d, c.b.panelId);
-  if (c.grown) return ma === mb ? connectionsFor(mb, c.angle) : connectionsForPair(mb, ma, c.angle);
+  // (a pin hinge is a joint a board that stands can be given, never one it is grown with: it needs the walls beside it)
+  if (c.grown) return [...(ma === mb ? connectionsFor(mb, c.angle) : connectionsForPair(mb, ma, c.angle)), ...(ma.kind === 'plywood' && mb.kind === 'plywood' && c.angle > 90 - 1e-6 ? ['pins' as const] : [])];
   // milestone 154: a gusset only where the corner can be one (a square corner of walls folded off one board)
   const ks = seamKinds(ma, seamTypeOf(c), mb);
   return ks.includes('gusset') && !gussetFits(d, c) ? ks.filter((k) => k !== 'gusset') : ks;
@@ -154,7 +157,8 @@ const isTrayPart = (d: Design, id: string): boolean => Object.keys(d.trays ?? {}
  */
 export function groupOf(d: Design, c: Connection): JointGroup | null {
   const g = jointGroup(c);
-  if (!g) return null;
+  // (a pin hinge is one board's, and stays when the others' joints are changed together)
+  if (!g || c.kind === 'pins') return null;
   if (isDividerBoard(d, c.a.panelId) || isDividerBoard(d, c.b.panelId)) return 'divider';
   if (g !== 'base' || !c.grown) return g;
   if ((c.kind === 'fold' || c.pref === 'fold') && ownerMaterial(d, c).kind === 'plywood') return null;
@@ -184,8 +188,8 @@ export function groupKinds(d: Design, group: JointGroup): ConnectionKind[] {
   const cs = ownGroupJoints(d, group);
   const order = [...groupDefaults(d, group), ...cs.flatMap((c) => allowedKinds(d, c))];
   const ok = new Set(cs.length ? cs.flatMap((c) => allowedKinds(d, c)) : order);
-  // a plywood living hinge is chosen joint by joint, never for every wall at once (milestone 63)
-  const perJoint = (k: ConnectionKind) => k === 'fold' && d.material.kind === 'plywood';
+  // a plywood living hinge is chosen joint by joint, never for every wall at once (milestone 63); a pin hinge too
+  const perJoint = (k: ConnectionKind) => k === 'pins' || (k === 'fold' && d.material.kind === 'plywood');
   return [...new Set(order)].filter((k) => ok.has(k) && !perJoint(k));
 }
 
