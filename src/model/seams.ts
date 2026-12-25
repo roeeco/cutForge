@@ -635,24 +635,53 @@ const empty = (): ConnGeom => ({ edges: [], holes: [], adds: [], scores: [], fla
 /**
  * Past the ends of a corner's shared edge, a panel whose outline turns back
  * into the other's slab (a wall lowered at the corner) would overlap it: that
- * sliver is cut away (a strip `depth` deep along the edge line, beyond the edge).
+ * sliver is cut away (a strip `depth` deep along the edge line, beyond the edge). Given the other board (`R`), only as
+ * far as it goes: past its end there is nothing to clear (a wall beside a lower leaning one had a notch in its top corner).
  */
-function cornerSlivers(P: Panel, key: string, depth: number): { panelId: string; poly: P2[] }[] {
+function cornerSlivers(P: Panel, key: string, depth: number, R: Panel | null): { panelId: string; poly: P2[] }[] {
   const e = findEdge(P, key);
   const nb = edgeNeighbours(P, key);
   if (!e || !nb || depth <= 0) return [];
   const out: { panelId: string; poly: P2[] }[] = [];
   const dir = segDir(e), inw = segInward(e), L = segLength(e);
-  const far = 10000;
+  // how far R reaches along this edge's line
+  const line = [e.a, e.b].map((q) => toWorld(P.frame, q.x, q.y)), along = v3norm(v3sub(line[1], line[0]));
+  const reach = R && panelEdges(R).map((x) => v3dot(v3sub(toWorld(R.frame, x.a.x, x.a.y), line[0]), along));
+  const past = reach ? Math.max(...reach) - L : 10000, before = reach ? -Math.min(...reach) : 10000;
   const strip = (s0: number, s1: number) => [0, 1, 2, 3].map((i) => {
     const s = i === 0 || i === 3 ? s0 : s1, dd = i < 2 ? -0.001 : depth;
     return { x: e.a.x + dir.x * s + inw.x * dd, y: e.a.y + dir.y * s + inw.y * dd };
   });
   // material runs on past the edge's end (the next edge carries on forward and inward: a corner over 90°), or before its start
   const nd = segDir(nb[1]), pd = segDir(nb[0]);
-  if (nd.x * dir.x + nd.y * dir.y > 1e-6 && nd.x * inw.x + nd.y * inw.y > 1e-6) out.push({ panelId: P.id, poly: strip(L, L + far) });
-  if (pd.x * dir.x + pd.y * dir.y > 1e-6 && pd.x * inw.x + pd.y * inw.y < -1e-6) out.push({ panelId: P.id, poly: strip(-far, 0) });
+  if (past > TOL && nd.x * dir.x + nd.y * dir.y > 1e-6 && nd.x * inw.x + nd.y * inw.y > 1e-6) out.push({ panelId: P.id, poly: strip(L, L + past) });
+  if (before > TOL && pd.x * dir.x + pd.y * dir.y > 1e-6 && pd.x * inw.x + pd.y * inw.y < -1e-6) out.push({ panelId: P.id, poly: strip(-before, 0) });
   return out;
+}
+
+/**
+ * How much of a corner's edge has no board behind it at each of its ends, `depth` in from the edge (where a finger there
+ * is rooted): what the joint on the next edge takes away (a wall's foot, over the base), and the edge's own slope.
+ */
+function rootless(d: Design, c: Connection, P: Panel, key: string, depth: number): [number, number] {
+  const e = findEdge(P, key), nb = edgeNeighbours(P, key);
+  if (!e || !nb) return [0, 0];
+  const dir = segDir(e), inw = segInward(e);
+  const at = (other: EdgeSeg, start: boolean) => {
+    const o = segDir(other), k = start ? -1 : 1;
+    const sin = k * (o.x * inw.x + o.y * inw.y), cos = -(o.x * dir.x + o.y * dir.y);
+    if (sin < 0.1) return 0;
+    let cut = 0;
+    for (const x of Object.values(d.connections)) {
+      if (x === c || x.id === c.id || (x.kind !== 'finger' && x.kind !== 'tabslot')) continue;
+      const own = x.a.panelId === P.id && x.a.edge === other.key ? x.b.panelId : x.b.panelId === P.id && x.b.edge === other.key ? x.a.panelId : null;
+      if (!own || !d.panels[own] || x.b.edge === FACE) continue;
+      const f = x.grown ? grownFit(d, x) : cornerFit(d.panels[x.a.panelId], x.a.edge, d.panels[x.b.panelId], x.b.edge);
+      if (f) cut = Math.max(cut, cornerDepths(tOf(d, own), f, tOf(d, P.id)).depth);
+    }
+    return (cut + depth * Math.max(0, cos)) / sin;
+  };
+  return [at(nb[0], true), at(nb[1], false)];
 }
 
 /**
@@ -964,10 +993,27 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const L = fit.s1 - fit.s0;
     // three fingers need some room: less contact than that (a notch in the edge) flags the seam
     if (L < minContact(d, c)) return null;
-    const n = fingerCountFor(c, L, t);
-    const seg = L / n;
     // angled fingers: depth across the other slab along this panel's plane (t / sin α)
     const dA = cornerDepths(tB, fit, tA), dB = cornerDepths(tA, fit, tB);
+    let [from, to] = [fit.s0, fit.s1];
+    // B's own ends, along A's edge; where it has next to nothing past the joint, its notch runs on to its end
+    let [endB0, endB1] = [fit.s0, fit.s1];
+    if (!rng && !c.grown && (A.mitre || B.mitre)) {
+      // walls cut to a slope: a finger at the end that would hang on by less than half its width starts where both
+      // boards have something behind it (at 45°, the first one above the base was a tooth on a 2 mm neck)
+      const eB = findEdge(B, c.b.edge)!, turned = fit.mapB(1) < fit.mapB(0), LA = segLength(findEdge(A, c.a.edge)!), LB = segLength(eB);
+      const onA = (b: number) => (turned ? fit.mapB(0) - b : b - fit.mapB(0));
+      const a = rootless(d, c, A, c.a.edge, dA.depth), b0 = rootless(d, c, B, c.b.edge, dB.depth), b = turned ? [b0[1], b0[0]] : b0;
+      const B0 = onA(turned ? LB : 0), B1 = onA(turned ? 0 : LB);
+      const half = L / fingerCountFor(c, L, t) / 2;
+      const lo = Math.max(a[0], B0 + b[0]), hi = Math.min(LA - a[1], B1 - b[1]);
+      const s0 = lo - from > half ? lo : from, s1 = to - hi > half ? hi : to;
+      if (s1 - s0 >= minContact(d, c)) (from = s0), (to = s1);
+      if (fit.s0 - (B0 + b[0]) < t) endB0 = Math.min(endB0, B0);
+      if (B1 - b[1] - fit.s1 < t) endB1 = Math.max(endB1, B1);
+    }
+    const n = fingerCountFor(c, to - from, t);
+    const seg = (to - from) / n;
     // a rigid outside corner (`Tray.outsideCorners`): each board's notch also takes away its reach past the corner, and
     // the finger's owner keeps its whole end: the corner is filled
     const rA = reachAt(A, c.a.edge), rB = reachAt(B, c.b.edge);
@@ -983,12 +1029,13 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       nb.push({ s0: Math.min(b0, b1), s1: Math.max(b0, b1), depth: dd });
     };
     for (let k = 0; k < n; k++) {
-      const s0 = fit.s0 + k * seg, s1 = fit.s0 + (k + 1) * seg;
+      // (the fingers at the ends take what is left there)
+      const s0 = k ? from + k * seg : fit.s0, s1 = k < n - 1 ? from + (k + 1) * seg : fit.s1;
       if (k % 2 === 1) {
         na.push({ s0: Math.max(fit.s0, s0 - cl / 2), s1: Math.min(fit.s1, s1 + cl / 2), depth });
         if (proudB > 0) onB(s0, s1, -proudB);
       } else {
-        onB(s0, s1, depthB);
+        onB(k ? s0 : endB0, k < n - 1 ? s1 : endB1, depthB);
         if (proudA > 0) na.push({ s0, s1, depth: -proudA });
       }
     }
@@ -1003,7 +1050,9 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     }
     g.edges.push({ panelId: A.id, edge: c.a.edge, notches: na }, { panelId: B.id, edge: c.b.edge, notches: nb });
     if (!c.grown) {
-      const sl = [...cornerSlivers(A, c.a.edge, depth), ...cornerSlivers(B, c.b.edge, depthB)];
+      // (walls cut to a slope only: the presets keep the outlines they are stored with)
+      const near = !!(A.mitre || B.mitre);
+      const sl = [...cornerSlivers(A, c.a.edge, depth, near ? B : null), ...cornerSlivers(B, c.b.edge, depthB, near ? A : null)];
       if (sl.length) g.cuts = sl;
     }
     return g;

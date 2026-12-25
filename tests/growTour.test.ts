@@ -8,7 +8,8 @@ import { MATERIALS } from '../src/model/materials';
 import { blocking } from '../src/easy/fix';
 import { validate } from '../src/model/validate';
 import { wallRecipe } from '../src/easy/recipes';
-import { GROW_STEPS, growBase, growCorner, growPair, growWalls } from '../src/tour/grow';
+import { cutSince, dividerSince, GROW_STEPS, growBase, growCorner, growPair, growWalls, jointChanged, reshaped } from '../src/tour/grow';
+import { litEdges } from '../src/tour/steps';
 import { familyOf, forgetGrowTour, growTourSeen, practiceDesign } from '../src/tour/practice';
 import { growTourDue, skipStep } from '../src/tour/TourOverlay';
 import { en } from '../src/i18n/en';
@@ -39,10 +40,10 @@ describe('the grow tutorial', () => {
   it('has words in both languages for every step on every board', () => {
     for (const m of MATERIALS)
       for (const s of GROW_STEPS)
-        for (const k of [s.title, typeof s.body === 'function' ? s.body(practiceDesign(m, '')) : s.body]) for (const cat of [en, he] as Record<string, string>[]) expect(cat[k], `${m.id} ${s.id}`).toBeTruthy();
+        for (const k of [s.title, ...(typeof s.body === 'function' ? [undefined, st(), { ...st(), selection: { kind: 'edge', panelId: 'x', edge: 'e0' } }, { ...st(), tour: { again: true } }, { ...st(), pending: {} }, { ...st(), tool: 'panel' }, { ...st(), tool: 'circle' }, { ...st(), tool: 'divider' }, { ...st(), viewPrefs: { joints: true, outlineMode: true } }].map((x) => (s.body as any)(practiceDesign(m, ''), x)) : [s.body])]) for (const cat of [en, he] as Record<string, string>[]) expect(cat[k], `${m.id} ${s.id}`).toBeTruthy();
   });
 
-  it('skipped through on every board, it makes two walls that meet, changes a joint from each, and leaves nothing wrong', () => {
+  it('skipped through on every board, it makes the walls, the hole, the other joint, the new outline and the divider, and leaves nothing wrong', () => {
     for (const m of MATERIALS) {
       editor(m.id);
       st().startGrowTour();
@@ -56,10 +57,42 @@ describe('the grow tutorial', () => {
         expect(s.next || s.done!(st(), t.entry), `${m.id} ${s.id}`).toBe(true);
         expect(validate(st().design).filter(blocking), `${m.id} ${s.id}`).toEqual([]);
       }
-      expect(growPair(st().design)).toHaveLength(2);
-      expect(growCorner(st().design)).not.toBeNull();
+      const d = st().design, start = practiceDesign(m, '');
+      expect(growPair(d)).toHaveLength(2);
+      expect(growCorner(d)).not.toBeNull();
+      expect(growWalls(d)).toHaveLength(4);
+      expect(cutSince(st(), start), m.id).toBe(true);
+      expect(d.order.some((p) => (d.panels[p].sketch as any).corners), m.id).toBe(true);
+      expect(dividerSince(d, start), m.id).toBe(true);
       st().endTour();
     }
+  });
+
+  it('starts on the stage: nothing selected, and the edges to click lit, first the board’s, then those beside the wall', () => {
+    st().startGrowTour();
+    st().tourNext();
+    const enter = () => GROW_STEPS[st().tour!.step].prepare?.(st());
+    enter();
+    const b = growBase(st().design)!;
+    expect(GROW_STEPS[1].id).toBe('grow-first');
+    expect(st().selection).toBeNull();
+    expect(litEdges(st()).sort()).toEqual(['e0', 'e1', 'e2', 'e3'].map((e) => `${b} ${e}`));
+    // one chosen: the light goes, and the words are about its height
+    st().select({ kind: 'edge', panelId: b, edge: 'e0' });
+    expect(litEdges(st())).toEqual([]);
+    expect((GROW_STEPS[1].body as any)(st().design, st())).toBe('grow.tour.pull');
+    st().apply((d) => void wallRecipe(d, b, 'e0', 40));
+    // the hole, then the second wall
+    st().tourNext();
+    enter();
+    expect(litEdges(st())).toEqual([]);
+    st().tourNext();
+    enter();
+    expect(GROW_STEPS[st().tour!.step].id).toBe('grow-second');
+    expect(st().selection).toBeNull();
+    expect(litEdges(st()).sort()).toEqual([`${b} e1`, `${b} e3`]);
+    st().endTour();
+    expect(litEdges(st())).toEqual([]);
   });
 
   it('says so when the second wall stands across from the first, and goes on once a wall joins them', () => {
@@ -107,20 +140,64 @@ describe('the grow tutorial', () => {
     expect(designToSave(st())).toBe(other);
   });
 
-  it('is due once for foldable board and once for plywood, and never while something is under way', () => {
+  it('a joint counts as changed by its kind or by how its tabs hold; a new wall’s joints do not', () => {
+    const d = practiceDesign(mat('ply-3'), ''), b = growBase(d)!;
+    wallRecipe(d, b, 'e0', 40);
+    const entry = structuredClone(d);
+    wallRecipe(d, b, 'e1', 40);
+    expect(jointChanged(d, entry)).toBe(false);
+    expect(reshaped(d, d)).toBe(false);
+    d.connections[growWalls(d)[0].joint].kind = 'tabslot';
+    expect(jointChanged(d, entry)).toBe(true);
+  });
+
+  it('is due once, and never while something is under way', () => {
     expect(growTourDue(st())).toBe('plywood');
     for (const busy of [{ needsMaterial: true }, { drawerOpen: true }, { tool: 'rect' as const }, { view: '2d' as const }]) expect(growTourDue({ ...st(), ...busy } as EditorState)).toBeNull();
     st().startGrowTour();
     expect(growTourDue(st())).toBeNull();
     st().endTour();
+    expect(growTourDue(st())).toBeNull();
+  });
+
+  const onCard = () => st().apply((d) => setMaterial(d, mat('card-0.5')));
+
+  it('left in any way, it does not come back, on this kind of board or the other', () => {
+    const leave: Record<string, () => void> = {
+      'Not now': () => st().endTour(),
+      'End tour': () => (st().tourNext(), st().endTour()),
+      'another design opened': () => (st().tourNext(), st().replaceDesign(createDesign(mat('ply-3')), false)),
+      // (nothing ends it: what was stored when it came up is all there is)
+      'the page reloaded': () => useStore.setState({ tour: null }),
+    };
+    for (const [how, go] of Object.entries(leave)) {
+      forgetGrowTour();
+      editor('ply-3');
+      expect(growTourDue(st()), how).toBe('plywood');
+      st().startGrowTour();
+      go();
+      expect(st().tour, how).toBeNull();
+      expect(growTourDue(st()), how).toBeNull();
+      onCard();
+      expect(growTourDue(st()), how).toBeNull();
+    }
+  });
+
+  it('finished, it comes once more on the other kind of board, and says what differs there', () => {
+    st().startGrowTour();
+    expect(st().tour!.again).toBe(false);
+    st().endTour(true);
     expect(growTourSeen('plywood')).toBe(true);
     expect(growTourDue(st())).toBeNull();
-    st().apply((d) => setMaterial(d, mat('card-0.5')));
+    onCard();
     expect(growTourDue(st())).toBe('foldable');
     st().startGrowTour();
-    st().endTour();
+    expect((GROW_STEPS[0].body as any)(st().design, st())).toBe('grow.tour.again.foldable');
+    st().endTour(true);
     st().apply((d) => setMaterial(d, mat('corr-4')));
     expect(familyOf(st().design.material)).toBe('foldable');
+    expect(growTourDue(st())).toBeNull();
+    st().apply((d) => setMaterial(d, mat('ply-3')));
     expect(growTourDue(st())).toBeNull();
   });
 });

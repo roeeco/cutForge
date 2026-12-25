@@ -28,7 +28,7 @@ import { connectionsFor, matOf, MATERIALS } from '../model/materials';
 import { autoConnect, createDesign, findDetail, MIN_PANEL, newId, setMaterial, solve, updateDetail, updateLine } from '../model/ops';
 import { boxCardOf } from '../model/trays';
 import { requestCamera, TOUR_CAMERA } from '../tour/stage';
-import { familyOf, markGrowTourSeen, practiceDesign } from '../tour/practice';
+import { familyOf, growTourFinished, growTourStarted, practiceDesign } from '../tour/practice';
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
 import { sizeByTemplate } from '../templates/sizeByTemplate';
@@ -496,6 +496,9 @@ export type TourState = {
   entry: Design;
   /** Which tour: the first-use one unless said, or the grow tutorial (`src/tour/grow.ts`). */
   name?: 'grow';
+  /** The grow tutorial: seen on the other kind of board before; and whether that kind is still to come (`growTourStarted`). */
+  again?: boolean;
+  other?: boolean;
   /** The grow tutorial runs on a practice board (`practice`, its design's id): the student's own design and its history, to come back to. */
   home?: { practice: string; design: Design } & Pick<EditorState, 'past' | 'future' | 'pastLabels' | 'futureLabels'>;
 };
@@ -905,7 +908,8 @@ type State = {
   removeRulerPin: (dim: '3d' | '2d', id: string) => void;
   clearRulerPins: (dim?: '3d' | '2d') => void;
   /** End the tour (finished or not): the design stays, and the welcome screen offers the tour as a link from now on. */
-  endTour: () => void;
+  /** `finished`: with *Done* on its last step, not left before that. */
+  endTour: (finished?: boolean) => void;
 };
 
 export type EditorState = State;
@@ -1340,7 +1344,7 @@ export const useStore = create<State>()((set, get) => ({
     if (get().pending) get().cancelPending();
     if (get().txnBase) get().cancel();
     if (get().view !== '3d') get().setView('3d');
-    set({ drawerOpen: false, exportOpen: false, extrude: null, edgePick: null, tour: { step: 0, entry: get().design, name: 'grow' } });
+    set({ drawerOpen: false, exportOpen: false, extrude: null, edgePick: null, tour: { step: 0, entry: get().design, name: 'grow', ...growTourStarted(familyOf(get().design.material)) } });
   },
   tourNext: () => {
     const t = get().tour;
@@ -1359,10 +1363,10 @@ export const useStore = create<State>()((set, get) => ({
     const t = get().tour;
     if (t) set({ tour: { ...t, step: Math.max(0, t.step - 1), entry: get().design } });
   },
-  endTour: () => {
+  endTour: (finished = false) => {
     const t = get().tour;
     if (t?.name === 'grow') {
-      markGrowTourSeen(familyOf((t.home?.design ?? get().design).material));
+      if (finished) growTourFinished(familyOf((t.home?.design ?? get().design).material), !!t.other);
       set({ tour: null });
       // back to the student's own design as it was left, its undo steps too
       if (t.home && t.home.practice === get().design.id) {

@@ -46,7 +46,8 @@ const same = (a: Box | null, b: Box | null) => (a && b ? Math.abs(a.x - b.x) < 0
  */
 export function useTourProgress(tour: TourState | null): boolean {
   const [doneAtEntry, setDoneAtEntry] = useState(false);
-  useEffect(() => {
+  // (before the step is painted: on a slow machine its card and ring stood there for a while, and then the view moved)
+  useLayoutEffect(() => {
     if (!tour) return;
     const step = stepsOf(tour)[tour.step];
     if (!step) {
@@ -104,7 +105,9 @@ function placeCard(a: Box | null, card: { w: number; h: number }, rtl: boolean, 
     // below the strip of jobs beside the rail; at the foot of the stage when what it points at is up there
     const left = rtl ? vw - rail - card.w : rail, high = Math.max(top0, Math.min(150, vh - card.h - m)), room = 24;
     const apart = (at: number, len: number, from: number, size: number) => at >= from + size + room || at + len <= from - room;
-    const over = !!a && !apart(a.x, a.w, left, card.w) && !apart(a.y, a.h, high, card.h);
+    // (so too while a tool's own menu is open beside the rail)
+    const menu = !!document.querySelector('.rail-fly');
+    const over = menu || (!!a && !apart(a.x, a.w, left, card.w) && !apart(a.y, a.h, high, card.h));
     return { left, top: over ? Math.max(top0, vh - card.h - 64) : high };
   }
   const gap = stage ? 150 : 16;
@@ -130,7 +133,9 @@ export function TourOverlay() {
   const tour = useStore((s) => s.tour);
   const doneAtEntry = useTourProgress(tour);
   const step = tour && stepsOf(tour)[tour.step];
-  if (!tour || !step) return null;
+  // (the download dialog opened from the last step has the screen to itself; closed, the card is there again)
+  const away = useStore((s) => s.exportOpen);
+  if (!tour || !step || away) return null;
   return <TourCard tour={tour} step={step} doneAtEntry={doneAtEntry} />;
 }
 
@@ -201,7 +206,7 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
   const ring = box && !centre ? { left: box.x - pad, top: box.y - pad, width: box.w + 2 * pad, height: box.h + 2 * pad } : null;
   const explain = !!step.next || doneAtEntry;
   const count = stepsOf(tour).length - 1, last = n === count;
-  const body = useStore((s) => (typeof step.body === 'function' ? step.body(s.design) : step.body));
+  const body = useStore((s) => (typeof step.body === 'function' ? step.body(s.design, s) : step.body));
   return (
     <>
       {(ring || centre) && <div className={`tour-dim ${centre ? 'full' : ''}`} aria-hidden data-testid="tour-dim" />}
@@ -255,7 +260,7 @@ function TourCard({ tour, step, doneAtEntry }: { tour: TourState; step: TourStep
                 </button>
               )}
               {last ? (
-                <button className="primary" onClick={() => st().endTour()} data-testid="tour-done">
+                <button className="primary" onClick={() => st().endTour(true)} data-testid="tour-done">
                   {t('tour.done')}
                 </button>
               ) : (
