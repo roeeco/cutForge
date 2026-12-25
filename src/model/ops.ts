@@ -312,8 +312,25 @@ function mitreWalls(d: Design) {
     if (x.by.every((k) => Math.abs(k) < 1e-6)) return;
     const p = d.panels[x.id];
     p.mitre = { s: p.mitre?.s ?? [0, 0], e: p.mitre?.e ?? [0, 0], [side]: x.by };
+    dropSideTrim(p, side);
   };
   for (const m of meets) put(m.ends, 'e'), put(m.starts, 's');
+}
+
+/**
+ * A wall grown after its leaning neighbour had its side trimmed to that board's near face as it was grown (`adaptiveSketch`),
+ * and is then cut to meet it as well: twice, which left a spike at its foot and a side no joint fitted (the owner, 26
+ * December 2026). Cut to meet it, it keeps only that cut.
+ */
+function dropSideTrim(p: Panel, side: 's' | 'e') {
+  const s = p.sketch, edge = side === 's' ? 'e3' : 'e1';
+  if (s?.kind !== 'wall' || !s.inserts?.some((k) => k.id.startsWith(`adapt${edge}_`))) return;
+  s.inserts = s.inserts.filter((k) => !k.id.startsWith(`adapt${edge}_`));
+  if (!s.inserts.length) delete s.inserts;
+  if (s.corners) {
+    delete s.corners[side === 's' ? 'bl' : 'br'];
+    if (!Object.keys(s.corners).length) delete s.corners;
+  }
 }
 
 /** A corner between two walls cut to meet (`Panel.mitre`): fingers where its angle takes them, else tabs, unless the student picked its joint. */

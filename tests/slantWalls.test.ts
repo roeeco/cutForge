@@ -15,6 +15,8 @@ import { validate } from '../src/model/validate';
 import { parseProject, serializeProject } from '../src/model/serialize';
 import { blocking } from '../src/easy/fix';
 import { settle } from './qa/promises';
+import { growWith } from '../src/views/ghost';
+import type { GrowOptions } from '../src/store/store';
 import type { Connection, ConnectionKind, Design } from '../src/model/types';
 
 const mat = (id: string) => MATERIALS.find((m) => m.id === id)!;
@@ -203,5 +205,92 @@ describe('designs from before', () => {
     settle(back);
     expect(grownOf(back)[0]).toMatchObject({ kind: 'finger', slant: true, angle: 60 });
     expect(back.order.map((id) => back.panels[id].mitre)).toEqual(d.order.map((id) => d.panels[id].mitre));
+  });
+});
+
+/** Bits of a board that hang on by a neck under 2.6 mm (its cut outline opened by that much falls apart), in mm². */
+function teeth(d: Design, id: string): number[] {
+  const G = 0.25, sh = panelShape(d, d.panels[id]), all = sh.rings.flat();
+  const x0 = Math.min(...all.map((p) => p.x)) - 2, y0 = Math.min(...all.map((p) => p.y)) - 2;
+  const W = Math.ceil((Math.max(...all.map((p) => p.x)) + 2 - x0) / G), H = Math.ceil((Math.max(...all.map((p) => p.y)) + 2 - y0) / G);
+  const on = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const p = { x: x0 + (i + 0.5) * G, y: y0 + (j + 0.5) * G };
+      on[j * W + i] = sh.rings.some((r) => pointInPolygon(p, r)) && !sh.holes.some((h) => pointInPolygon(p, h)) ? 1 : 0;
+    }
+  const r = 1.3 / G, n = Math.floor(r), disc: number[] = [];
+  for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (a * a + b * b <= r * r) disc.push(b * W + a);
+  const core = on.map((v, k) => (v && disc.every((o) => on[k + o]) ? 1 : 0));
+  const seen = new Uint8Array(W * H), sizes: number[] = [];
+  core.forEach((v, k0) => {
+    if (!v || seen[k0]) return;
+    const todo = [k0];
+    let size = 0;
+    seen[k0] = 1;
+    while (todo.length) {
+      const k = todo.pop()!;
+      size++;
+      for (const o of [1, -1, W, -W]) if (core[k + o] && !seen[k + o]) (seen[k + o] = 1), todo.push(k + o);
+    }
+    sizes.push(size * G * G);
+  });
+  return sizes.sort((a, b) => b - a).slice(1);
+}
+
+// (the owner, 26 December 2026, "I found a few bugs in the engine - see corners of the side walls": a 150 × 100 board, one
+// wall leaning in at 45° and 103 long, the others 76 high, one of them grown after it)
+describe('the corners beside a leaning wall, in whatever order the walls are grown', () => {
+  const grow = (d: Design, b: string, edge: string, height: number, angle = 90) => void growWith(d, b, edge, { height, angle, adapt: true, span: null, sketch: null } as unknown as GrowOptions);
+  /** `last`: the wall on e0 grown after the leaning one (on e3); else the leaning one is turned when all four stand. */
+  const made = (angle: number, last: boolean, long = 103, m = 'ply-3') => {
+    const d = ops.createDesign(mat(m)), b = ops.addRootPanel(d, 0, 0, 150, 100);
+    if (last) grow(d, b, 'e2', 76), grow(d, b, 'e1', 76), grow(d, b, 'e3', long, angle), grow(d, b, 'e0', 76);
+    else {
+      for (const e of ['e0', 'e1', 'e2', 'e3']) grow(d, b, e, e === 'e3' ? long : 76);
+      ops.setConnection(d, grownOf(d).find((c) => c.a.edge === 'e3')!.id, { angle, slant: true });
+    }
+    settle(d);
+    return d;
+  };
+  const wall = (d: Design, edge: string) => d.panels[grownOf(d).find((c) => c.a.edge === edge)!.b.panelId];
+
+  for (const angle of [35, 45, 60, 75, 105, 120, 135])
+    for (const [last, long] of [[true, 103], [true, 112], [false, 103]] as const)
+      it(`${angle}°, ${long} long, ${last ? 'a wall grown after it' : 'turned last'}: fingers at all four corners, no weak tooth, no board in another`, () => {
+        const d = made(angle, last, long);
+        expect(cornersOf(d).map((c) => c.kind)).toEqual(Array(4).fill('finger'));
+        expect(Object.values(d.connections).filter((c) => c.broken || !c.geom)).toEqual([]);
+        // cut to the slope once, by the cut that follows it
+        expect(wall(d, 'e0').sketch).toEqual({ kind: 'wall' });
+        expect(wall(d, 'e0').mitre && wall(d, 'e2').mitre).toBeTruthy();
+        expect(d.order.map((id) => teeth(d, id))).toEqual(d.order.map(() => []));
+        expect(errors(d)).toEqual([]);
+        expect(clashes(d)).toEqual([]);
+      });
+
+  it('card: the wall grown after it is glued along its slope like the other', () => {
+    const d = made(60, true, 103, 'card-0.5');
+    expect(cornersOf(d).map((c) => c.kind)).toEqual(Array(4).fill('glue'));
+    expect(wall(d, 'e0').sketch).toEqual({ kind: 'wall' });
+  });
+
+  it('no notch where the leaning wall does not reach', () => {
+    // 103 along the slope is 72.8 high: the walls beside it, 76 high, keep their top corners whole
+    const d = made(45, true);
+    expect(Object.values(d.connections).flatMap((c) => c.geom?.cuts ?? [])).toEqual([]);
+    // 112 along it is 79.2 high: there it does run past them, and they give way
+    expect(Object.values(made(45, true, 112).connections).flatMap((c) => c.geom?.cuts ?? []).length).toBeGreaterThan(0);
+  });
+
+  it('a design saved with both cuts is put right when it is opened', () => {
+    const d = made(45, true);
+    const w = wall(d, 'e0');
+    w.sketch = { kind: 'wall', corners: { bl: { dx: 4.443, dy: 0 } }, inserts: [{ id: 'adapte3_0', edge: 'e3', t: 0.934306882, off: 4.158213 }, { id: 'adapte3_1', edge: 'e3', t: 0.936854053, off: 4.096785 }, { id: 'adapte3_2', edge: 'e3', t: 0.99750824, off: -0.01073 }] };
+    const back = parseProject(serializeProject(d));
+    settle(back);
+    expect(wall(back, 'e0').sketch).toEqual({ kind: 'wall' });
+    expect(cornersOf(back).map((c) => c.kind)).toEqual(Array(4).fill('finger'));
+    expect(clashes(back)).toEqual([]);
   });
 });
