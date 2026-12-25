@@ -3,7 +3,7 @@
 // open the lid/flaps from Closed (0.72) to Open (1.0), eliminating the instant
 // lid jump at foldT = 0.999. Pure, Node-safe module.
 import type { Design } from '../model/types';
-import { assembleClose, assembleFold } from '../easy/assemble';
+import { assembleClose, assembleFold, boardSequence } from '../easy/assemble';
 import { boxLid } from '../easy/lid';
 import { pillowOf } from './bowMesh';
 import { madeLids, wrapLid } from './pose';
@@ -89,6 +89,8 @@ export function foldPhases(d: Design, foldT: number, assemble: number | null = n
         : hasLid && foldT > CLOSED_STOP + 0.025
           ? 'lid'
           : 'unfold';
+  // a model of boards: nothing folds, its boards come in one after another and a lid stays as it is shown
+  if (assemble !== null && boardSequence(d)) return { bodyFold: 1, closeK: 0, hasLid, isClosed: false, phase };
   if (assemble !== null) {
     return {
       bodyFold: assembleFold(assemble),

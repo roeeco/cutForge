@@ -107,7 +107,8 @@ import { moverSet, planeLines, snapFlush, type Seg } from '../model/planeSnap';
 import { EMPTY_FEATURES_3D, extractBoardFeatures3D, type SharpFeatures3D } from '../model/ruler';
 import { Ruler3DHud, Ruler3DLayer } from './Ruler3D';
 import { bundleSize, contentFit, objectById } from '../easy/objects';
-import { assembleLift, playAssembly } from '../easy/assemble';
+import { assembleLift, assembleWaiting, boardSequence, toggleAssembly, useAssembling } from '../easy/assemble';
+import { PanelsSlider } from '../ui/PanelsSlider';
 import { openWrapOnStage, shownBox, shownNormal, stageFlapT } from './pose';
 import { workshopOnly } from '../easy/mode';
 import { registerStage, unregisterStage } from '../tour/stage';
@@ -271,7 +272,9 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
   });
   // the parts list's *Show only these* (Workshop M4): the other boards, their flaps, joints and contents are left out
   const isoHidden = useStore((s) => isolationHides(s).join(','));
-  const hiddenIds = useMemo(() => new Set([...(tourHidden ? tourHidden.split(',') : []), ...(isoHidden ? isoHidden.split(',') : [])]), [tourHidden, isoHidden]);
+  // the boards still to come while a model of boards goes together
+  const waiting = useStore((s) => (s.assemble === null ? '' : assembleWaiting(s.design, s.assemble).join(',')));
+  const hiddenIds = useMemo(() => new Set([tourHidden, isoHidden, waiting].flatMap((x) => (x ? x.split(',') : []))), [tourHidden, isoHidden, waiting]);
   // with the Board tool over the floor: the snapped point under the pointer (milestone 42)
   const [floorHover, setFloorHover] = useState<V3 | null>(null);
   // with the Divider tool: the box under the pointer, and the point on its base (where a click would split) (5 December 2026)
@@ -994,7 +997,7 @@ function Scene({ setLabel, quality, layer }: { setLabel: (s: Label | null) => vo
           />
         );
       })}
-      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
+      <Flaps d={design} xf={display.xf} foldT={shownT} shut={lidShut} selected={selKey} closeK={phases.closeK} hidden={[isoHidden, waiting, ...bowIds].filter(Boolean).join(',')} outlines={prefs.outlines} through={through} />
       {pillow && bow && bow.bow > 0 && <BowObject d={design} pl={pillow} xf={display.xf} k={bow.bow} onDown={(id) => onPanelDown(design.panels[id])} />}
       {folded && <NetOverlapMarks d={design} xf={display.xf} />}
       {!folded && design.make?.uncovered && <UncoveredFaces faces={design.make.uncovered.faces} />}
@@ -3984,13 +3987,31 @@ function ViewSettings({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The fold/unfold slider, on the stage whenever the design has a fold (card and corrugated nets). */
+/** Plays how it goes together; a model of boards pauses on a second press, as its slider's own button does. */
+function AssembleButton() {
+  const t = useT();
+  const boards = useStore((s) => !!boardSequence(s.design));
+  const playing = useAssembling((s) => s.on);
+  const pause = boards && playing;
+  const label = t(pause ? 'motion.pause' : 'assemble.go');
+  return (
+    <button onClick={toggleAssembly} title={label} aria-label={label} data-testid="assemble-go">
+      <Icon name={pause ? 'pause' : 'play'} />
+    </button>
+  );
+}
+
+/**
+ * The fold/unfold slider, on the stage whenever the design has a fold (card and corrugated nets); for a model built from
+ * boards, the panels slider: its boards one after another.
+ */
 function FoldBar() {
   const hasFolds = useStore((s) => netGroups(s.design).some((g) => g.length > 1));
-  if (!hasFolds) return null;
+  const boards = useStore((s) => !!boardSequence(s.design));
+  if (!hasFolds && !boards) return null;
   return (
     <div className="fold-bar card" dir={uiDir()}>
-      <FoldSlider />
+      {boards ? <PanelsSlider /> : <FoldSlider />}
     </div>
   );
 }
@@ -4080,8 +4101,11 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
   // said "Make a point a curve in the card", and its card has no such control)
   const fCurves = shown(useFeature('curves'));
   const phase = useStore((s) => foldPhases(s.design, foldT, s.assemble).phase);
+  const partBuilt = useStore((s) => s.assemble !== null && !!boardSequence(s.design));
   const hint =
-    foldT < 0.999
+    partBuilt
+      ? 'panels.hint'
+    : foldT < 0.999
       ? phase === 'closed'
         ? 'fold.closedHint'
         : phase === 'lid'
@@ -4179,9 +4203,7 @@ function Stage3D({ layer }: { layer?: ReactNode }) {
           <button onClick={() => setFit((f) => f + 1)} title={t('view.fit')} aria-label={t('view.fit')} data-testid="fit-view">
             <Icon name="fit" />
           </button>
-          <button onClick={playAssembly} title={t('assemble.go')} aria-label={t('assemble.go')} data-testid="assemble-go">
-            <Icon name="play" />
-          </button>
+          <AssembleButton />
           <SeeThroughButton />
           <button
             className={`${settings ? 'on' : ''}${prefs.joints || prefs.dims || prefs.prints3d === false || prefs.netTile === false || !prefs.outlines ? ' has-override' : ''}`}

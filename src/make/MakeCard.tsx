@@ -14,7 +14,6 @@ import { canMake, facetCounts, facetsFor, LID_OPEN, madeWith, makeAsked, makeNow
 import { detach, LIP_FACE, lostCount, rechooseJoints, type MakeIssue } from '../model/reassemble';
 import { switchLabel } from './ask';
 import { MATERIALS } from '../model/materials';
-import { StepsSection } from './Steps';
 import { faceNames } from '../model/names';
 import { kernelNow } from '../sculpt/kernel';
 import { DEFAULT_FACETS } from '../sculpt/polyhedron';
@@ -320,8 +319,6 @@ export function MakeCard() {
           {t('make.lost', { n: lostCount(lost) })}
         </p>
       )}
-      {/* milestone 131: the seams in the order they close */}
-      <StepsSection />
       {!changedShape && (
         <button onClick={() => void makeNow(spec.as, {})} data-testid="make-again">
           {t('make.again')}

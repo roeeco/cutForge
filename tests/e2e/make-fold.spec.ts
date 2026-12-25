@@ -123,9 +123,9 @@ test('Build from boards on a card design says the board it switches to, and asks
 });
 
 
-// ONE_FRAME_PLAN.md U4: a made box's boards are named by where they face, its first line counts what is glued, and
-// each assembly step says why its joint is what it is
-test('a folded box: named boards, flaps to glue, and the reason for each step’s joint', async ({ page }) => {
+// ONE_FRAME_PLAN.md U4: a made box's boards are named by where they face, and its first line counts what is
+// glued
+test('a folded box: named boards, flaps to glue, and the fold slider', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await madeBox(page);
@@ -140,12 +140,10 @@ test('a folded box: named boards, flaps to glue, and the reason for each step’
     return s.design.order.map((id: string) => panelLabel(s.design, id, (k: string, v?: any) => translate('en', k, v)));
   });
   expect([...labels].sort()).toEqual(['Back wall', 'Base', 'Front wall', 'Left wall', 'Right wall', 'Top']);
-  await page.getByTestId('make-step-next').click();
-  await expect(page.getByTestId('make-step-now')).toContainText(/wall|Base|Top/);
-  await expect(page.getByTestId('make-step-why')).not.toBeEmpty();
-  // the step's boards are picked, and the steps stay to walk on (they were gone after the first press)
-  await page.getByTestId('make-step-next').click();
-  await expect(page.getByTestId('make-step-now')).toContainText(/^Step 2|^2/);
+  // it has the fold slider; the card has no steps to click through
+  await expect(page.getByTestId('fold-slider')).toBeVisible();
+  await expect(page.getByTestId('panels-slider')).toHaveCount(0);
+  await expect(page.getByTestId('make-steps')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -299,4 +297,57 @@ test('a lid by a cut on boards: a lip glued inside each wall, said on the Make c
   await page.getByTestId('make-lid-depth').press('Enter');
   await expect(page.getByTestId('make-lid-lip')).toHaveText('Too shallow for a lip: the lid rests on the walls', { timeout: 20_000 });
   expect(await lips()).toEqual([]);
+});
+
+// a model built from boards has a slider where a folded one has Fold: its boards one after another
+test('built from boards: the panels slider brings the boards in one at a time, and at the end the model is whole', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await madeBox(page, 'ply-3');
+  await make(page, 'boards');
+  await expect(page.getByTestId('make-card')).toBeVisible({ timeout: 20_000 });
+  const at = () => S<number | null>(page, () => (window as any).__cutforge.store.getState().assemble);
+  await expect.poll(at, { timeout: 20_000 }).toBeNull();
+  const range = page.getByTestId('panels-range'), now = page.getByTestId('panels-now');
+  await expect(page.getByTestId('fold-slider')).toHaveCount(0);
+  await expect(now).toHaveText('6 of 6 · Top');
+  // dragged to its start: the base alone
+  const b = (await range.boundingBox())!;
+  await page.mouse.move(b.x + b.width - 8, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+  expect(await at()).toBeGreaterThan(0.2);
+  await page.mouse.move(b.x + 2, b.y + b.height / 2, { steps: 6 });
+  await page.mouse.up();
+  expect(await at()).toBe(0);
+  await expect(now).toHaveText('1 of 6 · Base');
+  await expect(page.locator('.view-hint')).toContainText('partly built');
+  // the arrow keys go a board at a time, and the last one makes it whole
+  for (let k = 2; k <= 6; k++) {
+    await range.press('ArrowRight');
+    await expect(now).toContainText(`${k} of 6`);
+  }
+  expect(await at()).toBeNull();
+  // Play, then the same button again: it pauses there, and a third press goes on to the end. Both Play buttons do
+  for (const id of ['panels-play', 'assemble-go']) {
+    const play = page.getByTestId(id);
+    await range.press('ArrowLeft');
+    await range.press('ArrowLeft');
+    await range.press('ArrowLeft');
+    const from = (await at())!;
+    await play.click();
+    await expect(play).toHaveAttribute('aria-label', 'Pause');
+    await play.click();
+    await expect(play).not.toHaveAttribute('aria-label', 'Pause');
+    const held = (await at())!;
+    expect(held).toBeGreaterThanOrEqual(from);
+    expect(held).toBeLessThan(1);
+    await page.waitForTimeout(700);
+    expect(await at()).toBe(held);
+    await play.click();
+    await expect.poll(at, { timeout: 20_000 }).toBeNull();
+    await expect(play).not.toHaveAttribute('aria-label', 'Pause');
+    await expect(now).toHaveText('6 of 6 · Top');
+  }
+  expect(errors).toEqual([]);
 });

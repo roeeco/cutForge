@@ -737,8 +737,6 @@ type State = {
   foldT: number;
   /** Connection whose joint card is open (seam pill or inspector). */
   openJoint: string | null;
-  /** The boards an assembly step picked (ONE_FRAME_PLAN.md U4): while they are the selection, the Make card stays. View only. */
-  stepSel: Selection;
   /** Polygon tool: click vertices, or drag a regular n-gon. */
   polyMode: 'click' | 'ngon' | 'round' | 'rounded' | 'line';
   /** The Line footprint's type (milestone 84). */
@@ -836,7 +834,7 @@ type State = {
   clickPanel: (id: string, additive: boolean) => void;
   setLang: (l: Lang) => void;
   setGrow: (g: Partial<GrowOptions>) => void;
-  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'optimiseOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'stepSel' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'landing' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'boardCopy' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
+  set: (p: Partial<Pick<State, 'needsMaterial' | 'saveState' | 'exportOpen' | 'optimiseOpen' | 'openDielineCompare' | 'sheetCopy' | 'drawerOpen' | 'hoverPart' | 'litParts' | 'litPinned' | 'foldT' | 'openJoint' | 'shapeNote' | 'lineType' | 'polyMode' | 'ngonSides' | 'roundShape' | 'roundCorner' | 'editOutline' | 'selVertex' | 'edit2d' | 'sel2d' | 'extrude' | 'shapeThrough' | 'panelGhost' | 'landing' | 'exactBoard' | 'edgePick' | 'dividerClip' | 'boardCopy' | 'divideBox' | 'standHeight' | 'pasting' | 'spanPick' | 'boxFoot' | 'boxSides' | 'boxCorner' | 'boxHeight' | 'sticker' | 'assemble' | 'partKind' | 'puzzlePiece' | 'stageJobs'>>) => void;
   setPrefs: (p: Partial<ViewPrefs>) => void;
   /** Flat or standing boards: the rail's Board and Standing board buttons set it before choosing the Board tool. */
   setBoardPose: (pose: 'flat' | 'standing') => void;
@@ -1270,7 +1268,6 @@ export const useStore = create<State>()((set, get) => ({
   },
   foldT: 1,
   openJoint: null,
-  stepSel: null,
   polyMode: 'click',
   ngonSides: 6,
   roundShape: 'circle',
@@ -1638,7 +1635,7 @@ export const useStore = create<State>()((set, get) => ({
   // a new or opened design starts with no overlay on (milestone 140, REPORT.md H3: *Joints* and *Outlines* carried into
   // the next design)
   // (a design opened in the middle of the grow tutorial ends it: that is what the student wants to work on now)
-  replaceDesign: (d, needsMaterial = false) => set({ ...(get().tour?.home ? { tour: null } : {}), viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, boardCopy: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null, stepSel: null }),
+  replaceDesign: (d, needsMaterial = false) => set({ ...(get().tour?.home ? { tour: null } : {}), viewPrefs: { ...get().viewPrefs, joints: false, outlineMode: false }, sculpt: { ...get().sculpt, stage: 'shape', focus: null, dragKind: null, heights: {}, section: null, makeChooserOpen: false, pendingDestination: null, returnSelection: null, faceMode: false, facePick: null, copied: null }, ruler: { pins3d: [], pins2d: [], draft3d: null, draft2d: null }, sketch: null, steps: null, ...(get().tool === 'shapes' || get().tool === 'sketch' || get().tool === 'radius' || get().tool === 'ruler' ? { tool: 'select' as Tool } : {}), design: d, past: [], future: [], pastLabels: [], futureLabels: [], txnBase: null, selection: null, revealSection: null, step: 'shape', sizesFirst: false, guidedSpace: null, guidedNote: null, panelGhost: null, exactBoard: null, edgePick: null, dividerClip: null, boardCopy: null, divideBox: null, pending: null, edit2d: null, sel2d: null, needsMaterial, isolated: null, frameReq: null, planFocus: null, view: get().view === 'solo' ? get().prevView : get().view === 'sketch' ? '3d' : get().view, soloPanel: null, foldT: 1, motionTrial: {}, openJoint: null }),
   select: (s) => {
     // a carton's or sleeve's open base is not drawn: the wall that carries its box settings is selected instead
     if (s?.kind === 'panel' && !s.ids?.length) {
@@ -1810,7 +1807,6 @@ export const useStore = create<State>()((set, get) => ({
       steps: null,
       assemble: null,
       openJoint: null,
-      stepSel: null,
       sheetCopy: null,
       revealSection: null,
       hoverPart: null,

@@ -905,6 +905,12 @@ a.btn.subtle { border-color: transparent; color: var(--ink-muted); font-size: 13
 .fold-bar label { font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
 .fold-bar .fold-track { width: 180px; }
 .fold-bar .fold-track.has-lid { width: 210px; padding-top: 2px; }
+/* the panels slider's board: a set width, so the slider stays put while its name changes */
+.fold-bar .panels-now { width: 150px; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1000px) {
+  .fold-bar .panels-now { width: 146px; }
+  .fold-bar [data-testid='panels-slider'] .fold-track { width: 100px; min-width: 0; }
+}
 .fold-track { display: flex; flex-direction: column; flex: 1; min-width: 120px; }
 .fold-track input[type=range] { width: 100%; display: block; margin: 0; }
 .fold-range-wrap { position: relative; display: flex; align-items: center; width: 100%; }
