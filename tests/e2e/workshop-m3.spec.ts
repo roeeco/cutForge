@@ -42,10 +42,11 @@ for (const lang of ['en', 'he'] as const)
     page.on('pageerror', (e) => errors.push(e.message));
     const { base } = await box(page, lang);
     const name = (await page.getByTestId('panel-title').innerText()).trim();
-    await expect(page.getByTestId('part-tools')).toBeVisible();
-    // LEAN_LEVELS_PLAN.md: the card keeps only what no toolbar has; holes, text and dividers are the rail's
-    for (const k of ['part-cut-hole', 'part-add-text', 'part-add-divider']) await expect(page.getByTestId(k)).toHaveCount(0);
-    await expect(page.getByTestId('part-sketch')).toBeVisible();
+    // LEAN_LEVELS_PLAN.md: the card keeps only what no other place has; holes, text, dividers and *Sketch on a face* are
+    // the rail's, *Outlines* is under the card (25 December 2026)
+    for (const k of ['part-tools', 'part-cut-hole', 'part-add-text', 'part-add-divider', 'part-sketch', 'edit-outline']) await expect(page.getByTestId(k)).toHaveCount(0);
+    await expect(page.getByTestId('tool-sketch')).toBeVisible();
+    await expect(page.getByTestId('toggle-outline')).toBeVisible();
     await page.getByTestId('tool-shapes').click();
     await page.getByTestId('foot-circle').click();
     await page.getByTestId('op-cut').click();
@@ -100,10 +101,10 @@ test('the rail\'s Text and Divider; the hint says what a click does on the board
   await page.getByTestId('tool-divider').click();
   expect((await state(page)).tool).toBe('divider');
   await expect(page.getByTestId('active-action')).toContainText('Tool: Divider');
-  // a wall's card: only Sketch on this face (LEAN_LEVELS_PLAN.md)
+  // a wall's card has no row of tools either
   await S(page, (w: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: w }), walls[0]);
-  await expect(page.getByTestId('part-tools')).toBeVisible();
-  await expect(page.getByTestId('part-sketch')).toBeVisible();
+  await expect(page.getByTestId('panel-title')).toBeVisible();
+  await expect(page.getByTestId('part-tools')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -141,12 +142,14 @@ test("the card's name stays pinned while it scrolls; a new selection opens at th
   expect(errors).toEqual([]);
 });
 
-test('Sketch on this face opens on the face toward the camera; the sketch names its board, with Apply to … and Cancel sketch', async ({ page }) => {
+test('Sketch on a face opens on the face clicked; the sketch names its board, with Apply to … and Cancel sketch', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { base } = await box(page);
   const name = (await page.getByTestId('panel-title').innerText()).trim();
-  await page.getByTestId('part-sketch').click();
+  await page.getByTestId('tool-sketch').click();
+  const mid = await onFace(page, base, 80, 55);
+  await page.mouse.click(mid.x, mid.y);
   let s = await state(page);
   expect(s.view).toBe('sketch');
   expect(s.sketch).toEqual({ side: 1, panelId: base });
@@ -159,9 +162,9 @@ test('Sketch on this face opens on the face toward the camera; the sketch names 
   expect(errors).toEqual([]);
 });
 
-// a side wall (across world x), seen from either side: the face toward the camera
+// a side wall (across world x), seen and clicked from either side: the face toward the camera
 for (const [x, face] of [[520, -1], [-520, 1]] as const)
-  test(`Sketch on this face, a side wall seen from x = ${x}: its face toward the camera`, async ({ page }) => {
+  test(`Sketch on a face, a side wall seen from x = ${x}: its face toward the camera`, async ({ page }) => {
     const { walls } = await box(page);
     const side = await S<string>(page, (ws: string[]) => {
       const d = (window as any).__cutforge.store.getState().design;
@@ -172,9 +175,27 @@ for (const [x, face] of [[520, -1], [-520, 1]] as const)
       })!;
     }, walls);
     await S(page, (w: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id: w }), side);
-    await S(page, (cx: number) => (window as any).__cutforge.setCamera([cx, 60, 1], [0, 20, 0]), x);
+    await S(page, (cx: number) => (window as any).__cutforge.setCamera([cx, 300, 1], [0, 20, 0]), x);
     await page.waitForTimeout(300);
-    await page.getByTestId('part-sketch').click();
+    await page.getByTestId('tool-sketch').click();
+    const at = await onFace(page, side, 55, 25, face);
+    await page.mouse.click(at.x, at.y);
     // the wall on the right (x = 80) has its material inward: from outside (x = 520) its outer face, −1
     expect((await state(page)).sketch).toEqual({ side: face, panelId: side });
   });
+
+test('a board drawn from blank: Add from an edge and Add walls all around each take the card\'s full width', async ({ page }) => {
+  await page.goto('/');
+  await pickMaterial(page, 'ply-3');
+  await page.getByTestId('start-go').click();
+  await S(page, () => {
+    const cf = (window as any).__cutforge;
+    let base = '';
+    cf.store.getState().apply((d: any) => void (base = cf.ops.addRootPanel(d, -80, 55, 160, 110)));
+    cf.store.getState().select({ kind: 'panel', id: base });
+  });
+  const row = (await page.getByTestId('part-actions').boundingBox())!;
+  const edge = (await page.getByTestId('add-from-edge').boundingBox())!, walls = (await page.getByTestId('extrude').boundingBox())!;
+  for (const b of [edge, walls]) expect(Math.abs(b.width - row.width)).toBeLessThan(1);
+  expect(walls.y).toBeGreaterThanOrEqual(edge.y + edge.height);
+});

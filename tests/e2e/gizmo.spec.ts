@@ -423,7 +423,7 @@ test('outline editing: a point snaps to a neighbouring panel corner and edge; a 
   });
   await page.getByTestId('fit-view').click();
   await page.waitForTimeout(400);
-  await page.getByTestId('edit-outline').click();
+  await page.getByTestId('toggle-outline').click();
   await expect(page.locator('aside.inspector')).toContainText('Select a point');
   const d0 = await design(page);
   const A = d0.panels[ids.a], B = d0.panels[ids.b];

@@ -370,6 +370,7 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .dim-grid .field input { width: 100%; min-width: 0; padding: 4px 4px; font-size: 13px; }
 .dim-grid .unit { font-size: 11px; flex: none; }
 .action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 5px 0; }
+.action-row > :only-child { grid-column: 1 / -1; }
 .action-tile {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; min-width: 0; padding: 5px 8px;
   font-size: 13px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); color: var(--ink);
@@ -2253,6 +2254,9 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 /* Adding boards from a board's edges (the Workshop brief, milestone 2) */
 .part-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .part-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-weight: 500; }
+/* *Add from an edge* and *Add walls all around*: one under the other, each the card's full width */
+.grow-actions { flex-direction: column; flex-wrap: nowrap; margin-block-end: 10px; }
+.grow-actions button { width: 100%; justify-content: center; }
 .edge-chooser { border: 1px solid var(--accent); border-radius: var(--r-md); padding: 8px 10px 6px; margin: 8px 0; background: var(--accent-soft); }
 .edge-chooser .chooser-ask { margin: 0 0 2px; font-weight: 600; color: var(--ink); }
 .edge-chooser .note { margin: 2px 0 6px; }

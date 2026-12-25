@@ -33,7 +33,7 @@ for (const lang of ['en', 'he']) {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/${lang}-02-hex-ply-tray.png` });
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), base);
-    await page.getByTestId('edit-outline').click();
+    await page.getByTestId('toggle-outline').click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}/${lang}-03-edit-outline.png` });
     await page.keyboard.press('Escape');
@@ -130,7 +130,7 @@ for (const lang of ['en', 'he']) {
     await page.getByTestId('fit-view').click();
     await page.waitForTimeout(400);
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), front);
-    await page.getByTestId('edit-outline').click();
+    await page.getByTestId('toggle-outline').click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}/${lang}-10-gable-roof.png` });
   });

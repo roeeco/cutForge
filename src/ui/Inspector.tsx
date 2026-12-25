@@ -46,7 +46,7 @@ import { panelsCutBy } from '../model/through';
 import { cutsText, ThroughBoards } from './ThroughBoards';
 import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
-import { ActiveTool, editSketch, faceTowardCamera, PartTools } from './PartTools';
+import { ActiveTool, editSketch, PartTools } from './PartTools';
 import { canReopen, reopenSketch } from '../sketch/boardSketch';
 import { growableEdges } from '../views/ghost';
 import { EndingsSection } from './EndingsUI';
@@ -56,7 +56,6 @@ import { featureState, ModeOverride, shown, useFeature, useMode } from '../easy/
 import { setMode, workshopOnly } from '../easy/mode';
 import { LazySculptCard } from '../sculpt/ui/lazy';
 import { boxOfBase, SizeAsSwitch, statedField } from './BoxSizeUI';
-import { outlineWhy } from '../model/outlineWhy';
 import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
 import { recogniseFreehandBox } from '../model/freehandBox';
@@ -149,7 +148,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
   const netsShown = shown(useFeature('plan.nets'));
   const planNets = netsStored && netsShown;
   const editOutline = useStore((s) => s.editOutline);
-  const outlineMode = useStore((s) => !!s.viewPrefs.outlineMode);
   const keepRatio = useStore((s) => !!s.viewPrefs.keepRatio);
   const edgesOpen = useStore((s) => s.viewPrefs.edgesOpen);
   const partMore = useStore((s) => s.viewPrefs.partMore);
@@ -379,13 +377,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const connectSummary = connectCount > 0 ? t('base.connectCount', { n: connectCount }) : t('base.none');
       const surfaceCount = (p.lines?.length ?? 0) + (p.cellGrid ? 1 : 0);
       const surfaceSummary = surfaceCount > 0 ? t('base.surfaceSummary', { n: surfaceCount }) : t('base.none');
-      const showSketch = railShown && !guideBase && partActionsShown;
-      const showOutline = !guideBase && !outlineWhy(d, id) && view === '3d';
       const faceSrc = p.src?.face;
       const holeFace = !!faceSrc && refsOf(faceSrc).every(isHoleRef);
       const showMadeOpen = !!faceSrc && !!d.make && partActionsShown;
-      const showEditSketch = showSketch && !!p.drawn && !!reopenSketch(d, { kind: 'panel', id });
-      const showActions = showSketch || showOutline || showMadeOpen;
+      const showEditSketch = railShown && !guideBase && partActionsShown && !!p.drawn && !!reopenSketch(d, { kind: 'panel', id });
       const bm = matOf(d, cardBase);
       const growCount = growable.length;
 
@@ -413,30 +408,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
         </div>
       );
 
-      const coreActions = showActions && (
-        <div className={foldRare ? 'action-row' : 'part-actions part-tools'} role="group" aria-label={t('part.tools')} data-testid="part-tools">
-          {showSketch && (
-            <ActionTile
-              icon="skBezier"
-              label={t('part.sketchFace')}
-              onClick={() => {
-                const st = useStore.getState();
-                if (st.view !== '3d') st.setView('3d');
-                useStore.getState().openBoardSketch(id, faceTowardCamera(useStore.getState().design, id));
-              }}
-              testId="part-sketch"
-            />
-          )}
+      // *Sketch on a face* is the rail's and *Outlines* is under the card: the card keeps only what no other place has
+      const coreActions = (showEditSketch || showMadeOpen) && (
+        <div className="action-row" role="group" aria-label={t('part.tools')} data-testid="part-tools">
           {showEditSketch && <ActionTile icon="pencil" label={t('sketch.edit')} onClick={() => editSketch({ kind: 'panel', id }, id)} testId="part-edit-sketch" />}
-          {showOutline && (
-            <ActionTile
-              icon="outlineEdit"
-              label={t(outlineMode || editOutline === id ? 'outline.done' : 'outline.edit')}
-              pressed={editOutline === id || outlineMode}
-              onClick={() => (outlineMode ? useStore.getState().setPrefs({ outlineMode: false }) : useStore.getState().set({ editOutline: editOutline === id ? null : id, selVertex: null }))}
-              testId="edit-outline"
-            />
-          )}
           {showMadeOpen && d.make && faceSrc && (
             <ActionTile
               icon="box"

@@ -24,7 +24,7 @@ test('gable wall by outline editing, then a roof from its sloped edge', async ({
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), front);
   await page.getByTestId('fit-view').click();
   await settle(page);
-  await page.getByTestId('edit-outline').click();
+  await page.getByTestId('toggle-outline').click();
   await settle(page);
 
   // "+" in the middle of the top edge adds a point; drag it up 30 mm
@@ -44,6 +44,8 @@ test('gable wall by outline editing, then a roof from its sloped edge', async ({
   expect(d.panels[front].sketch.inserts[0].off).toBeGreaterThan(20);
   expect(d.panels[front].sketch.inserts[0].t).toBeCloseTo(0.5, 1);
   await page.keyboard.press('Escape');
+  // *Outlines* is a view that stays on: Done
+  await page.getByTestId('toggle-outline').click();
 
   // grow a roof from the right-hand slope
   await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), front);

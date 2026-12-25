@@ -57,7 +57,7 @@ export function GrowEntry({ panelId }: { panelId: string }) {
   if (pick?.panelId === panelId && edges.length) return <EdgeChooser d={d} panelId={panelId} edges={edges} />;
   if (!edges.length && !walls) return null;
   return (
-    <div className="part-actions" data-testid="part-actions">
+    <div className="part-actions grow-actions" data-testid="part-actions">
       {edges.length > 0 && (
         <button ref={btn} onClick={() => openChooser(panelId)} data-testid="add-from-edge">
           <Icon name="grow" size={16} /> {t('grow.addFromEdge')}

@@ -79,7 +79,7 @@ test('the Rounded tool, a corner rounded in Edit outline, and the material’s b
   d = await design(page);
   expect(d.panels[id].sketch.pts.map((q: any) => q.r)).toEqual([20, 20, 20, 20]);
   // a point back to a corner, then rounded again, in Edit outline
-  await page.getByTestId('edit-outline').click();
+  await page.getByTestId('toggle-outline').click();
   await S(page, () => (window as any).__cutforge.store.getState().set({ selVertex: 0 }));
   await page.getByTestId('point-corner').click();
   d = await design(page);

@@ -54,8 +54,8 @@ test('polygon base by clicks, n-gon, vertex editing and growing from a sloped ed
 
   // edit the outline: move a vertex and the wall follows the edge
   await S(page, ([id]: string[]) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), [base]);
-  await page.getByTestId('edit-outline').click();
-  await expect(page.locator('.view-hint')).toContainText('Drag a point');
+  await page.getByTestId('toggle-outline').click();
+  await expect(page.locator('.view-hint')).toContainText('Drag a corner');
   const pts = d.panels[base].sketch.pts as { x: number; y: number }[];
   // the apex (0,-60) is the vertex with the largest local y
   const apex = pts.reduce((a, q, i) => (q.y > pts[a].y ? i : a), 0);
@@ -69,7 +69,9 @@ test('polygon base by clicks, n-gon, vertex editing and growing from a sloped ed
   d = await design(page);
   expect(d.panels[base].h).toBeGreaterThan(110);
   expect(d.panels[wall].w).toBeGreaterThan(Math.hypot(60, 40) + 5);
+  // *Outlines* is a view that stays on (Esc lets go of the point first): Done
   await page.keyboard.press('Escape');
+  await page.getByTestId('toggle-outline').click();
   expect((await state(page)).editOutline).toBeNull();
 
   // regular n-gon: 8 sides, drag from the centre

@@ -22,7 +22,7 @@ import { detailSel, gridSnap, noSmartSnap, uiDir, useStore, useT } from '../stor
 import { outlineTargets, snapOutlinePoint, type OutlineSnap, type OutlineTargets } from '../model/snap';
 import { SNAP_PX } from '../geom/types';
 import { fmtNum } from '../i18n';
-import { mmPerPx, StageHtml } from './widgets';
+import { mmPerPx, priorityRaycast, StageHtml } from './widgets';
 import { PolygonToolFields } from '../ui/PolygonToolFields';
 import { panelsCutBy } from '../model/through';
 import { STAGE } from './palette';
@@ -434,6 +434,12 @@ function SnapMarks({ snap, at, z, k }: { snap: OutlineSnap | null; at: P2 | null
   );
 }
 
+/**
+ * The points of the board being edited are drawn through what stands in front of them, so they are grabbed through it too;
+ * a faint board's (outline mode) wait their turn behind it.
+ */
+const handleRaycast = (faint: boolean) => (faint ? THREE.Mesh.prototype.raycast : priorityRaycast);
+
 /** Vertex handles of a base being edited: drag a vertex, select it and press Delete, click "+" on an edge to insert one. */
 /**
  * Outline mode (milestone 101): grabbing a point of a board shown faintly (the
@@ -527,7 +533,7 @@ export function OutlineHandles({ p, m, t, faint = false }: { p: Panel; m: THREE.
     <group matrixAutoUpdate={false} matrix={mat} userData={{ noAO: true }}>
       <SnapMarks snap={mark?.snap ?? null} at={mark?.at ?? null} z={z} k={k} />
       {s.pts.map((q, i) => (
-        <mesh key={`v${i}`} position={[q.x, q.y, z]} renderOrder={9} onPointerDown={startDrag(i)} onPointerOver={() => setHover(`v${i}`)} onPointerOut={() => setHover(null)} userData={{ vertex: i }}>
+        <mesh key={`v${i}`} position={[q.x, q.y, z]} renderOrder={9} raycast={handleRaycast(faint)} onPointerDown={startDrag(i)} onPointerOver={() => setHover(`v${i}`)} onPointerOut={() => setHover(null)} userData={{ vertex: i }}>
           <sphereGeometry args={[k * (hover === `v${i}` || selVertex === i ? 1.3 : 1), 12, 10]} />
           <meshBasicMaterial color={selVertex === i && !faint ? '#d1372b' : STAGE.selected} depthTest={false} transparent opacity={faint ? 0.45 : 1} />
         </mesh>
@@ -541,6 +547,7 @@ export function OutlineHandles({ p, m, t, faint = false }: { p: Panel; m: THREE.
             key={`m${i}`}
             position={mid}
             renderOrder={9}
+            raycast={handleRaycast(faint)}
             onPointerOver={() => setHover(`m${i}`)}
             onPointerOut={() => setHover(null)}
             onPointerDown={(e) => {
@@ -632,7 +639,7 @@ function WallHandles({ p, mat, z, k, faint = false }: { p: Panel; mat: THREE.Mat
     return { t, off: Math.round(off * 100) / 100 };
   };
   const ball = (id: string, q: P2, on: ((e: ThreeEvent<PointerEvent>) => void) | null, color?: string) => (
-    <mesh key={id} position={[q.x, q.y, z]} renderOrder={9} onPointerDown={on ?? undefined} onPointerOver={() => on && setHover(id)} onPointerOut={() => setHover(null)} userData={{ vertex: id }}>
+    <mesh key={id} position={[q.x, q.y, z]} renderOrder={9} raycast={handleRaycast(faint || !on)} onPointerDown={on ?? undefined} onPointerOver={() => on && setHover(id)} onPointerOut={() => setHover(null)} userData={{ vertex: id }}>
       <sphereGeometry args={[k * (hover === id || selVertex === id ? 1.3 : 1), 12, 10]} />
       <meshBasicMaterial color={color ?? (selVertex === id && !faint ? '#d1372b' : STAGE.selected)} depthTest={false} transparent opacity={(on ? 1 : 0.45) * (faint ? 0.45 : 1)} />
     </mesh>
@@ -662,6 +669,7 @@ function WallHandles({ p, mat, z, k, faint = false }: { p: Panel; mat: THREE.Mat
               key={id}
               position={[mid.x, mid.y, z]}
               renderOrder={9}
+              raycast={handleRaycast(faint)}
               onPointerOver={() => setHover(id)}
               onPointerOut={() => setHover(null)}
               onPointerDown={(ev) => {
