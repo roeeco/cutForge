@@ -9,6 +9,7 @@ import { kernelNow, onKernel } from '../kernel';
 import { computeSculptStats } from '../stats';
 import { maskedStatsFor } from '../missionDefs';
 import { yieldReport } from '../../model/split';
+import { useLayout } from '../../ui/useLayout';
 import { Icon } from '../../ui/icons';
 
 export function SolidStatsBar() {
@@ -38,14 +39,15 @@ export function SolidStatsBar() {
     }
   }, [ready, d, selIds]);
 
+  const laid = useLayout(d);
   const fab = useMemo(() => {
     if (!d.order.length || (stage !== 'make' && view !== '2d' && view !== 'solo')) return null;
     try {
-      return yieldReport(d);
+      return yieldReport(d, laid);
     } catch {
       return null;
     }
-  }, [d, stage, view]);
+  }, [d, laid, stage, view]);
 
   if (!isSculpture(live) || view === 'sketch' || needsMaterial) return null;
   if (!stats || (!stats.total && !stats.selection)) return null;

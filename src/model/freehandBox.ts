@@ -223,7 +223,9 @@ function tryBaseCandidate(d: Design, base: Panel, panels: Panel[]): FreehandBox 
     }
   }
 
-  const wallIds: FreehandBox['wallIds'] = { e1: w1.p.id, e2: w2.p.id, e3: w3.p.id, ...(w0 ? { e0: w0.p.id } : {}) };
+  // the base's edges are named as every board's are (e1 its right side, e3 its left): `w1` is the wall found at x = 0.
+  // Named the other way round until 24 December 2026, a shape on a side wall went to the opposite one in a swap
+  const wallIds: FreehandBox['wallIds'] = { e1: w3.p.id, e2: w2.p.id, e3: w1.p.id, ...(w0 ? { e0: w0.p.id } : {}) };
   const panelSet = new Set<string>([base.id, w1.p.id, w2.p.id, w3.p.id, ...(w0 ? [w0.p.id] : []), ...(lidTop ? [lidTop.p.id] : []), ...capPanelIds]);
 
   // Dividers: native `p.divider` panels hosted on base

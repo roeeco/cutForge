@@ -350,7 +350,8 @@ test.describe('milestone 30: one floating ✓ for every ghost', () => {
     await shapeTool(page, 'rect');
     const piece = page.locator('path.piece').first();
     const bb = (await piece.boundingBox())!;
-    await dragOn(page, { x: bb.x + bb.width * 0.3, y: bb.y + bb.height * 0.3 }, { x: bb.x + bb.width * 0.6, y: bb.y + bb.height * 0.6 });
+    // (on the half of the piece the open shapes menu leaves free)
+    await dragOn(page, { x: bb.x + bb.width * 0.55, y: bb.y + bb.height * 0.3 }, { x: bb.x + bb.width * 0.85, y: bb.y + bb.height * 0.6 });
     await expect(page.getByTestId('pending-bar')).toBeVisible();
     await page.getByTestId('ghost-ok').click();
     await expect(page.getByTestId('pending-bar')).toHaveCount(0);

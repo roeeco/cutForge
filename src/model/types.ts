@@ -101,6 +101,8 @@ export type Detail = {
   path?: { polys: P2[][] };
   /** Cut only: removes material from every panel in its path, along this panel's normal (both ways). */
   through?: boolean;
+  /** A through cut only: the boards in its path it leaves whole, by id. */
+  spare?: string[];
   /** Milestone 171: a hole to hang the board by (a keyhole: a screw head goes in its round end, the board drops onto the screw's shank in its slot). */
   mount?: 'keyhole';
   /** Polygon shapes drawn as a regular n-gon (kept until a vertex is edited). */
@@ -129,7 +131,7 @@ export type Detail = {
  * size. `face`: which face of the sheet it is printed on, as the cut plan shows the sheet: the face up (`front`,
  * absent) or the face down (`back`, seen through the sheet in the plan, mirrored).
  */
-export type Print = { id: string; image: string; name: string; px: [number, number]; cx: number; cy: number; w: number; h: number; rot?: number; face?: 'front' | 'back'; /** Printed on its own board only, cut to that board's outline, not spread over the rest of its piece (a picture dropped on a face in 3D). */ only?: boolean };
+export type Print = { id: string; image: string; name: string; px: [number, number]; cx: number; cy: number; w: number; h: number; rot?: number; face?: 'front' | 'back'; /** Printed on its own board only, cut to that board's outline, not spread over the rest of its piece (a picture dropped on a face in 3D). */ only?: boolean; /** On a dieline folded another way (src/model/carryPrints.ts), never saved: the design's own picture this stands for. */ of?: string; /** There, with `only`: what it is cut to in place of the board's outline (the board's coordinates). */ within?: P2[][] };
 
 export type DetailArray = { nx: number; ny: number; dx: number; dy: number };
 
@@ -515,6 +517,13 @@ export type Connection = {
    */
   flapOut?: boolean;
   /**
+   * The glue flap's ends: nearly square (true), cut back at 45° (false). Absent: square where nothing is in the way, on a
+   * design with `strongFlaps`; cut back on any other. *Stronger* sets it on an optimised dieline (OPTIMISE_PLAN.md §6).
+   */
+  flapSquare?: boolean;
+  /** Which of a square flap's ends are square, two for each flap of the joint (absent: all). Only while they are worked out (`strongFlaps`), never saved. */
+  flapEnds?: boolean[];
+  /**
    * Tab-and-slot: tabs flush with the receiver's far face (default), or long
    * enough to pass through and fold under (`lockDepth` mm past the far face,
    * null = max(4, 1.5t)), with a score where they leave the slot; or
@@ -662,6 +671,8 @@ export type ConnGeom = {
   scores: { panelId: string; a: P2; b: P2; toward?: 1 | -1 }[];
   /** Glue flaps folded in 3D: polygon in the receiving panel's local coords, slab z range there. */
   flaps3d: Flap3d[];
+  /** The app made the flap's ends square (`strongFlaps`): all of them, or those with room. */
+  square?: 'all' | 'some';
   /** Where glue goes on a part that is not a glue flap of its own (milestone C3: a crash-lock bottom's glue triangles), named on the cut plan. */
   glueAt?: { panelId: string; at: P2 }[];
   /**
@@ -672,6 +683,8 @@ export type ConnGeom = {
   dividerNote?: 'endsOnly' | 'noRoom' | 'cornerFlap';
   /** Material a joint removes from a panel's outline (layer 7), e.g. a sliver past a corner joint. */
   cuts?: { panelId: string; poly: P2[] }[];
+  /** A bottom of flaps that carries what its base has cut in it (`Tray.net.through`): each flap flat on its wall (`poly`) and folded on the base (`on`), corner for corner. */
+  floor?: { panelId: string; base: string; poly: P2[]; on: P2[] }[];
   /** Bolts in captive nuts the joint uses (each a screw and a nut to buy). */
   bolts?: number;
   /** Open cut lines (milestone 63: a bend's perforations and living-hinge slits), on the CUT layer. */
@@ -691,9 +704,12 @@ export type ConnGeom = {
 /**
  * `rot` 180 and 270 (milestone 69): nested pieces turned half round (allowed
  * whatever the grain) or a quarter the other way. `nested`: placed by the
- * nester, for a piece of this size (kept while the piece keeps it).
+ * nester, for a piece of this size and outline `o` (its area, length and centre; kept while the piece keeps them).
  */
-export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number } };
+export type SheetPlacement = { sheet: number; x: number; y: number; rot: 0 | 90 | 180 | 270; manual: boolean; mat?: string; nested?: { w: number; h: number; o?: number[] } };
+
+/** A leftover chosen for a design to be cut from (NESTING_PLAN.md N6): its board (`boardOf`) and size as it lies, its grain the way the board's runs. */
+export type SheetLeftover = { id: string; board: string; w: number; h: number };
 
 export type PieceSettings = { quantity: number };
 
@@ -719,6 +735,10 @@ export type Design = {
   sheetMargin: number;
   /** Let the packer turn pieces 90° against the grain/flute direction. */
   allowRotate?: boolean;
+  /** Glue flaps are strong: square ends where nothing is in the way (`strongFlaps.ts`). New designs have it; one saved before has its flaps as they were. */
+  strongFlaps?: boolean;
+  /** Leftovers its pieces are laid on before whole sheets (NESTING_PLAN.md N6); absent: whole sheets only. */
+  leftovers?: SheetLeftover[];
   /**
    * Milestone 69: when a net is cut into pieces: only when it does not fit its
    * sheet (absent, the default), also where the student applies *Save
@@ -786,7 +806,27 @@ export type Design = {
   motions?: Record<string, MotionSpec>;
   /** Gear / rack / crown couplings between motions (M4–M5, Schema v12). */
   couplings?: Record<string, CouplingSpec>;
+  /**
+   * *Optimise* (OPTIMISE_PLAN.md §3): the design's second dieline, and which of the two is cut. Only the choice is kept:
+   * the dieline itself is worked out from the design each time (src/templates/optimise.ts) and never written into it.
+   * Absent: only the dieline the design unfolds to.
+   */
+  dieline?: DielineChoice;
 };
+
+/**
+ * The form an optimised dieline takes. `strip`: the walls in a row with one glue flap, a bottom of flaps under them.
+ * `net`: the design's own net with its bottom, some walls folding off their neighbours, and only the flaps it needs.
+ * `own`: the design's own dieline, only its flaps grown (with `strong`).
+ */
+export type DielineForm = 'strip' | 'net' | 'own';
+/** What *Stronger* adds: longer glue flaps, or a strip's slotted bottom with its outer flaps lying over each other (FEFCO 0202). */
+export type Strength = 'flaps' | 'overlap';
+/**
+ * `bottom` absent: slotted flaps, taped or glued shut (the owner's default); `strong` absent: nothing that takes more
+ * board; `over`: better forms that were passed over, so not offered again; `use`: the dieline that is cut.
+ */
+export type DielineChoice = { form: DielineForm; bottom?: 'snap'; strong?: Strength[]; over?: DielineForm[]; use: 'optimised' | 'original' };
 
 /**
  * A face's choice: left open (ONE_FRAME_PLAN.md U2), or made a lid (U3) folded off its neighbour across `hinge` (that
@@ -1037,6 +1077,12 @@ export type Tray = {
   fixPlan?: { hinge?: Record<string, string>; trim?: string[]; swap?: string[]; extOn?: Record<string, 'prev'> };
   /** The student's choice for a wall the app changed: hinge it, cut it as its own piece, or let the corner's other wall give way. */
   pin?: Record<string, 'hinge' | 'own' | 'other'>;
+  /**
+   * The net *Optimise* gave this tray (OPTIMISE_PLAN.md O1b), only ever on the copy it cuts: which wall folds off which
+   * (by base edge key, as `fixPlan.hinge`); the feet of those are glued to the base. `through`: a bottom of flaps that carries what the base board has cut in it (a window, a divider's slots): cut through the flaps.
+   * `cuts`: on an open base's strip, the walls that start a piece of their own, glued to the wall before.
+   */
+  net?: { hinge: Record<string, string>; cuts?: string[]; through?: boolean };
   /** Milestone 64: a plywood strip all round is closed with a key at the corner after this wall (absent: the corner nearest the back left). */
   closeAt?: string;
   /**

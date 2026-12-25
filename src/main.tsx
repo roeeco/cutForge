@@ -31,7 +31,7 @@ if (import.meta.env.DEV || location.search.includes('test'))
     // the shape kernel (milestone 120): loaded on demand, so tests can wait for it
     kernel: () => import('./sculpt/kernel').then((m) => m.kernel()),
     // the design's export as SVG (milestone 126's spec counts its pieces)
-    svg: () => Promise.all([import('./export/prepare'), import('./export/svg')]).then(([p, s]) => s.sheetsToSvg(p.prepareExport(useStore.getState().design).sheets)),
+    svg: () => Promise.all([import('./export/prepare'), import('./export/svg'), import('./templates/optimise')]).then(([p, s, o]) => s.sheetsToSvg(p.prepareExport(o.cutDesign(useStore.getState().design)).sheets)),
     // a preset the welcome screen no longer lists (the organiser, milestone 98), started as the old card did
     startTemplate: (id: string, matId: string) => {
       const t = templateById(id), m = profileById(matId);

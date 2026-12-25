@@ -1,6 +1,6 @@
 // Milestone 184 (BOXES_PLYWOOD_PLAN.md E9 and §3.8): bigger than 600 × 400, and enclosures. The size limits read the
-// board's own sheet, so on the largest sheet (787 × 488) the ones the sheet bounds open up, under the sentence's own
-// 300 mm; the challenges larger than 600 × 400 start on 787 × 488 and lie on one sheet there; a board larger than its
+// board's own sheet, so on the largest sheet (688 × 488) the ones the sheet bounds open up, under the sentence's own
+// 300 mm; the challenges larger than 600 × 400 start on 688 × 488 and lie on one sheet there; a board larger than its
 // sheet is cut into pieces that fit, joined by puzzle keys, when the student asks; the box has a top screwed on corner
 // blocks, a rack's front panel and Eurorack rails, and five challenges are built on them.
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ import { flattenContour, polygonArea } from '../src/geom/vec';
 
 const P3 = profileById('ply-3')!, P8 = profileById('ply-8')!;
 /** A plywood profile on the largest sheet, as the drawer's one click (or a challenge that needs it) makes it. */
-const big = (m: MaterialProfile): MaterialProfile => ({ ...m, id: `${m.id}-custom`, sheetW: 787, sheetH: 488 });
+const big = (m: MaterialProfile): MaterialProfile => ({ ...m, id: `${m.id}-custom`, sheetW: 688, sheetH: 488 });
 const problems = (d: Design) => validate(d).filter((x) => !NOTE_KEYS.has(x.key)).map((x) => `${x.key} ${JSON.stringify(x.vars)}`);
 /** Boards held only by a stop (`slide`): every board should be held by tabs in slots, fingers or glue face to face. */
 const onlyResting = (d: Design) =>
@@ -45,7 +45,7 @@ const RACK10 = { width: 219, depth: 120, height: 88.11, sizeAs: 'outside', lid: 
 const EUROCASE = { width: 84 * 5.08, depth: 130.5, height: 60, sizeAs: 'inside', rack: 'euro' };
 
 describe('E9: bigger than 600 × 400', () => {
-  it('the limits the sheet bounds open up on 787 × 488, refused with the sheet reason; the sentence’s 300 mm stays', () => {
+  it('the limits the sheet bounds open up on 688 × 488, refused with the sheet reason; the sentence’s 300 mm stays', () => {
     const small = P3, large = big(P3);
     const cases: [string, string][] = [['box', 'width'], ['box', 'height'], ['frame', 'height'], ['flexDoor', 'width'], ['uBox', 'height'], ['wallRack', 'spacing']];
     for (const [id, key] of cases) {
@@ -59,7 +59,7 @@ describe('E9: bigger than 600 × 400', () => {
     expect(shelf.limits!(large, defaults(shelf)).width.max).toBe(shelf.limits!(small, defaults(shelf)).width.max);
   }, 120_000);
 
-  it('the 19-inch rack box and the Eurorack case are wider than 600 × 400 lets a box be, and not 787 × 488', () => {
+  it('the 19-inch rack box and the Eurorack case are wider than 600 × 400 lets a box be, and not 688 × 488', () => {
     for (const [p, w] of [[RACK19, 448], [EUROCASE, 84 * 5.08]] as const) {
       const words = { ...defaults(box), ...p };
       const a = box.limits!(P3, words).width, b = box.limits!(big(P3), words).width;
@@ -69,14 +69,14 @@ describe('E9: bigger than 600 × 400', () => {
     }
   }, 120_000);
 
-  it('the rack box starts on 787 × 488 and lies on one sheet there, on two of 600 × 400; the Eurorack case lies on one of 600 × 400', () => {
+  it('the rack box starts on 688 × 488 and lies on one sheet there, on two of 600 × 400; the Eurorack case lies on one of 600 × 400', () => {
     expect(missionById('euro-skiff')!.sheet).toBeUndefined();
     expect(sheetUse(startMission(missionById('euro-skiff')!, P3)).sheets).toBe(1);
     for (const id of ['rack-box']) {
       const m = missionById(id)!;
-      expect(m.sheet).toEqual({ w: 787, h: 488 });
+      expect(m.sheet).toEqual({ w: 688, h: 488 });
       const d = startMission(m, P3);
-      expect([d.material.sheetW, d.material.sheetH]).toEqual([787, 488]);
+      expect([d.material.sheetW, d.material.sheetH]).toEqual([688, 488]);
       expect(sheetUse(d).sheets, id).toBe(1);
       const small = generate(box, P3, { ...defaults(box), ...m.template!.params });
       expect(sheetUse(small).sheets, id).toBeGreaterThan(1);
@@ -87,7 +87,7 @@ describe('E9: bigger than 600 × 400', () => {
   }, 120_000);
 
   it('the drawer’s sheets are the owner’s two', () => {
-    expect(PLY_SHEETS.map((s) => [s.w, s.h])).toEqual([[600, 400], [787, 488]]);
+    expect(PLY_SHEETS.map((s) => [s.w, s.h])).toEqual([[600, 400], [688, 488]]);
   });
 });
 

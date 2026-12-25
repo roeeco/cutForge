@@ -15,8 +15,8 @@ export type Seg = LineSeg | ArcSeg;
 /** A chain of segments. Closed contours end where they start. */
 export type Contour = { segs: Seg[]; closed: boolean };
 
-/** Operation a contour stands for in the cut file. */
-export type Op = 'cut' | 'score' | 'engrave' | 'guide';
+/** Operation a contour stands for in the cut file (`leftover`: cutting what is left of the sheet to rectangles, after everything else). */
+export type Op = 'cut' | 'score' | 'engrave' | 'guide' | 'leftover';
 
 /**
  * A contour tagged with its operation and role.

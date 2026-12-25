@@ -25,7 +25,7 @@ export function PanelPrints({ d, p, shape, z0, z1 }: { d: Design; p: Panel; shap
   return (
     <>
       {items.map((it, i) => (
-        <PrintMesh key={`${it.panelId}/${it.print.id}`} it={it} own={it.panelId === p.id} shape={shape} z={sheetFace(it, z0, z1) + (sheetFace(it, z0, z1) === z1 ? 1 : -1) * (0.05 + i * 0.01)} />
+        <PrintMesh key={`${it.panelId}/${it.print.id}`} it={it} own={it.panelId === p.id} shape={shape} top={sheetFace(it, z0, z1) === z1} z={sheetFace(it, z0, z1) + (sheetFace(it, z0, z1) === z1 ? 1 : -1) * (0.05 + i * 0.01)} />
       ))}
     </>
   );
@@ -102,7 +102,7 @@ function useTexture(url: string | undefined): THREE.Texture | null {
   return tex;
 }
 
-function PrintMesh({ it, own, shape, z }: { it: Item; own: boolean; shape: PanelShape; z: number }) {
+function PrintMesh({ it, own, shape, top, z }: { it: Item; own: boolean; shape: PanelShape; top: boolean; z: number }) {
   const pv = usePreview(it.print.image);
   const tex = useTexture(pv && pv !== 'missing' ? pv.url : undefined);
   // the selected picture's frame, on its own board only
@@ -115,9 +115,10 @@ function PrintMesh({ it, own, shape, z }: { it: Item; own: boolean; shape: Panel
     return { g: regionGeometry(printRegion(shape, corners), z, uv), corners };
   }, [it.print, it.xf, it.own, shape, z]);
   useEffect(() => () => geom.g.dispose(), [geom]);
+  // seen only from the face it is on: through thin card, small on the screen, it showed on the other one too
   const mat = useMemo(
-    () => (tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) : new THREE.MeshStandardMaterial({ color: pv === 'missing' ? '#c9c2b8' : '#e8e2d8', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
-    [tex, pv === 'missing'],
+    () => (tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0, side: top ? THREE.FrontSide : THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) : new THREE.MeshStandardMaterial({ color: pv === 'missing' ? '#c9c2b8' : '#e8e2d8', roughness: 0.9, side: top ? THREE.FrontSide : THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
+    [tex, pv === 'missing', top],
   );
   useEffect(() => () => mat.dispose(), [mat]);
   const frame = useMemo(() => (sel ? new THREE.BufferGeometry().setFromPoints(geom.corners.map((q) => new THREE.Vector3(q.x, q.y, z))) : null), [sel, geom, z]);

@@ -223,7 +223,7 @@ Tracks all preset preview assets across the 4 built-in materials (`card-0.5`, `c
 | `openSnap` | Open top, snap-lock bottom | ✅ | ✅ | — | — |
 | `openTuck` | Open top, tuck bottom | ✅ | ✅ | — | — |
 | `osc` | Overlap shipping box (OSC) | — | ✅ | ✅ | — |
-| `ovalBox` |  | — | ✅ | ✅ | ✅ |
+| `ovalBox` |  | ✅ | ✅ | ✅ | ✅ |
 | `pegboard` | Pegboard | — | — | — | ✅ |
 | `pegboardStand` | Standing pegboard | — | — | — | ✅ |
 | `penCup` | Pen cup | ✅ | ✅ | ✅ | ✅ |

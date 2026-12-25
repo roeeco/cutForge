@@ -51,7 +51,7 @@ export function SelectStrip() {
   if (!jobs) return null;
   return (
     <div className="rail-strip" data-testid="select-strip">
-      <ChipRow label={t('xform.label')} chips={jobChips(t, jobs.set.jobs, jobs.job, chooseJob, (j) => t(`job.hint.${jobs.set.kind}.${j}`), WORDS[jobs.set.kind])} testId="xform-mode" />
+      <ChipRow label={t('xform.label')} chips={jobChips(t, jobs.set.jobs, jobs.job, chooseJob, (j) => t(`job.hint.${jobs.set.hint ?? jobs.set.kind}.${j}`), WORDS[jobs.set.kind])} testId="xform-mode" />
     </div>
   );
 }

@@ -120,7 +120,7 @@ test('vertical slice', async ({ page }) => {
   await page.getByTestId('export-go').click();
   const svgPath = join(dir, (await dl).suggestedFilename());
   await (await dl).saveAs(svgPath);
-  expect(svgPath).toMatch(/compensated-kerf0\.15mm\.svg$/); // the kerf taken off in the file by default (18 December 2026)
+  expect(svgPath).toMatch(/compensated-kerf0\.25mm\.svg$/); // the kerf taken off in the file by default (18 December 2026)
   await page.getByTestId('open-export').click();
   await exportOptions(page);
   await page.getByTestId('fmt-dxf').check();
@@ -141,11 +141,11 @@ test('vertical slice', async ({ page }) => {
     expect(report.svg.viewBox).toBe('0 0 600 400');
     expect(report.svg.paths.every((p: any) => p.closed)).toBe(true);
     const circle = report.dxf.entities.find((e: any) => e.type === 'CIRCLE');
-    // the kerf (0.15) is taken off in the file (18 December 2026): the hole half a kerf smaller all round
-    expect(circle.r).toBeCloseTo(9.925, 6);
+    // the kerf (0.25) is taken off in the file (18 December 2026): the hole half a kerf smaller all round
+    expect(circle.r).toBeCloseTo(9.875, 6);
     // both outlines are 120 mm wide, and half a kerf more each side
     const widths = report.svg.paths.map((p: any) => Math.round((p.bbox[2] - p.bbox[0]) * 1000) / 1000);
-    expect(widths.filter((w: number) => w === 120.15)).toHaveLength(2);
+    expect(widths.filter((w: number) => w === 120.25)).toHaveLength(2);
   }
 
   await page.getByTestId('top-more').click();

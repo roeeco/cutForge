@@ -244,8 +244,8 @@ export const STD_ENTRIES: StdEntry[] = [
   { id: F('0930'), code: 'FEFCO 0930', catalogue: 'FEFCO', family: 'insert', structure: 'gridInsert', words: { nx: 2, ny: 2 }, kinds: [C], name: 'std.cross', desc: 'std.cross.desc', traits: { corrugated: ['noGlue', 'flatPacks'] } },
   ...strips(),
   // no trade code: on every board that makes it
-  plain('tuckMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
-  plain('lockMailer', 'mailer', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('tuckMailer', 'mailer', [K, C], { card: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('lockMailer', 'mailer', [K, C], { card: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'], corrugated: ['reclosable', 'noGlue', 'doubleWalls', 'flatPacks'] }),
   plain('tearMailer', 'mailer', [K, C], { card: ['doubleWalls', 'tearStrip'], corrugated: ['doubleWalls', 'tearStrip'] }),
   plain('sealed', 'seal', [K, C], { card: ['flatPacks'], corrugated: ['flatPacks'] }),
   plain('windowCarton', 'lockBottom', [K, C], { card: ['reclosable', 'lockingBottom', 'window', 'flatPacks'], corrugated: ['reclosable', 'lockingBottom', 'window', 'flatPacks'] }),
@@ -257,7 +257,7 @@ export const STD_ENTRIES: StdEntry[] = [
   plain('drawerBox', 'drawerSleeve', [K, C], { card: ['reclosable'], corrugated: ['reclosable'] }),
   plain('rolledDrawer', 'drawerSleeve', [K, C], { card: ['reclosable', 'doubleWalls'], corrugated: ['reclosable', 'doubleWalls'] }),
   plain('bellyBand', 'drawerSleeve', [K, C], { card: ['flatPacks'], corrugated: ['flatPacks'] }),
-  plain('counterDisplay', 'display', [K, C], { card: ['doubleWalls'], corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
+  plain('counterDisplay', 'display', [K, C], { card: ['noGlue', 'doubleWalls', 'flatPacks'], corrugated: ['noGlue', 'doubleWalls', 'flatPacks'] }),
   // L13: the pillow pack (card only: a curved crease cracks corrugated's liner)
   plain('pillowPack', 'drawerSleeve', [K], { card: ['flatPacks'] }),
   plain('pillowTongue', 'drawerSleeve', [K], { card: ['reclosable', 'noGlue', 'flatPacks'] }),

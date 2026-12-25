@@ -4,6 +4,7 @@
 //   list(matId)       every card the welcome screen lists on that board, the kinds its Kind switch can show (a word
 //                     away, and a word away from those), Guided's things and the missions, each with its file name
 //   joints(matId)     the joint menu's pictures: each kind that board makes, on a small pair of boards
+//   motions(matId)    *Make it move*'s pictures: each way a board can move, its frames side by side in one file
 //   shot(matId, key, quality, steps)  that one, as a 420 × 280 WebP data URL (quality 0 to 1, 0.9 unless said;
 //                     steps: how many levels of see-through it keeps, all unless said)
 // Each preset is drawn at its own sizes (its structure's defaults, a variant's or a style's own), as the owner asked
@@ -21,6 +22,7 @@ import { styleById } from '../templates/styles';
 import { guidedDesign } from '../templates/guidedDesigns';
 import { startMission } from '../easy/missions';
 import { jointShots, type JointShot } from './jointDesigns';
+import { FRAMES, motionShots, type MotionShot } from './motionDesigns';
 
 const W = 420, H = 280, SCALE = 2;
 
@@ -30,11 +32,14 @@ type Item = { key: string; file: string };
 /** The joint menu's pictures, by material and key: the view and how far its boards are drawn apart. */
 const jointLook = new Map<string, JointShot>();
 
+/** The movements' pictures, by material and key. */
+const films = new Map<string, MotionShot>();
+
 /** The designs `list` found, by material and key, for `shot` to draw. */
 const made = new Map<string, () => Design>();
 
 type View = readonly [number, number, number];
-type Shown = { d: Design; view: View; half: boolean; shadow: number; apart?: Apart };
+type Shown = { d: Design; view: View; half: boolean; shadow: number; apart?: Apart; trial?: Record<string, number> };
 const ABOVE: View = [1, 1, 1], BELOW: View = [1, -2, 1];
 
 let setShown: ((s: Shown | null) => void) | null = null;
@@ -148,6 +153,33 @@ function joints(matId: string): Item[] {
   });
 }
 
+function motions(matId: string): Item[] {
+  return Object.entries(motionShots(profileById(matId)!)).map(([k, f]) => {
+    made.set(`${matId}|motion:${k}`, () => f.d);
+    films.set(`${matId}|motion:${k}`, f);
+    return { key: `motion:${k}`, file: `${k}.webp` };
+  });
+}
+
+/** A movement's frames, half a picture's size each (`.film` in styles.css plays them). */
+async function film(f: MotionShot, quality: number, steps: number, shadow: number): Promise<string | null> {
+  const one = document.createElement('canvas'), all = document.createElement('canvas');
+  one.width = W;
+  one.height = H;
+  const w = W * 0.6, h = H * 0.6;
+  all.width = w * FRAMES;
+  all.height = h;
+  const g = one.getContext('2d')!, to = all.getContext('2d')!;
+  to.imageSmoothingQuality = 'high';
+  for (let i = 0; i < FRAMES; i++) {
+    g.clearRect(0, 0, W, H);
+    if (!(await draw({ d: f.d, view: f.view, half: false, shadow, trial: { [f.id]: f.at(i) } }, g, 0, W))) return null;
+    if (steps > 1) lighten(g, steps);
+    to.drawImage(one, i * w, 0, w, h);
+  }
+  return all.toDataURL('image/webp', quality);
+}
+
 /** Is this a carton with a bottom that closes (its kinds differ underneath: a snap lock, a crash lock, a tuck from either panel)? */
 function hasBottom(d: Design): boolean {
   const t = d.template;
@@ -170,6 +202,8 @@ async function draw(s: Shown, into: CanvasRenderingContext2D, x: number, w: numb
 async function shot(matId: string, key: string, quality = 0.9, steps = 0, shadow = 1): Promise<string | null> {
   const build = made.get(`${matId}|${key}`);
   if (!build || !setShown) return null;
+  const moving = films.get(`${matId}|${key}`);
+  if (moving) return film(moving, quality, steps, shadow);
   const d = build();
   if (!d) return null;
   const c = document.createElement('canvas');
@@ -194,7 +228,7 @@ function lighten(g: CanvasRenderingContext2D, steps: number) {
   g.putImageData(img, 0, 0);
 }
 
-(window as unknown as { __presetShots: unknown }).__presetShots = { list, joints, shot };
+(window as unknown as { __presetShots: unknown }).__presetShots = { list, joints, motions, shot };
 
 export function PresetShots() {
   const [s, setS] = useState<Shown | null>(null);
@@ -208,7 +242,7 @@ export function PresetShots() {
   const w = (s?.half ? W / 2 : W) * SCALE;
   return (
     <div className="preset-shot" style={{ width: w, height: H * SCALE, background: 'transparent' }} data-ready={!!setShown}>
-      <Preview3D design={s?.d ?? null} bare dpr={1} view={s?.view ?? ABOVE} shadow={s?.shadow ?? 1} apart={s?.apart} />
+      <Preview3D design={s?.d ?? null} bare dpr={1} view={s?.view ?? ABOVE} shadow={s?.shadow ?? 1} apart={s?.apart} trial={s?.trial} />
     </div>
   );
 }

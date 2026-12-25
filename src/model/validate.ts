@@ -14,6 +14,7 @@ import type { MsgKey } from '../i18n';
 import { crossesItself, detailBBox, panelExtras, panelNotches, panelOutline, panelOutlines } from './geometry';
 import { bboxOf } from '../geom/vec';
 import { bendOf, matOf, minWeb as materialMinWeb, profileOf, tOf } from './materials';
+import { sheetAt } from './sheets';
 import { findOpenSeams } from './seams';
 import { leanSupported, pairKey } from './ops';
 import { panelContacts, TOUCH_EPS } from './contact';
@@ -21,7 +22,8 @@ import { MIN_CORNER } from './seams';
 import { templateIssues } from '../templates/registry';
 import { detailInstances, detailPolys, shapeContours, textBox } from './geometry';
 import { flattenContour, pointInPolygon, segDistPoint } from '../geom/vec';
-import { pack, pieceCopies, placementXform } from './pack';
+import { pack, placementXform, type PieceCopy } from './pack';
+import { copiesOf, layoutOf } from './layout';
 import { foldHolds, netOverlaps, pieceRoot } from './pieces';
 import { applyX } from '../geom/vec';
 import polygonClipping from 'polygon-clipping';
@@ -240,11 +242,11 @@ function foldCheckIssues(d: Design): Issue[] {
 function bendIssues(d: Design, guides: Set<string>): Issue[] {
   const out: Issue[] = [];
   // corrugated bends are checked against the flutes as their piece lies on the sheet (milestone 66): laid out once, when there are any
-  let layout: { copies: ReturnType<typeof pieceCopies>; pl: ReturnType<typeof pack> } | null = null;
+  let layout: { copies: PieceCopy[]; pl: ReturnType<typeof pack> } | null = null;
   const sheetAxis = (panelId: string, axis: P2): P2 | null => {
     layout ??= (() => {
-      const copies = pieceCopies(d);
-      return { copies, pl: pack(d, copies) };
+      const l = turned(d);
+      return { copies: l.copies, pl: l.placements };
     })();
     const copy = layout.copies.find((x) => x.copy === 0 && x.panels.some((n) => n.panelId === panelId));
     const n = copy?.panels.find((q) => q.panelId === panelId);
@@ -419,13 +421,19 @@ function fragmentsAfterThrough(d: Design, id: string): number {
   }
 }
 
+/** Which way each piece lies: only where pieces may be turned against the grain does that need the layout they are cut in. */
+function turned(d: Design): { copies: PieceCopy[]; placements: ReturnType<typeof pack> } {
+  if (d.allowRotate) return layoutOf(d);
+  const copies = copiesOf(d);
+  return { copies, placements: pack(d, copies) };
+}
+
 /** Fold-over rules (foldform's, plus webs, collisions and flute direction). */
 function foldOverIssues(d: Design): Issue[] {
   const out: Issue[] = [];
   const fos = allFoldOvers(d);
   if (!fos.length) return out;
-  const pl = pack(d);
-  const copies = pieceCopies(d);
+  const { copies, placements: pl } = turned(d);
   for (const { panelId, f, g } of fos) {
     const p = d.panels[panelId];
     const target = { kind: 'panel' as const, id: panelId };
@@ -554,17 +562,21 @@ function shapeIssues(d: Design): Issue[] {
 /** Pieces that overlap each other or lie outside their sheet (after manual moves). */
 function sheetIssues(d: Design): Issue[] {
   const out: Issue[] = [];
-  const copies = pieceCopies(d);
+  // the pieces the app lays never touch: only those kept or placed by hand can, and the packer has them where they are
+  const copies = copiesOf(d);
   const pl = pack(d, copies);
   const placed = copies
     .filter((c) => pl[c.key])
     .map((c) => {
       const xf = placementXform(pl[c.key], c.h, c.w);
       const outer = c.contours.find((x) => x.role === 'outer');
-      const pts = outer ? flattenContour(outer.contour, 0.2).map((q) => applyX(xf, q)) : [];
+      const own = outer ? flattenContour(outer.contour, 0.2) : [];
+      const pts = own.map((q) => applyX(xf, q));
+      // the file cuts a kiss-scored piece mirrored in its box: the plan draws it as designed
+      const cut = c.mirror ? own.map((q) => applyX(xf, { x: c.w - q.x, y: q.y })) : pts;
       const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
-      const m = profileOf(d, pl[c.key].mat);
-      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.sheetW, H: m.sheetH, poly: ring(pts), bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      const m = sheetAt(d, pl[c.key].mat, pl[c.key].sheet);
+      return { c, sheet: `${pl[c.key].mat ?? ''}#${pl[c.key].sheet}`, W: m.w, H: m.h, poly: ring(pts), cut: ring(cut), bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
     });
   const name = (k: string) => d.panels[pieceRoot(k)]?.name ?? '?';
   // a piece (its whole folded net) that cannot fit inside the margin, turned only where the grain allows (BUGFIX_PLAN B15)
@@ -601,6 +613,9 @@ function sheetIssues(d: Design): Issue[] {
       if (a.sheet !== b.sheet || a.bb[0] > b.bb[2] || b.bb[0] > a.bb[2] || a.bb[1] > b.bb[3] || b.bb[1] > a.bb[3]) continue;
       if (overlapArea(a.poly, b.poly) > 1e-3)
         out.push({ key: 'val.piecesOverlap', vars: { a: name(a.c.pieceKey), b: name(b.c.pieceKey) }, target: { kind: 'panel', id: pieceRoot(b.c.pieceKey) } });
+      // clear on the plan, but not in the file
+      else if ((a.c.mirror || b.c.mirror) && overlapArea(a.cut, b.cut) > 1e-3)
+        out.push({ key: 'val.piecesOverlapCut', vars: { a: name(a.c.pieceKey), b: name(b.c.pieceKey) }, target: { kind: 'panel', id: pieceRoot(b.c.pieceKey) } });
     }
   return out;
 }
@@ -640,6 +655,7 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
     if (d.make?.as === 'fold' && meetAtCorner(d, c.a, c.b)) continue;
     // 5a: a board with no straight part between two bands (a half-round end) only touches what the bands curve round
     if (c.depth <= TOUCH_EPS && c.extent < SHORT_CONTACT && (bandLink(d, c.a) || bandLink(d, c.b))) continue;
+    if (c.depth <= TOUCH_EPS && !unjoined.has(k) && c.extent <= Math.hypot(tOf(d, c.a), tOf(d, c.b)) + 2 * TOUCH_EPS && carriesOn(d, c.a, c.b)) continue;
     const key: MsgKey =
       c.depth > TOUCH_EPS
         ? 'val.collide'
@@ -657,6 +673,18 @@ function contactIssues(d: Design, already: Issue[]): Issue[] {
     out.push({ key, vars: { a: name(c.a), b: name(c.b), angle: Math.round(c.angle), len: Math.round(c.extent) }, target: { kind: 'panel', id: c.a }, pair: [c.a, c.b] });
   }
   return out;
+}
+
+/**
+ * Does one of two boards only carry on, flat, from a wall the other is joined to (a header standing up off the back wall)?
+ * Its foot then rests on the end of the other over no more than their thickness: the wall holds both, and there is no
+ * room for a joint.
+ */
+function carriesOn(d: Design, a: string, b: string): boolean {
+  const cs = Object.values(d.connections).filter((c) => !c.broken);
+  return [[a, b], [b, a]].some(([x, y]) =>
+    cs.some((f) => f.grown && f.kind === 'fold' && f.b.panelId === x && Math.abs(f.angle - 180) < 1e-6 &&
+      cs.some((c) => c.kind !== 'butt' && ((c.a.panelId === f.a.panelId && c.b.panelId === y) || (c.b.panelId === f.a.panelId && c.a.panelId === y)))));
 }
 
 /** Two faces of a made model that share a corner of the shape (and no more than that). */

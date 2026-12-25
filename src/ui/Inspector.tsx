@@ -11,7 +11,8 @@ import { matOf } from '../model/materials';
 import { CardModes } from './CardModes';
 import { materialName } from './materialName';
 import { ovalRadii } from '../model/round';
-import { quantityRoot, rotateCopy } from '../model/pack';
+import { quantityRoot } from '../model/pack';
+import { layoutOf, rotateCopy } from '../model/layout';
 import { DesignSettings } from './DesignSettings';
 import { Section, ActionTile } from './Section';
 import { shapeOf } from './Toolbar';
@@ -42,6 +43,7 @@ import { copyWhy, duplicateSelectedBoards } from './boardCopy';
 import { DrawToolCard, OpChips } from './DrawToolCard';
 import { DividerSection, PlacedSection, placedWhere, TurnFields } from './PlacedUI';
 import { panelsCutBy } from '../model/through';
+import { cutsText, ThroughBoards } from './ThroughBoards';
 import { ExtrudeSection, FlatNote, FoldOverSection, TraySection, TrayWallNote } from './TrayUI';
 import { GrowEntry } from './GrowEntry';
 import { ActiveTool, editSketch, faceTowardCamera, PartTools } from './PartTools';
@@ -59,8 +61,9 @@ import { baseRoleOf, boxBaseOf, boxCardOf, trayOf } from '../model/trays';
 import { mainTray } from '../templates/structures/box';
 import { recogniseFreehandBox } from '../model/freehandBox';
 import { DielineOffer } from './DielineOffer';
+import { OptimiseButton } from './Optimise';
 import { PartFields, partTitle } from './PartUI';
-import { MateBoardSection, MatePickCard, RelocateBanner } from './MateUI';
+import { MateBoardSection, MatePickCard } from './MateUI';
 import { useMatePick } from '../store/matePick';
 import { MotionSection } from './MotionUI';
 import { CLOSED_STOP, hasStageLid, snapFoldSlider } from '../views/foldPhase';
@@ -257,9 +260,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           {opsAll && (
             <p className="note op-caption" data-testid="detail-op-caption">
               {t(`op.desc.${dt.op}`)}
-              {dt.op === 'cut' && dt.through && <> · <span data-testid="detail-through-count">{t('through.cuts', { n: panelsCutBy(d, dt.id).length })}</span></>}
+              {dt.op === 'cut' && dt.through && <> · <span data-testid="detail-through-count">{cutsText(t, panelsCutBy(d, dt.id).length)}</span></>}
             </p>
           )}
+          <ThroughBoards id={dt.id} />
           {dt.part ? (
             // milestone 183: a part's sizes draw it, in place of its box's
             <PartFields id={dt.id} part={dt.part} />
@@ -371,10 +375,9 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
       const depthLbl = !parent && !p.divider && (quickWords ? p.place?.pose !== 'standing' : liesLevel(d, p)) ? 'insp.depth' : wallOf ? 'insp.boardHeight' : 'insp.height';
       const connectCount =
         Object.values(d.connections).filter((c) => c.a.panelId === id || c.b.panelId === id).length +
-        (p.mate ? 1 : 0) +
-        Object.values(d.motions ?? {}).filter((m) => m.anchorId === id || m.moverId === id).length;
+        (p.mate && !p.mate.motionId ? 1 : 0);
       const connectSummary = connectCount > 0 ? t('base.connectCount', { n: connectCount }) : t('base.none');
-      const surfaceCount = (p.lines?.length ?? 0) + (p.prints?.length ?? 0) + (p.cellGrid ? 1 : 0);
+      const surfaceCount = (p.lines?.length ?? 0) + (p.cellGrid ? 1 : 0);
       const surfaceSummary = surfaceCount > 0 ? t('base.surfaceSummary', { n: surfaceCount }) : t('base.none');
       const showSketch = railShown && !guideBase && partActionsShown;
       const showOutline = !guideBase && !outlineWhy(d, id) && view === '3d';
@@ -459,11 +462,10 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
 
       const dieline = (() => {
         const tr = trayOf(d, cardBase);
-        if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return <DielineOffer trayId={tr.id} />;
-        if (freehandOk) {
-          const fb = recogniseFreehandBox(d);
-          if (fb && fb.panelIds.includes(id)) return <DielineOffer trayId={fb.baseId} freehand />;
-        }
+        if (tr && tr.baseId === cardBase && !tr.lidOf && mainTray(d) === tr.id) return { offer: <DielineOffer trayId={tr.id} />, optimise: true };
+        // a box raised wall by wall: its known styles are the Workshop's, *Optimise* is for every level that has it
+        const fb = recogniseFreehandBox(d);
+        if (fb && fb.panelIds.includes(id)) return { offer: freehandOk ? <DielineOffer trayId={fb.baseId} freehand /> : null, optimise: true };
         return null;
       })();
 
@@ -493,7 +495,8 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           </div>
           {drawCard ? drawCard : (
           <>
-          {isBase ? <div className="compare-slot">{dieline}</div> : dieline}
+          {isBase ? <div className="compare-slot">{dieline?.offer}</div> : dieline?.offer}
+          {dieline?.optimise && <OptimiseButton className="optimise-here" />}
           {boxTray && <SizeAsSwitch trayId={boxTray} />}
           {sizeFields}
           {parent && !role && <p className="note">{guides.has(parent.id) ? t('insp.widthOwnedBox') : t('insp.widthOwned', { panel: panelLabel(d, parent.id, t) })}</p>}
@@ -537,6 +540,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           )}
           {!soloOr2d && <TraySection panelId={cardBase} omitHeight={hasTopHeight} />}
           {!soloOr2d && <LidSection panelId={id} />}
+          {!soloOr2d && !guideBase && <MotionSection panelId={id} sectionId={`${secPrefix}.move`} />}
           {!guideBase && (
             <Section
               id={`${secPrefix}.connect`}
@@ -568,12 +572,12 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
                   </>
                 )}
                 {!soloOr2d && <MateBoardSection panelId={id} />}
-                {!soloOr2d && <MotionSection panelId={id} />}
                 <InsideSection panelId={id} />
                 <ClearSizes panelId={id} />
               </>
             </Section>
           )}
+          {!guideBase && <PrintsSection panelId={id} sectionId={`${secPrefix}.pictures`} />}
           {!guideBase && (
             <Section
               id={`${secPrefix}.surface`}
@@ -586,7 +590,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
             >
               <>
                 <LinesSection panelId={id} />
-                <PrintsSection panelId={id} />
                 <Gate f="cellGrid">
                   <CellGridSection panelId={id} />
                 </Gate>
@@ -680,9 +683,7 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
     }
   } else if (!sel) {
     // the Cut step: whether it is ready to cut, first (ONE_FRAME_PLAN.md U10)
-    body = picking && pick!.purpose === 'relocate' ? (
-      <RelocateBanner d={d} />
-    ) : inCut ? (
+    body = inCut ? (
         <>
           <CutCard />
           {drawCard}
@@ -694,15 +695,6 @@ function InspectorBody({ footer }: { footer?: ReactElement | null }) {
           <DesignSettings />
         </>
       );
-  }
-
-  if (picking && pick!.purpose === 'relocate' && sel) {
-    body = (
-      <>
-        <RelocateBanner d={d} />
-        {body}
-      </>
-    );
   }
 
   if (!body) return null;
@@ -953,8 +945,8 @@ function SheetPlacementControls({ panelId }: { panelId: string }) {
   const blocked = matOf(d, panelId).grain !== 'none' && !d.allowRotate;
   return (
     <div className="subsection" data-testid="sheet-placement">
-      {d.placements[key]?.manual && <p className="note">{t('pack.manual')}</p>}
-      <button disabled={blocked} onClick={() => useStore.getState().apply((x) => void rotateCopy(x, key))} data-testid="rotate-copy">
+      {d.placements[key]?.manual && !d.placements[key].nested && <p className="note">{t('pack.manual')}</p>}
+      <button disabled={blocked} onClick={() => useStore.getState().apply((x) => void rotateCopy(x, key, layoutOf(d)))} data-testid="rotate-copy">
         {t('pack.rotate')}
       </button>
       {blocked && <p className="note">{t('pack.rotateBlocked')}</p>}

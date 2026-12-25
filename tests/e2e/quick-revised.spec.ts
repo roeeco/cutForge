@@ -91,7 +91,7 @@ for (const lang of ['en', 'he'])
     });
 
 for (const lang of ['en', 'he'])
-  test(`${lang}: a card carton: Lid and Bottom as pictures and no other list; No glue; Use less board; the download says where the kerf is`, async ({ page }) => {
+  test(`${lang}: a card carton: Lid and Bottom as pictures and no other list; No glue; Fit closer; the download says where the kerf is`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await start(page, 'card-0.5', lang);
@@ -123,12 +123,12 @@ for (const lang of ['en', 'he'])
     const g = await design(page);
     expect((Object.values(g.connections) as any[]).filter((c) => c.trayId && !c.grown && c.kind === 'glue')).toEqual([]);
     expect((Object.values(g.connections) as any[]).some((c) => c.kind === 'lock')).toBe(true);
-    // Use less board on the cut plan
+    // Fit closer on the cut plan
     await page.getByTestId('view-2d').click();
     await nothingHidden(page);
-    await page.getByTestId('use-less').click();
-    await expect(page.getByTestId('less-text')).toBeVisible();
-    await page.getByTestId('less-close').click();
+    await page.getByTestId('nest').click();
+    await expect(page.getByTestId('fit-text')).toBeVisible();
+    await page.getByTestId('fit-close').click();
     // the download: the kerf taken off in the file, no Nominal choice unless a piece cannot be compensated
     await page.getByTestId('open-export').click();
     await exportOptions(page);
@@ -167,7 +167,5 @@ test.describe('Workshop', () => {
     await expect(page.getByTestId('closure-lip')).toBeVisible();
     await page.getByTestId('view-2d').click();
     await expect(page.getByTestId('use-less')).toBeVisible();
-    await page.getByTestId('yield-steps').locator('summary').click();
-    await expect(page.getByTestId('nest')).toBeVisible();
   });
 });

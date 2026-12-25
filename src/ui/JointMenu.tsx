@@ -1,17 +1,15 @@
 // Which joint, chosen from pictures (the owner, 25 December 2026: "instead of drop down menu of text description of
 // joint types we'll have a collapsible buttons menu of screenshots of how each connection type looks like, its name,
 // and whats its benefits and disadvantages on mouse hover"). Folded it is one button with the joint as it is now; open,
-// a tile for every kind the joint can take. Resting on a tile (or reaching it with Tab) tells what it is good for and
-// what it costs; a touch screen, which has no resting, tells it of the kind that is chosen, under the tiles. A kind
-// that cannot be made here is greyed and says why.
+// a tile for every kind the joint can take (PictureTiles.tsx: what each is good for and what it costs).
 // The pictures are the editor's own (`src/dev/jointDesigns.ts`), one set for each kind of board: `public/joints`.
-import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useState } from 'react';
 import { useT } from '../store/store';
 import type { ConnectionKind, MaterialKind } from '../model/types';
 import type { KindWhy } from '../easy/jointWhy';
 import type { MsgKey } from '../i18n';
 import { Icon } from './icons';
+import { PictureTiles } from './PictureTiles';
 import { kindWhyText } from './useKindWhys';
 import { setSectionOpen, useSectionOpen } from './Section';
 
@@ -39,50 +37,7 @@ function Shot({ board, kind, size }: { board: MaterialKind; kind: ConnectionKind
   return src ? <img className="joint-shot" src={`${import.meta.env.BASE_URL}${src}`} alt="" draggable={false} /> : <Icon name={kind} size={size} />;
 }
 
-function Words({ board, kind }: { board: MaterialKind; kind: ConnectionKind }) {
-  const t = useT();
-  const w = jointWords(board, kind);
-  if (!w) return null;
-  return (
-    <dl className="joint-words">
-      <div className="pro">
-        <dt>{t('joint.pros')}</dt>
-        <dd>{t(w.pro)}</dd>
-      </div>
-      <div className="con">
-        <dt>{t('joint.cons')}</dt>
-        <dd>{t(w.con)}</dd>
-      </div>
-    </dl>
-  );
-}
-
 type Whys = Partial<Record<ConnectionKind, KindWhy | null>>;
-/** How wide the explanation is, and its gap from the tiles (px). */
-const TIP_W = 248, TIP_GAP = 10;
-
-/** What is said of a kind while its tile is rested on, beside the card they are on (never over it). */
-function JointTip({ board, kind, name, why, tile, id }: { board: MaterialKind; kind: ConnectionKind; name: string; why?: KindWhy | null; tile: HTMLElement; id: string }) {
-  const t = useT();
-  const ref = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState<number | null>(null);
-  const grid = (tile.closest('.card, .joint-menu, .joint-tiles') ?? tile).getBoundingClientRect();
-  const left = grid.left - TIP_W - TIP_GAP >= 8 ? grid.left - TIP_W - TIP_GAP : Math.min(window.innerWidth - TIP_W - 8, grid.right + TIP_GAP);
-  useEffect(() => {
-    const r = tile.getBoundingClientRect(), h = ref.current?.offsetHeight ?? 0;
-    setTop(Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2)));
-  }, [tile, kind, why]);
-  return createPortal(
-    <div ref={ref} id={id} role="tooltip" className="joint-tip" dir={document.documentElement.dir || undefined} style={{ left, top: top ?? 0, width: TIP_W, visibility: top === null ? 'hidden' : undefined }} data-testid="joint-tip" data-kind={kind}>
-      <Shot board={board} kind={kind} size={40} />
-      <strong>{name}</strong>
-      <Words board={board} kind={kind} />
-      {why && <p className="joint-tip-why">{kindWhyText(t, why)}</p>}
-    </div>,
-    document.body,
-  );
-}
-
 /** The tiles alone (the menu on a joint's label in the 3D view). */
 export function JointTiles({ board, value, kinds, name, whys = {}, label, onChange, again, tileId, testId }: {
   board: MaterialKind;
@@ -98,58 +53,13 @@ export function JointTiles({ board, value, kinds, name, whys = {}, label, onChan
   tileId: string;
   testId?: string;
 }) {
-  const [at, setAt] = useState<{ kind: ConnectionKind; tile: HTMLElement } | null>(null);
-  const tipId = useId();
-  // anything that moves the tiles away from under it puts the explanation away
-  useEffect(() => {
-    if (!at) return;
-    const off = () => setAt(null);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && off();
-    window.addEventListener('scroll', off, true);
-    window.addEventListener('resize', off);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('scroll', off, true);
-      window.removeEventListener('resize', off);
-      window.removeEventListener('keydown', key);
-    };
-  }, [at]);
-  const focus = (k: ConnectionKind) => (e: FocusEvent<HTMLButtonElement>) => {
-    if (e.currentTarget.matches(':focus-visible')) setAt({ kind: k, tile: e.currentTarget });
-  };
-  return (
-    <>
-      <div className="joint-tiles" role="radiogroup" aria-label={label} data-testid={testId}>
-        {kinds.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={k === value}
-            aria-disabled={!!whys[k] || undefined}
-            aria-describedby={at?.kind === k ? tipId : undefined}
-            className={[k === value ? 'on' : '', whys[k] ? 'off' : ''].join(' ').trim()}
-            // (a finger's touch is a press, not a rest)
-            onPointerEnter={(e) => e.pointerType !== 'touch' && setAt({ kind: k, tile: e.currentTarget })}
-            onPointerLeave={() => setAt(null)}
-            onFocus={focus(k)}
-            onBlur={() => setAt(null)}
-            onClick={() => !whys[k] && (again || k !== value) && onChange(k)}
-            data-testid={`${tileId}-${k}`}
-          >
-            <Shot board={board} kind={k} size={28} />
-            <span className="joint-name">{name(k)}</span>
-          </button>
-        ))}
-      </div>
-      {at && kinds.includes(at.kind) && <JointTip board={board} kind={at.kind} name={name(at.kind)} why={whys[at.kind]} tile={at.tile} id={tipId} />}
-      {value && kinds.includes(value) && (
-        <div className="joint-chosen">
-          <Words board={board} kind={value} />
-        </div>
-      )}
-    </>
-  );
+  const t = useT();
+  const tiles = kinds.map((k) => {
+    const w = jointWords(board, k), why = whys[k];
+    const shot = (size: number) => <Shot board={board} kind={k} size={size} />;
+    return { kind: k, name: name(k), shot: shot(28), big: shot(40), words: w && { pro: t(w.pro), con: t(w.con) }, why: why && kindWhyText(t, why) };
+  });
+  return <PictureTiles tiles={tiles} value={value} label={label} onChange={onChange} again={again} tileId={tileId} testId={testId} />;
 }
 
 /**

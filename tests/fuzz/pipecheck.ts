@@ -2,6 +2,7 @@
 import type { Design } from '../../src/model/types';
 import { checkPathD, chained, finiteContour, parseDxf, parseSvg } from './check';
 import { pack, pieceCopies, placedRect, placementXform } from '../../src/model/pack';
+import { layoutOf } from '../../src/model/layout';
 import { profileOf } from '../../src/model/materials';
 import { kissPanels, prepareExport } from '../../src/export/prepare';
 import { sheetToSvg, sheetsToSvg } from '../../src/export/svg';
@@ -111,6 +112,8 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
     }
   }
 
+  // the file has the nested layout, not the boxes checked above (NESTING_PLAN.md N3)
+  const laid = layoutOf(d).placements;
   const kissed = kissPanels(d);
   for (const mode of ['nominal', 'compensated'] as const) {
     let prep;
@@ -155,9 +158,9 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
       // geometry moved the right way, per copy
       for (const c of copies) {
         if (errKeys.has(c.pieceKey)) continue;
-        const p = pl[c.key];
+        const p = laid[c.key];
         if (!p) continue;
-        const xf = placementXform(p, c.h);
+        const xf = placementXform(p, c.h, c.w);
         const sheetIdx = prep.materials.find((g) => g.mat === (p.mat ?? d.material.id));
         const sheet = sheetIdx?.sheets[p.sheet];
         if (!sheet) {
@@ -167,7 +170,8 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
         const kerf = profileOf(d, c.mat).kerf;
         const { kept } = gapCuts(c.contours, kerf);
         const mine = sheet.contours.filter((x) => x.ref?.pieceKey === c.key).slice(0, kept);
-        const nominal = c.contours.map((x) => xformContour(xf, x.contour));
+        // (round corners, a glue flap's among them, are cut as true arcs)
+        const nominal = c.contours.map((x) => xformContour(xf, x.op === 'cut' && x.contour.closed ? refitArcs(x.contour) : x.contour));
         // moved as an area, where its parts touch: the outline comes from its curves laid out to 0.005 mm
         const outer = c.contours.find((x) => x.role === 'outer');
         const area = !!outer && !offsetContour(refitArcs(outer.contour), kerf / 2);
@@ -222,7 +226,9 @@ export function checkPipeline(d: Design, seed: number, log: string[], fails: Fai
     try {
       const dx = parseDxf(sheetsToDxf(prep.sheets));
       const names = new Set(Object.values(LAYERS).map((l) => l.name));
-      for (const L of names) if (!dx.layers.includes(L)) fail('dxf missing layer', L);
+      // the leftovers' layer only in a file that has some (NESTING_PLAN.md N6)
+      const left = prep.sheets.some((x) => x.contours.some((c) => c.op === 'leftover'));
+      for (const L of names) if (dx.layers.includes(L) !== (L !== LAYERS.leftover.name || left)) fail('dxf missing layer, or one it has no use for', L);
       for (const e of dx.entities) if (!names.has(e.layer)) fail('dxf entity on unknown layer', e.type + ' ' + e.layer);
       // closed contours -> 1 POLYLINE or CIRCLE each; open -> one LINE/ARC per segment
       const all = prep.sheets.flatMap((s) => s.contours);

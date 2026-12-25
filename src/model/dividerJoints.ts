@@ -108,13 +108,14 @@ function ccw(poly: P2[]): P2[] {
   return h.length >= 3 ? h : poly;
 }
 
-type Obstacle = { poly: P2[]; grow: number; id: string; flap?: boolean; /** A board the divider's end is joined to. */ end?: boolean };
+type Obstacle = { poly: P2[]; grow: number; id: string; flap?: boolean; /** How high a flap reaches above the divider's foot. */ top?: number; /** A board the divider's end is joined to. */ end?: boolean };
 
 /** Flaps of joints that are not a divider's, as their 3D corners (world). */
 function otherFlaps(d: Design, near: Set<string>): { owner: string; on: string; inPlane: boolean; z: [number, number]; poly: P2[]; corners: V3[] }[] {
   const out: { owner: string; on: string; inPlane: boolean; z: [number, number]; poly: P2[]; corners: V3[] }[] = [];
   for (const c of Object.values(d.connections)) {
-    if (c.kind === 'halflap' || c.kind === 'closure') continue;
+    // (a bottom of flaps lies under a divider as a glued foot does)
+    if (c.kind === 'halflap' || (c.kind === 'closure' && !c.geom?.floor)) continue;
     if (isDivider(d.panels[c.a.panelId]) || isDivider(d.panels[c.b.panelId])) continue;
     if (!near.has(c.a.panelId) && !near.has(c.b.panelId)) continue;
     const g = connectionGeom(d, c);
@@ -169,7 +170,7 @@ function footObstacles(d: Design, O: Panel, edge: string, base: Panel, x: Axes):
     const hs = f.corners.map((w) => v3dot(v3sub(w, w0), up));
     if (Math.min(...hs) > tO + 0.3 || Math.max(...hs) < 0.05) continue;
     const poly = ccw(f.corners.map((w) => toLocal(base.frame, w)));
-    if (poly.length >= 3) out.push({ poly, grow: cl + tO, id: f.owner, flap: true });
+    if (poly.length >= 3) out.push({ poly, grow: cl + tO, id: f.owner, flap: true, top: Math.max(...hs) });
   }
   // past the base's outline
   const ring = sketchRing(base).map((e) => e.a);
@@ -463,8 +464,9 @@ function endSide(d: Design, c: Connection, role: DividerRole, bottom: number, de
   const ql = Math.hypot(di.x - r.x * k, di.y - r.y * k) || 1;
   const q = { x: (di.x - r.x * k) / ql, y: (di.y - r.y * k) / ql };
   // a corner flap it stands on lies under its end flap; any other is in the way
-  // (the receiver's own footprint is not in the way; its corner flap on the next wall is)
-  const obs = [...footObstacles(d, O, foot, base, x).filter((o) => !(o.id === R.id && !o.flap) && !(o.flap && onFlap)), ...earlierEndFlaps(d, O, R, cl)];
+  // (the receiver's own footprint is not in the way; its corner flap on the next wall is; a flap lying on the floor,
+  // a bottom's or a wall's glued foot, ends below where the end flap starts)
+  const obs = [...footObstacles(d, O, foot, base, x).filter((o) => !(o.id === R.id && !o.flap) && !(o.flap && (onFlap || o.top! <= tO + cl + 1e-6))), ...earlierEndFlaps(d, O, R, cl)];
   const room = (sign: 1 | -1) => {
     const P = pt(depth, sign > 0 ? tO : 0);
     let best = Infinity;

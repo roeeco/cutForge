@@ -215,7 +215,7 @@ export type PrintLabels = {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const sizeText = (w: number, h: number) => `${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"`;
-const ink = { cut: '#27282b', score: '#487785', engrave: '#62493e', guide: '#8d733d' };
+const ink = { cut: '#27282b', score: '#487785', engrave: '#62493e', guide: '#8d733d', leftover: '#27282b' };
 
 function printSheet(sheet: PreparedSheet, images: Map<string, PrintImage>, marks: boolean, labels: PrintLabels, mountain: Set<string>) {
   const lines = sheet.contours.map(({ contour, op, ref }) => {

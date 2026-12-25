@@ -125,7 +125,7 @@ import { dividerSpanOf } from '../model/dividers';
 export { NOTE_KEYS };
 export const blocking = (i: Issue) => !NOTE_KEYS.has(i.key);
 
-const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.flapHitsDividerEnd', 'val.lidLoose']);
+const FIXABLE = new Set(['val.holeOutside', 'val.tooThin', 'val.shapesOverlap', 'val.stencil', 'val.stencilShape', 'val.tooBig', 'val.tooBigGrain', 'val.offSheet', 'val.piecesOverlap', 'val.piecesOverlapCut', 'val.bendTight', 'val.bendStyle', 'val.bendRoom', 'val.fluteBend', 'val.flapNarrow', 'val.flapCovers', 'val.flapPast', 'val.flapsCollide', 'val.flapHitsDivider', 'val.flapHitsDividerEnd', 'val.lidLoose']);
 export const canFix = (i: Issue) => FIXABLE.has(i.key);
 
 /**
@@ -170,7 +170,7 @@ export function fixIssue(d: Design, i: Issue): boolean {
 }
 
 /** Sheet fixes last: the others change the pieces they pack. */
-const SHEET_KEYS = new Set(['val.offSheet', 'val.piecesOverlap', 'val.tooBigGrain']);
+const SHEET_KEYS = new Set(['val.offSheet', 'val.piecesOverlap', 'val.piecesOverlapCut', 'val.tooBigGrain']);
 
 /**
  * *Fix all*: each problem that has a fix, fixed in turn (the sheet's last), each as `fixIssue` makes it; those it
@@ -215,6 +215,7 @@ function applyFix(d: Design, i: Issue): boolean {
       if (!f) return false;
       f.detail.op = 'engrave';
       delete f.detail.through;
+      delete f.detail.spare;
       return true;
     }
     case 'val.tooBig': {
@@ -250,6 +251,7 @@ function applyFix(d: Design, i: Issue): boolean {
       return fixBend(d, i);
     case 'val.offSheet':
     case 'val.piecesOverlap':
+    case 'val.piecesOverlapCut':
       // let the packer place every piece again; done only when the sheet check is clear of it (BUGFIX_PLAN B15)
       d.placements = {};
       return !sheetIssueFor(d, i);

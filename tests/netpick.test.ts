@@ -50,9 +50,10 @@ describe('net picking', () => {
     const segs = c.contours.filter((x) => x.role === 'outer' || x.ref?.foldId).flatMap((x) => x.contour.segs);
     const near = (p: Vec2) => Math.min(...segs.map((s) => dist(p, s.a, s.b)));
     for (const e of netEdges(d, c)) {
-      // fold edges lie on the crease (half a thickness in), free edges on the outline
-      expect(near(e.a), `${e.panelId} ${e.key}`).toBeLessThan(CARD.thickness);
-      expect(near(e.b), `${e.panelId} ${e.key}`).toBeLessThan(CARD.thickness);
+      // fold edges lie on the crease (half a thickness in), free edges on the outline; a glued edge beside its square flap's
+      // end is cut back a thickness
+      expect(near(e.a), `${e.panelId} ${e.key}`).toBeLessThanOrEqual(CARD.thickness + 1e-9);
+      expect(near(e.b), `${e.panelId} ${e.key}`).toBeLessThanOrEqual(CARD.thickness + 1e-9);
     }
   });
 

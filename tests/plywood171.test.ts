@@ -25,12 +25,12 @@ const allowed = (id: string, key: string, v: string, p: Params, m: MaterialProfi
 };
 
 describe('plywood 3 to 8 mm (milestone 171)', () => {
-  it('plywood 5 and 8 mm are grades, scaled from 3 mm', () => {
+  it('plywood 5 and 8 mm are grades, with the kerf of 3 mm (owner, 25 December 2026)', () => {
     for (const [id, t] of [['ply-5', 5], ['ply-8', 8]] as const) {
       const m = profileById(id)!;
       expect(m.kind).toBe('plywood');
       expect(m.thickness).toBe(t);
-      expect(m.kerf).toBeGreaterThan(MATERIALS[3].kerf);
+      expect(m.kerf).toBe(MATERIALS[3].kerf);
     }
   });
 });

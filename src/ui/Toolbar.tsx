@@ -8,6 +8,7 @@ import { shapeViewHosts } from '../sculpt/ops';
 import { useMatePick } from '../store/matePick';
 import { DrawToolCard } from './DrawToolCard';
 import { SelectStrip } from './RailStrip';
+import { choosePicture } from './insertPicture';
 
 /** The Shapes tool's footprints (milestone 75), in the menu's order. */
 const FEET: { id: ShapeFoot; key: MsgKey; icon: string; kbd?: string; only3d?: boolean }[] = [
@@ -100,6 +101,13 @@ function WorkshopRail() {
       {/* the shapes workbench's 2D sketcher on a board's face: pick the face, then sketch on it square-on */}
       {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K')}
       {railBtn('text', 'tool.text', 'text', 'T')}
+      {/* a printed picture: on the selected board, or over the whole dieline */}
+      <button aria-label={t('tool.picture')} onClick={() => choosePicture(t)} data-testid="tool-picture">
+        <Icon name="image" />
+        <span className="tip" aria-hidden>
+          {t('tool.picture')}
+        </span>
+      </button>
       {fly && (
         <div className={view === '3d' ? 'rail-fly' : 'rail-fly flat'} data-testid="tool-fly">
           {inShapes && (

@@ -116,12 +116,13 @@ describe('the feature table (rule 3)', () => {
       'motion.trial',
       // U9: the flat pieces beside the model
       'net.tile',
+      // OPTIMISE_PLAN.md O1a: a second dieline, on the box's card and in the Cut step (Guided has no button for it)
+      'optimise',
       'outline',
       // U7: a board's actions on its card
       'part.actions',
       'plan.edit',
       'plan.legend',
-      'saveBoard',
       'settings.joints',
       'solo.guard',
       'stage.dividerButton',
@@ -153,10 +154,14 @@ describe('the feature table (rule 3)', () => {
       // milestone 161: a grown board's edge endings are Workshop's, like the flaps they set
       'endings',
       'exportCheck',
+      // NESTING_PLAN.md N4: Workshop only for now
+      'fillSheet',
       'flap.shape',
       'foldover',
       'hints',
       'keys.tools',
+      // NESTING_PLAN.md N6: Workshop only for now
+      'leftovers',
       'match',
       'net.build',
       'op.scoreAdd',
@@ -166,7 +171,8 @@ describe('the feature table (rule 3)', () => {
       'plan.nets',
       'rail.ops',
       'rail.tools',
-      'saveBoard.steps',
+      // OPTIMISE_PLAN.md: it costs glue flaps, which *Optimise* takes away; Workshop's
+      'saveBoard',
       'sculpt.tools',
       'size.as',
       'sizes',
@@ -186,10 +192,10 @@ describe('the feature table (rule 3)', () => {
     const by = (v: string) => Object.entries(GUIDED).filter(([, x]) => x === v).map(([k]) => k).sort();
     expect(Object.keys(GUIDED).sort()).toEqual(Object.keys(FEATURES).sort());
     // ONE_FRAME_PLAN.md U9: the flat pieces beside the model at every level (question 5 in its §9)
-    expect(by('show')).toEqual(['cutplan', 'dieline.freehand', 'export.spec', 'joints.noGlue', 'lid', 'motion.trial', 'net.tile', 'saveBoard', 'settings.joints', 'solo.guard']);
+    expect(by('show')).toEqual(['cutplan', 'dieline.freehand', 'export.spec', 'joints.noGlue', 'lid', 'motion.trial', 'net.tile', 'settings.joints', 'solo.guard']);
     expect(by('readonly')).toEqual([]);
     expect(by('auto')).toEqual(['bend', 'crease', 'export.annotations', 'export.kerf', 'hinge', 'joints', 'lid.advanced', 'size.as', 'split', 'tray.corners', 'tray.joints']);
     // everything else, every Workshop-only control and every stage handle Guided replaces, is hidden
-    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 21);
+    expect(by('hide').length).toBe(Object.keys(GUIDED).length - 20);
   });
 });

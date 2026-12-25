@@ -315,7 +315,10 @@ function writeAgain(d: Design, b: BoardSketch, g: SketchGraph): { kind: 'detail'
   }
   dt.op = b.op;
   if (b.through && b.op === 'cut') dt.through = true;
-  else delete dt.through;
+  else {
+    delete dt.through;
+    delete dt.spare;
+  }
   dt.sketched = true;
   return { ...e };
 }

@@ -8,7 +8,7 @@ import { defaults, generate, templateById } from '../src/templates/registry';
 import { addRootPanel, solve } from '../src/model/ops';
 import { isolationHides, useStore } from '../src/store/store';
 import { shownBox } from '../src/views/pose';
-import { packedOf } from '../src/model/pack';
+import { layoutOf } from '../src/model/layout';
 import type { Design } from '../src/model/types';
 
 const PLY = MATERIALS.find((m) => m.id === 'ply-3')!;
@@ -88,7 +88,7 @@ describe('the parts list: view only', () => {
     const id = d.order.find((x) => /divX1/.test(x))!;
     d.pieces[id] = { ...(d.pieces[id] ?? {}), quantity: 2 };
     st().replaceDesign(d);
-    const { copies, placements } = packedOf(st().design);
+    const { copies, placements } = layoutOf(st().design);
     const mine = copies.filter((c) => c.panels.some((n) => n.panelId === id));
     expect(mine.length).toBe(2);
     expect(mine.every((c) => placements[c.key])).toBe(true);

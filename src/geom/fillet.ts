@@ -106,3 +106,10 @@ export function arcPoints(f: Fillet): P2[] {
   for (let j = 1; j < k; j++) out.push({ x: f.c.x + f.r * Math.cos(a1 + (da * j) / k), y: f.c.y + f.r * Math.sin(a1 + (da * j) / k) });
   return [f.t1, ...out, f.t2];
 }
+
+/** A polygon with the corners at `at` rounded to radius r (pacxio's `_rounded`; the arcs within 0.02 of a circle). */
+export function roundAt(poly: P2[], at: number[], r: number): P2[] {
+  if (!(r > 0)) return poly;
+  const fs = fillets(poly.map((q, i) => (at.includes(i) ? { ...q, curve: 'round', r } : q)), 0);
+  return poly.flatMap((q, i) => (fs[i] ? arcPoints(fs[i]!) : [q]));
+}

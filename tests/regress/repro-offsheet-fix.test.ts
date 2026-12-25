@@ -26,7 +26,7 @@ describe('repro: offSheet fix', () => {
     expect(validate(d).filter((i) => ['val.offSheet', 'val.tooBig', 'val.tooBigGrain'].includes(i.key))).toEqual([]);
   });
   it('a card tray net too big either way shrinks uniformly until it fits', () => {
-    const d = createDesign(MATERIALS[0]); // card, sheet 500 x 300
+    const d = createDesign({ ...MATERIALS[0], sheetW: 500, sheetH: 300 }); // card, sheet 500 x 300 (its default until 24 December 2026)
     const b = addRootPanel(d, 0, 0, 400, 300);
     addTray(d, b, 60);
     const big = validate(d).find((i) => i.key === 'val.tooBig')!;

@@ -16,7 +16,7 @@ import { bendOf, flatK, matOf, tOf } from './materials';
 import { v3add, v3dot, v3mul, v3norm, v3sub, v3cross } from '../geom/v3';
 import { bandPattern, type BandPattern } from './bendPatterns';
 import polygonClipping from 'polygon-clipping';
-import { wingBand } from './wings';
+import { wingBand, wingBands } from './wings';
 
 type C2 = { x: number; y: number };
 
@@ -340,4 +340,14 @@ function ringArea(r: [number, number][]): number {
   let s = 0;
   for (let i = 0; i < r.length; i++) s += r[i][0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * r[i][1];
   return s / 2;
+}
+
+/** Boards whose bends are kiss-scored (milestone 66): their piece is cut with the band's inside face up. */
+export function kissPanels(d: Design): Set<string> {
+  const out = new Set<string>();
+  for (const c of Object.values(d.connections)) {
+    const bs = c.wing ? wingBands(d, c) : [bandOf(d, c)].filter((b): b is NonNullable<typeof b> => !!b);
+    if (bs.some((b) => b.pattern.id === 'kiss')) out.add(bs[0].parent);
+  }
+  return out;
 }

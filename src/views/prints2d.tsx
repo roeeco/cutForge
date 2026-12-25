@@ -13,10 +13,18 @@ import { selectPrint, useStore } from '../store/store';
 type ToSvg = (panelId: string, p: P2) => P2;
 type ToLocal = (panelId: string, p: P2) => P2;
 
-const OPACITY = 0.62, BACK_OPACITY = 0.32;
+const OPACITY = 0.62, BACK_OPACITY = 0.45;
+
+/** What stands for a printed picture this browser does not have (cut and print: pictures are kept locally). */
+export const PrintMissing = () => (
+  <pattern id="print-missing" width="0.08" height="0.08" patternUnits="userSpaceOnUse">
+    <rect width="0.08" height="0.08" fill="#00000012" />
+    <line x1="0" y1="0" x2="0.08" y2="0.08" stroke="#00000030" strokeWidth="0.01" />
+  </pattern>
+);
 
 /** The prints of one placed copy, cut to its outline (`contours`: the copy's own, in SVG through `pathOf`). */
-export function PlanPrints(props: { d: Design; copyKey: string; panels: NetPanel[]; contours: { op: string; contour: Contour }[]; pathOf: (c: Contour) => string; toSvg: ToSvg }) {
+export function PlanPrints(props: { d: Design; copyKey: string; panels: NetPanel[]; contours: { op: string; contour: Contour }[]; pathOf: (c: Contour) => string; toSvg: ToSvg; /** The picture picked, where the plan has its own way to show it (the optimised dieline's). */ onPick?: (print: Print, panelId: string) => void; /** The one drawn whole there. */ whole?: string | null }) {
   const { d, panels } = props;
   const on = useStore((s) => s.viewPrefs.printsPlan !== false);
   const selPanel = useStore((s) => (s.selection?.kind === 'panel' && !s.selection.ids?.length ? s.selection.id : null));
@@ -33,12 +41,12 @@ export function PlanPrints(props: { d: Design; copyKey: string; panels: NetPanel
         </clipPath>
       </defs>
       {items.map(({ panelId, print, mirror }) => {
-        const pick = selPanel === panelId || (!!printSel && items.some((x) => x.print.id === printSel));
-        const img = <PlanImage key={`${panelId}/${print.id}`} print={print} panelId={panelId} mirror={mirror} toSvg={props.toSvg} clip={`url(#${clipId})`} pick={pick} sel={printSel === print.id} />;
+        const pick = selPanel === panelId || (!!printSel && items.some((x) => (x.print.of ?? x.print.id) === printSel));
+        const img = <PlanImage key={`${panelId}/${print.id}`} print={print} panelId={panelId} mirror={mirror} toSvg={props.toSvg} clip={`url(#${clipId})`} pick={pick} sel={(props.whole ?? printSel) === print.id} onPick={() => (props.onPick ? props.onPick(print, panelId) : selectPrint(print.id))} />;
         if (!print.only) return img;
         // kept to its own board: cut to the board's outline too
         const bId = `${clipId}-${print.id.replace(/[^\w-]/g, '_')}`;
-        const bd = boardRings(d, panelId)
+        const bd = (print.within ?? boardRings(d, panelId))
           .map((r) => r.map((q) => props.toSvg(panelId, q)))
           .map((r) => `M${r.map((q) => `${q.x} ${q.y}`).join('L')}Z`)
           .join(' ');
@@ -61,14 +69,14 @@ function matrixOf(print: Print, mirror: boolean, panelId: string, toSvg: ToSvg) 
   return `matrix(${imageMatrix(tl, tr, bl).join(' ')})`;
 }
 
-function PlanImage({ print, panelId, mirror, toSvg, clip, pick, sel }: { print: Print; panelId: string; mirror: boolean; toSvg: ToSvg; clip: string; pick: boolean; sel: boolean }) {
+function PlanImage({ print, panelId, mirror, toSvg, clip, pick, sel, onPick }: { print: Print; panelId: string; mirror: boolean; toSvg: ToSvg; clip: string; pick: boolean; sel: boolean; onPick: () => void }) {
   const pv = usePreview(print.image);
   const m = matrixOf(print, mirror, panelId, toSvg);
   const back = print.face === 'back';
   const onDown = (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;
     ev.stopPropagation();
-    selectPrint(print.id);
+    onPick();
   };
   const missing = pv === 'missing' || !pv;
   return (

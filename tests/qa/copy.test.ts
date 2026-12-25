@@ -19,7 +19,7 @@ export function hedgedPlurals(): string[] {
  * is followed by a word (not a unit or "of"), and it is fine when a sibling key ends in `one` / `.one` / `1`.
  */
 export function countsWithoutSingular(): string[] {
-  const counts = keys.filter((k) => /\{n\} (?!mm\b|%|of\b|M3\b)[a-z]/i.test(en[k]));
+  const counts = keys.filter((k) => /\{n\} (?!mm\b|cm²|%|of\b|per\b|M3\b)[a-z]/i.test(en[k]));
   const stem = (k: string) => k.replace(/\.(many|other|n|plural)$|(Many|Other)$/, '');
   const hasOne = (k: string) => keys.some((x) => x !== k && x.startsWith(stem(k)) && /(\.one|One|1)$/.test(x));
   return counts.filter((k) => !hasOne(k)).sort();

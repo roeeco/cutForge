@@ -2,6 +2,7 @@
 import { HANGER, TEAR } from './cartonRules';
 import { planWings, reconcileWings } from './wings';
 import { autoFlap } from './seams';
+import { strongFlaps } from './strongFlaps';
 import { closureCovers, closureOf, reachFor, reconcileClosures } from './closures';
 import { endSpec, fitTopLids, planOpenTrays, reconcileHangers, reconcileTearStrips, reconcileTopLids, trayRing } from './cartons';
 // from the store) and mutates it. `solve` re-derives everything that is
@@ -81,6 +82,7 @@ export function createDesign(material: MaterialProfile = DEFAULT_MATERIAL): Desi
     trays: {},
     sheetSpacing: 3,
     sheetMargin: 5,
+    strongFlaps: true,
   };
 }
 
@@ -130,6 +132,8 @@ export function solve(d: Design) {
     settle(d);
     refreshAutoFlaps(d);
   }
+  // the glue flaps strong where nothing is in the way, once every joint is where it is
+  strongFlaps(d);
 }
 
 function settle(d: Design) {
@@ -447,9 +451,11 @@ function solveOnce(d: Design) {
   reconcileClosures(d);
   // the dividers' joints are planned afresh (DIVIDER_JOINTS_PLAN.md): the boards may have moved
   resetDividerPlans(d as Design);
+  const floors = new Set(Object.values(d.trays).filter((t) => t.base === 'open' && t.net?.through).map((t) => t.baseId));
   for (const c of Object.values(d.connections)) {
     // construction panels are never joined: their connections carry no joint
-    if (guides.has(c.a.panelId) || guides.has(c.b.panelId)) {
+    // (but a divider's foot in a bottom of flaps is one: its slots go through them)
+    if (guides.has(c.a.panelId) || (guides.has(c.b.panelId) && !(floors.has(c.b.panelId) && dividerRole(d as Design, c as Connection)?.foot))) {
       delete c.geom;
       c.broken = false;
       delete c.thin;
@@ -2497,6 +2503,7 @@ export function updateDetail(d: Design, detailId: string, patch: Partial<Pick<De
   if (dt.r !== undefined) dt.r = Math.max(0, Math.min(dt.r, dt.w / 2, dt.h / 2));
   // only a Cut goes through
   if (dt.op !== 'cut' || !dt.through) delete dt.through;
+  if (!dt.through) delete dt.spare;
   // a kept outline graph follows the new size (milestone 104)
   if (patch.w !== undefined || patch.h !== undefined) fitShapeSketch(dt);
   // a part stretched by its box is a plain shape from now on (milestone 183): its sizes no longer draw it
@@ -2752,7 +2759,7 @@ export function applyJointChoices(d: Design) {
   }
 }
 
-export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | 'flap' | 'foldDir' | 'crease' | 'angle' | 'offset' | 'dir' | 'tabLen' | 'lockDepth'>> & {
+export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | 'flap' | 'flapSquare' | 'foldDir' | 'crease' | 'angle' | 'offset' | 'dir' | 'tabLen' | 'lockDepth'>> & {
   /** A fold's inner bend radius (milestone 63); null: the material's default (a crease, or plywood's living hinge). */
   radius?: number | null;
   /** A band's pattern and density (milestone 63); null: automatic. */
@@ -2785,6 +2792,10 @@ export function setConnection(d: Design, connectionId: string, patch: ConnPatch)
   if (patch.fingers !== undefined) c.fingers = patch.fingers === null ? null : Math.max(3, Math.round(patch.fingers) | 1);
   if (patch.tabs !== undefined) c.tabs = patch.tabs === null ? null : Math.max(1, Math.round(patch.tabs));
   if (patch.flap !== undefined) c.flap = patch.flap === null ? null : Math.max(3, patch.flap);
+  if ('flapSquare' in patch) {
+    if (patch.flapSquare === undefined) delete c.flapSquare;
+    else c.flapSquare = patch.flapSquare;
+  }
   if (patch.foldDir) c.foldDir = patch.foldDir;
   // how a crease is cut (milestone 85): an explicit undefined is automatic again
   if ('crease' in patch) {

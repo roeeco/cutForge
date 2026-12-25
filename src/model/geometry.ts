@@ -1,21 +1,22 @@
 // Derived 2D geometry: manufactured panel outlines (joints applied) and details.
 import type { Design, Detail, Notch, P2, Panel } from './types';
 import type { Contour, Vec2, Xform2 } from '../geom/types';
-import { circleContour, polygonContour, rectContour, roundedRectContour, xformContour } from '../geom/vec';
+import { circleContour, flattenContour, polygonContour, rectContour, roundedRectContour, xformContour } from '../geom/vec';
 import { outlineText } from '../text/outline';
 import type { FontId } from '../text/fonts';
 import { findEdge, panelEdges, segDir, segInward, segLength, type EdgeSeg } from './edges';
-import { normalizeNotches } from './seams';
+import { affine2, normalizeNotches, offsetConvex } from './seams';
 // the own outline (Add/Cut shapes) feeds the edge layer
-import './outline';
-import { edgeFeatures } from './edgeFeatures';
+import { holeCuts } from './outline';
+import { edgeFeatures, flapGeom, flapIsFlat } from './edgeFeatures';
 import { stackPolys } from './stack';
 import { stackTabHole, stackTabPolys } from './stackTab';
 import { isPiece } from './parts';
 export { edgeFlapGeom, flapOn } from './edgeFeatures';
 import { memo } from './derived';
-import type { Polygon } from 'polygon-clipping';
-import { safeDifference, safeUnion } from '../geom/clip';
+import { throughRegions } from './through';
+import type { Pair, Polygon } from 'polygon-clipping';
+import { safeDifference, safeIntersection, safeUnion } from '../geom/clip';
 import { polygonArea } from '../geom/vec';
 
 export type { Notch };
@@ -64,6 +65,8 @@ function notchesFrom(p: Panel, list: { edge: string; notches: Notch[] }[]): Reco
 export type PanelExtras = { holes: P2[][]; adds: P2[][]; scores: { a: P2; b: P2; toward?: 1 | -1 }[]; cuts: P2[][]; linerHoles: P2[][]; lines: { a: P2; b: P2 }[]; paths: { pts: P2[]; closed: boolean }[] };
 const noExtras = (): PanelExtras => ({ holes: [], adds: [], scores: [], cuts: [], linerHoles: [], lines: [], paths: [] });
 
+const ringOf = (ps: P2[]): Pair[] => ps.map((q): Pair => [q.x, q.y]);
+
 /** Every panel's slots, flaps, scores, cuts and open cut lines, from one pass over the fold-overs and connections. */
 export function extrasByPanel(d: Design, only?: string): Map<string, PanelExtras> {
   const out = new Map<string, PanelExtras>();
@@ -108,6 +111,18 @@ export function extrasByPanel(d: Design, only?: string): Map<string, PanelExtras
     for (const l of c.geom.lines ?? []) if (want(l.panelId)) at(l.panelId).lines.push(l);
     for (const q of c.geom.cutPaths ?? []) if (want(q.panelId)) at(q.panelId).paths.push({ pts: q.pts, closed: q.closed });
   }
+  // a bottom of flaps: what is cut in the base goes through each flap where it lies over it
+  for (const c of Object.values(d.connections))
+    for (const f of c.geom?.floor ?? []) {
+      if (!want(f.panelId)) continue;
+      const base = d.panels[f.base], onto = base && affine2(f.on[0], f.on[1], f.on[2], f.poly[0], f.poly[1], f.poly[2]);
+      if (!onto) continue;
+      const cut = [...holeCuts(base).flatMap((h) => h.contours.map((q) => flattenContour(q, 0.05))), ...throughRegions(d, f.base)];
+      for (const o of Object.values(d.connections)) for (const h of [...(o.geom?.holes ?? []), ...(o.geom?.cuts ?? [])]) if (h.panelId === f.base) cut.push(h.poly);
+      // (a hair past the flap's edges, so that a slot across one leaves no sliver)
+      const area = polygonArea(f.poly), flap = offsetConvex(area < 0 ? [...f.poly].reverse() : f.poly, 0.05);
+      for (const q of cut) for (const pg of safeIntersection([[ringOf(q.map(onto))]], [[ringOf(flap)]])) at(f.panelId).cuts.push(pg[0].slice(0, -1).map(([x, y]: Pair) => ({ x, y })));
+    }
   return out;
 }
 
@@ -116,6 +131,20 @@ export function panelExtras(d: Design, p: Panel): PanelExtras {
   const x = Object.isFrozen(d) ? memo(d, 'extras', () => extrasByPanel(d)).get(p.id) : extrasByPanel(d, p.id).get(p.id);
   // fresh arrays: callers may add to them
   return x ? { holes: [...x.holes], adds: [...x.adds], scores: [...x.scores], cuts: [...x.cuts], linerHoles: [...x.linerHoles], lines: [...x.lines], paths: [...x.paths] } : noExtras();
+}
+
+/**
+ * What is added to a board in its own plane: joint additions that are not folded (a locking tab's barbs), plain flaps on
+ * free edges, stacking feet and tongues. Folded flaps are no part of the board as the model has it.
+ */
+export function flatAdds(d: Design, p: Panel): { joint: P2[][]; stack: P2[][] } {
+  const joint: P2[][] = [];
+  for (const c of Object.values(d.connections)) for (const a of c.geom?.adds ?? []) if (a.flat && a.panelId === p.id) joint.push(a.poly);
+  for (const f of p.edgeFlaps ?? []) {
+    const a = flapIsFlat(d, p, f) ? flapGeom(d, p, f)?.adds[0] : undefined;
+    if (a) joint.push(a);
+  }
+  return { joint, stack: [...(p.stack ? stackPolys(p) : []), ...stackTabPolys(p)] };
 }
 
 const EPS = 1e-7;

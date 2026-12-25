@@ -4,51 +4,25 @@
 // three corners only (not the bottom-right), so the sheet's way round is plain.
 import type { Contour, TaggedContour } from '../geom/types';
 import type { P2 } from '../model/types';
-import { flattenContour, pointInPolygon } from '../geom/vec';
+import { flattenContour } from '../geom/vec';
+import { MARK_ARM, MARK_INSET, MARK_R, markPlaces } from '../model/marks';
 import { imageMatrix } from '../model/prints';
 import type { PreparedSheet, SheetPrint } from './prepare';
 import { contourPathD, fmt } from './svg';
 
-/** A mark's ring radius and arm length from its centre (mm). */
-export const MARK_R = 4, MARK_ARM = 7;
-/** How clear of every piece a mark stands, and how far in from the sheet's edge its centre is at least (mm). */
-const MARK_CLEAR = MARK_ARM + 3, MARK_INSET = MARK_ARM + 1, STEP = 2;
+export { MARK_ARM, MARK_R };
 
 /**
  * The marks of a sheet with prints (none without), sheet mm, y up: the free places nearest the sheet's top-left,
- * top-right and bottom-left corners, each at least MARK_CLEAR from every piece. Where the sheet has no free place for
+ * top-right and bottom-left corners, each clear of every piece (`markPlaces`). Where the sheet has no free place for
  * one, it stands in its corner regardless.
  */
 export function registrationMarks(sheet: PreparedSheet): P2[] {
-  const inset = sheet.registrationInset ?? MARK_INSET;
-  if (!sheet.prints?.length) return [];
+  const inset = sheet.registrationInset ?? MARK_INSET, { w, h } = sheet;
+  if (!sheet.prints?.length || w < 2 * inset || h < 2 * inset) return [];
   const polys = sheet.contours.filter((c) => c.role === 'outer' && c.contour.closed).map((c) => flattenContour(c.contour, 0.5));
-  const boxes = polys.map((q) => ({ x0: Math.min(...q.map((p) => p.x)) - MARK_CLEAR, y0: Math.min(...q.map((p) => p.y)) - MARK_CLEAR, x1: Math.max(...q.map((p) => p.x)) + MARK_CLEAR, y1: Math.max(...q.map((p) => p.y)) + MARK_CLEAR }));
-  const free = (m: P2) =>
-    polys.every((q, i) => {
-      const b = boxes[i];
-      if (m.x < b.x0 || m.x > b.x1 || m.y < b.y0 || m.y > b.y1) return true;
-      if (pointInPolygon(m, q)) return false;
-      return q.every((a, k) => distToSeg(m, a, q[(k + 1) % q.length]) >= MARK_CLEAR);
-    });
-  const xs: number[] = [], ys: number[] = [];
-  for (let x = inset; x <= sheet.w - inset + 1e-9; x += STEP) xs.push(x);
-  for (let y = inset; y <= sheet.h - inset + 1e-9; y += STEP) ys.push(y);
-  if (!xs.length || !ys.length) return [];
-  const near = (corner: P2): P2 => {
-    // the places in order of their distance from the corner, nearest first
-    const cands: P2[] = [];
-    for (const x of xs) for (const y of ys) cands.push({ x, y });
-    cands.sort((a, b) => Math.hypot(a.x - corner.x, a.y - corner.y) - Math.hypot(b.x - corner.x, b.y - corner.y));
-    return cands.find(free) ?? { x: Math.min(Math.max(corner.x, inset), sheet.w - inset), y: Math.min(Math.max(corner.y, inset), sheet.h - inset) };
-  };
-  return [near({ x: 0, y: sheet.h }), near({ x: sheet.w, y: sheet.h }), near({ x: 0, y: 0 })];
-}
-
-function distToSeg(p: P2, a: P2, b: P2): number {
-  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-  const t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  const corners = [{ x: inset, y: h - inset }, { x: w - inset, y: h - inset }, { x: inset, y: inset }];
+  return markPlaces(polys, w, h, inset).map((m, i) => m ?? corners[i]);
 }
 
 /** A mark as outlines: its ring (two half arcs, a circle in DXF) and its cross. */

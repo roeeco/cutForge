@@ -1,5 +1,6 @@
 // Inspector sections for a panel's connections, open seams, dividers and clear sizes.
 import { flapWhy, flapWidth } from '../model/jointDefaults';
+import { canSquare } from '../model/strongFlaps';
 import { useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { NumField, Segmented, Stepper } from './NumField';
@@ -138,6 +139,15 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
       )}
       {c.kind === 'pins' && <PinHinge c={c} />}
       {c.kind === 'glue' && <NumField label={t('conn.flap')} value={flapWidth(d, c)} unit={mm} min={3} max={100} onCommit={(v) => apply((x) => setConnection(x, c.id, { flap: v }))} />}
+      {d.strongFlaps && canSquare(d, c) && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={c.flapSquare !== false} onChange={(e) => apply((x) => setConnection(x, c.id, { flapSquare: e.target.checked ? undefined : false }))} data-testid="conn-strong" />
+            {t('conn.strong')}
+          </label>
+          {c.flapSquare === undefined && c.geom?.square !== 'all' && <p className="note" data-testid="conn-strong-why">{t(c.geom?.square ? 'conn.strongSome' : 'conn.strongWhy')}</p>}
+        </>
+      )}
       {c.kind === 'glue' && flapWhy(d, c) && <p className="note" data-testid="conn-flap-why">{t(flapWhy(d, c) as MsgKey)}</p>}
       {c.kind === 'glue' && heldBy(d, c) && <p className="note" data-testid="conn-held">{t('conn.held', { wall: panelLabel(d, heldBy(d, c)!, t) })}</p>}
       <DividerJointNote d={d} c={c} kinds={kinds} />

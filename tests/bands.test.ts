@@ -91,7 +91,8 @@ describe('the band of a fold with a radius', () => {
   });
 
   it('card at radius 8 on a box too big for one sheet: cut in two so it fits, not left whole and too big', () => {
-    const { d } = lidBox(CARD, 8);
+    // on card's sheet before 24 December 2026 (the 688 × 488 one holds it whole)
+    const { d } = lidBox({ ...CARD, sheetW: 500, sheetH: 300 }, 8);
     expect(buildPieces(d)).toHaveLength(2);
     expect(validate(d).map((i) => i.key)).not.toContain('val.tooBig');
   });

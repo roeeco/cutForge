@@ -73,12 +73,49 @@ test('submit to class, teacher batches, downloads and marks as cut', async ({ br
   await row('נועה כהן').getByTestId('sub-select').check();
   await page.getByTestId('batch').click();
   await expect(page.getByTestId('batch-ready')).toBeVisible();
+  // NESTING_PLAN.md N6: what the class leaves is cut to rectangles, and kept in the teacher's own list
+  const before = await page.getByTestId('left-row').count();
+  await page.getByTestId('batch-cut-leftovers').check();
+  await expect(page.getByTestId('batch-left')).toBeVisible();
+  const leaves = (await page.getByTestId('batch-left').textContent())!.match(/\d+ × \d+/g)?.length ?? 0;
+  await page.screenshot({ path: test.info().outputPath('batch-left.png'), fullPage: true });
   const dl = page.waitForEvent('download');
   await page.getByTestId('batch-svg').click();
   const svg = readFileSync((await (await dl).path())!, 'utf8');
   expect(svg).toMatch(/id="GUIDE/);
   expect(svg).toMatch(/id="CUT/);
   expect(svg).not.toMatch(/<text/);
+  expect(/id="LEFTOVER/.test(svg)).toBe(leaves > 0);
+  await expect(page.getByTestId('left-row')).toHaveCount(before + leaves);
+
+  // KITS_PLAN.md: the same two as kits, each in a frame of its own, with the sizes the teacher sets
+  await expect(page.getByTestId('batch-loose')).toContainText(/\d+ sheet/);
+  await page.getByTestId('batch-kits').click();
+  await expect(page.getByTestId('batch-sum')).toContainText('2 kits');
+  await expect(page.getByTestId('batch-kits')).toContainText(/\d+ sheet/);
+  await expect(page.getByTestId('batch-sheets').locator('img').first()).toBeVisible();
+  const kitFile = async () => {
+    const d = page.waitForEvent('download');
+    await page.getByTestId('batch-svg').click();
+    const f = await d;
+    expect(f.suggestedFilename()).toMatch(/^kits-/);
+    return readFileSync((await f.path())!, 'utf8');
+  };
+  const usual = await kitFile();
+  expect(usual).toMatch(/id="LEFTOVER/);
+  await expect(page.getByTestId('kit-reset')).toHaveCount(0);
+  await page.getByTestId('kit-tab').fill('2');
+  await page.getByTestId('kit-tab').press('Enter');
+  await page.getByTestId('kit-frame').fill('14');
+  await page.getByTestId('kit-frame').press('Enter');
+  await expect(page.getByTestId('kit-reset')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('kits.png'), fullPage: true });
+  expect(await kitFile()).not.toBe(usual);
+  await page.getByTestId('kit-reset').click();
+  await expect(page.getByTestId('kit-reset')).toHaveCount(0);
+  expect(await kitFile()).toBe(usual);
+  await page.getByTestId('batch-loose').click();
+  await expect(page.getByTestId('batch-sum')).toContainText('green guide layer');
 
   // mark both as cut
   await page.getByTestId('batch-mark-cut').click();

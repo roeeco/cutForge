@@ -3871,10 +3871,10 @@ the settings card after Start next; short names later).
 ## Remaining limitations (whole project)
 - LightBurn colour/layer mapping follows LightBurn's documented palette but was not imported into LightBurn itself here; please check on the classroom machine. Fit claims also need a calibration test cut on scrap.
 - Text is single-line without kerning; cut-through text has no stencil bridges (flagged instead).
-- Packing is bounding-box based until *Nest* is pressed (true-shape raster nesting, milestone 69).
+- Every layout is nested by true shape, or left in rows where that gains nothing (NESTING_PLAN.md N1, N3). Class batches and whole projects are still nested on the main thread.
 - Bands (folds with a radius, rounded corners, round boxes) carry no shapes or text yet; a band is never cut to fit a sheet. (Milestone 65 planned shapes on a round box's wall; not done.)
 - Corrugated: the automatic bend pattern can choose Smooth for a bend that lies across the flutes on the sheet; the export check flags it and its Fix (per corner) perforates it.
-- Nesting and *Save material* run on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
+- *Use less board* runs on the main thread. A plywood board longer than its sheet is split across with puzzle keys only when asked (*Split with keys*, milestone 184); card and corrugated boards, and boards folded in a net, are not.
 - Pattern spacings, slit factors and the snap-lock bottom's proportions are starting values until cut on the school's materials.
 - Multiple selection covers shapes, not whole panels; box selection is 2D-only.
 - Half-laps are detected for upright panels only. (A grown panel can now stand on part of an edge, milestone 19.)
@@ -3979,6 +3979,60 @@ Verification for the first release included English and Hebrew catalog checks, o
 - Measures on the 3D stage are drawn from the edges they are of.
 - 23 December: *Solid* or *Hole* of a made 3D shape is on its card too (`tests/e2e/shapes-pick.spec.ts`).
 
+## The laser's sheet, and designs sharing sheets by shape (24 December 2026, `OPTIMISE_PLAN.md` O0) ✅
+- Card and corrugated start on 688 × 488 mm, now the largest sheet too; saved designs keep theirs.
+- *Cut the whole project* and the class download fit pieces into each other by their true shape: `tests/sharedSheets.test.ts` (twelve tall boxes take 3 sheets, not 6).
+- The packages *Optimise* will be measured on: 128 designs made from blank and what each takes today (`tests/customPackages.test.ts`).
+
+## *Optimise*: a second dieline, the design left alone (24 December 2026, `OPTIMISE_PLAN.md` O1a) ✅
+- *Optimise* on the box's card and in the Cut step, for card and corrugated: the original and the optimised dieline at one scale, and the optimised one folded. The first form is the strip: one glue flap, not four, with a slotted or snap-lock bottom.
+- A switch over the flat view, *Original* · *Optimised*: what is chosen is what is cut, in the download, the checks, the project and the class hand-in. The 3D design never changes; the optimised dieline follows every edit.
+- What the strip cannot hold yet (lids, dividers, a shape in the bottom, added boards, rounded folds, other outlines) is named, and the original is cut.
+- `src/templates/optimise.ts`, `tests/optimise.test.ts` (on all 128 packages from blank), `tests/e2e/optimise.spec.ts`.
+- Pull request 14 is brought in: *Fit closer* keeps kiss-scored pieces apart in the cut file. Its nester and the shared sheets' faster one are now one (`src/model/nest.ts`).
+
+## *Optimise* for every design from blank (24 December 2026, `OPTIMISE_PLAN.md` O1b) ✅
+- Lids, dividers, headers, windows in the bottom, other outlines and two boxes now get an optimised dieline: the strip (one glue flap), or the bottom in one piece (two). On the 128 packages from blank, 745 glue flaps become 323.
+- The card lets the student pick the form where both hold the design, and says what stands loose and what stands in slots.
+- An edit the chosen form cannot hold is cut in the other one, with the reason over the flat view.
+- `src/templates/optimise.ts`, `src/model/flatnet.ts`; `tests/optimise.test.ts`, `tests/optimiseEdits.test.ts`, `tests/e2e/optimise.spec.ts`.
+
+## *Optimise*, the rest of the plan (24 December 2026, `OPTIMISE_PLAN.md` O2 to O6) ✅
+- Dividers, windows in the bottom and L-shaped or many-sided boxes are strips too, and boxes too long for the sheet two half strips: on the 128 packages from blank, 745 glue flaps become 264.
+- *Stronger* beside *Optimise*: longer flaps and an overlapping bottom, each with its price, for up to 15% more board and no more sheets, flaps or parts.
+- *Optimise all* designs of a project together, in the download and in the result: twelve boxes from 3 sheets to 2.
+- A line offers a form that an edit made the better one; a hinged lid is offered in place of a loose one, as an edit.
+- *Fit closer* in place of *Use less board*.
+- `src/templates/optimise.ts`, `stronger.ts`, `optimiseProject.ts`, `src/ui/OptimiseDialog.tsx`, `ProjectOptimise.tsx`, `LidOffer.tsx`; `tests/optimiseMore.test.ts`, `tests/optimise.test.ts`, `tests/e2e/optimise.spec.ts`, `tests/e2e/library.spec.ts`.
+- Not built: two dividers as one folded piece, folded rims, double walls. Not done: the cardboard tests in class.
+
+## Nesting: class batches, the true spacing, mirrored parts (24 December 2026) ✅
+- N1 of `NESTING_PLAN.md`: class batches and whole projects are nested by true shape (43 sheets to 39 on eight class sets); nested parts are as far apart as asked; kiss-scored parts, mirrored in the file, no longer overlap there; names stay on their own part (`src/model/nest.ts`, `src/export/batch.ts`, `src/export/label.ts`, `tests/nest.test.ts`).
+- N3: nested without asking, in the cut plan, the counts and the files (`src/model/layout.ts`, `src/ui/useLayout.ts`, `src/model/nest.worker.ts`, `tests/layout.test.ts`, `tests/e2e/split.spec.ts`); a part moved by hand stays, and so do the others; *Nest* is gone.
+- N6: leftovers of 200 × 150 mm or more cut to rectangles on their own last layer, marked, kept in a list and cut from first (`src/model/leftovers.ts`, `src/model/sheets.ts`, `src/export/leftovers.ts`, `src/store/leftovers.ts`, `src/ui/Leftovers.tsx`, `tests/leftovers.test.ts`, `tests/e2e/leftovers.spec.ts`).
+- N4: *Fill the sheet*, the most copies or whole sets on the sheets a design takes already (`src/model/fill.ts`, `src/model/marks.ts`, `src/ui/useFill.ts`, `tests/fill.test.ts`, `tests/e2e/fill.spec.ts`); the bounding-box packer no longer slows down with hundreds of pieces.
+- Open: N2, N5 (a longer search, better moving by hand). Not cut on stock.
+
+## *Optimise* after the owner's tests, and cuts through the whole design (24 December 2026) ✅
+- The nesting branch is merged. Every edge a design joins stays joined in both optimised forms (FEFCO strip, glue flaps); no loose walls, glued feet or tabs. This replaces what the *Optimise* entries above say of taped bottoms, feet that stand loose, and *Fit closer*.
+- Walls of different heights and sloped walls, raised one by one from blank, become a strip: the owner's box from 4 glue flaps to 1. On the 144 packages from blank 793 glue flaps become 423, and 583 become 224 on the 105 that are strips.
+- Dividers' ends have their glue flaps back in both forms, and stand on a level bottom.
+- *Cut through all* cuts the same in the plan as in 3D, and lists the boards it goes through, each with a box (`src/model/through.ts`, `src/ui/ThroughBoards.tsx`, `tests/throughNet.test.ts`, `tests/e2e/through.spec.ts`).
+- Open: no strip for other outlines; nothing cut and folded in real board yet.
+
+## Class kits (25 December 2026, `KITS_PLAN.md`) ✅
+- *A kit for each student* in the teacher's batch: each design's parts in one frame with the student's name, held by tabs, the frames touching on the sheets and cut last. Tab width, tab spacing and frame width can be changed for each board; the sheets are pictured before the download.
+- `src/export/kits.ts`, `src/export/bridges.ts` (`tabbed`), `src/export/batch.ts`, `src/teacher/Kits.tsx`; `tests/kits.test.ts`, `tests/e2e/classroom.spec.ts`.
+- Not cut on stock yet.
+
+## Strong glue flaps, and plywood's kerf (25 December 2026, `STRONG_FLAPS.md`) ✅
+- Glue flaps have square ends in the design itself, not only after *Optimise*. An end whose corner would meet another flap, a board, a fold, a hole or a part beside it on the sheet stays cut back, the other is square. Free corners are rounded a little (3 mm at most). A switch in the design settings (off on designs saved before) and one on each joint's card.
+- `src/model/strongFlaps.ts`, the last step of `solve`; `tests/strongFlaps.test.ts`, `tests/e2e/strong-flaps.spec.ts`. On the 144 packages from blank: no new warning, no overlap.
+- Plywood's default kerf is 0.25 mm at every thickness (it was 0.15 at 3 mm, more on thicker board). Designs keep the kerf they were saved with.
+- Merged with the hoop, joint pictures, angled walls and pin hinge (25 December): *Optimise* reads a box raised by hand, whose walls now say so (`slant`), and one with a glue flap kept regular; both were refused (`tests/optimiseHandBuilt.test.ts`).
+- Found on the way: on 4 mm corrugated a stacking tray's feet lay on its bottom in the flat net for one wall, because a failed overlap test was taken for no overlap (`netOverlaps`).
+- Not cut on stock yet.
+
 ## A grown wall bends by a hoop round its hinge (25 December 2026) ✅
 - The turning hoop of Build from shapes, on the hinge of a selected grown wall, with every job; it stops at the board and the floor and says why (DECISIONS.md; `tests/hingeHoop.test.ts`, `tests/e2e/wall-hoop.spec.ts`). The card has the angle as a figure in place of the dial.
 
@@ -3993,3 +4047,11 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## A pin hinge between two plywood boards (25 December 2026) ✅
 - *Pin hinge* in the joint menu of a plywood board with a wall at each side: the board turns on its own pins, *Integrated* (sunk between the walls) or *Exposed* (over them, with ears), and its other edges come free (DECISIONS.md; `tests/pinJoint.test.ts`: a lid and a wall, both ways, on 3 and 6 mm, opened from 90° to 180° and checked in 3D that no board runs into another).
 - To test-cut: a small box with an *Integrated* lid and one with an *Exposed* one on 3 mm plywood: do the pins turn freely without rattling, does the foot clear the back wall, and do the ears hold?
+
+## Two ways to move, set on the stage (25 December 2026) ✅
+- *Make it move* on a board's card is two moving pictures, *Turns* and *Slides*. Everything else is set on the stage with *Move*, *Turn* and *Size* (DECISIONS.md; `src/model/moving.ts`, `src/views/motionStage.tsx`, `src/ui/MotionUI.tsx`; `tests/moving.test.ts`, `tests/e2e/motion-pivot.spec.ts`).
+- To test-cut: a slider in a slot at 45° and a turning arm, on card, corrugated and 3 mm plywood: do they move freely without rattling?
+
+## Pictures on every dieline (25 December 2026) ✅
+- *Picture* on the Workshop's rail, *Pictures* as its own section on the card, outside of a box by default, and carried to the optimised dieline (DECISIONS.md; `src/model/carryPrints.ts`, `src/ui/insertPicture.ts`; `tests/carryPrints.test.ts`, `tests/e2e/pictures.spec.ts`).
+- To test: print and cut one optimised box with a picture over all of it: does it meet at the folds and at the glued corner?

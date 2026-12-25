@@ -266,6 +266,7 @@ export function fixFlatNets(d: Design, again: (d: Design) => void) {
     if (t.fixes || t.fixPlan) had = true;
     delete t.fixes;
     delete t.fixPlan;
+    if (t.net) (t.fixPlan = { hinge: { ...t.net.hinge } }), (had = true);
   }
   if (!trays.some((t) => fixable(d, t))) {
     if (had) again(d);

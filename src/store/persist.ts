@@ -4,7 +4,7 @@
 // open design's id. Before milestone 86 there was one design under
 // `kv/current-design`: it is moved into the library once and then left alone.
 // Failures never throw into the editor.
-import type { Design } from '../model/types';
+import type { Design, DielineChoice } from '../model/types';
 import type { SavedPreset } from '../templates/custom';
 
 const DB = 'cutforge', KV = 'kv', DESIGNS = 'designs', META = 'meta';
@@ -159,6 +159,21 @@ export async function renameDesign(id: string, name: string): Promise<void> {
     if (d) t.objectStore(DESIGNS).put({ ...d, name }, id);
     if (m) t.objectStore(META).put({ ...m, name }, id);
   });
+}
+
+/** Set which dieline is cut for designs in the library, without opening them; gives back what each had. */
+export async function setDielines(choices: Map<string, DielineChoice | null>): Promise<Map<string, DielineChoice | null>> {
+  const had = new Map<string, DielineChoice | null>();
+  await tx([DESIGNS], 'readwrite', async (t) => {
+    for (const [id, choice] of choices) {
+      const d = await get<Design>(t, DESIGNS, id);
+      if (!d) continue;
+      had.set(id, d.dieline ?? null);
+      const { dieline: _was, ...rest } = d;
+      t.objectStore(DESIGNS).put(choice ? { ...rest, dieline: choice } : rest, id);
+    }
+  });
+  return had;
 }
 
 // ---------------------------------------------------------------------------

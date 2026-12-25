@@ -29,7 +29,7 @@ export type Submission = { id: string; classId: string; displayName: string; tit
 
 export const api = {
   classInfo: (code: string) => call<ClassInfo>(`/api/class/${encodeURIComponent(code.trim().toUpperCase())}`),
-  submit: (code: string, body: { displayName: string; deviceId: string; title: string; project: string; preview: string; goalsMet?: number; goalsTotal?: number }) =>
+  submit: (code: string, body: { displayName: string; deviceId: string; title: string; project: string; preview: string; goalsMet?: number; goalsTotal?: number; pieces?: number }) =>
     call<{ id: string }>(`/api/class/${encodeURIComponent(code.trim().toUpperCase())}/submit`, { method: 'POST', body: JSON.stringify(body) }),
   login: (key: string) => call<{ ok: true }>('/api/teacher/login', { method: 'POST', body: JSON.stringify({ key }) }),
   logout: () => call<{ ok: true }>('/api/teacher/logout', { method: 'POST' }),

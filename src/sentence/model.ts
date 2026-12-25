@@ -2,6 +2,7 @@
 // §3.4, §4.2): which clauses it has, where each word sits in a language's
 // whole sentence, and the line of values under it, measured on the built
 // design. Pure (no React), so it is tested without a browser.
+import { cutDesign } from '../templates/optimise';
 import type { Design, MaterialProfile } from '../model/types';
 import type { MsgKey } from '../i18n';
 import type { ParamDef, Params, TemplateDef } from '../templates/types';
@@ -93,9 +94,11 @@ export function readoutOf(d: Design, p: Params): Readout {
     const o = boxSize(d, tr, 'outside');
     if (o) lines.push({ key: 'sen.out.outside', vars: { w: r1(o.w), d: r1(o.d), h: r1(o.h) } });
   }
-  lines.push({ key: 'sen.out.pieces', vars: { n: pieceCopies(d).length } });
-  const y = yieldReport(d);
+  // what it cuts into: the dieline that is cut (*Optimise*)
+  const cut = cutDesign(d);
+  lines.push({ key: 'sen.out.pieces', vars: { n: pieceCopies(cut).length } });
+  const y = yieldReport(cut);
   lines.push({ key: y.sheets === 1 ? 'sen.out.sheet' : 'sen.out.sheets', vars: { n: y.sheets, pct: Math.round(y.pct) } });
-  const problem = validate(d).find((i) => !NOTE_KEYS.has(i.key)) ?? null;
+  const problem = validate(cut).find((i) => !NOTE_KEYS.has(i.key)) ?? null;
   return { lines, problem, design: d };
 }

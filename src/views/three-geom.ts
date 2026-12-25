@@ -6,15 +6,12 @@ import { flattenContour, pointInPolygon } from '../geom/vec';
 import { holeCuts, ownOutline } from '../model/outline';
 import polygonClipping from 'polygon-clipping';
 import { throughRegions } from '../model/through';
-import { panelExtras, panelNotches, panelOutlines } from '../model/geometry';
+import { flatAdds, panelExtras, panelNotches, panelOutlines } from '../model/geometry';
 import { findEdge, segLength, type EdgeSeg } from '../model/edges';
 import { normalizeNotches } from '../model/seams';
-import { flapGeom, flapIsFlat } from '../model/edgeFeatures';
 import type { P2 } from '../model/types';
 import { frameNormal } from '../model/frame';
 import { profileOf, tOf } from '../model/materials';
-import { stackPolys } from '../model/stack';
-import { stackTabPolys } from '../model/stackTab';
 import { panelCellGrid } from '../model/cellGrid';
 
 /**
@@ -28,13 +25,6 @@ export function frameMatrix(f: Frame): THREE.Matrix4 {
   m.makeBasis(new THREE.Vector3(...f.u), new THREE.Vector3(...f.v), new THREE.Vector3(...n));
   m.setPosition(...f.o);
   return m;
-}
-
-/** Joint additions lying in a panel's own plane (not folded like a glue flap). */
-function jointFlatAdds(d: Design, p: Panel): Vec2[][] {
-  const out: Vec2[][] = [];
-  for (const c of Object.values(d.connections)) for (const a of c.geom?.adds ?? []) if (a.flat && a.panelId === p.id) out.push(a.poly);
-  return out;
 }
 
 /**
@@ -84,16 +74,16 @@ export function panelShape(d: Design, p: Panel, opts: { joints?: boolean; extraN
   // material a joint adds in the panel's own plane (a locking tab's barbs), and plain flaps on free
   // edges (milestone 67): they hold nothing and fold whichever way the student likes, so they show
   // flat in the board's plane, as the cut plan has them (they were missing from the stage)
-  const flatAdds = opts.joints === false ? [] : [...jointFlatAdds(d, p), ...(p.edgeFlaps ?? []).filter((f) => flapIsFlat(d, p, f)).map((f) => flapGeom(d, p, f)?.adds[0]).filter((x): x is Vec2[] => !!x)];
-  if (flatAdds.length) {
+  const adds = opts.joints === false ? { joint: [], stack: [] } : flatAdds(d, p);
+  if (adds.joint.length) {
     const ring = (pts: Vec2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
-    const res = robustClip('union', rings.map((r) => [ring(r)]), flatAdds.map((k) => [ring(k)]));
+    const res = robustClip('union', rings.map((r) => [ring(r)]), adds.joint.map((k) => [ring(k)]));
     if (res) rings = res.map((poly) => poly[0].slice(0, -1).map(([x, y]) => ({ x, y })));
   }
   const extraHoles: Vec2[][] = [];
   // milestone 177: stacking feet and a tongue (stack.ts), added after the joints; a joint's notch above a foot is
   // closed by it into a slot, a hole the union keeps
-  const stackAdds = opts.joints === false ? [] : [...(p.stack ? stackPolys(p) : []), ...stackTabPolys(p)];
+  const stackAdds = adds.stack;
   if (stackAdds.length) {
     const ring = (pts: Vec2[]) => pts.map((q) => [q.x, q.y] as [number, number]);
     const res = robustClip('union', rings.map((r) => [ring(r)]), stackAdds.map((k) => [ring(k)]));

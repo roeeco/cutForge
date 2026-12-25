@@ -97,6 +97,32 @@ export function netRoot(d: Design, id: string): string {
   return cur;
 }
 
+/**
+ * Which moving part a board is of: the moving board that it, or what it stands on or is held to, comes down to; '' for
+ * one that nothing moves. Two boards of different parts slide or turn past each other, so where they meet is no joint.
+ */
+export function movingPartOf(d: Design): (id: string) => string {
+  if (!Object.keys(d.motions ?? {}).length) return () => '';
+  const known = new Map<string, string>();
+  return (id) => {
+    const had = known.get(id);
+    if (had !== undefined) return had;
+    let part = '';
+    const seen = new Set<string>();
+    for (let at: string | null | undefined = id; at && !seen.has(at); ) {
+      seen.add(at);
+      const root = netRoot(d, at), r: Panel | undefined = d.panels[root];
+      if (r?.mate?.motionId && d.motions?.[r.mate.motionId]) {
+        part = root;
+        break;
+      }
+      at = r?.mate ? r.mate.anchor.panelId : r?.place?.host;
+    }
+    known.set(id, part);
+    return part;
+  };
+}
+
 /** The bases of open trays (cartons, sleeves; milestone 68): they only place the walls, never cut or joined, so they
  *  are not boards to show or list. Each stays as the box's settings card. */
 export function openBases(d: Design): Set<string> {

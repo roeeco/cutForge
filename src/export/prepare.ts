@@ -1,7 +1,7 @@
 // Export preparation: one prepared result shared by preview, validation and
 // the file writers. The model is always nominal; kerf compensation happens
 // here and only here, so it can never be applied twice.
-import type { Design, MaterialProfile, P2 } from '../model/types';
+import type { Design, MaterialProfile, P2, SheetPlacement } from '../model/types';
 import { boardClip, hasPrints, piecePrints, printClip, printInPiece } from '../model/prints';
 import { bridgeWidth, withBridges } from './bridges';
 import type { Contour, TaggedContour } from '../geom/types';
@@ -10,14 +10,17 @@ import { pack, pieceCopies, placementXform, sheetGroups, type PieceCopy } from '
 import { bufferContour, gapLines } from './buffer';
 import { offsetContour } from './offset';
 import { refitArcs } from '../geom/arcfit';
-import { pieceLabel } from './label';
-import { bandOf } from '../model/bands';
-import { wingBands } from '../model/wings';
+import { labelInside, pieceLabel } from './label';
+import { copiesOf, layoutOf } from '../model/layout';
+import { leftOn, type FreeRect } from '../model/leftovers';
+import { leftoverContours } from './leftovers';
+import type { SheetKit } from './kits';
+export { kissPanels } from '../model/bands';
 
 export type KerfMode = 'nominal' | 'compensated';
 
 /** `index` counts the sheets of its material; `mat` names that material when it is not the working one. */
-export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[]; registrationInset?: number };
+export type PreparedSheet = { index: number; w: number; h: number; contours: TaggedContour[]; mat?: string; /** Printed pictures on the sheet (cut and print); absent: none. */ prints?: SheetPrint[]; registrationInset?: number; /** The leftover this sheet is (its id); absent: a whole sheet. */ leftover?: string; /** The rectangles cut from what is left of it, when asked for. */ left?: FreeRect[]; /** The students' frames on it (a class batch cut as kits). */ kits?: SheetKit[] };
 /**
  * A printed picture on a sheet (sheet millimetres, y up): its corners (the picture's bottom-left, bottom-right,
  * top-right, top-left) and the closed cut outlines of its piece, which it is cut to (even-odd). `face`: printed on the
@@ -98,29 +101,35 @@ export function shortenOpen(c: Contour, k: number): Contour {
 export type ExportLabels = { kissUp: string; kissUpShort: string };
 const LABELS: ExportLabels = { kissUp: 'THIS SIDE UP (kiss scores)', kissUpShort: 'UP' };
 
-/** Boards whose bends are kiss-scored (milestone 66): their piece is cut with the band's inside face up. */
-export function kissPanels(d: Design): Set<string> {
-  const out = new Set<string>();
-  for (const c of Object.values(d.connections)) {
-    const bs = c.wing ? wingBands(d, c) : [bandOf(d, c)].filter((b): b is NonNullable<typeof b> => !!b);
-    if (bs.some((b) => b.pattern.id === 'kiss')) out.add(bs[0].parent);
-  }
-  return out;
+/** Export options beyond the kerf mode. `bridges`: leave holding bridges in plywood outlines (E8; not with printed pictures, whose marks keep clear of whole outlines). */
+export type PrepOpts = { bridges?: boolean; /** Only the pieces matter, not where they lie: skip the nesting (a check for errors). */ boxes?: boolean; /** Cut what is left of each sheet to rectangles (NESTING_PLAN.md N6). */ leftovers?: boolean };
+
+/** A material's empty sheets, as laid out. */
+export function blankSheets(g: ReturnType<typeof sheetGroups>[number], working: string): PreparedSheet[] {
+  return g.sizes.map((z, i) => ({ index: i, w: z.w, h: z.h, contours: [], ...(g.mat === working ? {} : { mat: g.mat }), ...(z.leftover ? { leftover: z.leftover } : {}) }));
 }
 
-/** Export options beyond the kerf mode. `bridges`: leave holding bridges in plywood outlines (E8; not with printed pictures, whose marks keep clear of whole outlines). */
-export type PrepOpts = { bridges?: boolean };
+/** The sheets to cut: without the chosen leftovers no piece had room on, and with what is left cut to rectangles when asked. */
+export function finishSheets(d: Design, g: { mat: string; profile: MaterialProfile; list: PreparedSheet[] }, copies: PieceCopy[], placements: Record<string, SheetPlacement>, cut: boolean): PreparedSheet[] {
+  if (cut)
+    for (const s of g.list) {
+      const left = leftOn(d, copies, placements, g.mat, s.index);
+      if (!left.length) continue;
+      s.left = left;
+      s.contours.push(...leftoverContours(left, s.w, s.h, g.profile));
+    }
+  return g.list.some((s) => s.leftover) ? g.list.filter((s) => !s.leftover || s.contours.length).map((s, index) => ({ ...s, index })) : g.list;
+}
 
 export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels: ExportLabels = LABELS, annotate?: (c: PieceCopy) => TaggedContour[], opts: PrepOpts = {}): Prepared {
   const bridges = !!opts.bridges && !hasPrints(d);
   const bridged = new Map<string, TaggedContour[]>();
-  const copies = pieceCopies(d);
-  const kissed = kissPanels(d);
-  const placements = pack(d, copies);
+  // nested by true shape, as the cut plan shows it (NESTING_PLAN.md N3)
+  const { copies, placements } = opts.boxes ? { copies: copiesOf(d), placements: pack(d, copiesOf(d)) } : layoutOf(d);
   // each material its own sheets (milestone 36), in the layout's order: the working material first
   const groups = sheetGroups(d, placements).map((g) => ({
     ...g,
-    list: Array.from({ length: g.sheets }, (_, i): PreparedSheet => ({ index: i, w: g.profile.sheetW, h: g.profile.sheetH, contours: [], ...(g.mat === d.material.id ? {} : { mat: g.mat }) })),
+    list: blankSheets(g, d.material.id),
   }));
   const groupOf = (mat: string | undefined) => groups.find((g) => g.mat === (mat ?? d.material.id)) ?? groups[0];
   const errors: PrepError[] = [];
@@ -148,9 +157,9 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
     }
     const xf = placementXform(pl, c.h, c.w);
     // a piece with kiss-scored bends is cut inside up: mirrored in its box, with a note on the guide layer (milestone 66)
-    const kiss = c.panels.some((n) => kissed.has(n.panelId));
+    const kiss = !!c.mirror;
     const flip = (tc: TaggedContour): TaggedContour => (kiss ? { ...tc, contour: xformContour({ tx: c.w, ty: 0, rot: 0, mirror: true }, tc.contour) } : tc);
-    const extra = [...(kiss ? pieceLabel(labels.kissUp, c.w, c.h, labels.kissUpShort) : []), ...(annotate ? annotate(c) : [])];
+    const extra = [...(kiss ? labelInside([pieceLabel(labels.kissUp, c.w, c.h, labels.kissUpShort)], contours.map(flip)) : []), ...(annotate ? annotate(c) : [])];
     for (const tc of [...contours.map(flip), ...extra]) g.list[pl.sheet].contours.push({ ...tc, contour: xformContour(xf, tc.contour), ref: { ...tc.ref, pieceKey: c.key } });
     // printed pictures (cut and print): placed as the piece is, cut to its nominal outline (the line the laser follows)
     const prs = piecePrints(d, c);
@@ -166,15 +175,16 @@ export function prepareExport(d: Design, kerfMode: KerfMode = 'nominal', labels:
           face: x.print.face ?? 'front',
           corners: printInPiece(x.print, x.xf).map(place),
           clip,
-          ...(x.print.only ? { within: boardClip(d, x.panelId, (q) => place(applyX(x.xf, q))) } : {}),
+          ...(x.print.only ? { within: boardClip(d, x.panelId, (q) => place(applyX(x.xf, q)), x.print.within) } : {}),
         });
     }
   }
+  const done = groups.map((g) => ({ mat: g.mat, profile: g.profile, sheets: finishSheets(d, g, copies, placements, !!opts.leftovers) })).filter((g) => g.sheets.length);
   return {
-    sheets: groups.flatMap((g) => g.list),
+    sheets: done.flatMap((g) => g.sheets),
     kerfMode,
     kerf: d.material.kerf,
     errors,
-    materials: groups.map((g) => ({ mat: g.mat, profile: g.profile, sheets: g.list })),
+    materials: done,
   };
 }

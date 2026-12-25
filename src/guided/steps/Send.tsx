@@ -1,6 +1,7 @@
 // Send (milestone 109, GUIDED_MODE.md §3.5): the sheet as the laser will cut it (a picture), the check in plain
-// words with *Fix*, *Use less board*, the mission's goals, *Watch it go together*, and one button: *Send to my
+// words with *Fix*, *Fit closer*, the mission's goals, *Watch it go together*, and one button: *Send to my
 // teacher* with a class, else *Download the file*. The button waits until the check is clear.
+import { cutDesign } from '../../templates/optimise';
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useStore, useT } from '../../store/store';
 import type { Design } from '../../model/types';
@@ -12,7 +13,7 @@ import { missionState } from '../../easy/missions';
 import { sheetUse } from '../../easy/sheet';
 import { playAssembly } from '../../easy/assemble';
 import { workshopOnly, setMode } from '../../easy/mode';
-import { lessBoard } from '../../ui/SplitUI';
+import { useLayout } from '../../ui/useLayout';
 import { printPlan } from '../../ui/printPlan';
 import { downloadCutSvg, shareCutSvg } from '../../export/files';
 import { NAME_KEY, CODE_KEY, errKeyOf, lookupClass, profileMismatch, remember, submitDesign, switchToClassMaterial } from '../../net/submit';
@@ -30,7 +31,7 @@ import { isStaleOrUnmade } from '../../make/can';
 import { navigateSculptStep } from '../../ui/steps';
 
 /** The blocking problems now. */
-export const blockers = (d: Design) => validate(d).filter(blocking);
+export const blockers = (d: Design) => validate(cutDesign(d)).filter(blocking);
 
 function CheckList({ d, readyState }: { d: Design; readyState: Ready }) {
   const t = useT();
@@ -273,8 +274,9 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
   const flat = view === '3d' && foldT < 0.5;
   const readyState = useMemo(() => ({ d, ...readyOf(d) }), [d]);
   const ready = readyState.ok && !readyState.empty;
-  const use = useMemo(() => sheetUse(d), [d]);
-  const [less, setLess] = useState<number | null>(null);
+  const cut = useMemo(() => cutDesign(d), [d]);
+  const laid = useLayout(cut);
+  const use = useMemo(() => sheetUse(cut, laid), [cut, laid]);
   const printable = shown(useFeature('export.spec'));
   const Wrap = bare ? Bare : SideSheet;
   return (
@@ -287,12 +289,6 @@ export function Send({ bare = false, sheetView = true }: { bare?: boolean; sheet
           <p className="note" data-testid="g-sheets">
             {use.sheets === 1 ? t('g.send.sheet1') : t('g.send.sheets', { n: use.sheets })}
           </p>
-          {use.sheets > 1 && (
-            <button onClick={() => setLess(lessBoard().now)} data-testid="g-less-board">
-              {t('g.send.lessBoard')}
-            </button>
-          )}
-          {less !== null && <p className="note">{t('g.send.lessDone', { n: less })}</p>}
         </div>
         <div className="subsection" data-testid="g-send-section">
           <SendButton ready={ready} share={bare} />

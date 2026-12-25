@@ -6,6 +6,7 @@ import { designToSave, useStore, useT } from './store/store';
 import { useAutosave, useKeyboard } from './store/hooks';
 import { StepAddBar } from './ui/StepAddBar';
 import { TopBar } from './ui/TopBar';
+import { DielineMark, useOptimisedView } from './ui/Optimise';
 import { Toolbar } from './ui/Toolbar';
 import { Inspector } from './ui/Inspector';
 import { PartsNav } from './ui/PartsNav';
@@ -33,6 +34,8 @@ registerOutcomeLoader(() => import('./waffle/load').then((m) => m.loadWaffle()))
 // download dialog with the export and print code, the teacher's view, and the sentence's development page.
 const Plan2D = preloadable(() => import('./views/Plan2D').then((m) => m.Plan2D));
 // milestone 113: the Net view (the cut plan's nets with a folded preview)
+const OptimisedPlan = preloadable(() => import('./views/OptimisedPlan').then((m) => m.OptimisedPlan));
+const OptimiseDialog = preloadable(() => import('./ui/OptimiseDialog').then((m) => m.OptimiseDialog));
 const NetView = preloadable(() => import('./views/NetView').then((m) => m.NetView));
 const ExportDialog = preloadable(() => import('./ui/ExportDialog').then((m) => m.ExportDialog));
 const TeacherApp = lazy(() => import('./teacher/TeacherApp').then((m) => ({ default: m.TeacherApp })));
@@ -63,6 +66,8 @@ export function App() {
   }, [view, soloExists]);
   const needsMaterial = useStore((s) => s.needsMaterial);
   const exportOpen = useStore((s) => s.exportOpen);
+  const optimiseOpen = useStore((s) => s.optimiseOpen);
+  const optimisedView = useOptimisedView();
   const drawerOpen = useStore((s) => s.drawerOpen);
   useEffect(() => void joinClassFromLink(), []);
   const [route, setRoute] = useState(() => location.hash);
@@ -109,7 +114,7 @@ export function App() {
     if (!loaded || phone || popup) return;
     const h = setTimeout(() => {
       // (fetched through the parts themselves, so the first switch to each renders at once, not a blank screen)
-      for (const part of [Plan2D, NetView, ExportDialog, GuidedApp]) part.preload().catch(() => {});
+      for (const part of [Plan2D, NetView, OptimisedPlan, OptimiseDialog, ExportDialog, GuidedApp]) part.preload().catch(() => {});
       preloadSketchView().catch(() => {});
     }, 0);
     return () => clearTimeout(h);
@@ -192,7 +197,7 @@ export function App() {
             ) : view === '3d' ? (
               <View3D />
             ) : (
-              <Suspense fallback={<Loading />}>{view === 'solo' && soloPanel && soloExists ? <Plan2D key={soloPanel} soloPanel={soloPanel} /> : view === '2d' && planNets ? <NetView /> : <Plan2D />}</Suspense>
+              <Suspense fallback={<Loading />}>{view === 'solo' && soloPanel && soloExists ? <Plan2D key={soloPanel} soloPanel={soloPanel} /> : view === '2d' && optimisedView ? <OptimisedPlan /> : view === '2d' && planNets ? <NetView /> : <Plan2D />}</Suspense>
             )}
           </main>
           <Toolbar />
@@ -200,6 +205,7 @@ export function App() {
           <StepAddBar />
           <Inspector />
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
+          {view === '3d' && <DielineMark />}
           <div className="stage-corner">
             {sculpture && shapesMission && view !== 'sketch' ? <LazyShapesMissionCard /> : view === '3d' && <MissionPanel />}
             {view === '3d' && sculpture && shapeStage && <LazyShapesOutliner />}
@@ -251,6 +257,11 @@ export function App() {
         </div>
       )}
       {drawerOpen && <MaterialDrawer />}
+      {optimiseOpen && (
+        <Suspense fallback={null}>
+          <OptimiseDialog />
+        </Suspense>
+      )}
       {exportOpen && (
         <Suspense fallback={null}>
           <ExportDialog />

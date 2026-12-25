@@ -3,40 +3,26 @@
 // plan has its frame (src/views/prints2d.tsx); a picture dropped on a piece there lands here too.
 import { useRef, useState } from 'react';
 import { selectPrint, useStore, useT } from '../store/store';
-import { addPrint, deletePrint, fitPrint, newPrintAt, reorderPrint, updatePrint } from '../model/prints';
-import { IMAGE_TYPES, isImageFile, putImage, retryMissing, usePreview } from '../io/images';
+import { deletePrint, fitPrint, outerFace, reorderPrint, updatePrint } from '../model/prints';
+import { IMAGE_TYPES, putImage, retryMissing, usePreview } from '../io/images';
 import type { Print } from '../model/types';
 import { NumField } from './NumField';
-import { Disclosure } from './Section';
+import { Disclosure, Section } from './Section';
+import { insertPicture } from './insertPicture';
 import { Icon } from './icons';
 import { tellUser } from './AppDialog';
 import { fmtNum } from '../i18n';
 
-export function PrintsSection({ panelId }: { panelId: string }) {
+/** The card's *Pictures*: a section of its own (folded away with the lines in December it was not found again). */
+export function PrintsSection({ panelId, sectionId }: { panelId: string; sectionId: string }) {
   const t = useT();
   const p = useStore((s) => s.design.panels[panelId]);
   const sel = useStore((s) => s.printSel);
   const fileRef = useRef<HTMLInputElement>(null);
   if (!p) return null;
   const prints = p.prints ?? [];
-  const onFile = async (f: File) => {
-    if (!isImageFile(f)) return void tellUser(t('print.badFile', { name: f.name }));
-    let img: Awaited<ReturnType<typeof putImage>>;
-    try {
-      img = await putImage(f);
-    } catch {
-      return void tellUser(t('print.badFile', { name: f.name }));
-    }
-    retryMissing();
-    let id: string | null = null;
-    useStore.getState().apply((d) => void (id = addPrint(d, panelId, newPrintAt(d, panelId, img))));
-    if (id) selectPrint(id);
-  };
   return (
-    <div className="subsection prints-section" data-testid="prints-section">
-      <h4>
-        {t('print.title')} {prints.length > 0 && <span className="count">{prints.length}</span>}
-      </h4>
+    <Section id={sectionId} revealKey="pictures" className="subsection prints-section" testId="prints-section" headTestId="prints-head" icon="image" title={t('print.title')} summary={prints.length ? String(prints.length) : t('base.none')} defaultOpen={prints.length > 0}>
       {prints.map((pr, i) => (
         <PrintRow key={pr.id} pr={pr} i={i} n={prints.length} open={sel === pr.id} panelId={panelId} />
       ))}
@@ -54,11 +40,11 @@ export function PrintsSection({ panelId }: { panelId: string }) {
         data-testid="print-file"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) void onFile(f);
+          if (f) void insertPicture(f, t, { panelId });
           e.target.value = '';
         }}
       />
-    </div>
+    </Section>
   );
 }
 
@@ -70,6 +56,8 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
   const [keep, setKeep] = useState(true);
   const relinkRef = useRef<HTMLInputElement>(null);
   const mm = t('unit.mm');
+  // on a box, which face is its outside says more than which lies up on the sheet
+  const outer = useStore((s) => outerFace(s.design, panelId));
   const set = (patch: Partial<Print>) => apply((d) => updatePrint(d, pr.id, patch));
   const ratio = pr.w / (pr.h || 1);
   // the pixels a millimetre carries at this size, as a printer's dots per inch
@@ -79,7 +67,7 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
       <button className={`print-head ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => selectPrint(open ? null : pr.id)} data-testid={`print-select-${i}`}>
         {pv && pv !== 'missing' ? <img src={pv.url} alt="" className="print-thumb" /> : <span className="print-thumb missing" />}
         <span className="print-name">{pr.name}</span>
-        {pr.face === 'back' && <span className="count">{t('print.back')}</span>}
+        {outer ? (pr.face ?? 'front') !== outer && <span className="count">{t('print.inside')}</span> : pr.face === 'back' && <span className="count">{t('print.back')}</span>}
       </button>
       {open && (
         <div className="print-edit">
@@ -112,9 +100,9 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
           <div className="field">
             <span className="label">{t('print.face')}</span>
             <span className="seg" role="group" aria-label={t('print.face')}>
-              {(['front', 'back'] as const).map((v) => (
+              {(outer === 'back' ? (['back', 'front'] as const) : (['front', 'back'] as const)).map((v) => (
                 <button key={v} type="button" aria-pressed={(pr.face ?? 'front') === v} className={(pr.face ?? 'front') === v ? 'on' : ''} onClick={() => set({ face: v })} data-testid={`print-face-${v}`}>
-                  {t(v === 'front' ? 'print.front' : 'print.back')}
+                  {t(outer ? (v === outer ? 'print.outside' : 'print.inside') : v === 'front' ? 'print.front' : 'print.back')}
                 </button>
               ))}
             </span>
@@ -156,6 +144,7 @@ function PrintRow({ pr, i, n, open, panelId }: { pr: Print; i: number; n: number
           <p className="note" data-testid="print-dpi">
             {t('print.px', { w: String(pr.px[0]), h: String(pr.px[1]), dpi: fmtNum(dpi, 0) })}
           </p>
+          {pr.face === 'back' && <p className="note">{t('print.through')}</p>}
           <p className="note">{t('print.hint')}</p>
           {view !== 'solo' && (
             <div className="part-actions">

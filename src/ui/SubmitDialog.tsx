@@ -2,6 +2,7 @@
 // network or server fails, say so plainly and offer the download instead;
 // the student's local work is never touched by a failed submission.
 // The sending itself is in src/net/submit.ts (milestone 109), shared with Guided's Send.
+import { cutDesign } from '../templates/optimise';
 import { applyClassMode } from '../easy/mode';
 import { useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
@@ -27,9 +28,11 @@ export function SubmitDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(() => remember(NAME_KEY));
   const [title, setTitle] = useState(d.name);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error' | 'profile'; error?: string; cls?: ClassInfo }>({ kind: 'idle' });
-  const issues = useMemo(() => validate(d), [d]);
+  // what is checked and sent to be cut: the dieline that is chosen (*Optimise*)
+  const cut = useMemo(() => cutDesign(d), [d]);
+  const issues = useMemo(() => validate(cut), [cut]);
   // what is cut: boards, or a sculpture's own parts (a waffle's slices have no boards)
-  const nothing = useMemo(() => !pieceCopies(d).length, [d]);
+  const nothing = useMemo(() => !pieceCopies(cut).length, [cut]);
   const needsRebuild = isStaleOrUnmade(d);
   const kerfErrors = useMemo(() => readyOf(d).kerfErrors, [d]);
 

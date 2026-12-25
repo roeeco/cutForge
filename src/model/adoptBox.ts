@@ -37,8 +37,9 @@ function most(ks: ConnectionKind[]): ConnectionKind | undefined {
  * The walls all around a board, as a box would have them: one wall standing straight up on each straight edge long
  * enough for one, the whole edge long, joined at the edge, all at one outer height. Null when it is not so, when the
  * board stands on another (a wall or a lid itself), or is a divider. Walls a box already has count as its own.
+ * `uneven`: walls of different heights will do; `height` is the tallest's.
  */
-export function wallRing(d: Design, baseId: string): Ring | null {
+export function wallRing(d: Design, baseId: string, uneven = false): Ring | null {
   const B = d.panels[baseId];
   if (!B || B.divider || parentConnection(d, baseId)) return null;
   const tray = Object.values(d.trays ?? {}).find((t) => t.baseId === baseId);
@@ -67,7 +68,7 @@ export function wallRing(d: Design, baseId: string): Ring | null {
   if (grown.some((c) => !wallConns.includes(c.id) && !c.offset && d.panels[c.b.panelId] && !d.panels[c.b.panelId].divider && c.dir === 'up')) return null;
   const lo = Math.min(...heights),
     hi = Math.max(...heights);
-  if (hi - lo > SAME_HEIGHT) return null;
+  if (hi - lo > SAME_HEIGHT && !uneven) return null;
   const set = new Set(walls);
   const corners = Object.values(d.connections)
     .filter((c) => !c.grown && set.has(c.a.panelId) && set.has(c.b.panelId) && c.a.panelId !== c.b.panelId)
@@ -75,7 +76,7 @@ export function wallRing(d: Design, baseId: string): Ring | null {
   const def = newTrayKinds(d, baseId);
   return {
     baseId,
-    height: Math.round(((lo + hi) / 2) * 100) / 100,
+    height: Math.round((hi - lo > SAME_HEIGHT ? hi : (lo + hi) / 2) * 100) / 100,
     walls,
     wallConns,
     corners,

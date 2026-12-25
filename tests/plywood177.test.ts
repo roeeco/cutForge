@@ -15,7 +15,7 @@ import { makes, type ParamDef, type Params } from '../src/templates/types';
 import { stackFor, stackMinWidth, stackPitch, stackPolys } from '../src/model/stack';
 import { panelShape } from '../src/views/three-geom';
 import { autoPose } from '../src/views/pose';
-import { buildPieces } from '../src/model/pieces';
+import { buildPieces, netOverlaps } from '../src/model/pieces';
 import { parseProject, serializeProject } from '../src/model/serialize';
 import type { Design, Panel } from '../src/model/types';
 
@@ -57,6 +57,15 @@ const area = (mp: ReturnType<typeof polygonClipping.intersection>) =>
   }, 0), 0);
 
 describe('stacking feet (milestone 177)', () => {
+  it('on card and corrugated no foot lies on the bottom in the flat net, for any wall (one was missed on 4 mm, 25 December 2026)', () => {
+    for (const id of ['tray', 'box'])
+      for (const m of MATERIALS.filter((x) => x.kind !== 'plywood')) {
+        const t = templateById(id)!, d = generate(t, m, { ...defaults(t), stack: 'feet' });
+        expect(netOverlaps(d), `${id} ${m.id}`).toEqual([]);
+        expect(new Set(Object.values(d.connections).filter((c) => c.grown).map((c) => c.kind)).size, `${id} ${m.id}: its walls all alike`).toBe(1);
+      }
+  });
+
   it('each builds clean on plywood 3 and 8 mm, is recognised as itself, no board only rests, and every wall stacks', () => {
     for (const m of [P3, P8])
       for (const [name, id, w, v] of CASES) {

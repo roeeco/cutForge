@@ -14,7 +14,7 @@
 // Through-cuts never move a panel or create growable edges on other panels;
 // each panel's removed region is derived here and never stored.
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
-import type { Design, P2, Panel, V3 } from './types';
+import type { Design, Detail, P2, Panel, V3 } from './types';
 import { frameNormal, matDir, toLocal, toWorld } from './frame';
 import { instancePolys, ownOutline } from './outline';
 import { panelEdges, segLength, type EdgeSeg } from './edges';
@@ -32,7 +32,9 @@ export type ThroughHit = {
   approx: boolean;
 };
 
-type Src = { panel: Panel; id: string; polys: P2[][] };
+type Src = { panel: Panel; id: string; polys: P2[][]; spare: string[] };
+/** What each board loses, and every board in each cut's path, the ones it leaves whole too. */
+type Hits = { hits: Map<string, ThroughHit>; reach: Map<string, string[]> };
 
 const FAR = 20000;
 const ringOf = (pts: P2[]): Ring => {
@@ -41,15 +43,24 @@ const ringOf = (pts: P2[]): Ring => {
 };
 const fromMulti = (mp: MultiPolygon): P2[][] => mp.flatMap((poly) => poly.slice(0, 1).map((r) => r.slice(0, -1).map(([x, y]) => ({ x, y }))));
 
+/**
+ * Boards no through-cut starts from or reaches: construction guides (milestone 28), but for the base of a box whose
+ * optimised bottom is flaps (`Tray.net.through`): the flaps lie where it was, and are cut as it would be.
+ */
+function guidesOf(d: Design): Set<string> {
+  const flaps = new Set(Object.values(d.trays ?? {}).filter((t) => t.net?.through && t.base === 'open').map((t) => t.baseId));
+  return new Set([...constructionSet(d)].filter((id) => !flaps.has(id)));
+}
+
 /** Through-cut shapes in a design, with their flattened polygons. */
 function sources(d: Design): Src[] {
   const out: Src[] = [];
-  const guides = constructionSet(d);
+  const guides = guidesOf(d);
   for (const id of d.order) {
     const p = d.panels[id];
     // a construction guide neither cuts nor is cut (milestone 28)
     if (!p || guides.has(id)) continue;
-    for (const dt of p.details) if (dt.op === 'cut' && dt.through) out.push({ panel: p, id: dt.id, polys: instancePolys(dt).flatMap((x) => x.polys) });
+    for (const dt of p.details) if (dt.op === 'cut' && dt.through) out.push({ panel: p, id: dt.id, polys: instancePolys(dt).flatMap((x) => x.polys), spare: dt.spare ?? [] });
   }
   return out;
 }
@@ -162,18 +173,21 @@ function regionOn(d: Design, s: Src, P: Panel): { polys: P2[][]; approx: boolean
   return hit.length ? { polys: hit, approx } : null;
 }
 
-const cache = new Map<string, Map<string, ThroughHit>>();
+const cache = new Map<string, Hits>();
 
-/** Every panel's through-cut regions (panels no through-cut reaches are absent). Cached by content. */
-export function throughHits(d: Design): Map<string, ThroughHit> {
+/** Every panel's through-cut regions (panels no through-cut reaches, or that it leaves whole, are absent). Cached by content. */
+export const throughHits = (d: Design): Map<string, ThroughHit> => allHits(d).hits;
+
+function allHits(d: Design): Hits {
   const srcs = sources(d);
-  if (!srcs.length) return new Map();
+  if (!srcs.length) return { hits: new Map(), reach: new Map() };
+  const guides = guidesOf(d);
   const sig = JSON.stringify([
     d.material.thickness,
     d.order.map((id) => d.panels[id]?.material ?? ''),
     d.materials ?? null,
-    [...constructionSet(d)],
-    srcs.map((s) => [s.panel.id, s.id, s.polys, s.panel.frame]),
+    [...guides],
+    srcs.map((s) => [s.panel.id, s.id, s.polys, s.panel.frame, s.spare]),
     d.order.map((id) => {
       const p = d.panels[id];
       return p ? [id, p.frame, p.w, p.h, p.sketch, (p as { ext?: unknown }).ext, p.mitre, p.hinge, p.details.filter((x) => x.op === 'add' || x.op === 'cut').map((x) => [x.id, x.cx, x.cy, x.w, x.h, x.op])] : null;
@@ -182,8 +196,7 @@ export function throughHits(d: Design): Map<string, ThroughHit> {
   ]);
   const hit = cache.get(sig);
   if (hit) return hit;
-  const res = new Map<string, ThroughHit>();
-  const guides = constructionSet(d);
+  const res = new Map<string, ThroughHit>(), reach = new Map<string, string[]>();
   for (const id of d.order) {
     const P = d.panels[id];
     if (!P || guides.has(id)) continue;
@@ -191,6 +204,8 @@ export function throughHits(d: Design): Map<string, ThroughHit> {
       if (excluded(d, s, id)) continue;
       const r = regionOn(d, s, P);
       if (!r) continue;
+      reach.set(s.id, [...(reach.get(s.id) ?? []), id]);
+      if (s.spare.includes(id)) continue;
       const h = res.get(id) ?? { regions: [], sources: [], approx: false };
       h.regions.push(...r.polys);
       h.sources.push(s.id);
@@ -199,8 +214,9 @@ export function throughHits(d: Design): Map<string, ThroughHit> {
     }
   }
   if (cache.size > 100) cache.clear();
-  cache.set(sig, res);
-  return res;
+  const all = { hits: res, reach };
+  cache.set(sig, all);
+  return all;
 }
 
 /** Regions through-cuts remove from one panel (panel-local). */
@@ -208,7 +224,18 @@ export function throughRegions(d: Design, panelId: string): P2[][] {
   return throughHits(d).get(panelId)?.regions ?? [];
 }
 
-/** Panels a through-cut shape reaches (for the live preview count and highlight). */
+/** Every board in a through-cut's path, in the design's order: the ones it cuts and the ones it leaves whole. */
+export const boardsInPath = (d: Design, detailId: string): string[] => allHits(d).reach.get(detailId) ?? [];
+
+/** Have a through-cut leave a board in its path whole, or cut it again. */
+export function spareBoard(dt: Detail, panelId: string, whole: boolean) {
+  const rest = (dt.spare ?? []).filter((id) => id !== panelId);
+  if (whole) rest.push(panelId);
+  if (rest.length) dt.spare = rest;
+  else delete dt.spare;
+}
+
+/** Panels a through-cut shape cuts (for the live preview count and highlight). */
 export function panelsCutBy(d: Design, detailId: string): string[] {
   const out: string[] = [];
   for (const [id, h] of throughHits(d)) if (h.sources.includes(detailId)) out.push(id);

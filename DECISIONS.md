@@ -313,7 +313,7 @@ Defaults chosen where the brief left room. Each is reversible.
 - **Greyed choices can still be tapped** (`aria-disabled`, not `disabled`): the tap shows the reason under the row, as the plan asks. (Playwright needs `force` to click them.)
 - **Picture rows have as many columns as choices** (four in a row; two by two in the narrow Quick build card). Auto-fit columns made Chrome size the rows as if each item had a column of its own: twice as tall.
 - **Rule 3 is a test** (`tests/quickTable.test.ts`): every `subsection` in the interface has a test id listed in `SECTIONS` (`src/easy/features.ts`) with its feature or `null` (core); a section whose feature Quick build hides or chooses must ask for it in its own file or in `Inspector.tsx`; every feature Quick build does not simply show is asked for; and the lists of features by state are spelled out, so a change for students is a visible change in review.
-- **`saveBoard` and `saveBoard.steps`.** *Use less board* (nest, then offer the folds to cut) shows in both modes; *Nest* and *Save material* as two steps are Workshop's. *Use less board* nests at once (one undo step) and only offers the cuts.
+- **`saveBoard` and `saveBoard.steps`** (since 24 December 2026 *Fit closer* and *Save material*, see the end of this file). *Use less board* (nest, then offer the folds to cut) shows in both modes; *Nest* and *Save material* as two steps are Workshop's. *Use less board* nests at once (one undo step) and only offers the cuts.
 - **No glue** sets every corner to a slit lock with the settings card's existing *Corners* choice (`setAllJoints`), and back to the material's first other corner kind. It shows in both modes, on card and corrugated.
 - **Plain words are Quick build's only where they differ in meaning**: *Depth* for a footprint's second size and *Height* for a box's walls. *Lid* and *Lid rim* (and *Lid flap* for an arched lid's flap) replace *Panel 6* and *Wall 1* in both modes (`panelLabel`), since those names were wrong, not technical.
 - **The Box action's kind is remembered per browser** (`ViewPrefs.boxKind`), and applies only to a box made with the Box action, never to Workshop's Extrude. A carton chosen where one cannot be made (plywood, a footprint other than a rectangle) makes an open box, and the picture is greyed with the reason.
@@ -1351,6 +1351,85 @@ The owner: "build it" (smart duplicate for boards); "once a shape is drawn its t
 - **A drawn shape's type is on its card**, no longer beside the rail; the menu a new shape is made from is as it was, and until the ✓ the two say the same. This narrows the rule of 21 December (`WORKSHOP_CONTROLS_PLAN.md`): the rail side says what a tool will make and holds Move, Turn and Size. *Solid* or *Hole* of a 3D shape follows the same rule since 23 December (the owner: "solid or hole choice will be moved to the card only after shape is created - same rule"): the next shape's is in the Shapes tool's menu, a made one's, or several shapes' together, is on the card.
 - **A measure on the stage is a drawing's** (`Dimension` in `src/views/widgets.tsx`): thin lines out from the ends of the edge, arrows between them, the figure on the line, in the sketch's blue. Resting on the figure lights the edge itself, so that stays quiet otherwise. Used for a board, a growing wall, a divider's compartments (the word *Compartment* moved to the tooltip) and 3D shapes. A standing board's width is measured along what it stands on, on the side looked at, not down through it.
 
+### The laser's sheet, and several designs sharing sheets by shape (24 December 2026, `OPTIMISE_PLAN.md` O0)
+The owner: "a default sheet is 68.8x48.8cm (the limit of our laser cutter)"; "688 is the limit"; "material waste matters but not only per one box - as we should keep in mind that many times more than one design will make use of a sheet".
+- **Card and corrugated start on 688 × 488**, every grade of them; they were 500 × 300 and 600 × 400. Plywood stays on the school's 600 × 400 and is not part of the plan. Its largest sheet, in the drawer and for the 19-inch rack box, is 688 × 488 in place of 787 × 488; the rack box still lies on one.
+- **A saved design keeps the sheet it was made with**, as it does its other material values. A class or project that holds both old and new ones is cut in separate files, one for each sheet size, as any two sheet sizes were.
+- **The project and class downloads fit pieces into each other** (`layoutShared`), where each piece used to own its whole rectangle. The rectangles are kept where shapes take no fewer sheets and leave no more of the last one free. When the rectangles already take no more sheets than the board's own area needs, no search is made.
+- **The nester gives the same layouts as before, about four times faster**: its bitmaps are built as arrays, and a copy starts where the last one like it fitted.
+- **A name stays on its own piece.** It was drawn in the middle of the piece's rectangle, which may now be another student's board; where the middle is not board, it goes in the piece's largest whole part.
+- **A kiss-scored piece is fitted mirrored, as it is cut**, on shared sheets. *Fit closer* on a single design keeps it clear of its neighbours both as the plan draws it and as it is cut (pull request 14).
+- **Nets that were cut only to fit the old sheet stay whole**, with fewer glue flaps. On card, *Tuck mailer*, *Locking mailer* and the counter display are now no-glue and fold flat, and the list says so; the oval box is offered on card, where it now fits.
+- The plan's packages are **made from blank** (`tests/customPackages.ts`), the owner: "we shouldn't worry much about presets - your main goal is that start from blank would be optimised".
+
+### The optimised dieline is a second one, and the design is left alone (24 December 2026, `OPTIMISE_PLAN.md` O1a)
+The owner: "even when optimised dieline is chosen design itself when swiching back to the 3d workspace should stay as it was before and the optimised dieline should update automatically when changes are made in the 3d workspace. we always keep the original dieline as a reference and can revert back to it".
+- *Optimise* reads the design and never writes to it: only the choice of dieline is saved (`OPTIMISE_PLAN.md` §3). It keeps its form through edits, and gives way to the original dieline, saying why, where no form holds the design.
+- So a lift-off lid made into a hinged one, which changes the box, is an ordinary edit of the design and not part of *Optimise*.
+- **Only the choice is saved** (`Design.dieline`: the form, its bottom, and which of the two is cut). The optimised box is worked out from the design each time it is asked for (`cutDesign` in `src/templates/optimise.ts`), so it cannot be out of date. Everything that cuts, counts or checks pieces asks `cutDesign`.
+- **What may be on a board, a joint or a tray is a list of what is allowed** (a rounded fold is not: the curved box, tried as a preset, was first taken for a plain one), so a feature added to the app later is refused by *Optimise*, with its reason, until it is carried there too. It is never dropped in silence. Every shape is checked to be where it was, the same way round.
+- **It is always worked out the same way, whatever the level**, so the teacher's app cuts the file the student saw. The class server is sent the number of pieces with the hand-in: working dielines out there would have made it three times larger.
+- **The optimised flat view is for looking and measuring.** Clicking a board, a window or the bottom's flaps on it selects the design's own one.
+- **Found on the way:** a box raised wall by wall had its left and right walls named the other way round, so *Use this known dieline* moved a window to the opposite wall. Fixed (`src/model/freehandBox.ts`).
+
+### Optimise folds the design's own boards another way (24 December 2026, `OPTIMISE_PLAN.md` O1b)
+- **A copy of the design is folded another way, in place of a new box with the features carried over** (O1a). Boards, lids, dividers, windows and words keep their own ids, so nothing has to be matched up and nothing can be left behind.
+- **Two forms:** the strip, and the bottom in one piece (`Tray.net`: which wall folds off which, and which feet stand loose). The best is shown first (parts, then glue flaps, then board), and the other can be picked.
+- **Every wall is held** at both its upright edges or by its foot, and the bottom on two sides that face each other. That is the least glue the owner's rule of few flaps may lead to.
+- **A result that adds a warning, a fault or a part is dropped**, compared with the design's own.
+- **When an edit does not fit the chosen form the other is cut, and the switch says why**; the chosen one is kept, and comes back when it fits.
+
+### *Optimise*, the rest of the plan (24 December 2026, `OPTIMISE_PLAN.md` O2 to O6)
+The owner: "finish all of these steps at once and test thoroughly when done".
+- **A strip whose bottom is one board** holds what flaps cannot: dividers, a window in the bottom, any outline. The bottom folds off one wall and is taped to the others, and the result says so. It has fewer glue flaps than the bottom held on two sides, which stays one click away.
+- **A strip never stands open at a corner.** Walls that only touch at an inside corner (an L-shaped box) are made to meet and fold there; where they cannot, the strip is refused. A joint left with too little flap to hold is refused too (`wellGlued`).
+- **A box too long for the sheet is cut at a corner**, where it is glued like the seam, and only where that takes no more parts than the design does now.
+- ***Stronger* counts glued area, not strength**, until boxes have been loaded in class. A flap grows only where it is clear once folded: of every hole, picture, board and other flap.
+- **A flap's extra length never costs a sheet**, for the design alone or in a project or class batch: there, the same dielines are cut without it.
+- **Optimising a project starts from each design's fewest flaps** and changes a form only while that saves a whole sheet; a change the saved sheet does not need is taken back. It saves only which dieline is cut.
+- **A passed-over form is not offered again** (`DielineChoice.over`), so the line after an edit does not nag.
+- ***Use less board* became *Fit closer***: it nests the pieces and changes no design. Cutting folds to save a whole sheet is still offered there, with its price in glue; *Save material* stays where the two steps were shown.
+- **Two dividers as one folded piece is not built**: it needs a board the design does not have, and *Optimise* adds none.
+- **A header standing up off a wall no longer says it touches the walls beside it** (`src/model/validate.ts`): its foot rests on their ends by no more than the board's thickness, and the wall it carries on from holds both.
+
+## Nesting (the owner, 24 December 2026)
+The owner, on `NESTING_PLAN.md`: nesting is to be automatic; a student's parts may lie on several sheets of a class batch; leftovers are kept, "maybe we should also cut left overs to easy storable rectangles".
+- **A class batch and a whole project nest** (N1), or stay as boxes where that takes less board. Each name moves to the widest place on its part when the middle of the part's box is off it.
+- **A part the file cuts mirrored takes the room of both ways up**, rather than being drawn mirrored in the cut plan: the plan shows every part as designed, and clicks, pictures and measures depend on that. It costs a little board on lopsided kiss-scored parts only.
+- **Merged with *Optimise* (24 December, evening):** one nester, this branch's, with the other's way for kiss-scored parts: laid on two grids at once, as drawn and as cut, and clear in each (seven L-shaped parts take 2 sheets, where the room of both ways up took 4). *Fit closer* is gone, as nothing is left for it to do; every plan, count, download and leftover follows the dieline that is chosen. *Use less board* (cutting folds, which adds glue flaps) is the Workshop's.
+- **Cells to search, the exact outline to finish**, not no-fit polygons: cells of half the size changed a layout by 0.13 of a sheet at most.
+- **A nested place remembers the outline** (`SheetPlacement.nested.o`: area, length and centre). Layouts saved before hold by their size, as they did.
+- **Nesting without asking** (N3; the owner: "automatic"). The layout is worked out, not saved. Once a part is moved by hand the whole arrangement is kept, so one small move does not shuffle the rest; the parts it is put on make way. *Nest* went, and *Use less board* only offers cuts.
+- **The packer's rows stay where nesting saves less than 5 mm of the last sheet and puts no fewer parts on it**, as they are easier to read and to lift out.
+- A layout saved with the old *Nest* stays as it was, except kiss-scored parts, which it could lay on each other in the file.
+- **Leftovers** (N6; the owner: "maybe we should also cut leftovers to easily stored rectangles"): 200 × 150 mm or more is kept. Cutting them is off until chosen, then remembered in the browser, as LightBurn needs settings for the new orange layer first.
+- **The list of leftovers belongs to the browser, the ones chosen to the design**, so that a design lies the same wherever it is opened. The list is a record of downloads, not of cuts, so every entry can be corrected.
+- **The largest rectangle left decides between layouts on as many sheets**, before how far down the last one they reach.
+- ***Fill the sheet* fills the sheets a design takes already, by whole sets** (N4), not always one sheet: with six trays on two sheets, filling one would have cut fewer than were asked for. It asks before it does it, as *Use less board* does. Workshop only for now: in a class, every student filling a sheet would undo the shared batch.
+
+### *Optimise* on boxes from blank, and cuts through the whole design (the owner's tests, 24 December 2026, night)
+- **Walls of different heights, and sloped ones, are a strip too.** The owner's open box from blank was refused because its walls were raised one by one to 40 and 78 mm. A strip needs one bottom line, not one top line.
+- **A strip a few millimetres too long gets a narrower glue flap**, down to 12 mm: the same box came to 679 mm on a 678 mm sheet, and one narrow flap is better than four wide ones.
+- **A cut through the whole design cuts in the plan what the model shows.** On a folded piece a part's cut had been taken out of the whole piece, so it could split a wall it never reached. Each board, flap and fold is now cut by its own share.
+- **The boards it goes through are listed, each with a box** (the owner: "with a check box to the side of them to cancel operations on ones we wish to avoid cutting"). A board left out is saved with the cut (`Detail.spare`); one the cut reaches only later is cut, as the switch says *all*.
+- **In a bottom of four flaps the side ones lie under the front and back ones**, not over them, so that what stands in the box stands on one level floor.
+- **A flap lying on the floor does not stop a divider's end flap**, which starts above it. Dividers in strips had lost their end flaps that way: counted as glued, with nothing to glue.
+- **The foot of a divider held by its ends alone is not counted as a glue flap**, as it has none.
+
+### Class kits (the owner, 25 December 2026, `KITS_PLAN.md`)
+- **A class batch can be cut as a kit for each student**, a choice beside loose parts, with the sheets of both shown.
+- **The waste between the parts holds them**, in place of a thin border alone: one rectangle, small tabs, and nothing more to cut.
+- **The frames are cut last, on the leftovers' orange layer**, so no layer was added to the files.
+- **The tabs' and frames' sizes are common ones** the teacher can change for each board (the owner: "use a common default and let me adjust the setting if needed").
+
+### Strong glue flaps and plywood's kerf (the owner, 25 December 2026, `STRONG_FLAPS.md`)
+- **Glue flaps are strong by default**: square ends at the regular depth. Longer ones stay with *Stronger*, as they take more board.
+- **Only the end whose corner is in the way goes back**, the other stays square (the owner, later that day: "square just the free end"; at first the whole flap went back).
+- **A flap's free corners are rounded** by a fifth of its depth, 3 mm at most, on regular ends too, so a box looks of a piece (the owner: "a little corner radius so it will all feel more refined"). Fit is checked on the sharp corner. The radius is mine to change.
+- **Designs saved before keep their flaps**, as with every change of a default, so a file cut twice is the same twice; a switch gives them strong ones.
+- **It is worked out after everything else is**, on the finished joints, so a flap's ends never change how a box is laid out.
+- **Plywood's kerf is 0.25 mm at every thickness**, in place of 0.15 scaled by thickness (the owner: "default kerf for plywood should 0.25").
+
 ## A grown wall is bent by a hoop round its hinge (the owner, 25 December 2026)
 The owner: "currently bending a grown wall at an angle is possible but a bit unintuitive. 3d workspace gizmo is small and context card gizmo's operation doesnt really represent fully whats happening. instead we need to adopt a rotation gizmo from buildfrom shapes and adapt it to our grow wall mechanism. it should always show when the grown wall is selected unless joints or outline edit modes are toggled."
 - **The hoop of Build from shapes, on the hinge** (`src/views/HingeHoop.tsx`; the parts both share are in `src/views/hoop.tsx`). It is centred on the edge the wall turns round and is three quarters of the wall high, so what turns, and round what, is seen before anything is pulled. Its bent arrow stands on the viewer's side, clear of the height arrow and the measures.
@@ -1393,3 +1472,32 @@ The owner: "we can also define a hinge as a joint in plywood", "defining one joi
 - **It needs an upright wall at each side**, with room for a hole and wood round it, and is offered only then. A board that loses one says so. It is never a design's or a box's joint for everything, and never what a new wall is grown with.
 - **To know when building:** the board goes in before the second side wall is glued. A wall hinged on the base with nothing across its top has nothing to shut against.
 - **Left open:** the plays are starting values, not cut on stock yet.
+
+## Glue flaps on sloped sides, and round corners in the file (25 December 2026)
+From the owner's box with one leaning wall, where the cut file cut along half of a glue flap's fold.
+- **What happened.** A wall beside a leaning one has a sloped side. Its flap is joined to it there, and on a slope the two can be a billionth of a millimetre apart: the outline then ran in along the flap's foot. The hair of board laid to close that gap lay along the crease, which on thick board is half a thickness away from the foot. With a regular flap the whole flap was cut off.
+- **Now** the hair is laid where flap and board really meet (`joinTies`, `src/model/pieces.ts`), and a flap never starts past the board's own corner where that corner is sharp (`sharpEnds`, `src/model/seams.ts`).
+- **A crumb is waste, not a part.** The tip of a sloped side that a joint cuts free (under one thickness squared, half a mm² at least) is left out of the plan.
+- **Round corners, *Adjust for kerf* on.** The check for gaps too narrow for the beam followed an arc in chords 0.005 mm inside it. With a 0.1 mm kerf that looked like a gap, and each round corner got tiny cuts of its own. It now follows arcs more closely than its own margin (`gapLines`, `src/export/buffer.ts`).
+- **Tests:** `tests/slopedFlaps.test.ts`, with the checks in `tests/cutSlits.ts`: slits in an outline, parts cut off, and lines the kerf adds where no gap asks for one.
+
+## Two ways to move, set on the stage (the owner, 25 December 2026)
+"Hide gears for now and start on motion"; "drag and rotate the mechanisms to relocate it freely with the main transform tools. Resize tool can control slide length".
+- **Two kinds are offered**: a board *turns* on a pin or *slides* in a slot. Gears and the older kinds are not offered; a design that has them opens and works as before. The gear *shape* in the shapes menu stays.
+- **The stage does the setting.** *Move* puts the mechanism elsewhere on the board that holds it, *Turn* turns it (a slider turns with its slot, to any angle), and *Size* pulls the slot's ends. Dragging the moving board itself tries the motion and changes nothing.
+- **The card** keeps what the stage cannot show: the two pictures, which board holds it, *Play*, the slide's length as a number, what holds it, and *Stop it moving*.
+- **Two boards of different moving parts are never asked to be connected**, though they meet where they stand.
+
+## Pictures on every dieline (the owner, 25 December 2026)
+"We should really reimplement image on dieline … it functions with all changes made in the engine". Pictures had been folded into a closed section on 18 December, and the optimised dieline of 24 December neither drew nor took them.
+- **Where they start**: *Picture* on the Workshop's rail. With no board selected the picture goes over the whole dieline of the largest piece; with one, on that board. *Pictures* is its own section on a board's card.
+- **Outside first.** On a box the card says *Outside* and *Inside* instead of the sheet's front and back, and a new picture goes outside (`outerFace`). A picture over a whole box is upright on its front.
+- **An optimised dieline carries the design's pictures** (`src/model/carryPrints.ts`). Each board shows what it shows in the design, so a picture that ran across the first net is cut into parts that meet again when the box is folded. On a bottom made of flaps, each flap has its part of the bottom's picture.
+- **Each part runs 2 mm and a thickness over its folds**, never onto a neighbouring board, so no bare line shows at a crease.
+- **The parts are worked out, never saved.** The design keeps the one picture; moving a part on the optimised dieline moves that picture.
+- **In 3D a picture is seen only from its own face.** On thin card it used to show through on the other.
+
+## Copies of an optimised dieline, and a shorter card (25 December 2026)
+- **An optimised dieline is cut as many times as the design says** (`copiesFor`, `src/templates/optimise.ts`; `tests/optimiseCopies.test.ts`). The count is kept under one board of a piece; folded another way, a piece was counted from another board, and a design set to twelve was cut once. A piece made of several takes the most of theirs.
+- ***Make it move* is not on the card of a box standing alone**: there is nothing for it to move on. It is there as soon as there is another board, and on a lone board, where it says why.
+- **Class kits and class sheets have no pictures.** A picture's file stays in the browser it was added in, so the teacher's has nothing to print.

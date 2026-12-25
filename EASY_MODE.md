@@ -191,8 +191,8 @@ New rows of the feature table:
 | `match` | *Match top with*, *Own outline*, *Copy outline from* (71) | hide |
 | `split` | A fold's *Automatic · Keep whole · Cut here*; the design's split setting (69) | auto |
 | `yield` | The yield line (69) | hide |
-| `saveBoard` | *Use less board* | show |
-| `saveBoard.steps` | *Nest*, *Save material* (69) | hide |
+| `saveBoard` | *Fit closer* (*Use less board* until 24 December 2026) | show |
+| `saveBoard.steps` | *Save material* (69) | hide |
 | `joints.noGlue` | *No glue* | show |
 | `export.kerf` | *Nominal · Compensated* | auto: nominal |
 

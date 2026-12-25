@@ -45,7 +45,8 @@ export function defaultFastenerFor(m: Pick<MaterialProfile, 'thickness'>): Faste
   return m.thickness >= 3 - 1e-6 ? 'self' : 'splitPin';
 }
 
-function canMountMotion(d: Design, anchorId: string, moverId: string, withinNet = false): boolean {
+/** Can `moverId`'s net be given a motion on `anchorId`: nothing moves it yet, and it does not stand on another board (or carry that one). */
+export function canMountMotion(d: Design, anchorId: string, moverId: string, withinNet = false): boolean {
   const root = netRoot(d, moverId);
   const owner = withinNet ? moverId : root;
   if (Object.values(d.motions ?? {}).some((m) => {
@@ -58,12 +59,33 @@ function canMountMotion(d: Design, anchorId: string, moverId: string, withinNet 
     { kind: 'face', panelId: anchorId, side: 1 }, { kind: 'face', panelId: moverId, side: 1 }).ok;
 }
 
+/** A slot slider's two pins: their direction on the moving board, how far apart they are, and how wide the slot is. */
+export function slotFit(d: Design, m: SlideMotion): { along: P2; spacing: number; pinD: number } {
+  const B = d.panels[m.moverId];
+  const mA = matOf(d, m.anchorId);
+  const t = Math.round(Math.max(tOf(d, m.anchorId), tOf(d, m.moverId)) * 1000) / 1000;
+  const u = normP2(m.axis);
+  // the slot's direction as the moving board sees it, turned by how that board lies on the other (`applyMatePose`: the
+  // angle is about the way that board's material faces, so a board drawn from its other side counts the other way)
+  const mate = d.panels[netRoot(d, m.moverId)]?.mate;
+  const a = ((mate?.angleDeg ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const w = { x: u.x, y: u.y * (d.panels[m.anchorId]?.frame.side ?? 1) * (mate?.flip ? -1 : 1) };
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+  const along = { x: r6(c * w.x + s * w.y), y: r6((-s * w.x + c * w.y) * (B?.frame.side ?? 1)) };
+  const carriageL = B ? Math.abs(along.x) * B.w + Math.abs(along.y) * B.h : 0;
+  return {
+    along,
+    spacing: Math.max(12, 3 * t, Math.min(carriageL * 0.6, 28)),
+    pinD: m.fastener === 'self' ? Math.round((t * Math.SQRT2 + borePlay(mA)) * 1000) / 1000 : splitPinBores(SPLIT_PIN_SHAFT_D, mA.runningClearance).rotor,
+  };
+}
+
 /** Add a rotational spin joint between an anchor board and a mover board, aligned via persistent `mate`. */
 export function addSpinMotion(
   d: Design,
   anchorId: string,
   moverId: string,
-  opts?: { at?: P2; moverAt?: P2; fastener?: FastenerKind; shaftD?: number; limits?: [number, number]; sharedShaft?: string },
+  opts?: { at?: P2; moverAt?: P2; angleDeg?: number; fastener?: FastenerKind; shaftD?: number; limits?: [number, number]; sharedShaft?: string },
 ): SpinMotion | null {
   const A = d.panels[anchorId];
   const B = d.panels[moverId];
@@ -102,6 +124,7 @@ export function addSpinMotion(
       anchor: { kind: 'face', panelId: anchorId, side: 1, at: { x: at.x, y: at.y } },
       mover: { kind: 'face', panelId: moverId, side: 1, at: { x: moverAt.x, y: moverAt.y } },
       mode: 'motion',
+      ...(opts?.angleDeg ? { angleDeg: opts.angleDeg } : {}),
       motionId: id,
     };
   }
@@ -216,6 +239,8 @@ export function addSlideMotion(
     travel?: [number, number];
     fastener?: FastenerKind;
     gapMm?: number;
+    /** `slot`: how the moving board lies on the other. */
+    angleDeg?: number;
   },
 ): SlideMotion | null {
   const A = d.panels[anchorId];
@@ -266,8 +291,10 @@ export function addSlideMotion(
         : {
             id: mateId,
             anchor: { kind: 'face', panelId: anchorId, side: 1, at: { x: origin.x, y: origin.y } },
-            mover: { kind: 'face', panelId: moverId, side: 1, at: { x: B.w / 2, y: B.h / 2 } },
+            // (a slot's pins are about the board's middle, wherever that is once it is resized)
+            mover: { kind: 'face', panelId: moverId, side: 1, ...(style === 'slot' ? {} : { at: { x: B.w / 2, y: B.h / 2 } }) },
             mode: 'motion',
+            ...(opts?.angleDeg ? { angleDeg: opts.angleDeg } : {}),
             ...(opts?.gapMm ? { gapMm: opts.gapMm } : {}),
             motionId: id,
           };
@@ -425,6 +452,9 @@ export function updateMotionPlacement(
       if (m.kind === 'slide' && m.style === 'tFoot') {
         rootPanel.mate.mover = { kind: 'edge', panelId: B.id, edge: 'e0' };
         rootPanel.mate.angleDeg = 90;
+      } else if (m.kind === 'slide' && m.style === 'slot') {
+        rootPanel.mate.mover = { kind: 'face', panelId: B.id, side: 1 };
+        if (patch.angleDeg !== undefined) rootPanel.mate.angleDeg = patch.angleDeg;
       } else {
         rootPanel.mate.mover = { kind: 'face', panelId: B.id, side: 1, at: { x: B.w / 2, y: B.h / 2 } };
         rootPanel.mate.angleDeg = 0;
@@ -898,12 +928,7 @@ export function reconcileMotions(d: Design): void {
         m.helperIds = [bridgeId];
       } else if (m.kind === 'slide' && m.style === 'slot') {
         dropHelpers([guideLId, guideRId, coverId, stopId, washerId]);
-        const carriageL = Math.abs(u.x) * B.w + Math.abs(u.y) * B.h;
-        const spacing = Math.max(12, 3 * t, Math.min(carriageL * 0.6, 28));
-        const pinD =
-          m.fastener === 'self'
-            ? Math.round((t * Math.SQRT2 + bPlay) * 1000) / 1000
-            : spBores.rotor;
+        const { along, spacing, pinD } = slotFit(d, m);
         const slotW = Math.round((travelSpan + spacing + pinD) * 100) / 100;
 
         A.details.push({
@@ -923,8 +948,8 @@ export function reconcileMotions(d: Design): void {
         const bCenter = { x: B.w / 2, y: B.h / 2 };
         const hostPinSize = m.fastener === 'self' ? t : spBores.host;
         for (const [pidx, dir] of [-0.5, 0.5].entries()) {
-          const bx = bCenter.x + u.x * (spacing * dir);
-          const by = bCenter.y + u.y * (spacing * dir);
+          const bx = bCenter.x + along.x * (spacing * dir);
+          const by = bCenter.y + along.y * (spacing * dir);
           B.details.push({
             id: `${prefix}p${pidx}`,
             shape: m.fastener === 'self' ? 'rect' : 'circle',

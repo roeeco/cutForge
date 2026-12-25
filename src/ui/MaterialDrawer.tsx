@@ -23,6 +23,7 @@ import { patternsFor } from '../model/bendPatterns';
 import { shown, useFeature } from '../easy/features';
 import { CalibrationDialog } from './CalibrationDialog';
 import { SplitSetting } from './SplitUI';
+import { DesignLeftovers } from './Leftovers';
 
 /** Edit the material's values (thickness, kerf, clearance, …): the drawer and the settings card share it. */
 export function useMaterialEdit() {
@@ -54,6 +55,7 @@ export function MaterialDrawer() {
   const m = d.material;
   const [testWith, setTestWith] = useState<PatternId | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const leftF = shown(useFeature('leftovers'));
   const gradesOk = shown(useFeature('drawer.grades'));
   const mm = t('unit.mm');
   const calibrated = m.id.startsWith('cal-');
@@ -193,6 +195,7 @@ export function MaterialDrawer() {
             <input type="checkbox" checked={!!d.allowRotate} onChange={(e) => apply((x) => void (x.allowRotate = e.target.checked))} data-testid="allow-rotate" /> {t('pack.allowRotate')}
           </label>
           <SplitSetting />
+          {leftF && <DesignLeftovers />}
           <p className="note" dir="auto">
             {t('drawer.summary', { w: fmtNum(m.sheetW, 0), h: fmtNum(m.sheetH, 0), t: fmtNum(m.thickness, 2) })}
           </p>

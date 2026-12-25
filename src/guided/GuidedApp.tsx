@@ -1,6 +1,7 @@
 // Guided's shell (milestone 105, GUIDED_MODE.md §3.2): its top bar, the one stage, a side sheet, an add
 // bar, the mission card and its view buttons. Loaded as its own chunk; Workshop and Quick build never
 // import anything from src/guided/.
+import { useOptimisedView } from '../ui/Optimise';
 import { lazy, Suspense, useEffect } from 'react';
 import { useStore } from '../store/store';
 import { requestCamera } from '../tour/stage';
@@ -21,6 +22,7 @@ import { boxSize } from '../model/boxSize';
 import { mainTray } from '../templates/structures/box';
 
 // the same lazy chunk as the rest of the app's cut plan and face-on view
+const OptimisedPlan = lazy(() => import('../views/OptimisedPlan').then((m) => ({ default: m.OptimisedPlan })));
 const Plan2D = lazy(() => import('../views/Plan2D').then((m) => ({ default: m.Plan2D })));
 
 /** A key that changes when the thing is replaced or changes size: the opening view frames it again. */
@@ -46,6 +48,7 @@ export function GuidedApp() {
     if (needsMaterial || view !== '3d') return;
     requestCamera(...guidedCamera(useStore.getState().design));
   }, [key, needsMaterial, view]);
+  const optimisedView = useOptimisedView();
   return (
     <>
       <TopBar />
@@ -58,7 +61,7 @@ export function GuidedApp() {
               </Suspense>
             ) : view === '2d' ? (
               <Suspense fallback={<div className="loading" aria-busy="true" />}>
-                <Plan2D />
+                {optimisedView ? <OptimisedPlan /> : <Plan2D />}
               </Suspense>
             ) : (
               <View3D layer={<GuidedLayer />} />

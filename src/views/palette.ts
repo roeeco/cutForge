@@ -14,7 +14,7 @@ export const MATERIAL_COLORS: Record<MaterialKind, { face: string; edge: string;
 };
 
 // the stage after pacxio's 3D preview: a warm paper-white floor, its grid a shade darker, outlines soft
-export const STAGE = { bg: '#f5f5f3', gridMinor: '#e7e6e2', gridMajor: '#d9d7d1', outline: '#3a3530', outlineOpacity: 0.4, selected: '#1fb8ac', hover: '#5fd3c9', ghost: '#13897f', ghostEdge: '#0b4f4a', ghostOpacity: 0.5, blocked: '#f0a020' };
+export const STAGE = { bg: '#f5f5f3', gridMinor: '#e7e6e2', gridMajor: '#d9d7d1', outline: '#3a3530', outlineOpacity: 0.4, selected: '#1fb8ac', hover: '#5fd3c9', ghost: '#13897f', ghostEdge: '#0b4f4a', ghostOpacity: 0.5, blocked: '#f0a020', motion: '#d97a06' };
 
 function jitter(index: number): { dl: number; dh: number } {
   // golden-ratio sequence: consecutive parts land far apart

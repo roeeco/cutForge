@@ -9,6 +9,7 @@
 //
 // Outline editing: handles on a base's vertices (drag; select and Delete) and
 // "+" handles on edge midpoints (click to insert a vertex).
+import { cutsText } from '../ui/ThroughBoards';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -368,7 +369,7 @@ export const PolygonTool = forwardRef<PolyToolHandle, { setControls: (on: boolea
       {cutCount !== null && view.label && (
         <StageHtml position={view.open[0].toArray() as V3} style={{ pointerEvents: 'none' }}>
           <span className="through-badge" data-testid="through-count">
-            {t('through.cuts', { n: cutCount })}
+            {cutsText(t, cutCount)}
           </span>
         </StageHtml>
       )}

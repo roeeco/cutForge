@@ -134,10 +134,10 @@ describe('M0: feature-to-feature cross-board mating', () => {
     expect(preview.get(b)?.o[0]).toBeCloseTo(120, 4);
     expect(JSON.stringify(d.panels[b].frame)).toBe(bBefore);
 
-    // Transient 3D picker state auto-infers swing for edge pairs without touching Design
+    // Transient 3D picker state joins edge pairs (a hinge is a joint, not a motion) without touching Design
     useStore.getState().replaceDesign(d);
     useMatePick.getState().startConnect({ kind: 'edge', panelId: a, edge: 'e1' }, { kind: 'edge', panelId: b, edge: 'e3' });
-    expect(useMatePick.getState().pick?.outcome).toBe('swing');
+    expect(useMatePick.getState().pick?.outcome).toBe('fixed');
     useMatePick.getState().cancel();
     expect(useMatePick.getState().pick).toBeNull();
   });
