@@ -17,7 +17,7 @@ as before; then each flap is tried square, and goes back to regular when a corne
 - **on the sheet**: another part of its own net (the wall beside it on a hexagon), or a flap beside it, nearer than 0.4 mm.
 
 Of two flaps that meet, the one whose own corner is in the way goes back; both, when both are. The whole flap goes back, not
-one end. A flap that a square end would make smaller (a short one on thick board) stays regular too.
+one end. Only touching is no clash: a stand's flaps end just where the next support stands. A flap that a square end would make smaller (a short one on thick board) stays regular too.
 
 Never changed: a carton's or sleeve's side seam (it has a rule of its own), a flap on the outside, a made shape's seams, and a
 flap the flat net trims.

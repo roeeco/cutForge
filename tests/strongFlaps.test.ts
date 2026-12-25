@@ -6,6 +6,7 @@ import { foldIssues } from '../src/model/foldChecks';
 import { netOverlaps } from '../src/model/pieces';
 import { validate } from '../src/model/validate';
 import { parseProject, serializeProject } from '../src/model/serialize';
+import { defaults, generate, templateById } from '../src/templates/registry';
 import { gluedArea } from '../src/templates/stronger';
 import { CUSTOM_MATERIALS, customPackages } from './customPackages';
 import { loadFonts } from './fuzz/gen';
@@ -67,6 +68,15 @@ describe('strong glue flaps', () => {
     solve(d);
     expect(d.connections[c.id].geom!.square).toBeUndefined();
     expect(squares(d)).toBe(glued(d).length - 1);
+  });
+
+  it('two that only touch what stands beside them stay strong, all alike (a stand\'s supports)', () => {
+    for (const m of [CARD, CORR]) {
+      const t = templateById('stand')!, d = generate(t, m, defaults(t));
+      const ends = glued(d).filter((c) => /support\d.*side/.test(c.id));
+      expect(ends.length).toBe(6);
+      expect(ends.every((c) => c.geom!.square), m.id).toBe(true);
+    }
   });
 
   it('one joint can be kept regular, and given back', () => {

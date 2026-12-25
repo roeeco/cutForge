@@ -26,26 +26,27 @@ const LAID = 0.2;
 const NEAR = 0.4;
 
 type Box = { lo: V3; hi: V3 };
-/** A flat thing where it is once folded: its outline in a plane, and how thick it is there. */
+/** A flat thing where it is once folded: its outline in a plane, how thick it is there, and its corners a tenth of its thickness in (two flaps on one face are at the same height, and what only touches does not meet). */
 type Slab = { frame: Frame; poly: P2[]; z0: number; z1: number; pts: V3[]; box: Box };
 
 function slab(frame: Frame, poly: P2[], a: number, b: number): Slab {
   const z0 = Math.min(a, b), z1 = Math.max(a, b), skin = 0.1 * (z1 - z0);
   const pts = [z0 + skin, z1 - skin].flatMap((z) => poly.map((q) => toWorld(frame, q.x, q.y, z)));
   const ax = [0, 1, 2].map((k) => pts.map((p) => p[k]));
-  return { frame, poly, z0: z0 + skin, z1: z1 - skin, pts, box: { lo: ax.map((v) => Math.min(...v)) as V3, hi: ax.map((v) => Math.max(...v)) as V3 } };
+  return { frame, poly, z0, z1, pts, box: { lo: ax.map((v) => Math.min(...v)) as V3, hi: ax.map((v) => Math.max(...v)) as V3 } };
 }
 const apart = (a: Box, b: Box) => [0, 1, 2].some((k) => a.lo[k] >= b.hi[k] || b.lo[k] >= a.hi[k]);
 
 /** Does a flap (a convex slab) run into another slab: the part of it inside the other's thickness, on the other's outline? */
 function meets(f: Slab, o: Slab): boolean {
   if (apart(f.box, o.box)) return false;
-  const n = matDir(o.frame), m = f.poly.length;
+  // (a twentieth of the other's thickness is a touch too: a stand's flaps end just where the next support stands)
+  const n = matDir(o.frame), m = f.poly.length, skin = 0.05 * (o.z1 - o.z0), lo = o.z0 + skin, hi = o.z1 - skin;
   const at = f.pts.map((w) => ({ ...toLocal(o.frame, w), z: v3dot(v3sub(w, o.frame.o), n) }));
-  const inside = at.filter((q) => q.z > o.z0 && q.z < o.z1).map(({ x, y }) => ({ x, y }));
+  const inside = at.filter((q) => q.z > lo && q.z < hi).map(({ x, y }) => ({ x, y }));
   const cross = (i: number, j: number) => {
     const a = at[i], b = at[j];
-    for (const z of [o.z0, o.z1]) if ((a.z - z) * (b.z - z) < 0) inside.push({ x: a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z), y: a.y + ((b.y - a.y) * (z - a.z)) / (b.z - a.z) });
+    for (const z of [lo, hi]) if ((a.z - z) * (b.z - z) < 0) inside.push({ x: a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z), y: a.y + ((b.y - a.y) * (z - a.z)) / (b.z - a.z) });
   };
   for (let i = 0; i < m; i++) cross(i, (i + 1) % m), cross(m + i, m + ((i + 1) % m)), cross(i, m + i);
   if (inside.length < 3) return false;

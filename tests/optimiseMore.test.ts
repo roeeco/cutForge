@@ -97,16 +97,16 @@ describe('Stronger', () => {
 });
 
 describe('a whole project', () => {
-  const SIZES = [[160, 110, 45], [120, 80, 50], [70, 70, 100], [200, 120, 30], [90, 60, 40], [100, 100, 60], [150, 60, 60], [80, 55, 90], [130, 90, 35], [60, 60, 60], [180, 80, 40], [110, 70, 70]];
+  const SIZES = [[160, 110, 45], [120, 80, 50], [70, 70, 100], [200, 120, 30], [90, 60, 40], [100, 100, 60], [150, 60, 60], [80, 55, 90], [130, 90, 35], [60, 60, 60], [180, 80, 40], [110, 70, 70], [140, 100, 50], [120, 120, 40]];
   const set = (sizes: number[][], m = CORR16) => sizes.map(([w, d, h], i): Design => ({ ...box(m, w, d, h), id: `d${i}`, name: `Box ${i}` }));
   const using = (ds: Design[], choices: Map<string, DielineChoice | null>) => ds.map((d) => ({ ...d, dieline: choices.get(d.id) ?? undefined }));
   const sheets = (xs: Design[]) => projectBatches(xs).reduce((n, b) => n + ('error' in b.result ? 99 : b.result.sheets.length), 0);
 
-  it('the twelve boxes go from three sheets to two, as the project is really cut', async () => {
+  it('the fourteen boxes go from three sheets to two, as the project is really cut', async () => {
     const ds = set(SIZES), was = JSON.stringify(ds), steps: number[] = [];
     const plan = (await optimiseProject(ds, { budget: 60_000, onStep: (s) => steps.push(s) }))!;
-    expect(plan.now).toEqual({ sheets: 3, glue: 48, pieces: 12 });
-    expect(plan.next).toEqual({ sheets: 2, glue: 12, pieces: 12 });
+    expect(plan.now).toEqual({ sheets: 3, glue: 56, pieces: 14 });
+    expect(plan.next).toEqual({ sheets: 2, glue: 20, pieces: 14 });
     expect(sheets(ds)).toBe(3);
     expect(sheets(using(ds, plan.choices))).toBe(2);
     expect(JSON.stringify(ds)).toBe(was);
