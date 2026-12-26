@@ -29,6 +29,19 @@ export function editSketch(t: { kind: 'detail' | 'panel'; id: string }, panelId:
   st.reopenBoardSketch(t, st.view === '3d' ? faceTowardCamera(st.design, panelId) : (st.design.panels[panelId]?.frame.side ?? 1));
 }
 
+/** Sketch on a board as it lies flat (the cut plan, the nets, the face-on view). */
+export function sketchFlat(panelId: string) {
+  const st = useStore.getState();
+  st.openBoardSketch(panelId, st.design.panels[panelId]?.frame.side ?? 1);
+}
+
+/** The Sketch tool: a board's face is picked next; in the face-on view it is picked already. */
+export function chooseSketch() {
+  const st = useStore.getState();
+  if (st.view === 'solo' && st.soloPanel) sketchFlat(st.soloPanel);
+  else st.setTool('sketch');
+}
+
 /** Open a tool of the rail from the card: on the 3D stage, where it works. */
 function openTool(fn: (st: ReturnType<typeof useStore.getState>) => void) {
   const st = useStore.getState();

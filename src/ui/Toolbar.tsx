@@ -9,6 +9,7 @@ import { useMatePick } from '../store/matePick';
 import { DrawToolCard } from './DrawToolCard';
 import { SelectStrip } from './RailStrip';
 import { choosePicture } from './insertPicture';
+import { chooseSketch } from './PartTools';
 
 /** The Shapes tool's footprints (milestone 75), in the menu's order. */
 const FEET: { id: ShapeFoot; key: MsgKey; icon: string; kbd?: string; only3d?: boolean }[] = [
@@ -63,9 +64,11 @@ function WorkshopRail() {
   const polyMode = useStore((s) => s.polyMode);
   const shapeBoard = useStore((s) => s.shapeBoard);
   const lastFoot = useStore((s) => s.shapeFoot);
-  // a word under every tool (the owner, 25 December 2026); the longer name and its key stay on hover
-  const railBtn = (id: Tool, key: MsgKey, icon: string, kbd: string, word: MsgKey = key) => (
-    <button key={id} className={tool === id ? 'on' : ''} aria-pressed={tool === id} aria-label={t(key)} onClick={() => setTool(id)} data-testid={`tool-${id}`}>
+  const compact = useStore((s) => !!s.viewPrefs.railCompact);
+  // a word under every tool (the owner, 25 December 2026), or pictures only (compact); the longer name and its key stay
+  // on hover
+  const railBtn = (id: Tool, key: MsgKey, icon: string, kbd: string, word: MsgKey = key, go = () => setTool(id)) => (
+    <button key={id} className={tool === id ? 'on' : ''} aria-pressed={tool === id} aria-label={t(key)} onClick={go} data-testid={`tool-${id}`}>
       <Icon name={icon} />
       <span className="rail-word" aria-hidden>
         {t(word)}
@@ -87,7 +90,7 @@ function WorkshopRail() {
   const hasShape = useStore((s) => s.selection?.kind === 'detail');
   const fly = !picking && (inShapes || tool === 'text');
   return (
-    <nav className={fly ? 'rail worded flying' : 'rail worded'} aria-label={t('tool.title')}>
+    <nav className={`rail ${compact ? 'compact' : 'worded'}${fly ? ' flying' : ''}`} aria-label={t('tool.title')}>
       {!fly && <SelectStrip />}
       {railBtn('select', 'tool.select', 'select', 'V')}
       {railBtn('ruler', 'tool.ruler', 'ruler', 'I')}
@@ -105,7 +108,7 @@ function WorkshopRail() {
       {/* dividers: a line drawn in a box (milestone 44), a gesture of its own */}
       {view === '3d' && railBtn('divider', 'tool.divider', 'divider', 'D')}
       {/* the shapes workbench's 2D sketcher on a board's face: pick the face, then sketch on it square-on */}
-      {view === '3d' && railBtn('sketch', 'tool.sketch', 'skBezier', 'K', 'tool.short.sketch')}
+      {railBtn('sketch', 'tool.sketch', 'skBezier', 'K', 'tool.short.sketch', chooseSketch)}
       {railBtn('text', 'tool.text', 'text', 'T')}
       {/* a printed picture: on the selected board, or over the whole dieline */}
       <button aria-label={t('tool.picture')} onClick={() => choosePicture(t)} data-testid="tool-picture">
@@ -115,6 +118,17 @@ function WorkshopRail() {
         </span>
         <span className="tip" aria-hidden>
           {t('tool.picture')}
+        </span>
+      </button>
+      <div className="rail-sep" />
+      {/* the words and the explanations, on for a newcomer and off for one who knows the pictures */}
+      <button type="button" className="rail-switch" role="switch" aria-checked={compact} aria-label={t('rail.compact.tip')} onClick={() => useStore.getState().setPrefs({ railCompact: compact ? undefined : true })} data-testid="rail-compact">
+        <span className="switch-track" aria-hidden />
+        <span className="rail-word" aria-hidden>
+          {t('rail.compact')}
+        </span>
+        <span className="tip" aria-hidden>
+          {t('rail.compact.tip')}
         </span>
       </button>
       {fly && (

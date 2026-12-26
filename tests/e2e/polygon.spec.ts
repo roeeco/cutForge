@@ -77,6 +77,8 @@ test('polygon base by clicks, n-gon, vertex editing and growing from a sloped ed
   // regular n-gon: 8 sides, drag from the centre
   await page.keyboard.press('g');
   await page.getByTestId('foot-regular').click();
+  // (there are boards: a shape cuts out unless Board is chosen)
+  await page.getByTestId('op-board').click();
   await page.getByTestId('ngon-plus').click();
   await page.getByTestId('ngon-plus').click();
   await expect(page.getByTestId('ngon-sides')).toHaveText('8');

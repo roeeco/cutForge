@@ -2,6 +2,7 @@ import { deletePrint, nudgePrint } from '../model/prints';
 import { sculptKey, sketchKey } from '../sculpt/ui/commands';
 import { isSculpture, shapeViewHosts } from '../sculpt/ops';
 import { TOOL_KEYS } from '../ui/Toolbar';
+import { chooseSketch } from '../ui/PartTools';
 import { JOB_KEYS } from '../ui/jobs';
 import { chooseJob } from '../ui/stageJobs';
 import { QUICK_KEYS, startAction } from '../easy/QuickRail';
@@ -293,7 +294,8 @@ export function handleKey(e: KeyboardEvent) {
             s.chooseShape('rect', true);
           }
         } else if (k === 'rect' || k === 'rounded' || k === 'circle' || k === 'polygon' || k === 'line') s.chooseShape(k);
-        else if (k === 'divider' || k === 'sketch') s.view === '3d' && s.setTool(k);
+        else if (k === 'divider') s.view === '3d' && s.setTool(k);
+        else if (k === 'sketch') chooseSketch();
         else s.setTool(k as Tool);
       } else if (e.key.startsWith('Arrow') && ids.length) {
         const step = e.shiftKey ? 10 : 1;

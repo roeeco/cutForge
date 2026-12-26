@@ -1514,3 +1514,27 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - ***Follow a mission* is beside *Start blank* again**, at every level. A mission opens with its box selected; a described box opens on its own settings, since changing it by hand gives them up.
 - **A word under every tool on the rail**; *Details* there is now *Shapes*, in the grow tutorial's words as well.
 - **Later:** the tutorial's timing, a gentle stop for cuts that cannot be made, and *Build from shapes*.
+
+## The sheet's size in the 2D layout (the owner, 26 December 2026)
+"Sheet size should be accessible in 2D layout … custom size, presets and ability to create a preset. Make it simple and elegant."
+- **Two numbers and a row of sizes**, in a panel under *Sheet 600 × 400* in the bar, beside *Dimensions*. It was first on the card at the side; the owner moved it the same day ("sheet size can move next to dimensions in this bar"). The material drawer has the same control (`src/ui/SheetSize.tsx`).
+- ***Save as preset* is there only while the size is not one already.** A name may be given; the size is always shown. A size is kept once: saved again, it takes the new name. Presets are kept in this browser and offered for every material (`src/store/sheetPresets.ts`).
+- **A new size changes the sheets, never the design**: a template is not made again for it. Pieces placed by hand stay where the new sheet still holds them; the others are laid again (`src/model/sheetSize.ts`).
+- **With several materials**, a list over the numbers says whose sheets these are.
+
+## One bar over the 2D layout, and zoom that stays on the sheet (the owner, 26 December 2026)
+"This is messy and should be unified to an organised bar instead of floating elements in different sizes. Also, zooming in with touchpad or mouse should automatically trigger zoom into sheet instead of enlarging the whole website."
+- **One bar** (`src/views/PlanBar.tsx`) for the sheets, the nets, a part face-on and the optimised dieline. First line: which view, zoom, what is drawn, *Compare ways to build*. Second line: what the sheets take, and *Use less board*, *Fill the sheet*, *Leftovers*. Every control is flat and 32 px high, with hairlines between groups.
+- **A pinch, or Ctrl (Cmd) with the wheel, zooms the drawing**, over the bar and the cards on it too; the page is never enlarged there. Over a card the wheel alone still scrolls the card. The 2D sketch has the same (`useViewBox`, `src/views/canvas2d.tsx`).
+- **No *Ruler* in the bar**: the rail has it.
+
+## Sketch on the 2D rail, and a roomier Shapes menu (the owner, 26 December 2026)
+"Also include in the sidebar the sketch tool and make the shapes menu a bit more spacious than it is now."
+- ***Sketch* (K) is on the rail over the sheets, the nets and a part face-on.** A piece is clicked and the sketch opens on its face as it lies there; face-on, the part is chosen already, so it opens at once. *Done* and *Cancel* both go back to the view it was opened from.
+- **The Shapes menu's rows are 40 px high**, its footprints larger. Over the sheets each choice has its icon beside its word, in a column 136 px wide (74 before), so it lies over more of the sheet's corner while it is open.
+
+## Shapes cuts out once there is a board, and a compact toolbar (the owner, 26 December 2026)
+"Once one board exists the shapes tool default to cutout, as users will rarely create more than one board within a design." "Add a compact menu toggle switch … after picture that removes the details and the texts from the buttons."
+- **Opened with no board in the design, Shapes draws a board; opened with one, it works on it**: *Cut out*, or whichever of the other operations was chosen last. *Board* chosen by hand holds from footprint to footprint until the tool is put down. P still draws a board at once (`chooseShape`, `src/store/store.ts`).
+- ***Compact* is a switch at the rail's foot, after *Picture***, off for a newcomer and kept in this browser (`viewPrefs.railCompact`). On: the rail and Move · Turn · Size are pictures only (the names stay on hover), and Shapes on the 3D stage opens the same short menu as over the sheets. *Parts*, *Line* and *Import* keep their full menu: they are a list or a file to choose.
+- **The rail is a drawing layer of its own, and its names appear without a fade**: on hover, light hairlines came across it where the browser's tiles met.

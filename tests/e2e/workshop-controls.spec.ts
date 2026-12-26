@@ -139,7 +139,7 @@ for (const lang of ['en', 'he'] as const)
     await expect(fly).toHaveCount(0);
   });
 
-test('on the cut plan the choices are a narrow column clear of the sheet and of the plan’s own bar', async ({ page }) => {
+test('on the cut plan the choices are a narrow column clear of the plan’s own bar', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   const { rect } = await box(page);
   await page.getByTestId('view-2d').click();
@@ -148,7 +148,7 @@ test('on the cut plan the choices are a narrow column clear of the sheet and of 
   await expect(strip).toBeVisible();
   // nothing to press lies under it: the plan's zoom and sheet buttons above all
   const s = (await strip.boundingBox())!;
-  expect(s.width).toBeLessThan(90);
+  expect(s.width).toBeLessThan(140);
   const covered = await S<string[]>(page, () => {
     const el = document.querySelector('[data-testid=tool-fly] .fly-card')!.getBoundingClientRect();
     return [...document.querySelectorAll('button')].filter((b) => {
@@ -162,3 +162,51 @@ test('on the cut plan the choices are a narrow column clear of the sheet and of 
   await page.getByTestId('detail-op-score').click();
   expect((await detail(page, rect)).op).toBe('score');
 });
+
+for (const lang of ['en', 'he'] as const)
+  test(`the rail’s compact switch: pictures only and the short Shapes menu, kept for next time (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const { base } = await box(page, lang);
+    await S(page, () => (window as any).__cutforge.store.getState().select(null));
+    const rail = page.locator('nav.rail'), sw = page.getByTestId('rail-compact'), fly = page.getByTestId('tool-fly');
+    // there is a board: a shape drawn now is cut out of it. The full menu explains itself
+    await page.getByTestId('tool-shapes').click();
+    await expect(page.getByTestId('op-cut')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('draw-op-caption')).toBeVisible();
+    const wide = (await rail.boundingBox())!.width, full = (await fly.boundingBox())!.width;
+    // the switch comes after Picture
+    expect((await sw.boundingBox())!.y).toBeGreaterThan((await page.getByTestId('tool-picture').boundingBox())!.y);
+    await page.screenshot({ path: test.info().outputPath(`rail-full-${lang}.png`) });
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect(rail.locator('.rail-word:visible')).toHaveCount(0);
+    await expect(page.getByTestId('draw-op-caption')).toHaveCount(0);
+    expect((await rail.boundingBox())!.width).toBeLessThan(wide);
+    expect((await fly.boundingBox())!.width).toBeLessThan(full - 80);
+    // everything is still there: a board and its pose, a polygon's sides, the lists that need their room
+    await page.getByTestId('op-board').click();
+    await page.getByTestId('pose-standing').click();
+    expect(await S(page, () => (window as any).__cutforge.store.getState().panelPose)).toBe('standing');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: test.info().outputPath(`rail-board-${lang}.png`) });
+    for (const foot of ['regular', 'circle', 'rounded', 'polygon', 'part', 'line', 'svg']) {
+      await page.getByTestId(`foot-${foot}`).click();
+      const over = await fly.locator('.fly-card').evaluate((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('button, input:not([hidden]), p, span')].filter((e) => { const q = e.getBoundingClientRect(); return q.width > 1 && (q.left < r.left - 1 || q.right > r.right + 1); }).map((e) => e.outerHTML.slice(0, 90)); });
+      expect(over, foot).toEqual([]);
+      // nothing to scroll for in the short menu
+      if (!['part', 'line', 'svg'].includes(foot)) expect(await fly.locator('.fly-card').evaluate((c) => c.scrollHeight - c.clientHeight), foot).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: test.info().outputPath(`rail-${foot}-${lang}.png`), clip: { x: lang === 'en' ? 0 : 916, y: 60, width: 450, height: 560 } });
+    }
+    await page.getByTestId('tool-select').click();
+    await pick(page, base);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: test.info().outputPath(`rail-strip-${lang}.png`) });
+    // kept in this browser, and the same over the sheets
+    expect(await S(page, () => JSON.parse(localStorage.getItem('cutforge.viewPrefs')!).railCompact)).toBe(true);
+    await page.getByTestId('view-2d').click();
+    await page.getByTestId('tool-shapes').click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: test.info().outputPath(`rail-2d-${lang}.png`) });
+    await sw.click();
+    await expect(rail.locator('.rail-word:visible').first()).toBeVisible();
+  });

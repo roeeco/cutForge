@@ -1,6 +1,6 @@
 // Leftovers in the interface (NESTING_PLAN.md N6): cutting what is left of the sheets to rectangles, and the list of
 // those kept in this browser, to cut from first.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useStore, useT } from '../store/store';
 import { setKept, useKept, type KeptLeftover } from '../store/leftovers';
 import { boardOf, chooseLeftovers, KEEP } from '../model/sheets';
@@ -12,6 +12,7 @@ import { fmtNum } from '../i18n';
 import { materialName } from './materialName';
 import { NumField } from './NumField';
 import { Icon } from './icons';
+import { usePop } from './usePop';
 
 /** Is what is left of the sheets cut to rectangles? A habit of this browser, not part of the design. */
 export function useCutLeftovers(): boolean {
@@ -108,18 +109,7 @@ export function DesignLeftovers() {
 /** The cut plan's *Leftovers* button and its panel. */
 export function LeftoversButton({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
   const t = useT();
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('keydown', key);
-    window.addEventListener('pointerdown', away);
-    return () => {
-      window.removeEventListener('keydown', key);
-      window.removeEventListener('pointerdown', away);
-    };
-  }, [open, setOpen]);
+  const box = usePop<HTMLDivElement>(open, () => setOpen(false));
   return (
     <div className="left-wrap" ref={box}>
       <button aria-expanded={open} onClick={() => setOpen(!open)} title={t('left.help')} data-testid="leftovers">

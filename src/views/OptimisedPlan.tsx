@@ -3,7 +3,7 @@
 // selects the design's own one it stands for, which the card beside it and the 3D view then show. A printed picture is the
 // exception: it changes no cut, so one is dropped, moved, sized and turned here as on the design's own dieline
 // (src/model/carryPrints.ts lays the design's pictures on these boards).
-import { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { applyX, invertPoint, pointInPolygon, xformContour } from '../geom/vec';
 import { withPrints } from '../model/carryPrints';
 import { toLocal, toWorld } from '../model/frame';
@@ -27,6 +27,8 @@ import { Icon } from '../ui/icons';
 import { DielineSwitch } from '../ui/Optimise';
 import { EMPTY_FEATURES_2D, type SnapResult2D } from '../model/ruler';
 import { useViewBox, type VB } from './canvas2d';
+import { PlanBar } from './PlanBar';
+import { sketchFlat } from '../ui/PartTools';
 import { MATERIAL_COLORS, boardTintCss } from './palette';
 import { SheetChip, planFreeArea, scoreDashArray } from './Plan2D';
 import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, snapAt2D } from './Ruler2D';
@@ -83,7 +85,16 @@ export function OptimisedPlan() {
     const k = Math.min(aw / W, ah / H);
     return { x: -(left + (aw - W * k) / 2) / k, y: -(topPx + (ah - H * k) / 2) / k, w: cw / k, h: ch / k };
   };
-  const { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, panFrom } = useViewBox(svgRef, `optimised:${d.id}`, fitVB);
+  const { vb, setVB, svgPoint, mmPerPx, zoom, panFrom, refit } = useViewBox(svgRef, `optimised:${d.id}`, fitVB);
+  // sheets of another size: fitted again, and once more when their layout is ready
+  const rowKey = [cut.material, ...Object.values(cut.materials ?? {})].map((m) => `${m.sheetW}x${m.sheetH}`).join();
+  const row = useRef({ key: rowKey, due: false });
+  useEffect(() => {
+    if (row.current.key !== rowKey) row.current = { key: rowKey, due: true };
+    if (!row.current.due) return;
+    refit();
+    row.current.due = !laid.ready;
+  }, [rowKey, laid.ready]);
   const px = mmPerPx();
   const features = useMemo(() => (tool === 'ruler' ? buildPlacedFeatures2D(layout.placed) : EMPTY_FEATURES_2D), [tool, layout]);
   const [hover, setHover] = useState<SnapResult2D | null>(null);
@@ -153,6 +164,7 @@ export function OptimisedPlan() {
     onPointerDown: (ev: React.PointerEvent) => {
       if (tool === 'ruler' || ev.button !== 0) return;
       ev.stopPropagation();
+      if (tool === 'sketch') return sketchFlat(id);
       useStore.getState().clickPanel(id, ev.shiftKey || ev.ctrlKey || ev.metaKey);
     },
   });
@@ -162,7 +174,6 @@ export function OptimisedPlan() {
         ref={svgRef}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
-        onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(ev) => {
           if (tool === 'ruler' && ev.button === 0) return handleRuler2DClick(snapAt2D(svgPoint(ev), features, px));
@@ -323,36 +334,20 @@ export function OptimisedPlan() {
         {holding && tool !== 'ruler' && <PrintGizmo d={d} panelId={holding.panelId} mirror={holding.mirror} toSvg={(_, q) => holding.toSvg(q)} toLocal={(_, q) => holding.toLocal(q)} svgPoint={svgPoint} px={px} />}
         {tool === 'ruler' && <Ruler2DLayer hover={hover} px={px} />}
       </svg>
-      <div className="plan-dock" dir={uiDir()}>
-        <DielineSwitch />
-        <div className="cluster">
-          <button onClick={() => zoom(0.8)} aria-label={t('view.zoomIn')} title={t('view.zoomIn')}>
-            <Icon name="plus" />
-          </button>
-          <button onClick={() => zoom(1.25)} aria-label={t('view.zoomOut')} title={t('view.zoomOut')}>
-            <Icon name="minus" />
-          </button>
-          <button onClick={() => setVB(fitVB())} aria-label={t('view.fit')} title={t('view.fit')} data-testid="fit-view">
-            <Icon name="fit" />
-          </button>
-        </div>
-        <button className={dims ? 'on' : ''} aria-pressed={dims} onClick={() => useStore.getState().setPrefs({ planDims: !dims })} data-testid="plan-dims">
-          {t('ann.dims')}
-        </button>
-        <button type="button" className={tool === 'ruler' ? 'on' : ''} aria-pressed={tool === 'ruler'} onClick={() => useStore.getState().setTool(tool === 'ruler' ? 'select' : 'ruler')} title={`${t('tool.ruler')} (I)`} data-testid="plan-ruler-btn">
-          <Icon name="ruler" size={14} /> {t('tool.ruler')}
-        </button>
-        {hasPrints(d) && (
-          <button className={printsOn ? 'on' : ''} aria-pressed={printsOn} onClick={() => useStore.getState().setPrefs({ printsPlan: printsOn ? false : undefined })} data-testid="plan-prints-toggle">
-            {t('print.show')}
-          </button>
-        )}
-        {wide && (
-          <button className={folded ? 'on' : ''} aria-pressed={folded} onClick={() => useStore.getState().setPrefs({ netPreview: folded ? false : undefined })} data-testid="optimised-fold-toggle">
-            {t('opt.fold')}
-          </button>
-        )}
-      </div>
+      <PlanBar
+        zoom={zoom}
+        fit={() => setVB(fitVB())}
+        dims
+        sheet
+        top={<DielineSwitch />}
+        toggles={
+          wide && (
+            <button className={folded ? 'on' : ''} aria-pressed={folded} onClick={() => useStore.getState().setPrefs({ netPreview: folded ? false : undefined })} data-testid="optimised-fold-toggle">
+              {t('opt.fold')}
+            </button>
+          )
+        }
+      />
       {wide && folded && o.ok && (
         <figure className="opt-inset" data-testid="optimised-folded" aria-label={t('opt.folded')}>
           <Suspense fallback={null}>
@@ -364,7 +359,7 @@ export function OptimisedPlan() {
         <Ruler2DHud />
         {tool !== 'ruler' && (
           <div className="view-hint" dir={uiDir()}>
-            {t('opt.pick')}
+            {t(tool === 'sketch' ? 'tool.hint.sketch' : 'opt.pick')}
           </div>
         )}
       </div>

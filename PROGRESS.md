@@ -4067,3 +4067,16 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Cascading Workshop, steps 1 to 3 (26 December 2026) ✅
 - The box first, then its wall; the box's card (*Lid*, *Spaces*, *What goes inside* with *Make it fit*) and two-layer cards for the rest; *Follow a mission* on the welcome screen; words on the rail (`CASCADING_WORKSHOP_PLAN.md`, DECISIONS.md; `src/easy/wholeBox.ts`, `src/ui/BoxCard.tsx`; `tests/wholeBox.test.ts`, `tests/e2e/box-first.spec.ts`).
 - Next, by people: about five new students each make a pencil box for 12 pencils with no help. Where does each one stop?
+
+## The sheet's size in the 2D layout (26 December 2026) ✅
+- Typed, picked or saved as a preset, in the bar and in the material drawer; the view fits the new sheet (DECISIONS.md; `src/ui/SheetSize.tsx`; `tests/sheetSize.test.ts`, `tests/e2e/sheet-size.spec.ts`).
+
+## One bar over the 2D layout, and zoom that stays on the sheet (26 December 2026) ✅
+- `src/views/PlanBar.tsx`, `src/views/canvas2d.tsx`; `tests/e2e/sheet-size.spec.ts` (DECISIONS.md).
+- To test by hand: a touchpad's pinch in Safari, which reports it in its own way.
+
+## Sketch on the 2D rail, and a roomier Shapes menu (26 December 2026) ✅
+- `src/ui/Toolbar.tsx`, `src/ui/PartTools.tsx` (`chooseSketch`, `sketchFlat`), `src/store/store.ts` (a sketch goes back to where it was opened), `src/styles.css`; `tests/e2e/sheet-size.spec.ts` (DECISIONS.md).
+
+## Shapes cuts out once there is a board, and a compact toolbar (26 December 2026) ✅
+- `src/store/store.ts` (`chooseShape`), `src/ui/Toolbar.tsx`, `src/ui/DrawToolCard.tsx`, `src/styles.css`; `tests/shapesTool.test.ts`, `tests/e2e/workshop-controls.spec.ts` (DECISIONS.md). The tour points at *Board* where a step needs one; its tests are off, so this is not tested.

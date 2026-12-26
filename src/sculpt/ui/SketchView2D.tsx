@@ -212,7 +212,7 @@ export function SketchView2D() {
     return { x: (b.minX + b.maxX) / 2 - sx, y: (b.minY + b.maxY) / 2 - h / 2, w, h };
   };
   const view = useViewBox(svgRef, k.board ? `sketch:board:${k.board.panelId}:${k.board.side}` : `sketch:${k.shapeId ?? 'new'}`, initial);
-  const { vb, setVB, mmPerPx, onWheel, zoom, fit } = view;
+  const { vb, setVB, mmPerPx, zoom, fit } = view;
   const px = mmPerPx();
   const design = useStore((s) => s.design);
   const face = useMemo(() => (k.board ? boardFace(design, k.board) : null), [design, k.board?.panelId, k.board?.mirror, k.board?.edit?.id]);
@@ -248,7 +248,7 @@ export function SketchView2D() {
   });
   return (
     <div className="sketch-view" dir="ltr" data-testid="sketch-view">
-      <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" onWheel={onWheel} onPointerDown={ptr.onDown} onPointerMove={ptr.onMove} onDoubleClick={ptr.onDouble} onContextMenu={(e) => e.preventDefault()} className={`sk-canvas tool-${k.tool}`} data-testid="sketch-canvas">
+      <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" onPointerDown={ptr.onDown} onPointerMove={ptr.onMove} onDoubleClick={ptr.onDouble} onContextMenu={(e) => e.preventDefault()} className={`sk-canvas tool-${k.tool}`} data-testid="sketch-canvas">
         <GridLayer vb={vb} px={px} step={gridStep} />
         <AxisLayer px={px} vb={vb} />
         <UnderlayLayer px={px} face={face} />

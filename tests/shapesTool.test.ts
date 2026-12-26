@@ -52,6 +52,22 @@ describe('the Shapes tool', () => {
     expect(s().tool).toBe('roundrect');
   });
 
+  it('opened anew it draws a board while there is none, and cuts out once there is one', () => {
+    s().chooseShape();
+    expect(s().tool).toBe('panel');
+    s().setTool('select');
+    s().apply((d) => void addRootPanel(d, 0, 0, 100, 80));
+    s().chooseShape();
+    expect(s().tool).toBe('rect');
+    // Board chosen by hand holds from footprint to footprint, until the tool is put down
+    s().chooseShape(undefined, true);
+    s().chooseShape('circle');
+    expect([s().tool, s().polyMode]).toEqual(['polygon', 'round']);
+    s().setTool('select');
+    s().chooseShape();
+    expect(s().tool).toBe('circle');
+  });
+
   it('on the cut plan there is no Board and no polygon', () => {
     s().setView('2d');
     s().chooseShape('circle', true);

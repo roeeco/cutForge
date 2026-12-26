@@ -1,7 +1,7 @@
 // A drawing tool's options: what the next shape becomes, with what belongs to that choice under it. Beside the
 // Workshop rail it opens out of the tool's button (Toolbar.tsx, WORKSHOP_CONTROLS_PLAN.md); without a rail (Quick
 // build's More…) it is on the card.
-import { Fragment, useRef } from 'react';
+import { Fragment, useRef, type ReactNode } from 'react';
 import { boardSel, detailSel, useStore, useT, type ShapeFoot, type Tool } from '../store/store';
 import type { P2 } from '../model/types';
 import { importSvg } from '../io/svgImport';
@@ -58,6 +58,7 @@ export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fl
   const lastFoot = useStore((s) => s.shapeFoot);
   const lineType = useStore((s) => s.lineType);
   const partKind = useStore((s) => s.partKind);
+  const compact = useStore((s) => !!s.viewPrefs.railCompact);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const cur = shapeOf(tool, polyMode, shapeBoard);
@@ -65,7 +66,8 @@ export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fl
   if (!inShapes && tool !== 'text') return null;
 
   const foot = cur?.foot ?? lastFoot;
-  const isBoard = cur ? cur.board : shapeBoard && view === '3d';
+  // (a board is made on the 3D stage only: over the sheets a file, too, is put on a board)
+  const isBoard = view === '3d' && (cur ? cur.board : shapeBoard);
   const headText = tool === 'text' ? t('tool.text') : t(FOOT_KEY[foot]);
 
   type Op = 'board' | keyof typeof OP_ICON;
@@ -127,11 +129,18 @@ export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fl
     if (notes.length) void tellUser(t('import.notes', { notes: notes.map((n) => t(`import.${n}` as MsgKey)).join('; ') }));
   };
 
-  // on the cut plan and face-on the sheet starts right beside the rail: the choices are a narrow column clear of it
-  if (fly && view !== '3d' && foot !== 'svg')
+  // on the cut plan and face-on the sheet starts right beside the rail: the choices are one short column. So they are on
+  // the 3D stage with the compact rail, but for what needs its list or its file
+  if (fly && (view !== '3d' || compact) && !(inShapes && (foot === 'svg' || foot === 'part' || foot === 'line')))
     return (
       <div className="flat-options" data-testid="shape-card">
-        <OpChips head={heading} op={op} through={op === 'cut' ? through : undefined} onOp={pick} onThrough={setThrough} testId="op" />
+        {inShapes && tool === 'polygon' && polyMode !== 'click' && (
+          <div className="tool-own" data-testid="poly-card" data-mode={polyMode}>
+            <PolygonToolFields />
+          </div>
+        )}
+        <OpChips head={heading} op={op} through={!isBoard && op === 'cut' ? through : undefined} onOp={pick} onThrough={setThrough} testId="op" board={ops.includes('board') ? { on: isBoard, onPick: () => pick('board'), own: foot === 'rect' && <BoardPose foot={foot} icons /> } : undefined} />
+        {view === '3d' && inShapes && !isBoard && shapeNote === 'onBoard' && <p className="hint warn-text" data-testid="shape-onboard">{t('tool.shapeOnBoardNote')}</p>}
         <button type="button" className="link" onClick={() => setTool('select')} data-testid="draw-tool-done">
           {t('pin.done')}
         </button>
@@ -230,14 +239,17 @@ export function DrawToolCard({ hasDetailSel, fly }: { hasDetailSel?: boolean; fl
 type DetailOpId = keyof typeof OP_ICON;
 
 /** What a shape does to its board, as chips, with *Cut through* where it is a cut: a selected shape's, or the next one's. */
-export function OpChips({ head, op, through, onOp, onThrough, testId, narrow = true }: { head: string; op: DetailOpId; through?: boolean; onOp: (o: DetailOpId) => void; onThrough: (on: boolean) => void; testId: string; narrow?: boolean }) {
+export function OpChips({ head, op, through, onOp, onThrough, testId, narrow = true, board }: { head: string; op: DetailOpId; through?: boolean; onOp: (o: DetailOpId) => void; onThrough: (on: boolean) => void; testId: string; narrow?: boolean; board?: { on: boolean; onPick: () => void; own: ReactNode } }) {
   const t = useT();
   return (
     <>
       <ChipRow
         label={head}
         head={head}
-        chips={(['cut', 'engrave', 'score', 'add'] as const).map((o) => ({ id: o, icon: OP_ICON[o], tint: o, label: t(`op.short.${o}`), tip: `${t(`op.name.${o}`)}: ${t(`op.desc.${o}`)}`, on: op === o, onClick: () => onOp(o), testId: `${testId}-${o}` }))}
+        chips={[
+          ...(board ? [{ id: 'board', icon: 'panel', label: t('op.name.board'), tip: `${t('op.name.board')}: ${t('op.desc.board')}`, on: board.on, onClick: board.onPick, testId: `${testId}-board`, under: board.on && board.own }] : []),
+          ...(['cut', 'engrave', 'score', 'add'] as const).map((o) => ({ id: o, icon: OP_ICON[o], tint: o, label: t(`op.short.${o}`), tip: `${t(`op.name.${o}`)}: ${t(`op.desc.${o}`)}`, on: !board?.on && op === o, onClick: () => onOp(o), testId: `${testId}-${o}` })),
+        ]}
         testId={testId === 'op' ? 'op-chips' : testId}
       />
       {through !== undefined && (
@@ -251,20 +263,21 @@ export function OpChips({ head, op, through, onOp, onThrough, testId, narrow = t
 }
 
 /** How a drawn board stands: flat on what it is drawn on, or up from it (a rectangle only). */
-function BoardPose({ foot }: { foot: ShapeFoot }) {
+function BoardPose({ foot, icons }: { foot: ShapeFoot; icons?: boolean }) {
   const t = useT();
   const tool = useStore((s) => s.tool);
   const pose = useStore((s) => s.panelPose);
   return (
     <div className="field" data-testid="board-pose">
-      <span>{t('tool.pose')}</span>
+      {!icons && <span>{t('tool.pose')}</span>}
       <div className="seg" role="radiogroup" aria-label={t('tool.pose')}>
         {(['flat', 'standing'] as const).map((p) => {
           const ok = p === 'flat' || foot === 'rect';
+          const name = t(p === 'flat' ? 'tool.pose.flat' : 'tool.pose.standing');
           const on = foot === 'rect' ? tool === 'panel' && pose === p : p === 'flat';
           return (
-            <button key={p} role="radio" aria-checked={on} className={on ? 'on' : ''} aria-disabled={!ok} title={ok ? undefined : t('tool.pose.rectOnly')} onClick={() => ok && (useStore.getState().setBoardPose(p), useStore.getState().chooseShape('rect', true))} data-testid={`pose-${p}`}>
-              {t(p === 'flat' ? 'tool.pose.flat' : 'tool.pose.standing')}
+            <button key={p} role="radio" aria-checked={on} className={on ? 'on' : ''} aria-disabled={!ok} title={ok ? (icons ? name : undefined) : t('tool.pose.rectOnly')} aria-label={name} onClick={() => ok && (useStore.getState().setBoardPose(p), useStore.getState().chooseShape('rect', true))} data-testid={`pose-${p}`}>
+              {icons ? <Icon name={p === 'flat' ? 'panel' : 'panelStanding'} size={18} /> : name}
             </button>
           );
         })}

@@ -167,7 +167,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'tool',
     // the Shapes tool's rectangle as a board (milestone 75)
-    anchor: (s) => (s.tool === 'panel' || s.tool === 'rect' || s.tool === 'roundrect' || s.tool === 'circle' || s.tool === 'polygon' ? (s.tool === 'panel' ? dom('pose-flat') : dom('foot-rect')) : dom('tool-shapes')),
+    anchor: (s) => (s.tool === 'panel' || s.tool === 'rect' || s.tool === 'roundrect' || s.tool === 'circle' || s.tool === 'polygon' ? (s.tool === 'panel' ? dom('pose-flat') : s.tool === 'rect' ? dom('op-board') : dom('foot-rect')) : dom('tool-shapes')),
     title: 'tour.tool.title',
     body: 'tour.tool.body',
     done: (s) => s.tool === 'panel' && s.panelPose === 'flat',
@@ -186,7 +186,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'perpendicular',
-    anchor: (s) => (s.tool === 'panel' ? dom('pose-standing') : dom('tool-shapes')),
+    anchor: (s) => (s.tool === 'panel' ? dom('pose-standing') : s.tool === 'rect' ? dom('op-board') : dom('tool-shapes')),
     title: 'tour.perpendicular.title',
     body: 'tour.perpendicular.body',
     next: true,

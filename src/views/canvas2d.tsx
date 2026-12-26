@@ -48,15 +48,52 @@ export function useViewBox(svgRef: React.RefObject<SVGSVGElement | null>, key: s
     if (!svg || !svg.clientWidth) return v.w / 900;
     return Math.max(v.w / svg.clientWidth, v.h / svg.clientHeight);
   };
-  const onWheel = (ev: React.WheelEvent) => {
+  /** Zoom about a point of the screen: `k` over 1 shows more. */
+  const zoomAt = (ev: { clientX: number; clientY: number }, k: number) => {
     const p = svgPoint(ev);
-    const k = Math.exp(ev.deltaY * 0.0015);
     setVB((v) => {
       const w = Math.min(20000, Math.max(5, v.w * k));
       const s = w / v.w;
       return { x: p.x - (p.x - v.x) * s, y: p.y - (p.y - v.y) * s, w, h: v.h * s };
     });
   };
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
+  // The wheel zooms the drawing, and so does a touchpad's pinch (which a browser reports as the wheel with Ctrl held, and
+  // Safari as a gesture), over the cards and bars on the drawing too. The browser would enlarge the whole page: only a
+  // listener that is not passive can stop it, and React's own are.
+  useEffect(() => {
+    /** Whose zoom this is: the drawing's, or that of a dialog or another view (the folded model beside the nets). */
+    const ours = (ev: Event) => {
+      const svg = svgRef.current, el = ev.target as Element | null;
+      if (!svg || !el?.closest) return false;
+      return svg.contains(el) || !el.closest('canvas, .view3d, [aria-modal="true"], .drawer-back');
+    };
+    const wheel = (ev: WheelEvent) => {
+      const pinch = ev.ctrlKey || ev.metaKey;
+      if (!ours(ev) || (!pinch && !svgRef.current!.contains(ev.target as Node))) return;
+      ev.preventDefault();
+      const dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+      // (a pinch comes in small steps, a mouse's wheel with Ctrl in large ones)
+      zoomAtRef.current(ev, pinch ? Math.exp(Math.max(-25, Math.min(25, dy)) * 0.01) : Math.exp(dy * 0.0015));
+    };
+    let scale = 1;
+    const gesture = (e: Event) => {
+      if (!ours(e)) return;
+      e.preventDefault();
+      const ev = e as Event & { scale: number; clientX: number; clientY: number };
+      if (ev.type === 'gesturechange' && ev.scale > 0) zoomAtRef.current(ev, scale / ev.scale);
+      scale = ev.scale || 1;
+    };
+    window.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('gesturestart', gesture, { passive: false });
+    window.addEventListener('gesturechange', gesture, { passive: false });
+    return () => {
+      window.removeEventListener('wheel', wheel);
+      window.removeEventListener('gesturestart', gesture);
+      window.removeEventListener('gesturechange', gesture);
+    };
+  }, []);
   const zoom = (k: number) => setVB((v) => ({ x: v.x + (v.w * (1 - k)) / 2, y: v.y + (v.h * (1 - k)) / 2, w: v.w * k, h: v.h * k }));
   /** Frame a box (SVG units) with a margin, keeping the canvas's proportions. */
   const fit = (b: Box, margin = 0.12) => {
@@ -82,7 +119,7 @@ export function useViewBox(svgRef: React.RefObject<SVGSVGElement | null>, key: s
   const refit = () => {
     if (!savedVB.has(key)) setVBState(initial());
   };
-  return { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, fit, panFrom, refit };
+  return { vb, setVB, svgPoint, mmPerPx, zoom, fit, panFrom, refit };
 }
 
 /**

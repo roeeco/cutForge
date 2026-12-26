@@ -155,8 +155,7 @@ test('the tour in English, every step done by hand: a box with a lid, a divider 
   await page.getByTestId('tool-shapes').click();
   await ringOn(page, page.getByTestId('foot-circle'));
   await page.getByTestId('foot-circle').click();
-  await ringOn(page, page.getByTestId('op-cut'));
-  await page.getByTestId('op-cut').click();
+  // (it cuts out already: there are boards)
   await expect(page.getByTestId('op-cut')).toHaveAttribute('aria-checked', 'true');
   const fw = (await design(page)).panels[b.front];
   await drag(page, await onFace(page, b.front, fw.w / 2 - 10, fw.h / 2 - 8, -1), await onFace(page, b.front, fw.w / 2 + 6, fw.h / 2 + 8, -1));

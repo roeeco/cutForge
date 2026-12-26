@@ -149,7 +149,7 @@ export function selectedShapeIds(s: Selection): string[] {
 export function shapeSel(ids: string[]): Selection {
   return ids.length ? { kind: 'shape', id: ids[ids.length - 1], ids } : null;
 }
-/** Tools that work on the 3D stage only. */
+/** Tools put down when the 3D stage is left: they work there only (*Sketch* can be chosen again over the flat pieces). */
 const ONLY_3D = new Set<string>(['panel', 'box', 'wall', 'divider', 'shapes', 'sketch', 'radius', 'part']);
 /** Quick build's own tools (milestones 37–38): a box, a wall or lid on an edge, a divider line, a sticker. */
 export type QuickTool = 'box' | 'wall' | 'divider' | 'sticker';
@@ -425,6 +425,8 @@ export type ViewPrefs = {
   partMore?: boolean;
   /** The settings card is open while there are boards and nothing is selected (milestone 78; it folds to its header by default). */
   settingsOpen?: boolean;
+  /** Workshop's rail without words, and its menus short (the switch at the rail's foot); absent: the full ones, for a newcomer. */
+  railCompact?: boolean;
   /** The parts list is open (Workshop M4; folded to its header by default). */
   partsOpen?: boolean;
   /** Phase B: Stage 1 Shapes Outliner is open (folded by default). */
@@ -1050,11 +1052,14 @@ export const useStore = create<State>()((set, get) => ({
     const draft: SketchGraph = { pts: {}, segs: {}, order: [] };
     // what the Shapes tool's operator is set to, the first time (a cut-out unless it says otherwise)
     const op = st.shapeOp ?? 'cut';
+    const back = st.view === 'solo' && st.soloPanel ? { solo: st.soloPanel, prevView: st.prevView } : undefined;
     set({
-      sketch: { shapeId: null, plane: { kind: 'floor' }, M: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], rigid: false, mode: 'extrude', draft, start: draft, past: [], future: [], txn: null, sel: { pts: [], segs: [] }, tool: 'line', cons: false, dims: true, into: null, board: { panelId, side, mirror: mirroredFrom(p.frame.side, side), op, through: !!st.shapeThrough } },
+      sketch: { shapeId: null, plane: { kind: 'floor' }, M: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], rigid: false, mode: 'extrude', draft, start: draft, past: [], future: [], txn: null, sel: { pts: [], segs: [] }, tool: 'line', cons: false, dims: true, into: null, board: { panelId, side, mirror: mirroredFrom(p.frame.side, side), op, through: !!st.shapeThrough }, ...(back ? { back } : {}) },
       view: 'sketch',
-      prevView: st.view === '2d' ? '2d' : '3d',
+      prevView: back?.prevView ?? (st.view === '2d' ? '2d' : '3d'),
       selection: null,
+      edit2d: null,
+      sel2d: null,
     });
   },
   reopenBoardSketch: (t, side) => {
@@ -1145,9 +1150,9 @@ export const useStore = create<State>()((set, get) => ({
   },
   cancelSketch: () => {
     const { sketch: k, view, prevView } = get();
-    // one opened again goes back to where it was opened, still selected
+    // back to where it was opened; one opened again is still selected
     const e = k?.board?.edit;
-    set({ sketch: null, ...(view !== 'sketch' ? {} : e ? sketchBack(k!, prevView) : { view: '3d' as const }) });
+    set({ sketch: null, ...(view !== 'sketch' ? {} : k ? sketchBack(k, prevView) : { view: '3d' as const }) });
     if (e) get().select(e.kind === 'panel' ? { kind: 'panel', id: e.id } : { kind: 'detail', id: e.id, ids: [e.id] });
   },
   steps: null,
@@ -1745,7 +1750,10 @@ export const useStore = create<State>()((set, get) => ({
     // boards are made on the 3D stage; on the cut plan a shape works on a piece, and polygons are drawn in 3D only
     const in3d = s.view === '3d';
     if (!in3d && (f === 'polygon' || f === 'regular' || f === 'line' || f === 'part')) return;
-    const b = in3d && (board ?? s.shapeBoard);
+    // opened anew it draws the first board, and from then on works on the boards there are: few designs are built from more
+    // than one drawn board (the owner, 26 December 2026). Going from footprint to footprint keeps what is chosen.
+    const asBoard = s.tool === 'panel' ? true : s.tool === 'rect' || s.tool === 'roundrect' || s.tool === 'circle' ? false : s.tool === 'polygon' || s.tool === 'part' || s.tool === 'svg' ? s.shapeBoard : !s.design.order.length;
+    const b = in3d && (board ?? asBoard);
     set({ shapeFoot: f, shapeNote: null, ...(in3d ? { shapeBoard: b } : {}) });
     const poly = (m: State['polyMode']) => {
       if (get().tool !== 'polygon') get().setTool('polygon');

@@ -185,6 +185,8 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
   position: absolute; top: 16px; inset-inline-start: 16px; z-index: 6;
   display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; width: 56px;
   background: var(--rail-bg); border-radius: var(--r-lg); box-shadow: var(--shadow-float);
+  /* a layer of its own: in the stage's, as large as the window, the browser's tiles met in light hairlines across it */
+  will-change: transform;
 }
 .rail > button, .rail .op-btn {
   width: 44px; height: 44px; min-height: 0; padding: 0; border: none; border-radius: var(--r-md);
@@ -197,6 +199,16 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .rail.worded { width: 68px; gap: 2px; padding: 6px; }
 .rail.worded > button { width: 56px; height: 50px; align-content: center; gap: 3px; }
 .rail.worded > button svg.ico { width: 20px; height: 20px; }
+.rail.compact .rail-word { display: none; }
+.rail.compact .chip-row button { min-width: 40px; min-height: 40px; }
+.rail.compact .rail-strip .chip-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the switch at its foot: words and explanations, or pictures only */
+.rail > .rail-switch { height: 32px; }
+.rail.worded > .rail-switch { height: 44px; }
+.switch-track { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #4a556a; transition: background 0.15s; }
+.switch-track::after { content: ''; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: white; transition: inset-inline-start 0.15s; }
+[aria-checked='true'] > .switch-track { background: var(--rail-on); }
+[aria-checked='true'] > .switch-track::after { inset-inline-start: 14px; }
 .rail-word { font-size: 11px; line-height: 1.1; font-weight: 500; letter-spacing: -0.005em; white-space: nowrap; }
 .rail.worded.flying > button.on, .rail.worded:has(.rail-strip) > button.on:first-of-type { width: 62px; padding-inline-end: 6px; }
 /* Beside the rail (WORKSHOP_CONTROLS_PLAN.md): a drawing tool's options, and what can be done with the selection, grow
@@ -242,9 +254,10 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 /* opened straight from the rail: the tool's colour along the edge they share */
 .rail-fly > .fly-card:first-child, .rail-strip { border-inline-start: 2px solid var(--rail-on); }
 .rail-fly .fly-card:has(.shape-tiles) { width: 292px; }
+.rail-fly .fly-card:has(> .draw-options) { width: 268px; padding: 16px; }
 .rail-fly .fly-card .card-head { margin-block-end: 6px; }
-.rail .rail-menu { display: flex; flex: none; flex-direction: column; gap: 2px; width: 48px; padding: 8px 5px; background: var(--rail-2); border-end-start-radius: var(--join); position: relative; z-index: 1; }
-.draw-options h4 { margin: 8px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
+.rail .rail-menu { display: flex; flex: none; flex-direction: column; gap: 4px; width: 58px; padding: 10px 6px; background: var(--rail-2); border-end-start-radius: var(--join); position: relative; z-index: 1; }
+.draw-options h4 { margin: 14px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
 .draw-options .tool-own { display: flex; flex-direction: column; gap: 6px; }
 .draw-options .tool-own .note { margin: 0; }
 .draw-options .stepper-row { display: flex; align-items: center; gap: 8px; }
@@ -259,16 +272,25 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 /* the 3D shapes' figures stand clear of the strip */
 .main:has(.rail-strip) .solid-stats-bar { inset-inline-start: 318px; max-width: calc(100% - var(--dock-w) - 346px); }
 /* the cut plan and the face-on view: their bar is at the top and the sheet begins beside the rail, so what is chosen
-   there is one narrow column, under the bar and clear of the sheet */
+   there is one column under the bar, a word beside each picture; it lies over the sheet's corner while it is open */
 .rail-fly.flat { top: 100px; min-height: 0; }
-.rail-fly.flat .fly-card:has(.flat-options) { width: 74px; padding: 6px 5px; }
+.rail-fly .fly-card:has(.flat-options) { width: 136px; padding: 12px 10px; }
 .rail-fly.flat .fly-card:has(.flat-options) { overflow: visible; max-height: none; }
-.flat-options .chip-row { flex-direction: column; }
-.flat-options .chip-row button { min-width: 0; }
-.flat-options .strip-head { margin: 2px 2px 4px; font-size: 10px; letter-spacing: 0; overflow-wrap: anywhere; }
-.flat-options .strip-check { gap: 3px; margin: 2px 0 3px; font-size: 11px; letter-spacing: -0.01em; }
+.flat-options .chip-row { flex-direction: column; gap: 4px; }
+.flat-options .chip-row button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 0 10px; font-size: 13px; }
+.flat-options .strip-head { margin: 0 2px 8px; }
+.flat-options .strip-check { gap: 8px; margin: 6px 10px; font-size: 13px; }
 .flat-options { display: grid; gap: 4px; justify-items: stretch; }
 .flat-options > .link { justify-self: center; }
+/* the compact rail's menu on the 3D stage: a board's pose, a polygon's sides, a round one's shape */
+.flat-options .field { margin: 0; justify-content: center; }
+.flat-options .field .seg button { min-height: 30px; padding: 4px 14px; border: 0; border-radius: var(--r-pill); }
+.flat-options .field .seg button.on { background: var(--surface); }
+.flat-options .tool-own { display: grid; gap: 6px; padding-block-end: 8px; border-block-end: 1px solid var(--line); margin-block-end: 6px; }
+.flat-options .tool-own .field { flex-wrap: wrap; justify-content: start; gap: 6px; }
+.flat-options .tool-own .stepper-row .label { flex: 1 0 100%; }
+.flat-options .segmented { flex-direction: column; width: 100%; }
+.flat-options .hint { margin: 4px 2px; font-size: 12px; }
 .fly-card .strip-head { margin: 10px 0 6px; }
 .fly-card .shapes-card > .field > .label { display: none; }
 .fly-card .shapes-card > .field > .segmented { flex: 1; display: flex; }
@@ -288,23 +310,23 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .card-op .chip-row button { flex: 1; min-width: 0; border-color: var(--line); }
 .card-op .strip-check { margin: 8px 0 0; font-size: 13px; }
 /* one row for each thing a shape can become; the chosen one opens what belongs to it */
-.op-rows { display: grid; gap: 2px; }
-.op-rows > button { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 8px; text-align: start; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; }
+.op-rows { display: grid; gap: 4px; }
+.op-rows > button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; text-align: start; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; }
 .op-rows > button:hover:not(:disabled) { background: var(--surface-hover); }
 .op-rows > button.on, .op-rows > button.on:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); font-weight: 600; }
 .op-rows > button[data-op='cut'] svg { color: #b4232a; }
 .op-rows > button[data-op='add'] svg { color: #2e8b57; }
 .op-rows > button[data-op='score'] svg { color: #2f6feb; }
 .op-rows > button.on { border-end-start-radius: 0; border-end-end-radius: 0; border-block-end-color: transparent; }
-.op-nest { margin-top: -3px; padding: 4px 9px 9px; background: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); border: 1px solid var(--accent); border-block-start: 0; border-radius: 0 0 var(--r-md) var(--r-md); }
+.op-nest { margin-top: -5px; padding: 6px 12px 12px; background: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); border: 1px solid var(--accent); border-block-start: 0; border-radius: 0 0 var(--r-md) var(--r-md); }
 .op-nest .note { margin: 2px 0 0; }
 .op-nest .field { margin: 6px 0 0; flex-wrap: wrap; }
 .op-nest .seg button { padding-inline: 11px; }
-.rail .rail-menu > button { width: 38px; height: 34px; min-height: 0; padding: 0; border: none; background: transparent; border-radius: 9px; display: grid; place-items: center; color: #cbd3e1; position: relative; }
-.rail .rail-menu > button svg.ico { width: 18px; height: 18px; }
+.rail .rail-menu > button { width: 46px; height: 40px; min-height: 0; padding: 0; border: none; background: transparent; border-radius: 10px; display: grid; place-items: center; color: #cbd3e1; position: relative; }
+.rail .rail-menu > button svg.ico { width: 21px; height: 21px; }
 .rail .rail-menu > button:hover { background: rgba(255, 255, 255, 0.12); color: white; }
 /* the chosen footprint is a tab of the options it opened: one surface with them, its two corners filled in */
-.rail .rail-menu > button.on, .rail .rail-menu > button.on:hover { width: 43px; padding-inline-end: 5px; background: var(--surface); color: var(--accent-hover); border-start-end-radius: 0; border-end-end-radius: 0; }
+.rail .rail-menu > button.on, .rail .rail-menu > button.on:hover { width: 52px; padding-inline-end: 6px; background: var(--surface); color: var(--accent-hover); border-start-end-radius: 0; border-end-end-radius: 0; }
 .rail .rail-menu > button.on::before, .rail .rail-menu > button.on::after {
   content: ''; position: absolute; inset-inline-end: 0; width: 8px; height: 8px; pointer-events: none;
   background: radial-gradient(circle at var(--cx, 0%) var(--cy), transparent 7.5px, var(--surface) 8px);
@@ -321,12 +343,14 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 .rail .op-btn.on .dot { border-color: white; box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px var(--rail-on); }
 .rail .op-btn[data-op='engrave'] .dot { background: #f2efe9; border-color: #6a7383; }
 .tip {
-  position: absolute; inset-inline-start: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  position: absolute; inset-inline-start: calc(100% + 10px); inset-block: 0; height: max-content; margin-block: auto;
   background: var(--rail-bg); color: white; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap;
-  pointer-events: none; opacity: 0; transition: opacity 0.1s; z-index: 2;
+  pointer-events: none; z-index: 2;
+  /* shown at once: fading in made it a layer over half a pixel, and light hairlines came across the rail on hover */
+  visibility: hidden; transition: visibility 0s;
 }
 .tip kbd { font: inherit; opacity: 0.6; margin-inline-start: 6px; }
-.rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; }
+.rail button:hover .tip, .rail button:focus-visible .tip { visibility: visible; }
 /* the chosen one's options are open where its name would be, and name it; the others' names wait for a real pause */
 .rail:is(.flying, :has(.rail-strip)) > button.on .tip, .rail-fly .rail-menu > button.on .tip { display: none; }
 .rail:is(.flying, :has(.rail-strip)) button:hover .tip { transition-delay: 0.45s; }
@@ -772,13 +796,23 @@ textarea { width: 100%; resize: vertical; }
 .marquee { fill: rgba(31, 184, 172, 0.08); stroke: var(--accent-bright); stroke-dasharray: 3 2; }
 .group-box { fill: none; stroke: var(--accent-bright); stroke-dasharray: 3 2; }
 .cutplan.solo > svg { background: var(--stage-bg); }
-.plan-dock { position: absolute; top: 16px; inset-inline-start: 88px; z-index: 6; display: flex; gap: 8px; align-items: center; }
-/* milestone 113's Sheets · Nets switch made the dock wider: it wraps before the card at the inline end (about 340 px) */
-.plan-dock { flex-wrap: wrap; max-width: calc(100% - 88px - var(--dock-w) - 32px); }
-.plan-dock .cluster { display: flex; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px; box-shadow: var(--shadow-soft); }
-.plan-dock .cluster button { border: none; background: transparent; min-height: 34px; height: 34px; min-width: 34px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-sm); color: var(--ink-muted); }
-.plan-dock .cluster button:hover:not(:disabled) { background: var(--surface-sunk); color: var(--ink); }
-.solo-title { align-self: center; color: var(--ink-muted); font-weight: 500; }
+.plan-dock { position: absolute; top: 16px; inset-inline-start: 96px; z-index: 6; }
+/* it ends before the card at the inline end (about 340 px); where the stage is narrow its groups wrap */
+.plan-dock { max-width: calc(100% - 96px - var(--dock-w) - 32px); }
+/* one bar (src/views/PlanBar.tsx): flat controls of one height, hairlines between the groups and over the second line */
+.plan-bar { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-soft); font-size: 13px; }
+.plan-bar > * + * { border-block-start: 1px solid var(--line); }
+/* (a group's hairline is drawn before it, and cut off where the group starts a line; only that side is cut, for the panels
+   opened from the bar) */
+.bar-row { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; padding-block: 4px; clip-path: inset(-100vh -100vw -100vh 0); }
+[dir='rtl'] .bar-row { clip-path: inset(-100vh 0 -100vh -100vw); }
+.bar-group { display: flex; align-items: center; gap: 2px; min-width: 0; margin-inline-start: -1px; padding-inline: 4px; border-inline-start: 1px solid var(--line); }
+.bar-group > button, .sheet-wrap > button, .yield-bar > button, .yield-bar > .left-wrap > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 32px; min-height: 0; padding: 0 10px; border: none; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: 13px; white-space: nowrap; }
+.bar-group > button.bar-icon { width: 32px; padding: 0; color: var(--ink-muted); }
+.bar-group > button:hover:not(:disabled), .sheet-wrap > button:hover:not(:disabled), .yield-bar > button:hover:not(:disabled), .yield-bar > .left-wrap > button:hover:not(:disabled) { background: var(--surface-sunk); color: var(--ink); }
+.bar-group > button.on, .bar-group > button.on:hover:not(:disabled), .sheet-wrap > button[aria-expanded='true'], .yield-bar > .left-wrap > button[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent-hover); font-weight: 500; }
+.bar-group > button.primary, .bar-group > button.primary:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+.solo-title { padding-inline: 8px; color: var(--ink-muted); font-weight: 500; }
 
 /* ---------- drawer ---------- */
 .drawer-back { position: fixed; inset: 0; z-index: 25; background: rgba(43, 38, 34, 0.18); }
@@ -1358,13 +1392,11 @@ ul.issue-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; ga
 .yield-bar .left-list li .icon, .left-list li .icon { flex: none; width: 28px; min-width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
 /* milestone 69: the cut plan's yield report, with Use less board */
-.yield-bar { position: relative; display: flex; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 3px 3px 3px 10px; box-shadow: var(--shadow-soft); font-size: 13px; color: var(--ink-muted); }
-.yield-bar button { min-height: 30px; height: 30px; padding: 0 10px; }
+.yield-bar { position: relative; display: flex; align-items: center; gap: 2px; padding: 4px; padding-inline-start: 14px; color: var(--ink-muted); }
 /* the line of figures keeps to one line, cut short
    where the stage is narrow (its title says it all) */
-.yield-bar { min-width: 0; max-width: 100%; }
-.yield-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.yield-bar > button { white-space: nowrap; flex: none; }
+.yield-bar { min-width: 0; }
+.yield-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-inline-end: auto; padding-inline-end: 12px; font-variant-numeric: tabular-nums; }
 .save-pop { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 30; width: 320px; max-width: calc(100vw - 24px); padding: 12px 14px; color: var(--ink); }
 .save-pop p { margin: 0 0 10px; }
 .save-pop .row { display: flex; gap: 8px; justify-content: flex-end; }
@@ -1666,7 +1698,8 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .net-picks .edge-hit.free:hover { stroke: rgba(31, 184, 172, 0.35); }
 .fold-chip rect { fill: var(--surface); stroke: var(--line-strong); }
 .fold-chip text { fill: var(--ink); font-weight: 600; }
-.plan-dock .seg.plan-mode button { min-height: 32px; }
+.plan-bar .seg.plan-mode { padding: 2px; border: none; border-radius: var(--r-sm); }
+.plan-bar .seg.plan-mode button { height: 28px; min-height: 0; padding: 0 12px; border-radius: 6px; font-size: 13px; }
 
 /* milestone 114: building in the flat */
 .net-ghost polygon { fill: rgba(31, 184, 172, 0.18); stroke: #1fb8ac; }
@@ -1800,7 +1833,7 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-rail > .sk-shape-wrap > button { width: 44px; height: 44px; display: grid; place-items: center; border: none; background: transparent; color: var(--rail-ink); border-radius: var(--r-md); min-height: 0; padding: 0; position: relative; }
 .sk-rail > .sk-shape-wrap > button svg.ico { width: 22px; height: 22px; }
 .sk-rail > .sk-shape-wrap > button.on, .sk-rail > .sk-shape-wrap > button:hover { background: var(--rail-hover); color: white; }
-.sk-rail .sk-shape-wrap button:hover .tip { opacity: 1; }
+.sk-rail .sk-shape-wrap button:hover .tip { visibility: visible; }
 .sk-menu .note { margin: 0; font-size: 11px; }
 
 /* the sketch's card, top bar title, pills and the stage's Frame button (after milestone 60) */
@@ -3193,8 +3226,32 @@ li[data-testid='make-problem'].lit { background: color-mix(in srgb, var(--accent
 .dieline-switch .seg button { display: grid; gap: 1px; justify-items: start; text-align: start; border-radius: calc(var(--r-md) - 3px); padding: 4px 12px; }
 .dieline-switch .seg small { font-size: 11px; font-weight: 400; color: var(--ink-muted); }
 .dieline-switch .note { margin: 0; }
-.plan-dock .dieline-switch { flex: 0 0 100%; justify-items: start; }
-.plan-dock .dieline-switch .note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 10px; }
+.plan-bar .dieline-switch { justify-items: start; padding: 6px; }
+.plan-bar .dieline-switch .note { padding-inline: 8px; }
+/* the size of the sheets, in the bar over the cut plan and in the material drawer */
+.sheet-wrap { position: relative; display: inline-flex; }
+.save-pop.sheet-pop { inset-inline: 0 auto; width: 292px; padding: 14px; }
+.sheet-size { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.drawer .sheet-size { margin-block: 10px; }
+.sheet-dims { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); }
+.sheet-dims .field { flex: 1; min-width: 0; margin: 0; }
+.sheet-dims .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sheet-dims .num-wrap { width: 100%; padding: 0; }
+.sheet-dims .num-wrap input { width: 100%; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sheet-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheet-presets .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 28px; padding: 0 10px; background: var(--surface); color: var(--ink); font-variant-numeric: tabular-nums; }
+.sheet-presets .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); font-weight: 600; }
+.sheet-presets .sheet-own { padding: 0; gap: 0; min-width: 0; }
+.sheet-own button { min-height: 26px; border: none; background: transparent; color: inherit; font: inherit; }
+.sheet-own button:first-child { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; padding-inline: 10px 2px; white-space: nowrap; }
+.sheet-own .sheet-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sheet-own .sheet-name + bdi { font-weight: 400; opacity: 0.75; }
+.sheet-own .sheet-remove { display: inline-flex; align-items: center; flex: none; padding: 0; padding-inline: 4px 8px; opacity: 0.5; }
+.sheet-own .sheet-remove:hover, .sheet-own .sheet-remove:focus-visible { opacity: 1; }
+.sheet-presets .sheet-save { border-style: dashed; border-color: var(--line-strong); color: var(--accent); }
+.sheet-new { display: flex; gap: 6px; }
+.sheet-new input { flex: 1; min-width: 0; }
+
 .cut-dieline { display: grid; gap: 6px; margin-block: 6px 8px; }
 .cut-dieline .note { margin: 0; }
 /* (over the layout tile, or the button it folds to, in the stage's corner) */

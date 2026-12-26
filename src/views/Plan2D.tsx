@@ -10,6 +10,8 @@ import { boardSel, selectPrint } from '../store/store';
 import { foldChips, ghostInNet, netEdges, type NetEdge } from './netPick';
 import type { Selection as StoreSelection } from '../store/store';
 import { Handles, Marquee, RotRing, useViewBox, type Box, type VB } from './canvas2d';
+import { PlanBar } from './PlanBar';
+import { sketchFlat } from '../ui/PartTools';
 import { frameDrag, fromOwn, typedSize, type FrameBox, type FrameHandle } from './frameScale';
 import { evalNumber } from '../ui/NumField';
 import { isGuided, keepsCuttable, shown, useFeature, useMode } from '../easy/features';
@@ -218,19 +220,19 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     return { x: -x0 / k, y: -y0 / k, w: cw / k, h: ch / k };
   };
   // the view box, its zoom and pan, kept per mode across remounts (src/views/canvas2d.tsx, milestone 102)
-  const { vb, setVB, svgPoint, mmPerPx, onWheel, zoom, refit } = useViewBox(svgRef, modeKey, fitVB);
+  const { vb, setVB, svgPoint, mmPerPx, zoom, refit } = useViewBox(svgRef, modeKey, fitVB);
   // a large set's nested layout replaces the one shown meanwhile, often on fewer sheets: fitted again
   useEffect(() => {
     if (laid.ready && !solo && !net) refit();
   }, [laid.ready]);
-  // a leftover chosen or left out changes the row of sheets: fitted again
-  const leftKey = (d.leftovers ?? []).map((l) => l.id).join();
-  const leftWas = useRef(leftKey);
+  // a leftover chosen or left out, or sheets of another size, change the row of sheets: fitted again
+  const rowKey = [...(d.leftovers ?? []).map((l) => l.id), ...[d.material, ...Object.values(d.materials ?? {})].map((m) => `${m.sheetW}x${m.sheetH}`)].join();
+  const rowWas = useRef(rowKey);
   useEffect(() => {
-    if (leftWas.current === leftKey) return;
-    leftWas.current = leftKey;
+    if (rowWas.current === rowKey) return;
+    rowWas.current = rowKey;
     if (!solo && !net) refit();
-  }, [leftKey]);
+  }, [rowKey]);
   // the parts list's *Show on sheet* and Focus (Workshop M4): the copies of these boards' pieces (or the one copy
   // asked for) framed in the area the rail, the card and the open parts list leave free
   const focusReq = useStore((s) => s.planFocus);
@@ -680,6 +682,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
       const l = toLocal(pl, panelId, svgPoint(ev));
       return placeText(panelId, l.x, l.y);
     }
+    // the 2D sketcher, the face as it lies here
+    if (tool === 'sketch') return sketchFlat(panelId);
     if (shapeTool) return startDraw(pl, panelId, ev);
     // shift-click on a piece keeps a shape selection; with panels selected it adds or removes this one (milestone 31)
     if (additiveKey(ev)) {
@@ -702,7 +706,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
   const onDetailDown = (pl: Placed, dt: Detail, panelId: string) => (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;
     if (tool === 'ruler') return;
-    if (shapeTool || tool === 'text' || useStore.getState().pasting || (!solo && !planEdit)) return onPieceDown(pl)(ev);
+    if (shapeTool || tool === 'text' || tool === 'sketch' || useStore.getState().pasting || (!solo && !planEdit)) return onPieceDown(pl)(ev);
     ev.stopPropagation();
     const st = useStore.getState();
     const cur = selectedDetailIds(st.selection);
@@ -853,7 +857,6 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         ref={svgRef}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
-        onWheel={onWheel}
         onPointerDown={onBackDown}
         onPointerMove={(ev) => {
           if (tool === 'ruler') setRulerHover(snapAt2D(svgPoint(ev), rulerFeatures, px));
@@ -1297,26 +1300,37 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
           )}
         </ConfirmBarHtml>
       )}
-      <div className="plan-dock" dir={uiDir()}>
-        {!solo && <DielineSwitch />}
-        {solo && (
-          <button className="primary" onClick={() => useStore.getState().closeSolo()} data-testid="solo-back">
-            {isGuided(mode) ? t('g.deco.back') : t('solo.back', { view: t(useStore.getState().prevView === '3d' ? 'top.view3d' : 'top.view2d') })}
-          </button>
-        )}
-        <div className="cluster">
-          <button onClick={() => zoom(0.8)} aria-label={t('view.zoomIn')} title={t('view.zoomIn')}>
-            <Icon name="plus" />
-          </button>
-          <button onClick={() => zoom(1.25)} aria-label={t('view.zoomOut')} title={t('view.zoomOut')}>
-            <Icon name="minus" />
-          </button>
-          <button onClick={() => setVB(fitVB())} aria-label={t('view.fit')} title={t('view.fit')} data-testid="fit-view">
-            <Icon name="fit" />
-          </button>
-          {/* only where there is an arrangement to undo: pieces placed by hand or nested (the walkthrough of 6 December
-              2026: beside Use less board it read as one more way to save board) */}
-          {!solo && !net && planEdit && Object.values(d.placements).some((p) => p.manual || p.nested) && (
+      <PlanBar
+        zoom={zoom}
+        fit={() => setVB(fitVB())}
+        dims={!solo}
+        sheet={!solo && !net}
+        top={!solo && <DielineSwitch />}
+        lead={
+          solo ? (
+            <>
+              <button className="primary" onClick={() => useStore.getState().closeSolo()} data-testid="solo-back">
+                {isGuided(mode) ? t('g.deco.back') : t('solo.back', { view: t(useStore.getState().prevView === '3d' ? 'top.view3d' : 'top.view2d') })}
+              </button>
+              <span className="solo-title">{t('solo.title', { panel: panelLabel(d, solo.id, t) })}</span>
+            </>
+          ) : (
+            // milestone 113: the sheets, or the nets one by one
+            netsOk && (
+              <span className="seg plan-mode" role="group" aria-label={t('plan.mode')}>
+                {(['sheets', 'nets'] as const).map((v) => (
+                  <button key={v} type="button" className={(net ? 'nets' : 'sheets') === v ? 'on' : ''} aria-pressed={(net ? 'nets' : 'sheets') === v} onClick={() => useStore.getState().setPrefs({ planMode: v === 'sheets' ? undefined : v })} data-testid={`plan-mode-${v}`}>
+                    {t(`plan.${v}`)}
+                  </button>
+                ))}
+              </span>
+            )
+          )
+        }
+        zoomMore={
+          // only where there is an arrangement to undo: pieces placed by hand or nested (the walkthrough of 6 December
+          // 2026: beside Use less board it read as one more way to save board)
+          !solo && !net && planEdit && Object.values(d.placements).some((p) => p.manual || p.nested) && (
             <button
               onClick={async () => {
                 const st = useStore.getState();
@@ -1326,55 +1340,24 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
               title={t('pack.repackHelp')}
               data-testid="repack"
             >
-              <Icon name="repack" /> {t('pack.repack')}
+              <Icon name="repack" size={16} /> {t('pack.repack')}
             </button>
-          )}
-        </div>
-        {solo && <span className="solo-title">{t('solo.title', { panel: panelLabel(d, solo.id, t) })}</span>}
-        {!solo && (
-          // milestone 89: blank sizes and glue areas on the pieces
-          <button className={dims ? 'on' : ''} aria-pressed={dims} onClick={() => useStore.getState().setPrefs({ planDims: !dims })} data-testid="plan-dims">
-            {t('ann.dims')}
-          </button>
-        )}
-        <button
-          type="button"
-          className={tool === 'ruler' ? 'on' : ''}
-          aria-pressed={tool === 'ruler'}
-          onClick={() => useStore.getState().setTool(tool === 'ruler' ? 'select' : 'ruler')}
-          title={`${t('tool.ruler')} (I)`}
-          data-testid="plan-ruler-btn"
-        >
-          <Icon name="ruler" size={14} /> {t('tool.ruler')}
-        </button>
-        {/* cut and print: the printed pictures, see-through, on or off */}
-        {hasPrints(d) && (
-          <button className={printsOn ? 'on' : ''} aria-pressed={printsOn} onClick={() => useStore.getState().setPrefs({ printsPlan: printsOn ? false : undefined })} data-testid="plan-prints-toggle">
-            {t('print.show')}
-          </button>
-        )}
-        {/* milestone 113: the sheets, or the nets one by one */}
-        {!solo && netsOk && (
-          <span className="seg plan-mode" role="group" aria-label={t('plan.mode')}>
-            {(['sheets', 'nets'] as const).map((v) => (
-              <button key={v} type="button" className={(net ? 'nets' : 'sheets') === v ? 'on' : ''} aria-pressed={(net ? 'nets' : 'sheets') === v} onClick={() => useStore.getState().setPrefs({ planMode: v === 'sheets' ? undefined : v })} data-testid={`plan-mode-${v}`}>
-                {t(`plan.${v}`)}
-              </button>
-            ))}
-          </span>
-        )}
-        {dockExtra}
-        {!solo && !net && boxOffer && (!boxOffer.freehand || freehandOk) && (
-          <button
-            type="button"
-            onClick={() => openCompareWays(boxOffer.freehand ? boxOffer.freehand.baseId : d.trays[boxOffer.tray]?.baseId)}
-            data-testid="plan-layout-compare"
-          >
-            <Icon name="box" size={14} /> {t('dl.compareWays')}
-          </button>
-        )}
-        {!solo && !net && <YieldBar />}
-      </div>
+          )
+        }
+        toggles={dockExtra}
+        more={
+          !solo && !net && boxOffer && (!boxOffer.freehand || freehandOk) && (
+            <button
+              type="button"
+              onClick={() => openCompareWays(boxOffer.freehand ? boxOffer.freehand.baseId : d.trays[boxOffer.tray]?.baseId)}
+              data-testid="plan-layout-compare"
+            >
+              {t('dl.compareWays')}
+            </button>
+          )
+        }
+        foot={!solo && !net && <YieldBar />}
+      />
       {/* the legend above the hint, in one stack: two floating pills crossed when the hint wrapped (exploratory test
           report, 20). Ruler2DHud mounts independently and suppresses competing bottom hints while measuring. */}
       {(tool === 'ruler' || fLegend || fHint) && <div className="plan-bottom">
@@ -1393,7 +1376,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
         )}
       </div>}
       {fHint && tool !== 'ruler' && <div className="view-hint" dir={uiDir()}>
-        {d.order.length === 0 && !layout.placed.length ? t('view.empty2d') : tool === 'text' ? t('tool.hint.text') : shapeTool ? t('tool.hint.shape2d') : solo ? t('tool.hint.select2d') : net ? t(netGhost ? 'net.buildHint' : 'net.hint') : t('pack.hint')}
+        {d.order.length === 0 && !layout.placed.length ? t('view.empty2d') : tool === 'text' ? t('tool.hint.text') : tool === 'sketch' ? t('tool.hint.sketch') : shapeTool ? t('tool.hint.shape2d') : solo ? t('tool.hint.select2d') : net ? t(netGhost ? 'net.buildHint' : 'net.hint') : t('pack.hint')}
       </div>}
       </div>}
     </div>
