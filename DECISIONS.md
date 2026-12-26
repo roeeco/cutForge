@@ -1531,7 +1531,7 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 ## Sketch on the 2D rail, and a roomier Shapes menu (the owner, 26 December 2026)
 "Also include in the sidebar the sketch tool and make the shapes menu a bit more spacious than it is now."
 - ***Sketch* (K) is on the rail over the sheets, the nets and a part face-on.** A piece is clicked and the sketch opens on its face as it lies there; face-on, the part is chosen already, so it opens at once. *Done* and *Cancel* both go back to the view it was opened from.
-- **The Shapes menu's rows are 40 px high**, its footprints larger. Over the sheets each choice has its icon beside its word, in a column 136 px wide (74 before). The sheet moves clear of it while it is open, as it does for the parts list; a view zoomed or moved by hand stays.
+- **The Shapes menu's rows are 40 px high**, its footprints larger. Over the sheets each choice has its icon beside its word, in a column 136 px wide (74 before). The sheet moves clear of it while it is open, as it does for the parts list; a view zoomed or moved by hand stays. In a window too narrow for that it goes beside or under the menu, wherever it is larger, down to about 600 px across.
 
 ## Shapes cuts out once there is a board, and a compact toolbar (the owner, 26 December 2026)
 "Once one board exists the shapes tool default to cutout, as users will rarely create more than one board within a design." "Add a compact menu toggle switch … after picture that removes the details and the texts from the buttons."

@@ -30,7 +30,7 @@ import { useViewBox, type VB } from './canvas2d';
 import { PlanBar } from './PlanBar';
 import { sketchFlat } from '../ui/PartTools';
 import { MATERIAL_COLORS, boardTintCss } from './palette';
-import { SheetChip, planFreeArea, scoreDashArray } from './Plan2D';
+import { MIN_FREE_H, MIN_FREE_W, SheetChip, planFreeArea, scoreDashArray } from './Plan2D';
 import { Ruler2DHud, Ruler2DLayer, buildPlacedFeatures2D, handleRuler2DClick, snapAt2D } from './Ruler2D';
 import { useWide } from './useWide';
 import { useLayout } from '../ui/useLayout';
@@ -80,8 +80,8 @@ export function OptimisedPlan() {
   const fitVB = (): VB => {
     const last = layout.slots[layout.slots.length - 1];
     const W = last ? last.ox + last.W : cut.material.sheetW, H = Math.max(1, ...layout.slots.map((s) => s.H));
-    const { cw, ch, left, right, topPx, bottomPx } = planFreeArea(svgRef.current);
-    const aw = Math.max(200, cw - left - right), ah = Math.max(160, ch - topPx - bottomPx);
+    const { cw, ch, left, right, topPx, bottomPx } = planFreeArea(svgRef.current, W / H);
+    const aw = Math.max(MIN_FREE_W, cw - left - right), ah = Math.max(MIN_FREE_H, ch - topPx - bottomPx);
     const k = Math.min(aw / W, ah / H);
     return { x: -(left + (aw - W * k) / 2) / k, y: -(topPx + (ah - H * k) / 2) / k, w: cw / k, h: ch / k };
   };

@@ -110,8 +110,11 @@ type Drag =
   | { kind: 'boardSize'; panelId: string; dim: 'w' | 'h'; axis: Vec2; startSvg: Vec2; v0: number };
 
 
-/** The area the floating rail, card and dock leave free (rail at the inline start, card at the inline end), in pixels from the drawing's edges. */
-export function planFreeArea(el: SVGSVGElement | null) {
+/** The least room the sheets are fitted in, in pixels. */
+export const MIN_FREE_W = 200, MIN_FREE_H = 160;
+
+/** The area the floating rail, card and dock leave free (rail at the inline start, card at the inline end), in pixels from the drawing's edges. `aspect` is the width over the height of what is fitted there. */
+export function planFreeArea(el: SVGSVGElement | null, aspect = 1.5) {
   const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
   const rtl = document.documentElement.dir === 'rtl';
   // below the plan dock, which can wrap to two rows (milestone 113's switch made it wider)
@@ -125,7 +128,22 @@ export function planFreeArea(el: SVGSVGElement | null) {
   const fly = (document.querySelector('.rail-fly.flat') as HTMLElement | null)?.getBoundingClientRect();
   const flyPx = fly && box && fly.width ? (rtl ? box.right - fly.left : fly.right - box.left) + 12 : 0;
   const besidePx = Math.max(partsPx, flyPx);
-  const railPx = cw - 340 - besidePx >= 320 ? Math.max(96, besidePx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
+  let railPx = cw - 340 - besidePx >= 320 ? Math.max(96, besidePx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40);
+  const bottomPx = 64;
+  // a window too narrow for that: beside the menu up to the card itself, or under the menu, wherever the sheet is larger
+  if (fly && box && flyPx && railPx < flyPx) {
+    const card = (document.querySelector('.card-dock') as HTMLElement | null)?.getBoundingClientRect();
+    const edge = card?.width ? (rtl ? card.right - box.left : box.right - card.left) + 12 : cardPx;
+    const under = fly.bottom - box.top + 40;
+    const spots = [
+      { rail: besidePx, top: topPx },
+      { rail: Math.max(96, partsPx), top: Math.max(topPx, under) },
+    ]
+      .map((k) => ({ ...k, w: cw - edge - k.rail, h: ch - k.top - bottomPx }))
+      .filter((k) => k.w >= MIN_FREE_W && k.h >= MIN_FREE_H)
+      .sort((m, n) => Math.min(n.w, n.h * aspect) - Math.min(m.w, m.h * aspect));
+    if (spots[0]) (railPx = spots[0].rail), (topPx = spots[0].top), (cardPx = edge);
+  }
   return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
 }
 
@@ -207,7 +225,7 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     return new Set(validate(d).filter((i) => i.key === 'val.piecesOverlap' || i.key === 'val.piecesOverlapCut' || i.key === 'val.offSheet').map((i) => i.target.id));
   }, [d, solo, net]);
 
-  const freeArea = () => planFreeArea(svgRef.current);
+  const freeArea = (aspect?: number) => planFreeArea(svgRef.current, aspect);
   const fitVB = (): VB => {
     if (solo) {
       const m = Math.max(solo.w, solo.h) * 0.12 + 10;
@@ -217,8 +235,8 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     const lastNet = layout.placed[layout.placed.length - 1];
     const totalW = net ? (lastNet ? lastNet.ox + lastNet.copy.w : 100) : last ? last.ox + last.W : d.material.sheetW;
     const H = net ? Math.max(1, ...layout.placed.map((k) => k.H)) : Math.max(1, ...layout.slots.map((k) => k.H));
-    const { cw, ch, left, right, topPx, bottomPx } = freeArea();
-    const availW = Math.max(200, cw - left - right), availH = Math.max(160, ch - topPx - bottomPx);
+    const { cw, ch, left, right, topPx, bottomPx } = freeArea(totalW / H);
+    const availW = Math.max(MIN_FREE_W, cw - left - right), availH = Math.max(MIN_FREE_H, ch - topPx - bottomPx);
     const k = Math.min(availW / totalW, availH / H); // px per mm
     const x0 = left + (availW - totalW * k) / 2, y0 = topPx + (availH - H * k) / 2;
     return { x: -x0 / k, y: -y0 / k, w: cw / k, h: ch / k };

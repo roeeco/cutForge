@@ -216,3 +216,30 @@ for (const lang of ['en', 'he'] as const)
     await sw.click();
     await expect(rail.locator('.rail-word:visible').first()).toBeVisible();
   });
+
+for (const lang of ['en', 'he'] as const)
+  test(`in a narrow window too, the sheet stands clear of the Shapes menu and the card (${lang})`, async ({ page }) => {
+    await page.goto('/');
+    await pickMaterial(page, 'ply-3');
+    await page.getByTestId('start-go').click();
+    await page.evaluate((l) => {
+      const { store, ops } = (window as any).__cutforge;
+      store.getState().apply((d: any) => void ops.addRootPanel(d, 0, 0, 160, 110));
+      store.getState().setLang(l);
+    }, lang);
+    await page.getByTestId('view-2d').click();
+    const box = async (q: string) => (await page.locator(q).first().boundingBox())!;
+    const apart = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    for (const width of [1366, 1024, 940, 860, 768, 640]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.keyboard.press('r');
+      await expect(page.locator('.rail-fly.flat')).toBeVisible();
+      const sheet = '[data-testid=cutplan] rect.sheet';
+      await expect.poll(async () => apart(await box(sheet), await box('.rail-fly.flat')), { message: `the menu at ${width}` }).toBe(true);
+      expect(apart(await box(sheet), await box('.card-dock > *')), `the card at ${width}`).toBe(true);
+      expect((await box(sheet)).width).toBeGreaterThan(190);
+      await page.screenshot({ path: test.info().outputPath(`narrow-${width}.png`) });
+      await page.getByTestId('tool-select').click();
+      await expect(page.locator('.rail-fly.flat')).toHaveCount(0);
+    }
+  });
