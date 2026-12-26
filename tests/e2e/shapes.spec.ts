@@ -56,10 +56,10 @@ test('a Cut across a walled edge notches the base and splits its wall; an Add jo
   expect(d.panels[`${wall}~1`]).toBeTruthy();
   expect(d.panels[wall].w + d.panels[`${wall}~1`].w).toBeCloseTo(160 - 20, 0);
 
-  // Add: a tab on the left edge
+  // Add: a tab on the right edge (the open shapes menu lies over the left one)
   await opPick(page, 'add');
   await expect(page.getByTestId('op-add')).toHaveAttribute('aria-checked', 'true');
-  await drag(page, await panelPt(page, base, 10, 40), await panelPt(page, base, -15, 60));
+  await drag(page, await panelPt(page, base, 150, 40), await panelPt(page, base, 175, 60));
   await page.getByTestId('ghost-ok').click();
   d = await design(page);
   const add = d.panels[base].details.find((x: any) => x.op === 'add');

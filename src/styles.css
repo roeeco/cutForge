@@ -272,7 +272,7 @@ svg.ico { width: 18px; height: 18px; flex: none; display: block; }
 /* the 3D shapes' figures stand clear of the strip */
 .main:has(.rail-strip) .solid-stats-bar { inset-inline-start: 318px; max-width: calc(100% - var(--dock-w) - 346px); }
 /* the cut plan and the face-on view: their bar is at the top and the sheet begins beside the rail, so what is chosen
-   there is one column under the bar, a word beside each picture; it lies over the sheet's corner while it is open */
+   there is one column under the bar, a word beside each picture; the sheet is fitted beside it (`planFreeArea`) */
 .rail-fly.flat { top: 100px; min-height: 0; }
 .rail-fly .fly-card:has(.flat-options) { width: 136px; padding: 12px 10px; }
 .rail-fly.flat .fly-card:has(.flat-options) { overflow: visible; max-height: none; }

@@ -71,6 +71,7 @@ test('open a side on the shape: click its top, Open this side, Fold it leaves it
   await expect(page.getByTestId('toggle-faces')).toBeVisible();
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  await settle(page);
   // the top's middle, clicked in Face Edit mode: its card
   await page.getByTestId('toggle-faces').click();
   const at = await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.projectSculpt(5, 50, 5));

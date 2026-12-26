@@ -22,7 +22,8 @@ test('changing a joint redraws the panel and its highlight in 3D, as on the cut 
   const d = await organiser(page);
   const front = d.order[1];
   await select(page, front);
-  await expect.poll(async () => (await edges(page))[front]?.highlight ?? null).not.toBeNull();
+  // (the highlight's count is endless until its first frame is drawn)
+  await expect.poll(async () => Number.isFinite((await edges(page))[front]?.drawn ?? Infinity)).toBe(true);
   const base = d.order[0];
   const start = await edges(page);
   const before = start[front];

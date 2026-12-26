@@ -99,7 +99,8 @@ test('hundreds of small tags: the page goes on while it looks, and it can be sto
   await page.getByTestId('yield-fill').click();
   await page.getByTestId('fill-apply').click();
   const y = page.getByTestId('yield');
+  // (one sheet before the fill too: the pieces say when it is laid out again)
+  await expect.poll(async () => Number(await y.getAttribute('data-pieces'))).toBeGreaterThan(150);
   await expect(y).toHaveAttribute('data-sheets', '1');
-  expect(Number(await y.getAttribute('data-pieces'))).toBeGreaterThan(150);
   await page.screenshot({ path: test.info().outputPath('tags.png') });
 });

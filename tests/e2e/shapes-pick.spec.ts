@@ -1,7 +1,7 @@
 // SHAPES_STUDIO_PLAN.md P1–P4: two shapes picked with plain clicks (no key held), a cut previewed on the Combine card and
 // made with Apply (EDITOR_CLARITY_PLAN.md), and a lone hole told what to cut.
 import { test, expect, type Page } from '@playwright/test';
-import { pickMaterial } from './util';
+import { pickMaterial, settle } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -20,6 +20,7 @@ async function boxAndCylinder(page: Page) {
   });
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  await settle(page);
   return ids as [string, string];
 }
 const at = (page: Page, x: number, y: number, z: number) => S<{ x: number; y: number }>(page, (p: number[]) => (window as any).__cutforge.projectSculpt(p[0], p[1], p[2]), [x, y, z]);

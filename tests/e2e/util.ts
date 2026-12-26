@@ -77,20 +77,22 @@ export const QUICK_STATE = {
 
 /**
  * Wait until the 3D camera has stopped moving (after fit-view or setCamera): a projected point stays
- * put over a few frames. Clicks at projected points made before that can miss (BUGFIX_PLAN U4).
+ * put over a few frames. Clicks at projected points made before that can miss (BUGFIX_PLAN U4). On the shapes' stage it is
+ * that stage's camera: the boards' own hook stays behind, on a camera that no longer moves.
  */
 export async function settle(page: Page) {
   await page.waitForFunction(
     () =>
       new Promise<boolean>((resolve) => {
         const cf = (window as any).__cutforge;
-        if (!cf?.projectWorld) return resolve(false);
-        const at = () => JSON.stringify(cf.projectWorld(0, 0, 0));
-        const first = at();
+        const project = cf?.projectSculpt ?? cf?.projectWorld;
+        if (!project) return resolve(false);
+        const at = () => JSON.stringify(project(0, 0, 0));
+        const first = at(), since = performance.now();
         let n = 0;
         const tick = () => {
           if (at() !== first) return resolve(false);
-          if (++n >= 6) return resolve(true);
+          if (++n >= 6 && performance.now() - since >= 150) return resolve(true);
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);

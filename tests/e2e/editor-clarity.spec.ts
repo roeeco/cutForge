@@ -1,7 +1,7 @@
 // Permanent editor clarity, dock hit-test, tablet layout, P0 output protection, and Pop-up Book checks
 // (EDITOR_CLARITY_PLAN.md §7).
 import { test, expect, type Page } from '@playwright/test';
-import { pickMaterial } from './util';
+import { pickMaterial, settle } from './util';
 
 async function hitCheck(page: Page, testId: string) {
   const el = page.getByTestId(testId);
@@ -172,6 +172,7 @@ test('Build from shapes: Face Edit toggle underneath card gates face editing and
   });
   await page.getByTestId('fit-view').click();
   await expect.poll(() => page.evaluate(() => typeof (window as any).__cutforge.projectSculpt)).toBe('function');
+  await settle(page);
 
   // One job's handles at a time (WORKSHOP_CONTROLS_PLAN.md): 1 Move, 2 Turn, 3 Size, as the strip beside the rail says
   const shown = () => page.evaluate(() => {

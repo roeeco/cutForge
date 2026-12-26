@@ -78,7 +78,8 @@ for (const lang of ['en', 'he'] as const) {
     await expect.poll(() => S(page, () => (window as any).__cutforge.handleAt('end-hinge-e2'))).not.toBeNull();
     await page.keyboard.press('3');
     await expect.poll(() => S(page, () => (window as any).__cutforge.handleAt('end-len-e2'))).not.toBeNull();
-    // click the arrow to type a length
+    // click the arrow to type a length, once it is drawn at its size
+    await settle(page);
     const at = (await S<{ x: number; y: number }>(page, () => (window as any).__cutforge.handleAt('end-len-e2')))!;
     await page.mouse.click(at.x, at.y);
     const field = page.getByTestId('end-len-e2-input');

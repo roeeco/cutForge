@@ -157,7 +157,13 @@ test('on the cut plan the choices are a narrow column clear of the plan’s own 
     }).map((b) => b.textContent ?? '');
   });
   expect(covered).toEqual([]);
+  // and the sheet stands clear of it, back where it was once the menu is put away
+  const sheet = () => page.locator('[data-testid=cutplan] rect.sheet').first().boundingBox();
+  const beside = (await sheet())!;
+  expect(beside.x).toBeGreaterThanOrEqual(s.x + s.width);
+  await page.screenshot({ path: test.info().outputPath('beside.png') });
   await page.getByTestId('draw-tool-done').click();
+  expect((await sheet())!.x).toBeLessThan(beside.x);
   await pickShape(page, rect);
   await page.getByTestId('detail-op-score').click();
   expect((await detail(page, rect)).op).toBe('score');

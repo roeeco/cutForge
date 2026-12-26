@@ -350,8 +350,8 @@ test.describe('milestone 30: one floating ✓ for every ghost', () => {
     await shapeTool(page, 'rect');
     const piece = page.locator('path.piece').first();
     const bb = (await piece.boundingBox())!;
-    // (on the half of the piece the open shapes menu leaves free)
-    await dragOn(page, { x: bb.x + bb.width * 0.55, y: bb.y + bb.height * 0.3 }, { x: bb.x + bb.width * 0.85, y: bb.y + bb.height * 0.6 });
+    // (the sheet stands clear of the open shapes menu)
+    await dragOn(page, { x: bb.x + bb.width * 0.15, y: bb.y + bb.height * 0.3 }, { x: bb.x + bb.width * 0.45, y: bb.y + bb.height * 0.6 });
     await expect(page.getByTestId('pending-bar')).toBeVisible();
     await page.getByTestId('ghost-ok').click();
     await expect(page.getByTestId('pending-bar')).toHaveCount(0);
@@ -477,13 +477,14 @@ test('milestone 35: Ctrl-drag along an edge from a third to the middle grows a p
   await page.mouse.move(mid.x, mid.y);
   const a = await proj(page, b, 40.6, 0), z = await proj(page, b, 59.5, 0);
   await page.mouse.move(a.x, a.y, { steps: 4 });
-  await page.keyboard.down('Control');
+  // (Cmd on a Mac, where Ctrl and a press is a right click)
+  await page.keyboard.down('ControlOrMeta');
   await page.mouse.down();
   await page.mouse.move((a.x + z.x) / 2, (a.y + z.y) / 2, { steps: 4 });
   await expect(page.getByTestId('span-pick-label')).toBeVisible();
   await page.mouse.move(z.x, z.y, { steps: 4 });
   await page.mouse.up();
-  await page.keyboard.up('Control');
+  await page.keyboard.up('ControlOrMeta');
   const g = await S<any>(page, () => (window as any).__cutforge.store.getState().grow);
   expect(g.span[0]).toBeCloseTo(40, 6);
   expect(g.span[1]).toBeCloseTo(60, 6);

@@ -1,7 +1,7 @@
 // SHAPES_STUDIO_PLAN.md P5–P7: a move snaps flush to another shape's side and says so; a shape dragged from the
 // library snaps to the middle of a top; with the magnet on, it lands on a side, turned to it.
 import { test, expect, type Page } from '@playwright/test';
-import { pickMaterial } from './util';
+import { pickMaterial, settle } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 
@@ -20,6 +20,7 @@ async function twoBoxes(page: Page) {
   });
   await page.getByTestId('fit-view').click();
   await expect.poll(() => S<string>(page, () => typeof (window as any).__cutforge.handleSculpt)).toBe('function');
+  await settle(page);
   return ids as [string, string];
 }
 const at = (page: Page, x: number, y: number, z: number) => S<{ x: number; y: number }>(page, (p: number[]) => (window as any).__cutforge.projectSculpt(p[0], p[1], p[2]), [x, y, z]);

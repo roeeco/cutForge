@@ -126,6 +126,6 @@ for (const lang of ['en', 'he'] as const)
     await page.getByTestId('spaces-head').click();
     await page.getByTestId('spaces-frontToBack').click();
     expect(await boards(page)).toBe(n + 1);
-    // every tool has its word
-    await expect(page.locator('.rail .rail-word')).toHaveCount(7);
+    // every tool has its word, and the Compact switch
+    await expect(page.locator('.rail .rail-word')).toHaveCount(8);
   });

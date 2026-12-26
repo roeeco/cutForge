@@ -76,7 +76,8 @@ test('submit to class, teacher batches, downloads and marks as cut', async ({ br
   // NESTING_PLAN.md N6: what the class leaves is cut to rectangles, and kept in the teacher's own list
   const before = await page.getByTestId('left-row').count();
   await page.getByTestId('batch-cut-leftovers').check();
-  await expect(page.getByTestId('batch-left')).toBeVisible();
+  // (it says none until the sheets are laid out again)
+  await expect(page.getByTestId('batch-left')).toContainText(/\d+ × \d+/);
   const leaves = (await page.getByTestId('batch-left').textContent())!.match(/\d+ × \d+/g)?.length ?? 0;
   await page.screenshot({ path: test.info().outputPath('batch-left.png'), fullPage: true });
   const dl = page.waitForEvent('download');

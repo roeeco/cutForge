@@ -121,7 +121,11 @@ export function planFreeArea(el: SVGSVGElement | null) {
   const parts = (document.querySelector('.parts-nav.open') as HTMLElement | null)?.getBoundingClientRect();
   const box = el?.getBoundingClientRect();
   const partsPx = parts && box && parts.width ? (rtl ? box.right - parts.left : parts.right - box.left) + 12 : 0;
-  const railPx = cw - 340 - partsPx >= 320 ? Math.max(96, partsPx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
+  // and so does a drawing tool's menu, out of the rail: it lay over the first pieces, the very ones to draw on
+  const fly = (document.querySelector('.rail-fly.flat') as HTMLElement | null)?.getBoundingClientRect();
+  const flyPx = fly && box && fly.width ? (rtl ? box.right - fly.left : fly.right - box.left) + 12 : 0;
+  const besidePx = Math.max(partsPx, flyPx);
+  const railPx = cw - 340 - besidePx >= 320 ? Math.max(96, besidePx) : 96, cardPx = 340, topPx = Math.max(84, 16 + dockH + 40), bottomPx = 64;
   return { cw, ch, rtl, left: rtl ? cardPx : railPx, right: rtl ? railPx : cardPx, topPx, bottomPx };
 }
 
@@ -233,6 +237,14 @@ export function Plan2D({ soloPanel, mode: planMode = 'sheets', dockExtra }: { so
     rowWas.current = rowKey;
     if (!solo && !net) refit();
   }, [rowKey]);
+  // a drawing tool's menu opened or closed beside the rail: the sheets stand clear of it, unless zoomed or moved by hand
+  const menu = tool === 'svg' ? 'wide' : tool === 'rect' || tool === 'circle' || tool === 'roundrect' || tool === 'text' ? 'open' : '';
+  const menuWas = useRef('');
+  useEffect(() => {
+    if (menuWas.current === menu) return;
+    menuWas.current = menu;
+    if (!solo) refit();
+  }, [menu]);
   // the parts list's *Show on sheet* and Focus (Workshop M4): the copies of these boards' pieces (or the one copy
   // asked for) framed in the area the rail, the card and the open parts list leave free
   const focusReq = useStore((s) => s.planFocus);
