@@ -1,6 +1,6 @@
 // milestone 63 (PACKAGING_PLAN.md §4.2, §5): a fold with a radius, its Bend card and the band on the stage.
 import { test, expect, type Page } from '@playwright/test';
-import { pickMaterial } from './util';
+import { pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -35,6 +35,7 @@ test('a plywood living hinge: the Bend card, its pattern, a radius too tight, an
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { cid } = await hingedBox(page);
+  await unfold(page, 'angles-head');
   const card = page.getByTestId('bend-section');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Living hinge');
@@ -66,6 +67,7 @@ test('a plywood living hinge: the Bend card, its pattern, a radius too tight, an
 
 test('a card fold given a radius gets scores; radius 0 is a crease again', async ({ page }) => {
   const { cid } = await hingedBox(page, 'card-0.5');
+  await unfold(page, 'angles-head');
   await expect(page.getByTestId('bend-crease')).toBeVisible();
   await setNum(page, 'bend-radius', '8');
   await expect(page.getByTestId('bend-makes')).toContainText('Scored');

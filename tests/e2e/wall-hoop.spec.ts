@@ -1,7 +1,7 @@
 // A grown wall is bent by the hoop round the edge it stands on (the owner, 25 December 2026): there whenever the wall is
 // selected, unless the joints or the outlines are being looked at; the wall follows it and stops where it cannot go.
 import { test, expect, type Page } from '@playwright/test';
-import { pickJoint, pickMaterial, settle } from './util';
+import { pickJoint, pickMaterial, settle, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const handle = (page: Page, id: string) => S<{ x: number; y: number } | null>(page, (k: string) => (window as any).__cutforge.handleAt(k), id);
@@ -127,6 +127,7 @@ test('an angle can be typed: on the hoop, while dragging, and on the card; one i
   await page.mouse.up();
   await expect.poll(() => angle(page, wall)).toBe(110);
   // the card has the same angle, as a figure and no second dial
+  await unfold(page, 'angles-head');
   const field = page.getByTestId('panel-hinge-num');
   await expect(field).toHaveValue('110');
   await field.fill('60');
@@ -158,6 +159,7 @@ test('on plywood the turned wall keeps its fingers, takes tabs further over, and
     const mine = cs.filter((c) => [c.a.panelId, c.b.panelId].includes(id));
     return { base: mine.find((c) => c.grown).kind, sides: mine.filter((c) => !c.grown).map((c) => c.kind), broken: cs.filter((c) => c.broken).length };
   }, wall);
+  await unfold(page, 'angles-head');
   const turn = async (deg: string) => {
     const f = page.getByTestId('panel-hinge-num');
     await f.fill(deg);
@@ -203,6 +205,7 @@ test('a plywood lid is hinged on pins from the joint menu, sunk or with ears, an
   await expect(page.getByTestId('conn-pin-note')).toContainText('ears');
   await expect(page.getByTestId('lid-section')).toContainText('opens on pins of its own');
   // it opens to flat, and does not fold in
+  await unfold(page, 'angles-head');
   const f = page.getByTestId('panel-hinge-num');
   await f.fill('130');
   await f.press('Enter');

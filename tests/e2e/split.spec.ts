@@ -1,6 +1,6 @@
 // milestone 69 (PACKAGING_PLAN.md §9): splitting a net, nesting, the yield report.
 import { test, expect, type Page } from '@playwright/test';
-import { answerDialog, pickMaterial } from './util';
+import { answerDialog, pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<any>(page, () => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design)));
@@ -105,6 +105,7 @@ test('a tray too tall for its sheet is cut so it fits; a fold pinned Keep whole 
   const cut = Object.values(d.connections).find((c: any) => c.autoCut) as any;
   expect(cut).toBeTruthy();
   await S(page, (id: string) => (window as any).__cutforge.store.getState().set({ selection: { kind: 'panel', id } }), cut.b.panelId);
+  await unfold(page, 'angles-head');
   await expect(page.getByTestId('cut-choice')).toBeVisible();
   await expect(page.getByTestId('cut-note')).toContainText('fits its sheet');
   await page.getByTestId('cut-keep').click();

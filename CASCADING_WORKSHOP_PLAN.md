@@ -3,7 +3,8 @@
 The owner, 25 December 2026: *"im afraid preserving three modes is too cumbersome, but maybe cascading the complexity
 of the same mode is the right way?"* and *"I'd like you to plan with me the cascading workshop exposure"*.
 
-Status: **a plan. Nothing here is built.** It takes the place of the proposal in `OWNER_REVIEW_PLAN.md` §3.2, and
+Status: **steps 1 to 3 are built** (26 December 2026). The owner: *"tutorials later - first build other step alongside the
+relevant sections from step 1"*. The tutorial's timing was left as it is on `main`; step 4 is for people. It takes the place of the proposal in `OWNER_REVIEW_PLAN.md` §3.2, and
 carries out its §3.3 (*A box is one thing*).
 
 ## 1. What was chosen (the owner, 25 December 2026)
@@ -32,7 +33,8 @@ carries out its §3.3 (*A box is one thing*).
 |---|---|---|
 | **Welcome** | The composer, *Start blank*, *Follow a mission*, the other ways in | The missions, in the composer |
 | **Rail** | Select, Shapes, Divider, Text, Picture, Sketch, Ruler, each with its word | A tool's options, beside the rail, as now |
-| **Box** (first click) | Name; inside or outside size; *Lid*; *Spaces*; *What goes inside* with *Make it fit* | Walls & joints; Make it move (where it applies now); Connect & align; Pictures; Surface; Part settings |
+| **Box** (first click) | Name; inside or outside size; *Lid*; *Spaces*; *What goes inside* with *Make it fit* | Walls & joints; Make it move (where it applies now); Connect & align |
+| **Base** (second click) | *Box ›* Base; its size; *Add from an edge* | As a wall |
 | **Wall** (second click) | *Box › Front wall*; its size; *Add from an edge*; *Edit sketch* | Joints; Angle and endings; Connect & align; Pictures; Surface; Part settings |
 | **Lid** | *Box › Lid*; the kind of lid; its size | As a wall |
 | **Divider** | *Box › Divider*; its place and height; remove | Its joints; as a wall |
@@ -51,7 +53,22 @@ carries out its §3.3 (*A box is one thing*).
 - **The card's first line** is the way back: *Pencil box › Front wall*. It replaces *Box settings: height, joints, lid…*
 - **Direct as today:** an edge, a shape on a wall, a row in the parts list, a piece in the 2D layout, and Shift-click.
 - **Dragging** the box moves the box. **Delete** removes the whole box, and **Duplicate** copies the whole box.
-- **A mission or a new box** opens with its box selected, so its essentials are the first card a student sees.
+- **A mission** opens with its box selected, so its essentials are the first card a student sees.
+
+### As built: where it differs from the plan above
+
+- **Pictures, Surface and Part settings are on the base's own card**, not the box's: they only ever changed the base.
+- **Dragging a wall of the selected box moves the box only while *Move* is on.** With *Turn* or *Size* on it turns the
+  view, as before; otherwise a student could not look around a box without moving it. The base moves the box always.
+- **The second click counts when it is let go**, so turning the view from a wall does not select that wall.
+- **A box described in the composer opens on its own settings, as before**, with nothing selected. They are what it was
+  just described by, and changing it by hand on the box's card gives them up.
+- **2D, the face-on view, *Joints* and *Outlines* select the board itself**, as before, so Delete in the 2D layout never
+  takes a whole box.
+- **A box selected as a whole is its base's plain panel selection; the base by itself has `alone: true`.** The other way
+  round from the plan below: everything that selected a base already meant its box.
+- **Which boards are a box's** (`src/easy/wholeBox.ts`): its base, its lid, what grows from or stands on those, and a
+  loose board built into it (joined to two of its boards, or lying inside it). A board that only touches a box is not.
 
 ### What was measured
 

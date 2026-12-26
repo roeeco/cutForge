@@ -47,7 +47,7 @@ test('a lid grown across a plywood box: hinged by default, lifts off when chosen
 
 test.describe('a first visit: the quieter card', () => {
   test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:5199', localStorage: [{ name: 'cutforge.growTour', value: 'foldable plywood' }, { name: 'cutforge.viewPrefs', value: JSON.stringify({ mode: 'workshop' }) }] }] } });
-  test('settings fold once there is a board; the grow card keeps its More… row shut; Edges is closed with its count', async ({ page }) => {
+  test('settings fold once there is a board; the grow card keeps its More… row shut; its Edges are in Part settings', async ({ page }) => {
     const { base, back } = await box(page, 'card-0.5');
     await S(page, () => (window as any).__cutforge.store.getState().select(null));
     await expect(page.getByTestId('inspector-design')).toHaveAttribute('data-folded', 'true');
@@ -62,11 +62,9 @@ test.describe('a first visit: the quieter card', () => {
     await expect(page.getByTestId('grow-kind')).toBeVisible();
     // the bottom hint says how to grow it; the card does not repeat it
     await expect(page.locator('.view-hint')).toContainText('Press Add');
-    // a board's Edges: closed, with a count
+    // a board's Edges: in Part settings, with nothing more to open
     await S(page, (id: string) => (window as any).__cutforge.store.getState().select({ kind: 'panel', id }), back);
     await unfold(page, 'part-more-toggle');
-    await expect(page.getByTestId('edges-toggle')).toHaveAttribute('aria-expanded', 'false');
-    await page.getByTestId('edges-toggle').click();
     await expect(page.locator('[data-testid^="grow-from-"]').first()).toBeVisible();
     void base;
   });

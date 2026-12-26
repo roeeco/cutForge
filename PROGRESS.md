@@ -4063,3 +4063,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Corners beside a leaning wall (26 December 2026) ✅
 - One cut to the slope, no notch where the leaning wall does not reach, no weak tooth at the foot (DECISIONS.md, *A turned plywood wall is joined at its angle*; `tests/slantWalls.test.ts`: 35° to 135°, the leaning wall grown before or turned after, lower and higher than its neighbours, checked in 3D that no board runs into another).
 - To test-cut: a box with one 3 mm plywood wall at 45°, for the feet of the two walls beside it.
+
+## Cascading Workshop, steps 1 to 3 (26 December 2026) ✅
+- The box first, then its wall; the box's card (*Lid*, *Spaces*, *What goes inside* with *Make it fit*) and two-layer cards for the rest; *Follow a mission* on the welcome screen; words on the rail (`CASCADING_WORKSHOP_PLAN.md`, DECISIONS.md; `src/easy/wholeBox.ts`, `src/ui/BoxCard.tsx`; `tests/wholeBox.test.ts`, `tests/e2e/box-first.spec.ts`).
+- Next, by people: about five new students each make a pencil box for 12 pencils with no help. Where does each one stop?

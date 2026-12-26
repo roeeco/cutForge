@@ -39,7 +39,7 @@ test("the welcome screen switches between Guided, Quick build and Workshop", asy
   await page.getByTestId("start-mode-workshop").click();
   expect(await mode(page)).toBe("workshop");
   await expect(page.getByTestId("material-dialog")).toBeVisible();
-  await expect(page.getByTestId("start-missions")).toHaveCount(0);
+  await expect(page.getByTestId("start-missions")).toBeVisible();
   // starting blank keeps the level chosen
   await page.getByTestId("start-go").click();
   await expect(page.getByTestId("material-dialog")).toHaveCount(0);

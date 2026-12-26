@@ -280,7 +280,8 @@ for (const mat of ['ply-3', 'corr-4'] as const) {
     const L = d.panels[left], R = d.panels[right];
     const pa = await S<{ x: number; y: number }>(page, ([i, x, y]: [string, number, number]) => (window as any).__cutforge.projectFace(i, x, y, 1), [left, L.w * 0.35, L.h * 0.5]);
     const pb = await S<{ x: number; y: number }>(page, ([i, x, y]: [string, number, number]) => (window as any).__cutforge.projectFace(i, x, y, 1), [right, R.w * 0.6, R.h * 0.5]);
-    // a wall: the hint; Shift-click the opposite one: + Divider between them
+    // a wall (the box first, then its wall): the hint; Shift-click the opposite one: + Divider between them
+    await page.mouse.click(pa.x, pa.y);
     await page.mouse.click(pa.x, pa.y);
     await expect(page.locator('.view-hint')).toContainText('Shift-click the wall opposite');
     await page.keyboard.down('Shift');

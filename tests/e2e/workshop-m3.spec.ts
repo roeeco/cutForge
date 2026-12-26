@@ -13,7 +13,7 @@ const state = (page: Page) => S<any>(page, () => {
 });
 const onFace = (page: Page, id: string, x: number, y: number, face: 1 | -1 = 1) => S<{ x: number; y: number }>(page, (a: any) => (window as any).__cutforge.projectFace(a.id, a.x, a.y, a.face), { id, x, y, face });
 
-/** A 160 × 110 plywood box with 45 mm walls; its base selected, seen from above. */
+/** A 160 × 110 plywood box with 45 mm walls; its base selected (by itself, not the whole box), seen from above. */
 async function box(page: Page, lang: 'en' | 'he' = 'en') {
   await page.goto('/');
   if (lang === 'he') await S(page, () => (window as any).__cutforge.store.getState().setLang('he'));
@@ -28,7 +28,7 @@ async function box(page: Page, lang: 'en' | 'he' = 'en') {
       cf.ops.addTray(d, base, 45);
       walls = (Object.values(d.connections) as any[]).filter((c) => c.grown && c.a.panelId === base).map((c) => c.b.panelId);
     });
-    cf.store.getState().select({ kind: 'panel', id: base });
+    cf.store.getState().select({ kind: 'panel', id: base, alone: true });
     return { base, walls };
   });
   await S(page, () => (window as any).__cutforge.setCamera([0, 520, 1], [0, 0, 0]));

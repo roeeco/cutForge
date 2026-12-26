@@ -97,7 +97,7 @@ for (const lang of ['en', 'he'] as const)
     const fly = page.getByTestId('tool-fly');
     await expect(fly).toBeVisible();
     await expect(page.getByTestId('select-strip')).toHaveCount(0);
-    // beside the rail, on its stage side; the board's card is still the board's
+    // beside the rail, on its stage side; the box's card is still the box's
     const rail = (await page.locator('nav.rail').boundingBox())!, at = (await fly.boundingBox())!;
     // one piece with it: each level begins where the one before it ends, from the rail's own top
     const feet = (await page.getByTestId('shape-feet').boundingBox())!, card = (await fly.locator('.fly-card').boundingBox())!;
@@ -107,7 +107,7 @@ for (const lang of ['en', 'he'] as const)
     expect(gap(feet, card)).toBeLessThan(1);
     expect(Math.abs(at.y - rail.y)).toBeLessThan(1);
     expect(at.y + at.height).toBeGreaterThan(rail.y + rail.height);
-    await expect(page.getByTestId('panel-title')).toBeVisible();
+    await expect(page.getByTestId('box-title')).toBeVisible();
     // a choice's own options are under it, and only while it is chosen
     await page.getByTestId('foot-rect').click();
     await page.getByTestId('op-board').click();

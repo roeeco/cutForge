@@ -21,12 +21,17 @@ test('a plywood box: every piece in the tile, the selection both ways, Expand, a
   const tile = page.getByTestId('net-tile');
   await expect(tile).toBeVisible();
   await expect(tile).toHaveAttribute('data-pieces', '5');
-  // a board selected on the stage lights its piece
+  // a box selected on the stage lights all its pieces, its base by itself one
   const base = await S<string>(page, () => {
     const s = (window as any).__cutforge.store.getState();
     const id = (Object.values(s.design.trays)[0] as any).baseId;
     s.select({ kind: 'panel', id });
     return id;
+  });
+  await expect(tile.locator('[data-sel="true"]')).toHaveCount(5);
+  await S(page, () => {
+    const s = (window as any).__cutforge.store.getState();
+    s.select({ ...s.selection, alone: true });
   });
   await expect(tile.locator(`[data-piece="${base}"]`)).toHaveAttribute('data-sel', 'true');
   await expect(tile.locator('[data-sel="true"]')).toHaveCount(1);

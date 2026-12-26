@@ -49,6 +49,7 @@ test('vertical slice', async ({ page }) => {
   await setNum(page, 'grow-height', '50');
   await expect(page.getByTestId('grow-kind')).toHaveAttribute('data-value', 'finger');
   await page.getByTestId('grow-go').click();
+  await unfold(page, 'angles-head');
   await expect(page.getByTestId('panel-hinge-field')).toBeVisible();
   d = await state(page);
   expect(d.order).toHaveLength(2);

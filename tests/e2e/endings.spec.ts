@@ -2,7 +2,7 @@
 // edge takes a flap or a fold-over at its automatic length; the length and the fold are set on the card and with the
 // grown fold's handles on the stage; where two walls meet, a lip is there from the start.
 import { test, expect, type Page } from '@playwright/test';
-import { setNum, settle, pickMaterial } from './util';
+import { setNum, settle, pickMaterial, unfold } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const flaps = (page: Page, id: string) => S<any[]>(page, (pid: string) => JSON.parse(JSON.stringify((window as any).__cutforge.store.getState().design.panels[pid].edgeFlaps ?? [])), id);
@@ -39,7 +39,8 @@ for (const lang of ['en', 'he'] as const) {
     page.on('pageerror', (e) => errors.push(e.message));
     const base = await setup(page, lang);
     const w = await growFrom(page, base, 'e0');
-    // ✓ selects the new wall: its card shows its endings, one row per edge but its hinge
+    // ✓ selects the new wall: its card shows its endings (in *Angle and endings*), one row per edge but its hinge
+    await unfold(page, 'angles-head');
     const sec = page.getByTestId('endings-section');
     await expect(sec).toBeVisible();
     for (const e of ['e1', 'e2', 'e3']) await expect(page.getByTestId(`ending-${e}`)).toHaveAttribute('data-ending', 'none');

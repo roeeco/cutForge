@@ -9,6 +9,7 @@ import { boxSize } from '../model/boxSize';
 import { missionById } from '../easy/missions';
 import { canSplit, splitSpace, type SplitDir } from '../easy/spaces';
 import { fmtNum } from '../i18n';
+import { placedWhere } from './PlacedUI';
 import { Section } from './Section';
 import { Icon } from './icons';
 
@@ -27,12 +28,15 @@ export function BoxCrumb({ panelId }: { panelId: string }) {
   const d = useStore((s) => s.design);
   const base = boxHome(d, panelId);
   if (!base) return null;
+  // (a board placed on one of its faces says which)
+  const where = placedWhere(d, panelId, t);
   return (
     <p className="kicker box-crumb">
       <button className="link" onClick={() => useStore.getState().select({ kind: 'panel', id: base })} title={t('box.back')} data-testid="box-link">
         <bdi>{boxName(d, base, t)}</bdi>
       </button>
       <Icon name="chevRight" size={12} />
+      {where && <span data-testid="panel-kicker">{where}</span>}
     </p>
   );
 }

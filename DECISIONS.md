@@ -1504,3 +1504,13 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **An optimised dieline is cut as many times as the design says** (`copiesFor`, `src/templates/optimise.ts`; `tests/optimiseCopies.test.ts`). The count is kept under one board of a piece; folded another way, a piece was counted from another board, and a design set to twelve was cut once. A piece made of several takes the most of theirs.
 - ***Make it move* is not on the card of a box standing alone**: there is nothing for it to move on. It is there as soon as there is another board, and on a lone board, where it says why.
 - **Class kits and class sheets have no pictures.** A picture's file stays in the browser it was added in, so the teacher's has nothing to print.
+
+## The box first, then its wall (the owner, 25 and 26 December 2026)
+"im afraid preserving three modes is too cumbersome, but maybe cascading the complexity of the same mode is the right way?" The plan, the owner's four choices and what was built differently are in `CASCADING_WORKSHOP_PLAN.md`.
+- **A click selects the box, the next one the wall under it.** Esc goes back the same way. Delete, Duplicate, Move and Turn are the whole box's while it is selected: its lid and the loose boards built into it too (`src/easy/wholeBox.ts`).
+- **Two layers, never three.** A card shows what is needed at once; the rest is in closed sections that say what is in them, and hold no closed section of their own. *Angle and endings* is a section of its own.
+- **What a thing is about is on that thing's card.** Pictures, surface and part settings are on the base, not on the box.
+- ***What goes inside* says when it does not fit, while closed**, and *Make it fit* grows the box the things are in.
+- ***Follow a mission* is beside *Start blank* again**, at every level. A mission opens with its box selected; a described box opens on its own settings, since changing it by hand gives them up.
+- **A word under every tool on the rail**; *Details* there is now *Shapes*, in the grow tutorial's words as well.
+- **Later:** the tutorial's timing, a gentle stop for cuts that cannot be made, and *Build from shapes*.
