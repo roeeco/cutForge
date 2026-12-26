@@ -109,18 +109,26 @@ test('two layers: every section of a box’s and a wall’s card is closed, and 
 });
 
 for (const lang of ['en', 'he'] as const)
-  test(`the pencil box: from the welcome screen, made to fit, ready to cut (${lang})`, async ({ page }) => {
+  test(`the pencil box: made to fit, ready to cut (${lang})`, async ({ page }) => {
     await page.goto('/');
     if (lang === 'he') await page.getByTestId('lang-toggle-dialog').click();
-    await page.getByTestId('start-ways-main').getByTestId('start-missions').click();
-    await page.getByTestId('material-dialog').locator('button.primary').first().click();
+    // *Follow a mission* is hidden (MISSIONS_OFFERED, src/easy/offered.ts): its pencil box is started as its card did
+    await expect(page.getByTestId('start-ways-main')).toBeVisible();
+    await expect(page.getByTestId('start-missions')).toHaveCount(0);
+    await expect(page.getByTestId('start-shapes-missions')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('welcome.png'), fullPage: true });
+    await page.evaluate(async () => {
+      const { startWay } = await import('/src/ui/startWay.ts' as string);
+      startWay('mission:pencil-box', (window as any).__cutforge.store.getState().design.material, { id: 'box', params: {} });
+    });
     // its box is selected, and says that the pencils do not fit
     await expect(page.getByTestId('box-title')).toBeVisible();
     await expect(page.getByTestId('inside-warn')).toBeVisible();
     await page.getByTestId('inside-head').click();
     await page.getByTestId('inside-make-fit').click();
     await expect(page.getByTestId('inside-warn')).toHaveCount(0);
-    await expect(page.locator('[data-testid^=goal-]').first()).toHaveAttribute('data-ok', 'true');
+    // a design from a mission opens as any other: no goals on the stage
+    await expect(page.getByTestId('mission-panel')).toHaveCount(0);
     // one more space
     const n = await boards(page);
     await page.getByTestId('spaces-head').click();

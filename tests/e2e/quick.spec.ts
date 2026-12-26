@@ -2,7 +2,7 @@
 // five actions and no joint controls; Workshop is today's editor; parts made
 // with Workshop tools show read-only in Quick build.
 import { test, expect, type Page } from '@playwright/test';
-import { drawBoard, QUICK_STATE, pickLevel, quickShape, pickMaterial, needsLevel } from './util';
+import { drawBoard, QUICK_STATE, pickLevel, quickShape, pickMaterial, needsLevel, needsMissions } from './util';
 
 const S = <T,>(page: Page, fn: (arg: any) => T, arg?: unknown) => page.evaluate(fn as any, arg) as Promise<T>;
 const design = (page: Page) => S<string>(page, () => JSON.stringify((window as any).__cutforge.store.getState().design));
@@ -299,6 +299,7 @@ test.describe('Workshop to Quick build', () => {
 for (const lang of ['en', 'he'])
 test(`mission (${lang}): Pencil box — size the compartments until the pencils fit, engrave a name: the checklist completes and the badge is green (milestones 40–41)`, async ({ page }) => {
   needsLevel('quick');
+  needsMissions();
   const t0 = Date.now();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

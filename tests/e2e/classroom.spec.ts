@@ -6,7 +6,7 @@
 // Worker (workerd, local D1 and R2).
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { WORKSHOP_STATE, startTemplate, pickMaterial, needsLevel } from './util';
+import { WORKSHOP_STATE, startTemplate, pickMaterial, needsLevel, needsMissions } from './util';
 
 const KEY = 'e2e-teacher-key';
 
@@ -216,6 +216,7 @@ test('a class that locks Quick build: a student from its link starts there and c
 
 test('a class offers one mission; the submission shows it and its goals met (milestone 40)', async ({ browser, page }) => {
   needsLevel('quick');
+  needsMissions();
   await teacherLogin(page);
   const cname = `Missions ${Date.now()}`;
   await page.getByTestId('new-class-name').fill(cname);

@@ -4080,3 +4080,6 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## Shapes cuts out once there is a board, and a compact toolbar (26 December 2026) ✅
 - `src/store/store.ts` (`chooseShape`), `src/ui/Toolbar.tsx`, `src/ui/DrawToolCard.tsx`, `src/styles.css`; `tests/shapesTool.test.ts`, `tests/e2e/workshop-controls.spec.ts` (DECISIONS.md). The tour points at *Board* where a step needs one; its tests are off, so this is not tested.
+
+## *Follow a mission* hidden (26 December 2026) ✅
+- `MISSIONS_OFFERED` in `src/easy/offered.ts`; `tests/e2e/box-first.spec.ts` (DECISIONS.md). To be made again later; its browser tests wait (`needsMissions`).

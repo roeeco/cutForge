@@ -24,6 +24,7 @@ import { PresetThumb } from './PresetThumb';
 import { listDesigns, loadDesign, type DesignMeta } from '../store/persist';
 import { migrateDesign } from '../model/serialize';
 import { missionById, startMission, type Mission } from '../easy/missions';
+import { MISSIONS_OFFERED } from '../easy/offered';
 import { filterShapesMissions, type ShapesMissionLevel, type ShapesMissionMeta } from '../sculpt/missionDefs';
 import { MissionArtSvg } from '../sculpt/ui/MissionArtSvg';
 import { CATALOGUE, catalogueMissions } from '../templates/catalogue';
@@ -78,7 +79,7 @@ export function StartScreen() {
   const offered = useStore((s) => s.viewPrefs.missions);
   const mat = MATERIALS.find((m) => m.id === matId)!;
   // only what this material can make is offered (hidden, never greyed)
-  const missions = catalogueMissions().filter((m) => (!offered || offered.includes(m.id)) && m.materials.includes(mat.kind));
+  const missions = !MISSIONS_OFFERED ? [] : catalogueMissions().filter((m) => (!offered || offered.includes(m.id)) && m.materials.includes(mat.kind));
   const mission = missions.find((m) => m.id === missionId);
   // milestone 120: a sculpture design (Workshop only)
   const shapesOk = shown(useFeature('start.shapes'));
@@ -303,7 +304,7 @@ export function StartScreen() {
             />
           )}
         </section>
-        {/* Follow a mission beside Start blank (the owner, 25 December 2026).
+        {/* Follow a mission beside Start blank (the owner, 25 December 2026); hidden since the 26th (MISSIONS_OFFERED).
             The owner, 20 December 2026: Start blank, Pop-up Book and Build from shapes in one row right under the
             presets, the other ways in below them */}
         <div className="cs-ways cs-ways-main" data-testid="start-ways-main">

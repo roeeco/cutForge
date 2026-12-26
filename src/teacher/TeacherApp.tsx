@@ -24,6 +24,7 @@ import { BatchSheets, KitChoice, KitSizes } from './Kits';
 import { downloadText, safeName } from '../ui/download';
 import { MATERIALS } from '../model/materials';
 import { MISSIONS, missionById } from '../easy/missions';
+import { MISSIONS_OFFERED } from '../easy/offered';
 import { SHAPES_MISSION_IDS, SHAPES_MISSION_METAS, shapesMissionMetaById } from '../sculpt/missionDefs';
 import { fmtNum, type MsgKey } from '../i18n';
 import type { Design } from '../model/types';
@@ -242,7 +243,8 @@ function Classes({ classes, current, onPick, reload }: { classes: TeacherClass[]
                   />
                   {t('class.allMissions')}
                 </label>
-                {c.missions &&
+                {MISSIONS_OFFERED &&
+                  c.missions &&
                   MISSIONS.map((m) => (
                     <label key={m.id} className="check">
                       <input
@@ -358,6 +360,9 @@ async function loadDesign(id: string): Promise<Design> {
   }
   return projects.get(id)!;
 }
+
+/** The mission a submission was started from, when missions of its kind are offered. */
+const missionNamed = (id: string) => (MISSIONS_OFFERED ? missionById(id) : undefined) ?? shapesMissionMetaById(id);
 
 function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => void; tick: number }) {
   const t = useT();
@@ -501,11 +506,11 @@ function Submissions({ cls, reload, tick }: { cls: TeacherClass; reload: () => v
                   <td dir="auto">
                     {s.title}
                     {s.superseded ? ` (${t('teach.replaced')})` : ''}
-                    {s.mission && (missionById(s.mission) ?? shapesMissionMetaById(s.mission)) && (
+                    {s.mission && missionNamed(s.mission) && (
                       // the mission it was started from, and its goals met (milestone 40 + Shapes math missions)
                       <small className="sub-mission" data-testid="sub-mission">
                         <br />
-                        {t((missionById(s.mission) ?? shapesMissionMetaById(s.mission))!.title)}
+                        {t(missionNamed(s.mission)!.title)}
                         {s.goalsTotal ? ` · ${t('teach.goals', { met: s.goalsMet ?? 0, total: s.goalsTotal })}` : ''}
                       </small>
                     )}

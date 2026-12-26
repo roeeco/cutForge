@@ -1538,3 +1538,9 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **Opened with no board in the design, Shapes draws a board; opened with one, it works on it**: *Cut out*, or whichever of the other operations was chosen last. *Board* chosen by hand holds from footprint to footprint until the tool is put down. P still draws a board at once (`chooseShape`, `src/store/store.ts`).
 - ***Compact* is a switch at the rail's foot, after *Picture***, off for a newcomer and kept in this browser (`viewPrefs.railCompact`). On: the rail and Move · Turn · Size are pictures only (the names stay on hover), and Shapes on the 3D stage opens the same short menu as over the sheets. *Parts*, *Line* and *Import* keep their full menu: they are a list or a file to choose.
 - **The rail is a drawing layer of its own, and its names appear without a fade**: on hover, light hairlines came across it where the browser's tiles met.
+
+## *Follow a mission* is hidden (the owner, 26 December 2026)
+"Really badly made, hide it completely for now, we'll work on it later."
+- **One switch, `MISSIONS_OFFERED` (`src/easy/offered.ts`), as for the hidden levels.** Off: no card on the welcome screen, no goals on the stage, and no mission names in the teacher's class list or beside a submission. The code and its unit tests stay for the next version.
+- **Nothing kept is changed.** A design started from a mission opens as any other, and its file and a class's own list keep what they had.
+- *Shapes math missions* (Build from shapes) is another thing, and stays.

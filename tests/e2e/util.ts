@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { OFFERED_LEVELS } from '../../src/easy/offered';
+import { MISSIONS_OFFERED, OFFERED_LEVELS } from '../../src/easy/offered';
 
 /**
  * This test, group or file is about a level the desktop may hide (Guided, Quick build: the owner, 21 December 2026).
@@ -7,6 +7,11 @@ import { OFFERED_LEVELS } from '../../src/easy/offered';
  */
 export function needsLevel(level: 'guided' | 'quick') {
   test.skip(!OFFERED_LEVELS.includes(level), `${level === 'guided' ? 'Guided' : 'Quick build'} is hidden (src/easy/offered.ts)`);
+}
+
+/** This test is about *Follow a mission*, which is hidden (the owner, 26 December 2026); it runs again when `MISSIONS_OFFERED` is true. */
+export function needsMissions() {
+  test.skip(!MISSIONS_OFFERED, 'Follow a mission is hidden (src/easy/offered.ts)');
 }
 
 /** Type an exact value into a numeric field and commit it (Enter), then check it took. */

@@ -16,6 +16,7 @@ import { TourNudge } from './tour/TourNudge';
 import { GrowTourStart, TourOverlay } from './tour/TourOverlay';
 import { Gate } from './easy/Gate';
 import { MissionPanel } from './easy/InsideUI';
+import { MISSIONS_OFFERED } from './easy/offered';
 import { joinClassFromLink } from './easy/mode';
 import { shown, useFeature, useMode } from './easy/features';
 import { View3D } from './views/View3D';
@@ -207,7 +208,7 @@ export function App() {
           {/* the stage's bottom corner: a mission's card, and the parts list (Workshop M4) in the views that show the boards */}
           {view === '3d' && <DielineMark />}
           <div className="stage-corner">
-            {sculpture && shapesMission && view !== 'sketch' ? <LazyShapesMissionCard /> : view === '3d' && <MissionPanel />}
+            {sculpture && shapesMission && view !== 'sketch' ? <LazyShapesMissionCard /> : MISSIONS_OFFERED && view === '3d' && <MissionPanel />}
             {view === '3d' && sculpture && shapeStage && <LazyShapesOutliner />}
             {(view === '2d' || (view === '3d' && !(sculpture && shapeStage))) && (
               <Gate f="parts.nav">
