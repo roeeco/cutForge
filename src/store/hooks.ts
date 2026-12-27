@@ -11,9 +11,11 @@ import { useStore } from './store';
 import { deleteBox } from '../easy/wholeBox';
 import { libraryChannel, loadLocal, saveLocal, TAB } from './persist';
 import { migrateDesign } from '../model/serialize';
-import { deletePanel } from '../model/ops';
+import { deletePanel, findDetail } from '../model/ops';
 import { deleteDetails, duplicateDetails, moveDetailsVisual } from '../model/edit';
-import { boxAround, boxesFirst, boxSelected, designToSave, detailSel, selectPrint, selectedDetailIds, type Tool } from './store';
+import { boxAround, boxesFirst, boxSelected, designToSave, detailSel, panelSel, selectPrint, selectedDetailIds, selectedPanelIds, type Tool } from './store';
+import { boxCardOf } from '../model/trays';
+import { isSelectAll, isTextField } from '../ui/textSelect';
 import { validate } from '../model/validate';
 import { featureState, shown } from '../easy/features';
 import { isDivider } from '../model/dividers';
@@ -131,6 +133,21 @@ function madeDivider(make: (d: Design) => string | null): string | null {
   return id;
 }
 
+/**
+ * Ctrl+A: every board; with a shape on a board selected, or a board seen alone, every shape on that board. Guided works
+ * on one thing at a time, so there it selects nothing.
+ */
+export function selectAllBoards() {
+  const s = useStore.getState(), d = s.design;
+  if (s.txnBase || s.editOutline || s.edit2d || s.viewPrefs.mode === 'guided') return;
+  const on = s.view === 'solo' ? s.soloPanel : s.selection?.kind === 'detail' ? findDetail(d, s.selection.id)?.panel.id : null;
+  // (a carton's open base is not drawn: the wall that carries its settings stands for it)
+  const next = on ? detailSel(d.panels[on]?.details.map((x) => x.id) ?? []) : panelSel(d.order.filter((id) => boxCardOf(d, id) === id));
+  if (!next) return;
+  if (s.tool !== 'select') s.setTool('select');
+  useStore.getState().select(next);
+}
+
 /** A dialog that covers the design is open: its keys are its own (6 December 2026: Delete behind *Download for laser* deleted the base). */
 const dialogOpen = () => typeof document !== 'undefined' && !!document.querySelector('[aria-modal="true"]');
 
@@ -165,10 +182,16 @@ export function handleKey(e: KeyboardEvent) {
         e.preventDefault();
         return sketching ? s.sketchRedo() : s.redo();
       }
-      if (isTyping(e)) return;
+      // (a slider or a tick box last clicked is no text: Ctrl+A is still for the objects)
+      const all = isSelectAll(e) && !isTextField(e.target);
+      if (isTyping(e) && !all) return;
       if (sketching) return void sketchKey(e);
       // a sculpture's shape stage has its own keys; once made, stage 2 and the cut plan use the box keys
       if (isSculpture(s.design) && s.view === '3d' && shapeViewHosts(s.design, s.sculpt.stage)) return void sculptKey(e);
+      if (all) {
+        e.preventDefault();
+        return selectAllBoards();
+      }
       const sel = s.selection;
       const ids = selectedDetailIds(sel);
       // Guided (milestone 105) has no clipboard: a paste would wait for ✓, which Guided never asks for
@@ -242,7 +265,12 @@ export function handleKey(e: KeyboardEvent) {
         // Guided removes only a divider (its sides and bottom are the thing itself)
         else if (sel?.kind === 'panel' && !s.editOutline && (s.viewPrefs.mode !== 'guided' || isDivider(s.design.panels[sel.id]))) {
           const box = boxSelected(s);
-          s.apply((d) => (box ? deleteBox(d as Design, box) : deletePanel(d, sel.id)));
+          // several boards: all of them, as one step (a divider may already have gone with its board)
+          const many = selectedPanelIds(sel);
+          s.apply((d) => {
+            if (box) return deleteBox(d as Design, box);
+            for (const id of many) if (d.panels[id]) deletePanel(d, id);
+          });
         }
         e.preventDefault();
       } else if (e.key === 'Escape') {

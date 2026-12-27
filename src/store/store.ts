@@ -177,7 +177,7 @@ export type PanelGhost = {
 export type View = '3d' | '2d' | 'solo' | 'sketch';
 
 /** The 2D sketcher's tools (SKETCH_OVERHAUL.md §6.2 on `claude/guided-mode`). */
-export type SkTool = 'select' | 'line' | 'arc' | 'smooth' | 'bezier' | 'points' | 'erase' | 'tape';
+export type SkTool = 'select' | 'line' | 'arc' | 'smooth' | 'bezier' | 'points' | 'erase' | 'tape' | 'pan';
 /** What is selected in the sketch view: points, segments, and maybe one curve handle (a Bezier's end). */
 export type SkSelection = { pts: string[]; segs: string[]; handle?: { seg: string; end: 'a' | 'b' } };
 /** A sketch being drawn or edited in the 2D sketch view; the design is changed only by Finish. */

@@ -20,6 +20,9 @@ import { sketchHandlers } from '../commands';
 export type View = ReturnType<typeof useViewBox>;
 export type Ptr = {
   onDown: (ev: React.PointerEvent) => void;
+  onDownCapture: (ev: React.PointerEvent) => void;
+  /** The hand is the tool: a drag moves the view. */
+  hand: boolean;
   onMove: (ev: React.PointerEvent) => void;
   onDouble: (ev: React.MouseEvent) => void;
   hint: string | null;
@@ -37,7 +40,7 @@ export const sketchViewInfo: { centre: P2; toSketch: ((x: number, y: number) => 
 /** A pick the bar is waiting for: the next click on a straight line goes to it. */
 export const sketchPick: { onLine: ((seg: string) => void) | null } = { onLine: null };
 
-const TOOL_KEYS: Record<string, SkTool> = { v: 'select', '1': 'line', '2': 'bezier', '3': 'smooth', '4': 'points', a: 'arc', e: 'erase', t: 'tape' };
+const TOOL_KEYS: Record<string, SkTool> = { v: 'select', '1': 'line', '2': 'bezier', '3': 'smooth', '4': 'points', a: 'arc', e: 'erase', t: 'tape', h: 'pan' };
 
 /** `face`: what a sketch on a board's face can snap to (the shapes under a shape's sketch are found here). */
 export function useSketchPointer(view: View, face: Under | null): Ptr {
@@ -154,6 +157,13 @@ export function useSketchPointer(view: View, face: Under | null): Ptr {
     return () => void (sketchHandlers.key = undefined);
   });
 
+  const hand = tool === 'pan';
+  /** Before anything drawn on the canvas (a handle, the axle) takes the press: with the hand, it moves the view. */
+  const onDownCapture = (ev: React.PointerEvent) => {
+    if (!hand || ev.button !== 0) return;
+    ev.stopPropagation();
+    view.panFrom(ev);
+  };
   const onDown = (ev: React.PointerEvent) => {
     if (ev.button === 1 || ev.button === 2) {
       const x0 = ev.clientX, y0 = ev.clientY, right = ev.button === 2;
@@ -201,7 +211,7 @@ export function useSketchPointer(view: View, face: Under | null): Ptr {
   };
   const onDouble = (ev: React.MouseEvent) => run({ t: 'double', p: at(ev) });
   const hintKey = `sketch.hint.${tool === 'select' ? 'select' : tool}` as MsgKey;
-  return { onDown, onMove, onDouble, hint: t(hintKey), state, env };
+  return { onDown, onDownCapture, hand, onMove, onDouble, hint: t(hintKey), state, env };
 }
 
 const SNAP_LABEL: Partial<Record<SnapKind, MsgKey>> = {

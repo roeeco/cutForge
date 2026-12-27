@@ -3,6 +3,7 @@ import { profileById } from './model/boards';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { MobileNotice } from './ui/MobileNotice';
+import { keepTextUnselected } from './ui/textSelect';
 import './styles.css';
 import { useStore } from './store/store';
 import * as ops from './model/ops';
@@ -39,6 +40,7 @@ if (import.meta.env.DEV || location.search.includes('test'))
     },
   };
 
+keepTextUnselected();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

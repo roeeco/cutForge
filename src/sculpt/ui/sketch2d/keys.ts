@@ -23,6 +23,11 @@ export function sketchViewKey(e: KeyboardEvent): boolean {
   const has = k.sel.pts.length > 0 || k.sel.segs.length > 0;
   const edit = (fn: (sk: SketchGraph) => unknown) => s.sketchEdit((x) => fn(x as SketchGraph));
   if (mod) {
+    if (key === 'a' && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      s.setSketch({ tool: 'select', sel: { pts: Object.keys(k.draft.pts), segs: [...k.draft.order] } });
+      return true;
+    }
     if (key === 'c' || key === 'x') {
       const c = has ? copySel(k.draft, k.sel) : null;
       if (!c) return false;

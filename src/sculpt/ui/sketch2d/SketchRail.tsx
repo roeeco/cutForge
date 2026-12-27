@@ -24,6 +24,7 @@ const SK_EDIT_TOOLS: typeof SK_TOOLS = [
   { id: 'points', key: 'sketch.tool.points', icon: 'skPoint', kbd: '4' },
   { id: 'erase', key: 'sketch.tool.erase', icon: 'eraser', kbd: 'E' },
   { id: 'tape', key: 'sketch.tool.tape', icon: 'ruler', kbd: 'T' },
+  { id: 'pan', key: 'sketch.tool.pan', icon: 'hand', kbd: 'H' },
 ];
 
 /** The rail: Select, the drawing tools and ready-made outlines, then the tools that change or measure what is drawn. */

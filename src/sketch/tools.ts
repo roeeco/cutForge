@@ -10,7 +10,7 @@ import { bounds, degree, otherEnd, segsAt, selPts, type Sketch, type SkSel } fro
 import { hitTest, inBox } from './hit';
 import { linesAt, snapMove, snapPoint, snapTargets, type From, type Snap, type SnapCtx, type Under } from './snap';
 
-export type SkToolId = 'select' | 'line' | 'arc' | 'smooth' | 'bezier' | 'points' | 'erase' | 'tape';
+export type SkToolId = 'select' | 'line' | 'arc' | 'smooth' | 'bezier' | 'points' | 'erase' | 'tape' | 'pan';
 export type Mods = { shift: boolean; alt: boolean };
 const NO_MODS: Mods = { shift: false, alt: false };
 
@@ -360,6 +360,9 @@ export function step(s0: ToolState, ev: ToolEv, env: Env): ToolState {
       if (!s.tape.a || s.tape.b) return { ...s, tape: { a: sn.p, b: null } };
       return { ...s, tape: { a: s.tape.a, b: sn.p } };
     }
+    // the hand: the view moves (useSketchPointer), the sketch does not
+    case 'pan':
+      return ev.t === 'key' && ev.key === 'Escape' ? { ...s, done: true } : s;
     case 'select':
       return selectStep(s, ev, env, mods);
   }

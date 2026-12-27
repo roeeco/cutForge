@@ -1559,3 +1559,15 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **A part of one's own is drawn in the app's sketcher**, opened over the mode (`openOwnSketch`). The axle hole is a point of the sketch (`SkPt.axle`), so it is dragged, snapped, typed and undone like the others; it cannot be erased, and Finish waits until there is material all round it (`src/sketch/axle.ts`). The part keeps its sketch, to be opened again. A follower rests on it as on a cam.
 - **Linkages are plain bars** (the owner: "plain bars that you can control which point is fixed on axle, which is connected and which is free"): each hole of a bar is on an axle, joined to another part's hole, or free. The engine finds where the joined bars stand from the driven one (four-bar, crank and slider, parallel bars, five- and six-bar), and says when they would lock or come apart. A crank whose axle a bar sweeps over goes behind the board.
 - **Edges and shadows** (the owner, from a mockup): each layer is drawn as all its shadows, then all its edges, then its faces, so parts on one layer look level. The holes that can take a part are only faintly marked.
+
+## The interface's words are not text to select (the owner, 27 December 2026)
+"Make sure that cmd+a or ctrl+a select all objects if this feature is enabled, but not the interface text. Also drag to select text shouldn't work."
+- **Nothing on a page can be selected as text** (`body` in `src/styles.css`), in every mode. Fields that are typed in keep it, and so does a class code, which teachers copy.
+- **Ctrl+A (Cmd+A) selects the mode's objects**: every board in Workshop (every shape on a board, when one of them is selected or the board is seen alone), every point and line in the sketcher, every shape in Build from shapes, every part in the automata. Where one thing is worked on at a time (the pop-up book, Guided) it does nothing. In a text field it is still the field's.
+- **Delete with several boards selected removes them all**, as one step; before, only the last one clicked.
+
+## Moving the view in the automata and the sketcher (the owner, 27 December 2026)
+"The sketch is drawn on the higher area of the board and that exposed the fact user cannot click and drag to move the view upwards"; "middle mouse or two fingers click and drag, not a regular click. That will cause issues with several functions of the platform."
+- **The middle button, or a click with two fingers (the right button), and a drag move the view**, over parts too, on the automata board and in the sketcher. A plain drag keeps its own work: a part, a selection box, a curve's handle. On an empty spot of the automata board it still moves the view, as before.
+- **A Hand in both toolbars** (H): while it is on, a plain drag moves the view. On the automata board, taking a part, a connection or Draw puts it down.
+- **The guide builds in the middle of the board**: its first gear is three holes further in and two lower, so the fish at the top has room to rise.

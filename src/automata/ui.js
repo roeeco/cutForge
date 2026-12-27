@@ -220,7 +220,7 @@ function load(d, clean) { // clean: nothing of one's own in it yet, or it is alr
 let coach = null;
 const has = f => D.parts.find(f), pegAt = (x, y) => { const g = AU.grid(D.board), P = D.board.pitch; [x, y] = gridClamp(Math.round(x), Math.round(y)); return [g.ox + x * P, g.oy + y * P]; };
 const COACH = [
-  { add: 'gear', t: tx('גררו גלגל שיניים אל העיגול שמסומן על הלוח.'), ok: () => has(p => p.type === 'gear'), at: () => pegAt(8, 13) },
+  { add: 'gear', t: tx('גררו גלגל שיניים אל העיגול שמסומן על הלוח.'), ok: () => has(p => p.type === 'gear'), at: () => pegAt(11, 15) },
   { add: 'gear', t: tx('גררו גלגל שני אל הסימון. השיניים ישתלבו לבד.'), ok: () => M.meshes.length, at: () => { const g = has(p => p.type === 'gear'); return pegAt(g.gx + (g.teeth + 24) / 2 / D.board.k, g.gy); } },
   { add: 'hand', t: tx('הניחו ידית סיבוב על הגלגל הראשון. היא תסובב את שניהם.'), ok: () => M.drive && M.meshes.some(([a]) => M.ratio[a.id]), at: () => { const g = has(p => p.type === 'gear'); return pegAt(g.gx, g.gy); } },
   { add: 'cam', t: tx('הניחו פיקה על הגלגל השני. היא הופכת סיבוב לעלייה וירידה.'), ok: () => has(p => p.type === 'cam' && M.ratio[p.id]), at: () => { const g = D.parts.filter(p => p.type === 'gear' && !(M.drive && M.key[p.id] === M.key[M.drive.id])).pop() || has(p => p.type === 'gear'); return pegAt(g.gx, g.gy); } },
@@ -296,7 +296,13 @@ function targets(all) {
   }
   return o;
 }
+/* The hand: every drag moves the view, over parts too. */
+let grab = false;
+function setGrab(on) {
+  if (on === grab) return; if (on) { if (tool) stopTool(); endPlan(false); } grab = on; ws.classList.toggle('grab', on); library(); if (coach) guide(); hint(on ? tx('גררו כדי להזיז את התצוגה. H או Esc מחזירים לבחירה.') : '', 3000);
+}
 function startTool(type) {
+  setGrab(false);
   tool = { type }; sel.clear(); inspector(); library(); const n = new Set(targets().map(t => t.id)).size;
   if (n < 2) { tool = null; library(); overlay(); return hint(type === 'mesh' ? tx('צריך שני גלגלי שיניים כדי לחבר ביניהם. גררו עוד אחד ללוח.') : type === 'belt' ? tx('גומייה צריכה שתי גלגלות. הוסיפו קודם גלגלות.') : tx('מוט חיבור צריך שני פינים. הוסיפו גלגל ארכובה, ואז מנוף או מוט מחליק.'), 4500); }
   pause(); hint(type === 'mesh' ? tx('לחצו על הגלגל הראשון') : type === 'belt' ? tx('לחצו על הגלגלת הראשונה') : tx('לחצו על הפין הראשון')); overlay();
@@ -416,9 +422,9 @@ function resize(p, h, x, y, e) {
   if (h === 'fig') lim('w', near(2 * Math.abs(dx * Math.cos(f.a) + dy * Math.sin(f.a)), 1));
 }
 ws.addEventListener('pointerdown', e => {
-  if (e.button > 1) return; ws.style.outline = 'none'; ws.focus({ preventScroll: true }); ptr.set(e.pointerId, e); ws.setPointerCapture(e.pointerId);
+  if (e.button > 2) return; ws.style.outline = 'none'; ws.focus({ preventScroll: true }); ptr.set(e.pointerId, e); ws.setPointerCapture(e.pointerId);
   if (ptr.size === 2) { const [a, b] = [...ptr.values()]; if (drag && drag.moved) commit(); drag = null; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; return; }
-  if (plan) { drag = { kind: 'pan', x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; return; }
+  if (plan || grab || e.button) { drag = { kind: 'pan', x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, only: grab || e.button > 0 }; return; } // the hand, and the other mouse buttons, only move the view
   const t = e.target, on = (t.closest('.part') || { dataset: {} }).dataset.id || (t.closest('[data-h],[data-knob]') ? null : within(e)), tg = t.closest('.target'); if (tg) return link(tg.dataset.t, tg.dataset.pin);
   const h = t.closest('[data-h]'), kn = t.closest('[data-knob]'), g = by(on);
   if (tool && tool.type !== 'rod' && tool.type !== 'joint' && g) { const c = targets().find(q => q.id === g.id); if (c) return link(c.id, c.pin); }
@@ -442,7 +448,7 @@ ws.addEventListener('pointermove', e => {
 function up(e) {
   if (!ptr.delete(e.pointerId)) return; if (pinch) { if (!ptr.size) pinch = null; return; }
   const k = drag; drag = null; if (!k) return; if (k.kind === 'knob' && coach) { coach.played = 1; guide(); }
-  if (k.kind === 'pan' && Math.hypot(e.clientX - k.x, e.clientY - k.y) < 4) { if (tool) stopTool(); else if (sel.size) select(); }
+  if (k.kind === 'pan' && !k.only && Math.hypot(e.clientX - k.x, e.clientY - k.y) < 4) { if (tool) stopTool(); else if (sel.size) select(); }
   drop(k, e);
 }
 const meshedBefore = () => hist[hi] ? compile(JSON.parse(hist[hi]), true).meshes.map(([a, b]) => [a.id, b.id]) : [];
@@ -465,7 +471,7 @@ function drop(k, e) {
     const Mo = AU.modul(D.board); let near = null; for (const id of k.ids) { const g = by(id); if (g && g.type === 'gear') for (const q of D.parts) if (q.type === 'gear' && !k.ids.has(q.id)) { const e = Math.abs(Math.hypot(M.pos[q.id][0] - M.pos[id][0], M.pos[q.id][1] - M.pos[id][1]) - Mo * (g.teeth + q.teeth) / 2); if (e > .1 * Mo && e < 1.9 * Mo && (!near || e < near.e)) near = { e, ids: [q.id, id] }; } }
     if (near) hint(tx('{0} ו־{1} עוד לא משתלבים', by(near.ids[0]).name, by(near.ids[1]).name), 7000, tx('לחבר אותם'), () => openPlan(...near.ids)); }
 }
-ws.addEventListener('pointerup', up); ws.addEventListener('pointercancel', up);
+ws.addEventListener('contextmenu', e => e.preventDefault()); ws.addEventListener('pointerup', up); ws.addEventListener('pointercancel', up);
 ws.addEventListener('wheel', e => { e.preventDefault(); const r = ws.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 
 /* ---------- the holes of a bar: on an axle, joined, or free ---------- */
@@ -501,14 +507,14 @@ function thumb(t) { // a whole mechanism, drawn by the real thing
 }
 const figPic = k => `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="${calm(FIG[k].col)}" d="${AU.shapeD(AU.figureShape({ shape: k, w: 94, stretch: 100 }).outer)}" transform="translate(50 50)"/></svg>`;
 function library() {
-  $('rail').innerHTML = Object.entries(GROUPS).map(([k, [t, i]]) => `<button id="g-${k}" data-g="${k}" aria-expanded="${shelf === k}" aria-controls="lib" title="${t}">${ico(i)}<span>${t}</span></button>`).join('') + `<hr><button id="draw" title="${tx('ציור חלק משלכם, עם חור לציר')}">${ui('draw')}<span>${tx('ציור')}</span></button>`;
+  $('rail').innerHTML = Object.entries(GROUPS).map(([k, [t, i]]) => `<button id="g-${k}" data-g="${k}" aria-expanded="${shelf === k}" aria-controls="lib" title="${t}">${ico(i)}<span>${t}</span></button>`).join('') + `<hr><button id="draw" title="${tx('ציור חלק משלכם, עם חור לציר')}">${ui('draw')}<span>${tx('ציור')}</span></button><button id="pan" aria-pressed="${grab}" title="${tx('הזזת התצוגה (H)')}">${ui('pan')}<span>${tx('יד')}</span></button>`;
   const el = $('lib'); el.hidden = !shelf; if (!shelf) return; const [t, , L] = GROUPS[shelf]; el.className = shelf; el.setAttribute('aria-label', t);
   fill(el, `<h2>${t}</h2><div class="tiles">${shelf === 'figures' ? L.slice(1).map(k => `<button id="t-${k}" data-add="figure" data-shape="${k}">${figPic(k)}${FN[k]}</button>`).join('') + `<button id="t-svg" data-svg>${ui('open')}${tx('קובץ SVG')}</button>`
     : L.map(k => `<button id="t-${k}" data-add="${k}" title="${WHAT[k] || ''}" aria-pressed="${!!tool && tool.type === k}">${AU.BLOCKS[k] ? thumb(k) : ico(k)}${AU.BLOCKS[k] ? AU.BLOCKS[k][0] : SPEC[k].label}</button>`).join('')}</div>${shelf === 'figures' ? `<p>${tx('הניחו דמות על חלק זז, והיא תזוז איתו.')}</p>` : ''}`);
 }
 function openShelf(g) { const was = !shelf; shelf = g; library(); if (roomy()) { try { localStorage.setItem(KEY + '-shelf', g || '-'); } catch { } } if ((roomy() || coach) && was !== !g) fit(); }
 const taken = () => { if (shelf && !roomy()) openShelf(null); };
-$('rail').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'draw') return sketch(); openShelf(shelf === b.dataset.g ? null : b.dataset.g); if (coach) guide(); });
+$('rail').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'draw') return sketch(); if (b.id === 'pan') return setGrab(!grab); setGrab(false); openShelf(shelf === b.dataset.g ? null : b.dataset.g); if (coach) guide(); });
 function addAt(type, over) { if (type === 'geneva') { const v = AU.make(D, 'gdrive', { gx: 0, gy: 0 }); D.parts.push(v); over = { ...over, gx: 6, gy: 0, drv: v.id }; } const p = AU.make(D, type, over); D.parts.push(p); return p; }
 function addReady(id, e) { // a whole mechanism; the board grows if it is too small for it
   const [l, u, q, w] = AU.BLOCKS[id][2], b = D.board; let g = AU.grid(b), big = false;
@@ -531,7 +537,7 @@ function quickAdd(type, over = {}) { // tap or Enter: put it on the nearest free
   sel = new Set([p.id]); refresh(); commit(); return p;
 }
 $('lib').addEventListener('pointerdown', e => {
-  const b = e.target.closest('[data-add]'); if (!b || e.button) return; const type = b.dataset.add, shape = b.dataset.shape, sx = e.clientX, sy = e.clientY; let k = null;
+  const b = e.target.closest('[data-add]'); if (!b || e.button) return; setGrab(false); const type = b.dataset.add, shape = b.dataset.shape, sx = e.clientX, sy = e.clientY; let k = null;
   const over = v => { const r = $('stage').getBoundingClientRect(); return v.clientX > r.left && v.clientX < r.right && v.clientY > r.top && v.clientY < r.bottom && ![$('rail'), $('insp'), $('lib')].some(n => { const q = n.getBoundingClientRect(); return !n.hidden && !(n.id === 'lib' && k && !roomy()) && v.clientX > q.left && v.clientX < q.right && v.clientY > q.top && v.clientY < q.bottom; }); };
   const mv = v => {
     if (LINK[type]) { if (!tool && Math.hypot(v.clientX - sx, v.clientY - sy) > 6) { startTool(type); b.dataset.done = 1; } return; }
@@ -555,7 +561,7 @@ $('lib').addEventListener('click', e => {
 
 /* ---------- a part of one's own, drawn in the app's sketcher ---------- */
 function sketch(p) { // p: a drawn part to open again
-  if (tool) stopTool(); endPlan(false); pause(); const id = p && p.id; taken();
+  if (tool) stopTool(); setGrab(false); endPlan(false); pause(); const id = p && p.id; taken();
   onDraw(p ? { sk: p.sk, scale: p.scale } : null, AU.looseR(D.board), ({ out, sk }) => {
     const q = id && by(id); if (q) { AU.drawn(q, out, sk); q.scale = 100; sel = new Set([id]); refresh(); commit(); } else quickAdd('own', AU.drawn({}, out, sk));
   });
@@ -801,9 +807,9 @@ addEventListener('pointerdown', e => { for (const m of menus()) if (!m.contains(
 addEventListener('keydown', e => {
   if (root.inert || $('help').open) return; if (plan) { if (e.key === 'Escape') endPlan(false); return; } const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range', c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (c && k === 'z' && !typing) { e.preventDefault(); return step(e.shiftKey ? 1 : -1); } if (c && k === 'y' && !typing) { e.preventDefault(); return step(1); }
-  if (typing) return; if (k === 'escape') { if (menus().length) { for (const m of menus()) m.open = false; return; } if (!$('issues').hidden) { $('issues').hidden = true; return status(); } if (page === 'cut') return go('build'); if (tool) stopTool(); else if (sel.size) select(); else taken(); return; }
+  if (typing) return; if (k === 'escape') { if (menus().length) { for (const m of menus()) m.open = false; return; } if (!$('issues').hidden) { $('issues').hidden = true; return status(); } if (page === 'cut') return go('build'); if (grab) setGrab(false); else if (tool) stopTool(); else if (sel.size) select(); else taken(); return; }
   if (c && k === 'd') { e.preventDefault(); return duplicate(); } if (c && k === 'a') { e.preventDefault(); return select(...D.parts.map(p => p.id)); }
-  if (c) return; if (k === 'delete' || k === 'backspace') { e.preventDefault(); return remove(); }
+  if (c) return; if (k === 'h' && page === 'build') { e.preventDefault(); return setGrab(!grab); } if (k === 'delete' || k === 'backspace') { e.preventDefault(); return remove(); }
   if (k === ' ' && !/^(BUTTON|SUMMARY)$/.test(e.target.tagName) && e.target.type !== 'checkbox') { e.preventDefault(); return toggle(); }
   const a = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
   if (a && sel.size && e.target.type !== 'range') { e.preventDefault(); const ids = new Set(sel); for (const id of sel) { const p = by(id); if (p && ROT[p.type]) for (const q of D.parts) if (ROT[q.type] && q.gx === p.gx && q.gy === p.gy) ids.add(q.id); if (p && p.type === 'geneva') ids.add(p.drv); const S = AU.linkedTo(D, id); if (S.size > 1) for (const i of S) { ids.add(i); const a = by(i); if (a.type !== 'bar' || a.ax >= 0) for (const q of D.parts) if (ROT[q.type] && q.gx === a.gx && q.gy === a.gy) ids.add(q.id); } } const L = [...ids].map(by), g = AU.grid(D.board); if (L.some(p => p.gx != null && (p.gx + a[0] < 0 || p.gy + a[1] < 0 || p.gx + a[0] > g.cols - 1 || p.gy + a[1] > g.rows - 1))) return; for (const p of L) { if (p.gx != null) { p.gx += a[0]; p.gy += a[1]; } else if (p.type === 'figure' && !ids.has(p.host)) { p.lx += a[0] * 2; p.ly += a[1] * 2; } } refresh(); commit(); }

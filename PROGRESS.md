@@ -4087,3 +4087,9 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## Automata mode (27 December 2026) ✅
 - `src/automata/`, `#/automata`, a card on the welcome screen and a line in the project menu, bars that join into linkages, *Your automata* on the welcome screen (DECISIONS.md); `tests/automata.test.ts`, `tests/e2e/automata.spec.ts`.
 - To test-cut: the kerf test piece, then *Pecking bird*, in 3 mm plywood on a 4 mm rod. Do the gears turn freely?
+
+## Interface text cannot be selected; Ctrl+A is for objects (27 December 2026) ✅
+- `src/ui/textSelect.ts`, `src/store/hooks.ts` (`selectAllBoards`), `src/sculpt/ui/sketch2d/keys.ts`, `src/styles.css`; `tests/selectAll.test.ts`, `tests/e2e/select-text.spec.ts` (DECISIONS.md).
+
+## A Hand, and the view moved by the middle button or two fingers (27 December 2026) ✅
+- `src/automata/ui.js` (`setGrab`, `COACH`), `src/sculpt/ui/sketch2d/` (`useSketchPointer.tsx`, `SketchRail.tsx`), `src/sketch/tools.ts`; `tests/e2e/automata.spec.ts` (DECISIONS.md).

@@ -139,3 +139,52 @@ test('automata: three bars joined hole to hole make a four-bar; saved to a file,
   await expect(parts).toHaveCount(4);
   await expect(page.locator('#dname')).toHaveText('Walking legs');
 });
+
+test('automata: the view moves by the middle button, a two-finger click or the Hand, never by a plain drag on a part', async ({ page }) => {
+  await page.goto('/#/automata');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  const view = () => page.locator('#w').getAttribute('transform');
+  const drag = async (from: readonly [number, number], button: 'left' | 'middle' | 'right') => {
+    await page.mouse.move(...from);
+    await page.mouse.down({ button });
+    await page.mouse.move(from[0], from[1] - 60, { steps: 4 });
+    await page.mouse.up({ button });
+  };
+  if (await page.locator('#play').getAttribute('class').then((c) => c?.includes('on'))) await page.locator('#play').click();
+  const b = (await page.locator('#ws .part').first().boundingBox())!;
+  const part = [b.x + b.width / 2, b.y + b.height / 2] as const;
+  const design = () => page.evaluate(() => JSON.parse(localStorage.getItem('cutforge.automata.v1')!).parts.map((p: { gx: number; gy: number }) => [p.gx, p.gy]));
+  const was = await design();
+  for (const button of ['middle', 'right'] as const) {
+    const v = await view();
+    await drag(part, button);
+    expect(await view(), button).not.toBe(v);
+  }
+  await page.locator('#pan').click();
+  await expect(page.locator('#pan')).toHaveAttribute('aria-pressed', 'true');
+  const v = await view();
+  await drag([part[0], part[1] - 120], 'left');
+  expect(await view()).not.toBe(v);
+  expect(await design()).toEqual(was);
+  await page.keyboard.press('h');
+  await expect(page.locator('#pan')).toHaveAttribute('aria-pressed', 'false');
+
+  // the sketcher: a plain drag leaves the view alone, the Hand and the two buttons move it
+  await page.locator('#draw').click();
+  const canvas = page.getByTestId('sketch-canvas');
+  await expect(canvas).toBeVisible();
+  const box = () => canvas.getAttribute('viewBox');
+  const at = [700, 600] as const;
+  const b0 = await box();
+  await drag(at, 'left');
+  expect(await box()).toBe(b0);
+  await drag(at, 'middle');
+  const b1 = await box();
+  expect(b1).not.toBe(b0);
+  await drag(at, 'right');
+  const b2 = await box();
+  expect(b2).not.toBe(b1);
+  await page.getByTestId('sk-tool-pan').click();
+  await drag(at, 'left');
+  expect(await box()).not.toBe(b2);
+});

@@ -265,7 +265,7 @@ export function SketchView2D() {
   });
   return (
     <div className="sketch-view" dir="ltr" data-testid="sketch-view">
-      <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" onPointerDown={ptr.onDown} onPointerMove={ptr.onMove} onDoubleClick={ptr.onDouble} onContextMenu={(e) => e.preventDefault()} className={`sk-canvas tool-${k.tool}`} data-testid="sketch-canvas">
+      <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" onPointerDownCapture={ptr.onDownCapture} onPointerDown={ptr.onDown} onPointerMove={ptr.onMove} onDoubleClick={ptr.onDouble} onContextMenu={(e) => e.preventDefault()} className={`sk-canvas tool-${ptr.hand ? 'pan' : k.tool}`} data-testid="sketch-canvas">
         <GridLayer vb={vb} px={px} step={gridStep} />
         <AxisLayer px={px} vb={vb} />
         <UnderlayLayer px={px} face={face} />
