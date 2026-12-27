@@ -2989,6 +2989,16 @@ export const he: Record<MsgKey, string> = {
   'scale.size': "גודל",
   'sketch.drawOnPlane': "ציירו על המישור הזה",
   'sketch.hint.open': "פותח דף שטוח מול המישור לציור (Enter).",
+  // a part of the automata mode, drawn in the sketcher
+  'sketch.own.title': "חלק משלכם",
+  'sketch.own.axle': "חור הציר",
+  'sketch.own.axleHelp': "הטבעת היא החור של הציר: החלק מסתובב סביבה. גררו אותה למקום שתרצו.",
+  'sketch.own.middle': "להחזיר לאמצע",
+  'sketch.own.axleOut': "חור הציר צריך להיות בתוך הצורה, עם חומר מכל הצדדים",
+  'sketch.own.onePiece': "חלק הוא יחידה אחת: ציירו צורה סגורה אחת בלבד, ובתוכה חורים",
+  'sketch.own.ready': "מוכן לשימוש",
+  'sketch.own.finish': "להניח על הלוח",
+  'sketch.own.save': "לשמור את החלק",
   'sketch.title': "שרטוט",
   'sketch.board.title': "שרטוט על {panel}",
   'sketch.board.titleShape': "צורה על {panel}",
@@ -4818,6 +4828,11 @@ export const he: Record<MsgKey, string> = {
   'ph.inside.divider': "מזיזים את המחיצה בידית שלה, או מורידים אותה.",
 
   // Pop-up Book
+  'automata.title': "אוטומטות",
+  'automata.mine': "האוטומטות שלכם",
+  'automata.deleted': "{name} נמחק.",
+  'automata.entry': "בונים צעצוע נע מגלגלי שיניים ופיקות",
+  'automata.entryLong': "מניחים גלגלי שיניים, פיקות, מנופים ודמויות על לוח חורים ומסובבים את הידית כדי לראות אותם זזים: מה שייתקע מסומן, והחלקים יוצאים מוכנים לחיתוך.",
   'popup.title': "ספר פופ־אפ",
   'popup.entry': "הופכים איורים לסצנת נייר",
   'popup.entryLong': "הופכים ציורים או תמונות משלכם לסצנת פופ־אפ שקמה כשהדף נפתח: השכבות, הקפלים והלשוניות מחושבים בשבילכם, מוכנים לחיתוך.",

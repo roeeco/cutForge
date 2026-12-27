@@ -128,6 +128,9 @@ export function TopBar() {
             {!s.viewPrefs.modeLocked && <button role="menuitem" onClick={item(() => { location.hash = '#/popup'; })} data-testid="menu-popup">
               <Icon name="fold" /> {t('popup.title')}
             </button>}
+            {!s.viewPrefs.modeLocked && <button role="menuitem" onClick={item(() => { location.hash = '#/automata'; })} data-testid="menu-automata">
+              <Icon name="gear" /> {t('automata.title')}
+            </button>}
             <button role="menuitem" onClick={item(() => useStore.setState({ needsMaterial: true, startAtDesigns: true }))} data-testid="menu-designs">
               <Icon name="open" /> {t('lib.menu')}
             </button>

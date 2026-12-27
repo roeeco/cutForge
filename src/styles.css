@@ -1796,6 +1796,10 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-pt.cut { fill: #f2c25a; stroke: #b07c0a; }
 .sk-pt.locked { fill: #d5d8dd; }
 .sk-pt.sel { fill: var(--accent); stroke: #0f5d59; }
+/* a turning part's axle hole */
+.sk-axle circle { fill: white; stroke: var(--accent); cursor: move; }
+.sk-axle path { stroke: var(--accent); fill: none; }
+.sk-axle.sel circle { fill: var(--accent-soft); stroke: #0f5d59; }
 .sk-open { fill: none; stroke: #e0a21b; }
 .sk-handle-line { stroke: #6b8fd6; fill: none; }
 .sk-handle { fill: white; stroke: #2f6feb; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
@@ -1816,7 +1820,7 @@ html[dir='rtl'] .edit2d-card { left: auto; right: 96px; }
 .sk-preview-canvas { width: 240px; height: 180px; }
 .sk-preview-canvas canvas { touch-action: none; }
 .topbar .sk-mode button { white-space: nowrap; }
-.sk-menu { position: absolute; inset-inline-start: 64px; z-index: 8; width: 210px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-float); display: grid; gap: 6px; }
+.sk-menu { position: absolute; inset-inline-start: 64px; z-index: 8; width: 240px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-float); display: grid; gap: 6px; }
 .sk-menu .stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .sk-menu .stamps button { min-height: 0; padding: 4px; font-size: 11px; display: grid; justify-items: center; gap: 2px; }
 .sk-menu .stamps svg { width: 28px; height: 28px; }
@@ -2238,6 +2242,14 @@ html[dir='rtl'] .keep-strip .cap strong { text-align: right; }
 @media (max-width: 700px) { .cs-ways { display: flex; flex-direction: column; } }
 @media (max-width: 640px) { .keep-strip { flex-wrap: wrap; } }
 .cs-library { scroll-margin-top: 16px; }
+.my-automata { margin: 18px 0; }
+.my-automata h2 { font-size: 20px; font-weight: 700; margin: 4px 0 10px; }
+.my-automata .lib-card { position: relative; }
+.my-automata .lib-open { flex-direction: column; align-items: stretch; }
+.my-automata .lib-open .art { width: auto; height: 120px; }
+.my-automata .art img { max-width: 100%; max-height: 120px; }
+.my-automata .cap { padding-inline-end: 34px; }
+.my-automata .lib-actions { position: absolute; inset-block-end: 2px; inset-inline-end: 0; }
 .cs-library .library { margin: 0; }
 .cs-library .step-label { text-align: start; font-size: 20px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); margin: 4px 0 10px; }
 .cs .start-foot { margin-block-start: 4px; }

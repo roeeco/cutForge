@@ -47,7 +47,8 @@ export function hitTest(sk: Sketch, p: P2, tol: number, o: { skipPts?: string[] 
   let best: string | null = null, bd = tol;
   for (const [id, q] of Object.entries(sk.pts)) {
     if (o.skipPts?.includes(id)) continue;
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    // (an axle's hole is taken anywhere in it)
+    const d = Math.max(0, Math.hypot(q.x - p.x, q.y - p.y) - (q.axle ?? 0));
     if (d <= bd) (best = id), (bd = d);
   }
   if (best) return { kind: 'pt', id: best };

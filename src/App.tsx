@@ -45,6 +45,7 @@ const GuidedApp = preloadable(() => import('./guided/GuidedApp').then((m) => m.G
 // the phone mode (PHONE_SENTENCE_PLAN.md): its own chunk, at #/phone and on a phone
 const PhoneApp = preloadable(() => import('./phone/PhoneApp').then((m) => m.PhoneApp));
 const PopupApp = preloadable(() => import('./popup/PopupApp').then((m) => m.PopupApp));
+const AutomataApp = preloadable(() => import('./automata/AutomataApp').then((m) => m.AutomataApp));
 const SentenceDev = lazy(() => import('./sentence/SentenceDev').then((m) => ({ default: m.SentenceDev })));
 const IllustrateDev = lazy(() => import('./dev/IllustrateDev').then((m) => ({ default: m.IllustrateDev })));
 const PresetsDev = lazy(() => import('./dev/PresetsDev').then((m) => ({ default: m.PresetsDev })));
@@ -89,6 +90,9 @@ export function App() {
   const teacher = route.startsWith('#/teacher');
   const classLocked = useStore((s) => !!s.viewPrefs.modeLocked);
   const popup = route === '#/popup' && !classLocked;
+  const automata = route === '#/automata' && !classLocked;
+  // a mode with a design and keys of its own, in place of the editor
+  const ownMode = popup || automata;
   const otherTab = useStore((s) => s.otherTab);
   const guided = useMode() === 'guided';
   // milestone 113: the cut plan as nets (never in a level that hides them: a stored choice falls back to the sheets)
@@ -108,18 +112,19 @@ export function App() {
       () => useStore.getState().setSculpt({ failed: true }),
     );
   }, [sculpture]);
-  useKeyboard(!popup);
+  // (a part drawn in the automata mode is drawn in the app's sketcher, with its keys)
+  useKeyboard(!ownMode || sketching);
   // the parts loaded when first used are fetched once the editor is up, so they are there offline too
   useEffect(() => {
     // (a phone fetches none of the editor's parts: the phone mode loads what it uses when it uses it)
-    if (!loaded || phone || popup) return;
+    if (!loaded || phone || ownMode) return;
     const h = setTimeout(() => {
       // (fetched through the parts themselves, so the first switch to each renders at once, not a blank screen)
       for (const part of [Plan2D, NetView, OptimisedPlan, OptimiseDialog, ExportDialog, GuidedApp]) part.preload().catch(() => {});
       preloadSketchView().catch(() => {});
     }, 0);
     return () => clearTimeout(h);
-  }, [loaded, phone, popup]);
+  }, [loaded, phone, ownMode]);
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -169,6 +174,7 @@ export function App() {
     );
   if (!loaded) return <div className="loading" aria-busy="true" />;
   if (popup) return <Suspense fallback={<Loading />}><PopupApp /></Suspense>;
+  if (automata) return <Suspense fallback={<Loading />}><AutomataApp /></Suspense>;
   if (phone)
     return (
       <div className="app phone-app">

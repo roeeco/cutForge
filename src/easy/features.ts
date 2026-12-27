@@ -356,6 +356,7 @@ export const SECTIONS: Record<string, Feature | null> = {
   'sketch-tool-help': null,
   // a sketch on a board's face (Workshop): what Finish makes
   'sketch-board-makes': null,
+  'sketch-axle-help': null,
   // ONE_FRAME_PLAN.md U2: a shape's sides left open, on its card (by 'start.shapes')
   'open-sides': null,
   // ONE_FRAME_PLAN.md U3: the faces made lids, beside the sides left open (by 'start.shapes')

@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { useStore, useT } from '../../store/store';
 import type { P2, SketchGraph } from '../../model/types';
 import { useViewBox, type Box, type VB } from '../../views/canvas2d';
+import { AXLE } from '../../sketch/axle';
 import { sketchRegion, openEnds } from '../../sketch/regions';
 import { allCuts, cutPieces, segPoints, trimmedSegPoints } from '../../sketch/flatten';
 import { bounds, selPts } from '../../sketch/model';
@@ -124,6 +125,7 @@ function SketchLayers({ draft, px, sel }: { draft: SketchGraph; px: number; sel:
       <g className="sk-pts">
         {Object.entries(draft.pts).map(([id, p]) => {
           const q = toSvg(p);
+          if (p.axle) return null; // AxleLayer
           const size = px * (selP.has(id) ? 9 : 7);
           const cls = `sk-pt ${p.r || p.ch ? 'cut' : ''} ${p.lock ? 'locked' : ''} ${selP.has(id) ? 'sel' : ''}`;
           return (
@@ -136,6 +138,19 @@ function SketchLayers({ draft, px, sel }: { draft: SketchGraph; px: number; sel:
       </g>
       <HandlesLayer draft={draft} px={px} sel={sel} />
     </>
+  );
+}
+
+/** A turning part's axle hole, at its real size with its middle marked: over the size labels, which would hide it in the middle of a shape. */
+function AxleLayer({ draft, px, sel }: { draft: SketchGraph; px: number; sel: { pts: string[] } }) {
+  const p = draft.pts[AXLE];
+  if (!p?.axle) return null;
+  const { x, y } = toSvg(p), r = p.axle, arm = r + px * 6;
+  return (
+    <g className={`sk-axle ${sel.pts.includes(AXLE) ? 'sel' : ''}`} data-testid="sk-axle">
+      <circle cx={x} cy={y} r={r} strokeWidth={px * 2} data-pt={AXLE} />
+      <path d={`M${x - arm} ${y}h${2 * arm}M${x} ${y - arm}v${2 * arm}`} strokeWidth={px} pointerEvents="none" />
+    </g>
   );
 }
 
@@ -199,7 +214,9 @@ export function SketchView2D() {
   const sc = useStore((s) => s.design.sculpt);
   const initial = (): VB => {
     const under = k.board ? boardUnderlay(useStore.getState().design, k.board) : k.rigid && kernelNow() ? underlay(sc, k.shapeId, k.M).flatMap((u) => u.rings) : [];
-    const b = contentBox(k.draft, under) ?? { minX: -100, maxX: 100, minY: -100, maxY: 100 };
+    const c = contentBox(k.draft, under);
+    // (a new part of the automata mode holds only its axle's hole)
+    const b = (c && k.own ? { minX: Math.min(c.minX, -35), maxX: Math.max(c.maxX, 35), minY: Math.min(c.minY, -35), maxY: Math.max(c.maxY, 35) } : c) ?? { minX: -100, maxX: 100, minY: -100, maxY: 100 };
     const el = svgRef.current;
     const cw = el?.clientWidth || 1200, ch = el?.clientHeight || 760;
     const w0 = Math.max(40, b.maxX - b.minX) * 1.5, h0 = Math.max(40, b.maxY - b.minY) * 1.5;
@@ -211,7 +228,7 @@ export function SketchView2D() {
     const sx = (left + free / 2) / kk;
     return { x: (b.minX + b.maxX) / 2 - sx, y: (b.minY + b.maxY) / 2 - h / 2, w, h };
   };
-  const view = useViewBox(svgRef, k.board ? `sketch:board:${k.board.panelId}:${k.board.side}` : `sketch:${k.shapeId ?? 'new'}`, initial);
+  const view = useViewBox(svgRef, k.own ? `sketch:own:${k.own.key}` : k.board ? `sketch:board:${k.board.panelId}:${k.board.side}` : `sketch:${k.shapeId ?? 'new'}`, initial);
   const { vb, setVB, mmPerPx, zoom, fit } = view;
   const px = mmPerPx();
   const design = useStore((s) => s.design);
@@ -223,7 +240,7 @@ export function SketchView2D() {
   }, []);
   const fitAll = () => {
     const b = contentBox(k.draft, k.board ? boardUnderlay(useStore.getState().design, k.board) : []);
-    if (b) fit(b, 0.25);
+    if (b && !k.own) fit(b, 0.25);
     else setVB(initial());
   };
   // view keys: Home fits the sketch, F the selection, + and − zoom
@@ -255,11 +272,12 @@ export function SketchView2D() {
         <SketchLayers draft={k.draft} px={px} sel={k.sel} />
         <SketchOverlay ptr={ptr} px={px} />
         <SelectionLayer view={view} px={px} />
+        <AxleLayer draft={k.draft} px={px} sel={k.sel} />
       </svg>
       <SketchRail />
       <SketchPanel />
       {/* the extrusion's preview is the shapes workbench's; a board sketch is seen on its board when finished */}
-      {!k.board && (
+      {!k.board && !k.own && (
         <Suspense fallback={null}>
           <Preview3D />
         </Suspense>

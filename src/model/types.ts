@@ -1221,7 +1221,7 @@ export const SCHEMA_VERSION = 12;
  * and segments. `SkPt.smooth`: its two curve handles stay in line. `r` / `ch`:
  * a rounded or chamfered corner (mm), only where exactly two straight lines meet.
  */
-export type SkPt = { x: number; y: number; smooth?: true; r?: number; ch?: number; lock?: true };
+export type SkPt = { x: number; y: number; smooth?: true; r?: number; ch?: number; lock?: true; /** The hole for a turning part's axle (its radius, mm): a point with no lines (src/sketch/axle.ts). */ axle?: number };
 /** A sketch segment between two points; `cons`: a construction line (never part of what is cut). */
 export type SkSeg = { a: string; b: string; cons?: true } & (
   | { k: 'line' }

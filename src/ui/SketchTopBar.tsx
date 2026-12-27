@@ -25,7 +25,7 @@ export function SketchTopBar() {
   return (
     <>
       <span className="sk-top-title" data-testid="sketch-title">
-        <Icon name="polygon" size={16} /> {board ? t(k.board?.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board?.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: board }) : t(k.shapeId ? 'sketch.titleEdit' : 'sketch.titleNew')}
+        <Icon name="polygon" size={16} /> {board ? t(k.board?.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board?.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: board }) : t(k.own ? 'sketch.own.title' : k.shapeId ? 'sketch.titleEdit' : 'sketch.titleNew')}
       </span>
       <button className="ghost icon-btn" onClick={() => st().sketchUndo()} disabled={!k.past.length && !k.txn} title="Ctrl+Z" aria-label={t('sketch.undo')} data-testid="sketch-undo">
         <Icon name="undo" />

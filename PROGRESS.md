@@ -4083,3 +4083,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## *Follow a mission* hidden (26 December 2026) ✅
 - `MISSIONS_OFFERED` in `src/easy/offered.ts`; `tests/e2e/box-first.spec.ts` (DECISIONS.md). To be made again later; its browser tests wait (`needsMissions`).
+
+## Automata mode (27 December 2026) ✅
+- `src/automata/`, `#/automata`, a card on the welcome screen and a line in the project menu, bars that join into linkages, *Your automata* on the welcome screen (DECISIONS.md); `tests/automata.test.ts`, `tests/e2e/automata.spec.ts`.
+- To test-cut: the kerf test piece, then *Pecking bird*, in 3 mm plywood on a 4 mm rod. Do the gears turn freely?

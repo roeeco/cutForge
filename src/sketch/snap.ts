@@ -37,7 +37,7 @@ function lineCross(a: P2, b: P2, c: P2, d: P2): P2 | null {
 export function snapTargets(sk: Sketch, o: { exclude?: string[]; under?: Under | null } = {}): Targets {
   const ex = new Set(o.exclude ?? []);
   const t: Targets = { ends: [], mids: [], centres: [], crossings: [], body: [], lines: [], dirs: [], align: [], boxes: [] };
-  for (const [id, p] of Object.entries(sk.pts)) if (!ex.has(id)) t.ends.push({ x: p.x, y: p.y, id });
+  for (const [id, p] of Object.entries(sk.pts)) if (!ex.has(id)) t.ends.push(p.axle ? { x: p.x, y: p.y } : { x: p.x, y: p.y, id });
   for (const g of sk.order) {
     const s = sk.segs[g];
     const a = sk.pts[s.a], b = sk.pts[s.b];

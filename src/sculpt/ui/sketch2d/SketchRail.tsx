@@ -4,7 +4,8 @@ import { gridSnap, useStore, useT, type SkTool } from '../../../store/store';
 import type { P2, SketchGraph } from '../../../model/types';
 import { emptySketch } from '../../../sketch/model';
 import { stamp, STAMPS, type StampKind } from '../../../sketch/ops';
-import { sketchPolylines } from '../../../sketch/regions';
+import { AXLE, axleOf } from '../../../sketch/axle';
+import { sketchPolylines, sketchState } from '../../../sketch/regions';
 import { NumField, Stepper } from '../../../ui/NumField';
 import { sketchViewInfo } from './useSketchPointer';
 import type { MsgKey } from '../../../i18n';
@@ -78,8 +79,11 @@ export function ShapeMenuSlot() {
   const put = (kind: StampKind, at: P2) => {
     const g = (x: number) => gridSnap(x);
     let made: { pts: string[]; segs: string[] } | null = null;
-    st().sketchEdit((sk) => void (made = stamp(sk as SketchGraph, kind, { x: g(at.x), y: g(at.y) }, { n, inner: inner / 100 })));
-    if (made) st().setSketch({ tool: 'select', sel: made });
+    // a turning part's first outline goes round its axle, a part's size; what comes after is a hole's
+    const k = st().sketch, first = !!k?.own && sketchState(k.draft).empty, size = first ? 60 : k?.own ? 12 : undefined;
+    st().sketchEdit((sk) => void (made = stamp(sk as SketchGraph, kind, { x: g(at.x), y: g(at.y) }, { size, n, inner: inner / 100 })));
+    // (then the axle is what is left to place)
+    if (made) st().setSketch({ tool: 'select', sel: first ? { pts: [AXLE], segs: [] } : made });
   };
   const down = (kind: StampKind) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -91,7 +95,12 @@ export function ShapeMenuSlot() {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       setOpen(false);
-      if (!moved) return put(kind, sketchViewInfo.centre);
+      if (!moved) {
+        const k = st().sketch;
+        if (!k?.own) return put(kind, sketchViewInfo.centre);
+        const a = axleOf(k.draft);
+        return put(kind, sketchState(k.draft).empty ? a : { x: a.x, y: a.y + 18 });
+      }
       const over = document.elementFromPoint(ev.clientX, ev.clientY);
       const at = sketchViewInfo.canvas && over && sketchViewInfo.canvas.contains(over) ? sketchViewInfo.toSketch?.(ev.clientX, ev.clientY) : null;
       if (at) put(kind, at);

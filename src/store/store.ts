@@ -32,6 +32,7 @@ import { familyOf, growTourFinished, growTourStarted, practiceDesign } from '../
 import { settle } from '../model/derived';
 import { detachTemplate, handEdited } from '../templates/detach';
 import { sizeByTemplate } from '../templates/sizeByTemplate';
+import { AXLE, axleBlock, axleSketch, keepAxle } from '../sketch/axle';
 import { boardSketchBlock, mirroredFrom, reopenSketch, writeBoardSketch, type BoardSketch } from '../sketch/boardSketch';
 import { askConfirm } from '../ui/AppDialog';
 import { detailBBox } from '../model/geometry';
@@ -205,6 +206,8 @@ export type SketchSession = {
   into: string | null;
   /** Workshop: a sketch on a board's face, and what Finish makes of it (src/sketch/boardSketch.ts); absent for a shape's sketch. */
   board?: BoardSketch;
+  /** The automata mode: a turning part with its axle's hole (src/sketch/axle.ts); Finish gives the sketch to `done`, and the design is not touched. */
+  own?: { key: number; view: View; edit: boolean; done: (draft: SketchGraph) => void };
   /** Where a sketch opened from a board's face view goes back to: that view, and the one its own Done goes to. */
   back?: { solo: string; prevView: '3d' | '2d' };
   /** Smart duplicate (sketch/repeat.ts): the copy just made, while it stays selected. */
@@ -612,6 +615,8 @@ type State = {
   /** Phase C: open the 2D sketcher on a picked 3D face with a locked construction outline of that face. */
   openSketchOnFace: (hostId: string, face: PFace) => void;
   /** Edit the draft (immer): one step of the sketch's own history, or with `preview` a step of a gesture (see sketchCommit). */
+  /** Open the sketcher on a part of the automata mode (null: a new one); `r` is its axle hole's radius. */
+  openOwnSketch: (draft: SketchGraph | null, r: number, done: (draft: SketchGraph) => void) => void;
   sketchEdit: (fn: (sk: Draft<SketchGraph>) => unknown, opts?: { preview?: boolean }) => boolean;
   sketchCommit: () => void;
   sketchCancelGesture: () => void;
@@ -1079,18 +1084,26 @@ export const useStore = create<State>()((set, get) => ({
     });
     return true;
   },
+  openOwnSketch: (from, r, done) => {
+    const st = get();
+    const draft = from ? { ...from, pts: { ...from.pts, [AXLE]: { ...(from.pts[AXLE] ?? { x: 0, y: 0 }), axle: r } } } : axleSketch(r);
+    set({
+      sketch: { shapeId: null, plane: { kind: 'floor' }, M: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], rigid: false, mode: 'extrude', draft, start: draft, past: [], future: [], txn: null, sel: { pts: [], segs: [] }, tool: from ? 'select' : 'line', cons: false, dims: true, into: null, own: { key: Date.now(), view: st.view, edit: !!from, done } },
+      view: 'sketch',
+    });
+  },
   sketchEdit: (fn, opts) => {
     const k = get().sketch;
     if (!k) return false;
     let ok = true;
     if (opts?.preview) {
       const base = k.txn ?? k.draft;
-      const next = produce(base, (x) => void (ok = fn(x) !== false));
+      const next = produce(base, (x) => void ((ok = fn(x) !== false), k.own && keepAxle(x as SketchGraph, base)));
       set({ sketch: { ...k, txn: base, draft: ok ? next : base } });
       return ok;
     }
     const base = k.txn ? (get().sketchCommit(), get().sketch!) : k;
-    const next = produce(base.draft, (x) => void (ok = fn(x) !== false));
+    const next = produce(base.draft, (x) => void ((ok = fn(x) !== false), k.own && keepAxle(x as SketchGraph, base.draft)));
     if (!ok || next === base.draft) return ok;
     set({ sketch: { ...base, draft: next, past: [...base.past, base.draft].slice(-SKETCH_HISTORY), future: [], sel: liveSel(next, base.sel, base.draft) } });
     return true;
@@ -1130,6 +1143,12 @@ export const useStore = create<State>()((set, get) => ({
     const k = st.sketch;
     if (!k) return false;
     if (k.txn) st.sketchCommit();
+    if (k.own) {
+      if (axleBlock(k.draft)) return false;
+      set({ sketch: null, view: k.own.view });
+      k.own.done(k.draft);
+      return true;
+    }
     if (k.board) {
       const b = k.board;
       let made: { kind: 'detail' | 'panel'; id: string } | null = null;
@@ -1150,6 +1169,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   cancelSketch: () => {
     const { sketch: k, view, prevView } = get();
+    if (k?.own) return set({ sketch: null, view: k.own.view });
     // back to where it was opened; one opened again is still selected
     const e = k?.board?.edit;
     set({ sketch: null, ...(view !== 'sketch' ? {} : k ? sketchBack(k, prevView) : { view: '3d' as const }) });

@@ -14,6 +14,7 @@ import { chooseMaterial, type Change } from '../sentence/resolve';
 import type { SentenceValue } from '../sentence/model';
 import { CARDSTOCK_MATERIAL, DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
 import { Library, openFromLibrary } from './Library';
+import { MyAutomata } from './MyAutomata';
 import { MyPresets } from './PresetEditor';
 import type { MaterialProfile } from '../model/types';
 import { Icon, Logo } from './icons';
@@ -85,7 +86,8 @@ export function StartScreen() {
   const shapesOk = shown(useFeature('start.shapes'));
   const shapesMissions = shapesOk ? filterShapesMissions(offered, mat.kind) : [];
   const shapesMission = shapesMissions.find((m) => m.id === shapesMissionId);
-  const popupOk = useStore((s) => !s.viewPrefs.modeLocked);
+  // the pop-up book and the automata, modes of their own: not in a class kept to one level
+  const modesOk = useStore((s) => !s.viewPrefs.modeLocked);
   // STANDARD_LIBRARY_PLAN.md L3: the library of standard packages (Workshop only)
   const standardsOk = shown(useFeature('start.standards'));
   const [library, setLibrary] = useState(false);
@@ -310,7 +312,8 @@ export function StartScreen() {
         <div className="cs-ways cs-ways-main" data-testid="start-ways-main">
           {way('start-go', <img src={pic('way-blank.jpg')} alt="" />, t('start.blank'), t('start.blankIn', { material: t(mat.nameKey as 'mat.ply3') }), () => start(''), t('start.blankLong', { material: t(mat.nameKey as 'mat.ply3') }))}
           {missions.length > 0 && way('start-missions', <img src={pic('way-mission.jpg')} alt="" />, t('start.missionsWay'), t('start.missionsLine'), () => { setShapesMissionId(null); setMissionId(missions[0].id); }, t('start.missionsLong'))}
-          {popupOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; }, t('popup.entryLong'))}
+          {modesOk && way('start-popup', <img className="popup-entry-art" src={pic('way-popup-book.jpg')} alt="" />, t('popup.title'), t('popup.entry'), () => { location.hash = '#/popup'; }, t('popup.entryLong'))}
+          {modesOk && way('start-automata', <img src={pic('way-automata.svg')} alt="" />, t('automata.title'), t('automata.entry'), () => { location.hash = '#/automata'; }, t('automata.entryLong'))}
           {shapesOk && way('tpl-shapes', <img src={pic('way-shapes.jpg')} alt="" />, t('start.shapesLink'), t('start.shapesLine'), () => start('shapes'), t('start.shapesLong'))}
         </div>
         {(shapesMissions.length > 0 || standardsOk) && (
@@ -347,6 +350,8 @@ export function StartScreen() {
             )}
           </div>
         )}
+
+        {modesOk && <MyAutomata />}
 
         {/* milestone 86: the designs kept in this browser; *Your designs* in the header scrolls here */}
         <div id="start-library" className="cs-library">

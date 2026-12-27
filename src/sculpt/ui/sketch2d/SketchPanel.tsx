@@ -13,6 +13,7 @@ import { align, curveThrough, mirror, movePts, setCons, setCorner, setLength, se
 import { smartDuplicate } from '../../../sketch/repeat';
 import { deleteSel, outlinesIn, scaleSelection, typedSize } from '../../../sketch/select';
 import { segLength } from '../../../sketch/dims';
+import { axleBlock, centreAxle } from '../../../sketch/axle';
 import { sketchState } from '../../../sketch/regions';
 import { setHandle } from '../../../sketch/tools';
 import { finishBlock } from '../../session';
@@ -29,6 +30,7 @@ const DRAWING = new Set(['line', 'arc', 'bezier', 'smooth']);
 /** What is selected, in words: "1 point", "2 lines", "Outline". */
 function selTitle(t: ReturnType<typeof useT>, sk: SketchGraph, sel: SkSel, ids: string[]): string {
   if (sel.handle) return t('sketch.sel.handle');
+  if (ids.length === 1 && sk.pts[ids[0]]?.axle) return t('sketch.own.axle');
   if (sel.pts.length && !sel.segs.length) return sel.pts.length === 1 ? t('sketch.sel.point') : t('sketch.sel.points', { n: sel.pts.length });
   if (sel.segs.length && !sel.pts.length) return sel.segs.length === 1 ? t(sk.segs[sel.segs[0]]?.k === 'line' ? 'sketch.sel.line' : 'sketch.sel.curve') : t('sketch.sel.lines', { n: sel.segs.length });
   return t('sketch.sel.points', { n: ids.length });
@@ -56,6 +58,7 @@ function Selection() {
   const b = bounds(sk, ids);
   if (!b) return null;
   const onePt = sel.pts.length === 1 && !sel.segs.length ? sel.pts[0] : null;
+  const axle = !!onePt && !!sk.pts[onePt]?.axle;
   const segs = sel.segs.length ? sel.segs : sk.order.filter((g) => ids.includes(sk.segs[g].a) && ids.includes(sk.segs[g].b));
   const oneLine = sel.segs.length === 1 && !sel.pts.length && sk.segs[sel.segs[0]]?.k === 'line' ? sel.segs[0] : null;
   const outlines = outlinesIn(sk, sel);
@@ -126,7 +129,7 @@ function Selection() {
     <div className="subsection" data-testid="sketch-bar" onKeyDown={(e) => (e.ctrlKey || e.metaKey) && !(e.target as Element).matches('input, textarea') ? undefined : e.stopPropagation()}>
       <div className="card-head sk-sel-head">
         <h4>{selTitle(t, sk, sel as SkSel, ids)}</h4>
-        <span className="sk-actions">
+        <span className="sk-actions" style={axle ? { display: 'none' } : undefined}>
           <span style={{ position: 'relative' }}>
             {act('sketch.bar.mirror', 'mirror', () => setMirrorOpen((o) => !o), 'sk-mirror', mirrorOpen)}
             {mirrorOpen && (
@@ -186,7 +189,7 @@ function Selection() {
           </span>
         </div>
       )}
-      {!handle && ids.length > 0 && (
+      {!handle && ids.length > 0 && !axle && (
         <>
           <Segmented
             label={t('sketch.corner')}
@@ -306,6 +309,21 @@ function BoardMakes() {
   );
 }
 
+/** A turning part (the automata mode): what the ring on the sheet is, and a way back to the middle. */
+function AxleHelp() {
+  const t = useT();
+  const empty = useStore((s) => !s.sketch || sketchState(s.sketch.draft).empty);
+  return (
+    <div className="subsection" data-testid="sketch-axle-help">
+      <h4>{t('sketch.own.axle')}</h4>
+      <p className="note">{t('sketch.own.axleHelp')}</p>
+      <button onClick={() => edit((x) => centreAxle(x))} disabled={empty} data-testid="sk-axle-middle">
+        {t('sketch.own.middle')}
+      </button>
+    </div>
+  );
+}
+
 export function SketchPanel() {
   const t = useT();
   const k = useStore((s) => s.sketch);
@@ -316,17 +334,19 @@ export function SketchPanel() {
   const n = state.open.length;
   // a sketch on a board's face: what it makes decides what can be finished (a board is one outline)
   const bBlock = k.board ? boardSketchBlock(k.draft, k.board.op) : null;
-  const block = k.board ? (bBlock === 'oneOutline' ? bBlock : null) || (state.empty ? 'empty' : null) : finishBlock(k.draft, k.mode, shape);
-  const status = block === 'crossesAxis' ? t('sketch.crossesAxis') : block === 'oneOutline' ? t('sketch.board.oneOutline') : n === 1 ? t('sketch.oneOpenEnd') : n > 1 ? t('sketch.openEnds', { n }) : state.empty ? t('sketch.empty') : t('sketch.ready');
+  const block = k.own ? axleBlock(k.draft) : k.board ? (bBlock === 'oneOutline' ? bBlock : null) || (state.empty ? 'empty' : null) : finishBlock(k.draft, k.mode, shape);
+  const status = block === 'axleOut' ? t('sketch.own.axleOut') : block === 'onePiece' ? t('sketch.own.onePiece') : k.own && !block && !n ? t('sketch.own.ready') : block === 'crossesAxis' ? t('sketch.crossesAxis') : block === 'oneOutline' ? t('sketch.board.oneOutline') : n === 1 ? t('sketch.oneOpenEnd') : n > 1 ? t('sketch.openEnds', { n }) : state.empty ? t('sketch.empty') : t('sketch.ready');
   const selected = k.tool === 'select' && (selPts(k.draft, k.sel).length > 0 || !!k.sel.handle);
   return (
     <div className="card-dock sk-card-dock">
       <aside className="card inspector sk-panel" aria-label={t('sketch.title')} dir="auto" data-testid="sketch-panel">
         <div className="card-head">
-          <h3 dir="auto">{k.board ? t(k.board.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: boardName }) : t('sketch.title')}</h3>
+          <h3 dir="auto">{k.board ? t(k.board.edit?.kind === 'panel' ? 'sketch.board.titlePanel' : k.board.edit ? 'sketch.board.titleShape' : 'sketch.board.title', { panel: boardName }) : t(k.own ? 'sketch.own.title' : 'sketch.title')}</h3>
         </div>
         {k.board ? (
           <BoardMakes />
+        ) : k.own ? (
+          <AxleHelp />
         ) : (
           <Segmented
             label={t('sketch.mode')}
@@ -350,7 +370,7 @@ export function SketchPanel() {
               {k.board ? t('sketch.board.cancel') : t('sketch.cancel')}
             </button>
             <button className="primary" onClick={() => st().finishSketch()} disabled={!!block} data-testid="sketch-finish">
-              <Icon name="check" /> {k.board ? t('sketch.board.apply', { panel: boardName }) : t('sketch.finish')}
+              <Icon name="check" /> {k.board ? t('sketch.board.apply', { panel: boardName }) : t(k.own ? (k.own.edit ? 'sketch.own.save' : 'sketch.own.finish') : 'sketch.finish')}
             </button>
           </div>
         </div>

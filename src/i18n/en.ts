@@ -3006,6 +3006,16 @@ export const en = {
   'scale.size': "Size",
   'sketch.drawOnPlane': "Draw on this plane",
   'sketch.hint.open': "Opens a flat sheet facing the plane to draw on (Enter).",
+  // a part of the automata mode, drawn in the sketcher
+  'sketch.own.title': "Your own part",
+  'sketch.own.axle': "Axle hole",
+  'sketch.own.axleHelp': "The ring is the hole for the axle: the part turns around it. Drag it to where you want it.",
+  'sketch.own.middle': "Put it in the middle",
+  'sketch.own.axleOut': "The axle hole must be inside the shape, with material all round it",
+  'sketch.own.onePiece': "A part is one piece: draw just one closed shape, and holes inside it",
+  'sketch.own.ready': "Ready to use",
+  'sketch.own.finish': "Put it on the board",
+  'sketch.own.save': "Save the part",
   'sketch.title': "Sketch",
   'sketch.board.title': "Sketch on {panel}",
   'sketch.board.titleShape': "Shape on {panel}",
@@ -4816,6 +4826,11 @@ export const en = {
   'ph.inside.divider': "Slide the divider by its grip, or take it away.",
 
   // Pop-up Book
+  'automata.title': "Automata",
+  'automata.mine': "Your automata",
+  'automata.deleted': "{name} was deleted.",
+  'automata.entry': "Build a moving toy from gears and cams",
+  'automata.entryLong': "Place gears, cams, levers and figures on a pegboard and turn the crank to see them move: what would jam is pointed out, and the parts come out ready to cut.",
   'popup.title': "Pop-up Book",
   'popup.entry': "Turn artwork into a paper scene",
   'popup.entryLong': "Turn your own drawings or photos into a pop-up scene that stands up as the page opens: the layers, folds and tabs are worked out for you, ready to cut.",
