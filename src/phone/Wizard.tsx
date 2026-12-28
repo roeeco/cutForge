@@ -193,7 +193,7 @@ function WordsStep({ w, step, d }: { w: Words; step: StepId; d: Design }) {
 function useSwipe(go: (by: 1 | -1) => void, rtl: boolean) {
   const at = useRef<{ x: number; y: number; t: number } | null>(null);
   // where a sideways drag means something else: rulers, rows that scroll sideways, the stage
-  const skip = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.('[role=slider], .ph-mats, .g-bare-bar, .ph-steps, input, textarea, .ph-stage');
+  const skip = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.('[role=slider], .g-bare-bar, .ph-steps, input, textarea, .ph-stage');
   return {
     onPointerDown: (e: React.PointerEvent) => {
       at.current = e.pointerType === 'touch' && !skip(e.target) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;

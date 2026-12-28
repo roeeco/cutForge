@@ -89,10 +89,10 @@ test('in Hebrew the phone mirrors and the spec sheet reads in Hebrew', async ({ 
 test('the class material first; add-ons as rows with their own ×, short values, the row sheet; the size arrow while a size is open', async ({ page }) => {
   await page.goto('/#/phone');
   // the material comes before the things, and what can be made follows it
-  const mats = page.locator('[data-testid^=ph-start-mat-]');
-  await expect(mats.first()).toBeVisible();
+  const mats = page.getByTestId('ph-start-mat');
+  await expect(mats).toBeVisible();
   const box = await page.getByTestId('ph-start').boundingBox();
-  const mat = await mats.first().boundingBox();
+  const mat = await mats.boundingBox();
   const card = await page.getByTestId('ph-card-box').boundingBox();
   expect(box && mat && card && mat.y < card.y).toBeTruthy();
   await page.getByTestId('ph-card-box').click();
@@ -255,6 +255,7 @@ test('no grips on the phone stage; the little plan opens large and a divider dra
 
 test('See it flat is a toggle: flat, then folded again', async ({ page }) => {
   await page.goto('/#/phone');
+  await page.getByTestId('ph-start-mat').click();
   await page.getByTestId('ph-start-mat-card-0.5').click();
   await page.getByTestId('ph-card-box').click();
   await page.getByTestId('ph-make').click();
@@ -271,6 +272,7 @@ test('See it flat is a toggle: flat, then folded again', async ({ page }) => {
 
 test("a row's sheet: its pictures and its other words together (a card's rounded corners and their radius)", async ({ page }) => {
   await page.goto('/#/phone');
+  await page.getByTestId('ph-start-mat').click();
   await page.getByTestId('ph-start-mat-card-0.5').click();
   await page.getByTestId('ph-card-box').click();
   await page.getByTestId('ph-spec-structure').click();

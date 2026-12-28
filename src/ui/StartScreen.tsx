@@ -5,7 +5,7 @@
 // way, the owner's request of 6 December 2026 (STANDARD_LIBRARY_PLAN.md §8, question 1), is the one gallery: the library
 // of standard packages opens in this screen's frame, its header and *Keep working* staying. Guided has its own gallery
 // (GuidedStart).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TOUR_OFFERED } from '../tour/TourNudge';
 import { tourDone, useStore, useT } from '../store/store';
 import { defaults, templateById } from '../templates/registry';
@@ -13,6 +13,7 @@ import { SpecSheet } from '../sentence/SpecSheet';
 import { chooseMaterial, type Change } from '../sentence/resolve';
 import type { SentenceValue } from '../sentence/model';
 import { CARDSTOCK_MATERIAL, DEFAULT_MATERIAL, MATERIALS } from '../model/materials';
+import { MaterialPicker } from './MaterialPicker';
 import { Library, openFromLibrary } from './Library';
 import { MyAutomata } from './MyAutomata';
 import { MyPresets } from './PresetEditor';
@@ -53,17 +54,12 @@ function missionThumb(id: string, m: MaterialProfile, w: number, h: number): str
 
 /** The welcome screen's pictures (public/welcome; made from the prompts in docs/welcome-ux-review-2026-11-20 §8). */
 const pic = (name: string) => `${import.meta.env.BASE_URL}welcome/${name}`;
-/** A material's chip picture: its cut edge close up (*mat.corr16* → mat-corr16.jpg). */
-const chipPic = (m: MaterialProfile) => pic(`${m.nameKey.replace(/^mat\./, 'mat-')}.jpg`);
 
 export function StartScreen() {
   const t = useT();
   const lang = useStore((s) => s.lang);
   const setLang = useStore((s) => s.setLang);
   const [matId, setMatId] = useState(DEFAULT_MATERIAL.id);
-  const [matMenuOpen, setMatMenuOpen] = useState(false);
-  const matDropRef = useRef<HTMLDivElement>(null);
-  const matTriggerRef = useRef<HTMLButtonElement>(null);
   const [sentence, setSentence] = useState<SentenceValue>(() => ({ id: 'box', params: defaults(templateById('box')!) }));
   const [notes, setNotes] = useState<Change[]>([]);
   // Quick build's *Follow a mission*: the mission shown in the composer until Start mission or *Back to the sentence*
@@ -131,28 +127,6 @@ export function StartScreen() {
     };
   }, [recent, open]);
 
-  useEffect(() => {
-    if (!matMenuOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (matDropRef.current && !matDropRef.current.contains(e.target as Node)) {
-        setMatMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setMatMenuOpen(false);
-        matTriggerRef.current?.focus();
-      }
-    };
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [matMenuOpen]);
-
   // the material sets what the sentence can say: a word this material cannot make becomes what it can, with a note
   const pickMaterial = (id: string) => {
     const m = MATERIALS.find((x) => x.id === id)!;
@@ -160,7 +134,6 @@ export function StartScreen() {
     setMatId(id);
     setSentence({ id: r.def.id, params: r.params });
     setNotes(r.changes);
-    setMatMenuOpen(false);
   };
   const start = (what: string) => startWay(what, mat, sentence);
   const date = (ms: number) => new Date(ms).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short' });
@@ -170,61 +143,7 @@ export function StartScreen() {
   };
 
   const materialDropdown = (
-    <div className="mat-dropdown" ref={matDropRef}>
-      <button
-        ref={matTriggerRef}
-        type="button"
-        className={`mat-dd-trigger${matMenuOpen ? ' open' : ''}`}
-        aria-haspopup="listbox"
-        aria-expanded={matMenuOpen}
-        aria-label={`${t('start.material')}: ${t(mat.nameKey as 'mat.ply3')}`}
-        onClick={() => setMatMenuOpen((v) => !v)}
-        data-testid="mat-dropdown-trigger"
-      >
-        <span className="mat-dd-thumb" aria-hidden>
-          <img src={chipPic(mat)} alt="" />
-        </span>
-        <span className="mat-dd-text">
-          <span className="mat-dd-kicker">{t('start.material')}</span>
-          <strong>{t(mat.nameKey as 'mat.ply3')}</strong>
-          <small>{t(mat.kind === 'plywood' ? 'mat.joints.ply' : 'mat.joints.paper')}</small>
-        </span>
-        <span className="mat-dd-chev" aria-hidden>
-          <Icon name="chevDown" size={18} />
-        </span>
-      </button>
-      {matMenuOpen && (
-        <div className="mat-dd-menu" role="listbox" aria-label={t('start.material')} data-testid="mat-dropdown-menu">
-          {MATERIALS.map((m) => {
-            const active = m.id === matId;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                className={`mat-dd-opt${active ? ' on' : ''}`}
-                role="option"
-                aria-selected={active}
-                onClick={() => pickMaterial(m.id)}
-                data-testid={`mat-${m.id}`}
-              >
-                <span className="mat-dd-opt-pic" aria-hidden>
-                  <img src={chipPic(m)} alt="" />
-                </span>
-                <span className="mat-dd-opt-cap">
-                  <strong>{t(m.nameKey as 'mat.ply3')}</strong>
-                  <small>{t(m.kind === 'plywood' ? 'mat.joints.ply' : 'mat.joints.paper')}</small>
-                </span>
-                {active && (
-                  <span className="mat-dd-check" aria-hidden>
-                    <Icon name="check" size={15} />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <MaterialPicker materials={MATERIALS} value={matId} onPick={(m) => pickMaterial(m.id)} testId="mat-" triggerTestId="mat-dropdown-trigger" menuTestId="mat-dropdown-menu" />
   );
   // the three ways in, equal: describe it (the composer), start blank, build from shapes (Workshop), all in the material chosen above
   // `long`: what it is said in full, shown in place of `line` when the card stretches across a row it does not fill

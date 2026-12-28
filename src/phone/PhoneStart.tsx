@@ -1,30 +1,100 @@
-// The phone's start (PHONE_SENTENCE_PLAN.md §2.1, milestone PS2): the material as swatch chips in a row that scrolls
-// sideways, then the sentence's first word as a gallery, picture cards in two columns under the catalogue's group
-// headings. Only cards the material can make are shown (`sentenceEntries`, as the sentence lists them), found a few at
-// a time (`sentenceEntriesSoon`: checking them all takes seconds on a phone, and the screen paints first). A tap opens
-// the sentence with that card's words. *Keep working* goes back to the design open now.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// The phone's start (PHONE_SENTENCE_PLAN.md §2.1, milestone PS2). Since 28 December 2026 it is the end of one continuous
+// page: the landing (landing/Landing.tsx: what CutForge does, and what a large screen adds) scrolls into it, *Make
+// something now* goes straight to it, and a phone with a design open, or in a class kept to one level, starts at it.
+//
+// The start itself: the material, chosen as on the computer (`MaterialPicker`), staying at the top while the gallery
+// scrolls; then the sentence's first word as a gallery, picture cards in two columns under the catalogue's group
+// headings, with a chip to each group. Only cards the material can make are shown (`sentenceEntries`, as the sentence
+// lists them), found a few at a time (`sentenceEntriesSoon`: checking them all takes seconds on a phone, and the screen
+// paints first). A tap opens the sentence with that card's words. *Keep working* goes back to the design open now.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useStore, useT } from '../store/store';
 import { MATERIALS, DEFAULT_MATERIAL } from '../model/materials';
-import { fmtNum, type MsgKey } from '../i18n';
-import { defaults, templateById } from '../templates/registry';
+import { templateById } from '../templates/registry';
 import { presetChoice, presetEntriesSoon } from '../templates/catalogue';
 import { entryArtKey, presetAssetUrl } from '../views/presetArt';
 import { picture } from '../sentence/picture';
 import type { Value } from '../sentence/resolve';
 import { designPicture } from '../views/picture';
-import { Logo } from '../ui/icons';
+import { Icon, Logo } from '../ui/icons';
+import { MaterialPicker } from '../ui/MaterialPicker';
 import { startFrom } from './actions';
 import { usePhone } from './state';
 import { entryBlurb, entryGroup, entryTitle } from './text';
-import { matPic } from './sheets/PhoneSheets';
 import { LangSwitch } from './PhoneTop';
+import { Landing, useStill } from './landing/Landing';
+import { nightFrom } from './landing/motion';
 
-/** A material's short name without its thickness (*Corrugated*), shown over it on the chip. */
-const matTitle = (s: string) => s.replace(/\s*[\d.,]+\s*(mm|מ״מ|מ"מ)\s*$/, '');
-const short = (nameKey: string) => nameKey.replace(/^mat\./, 'mat.short.') as MsgKey;
+/** Where the page is scrolled to for the start: its title just clear of the bar, its card's rounded top behind it. */
+const topOf = (el: HTMLElement) => Math.max(0, el.offsetTop - 28);
 
 export function PhoneStart() {
+  const t = useT();
+  const scroller = useRef<HTMLDivElement>(null);
+  const maker = useRef<HTMLElement>(null);
+  // a class kept to one level has none of what the landing shows
+  const landing = useStore((s) => !s.viewPrefs.modeLocked);
+  const still = useStill();
+  // the bar's look, and whether *Make something now* is still needed: what the scroll changes, set only when it does
+  const [at, setAt] = useState<'day' | 'night' | 'start'>('day');
+  const started = useRef(false);
+  const [jumping, setJumping] = useState(false);
+  useLayoutEffect(() => {
+    const sc = scroller.current, mk = maker.current;
+    if (!sc || !mk) return;
+    // a design is open: the student has been here, and wants the gallery (*Make something else*). A phone turned while
+    // at the start stays at it: the landing is of another length on its side
+    if (landing && (started.current || useStore.getState().design.order.length > 0)) sc.scrollTop = topOf(mk);
+    const look = () => {
+      const y = sc.scrollTop, top = topOf(mk);
+      started.current = !landing || y > top - 8;
+      setAt(started.current ? 'start' : y > nightFrom(sc) ? 'night' : 'day');
+    };
+    look();
+    sc.addEventListener('scroll', look, { passive: true });
+    return () => sc.removeEventListener('scroll', look);
+  }, [landing, still]);
+  const near = at === 'start';
+  // straight there: a scroll through ten screens would only blur them, so the page dips out and in again
+  const jump = () => {
+    setJumping(true);
+    setTimeout(() => {
+      const sc = scroller.current, mk = maker.current;
+      if (sc && mk) {
+        sc.scrollTop = topOf(mk);
+        mk.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+      }
+      setJumping(false);
+    }, 170);
+  };
+  return (
+    <div className={`ph-screen ph-start${jumping ? ' jumping' : ''}`} data-testid="ph-start">
+      <div className="ph-top ph-start-top" data-at={at}>
+        <span className="ph-brand">
+          <Logo />
+          <span>{t('app.name')}</span>
+        </span>
+        <span className="ph-top-title" />
+        <LangSwitch />
+      </div>
+      <div className="ph-start-scroll" ref={scroller} data-testid="ph-start-scroll">
+        {landing && <Landing scroller={scroller} still={still} />}
+        <Maker root={maker} scroller={scroller} />
+      </div>
+      {landing && (
+        <div className="ph-go" data-at={at} data-hidden={near || undefined}>
+          <button type="button" className="ph-btn primary" onClick={jump} tabIndex={near ? -1 : 0} aria-hidden={near || undefined} data-testid="ph-go">
+            {t('land.go')}
+            <Icon name="chevDown" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The start: the material, and what to make in it. */
+function Maker({ root, scroller }: { root: RefObject<HTMLElement | null>; scroller: RefObject<HTMLDivElement | null> }) {
   const t = useT();
   const open = useStore((s) => (s.design.order.length > 0 ? s.design : null));
   // the class's board first, and chosen at the start (PHONE_SENTENCE_PLAN.md §2.1); the others stay a tap away
@@ -86,51 +156,52 @@ export function PhoneStart() {
     else groups.push({ name: g, items: [v] });
   }
 
+  // to a group, its heading clear of the bar and the material kept above it
+  const toGroup = (i: number) => {
+    const sc = scroller.current, g = root.current?.querySelectorAll<HTMLElement>('.ph-group-cards')[i], bar = root.current?.querySelector<HTMLElement>('.ph-pick');
+    if (!sc || !g || !bar) return;
+    const y = g.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+    sc.scrollTo({ top: y - 56 - bar.offsetHeight - 6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
   return (
-    <div className="ph-screen ph-start" data-testid="ph-start">
-      <div className="ph-top">
-        <span className="ph-brand">
-          <Logo />
-          <span>{t('app.name')}</span>
-        </span>
-        <span className="ph-top-title" />
-        <LangSwitch />
-      </div>
-      <div className="ph-start-scroll">
-        <h2>{t('ph.start.title')}</h2>
-        <p className="ph-lead">{t('ph.start.lead')}</p>
-        {open && (
-          <button type="button" className="ph-keep" onClick={() => usePhone.getState().set({ screen: 'sentence' })} data-testid="ph-keep">
-            <span className="pic">{openPic && <img src={openPic} alt="" />}</span>
-            <span className="txt">
-              <b dir="auto">{open.name || t('top.untitled')}</b>
-              <small>{t('ph.start.keep')}</small>
-            </span>
-          </button>
+    <section className="ph-maker" ref={root} aria-labelledby="ph-maker-title">
+      <h2 id="ph-maker-title" tabIndex={-1}>
+        {t('ph.start.title')}
+      </h2>
+      <p className="ph-lead">{t('ph.start.lead')}</p>
+      {open && (
+        <button type="button" className="ph-keep" onClick={() => usePhone.getState().set({ screen: 'sentence' })} data-testid="ph-keep">
+          <span className="pic">{openPic && <img src={openPic} alt="" />}</span>
+          <span className="txt">
+            <b dir="auto">{open.name || t('top.untitled')}</b>
+            <small>{t('ph.start.keep')}</small>
+          </span>
+          <span className="ph-fwd">
+            <Icon name="chevRight" />
+          </span>
+        </button>
+      )}
+      <div className="ph-pick">
+        <MaterialPicker materials={mats} value={m.id} onPick={(x) => setMatId(x.id)} testId="ph-start-mat-" triggerTestId="ph-start-mat" menuTestId="ph-start-mats" note={(x) => (x.id === cls?.id ? t('ph.start.class') : null)} />
+        {groups.length > 1 && (
+          <nav className="ph-jumps" aria-label={t('ph.start.groups')}>
+            {groups.map((g, i) => (
+              <button key={g.name} type="button" onClick={() => toGroup(i)}>
+                {g.name}
+              </button>
+            ))}
+          </nav>
         )}
-        <p className="ph-label" id="ph-mat-label">
-          {t('start.material')}
-        </p>
-        <div className="ph-mats" role="radiogroup" aria-labelledby="ph-mat-label">
-          {mats.map((x) => (
-            <button key={x.id} type="button" role="radio" className="ph-mat" aria-checked={x.id === m.id} aria-label={t(x.nameKey as MsgKey)} onClick={() => setMatId(x.id)} data-testid={`ph-start-mat-${x.id}`}>
-              <img className="sw" src={matPic(x.nameKey)} alt="" />
-              <span className="txt">
-                <b>{matTitle(t(short(x.nameKey)))}</b>
-                <small>{x.id === cls?.id ? t('ph.start.class') : `${fmtNum(x.thickness)} ${t('unit.mm')}`}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-        <p className="ph-label">{t('ph.start.what')}</p>
-        <div aria-busy={!found.done}>
+      </div>
+      <div aria-busy={!found.done}>
         {groups.map((g) => (
           <section key={g.name} className="ph-group-cards">
             <h3>{g.name}</h3>
             <div className="ph-grid2">
               {g.items.map((v) => (
                 <button key={String(v)} type="button" className="ph-thing" onClick={() => startFrom(v, m)} data-testid={`ph-card-${v}`}>
-                  <span className="pic">{pics[`${m.id}:${String(v)}`] ? <img src={pics[`${m.id}:${String(v)}`]!} alt="" /> : null}</span>
+                  <span className="pic">{pics[`${m.id}:${String(v)}`] ? <img src={pics[`${m.id}:${String(v)}`]!} alt="" loading="lazy" /> : null}</span>
                   <b>{entryTitle(t, v)}</b>
                   {entryBlurb(t, v) && <span>{entryBlurb(t, v)}</span>}
                 </button>
@@ -138,16 +209,15 @@ export function PhoneStart() {
             </div>
           </section>
         ))}
-        </div>
-        {found.done || found.mat !== m.id ? (
-          <p className="ph-hidden-note">{t('ph.start.hidden')}</p>
-        ) : (
-          <p className="ph-finding" role="status" data-testid="ph-finding">
-            <span className="ph-spin" aria-hidden="true" />
-            {t('ph.start.finding')}
-          </p>
-        )}
       </div>
-    </div>
+      {found.done || found.mat !== m.id ? (
+        <p className="ph-hidden-note">{t('ph.start.hidden')}</p>
+      ) : (
+        <p className="ph-finding" role="status" data-testid="ph-finding">
+          <span className="ph-spin" aria-hidden="true" />
+          {t('ph.start.finding')}
+        </p>
+      )}
+    </section>
   );
 }

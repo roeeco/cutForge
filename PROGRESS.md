@@ -4093,3 +4093,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 
 ## A Hand, and the view moved by the middle button or two fingers (27 December 2026) ✅
 - `src/automata/ui.js` (`setGrab`, `COACH`), `src/sculpt/ui/sketch2d/` (`useSketchPointer.tsx`, `SketchRail.tsx`), `src/sketch/tools.ts`; `tests/e2e/automata.spec.ts` (DECISIONS.md).
+
+## A landing page on the phone, and the desktop's material dropdown there (28 December 2026) ✅
+- `src/phone/landing/` (`fold.ts` the box, `tour.ts` the timeline, `motion.ts` the scroll, `Landing.tsx`), `src/phone/PhoneStart.tsx`, `src/ui/MaterialPicker.tsx`, `tools/landing-shots.mjs`, `public/landing` (DECISIONS.md); `tests/landingFold.test.ts`, `tests/e2e/landing.spec.ts`.
+- To check by hand: the scroll on a real iPhone and a mid-range Android phone, and the Hebrew.

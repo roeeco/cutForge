@@ -15,6 +15,7 @@ import { presetChoice, presetEntriesSoon } from '../../templates/catalogue';
 import { MATERIALS } from '../../model/materials';
 import { fmtNum, type MsgKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
+import { MaterialOptions } from '../../ui/MaterialPicker';
 import { spaces } from '../../guided/box';
 import { usePhone } from '../state';
 import { removeAddon, setEntry, setMaterial, setWord } from '../actions';
@@ -214,20 +215,12 @@ function MoreSheet({ w }: { w: Words }) {
   );
 }
 
-/** A material's picture: its cut edge close up (public/welcome). */
-export const matPic = (nameKey: string) => `${import.meta.env.BASE_URL}welcome/${nameKey.replace(/^mat\./, 'mat-')}.jpg`;
-
 function MaterialSheet({ d }: { d: Design }) {
   const t = useT();
   return (
     <Sheet title={t('start.material')} onClose={close} testId="ph-sheet-material">
-      <div className="ph-matlist">
-        {MATERIALS.map((m) => (
-          <button key={m.id} type="button" className="ph-mat" aria-pressed={d.material.id === m.id} onClick={() => (setMaterial(m), close())} data-testid={`ph-mat-${m.id}`}>
-            <img className="sw" src={matPic(m.nameKey)} alt="" />
-            <span>{t(m.nameKey as MsgKey)}</span>
-          </button>
-        ))}
+      <div className="ph-matlist" role="listbox" aria-label={t('start.material')}>
+        <MaterialOptions materials={MATERIALS} value={d.material.id} onPick={(m) => (setMaterial(m), close())} testId="ph-mat-" />
       </div>
     </Sheet>
   );
