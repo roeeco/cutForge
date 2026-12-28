@@ -248,6 +248,8 @@ The mapping follows LightBurn's documented default palette; it has not yet been 
 
 One Worker serves the built app (static assets) and the `/api` routes, with D1 (Drizzle schema in `worker/schema.ts`, SQL migrations in `drizzle/`) and an R2 bucket.
 
+**Cloudflare deploys `main` by itself**: a push to `main` builds the app and publishes it to the live site. It does not touch the database: after a schema change, run `npm run db:migrate` before the push. The steps below are for a first set-up, or a deploy by hand.
+
 ```bash
 npx wrangler login
 npx wrangler d1 create cutforge            # copy the database_id into wrangler.toml
