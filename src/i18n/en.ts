@@ -420,6 +420,7 @@ export const en = {
   'teach.signIn': "Sign in",
   'teach.signOut': "Sign out",
   'teach.badKey': "That key is not right.",
+  'teach.tooMany': "Too many tries. Wait a minute and try again.",
   'teach.notConfigured': "The server has no teacher key set yet (see README).",
   'teach.offline': "Cannot reach the class server.",
   'teach.classes': "Classes",

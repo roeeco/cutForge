@@ -112,7 +112,7 @@ function Login({ onDone }: { onDone: () => void }) {
           onDone();
         } catch (er) {
           const c = (er as ApiError).code;
-          setMsg(c === 'badKey' ? t('teach.badKey') : c === 'notConfigured' ? t('teach.notConfigured') : t('teach.offline'));
+          setMsg(c === 'badKey' ? t('teach.badKey') : c === 'rateLimited' ? t('teach.tooMany') : c === 'notConfigured' ? t('teach.notConfigured') : t('teach.offline'));
         }
       }}
     >

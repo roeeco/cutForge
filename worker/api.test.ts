@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import worker, { LIMITS, wasmTyped } from './index';
 import { testEnv } from './testenv';
+import { DESIGN_BUDGET, overBudget, senderKey, textUpTo } from './limits';
 import { addRootPanel, createDesign, growPanel } from '../src/model/ops';
 import { serializeProject } from '../src/model/serialize';
 import { prepareExport } from '../src/export/prepare';
@@ -189,6 +190,164 @@ describe('site password', () => {
     expect((await raw(env, '/', { cookie: 'cf_site=99999999999999.abc' })).status).toBe(401);
     env.SITE_PASSWORD = 'new-pass';
     expect((await raw(env, '/', { cookie })).status).toBe(401);
+  });
+});
+
+// The attacks of the security audit of 28 December 2026, each kept as a test.
+describe('limits on what one sender may do', () => {
+  /** Cloudflare's rate limiter, counting for ever: so many tries per sender. */
+  const limiter = (limit: number) => {
+    const n = new Map<string, number>();
+    return { limit: async ({ key }: { key: string }) => ((n.set(key, (n.get(key) ?? 0) + 1), { success: n.get(key)! <= limit })) };
+  };
+  const from = (ip: string) => ({ 'cf-connecting-ip': ip });
+  const newClass = async (env: any) => {
+    const cookie = await login(env);
+    const cls = await (await call(env, '/api/teacher/classes', { method: 'POST', cookie, body: JSON.stringify({ name: 'A' }) })).json();
+    return { cookie, cls, list: async (history = false) => (await call(env, `/api/teacher/classes/${cls.id}/submissions${history ? '?history=1' : ''}`, { cookie })).json() };
+  };
+  const p = project();
+  const work = (deviceId: string, more: object = {}) => ({ displayName: 'A', deviceId, title: 't', project: p.text, preview: p.preview, ...more });
+  const changed = (f: (d: any, board: any) => void) => {
+    const j = JSON.parse(p.text);
+    f(j.design, j.design.panels[j.design.order[0]]);
+    return JSON.stringify(j);
+  };
+  const hole = (id: string, more: object = {}) => ({ id, shape: 'circle', op: 'cut', cx: 40, cy: 30, w: 1, h: 1, r: 0, ...more });
+
+  it('the site password: past the limit even the right one is refused, for that sender only', async () => {
+    const { env } = testEnv();
+    Object.assign(env, { SITE_PASSWORD: 'class-pass', SITE_LOGIN_LIMIT: limiter(3) });
+    const go = (password: string, ip: string) => worker.fetch(new Request(base + '/__login', { method: 'POST', headers: from(ip), body: new URLSearchParams({ password, next: '/' }) }), env);
+    const tries = await Promise.all(['a', 'b', 'c', 'd'].map((x) => go(x, '1.1.1.1')));
+    expect(tries.map((r) => r.status)).toEqual([401, 401, 401, 429]);
+    const right = await go('class-pass', '1.1.1.1');
+    expect(right.status).toBe(429);
+    expect(right.headers.get('set-cookie')).toBeNull();
+    expect(right.headers.get('retry-after')).toBe('60');
+    expect(await right.text()).toContain('Too many tries');
+    expect((await go('class-pass', '2.2.2.2')).status).toBe(303);
+  });
+
+  it("the teacher's key: past the limit even the right one is refused, for that sender only", async () => {
+    const { env } = testEnv();
+    (env as any).TEACHER_LOGIN_LIMIT = limiter(3);
+    const go = (key: string, ip: string) => worker.fetch(new Request(base + '/api/teacher/login', { method: 'POST', headers: from(ip), body: JSON.stringify({ key }) }), env);
+    for (let i = 0; i < 3; i++) expect((await go(`k${i}`, '1.1.1.1')).status).toBe(401);
+    const right = await go('teacher-secret-key', '1.1.1.1');
+    expect([right.status, right.headers.get('set-cookie')]).toEqual([429, null]);
+    expect((await go('teacher-secret-key', '2.2.2.2')).status).toBe(200);
+  });
+
+  it('one sender with a new device id each time is stopped', async () => {
+    const { env } = testEnv();
+    const { cls } = await newClass(env);
+    (env as any).SUBMIT_LIMIT = limiter(4);
+    const go = (i: number, ip: string) => worker.fetch(new Request(`${base}/api/class/${cls.code}/submit`, { method: 'POST', headers: from(ip), body: JSON.stringify(work(`dev-rotate${i}`)) }), env);
+    const got = [];
+    for (let i = 0; i < 6; i++) got.push((await go(i, '1.1.1.1')).status);
+    expect(got).toEqual([201, 201, 201, 201, 429, 429]);
+    expect((await go(9, '2.2.2.2')).status).toBe(201);
+  });
+
+  it('designs sent at the same moment do not pass the counts together, and one stays current', async () => {
+    const { env, files } = testEnv();
+    const { cls, list } = await newClass(env);
+    const all = await Promise.all(Array.from({ length: 20 }, () => submit(env, cls.code, work('dev-atonce00'))));
+    expect(all.filter((r) => r.status === 201)).toHaveLength(LIMITS.perDevicePer10Min);
+    expect(all.filter((r) => r.status === 429)).toHaveLength(20 - LIMITS.perDevicePer10Min);
+    expect(files.map.size).toBe(2 * LIMITS.perDevicePer10Min); // nothing stored for the refused
+    expect(await list()).toHaveLength(1);
+    expect(await list(true)).toHaveLength(LIMITS.perDevicePer10Min);
+  });
+
+  it('a class takes no more than its own count, whoever sends', async () => {
+    const { env } = testEnv();
+    const { cls } = await newClass(env);
+    const was = LIMITS.perClassPer10Min;
+    LIMITS.perClassPer10Min = 5;
+    try {
+      const all = await Promise.all(Array.from({ length: 12 }, (_, i) => submit(env, cls.code, work(`dev-many${String(i).padStart(4, '0')}`))));
+      expect(all.filter((r) => r.status === 201)).toHaveLength(5);
+    } finally {
+      LIMITS.perClassPer10Min = was;
+    }
+  });
+
+  it('files that cannot be stored leave no row, and the work sent before stays current', async () => {
+    const { env } = testEnv();
+    const { cls, list } = await newClass(env);
+    expect((await submit(env, cls.code, work('dev-storage0', { title: 'first' }))).status).toBe(201);
+    const put = env.FILES.put;
+    (env.FILES as any).put = async () => { throw new Error('R2 is down'); };
+    expect((await submit(env, cls.code, work('dev-storage0', { title: 'second' }))).status).toBe(500);
+    env.FILES.put = put;
+    expect((await list(true)).map((s: any) => [s.title, s.superseded])).toEqual([['first', false]]);
+  });
+
+  it('a small file that asks for thousands of shapes is refused at once (3 kB took 43 s)', async () => {
+    const { env, files } = testEnv();
+    const { cls } = await newClass(env);
+    const bomb = changed((_, b) => { for (let i = 0; i < 10; i++) b.details.push(hole(`q${i}`, { cx: 40 + i / 10, array: { nx: 100, ny: 100, dx: 0.7, dy: 0.5 } })); });
+    const t = Date.now();
+    const r = await submit(env, cls.code, work('dev-bomb0000', { project: bomb }));
+    expect([r.status, await r.json()]).toEqual([413, { error: 'tooLarge' }]);
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(files.map.size).toBe(0);
+  });
+
+  it('never solves a design: one that hangs the solver is stored at once', async () => {
+    const { env } = testEnv();
+    const { cls } = await newClass(env);
+    // 2,401 Adds in a grid: under the count of shapes, minutes of outline booleans
+    const slow = changed((_, b) => b.details.push(hole('q', { op: 'add', cy: 60, w: 9, h: 9, array: { nx: 49, ny: 49, dx: 9.3, dy: 9.1 } })));
+    const t = Date.now();
+    expect((await submit(env, cls.code, work('dev-slow0000', { project: slow }))).status).toBe(201);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  it('counts repeats, outline points, letters and boards; a real design is far below', () => {
+    expect(overBudget(p.text)).toBe(false);
+    expect(overBudget(changed((_, b) => b.details.push(hole('q', { array: { nx: 50, ny: 50, dx: 1, dy: 1 } }))))).toBe(false);
+    expect(overBudget(changed((_, b) => b.details.push(hole('q', { array: { nx: 51, ny: 50, dx: 1, dy: 1 } }))))).toBe(true);
+    const ring = Array.from({ length: 1000 }, (_, i) => ({ x: Math.cos(i) / 2, y: Math.sin(i) / 2 }));
+    expect(overBudget(changed((_, b) => b.details.push(hole('q', { shape: 'path', path: { polys: [ring] }, array: { nx: 20, ny: 20, dx: 1, dy: 1 } }))))).toBe(true);
+    expect(overBudget(changed((_, b) => b.details.push(hole('q', { shape: 'text', text: { value: 'a'.repeat(DESIGN_BUDGET.textChars + 1), font: 'x', size: 5 } }))))).toBe(true);
+    expect(overBudget(changed((d) => { for (let i = 0; i <= DESIGN_BUDGET.boards; i++) d.panels[`z${i}`] = {}; }))).toBe(true);
+    for (const odd of ['null', '[]', '{"design":null}', '{"design":{"panels":[null,{"details":[null,3]}]}}', 'not json']) expect(overBudget(odd)).toBe(false);
+  });
+
+  it('stops reading a body past its limit, with or without a stated length', async () => {
+    let sent = 0;
+    const endless = new ReadableStream({ pull: (c) => { sent += 1000; c.enqueue(new Uint8Array(1000).fill(97)); } });
+    expect(await textUpTo(new Request(base, { method: 'POST', body: endless, duplex: 'half' } as any), 5000)).toBeNull();
+    expect(sent).toBeLessThan(20_000);
+    expect(await textUpTo(new Request(base, { method: 'POST', body: 'שלום' }), 8)).toBe('שלום');
+    expect(await textUpTo(new Request(base, { method: 'POST', body: 'שלום' }), 7)).toBeNull();
+  });
+
+  it('an IPv6 sender counts by its /64', () => {
+    const key = (ip: string) => senderKey(new Request(base, { headers: from(ip) }));
+    expect(key('2001:db8:1:2:aaaa::1')).toBe(key('2001:0db8:0001:0002:ffff:1:2:3'));
+    expect(key('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(key('2001:db8:1:3::1')).not.toBe(key('2001:db8:1:2::1'));
+    expect(key('1.2.3.4')).toBe('1.2.3.4');
+  });
+
+  it('after signing in, a path that a browser reads as another site goes to the front page', async () => {
+    const { env } = testEnv();
+    env.SITE_PASSWORD = 'pw';
+    const to = async (next: string) => (await worker.fetch(new Request(base + '/__login', { method: 'POST', body: new URLSearchParams({ password: 'pw', next }) }), env)).headers.get('location');
+    for (const bad of ['/\\evil.example', '/\t/evil.example', '/\n/evil.example', '//evil.example', '/.//evil.example', 'https://evil.example', '/x/../__login', '']) expect(await to(bad)).toBe('/');
+    expect(await to('/a/b?class=ABC234&x=1')).toBe('/a/b?class=ABC234&x=1');
+    expect(await to('/a\nb')).toBe('/ab');
+  });
+
+  it('a malformed cookie is no cookie, not an error', async () => {
+    const { env } = testEnv();
+    expect((await call(env, '/api/teacher/classes', { cookie: 'cf_teacher=%' })).status).toBe(401);
+    env.SITE_PASSWORD = 'pw';
+    expect((await call(env, '/', { cookie: 'cf_site=%' })).status).toBe(401);
   });
 });
 

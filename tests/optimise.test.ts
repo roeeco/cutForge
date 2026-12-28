@@ -435,7 +435,8 @@ describe('what is cut', () => {
     expect(svg(cutDesign(sent))).toBe(svg(cutDesign(d)));
     await submitDesign({ code: 'ABC234', name: 'Noa', title: 'Box', design: { ...d, dieline: undefined } });
     expect(send.mock.calls[1][1].preview).not.toBe(body.preview);
-    expect(send.mock.calls[1][1].pieces).toBeUndefined();
+    // the count goes with every design: the server does not solve one to count its pieces
+    expect(send.mock.calls[1][1].pieces).toBe(pieceCopies({ ...d, dieline: undefined }).length);
     send.mockRestore();
   });
 });

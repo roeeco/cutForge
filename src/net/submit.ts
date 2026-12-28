@@ -84,7 +84,7 @@ export async function submitDesign(o: { code: string; name: string; title: strin
       title: o.title.trim() || o.design.name || '—',
       project: serializeProject(o.design),
       preview: sheetPreviewSvg(prepareExport(cut).sheets[0]),
-      ...(cut !== o.design ? { pieces: pieceCopies(cut).length } : {}),
+      pieces: pieceCopies(cut).length,
       ...goalsOf(o.design),
     });
     return { ok: true };

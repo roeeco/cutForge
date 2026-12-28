@@ -5,8 +5,9 @@ import { drizzle } from 'drizzle-orm/d1';
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { classMaterial } from './classMaterial';
 import { classes, submissions } from './schema';
-import { parseProject } from '../src/model/serialize';
-import { pieceCopies } from '../src/model/pack';
+import { allowed, overBudget, textUpTo, type Limiter } from './limits';
+import { readProject } from '../src/model/serialize';
+import { countPieces } from '../src/model/pieces';
 
 export type Env = {
   DB: D1Database;
@@ -18,6 +19,10 @@ export type Env = {
   SESSION_SECRET: string;
   /** Optional shared password for the whole site (Worker secret). Unset = open site. */
   SITE_PASSWORD?: string;
+  /** Tries per sender (wrangler.toml): the site password, the teacher's key, and designs sent. */
+  SITE_LOGIN_LIMIT?: Limiter;
+  TEACHER_LOGIN_LIMIT?: Limiter;
+  SUBMIT_LIMIT?: Limiter;
 };
 
 export const LIMITS = {
@@ -25,8 +30,11 @@ export const LIMITS = {
   previewBytes: 600_000,
   nameChars: 40,
   titleChars: 80,
-  /** Submissions accepted per class code in any 10-minute window. */
-  perClassPer10Min: 120,
+  /**
+   * Submissions accepted per class code in any 10-minute window: more than one sender may make in that time
+   * (SUBMIT_LIMIT, 40 a minute), so one sender alone cannot use up the class's.
+   */
+  perClassPer10Min: 500,
   /** Submissions accepted per device in any 10-minute window. */
   perDevicePer10Min: 6,
 };
@@ -58,19 +66,24 @@ function safeEqual(a: string, b: string) {
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
+/** The two parts of a signed cookie, `<expiry>.<signature>`; none when it is missing or malformed. */
+function signedCookie(req: Request, name: string): string[] {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.get('cookie') ?? '');
+  try {
+    return m ? decodeURIComponent(m[1]).split('.') : [];
+  } catch {
+    return [];
+  }
+}
 async function sessionOk(req: Request, env: Env) {
-  const m = /(?:^|;\s*)cf_teacher=([^;]+)/.exec(req.headers.get('cookie') ?? '');
-  if (!m) return false;
-  const [exp, sig] = decodeURIComponent(m[1]).split('.');
+  const [exp, sig] = signedCookie(req, 'cf_teacher');
   if (!exp || !sig || Number(exp) < Date.now()) return false;
   return safeEqual(sig, await hmac(env.SESSION_SECRET, `teacher.${exp}`));
 }
 
 async function body<T>(req: Request, max: number): Promise<T | null> {
-  const len = Number(req.headers.get('content-length') ?? 0);
-  if (len > max) return null;
-  const text = await req.text();
-  if (text.length > max) return null;
+  const text = await textUpTo(req, max);
+  if (text === null) return null;
   try {
     return JSON.parse(text) as T;
   } catch {
@@ -90,17 +103,33 @@ async function siteSig(env: Env, exp: number) {
   return hmac(env.SESSION_SECRET, `site.${exp}.${env.SITE_PASSWORD}`);
 }
 async function siteOk(req: Request, env: Env) {
-  const m = new RegExp(`(?:^|;\\s*)${SITE_COOKIE}=([^;]+)`).exec(req.headers.get('cookie') ?? '');
-  if (!m) return false;
-  const [exp, sig] = decodeURIComponent(m[1]).split('.');
+  const [exp, sig] = signedCookie(req, SITE_COOKIE);
   if (!exp || !sig || Number(exp) < Date.now()) return false;
   return safeEqual(sig, await siteSig(env, Number(exp)));
 }
-/** Only same-site paths are followed after signing in. */
-const safeNext = (n: unknown) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith(LOGIN_PATH) ? n : '/');
+/**
+ * Only same-site paths are followed after signing in. Read as a browser reads them (it takes `\` for `/` and drops
+ * tabs and new lines, so `/\evil.example` is another site), and sent back in that normal form.
+ */
+function safeNext(n: unknown): string {
+  if (typeof n !== 'string' || !n.startsWith('/')) return '/';
+  try {
+    const here = 'https://here.invalid', u = new URL(n, here);
+    const path = u.pathname + u.search;
+    return u.origin === here && !path.startsWith('//') && !path.startsWith(LOGIN_PATH) ? path : '/';
+  } catch {
+    return '/';
+  }
+}
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-function loginPage(next: string, failed: boolean, status: number) {
+type LoginNote = 'wrong' | 'tooMany' | null;
+const LOGIN_NOTES = {
+  wrong: 'That password is not right. · הסיסמה לא נכונה.',
+  tooMany: 'Too many tries. Wait a minute and try again. · יותר מדי ניסיונות. חכו דקה ונסו שוב.',
+};
+
+function loginPage(next: string, note: LoginNote, status: number) {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>CutForge</title>
@@ -124,22 +153,24 @@ button:hover{background:#0f5d59}.err{color:var(--danger);font-size:13px;margin:1
 <label for="pw">Password · סיסמה</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" autofocus required>
 <input type="hidden" name="next" value="${esc(next)}">
-${failed ? '<p class="err" role="alert">That password is not right. · הסיסמה לא נכונה.</p>' : ''}
+${note ? `<p class="err" role="alert">${LOGIN_NOTES[note]}</p>` : ''}
 <button type="submit">Enter · כניסה</button>
 </form></body></html>`;
-  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(note === 'tooMany' ? { 'retry-after': '60' } : {}) } });
 }
 
 /** The site password gate. Returns a response to send, or null to carry on. */
 async function siteGate(req: Request, env: Env, url: URL): Promise<Response | null> {
   if (!env.SITE_PASSWORD) return null;
   if (url.pathname === LOGIN_PATH && req.method === 'POST') {
-    const form = await req.formData().catch(() => null);
-    const pw = form?.get('password');
-    const next = safeNext(form?.get('next'));
+    const form = new URLSearchParams((await textUpTo(req, 10_000).catch(() => null)) ?? '');
+    const pw = form.get('password');
+    const next = safeNext(form.get('next'));
+    // counted before the password is looked at: a right guess past the limit must look like any other
+    if (!(await allowed(env.SITE_LOGIN_LIMIT, req))) return loginPage(next, 'tooMany', 429);
     if (typeof pw !== 'string' || !env.SESSION_SECRET || !safeEqual(pw, env.SITE_PASSWORD)) {
       await new Promise((r) => setTimeout(r, 400)); // slow down guessing
-      return loginPage(next, true, 401);
+      return loginPage(next, 'wrong', 401);
     }
     const exp = Date.now() + SITE_DAYS * 86_400_000;
     const secure = url.protocol === 'https:' ? '; Secure' : '';
@@ -150,7 +181,7 @@ async function siteGate(req: Request, env: Env, url: URL): Promise<Response | nu
   }
   if (await siteOk(req, env)) return url.pathname === LOGIN_PATH ? Response.redirect(new URL('/', url).toString(), 303) : null;
   if (url.pathname.startsWith('/api/')) return err(401, 'sitePassword');
-  return loginPage(safeNext(url.pathname + url.search), false, 401);
+  return loginPage(safeNext(url.pathname + url.search), null, 401);
 }
 
 /** A mission's goals met and in all, when both are small whole numbers that make sense. */
@@ -201,52 +232,54 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     const c = await db.select().from(classes).where(eq(classes.code, m[1].toUpperCase())).get();
     if (!c) return err(404, 'noClass');
     if (!c.open) return err(403, 'closed');
+    if (!(await allowed(env.SUBMIT_LIMIT, req))) return err(429, 'rateLimited');
     const b = await body<{ displayName: string; deviceId: string; title: string; project: string; preview: string; goalsMet?: number; goalsTotal?: number; pieces?: number }>(req, LIMITS.projectBytes + LIMITS.previewBytes + 4096);
     if (!b) return err(413, 'tooLarge');
     const name = clean(b.displayName, LIMITS.nameChars), device = clean(b.deviceId, 64), title = clean(b.title, LIMITS.titleChars) || '—';
     if (!name || !/^[\w-]{8,64}$/.test(device)) return err(400, 'badRequest');
     if (typeof b.project !== 'string' || b.project.length > LIMITS.projectBytes) return err(413, 'tooLarge');
     if (typeof b.preview !== 'string' || b.preview.length > LIMITS.previewBytes || !b.preview.startsWith('<?xml') || /<script|on\w+=/i.test(b.preview)) return err(400, 'badPreview');
-    // only well-formed project files: parse and migrate with the app's own code
+    // a file no student makes, which would keep the teacher's browser busy when it is opened
+    if (overBudget(b.project)) return err(413, 'tooLarge');
+    // only well-formed project files: read, migrated and checked with the app's own code, never solved here
     let design;
     try {
-      design = parseProject(b.project);
+      design = readProject(b.project);
     } catch {
       return err(400, 'badProject');
     }
-    const since = Date.now() - 10 * 60_000;
-    const recent = await db.select({ n: sql<number>`count(*)` }).from(submissions).where(and(eq(submissions.classId, c.id), gt(submissions.createdAt, since))).get();
-    if ((recent?.n ?? 0) >= LIMITS.perClassPer10Min) return err(429, 'rateLimited');
-    const mine = await db.select({ n: sql<number>`count(*)` }).from(submissions).where(and(eq(submissions.classId, c.id), eq(submissions.deviceId, device), gt(submissions.createdAt, since))).get();
-    if ((mine?.n ?? 0) >= LIMITS.perDevicePer10Min) return err(429, 'rateLimited');
+    const now = Date.now(), since = now - 10 * 60_000;
     const id = randomId('s_');
     const projectKey = `${c.id}/${id}/project.json`, previewKey = `${c.id}/${id}/preview.svg`;
-    await env.FILES.put(projectKey, b.project, { httpMetadata: { contentType: 'application/json' } });
-    await env.FILES.put(previewKey, b.preview, { httpMetadata: { contentType: 'image/svg+xml' } });
+    // The row is written first, in one statement with both counts, so designs sent at the same moment cannot all
+    // pass them. It stays marked as replaced (out of the teacher's list) until its files are stored.
+    const recent = sql`select count(*) from ${submissions} where ${submissions.classId} = ${c.id} and ${submissions.createdAt} > ${since}`;
+    // the pieces as the student's app cuts them (its optimised dieline may have fewer), else counted from the folds
+    const pieces = Number.isInteger(b.pieces) && b.pieces! > 0 && b.pieces! < 10_000 ? b.pieces! : Math.min(countPieces(design), 9_999);
+    // the mission the design was started from, and its goals met as the student's app counted them (milestone 40)
+    const mission = design.mission ? clean(design.mission.id, 40) : null;
+    const met = design.mission ? goals(b.goalsMet, b.goalsTotal) : {};
+    const kept = await db.all<{ id: string }>(sql`
+      insert into ${submissions} (id, class_id, device_id, display_name, title, material_id, material_kind, thickness_um, piece_count, superseded, mission, goals_met, goals_total, project_key, preview_key, created_at)
+      select ${id}, ${c.id}, ${device}, ${name}, ${title}, ${design.material.id}, ${design.material.kind}, ${Math.round(design.material.thickness * 1000)}, ${pieces}, 1, ${mission}, ${met.goalsMet ?? null}, ${met.goalsTotal ?? null}, ${projectKey}, ${previewKey}, ${now}
+      where (${recent}) < ${LIMITS.perClassPer10Min} and (${recent} and ${submissions.deviceId} = ${device}) < ${LIMITS.perDevicePer10Min}
+      returning id`);
+    if (!kept.length) return err(429, 'rateLimited');
+    try {
+      await env.FILES.put(projectKey, b.project, { httpMetadata: { contentType: 'application/json' } });
+      await env.FILES.put(previewKey, b.preview, { httpMetadata: { contentType: 'image/svg+xml' } });
+    } catch (e) {
+      await db.delete(submissions).where(eq(submissions.id, id));
+      throw e;
+    }
     // the newest submission from a device replaces the previous one (history kept for the teacher)
-    await db.update(submissions).set({ superseded: true }).where(and(eq(submissions.classId, c.id), eq(submissions.deviceId, device)));
-    await db.insert(submissions).values({
-      id,
-      classId: c.id,
-      deviceId: device,
-      displayName: name,
-      title,
-      materialId: design.material.id,
-      materialKind: design.material.kind,
-      thickness: Math.round(design.material.thickness * 1000),
-      // the pieces as the student's app cuts them (its optimised dieline may have fewer), else counted here
-      pieceCount: Number.isInteger(b.pieces) && b.pieces! > 0 && b.pieces! < 10_000 ? b.pieces! : pieceCopies(design).length,
-      // the mission the design was started from, and its goals met as the student's app counted them (milestone 40)
-      ...(design.mission ? { mission: clean(design.mission.id, 40), ...goals(b.goalsMet, b.goalsTotal) } : {}),
-      projectKey,
-      previewKey,
-      createdAt: Date.now(),
-    });
+    await db.update(submissions).set({ superseded: sql`${submissions.id} <> ${id}` }).where(and(eq(submissions.classId, c.id), eq(submissions.deviceId, device)));
     return json({ id }, 201);
   }
 
   // ---- teacher ---------------------------------------------------------------
   if (p === '/api/teacher/login' && M === 'POST') {
+    if (!(await allowed(env.TEACHER_LOGIN_LIMIT, req))) return err(429, 'rateLimited');
     const b = await body<{ key: string }>(req, 1000);
     if (!env.TEACHER_KEY || !env.SESSION_SECRET) return err(500, 'notConfigured');
     if (!b || typeof b.key !== 'string' || !safeEqual(b.key, env.TEACHER_KEY)) return err(401, 'badKey');

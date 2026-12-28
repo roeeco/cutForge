@@ -422,6 +422,7 @@ export const he: Record<MsgKey, string> = {
   'teach.signIn': "כניסה",
   'teach.signOut': "יציאה",
   'teach.badKey': "המפתח לא נכון.",
+  'teach.tooMany': "יותר מדי ניסיונות. חכו דקה ונסו שוב.",
   'teach.notConfigured': "בשרת עוד לא הוגדר מפתח מורה (ראו README).",
   'teach.offline': "אין חיבור לשרת הכיתה.",
   'teach.classes': "כיתות",

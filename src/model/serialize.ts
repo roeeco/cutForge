@@ -167,6 +167,22 @@ export function serializeProject(d: Design): string {
 }
 
 export function migrateDesign(raw: any): Design {
+  const d = checkedDesign(raw);
+  try {
+    // older files keep one flat set of joint choices: it belongs to the file's material (`solve` reads it in)
+    solve(d);
+    checkSolved(d);
+    return d;
+  } catch (e) {
+    throw damaged(e);
+  }
+}
+
+/** A damaged field, or a design the model cannot solve: never a raw TypeError. */
+const damaged = (e: unknown) => (e instanceof ProjectError ? e : new ProjectError('damaged', e instanceof DamagedError ? e.message : String((e as Error)?.message ?? e)));
+
+/** A design in today's form with every field checked, but not solved: its boards are as the file has them. */
+function checkedDesign(raw: any): Design {
   if (!raw || typeof raw !== 'object' || typeof raw.schemaVersion !== 'number' || !raw.panels || typeof raw.panels !== 'object') throw new ProjectError('notProject');
   if (raw.schemaVersion > SCHEMA_VERSION) throw new ProjectError('newerVersion');
   if (!Number.isInteger(raw.schemaVersion) || raw.schemaVersion < 1) throw new ProjectError('notProject');
@@ -190,18 +206,13 @@ export function migrateDesign(raw: any): Design {
     // a Make spec without shapes (milestone 128: Guided's ready shapes)
     if (d.kind !== 'waffle') checkMake(d);
     for (const id of d.order) if (!Object.prototype.hasOwnProperty.call(d.pieces, id)) d.pieces[id] = { quantity: 1 };
-    // older files keep one flat set of joint choices: it belongs to the file's material (`solve` reads it in)
-    solve(d);
-    checkSolved(d);
     return d as Design;
   } catch (e) {
-    if (e instanceof ProjectError) throw e;
-    // a damaged field, or a design the model cannot solve: never a raw TypeError
-    throw new ProjectError('damaged', e instanceof DamagedError ? e.message : String((e as Error)?.message ?? e));
+    throw damaged(e);
   }
 }
 
-export function parseProject(text: string): Design {
+function designIn(text: string): any {
   let j: any;
   try {
     j = JSON.parse(text);
@@ -209,7 +220,19 @@ export function parseProject(text: string): Design {
     throw new ProjectError('notProject');
   }
   if (j?.format !== PROJECT_FORMAT) throw new ProjectError('notProject');
-  return migrateDesign(j.design);
+  return j.design;
+}
+
+export function parseProject(text: string): Design {
+  return migrateDesign(designIn(text));
+}
+
+/**
+ * A project file read and checked but not solved, for the server: solving is outline booleans, and a few
+ * kilobytes can ask for minutes of them. Whoever opens the file solves it (`parseProject`).
+ */
+export function readProject(text: string): Design {
+  return checkedDesign(designIn(text));
 }
 
 /** A project of several designs as one file (milestone 87, LIDS_LINES_PROJECTS_PLAN.md §7.2). */

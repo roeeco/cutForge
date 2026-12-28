@@ -790,6 +790,12 @@ export function pieceKeyOf(d: Design, panelId: string): string {
   return id;
 }
 
+/** How many pieces a design is cut as, copies counted, from its folds alone: no outlines are worked out (a cut that splits a piece is not seen). */
+export function countPieces(d: Design): number {
+  const folded = new Set(netFolds(d).map((f) => f.child));
+  return d.order.reduce((n, id) => (folded.has(id) ? n : n + Math.max(1, d.pieces[id]?.quantity ?? 1)), 0);
+}
+
 /** Two panels of one fold net that overlap when the net lies flat (milestone 35). */
 export type NetOverlap = { a: string; b: string; area: number; region: P2[][]; net: string };
 

@@ -1,6 +1,9 @@
 # Cloudflare Worker: static app + /api (class submissions, teacher view).
 name = "cutforge"
 main = "worker/index.ts"
+# Every deploy also gets an address of its own, which keeps answering with the secrets it was deployed with (so an
+# old site password would still open it, on the live data). Off: only the live site answers.
+preview_urls = false
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -20,6 +23,23 @@ migrations_dir = "drizzle"
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "cutforge-submissions"
+
+# Tries per sender (IP address) per minute, counted in each Cloudflare location (worker/limits.ts). A school is often
+# one address: 40 sends a minute lets a whole class send at the end of a lesson.
+[[ratelimits]]
+name = "SITE_LOGIN_LIMIT"
+namespace_id = "540101"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "TEACHER_LOGIN_LIMIT"
+namespace_id = "540102"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "SUBMIT_LIMIT"
+namespace_id = "540103"
+simple = { limit = 40, period = 60 }
 
 # Secrets (not in this file):
 #   npx wrangler secret put TEACHER_KEY      # the teacher's sign-in key
