@@ -391,6 +391,8 @@ export type ViewPrefs = {
   seeThrough?: boolean;
   /** Open sections of the settings card, as last left by this viewer; absent: the defaults (see DesignSettings). */
   sections?: Partial<Record<SettingsSection | string, boolean>>;
+  /** 2: only the sections the viewer opened or closed are in `sections` (`defaultPrefs`). */
+  sectionsV?: number;
   /** Guided, Quick build or Workshop (milestones 37, 105): a viewer preference, never part of the design. */
   mode?: Mode;
   /** Guided can be chosen from the level switch (milestone 105; set once by `?guided` until Guided is the way in). */
@@ -464,6 +466,15 @@ export function defaultPrefs(raw: string | null, search = ''): ViewPrefs {
     if (raw) p = { ...p, ...JSON.parse(raw) };
   } catch {
     /* a broken save: the defaults */
+  }
+  // opening or closing one section of the settings card used to save them all, so Joints was saved closed by viewers who
+  // never touched it: that is dropped once, and it starts open (the owner, 29 December 2026)
+  if (p.sectionsV !== 2) {
+    p.sectionsV = 2;
+    if (p.sections?.joints === false) {
+      p.sections = { ...p.sections };
+      delete p.sections.joints;
+    }
   }
   if (new URLSearchParams(search).has('guided')) p.guidedPreview = true;
   // Guided and Quick build are hidden for now (easy/offered.ts OFFERED_LEVELS): a browser that saved one opens in Workshop

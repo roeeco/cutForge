@@ -33,8 +33,6 @@ import { templateById } from '../templates/registry';
 import type { Tray } from '../model/types';
 import { shown, useFeature, useMode } from '../easy/features';
 
-const SECTIONS: SettingsSection[] = ['template', 'preset', 'joints', 'material', 'snapping', 'sizes'];
-
 export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?: boolean; hasSelection?: boolean } = {}) {
   const fSz = useFeature('sizes');
   const fj = useFeature('settings.joints'), fs = useFeature('settings.snapping'), fm = useFeature('settings.material'), fNoGlue = shown(useFeature('joints.noGlue'));
@@ -48,23 +46,21 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
   const setPrefs = useStore((s) => s.setPrefs);
   const setM = useMaterialEdit();
   const [result, setResult] = useState<({ group: JointGroup; design: unknown } & JointChange) | null>(null);
-  // ONE_FRAME_PLAN.md U7: the design's facts first, then every section folded until the viewer opens it; only the
-  // template's sizes start open on Build (while Cut keeps design settings closed independently of Build)
+  // ONE_FRAME_PLAN.md U7: the design's facts first, then every section folded until the viewer opens it; the
+  // template's sizes and the joints (the owner, 29 December 2026) start open on Build (while Cut keeps design settings closed independently of Build)
   const ref = useRef<HTMLElement>(null);
   const [cutSections, setCutSections] = useState<Partial<Record<SettingsSection, boolean>>>({});
   // Independent outer open/closed state in Cut mode (EDITOR_CLARITY_PLAN §4) so opening/closing
   // Cut settings never mutates or gets trapped open by `cutSections.template`.
   const [cutOpen, setCutOpen] = useState(false);
-  // the viewer's own choice for any of these sections (other cards keep theirs in the same place)
-  const saved = SECTIONS.some((k) => prefs.sections?.[k] !== undefined) ? prefs.sections : undefined;
-  const isOpen = (k: SettingsSection) => (inCut ? (cutSections[k] ?? false) : (saved?.[k] ?? k === 'template'));
+  // the viewer's own choice for a section, where they made one
+  const isOpen = (k: SettingsSection) => (inCut ? (cutSections[k] ?? false) : (prefs.sections?.[k] ?? (k === 'template' || k === 'joints')));
   const toggle = (k: SettingsSection) => {
     if (inCut) {
       setCutSections((prev) => ({ ...prev, [k]: !isOpen(k) }));
       return;
     }
-    const all = Object.fromEntries(SECTIONS.map((x) => [x, isOpen(x)])) as Record<SettingsSection, boolean>;
-    setPrefs({ sections: { ...prefs.sections, ...all, [k]: !all[k] } });
+    setPrefs({ sections: { ...prefs.sections, [k]: !isOpen(k) } });
   };
   const section = (k: SettingsSection, title: string, summary: string, body: ReactNode) => (
     <Section id={inCut ? `cut.${k}` : k} revealKey={!inCut && k === 'joints' ? 'joints' : undefined} open={isOpen(k)} onToggle={() => toggle(k)} title={title} summary={summary} testId={`settings-${k}`} headTestId={`settings-head-${k}`} sumTestId={`settings-sum-${k}`}>

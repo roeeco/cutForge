@@ -75,9 +75,9 @@ describe('nothing selected: the design’s facts first', () => {
     expect(f.sheets).toBeGreaterThanOrEqual(1);
   });
 
-  it('every section but the template’s sizes starts folded, and the facts come first', () => {
+  it('every section but the template’s sizes and the joints starts folded, and the facts come first', () => {
     const src = readFileSync('src/ui/DesignSettings.tsx', 'utf8');
-    expect(src).toMatch(/saved\?\.\[k\] \?\? k === 'template'/);
+    expect(src).toMatch(/prefs\.sections\?\.\[k\] \?\? \(k === 'template' \|\| k === 'joints'\)/);
     expect(src).not.toMatch(/SHORT_STAGE/);
     expect(src.indexOf('<DesignFacts />')).toBeLessThan(src.indexOf("section('template'"));
   });

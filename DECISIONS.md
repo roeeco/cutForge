@@ -1593,3 +1593,7 @@ From the owner's box with one leaning wall, where the cut file cut along half of
 - **Corner radius** rounds only corners that stand free: a base's that reaches past its walls, the upper ends of slotted walls, the lid's front. A box fingered all round has none, so the number is not shown, and the preset says why.
 - **These numbers are settings, not a change by hand**: they do not take a box off its template, and they stay when its size changes.
 - **Found on the way:** on walls that stand in on tabs, pin hinges were laid out from the base's edge, so the knuckles stood 3 mm off the back wall. They are on the wall now, and the lid is flush with the walls.
+
+## Joints open in the design settings (the owner, 29 December 2026)
+- **On Build, *Joints* starts open**, as the template's sizes do; the other sections and the Cut step's settings start folded. A viewer who closes it keeps it closed.
+- Opening or closing one section used to save the state of all of them, so most browsers had *Joints* saved as closed. That is dropped once (`defaultPrefs`), and only a section the viewer touches is saved now.

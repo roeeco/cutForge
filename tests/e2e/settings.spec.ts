@@ -22,23 +22,24 @@ const scrolls = (page: Page) => S<boolean>(page, () => {
 test.describe('milestone 27: the settings card on a Chromebook (1366 × 768)', () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test('sections with summaries; the default card does not scroll; the open state is kept', async ({ page }) => {
+  test('sections with summaries; Joints starts open; the open state is kept', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await start(page, 'corr-1.6');
     await expect(page.getByTestId('inspector-design')).toBeVisible();
-    // ONE_FRAME_PLAN.md U7: every section folded, and nothing to scroll
-    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'false');
+    // the owner, 29 December 2026: Joints is open from the start; the others folded, and with it closed nothing to scroll
+    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('joints-base')).toBeVisible();
     await expect(page.getByTestId('settings-head-material')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('settings-head-snapping')).toHaveAttribute('aria-expanded', 'false');
-    expect(await scrolls(page)).toBe(false);
     // closed sections say what is set
     await expect(page.getByTestId('settings-sum-material')).toHaveText('Corrugated 1.6 mm · clearance 0.2');
     await expect(page.getByTestId('settings-sum-snapping')).toHaveText('Smart · Grid 1 mm · 15°');
-    await expect(page.getByTestId('joints-base')).toHaveCount(0);
     await expect(page.getByTestId('settings-clearance')).toHaveCount(0);
+    // closed by the viewer, it stays closed (after the reload below too)
     await page.getByTestId('settings-head-joints').click();
-    await expect(page.getByTestId('joints-base')).toBeVisible();
+    await expect(page.getByTestId('joints-base')).toHaveCount(0);
+    expect(await scrolls(page)).toBe(false);
     // open Snapping, reload: still open (and the design is restored from autosave)
     await page.getByTestId('settings-head-snapping').click();
     await expect(page.getByTestId('settings-snap')).toBeVisible();
@@ -47,6 +48,7 @@ test.describe('milestone 27: the settings card on a Chromebook (1366 × 768)', (
     await expect(page.getByTestId('save-state')).toHaveAttribute('class', /\bsaved\b/);
     await page.reload();
     await expect(page.getByTestId('settings-head-snapping')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('settings-snap')).toHaveAttribute('aria-pressed', 'false');
     // the closed summary follows the setting
     await page.getByTestId('settings-head-snapping').click();
@@ -54,11 +56,12 @@ test.describe('milestone 27: the settings card on a Chromebook (1366 × 768)', (
     expect(errors).toEqual([]);
   });
 
-  test('a long template keeps its sizes open; Joints stays folded', async ({ page }) => {
+  test('a long template keeps its sizes open, and Joints under them', async ({ page }) => {
     await start(page, 'corr-1.6', 'organiser');
     await expect(page.getByTestId('settings-head-template')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('tp-width')).toBeVisible();
-    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('settings-head-joints')).toHaveAttribute('aria-expanded', 'true');
+    await page.getByTestId('settings-head-joints').click();
     await page.getByTestId('settings-head-template').click();
     await expect(page.getByTestId('settings-sum-template')).toContainText('160 × 110 × 45 mm');
     expect(await scrolls(page)).toBe(false);
