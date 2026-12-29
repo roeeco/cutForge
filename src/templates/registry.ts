@@ -1,6 +1,7 @@
 // Template registry and regeneration. Generated entities get stable ids
 // (`t:<role>`), so user-added shapes stay attached to their panels when a
 // parameter changes; edits that cannot be kept are listed.
+import { slotReachFor } from '../model/slotCorners';
 import { pieceRoot, placementPiece } from '../model/keys';
 import type { Design, Detail, Frame, MaterialProfile, V3 } from '../model/types';
 import { v3add, v3cross, v3dot, v3len, v3mul, v3norm, v3sub } from '../geom/v3';
@@ -114,6 +115,17 @@ export function generate(t: TemplateDef, material: MaterialProfile, params: Para
 
 export type Lost = { panel: string; shapes: number };
 
+/** The numbers the student gave a box's boards (its finger width, its corner radius, how far slotted walls run on), on the box made again. */
+function keepBoxNumbers(old: Design, d: Design) {
+  for (const o of Object.values(old.trays ?? {})) {
+    const n = d.trays[o.id];
+    if (!n) continue;
+    if (o.cornerRadius) n.cornerRadius = o.cornerRadius;
+    if (o.tabWidth) n.tabWidth = o.tabWidth;
+    if (n.slotCorners && o.slotCorners && Math.abs(o.slotCorners - slotReachFor(old, o)) > 1e-6) n.slotCorners = o.slotCorners;
+  }
+}
+
 /**
  * Regenerate a template design with new parameters or material, keeping
  * user edits by id: shapes on template panels that still exist, user-added
@@ -180,6 +192,7 @@ export function regenerate(old: Design, params: Params, material: MaterialProfil
     normalizeJoints(d);
     applyJointChoices(d);
   }
+  keepBoxNumbers(old, d);
   keepDividerPlaces(old, d, fresh);
   solve(d);
   return { design: d, lost };

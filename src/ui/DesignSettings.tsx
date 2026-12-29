@@ -18,6 +18,7 @@ import { fmtNum } from '../i18n';
 import { groupKindWhy } from '../easy/jointWhy';
 import { useKindWhys } from './useKindWhys';
 import { KindWhyNote } from './KindWhyNote';
+import { cornerKindKey, cornerKindShort } from './connLabel';
 import { JointMenu } from './JointMenu';
 import { TemplateSection, templateSummary } from './TemplateUI';
 import { PresetEditor, presetSummary } from './PresetEditor';
@@ -74,7 +75,7 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
   // milestone 158: a record editor in Workshop only (Quick build keeps to the template's own words)
   const workshop = useMode() === 'workshop';
   const presetSum = workshop ? presetSummary(t, d) : null;
-  const short_ = (k: ConnectionKind | undefined) => (k ? t(`conn.short.${k}` as 'conn.short.fold') : t('settings.mixedShort'));
+  const short_ = (k: ConnectionKind | undefined, group?: JointGroup) => (k ? t(group === 'corner' ? cornerKindShort(k) : (`conn.short.${k}` as 'conn.short.fold')) : t('settings.mixedShort'));
   const m = d.material;
   // boxes with angled corners (rigid corners change them); a template with its own corners word sets them there
   const angled = useMemo(() => angledTrays(d), [d.trays, d.connections, d.panels]);
@@ -92,7 +93,7 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
     report();
   };
   // what a group's joints are, for the list: one kind, or *Mixed (3 Tabs, 1 Fingers)* (milestone 135)
-  const mixLabel = (group: JointGroup) => groupMix(d, group).map((x) => `${x.n} ${short_(x.kind)}`).join(', ');
+  const mixLabel = (group: JointGroup) => groupMix(d, group).map((x) => `${x.n} ${short_(x.kind, group)}`).join(', ');
   const list = (group: JointGroup, label: string) => {
     return (
       <>
@@ -100,8 +101,9 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
         {(() => {
           const off = inactiveChoice(d, group);
           if (!off) return null;
-          const kind = t(`conn.${off.kind}` as 'conn.fold');
-          const used = off.used ? t(`conn.${off.used}` as 'conn.fold') : '–';
+          const named = (k: ConnectionKind) => t(group === 'corner' ? cornerKindKey(k) : (`conn.${k}` as 'conn.fold'));
+          const kind = named(off.kind);
+          const used = off.used ? named(off.used) : '–';
           return (
             <p className="note" data-testid={`joints-${group}-inactive`}>
               {off.material
@@ -177,7 +179,7 @@ export function DesignSettings({ inCut = false, hasSelection = false }: { inCut?
         section(
         'joints',
         t('settings.joints'),
-        [groupShown(d, 'base'), groupShown(d, 'corner'), ...(hasDividers ? [groupShown(d, 'divider')] : [])].map(short_).join(' · '),
+        [short_(groupShown(d, 'base')), short_(groupShown(d, 'corner'), 'corner'), ...(hasDividers ? [short_(groupShown(d, 'divider'))] : [])].join(' · '),
         <>
           {fNoGlue && paper && groupKinds(d, 'corner').includes('lock') && (
             // one switch for slit locks at every corner (LIDS_LINES_PROJECTS_PLAN.md §10.2)
@@ -326,10 +328,11 @@ function GroupKindSelect({ d, group, label, mixed, onChoose }: { d: Design; grou
   const kinds = groupKinds(d, group);
   const shown = groupShown(d, group);
   const whys = useKindWhys(d, kinds, (k) => groupKindWhy(d, group, k), group);
+  const name = (k: ConnectionKind) => t(group === 'corner' ? cornerKindKey(k) : (`conn.${k}` as 'conn.fold'));
   return (
     <>
-      <JointMenu board={d.material.kind} value={shown ?? null} kinds={kinds} name={(k) => t(`conn.${k}` as 'conn.fold')} whys={whys} label={label} mixed={mixed} onChange={onChoose} again testId={`joints-${group}`} />
-      <KindWhyNote whys={whys} label={(k) => t(`conn.${k}` as 'conn.fold')} testId={`joints-${group}-why`} />
+      <JointMenu board={d.material.kind} value={shown ?? null} corner={group === 'corner'} kinds={kinds} name={name} whys={whys} label={label} mixed={mixed} onChange={onChoose} again testId={`joints-${group}`} />
+      <KindWhyNote whys={whys} label={name} testId={`joints-${group}-why`} />
     </>
   );
 }

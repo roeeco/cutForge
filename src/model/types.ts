@@ -365,6 +365,8 @@ export type PinLid = {
   edge?: 'front';
   /** How far the lid reaches from its hinge's wall (mm, its outside); the whole depth when absent. */
   span?: number;
+  /** An ear hinge (29 December 2026, src/model/earHinge.ts): `pin` mm wide pins cut on the lid, turning in ears on the side walls, no knuckles. */
+  style?: 'ears';
 };
 /** A pin hinge's knuckle (milestone 176): see `Panel.knuckle`. */
 export type PanelKnuckle = { lid: string; on: 'lid' | 'wall'; k: number };
@@ -485,6 +487,8 @@ export type Connection = {
   fingers: number | null;
   /** Requested tab count. null = automatic. */
   tabs: number | null;
+  /** Requested width of its tabs (mm), as near as fits (29 December 2026). Absent: its box's (`Tray.tabWidth`), else shared out along the edge. */
+  tabWidth?: number;
   /** Glue flap width (mm). null = automatic from material. */
   flap: number | null;
   /** Fold direction seen from the material side of the parent. */
@@ -1179,6 +1183,10 @@ export type Tray = {
    * bottom), no glue; the slotted box's corner on a box of its own. Absent: the tray's corner joint.
    */
   slotCorners?: number;
+  /** The radius (mm) of the box's free corners: its base's (where the walls stand in), its walls' upper ones past a slotted corner, an ear-hinged lid's front ones. Absent: square. */
+  cornerRadius?: number;
+  /** How wide the box's fingers and tabs are (mm), as near as fits (`Connection.tabWidth` on one joint wins). Absent: shared out along each edge. */
+  tabWidth?: number;
 };
 
 /** How a carton's top closes (milestones 68, C2). */

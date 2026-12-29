@@ -197,6 +197,17 @@
   "record": "6cb47797d958ca65",
   "pieces": "e1766c68b623bf2a"
  },
+ "box/lid=ears": {
+  "boards": 5,
+  "joints": {
+   "fold": 4,
+   "glue": 4
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "b2cde7ee197968f1",
+  "pieces": "cb6ad0e490c5349a"
+ },
  "box/lid=hinged": {
   "boards": 6,
   "joints": {

@@ -166,6 +166,8 @@ export type PresetRecord = {
   pins?: boolean;
   /** A box's lid on an integrated hinge (boxes.py's IntegratedHingeBox): a lid box on knuckles and discs. */
   chest?: boolean;
+  /** A lid of one board turning on its own two pins, in ears on the side walls (29 December 2026). */
+  ears?: boolean;
   /** Milestone 184: an enclosure's fittings (`Panel.fitting`: corner blocks, a rack's front, rails), sorted (`block,front`); not a flag, so a pattern that does not name it still fits. */
   fittings?: string;
   /** Milestone 176: boards built up on a pin-hinged lid (a chest's crown of slats between two ends). */
@@ -815,9 +817,10 @@ export function recordOf(d: Design): PresetRecord {
       const lid = boxLid(d, t.id);
       rec.lid = lid.kind;
       if (lid.kind === 'liftoff' && (lid.style === 'plug' || lid.style === 'brim')) rec[lid.style] = true;
-      if (lid.kind === 'hinged' && lid.pins) rec.pins = true;
+      if (lid.kind === 'hinged' && lid.pins && !lid.ears) rec.pins = true;
+      if (lid.kind === 'hinged' && lid.ears) rec.ears = true;
       if (lid.kind === 'hinged' && lid.chest) rec.chest = true;
-      if (lid.kind === 'hinged' && lid.pins && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) {
+      if (lid.kind === 'hinged' && lid.pins && !lid.ears && pinLidBoards(d, lid.lid).some((id) => id !== lid.lid && !d.panels[id]?.knuckle)) {
         rec.crown = true;
         // 6d: the crown an arch of living hinge (boards on the lid bent round on each other)
         const on = new Set(pinLidBoards(d, lid.lid));
@@ -825,7 +828,7 @@ export function recordOf(d: Design): PresetRecord {
       }
       const rim = rec.lid === 'liftoff' ? capRimOf(d, t.id) : null;
       if (rim === 'half' || rim === 'full') rec.rim = rim;
-      rec.corner = t.cornerKind;
+      rec.corner = t.slotCorners ? 'halflap' : t.cornerKind;
       // and a cap's too where it has one (pacxio's tray_lid, FEFCO 0330: base and lid both rolled)
       const cap = lid.kind === 'liftoff' && lid.style === 'cap' ? lidOn(d, t.id) : undefined;
       if (hasRollEnds(d, t.id) && (!cap || hasRollEnds(d, cap.id))) rec.rolled = true;
@@ -930,7 +933,10 @@ export function recordOf(d: Design): PresetRecord {
   return { body: 'free' };
 }
 
-/** Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). */
+/**
+ * Pattern keys that, left out of a pattern, mean the record must not have them (a drawer is not a plain box). `ears` is
+ * not one of them: no preset has that lid, so a box with one is named as its nearest, the hinged tray.
+ */
 const FLAGS: (keyof PresetRecord)[] = ['hanger', 'turned', 'relation', 'lean', 'slope', 'display', 'baffles', 'wrap', 'open', 'plate', 'ramp', 'roof', 'crossing', 'grid', 'header', 'shelves', 'holes', 'slant', 'tiers', 'rails', 'hang', 'jig', 'plug', 'brim', 'deep', 'disc', 'stack', 'sieve', 'loose', 'partitions', 'bothEnds', 'uneven', 'chute', 'crenels', 'openings', 'carry', 'combs', 'motor', 'pegs', 'foot', 'pins', 'chest', 'crown', 'tambour', 'doors', 'gears', 'game', 'notches', 'wells', 'hooks', 'bar', 'steps', 'stepped', 'coin', 'cradles', 'spine', 'fins', 'flap', 'arch', 'stadium'];
 
 /** Does a record fit a pattern (every key it names equal; the flags it leaves out false)? */

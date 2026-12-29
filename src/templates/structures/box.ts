@@ -22,7 +22,8 @@ import { LOW_FRONT, setDoubleBack, setFlapsOn, setLowFront } from '../../model/d
 import { setTopFlaps } from '../../model/topFlaps';
 import { setInnerEars } from '../../model/rollEnd';
 import { setStackTabs } from '../../model/fruitTray';
-import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addChestHasps, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { addBasePlate, addTopRing, addDetail, type PlateCorner, addChestLid, addEarLid, addChestHasps, addLidHandle, addPinLid, addPolygonShape, addWallInsert, connectSeams, createDesign, growPanel, setClosure, setPanelSize, setTrayKinds, solve } from '../../model/ops';
+import { setSlotCorners, slotCornerReach } from '../../model/slotCorners';
 import { PIN_SIZES, pinFor, pinLids, pinRoom } from '../../model/pinHinge';
 import { layerDepth, lidLayers, lidOn } from '../../model/lid';
 import { frontScoop, HEADER, rollMinWall, trayLidNotch } from '../../model/cartonRules';
@@ -94,7 +95,7 @@ export function cleanWith(def: TemplateDef, m: MaterialProfile, p: Params, key: 
       const l = tr ? boxLid(d, tr) : null;
       // milestone 176: *pins*, a lid hinged on pins
       // milestone 184: *screwed*, a top on corner blocks (the engine's drop-in lid, resting on them)
-      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins : v === 'chest' ? l.kind === 'hinged' && !!l.chest : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
+      ok = !!l && (v === 'plug' || v === 'brim' ? l.kind === 'liftoff' && l.style === v : v === 'pins' ? l.kind === 'hinged' && !!l.pins && !l.ears : v === 'ears' ? l.kind === 'hinged' && !!l.ears : v === 'chest' ? l.kind === 'hinged' && !!l.chest : v === 'screwed' ? l.kind === 'liftoff' && l.style === 'dropin' && fittingsOf(d, 'block').length >= 4 : l.kind === (v === 'closed' ? 'fixed' : v));
     }
     // how a mailer's lid closes (after pacxio's mailers): only where that closure fits (it would fall back to the tuck);
     // the default, the roll-end cover, is every box's (`cleanAll` asks through the last word)
@@ -195,11 +196,14 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
       // knuckles and discs at the side walls' back corners, on plywood
       // the owner, 20 December 2026: a closed box was hard to make (Workshop only, several steps): *closed* is second,
       // right after no lid, on every board (card and corrugated board fix the top on with a glue flap)
-      options: (['none', 'closed', 'liftoff', 'pins', 'hinged', 'arched', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
+      // the owner, 29 December 2026 (after Cuttle's hinge box): *ears*, one board turning on two pins cut on it, in ears
+      // on the side walls, on plywood
+      options: (['none', 'closed', 'liftoff', 'pins', 'ears', 'hinged', 'arched', 'plug', 'brim', 'chest', 'screwed'] as const).map((v) => ({ value: v, label: `sen.lid.${v}` as MsgKey })),
       allowed: (v, p, m) => {
         if (v === 'none') return true;
         if (v === 'screwed') return m.kind === 'plywood' && p.shape === 'rect' && blockRoom(m.thickness, insideWords(p, m)) && cleanWith(box, m, p, 'lid', v);
         if (v === 'pins') return m.kind === 'plywood' && p.shape === 'rect' && pinFits(m, p) && cleanWith(box, m, p, 'lid', v);
+        if (v === 'ears') return m.kind === 'plywood' && p.shape === 'rect' && cleanWith(box, m, p, 'lid', v);
         if (v === 'chest') return m.kind === 'plywood' && p.shape === 'rect' && chestFits(m, p) && cleanWith(box, m, p, 'lid', v);
         if (v === 'closed') return p.shape !== 'round' && p.shape !== 'rounded' && cleanWith(box, m, p, 'lid', v);
         if (v === 'plug' || v === 'brim') return m.kind === 'plywood' && (p.shape === 'rect' || (v === 'plug' && p.shape === 'poly')) && cleanWith(box, m, p, 'lid', v);
@@ -211,6 +215,7 @@ function boxParams(o: { height: number; lid: boolean; addons: ('window' | 'finge
         if (v === 'closed') return p.shape === 'round' || p.shape === 'rounded' ? 'sen.why.closedShape' : 'sen.why.engine';
         if (v === 'screwed') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !blockRoom(m.thickness, insideWords(p, m)) ? 'sen.why.blockRoom' : 'sen.why.engine';
         if (v === 'pins') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.pinShape' : !pinFits(m, p) ? 'sen.why.pinRoom' : 'sen.why.engine';
+        if (v === 'ears') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : 'sen.why.earRoom';
         if (v === 'chest') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape !== 'rect' ? 'sen.why.lidShape' : !chestFits(m, p) ? 'sen.why.chestRoom' : 'sen.why.engine';
         if (v === 'plug' || v === 'brim') return m.kind !== 'plywood' ? 'sen.why.plyOnly' : p.shape === 'rect' || (v === 'plug' && p.shape === 'poly') ? 'sen.why.engine' : 'sen.why.lidShape';
         const d = builtFor(box, m, { ...p, lid: 'none' }, true);
@@ -679,7 +684,7 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // the base and walls at the sizes as stated (a round box's base never smaller than its walls bend round)
   if (p.shape === 'rect' || p.shape === 'poly') setBoxSize(d, tray, { w: W, d: D, h: H }, as);
   else setBoxSize(d, tray, { h: H }, as);
-  if (slotted) slotWallCorners(d, tray);
+  if (slotted) setSlotCorners(d, tray, { reach: slotCornerReach(tOf(d, d.trays[tray].baseId)) });
   // T: the base's tabs through the bends
   if (p.shape === 'rounded' || p.shape === 'round') setBendTabs(d, tray, p);
   // 4d(ii): the strip keyed in the middle of a straight wall
@@ -745,6 +750,8 @@ function generateBox(d: Design, p: Params, kindLid: boolean, role: (name: string
   // milestone 176: a lid hinged on pins
   else if (kindLid && p.lid === 'pins' && Number(p.lids) === 2) addTwoPinLids(d, tray, pinOf(p, d.material));
   else if (kindLid && p.lid === 'pins') addPinLid(d, tray, { pin: pinOf(p, d.material) });
+  // a lid on two pins of its own, in ears on the side walls
+  else if (kindLid && p.lid === 'ears') addEarLid(d, tray);
   // a lid on an integrated hinge (boxes.py's IntegratedHingeBox)
   else if (kindLid && p.lid === 'chest') {
     const lt = addChestLid(d, tray);
@@ -925,34 +932,16 @@ export function bendTabsWord(def: () => TemplateDef, when: (p: Params, m: Materi
   };
 }
 
-/** How far walls run past a slotted corner (mm, G2): as the slotted box's, at least a web and the board's thickness. */
-export const slotCornerReach = (t: number) => Math.max(12, t + 4);
+/** How far walls run past a slotted corner (mm, G2). */
+export { slotCornerReach };
 
 /** Why slotted corners (G2) cannot be had with these words, or null. */
 function slotJoinWhy(p: Params, m: MaterialProfile): MsgKey | null {
   if (m.kind !== 'plywood') return 'sen.why.plyOnly';
   if (p.shape !== 'rect') return 'sen.why.slotJoinShape';
   // (an overhanging base plate reaches past the walls' ends: the owner, 12 December 2026, the Keepsake)
-  if (!['none', 'pins', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
+  if (!['none', 'pins', 'ears', 'plug'].includes(String(p.lid ?? 'none')) || (p.stack ?? 'none') !== 'none' || p.handles === 'grips' || (p.boxFeet ?? 'none') !== 'none') return 'sen.why.slotJoinWith';
   return Number(p.height) + (p.sizeAs === 'outside' ? 0 : m.thickness) >= 4 * m.thickness + 12 ? null : 'sen.why.slotJoinLow';
-}
-
-/**
- * Slotted corners (G2): the walls run on past each square corner (`Tray.slotCorners`) and cross there in half-laps in
- * place of the corner joint; the front and the back are slotted from their tops, the sides from their bottoms.
- */
-function slotWallCorners(d: Design, trayId: string) {
-  const tray = d.trays[trayId];
-  const ring = trayRing(d, tray);
-  const walls = ring.map((r) => r.wall);
-  tray.slotCorners = slotCornerReach(tOf(d, tray.baseId));
-  for (const c of Object.values(d.connections)) if (walls.includes(c.a.panelId) && walls.includes(c.b.panelId)) delete d.connections[c.id];
-  solve(d);
-  for (const w of walls) connectSeams(d, w);
-  const fb = ring.filter((r) => r.edge === 'e0' || r.edge === 'e2').map((r) => r.wall);
-  for (const c of Object.values(d.connections))
-    if (c.kind === 'halflap' && walls.includes(c.a.panelId) && walls.includes(c.b.panelId) && !fb.includes(c.a.panelId)) [c.a, c.b] = [c.b, c.a];
-  solve(d);
 }
 
 /** The play between two pin-hinged lids where they meet over the divider (mm, G1). */
@@ -1034,7 +1023,7 @@ export function rackWhy(v: string | number, p: Params, m: MaterialProfile): MsgK
 export const overhangOf = (t: number) => Math.max(6, 2 * t);
 
 /** The lids whose top is one flat board a field can be engraved on (G3). */
-const LID_FIELD_ON = new Set(['liftoff', 'pins', 'hinged', 'chest', 'closed', 'screwed', 'plug', 'brim']);
+const LID_FIELD_ON = new Set(['liftoff', 'pins', 'ears', 'hinged', 'chest', 'closed', 'screwed', 'plug', 'brim']);
 /** The engraved field's id on a lid (fixed, so a design rebuilt keeps one field). */
 const LID_FIELD = 'lidField';
 

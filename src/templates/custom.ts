@@ -12,7 +12,8 @@ import type { Params } from './types';
 import { seamKinds } from '../model/seams';
 import { foldsAsCarton } from '../model/materials';
 import { patchJoints } from '../model/jointDefaults';
-import { applyJointChoices, solve } from '../model/ops';
+import { applyJointChoices, setTrayShape, solve } from '../model/ops';
+import { cornerRadiusMax } from '../model/cornerRadius';
 import { validate } from '../model/validate';
 import { NOTE_KEYS } from '../easy/notes';
 import { recordKey, recordOf } from './records';
@@ -28,15 +29,18 @@ export type CustomRecord = {
   /** An n-gon's sides. */
   sides?: number;
   /** A cross's lid and corner rule. */
-  lid?: 'none' | 'liftoff' | 'hinged';
+  lid?: 'none' | 'liftoff' | 'pins' | 'ears' | 'hinged';
   corner?: ConnectionKind;
   /** A tube's two ends. */
   top?: string;
   bottom?: string;
   /** A window in the front. */
   window?: 'none' | 'circle' | 'rect';
+  /** A plywood box's finger and tab width and corner radius (mm); 0 or absent: shared out, square (29 December 2026). */
+  tabWidth?: number;
+  cornerRadius?: number;
 };
-export type Slot = 'body' | 'footprint' | 'sides' | 'lid' | 'corner' | 'top' | 'bottom' | 'window';
+export type Slot = 'body' | 'footprint' | 'sides' | 'lid' | 'corner' | 'top' | 'bottom' | 'window' | 'tabWidth' | 'cornerRadius';
 export type Sizes = { width: number; depth: number; height: number };
 
 /** A choice in a slot: offered, or refused with the reason. */
@@ -45,13 +49,14 @@ export type Choice = { value: string | number; ok: boolean; why?: MsgKey };
 /** A saved preset (kept in the library, persist.ts): its own name, its record and sizes. */
 export type SavedPreset = { id: string; name: string; record: CustomRecord; sizes: Sizes; createdAt: number };
 
-/** The slots a record has (a tube has ends, a cross a lid and corners; an n-gon its sides). */
-export function slotsOf(r: CustomRecord): Slot[] {
+/** The slots a record has (a tube has ends, a cross a lid and corners, and on plywood its two numbers; an n-gon its sides). */
+export function slotsOf(r: CustomRecord, m?: MaterialProfile): Slot[] {
   const out: Slot[] = ['body', 'footprint'];
   if (r.footprint === 'poly') out.push('sides');
   if (r.body === 'cross') out.push('lid', 'corner');
   else out.push('top', 'bottom');
   out.push('window');
+  if (r.body === 'cross' && m?.kind === 'plywood') out.push('tabWidth', 'cornerRadius');
   return out;
 }
 
@@ -67,15 +72,19 @@ export function valuesOf(m: MaterialProfile, slot: Slot): (string | number)[] {
     case 'sides':
       return SIDES.filter((n) => n !== 4);
     case 'lid':
-      return ['none', 'liftoff', 'hinged'];
+      return m.kind === 'plywood' ? ['none', 'liftoff', 'pins', 'ears', 'hinged'] : ['none', 'liftoff', 'hinged'];
     case 'corner':
-      return seamKinds(m, 'corner').filter((k) => k !== 'closure');
+      return [...seamKinds(m, 'corner').filter((k) => k !== 'closure'), ...(m.kind === 'plywood' ? (['halflap'] as const) : [])];
     case 'top':
       return optionValues('carton', 'top');
     case 'bottom':
       return optionValues('carton', 'bottom');
     case 'window':
       return ['none', 'circle', 'rect'];
+    case 'tabWidth':
+      return [0, 8, 12, 16, 24];
+    case 'cornerRadius':
+      return [0, 3, 6, 10];
   }
 }
 
@@ -93,7 +102,7 @@ export function wordsOf(r: CustomRecord, s: Sizes): { structure: 'box' | 'carton
   const def = templateById('box')!;
   return {
     structure: 'box',
-    params: { ...defaults(def), ...s, shape: r.footprint, ...(r.footprint === 'poly' ? { sides: r.sides ?? 6 } : {}), lid: r.lid ?? 'none', window: r.window ?? 'none' },
+    params: { ...defaults(def), ...s, shape: r.footprint, ...(r.footprint === 'poly' ? { sides: r.sides ?? 6 } : {}), lid: r.lid ?? 'none', window: r.window ?? 'none', ...(r.corner === 'halflap' ? { wallJoin: 'slotted' } : {}) },
   };
 }
 
@@ -109,6 +118,8 @@ export function buildCustom(m: MaterialProfile, r: CustomRecord, s: Sizes): Desi
     return null;
   }
   if (r.body === 'cross' && r.corner) setCorner(d, r.corner);
+  const tr = r.tabWidth || r.cornerRadius ? mainTray(d) : null;
+  if (tr) setTrayShape(d, tr, { tabWidth: r.tabWidth || null, cornerRadius: r.cornerRadius || null });
   return d;
 }
 
@@ -132,8 +143,10 @@ export function customOf(d: Design): CustomRecord | null {
     footprint,
     ...(footprint === 'poly' ? { sides: Number(p.sides) } : {}),
     lid: (p.lid as CustomRecord['lid']) ?? 'none',
-    ...(tr ? { corner: d.trays[tr].cornerKind } : {}),
+    ...(tr ? { corner: d.trays[tr].slotCorners ? ('halflap' as const) : d.trays[tr].cornerKind } : {}),
     window: (p.window as CustomRecord['window']) ?? 'none',
+    ...(tr && d.trays[tr].tabWidth ? { tabWidth: d.trays[tr].tabWidth } : {}),
+    ...(tr && d.trays[tr].cornerRadius ? { cornerRadius: d.trays[tr].cornerRadius } : {}),
   };
 }
 
@@ -151,6 +164,8 @@ export function withSlot(r: CustomRecord, slot: Slot, v: string | number): Custo
     delete next.sides;
     delete next.lid;
     delete next.corner;
+    delete next.tabWidth;
+    delete next.cornerRadius;
     next.top ??= 'tuck';
     next.bottom ??= 'snap';
   }
@@ -184,7 +199,7 @@ export function checked(m: MaterialProfile, r: CustomRecord, s: Sizes): { d: Des
  */
 export function choicesFor(m: MaterialProfile, r: CustomRecord, s: Sizes, slot: Slot): Choice[] {
   return valuesOf(m, slot).map((v) => {
-    if (v === (r as Record<string, unknown>)[slot]) return { value: v, ok: true };
+    if (v === ((r as Record<string, unknown>)[slot] ?? (slot === 'tabWidth' || slot === 'cornerRadius' ? 0 : undefined))) return { value: v, ok: true };
     const why = ruleWhy(m, r, slot, v);
     if (why) return { value: v, ok: false, why };
     const next = withSlot(r, slot, v);
@@ -195,6 +210,11 @@ export function choicesFor(m: MaterialProfile, r: CustomRecord, s: Sizes, slot: 
       const tr = mainTray(c.d);
       const kinds = Object.values(c.d.connections).filter((x) => !x.grown && x.trayId === tr && !x.wing && x.kind !== 'closure').map((x) => x.kind);
       if (!kinds.length || kinds.some((k) => k !== v)) return { value: v, ok: false, why: v === 'gusset' ? 'custom.why.gusset' : 'custom.why.corner' };
+    }
+    // a radius no corner can take
+    if (slot === 'cornerRadius' && v) {
+      const tr = mainTray(c.d);
+      if (!tr || cornerRadiusMax(c.d, c.d.trays[tr]) <= 0) return { value: v, ok: false, why: 'custom.why.radius' };
     }
     if (!c.ok) return { value: v, ok: false, why: wordWhy(m, r, s, slot, v) ?? 'sen.why.engine' };
     return { value: v, ok: true };
@@ -231,7 +251,7 @@ export function nameOf(m: MaterialProfile, r: CustomRecord, s: Sizes): { card: C
   const got = recognise(c.d);
   if (!got) return null;
   const own = variantDesign(m, got.v, s);
-  return { ...got, same: !!own && recordKey(recordOf(own)) === recordKey(recordOf(c.d)) };
+  return { ...got, same: !!own && !r.tabWidth && !r.cornerRadius && recordKey(recordOf(own)) === recordKey(recordOf(c.d)) };
 }
 
 /** A catalogue variant built at these sizes (its style's words, or its structure's own). */

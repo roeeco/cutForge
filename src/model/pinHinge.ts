@@ -17,6 +17,7 @@ import type { Design, Frame, P2, Panel, PinLid, Tray, V3 } from './types';
 import { toLocal, toWorld } from './frame';
 import { matOf, tOf } from './materials';
 import { trayRing } from './cartons';
+import { earLayout } from './earHinge';
 
 /** The pin's diameter a board starts with (mm): a 3 mm dowel or wire up to 4 mm plywood, 4 mm to 6 mm, 6 mm above. */
 export const pinFor = (t: number) => (t <= 4 + 1e-9 ? 3 : t <= 6 + 1e-9 ? 4 : 6);
@@ -68,7 +69,10 @@ function boxOf(d: Design, trayId: string): { box: Tray; base: Panel; r: Rect; ba
   const back = d.panels[ring.find((x) => x.edge === 'e2')?.wall ?? ''];
   if (!back) return null;
   const xs = base.sketch.pts.map((q) => q.x), ys = base.sketch.pts.map((q) => q.y);
-  return { box, base, back, r: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) } };
+  // walls standing in from the base's edge on tabs: the lid lies flush with them, and its knuckles are on the back wall
+  // itself (29 December 2026: they were laid out from the base's edge, a board's thickness off the wall)
+  const inset = (edge: string) => Object.values(d.connections).find((c) => c.grown && c.trayId === trayId && c.a.panelId === base.id && c.a.edge === edge && c.kind === 'tabslot')?.offset ?? 0;
+  return { box, base, back, r: { x0: Math.min(...xs) + inset('e3'), y0: Math.min(...ys) + inset('e0'), x1: Math.max(...xs) - inset('e1'), y1: Math.max(...ys) - inset('e2') } };
 }
 
 /** An arc's points about (cx, cy), radius r, from angle a0 to a1 (degrees, counter-clockwise), ends included. */
@@ -95,7 +99,8 @@ export type PinLayout = {
  * local y up, from the world's floor), before their outlines are moved to start at (0, 0). Null when the box is not
  * a walled rectangle.
  */
-export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'knuckles' | 'play' | 'open' | 'edge' | 'span'>): PinLayout | null {
+export function pinLayout(d: Design, trayId: string, h: Pick<PinLid, 'pin' | 'knuckles' | 'play' | 'open' | 'edge' | 'span' | 'style'>): PinLayout | null {
+  if (h.style === 'ears') return earLayout(d, { tray: trayId, pin: h.pin, play: h.play });
   const b = boxOf(d, trayId);
   if (!b) return null;
   const { base, back, r } = b;

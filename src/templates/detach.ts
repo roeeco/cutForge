@@ -4,11 +4,15 @@
 // template makes, and making it again from the settings broke it (the hand edits fought the new boards). So in
 // Workshop, the first hand edit asks: keep it, and the template's settings go (the design is the student's own from
 // then on), or take it back.
-import type { Connection, Design, Panel } from '../model/types';
+import type { Connection, Design, Panel, Tray } from '../model/types';
 
 /** A board as the template made it: without where it stands (the box moved or turned), its name, or where a divider sits along its row. */
 function boardShape(p: Panel): unknown {
   const { frame: _f, name: _n, ...rest } = p;
+  // how far a slotted corner's walls run on is the box's number, below
+  if (rest.ext?.slot) delete rest.ext;
+  // an ear-hinged lid's outline is worked out from its box each time (earHinge.ts)
+  if (rest.pinLid?.style === 'ears') delete (rest as Partial<Panel>).sketch;
   if (!p.divider) return rest;
   // a divider moved along its row: the template keeps it there (milestone 92)
   const { at: _at, ...div } = p.divider;
@@ -34,8 +38,14 @@ const same = <T,>(a: Record<string, T>, b: Record<string, T>, shape: (x: T) => u
   return true;
 };
 
+/** A box without the numbers it keeps when the template makes it again (`regenerate`): its finger width, its corner radius, how far slotted walls run on. */
+function boxShape(t: Tray): unknown {
+  const { cornerRadius: _r, tabWidth: _w, slotCorners, ...rest } = t;
+  return { ...rest, slotted: slotCorners !== undefined };
+}
+
 /** What a design is besides the boards and joints, minus what the settings card, the sheets and its name set. */
-const IGNORED = new Set(['id', 'name', 'template', 'material', 'materials', 'joints', 'placements', 'pieces', 'sheetMargin', 'sheetSpacing', 'allowRotate', 'strongFlaps', 'leftovers', 'backFold', 'dieline', 'sizes', 'sizeAs', 'mission', 'contents', 'panels', 'connections']);
+const IGNORED = new Set(['id', 'name', 'template', 'material', 'materials', 'joints', 'placements', 'pieces', 'sheetMargin', 'sheetSpacing', 'allowRotate', 'strongFlaps', 'leftovers', 'backFold', 'dieline', 'sizes', 'sizeAs', 'mission', 'contents', 'panels', 'connections', 'trays']);
 
 /**
  * Did this edit change the design by hand? Not when its template's settings made it (the template record changed:
@@ -49,6 +59,7 @@ export function handEdited(before: Design, after: Design): boolean {
   if (after.template !== before.template || after.material !== before.material || after.materials !== before.materials || after.joints !== before.joints) return false;
   if (!same(before.panels, after.panels, boardShape)) return true;
   if (!same(before.connections, after.connections, jointShape)) return true;
+  if (!same(before.trays ?? {}, after.trays ?? {}, boxShape)) return true;
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const k of keys) {
     if (IGNORED.has(k)) continue;

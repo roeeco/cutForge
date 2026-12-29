@@ -12,6 +12,7 @@ import type { Connection, ConnectionKind, Design } from '../model/types';
 import type { MsgKey } from '../i18n';
 import { groupShown, ownGroupJoints, type JointGroup } from '../model/jointDefaults';
 import { autoConnect, pairKey, setAllJoints, setConnection, setTrayKinds } from '../model/ops';
+import { slotCornersWhy } from '../model/slotCorners';
 import { validate, type Issue } from '../model/validate';
 import { NOTE_KEYS } from './notes';
 
@@ -35,6 +36,13 @@ function added(d: Design, after: Design): Issue | undefined {
   return problems(after).find((i) => !before.has(sig(i)));
 }
 
+/** Why no box here can take slit slots, or this one (slotCorners.ts), or null. */
+function slotWhy(d: Design, trays: string[]): KindWhy | null {
+  const whys = trays.map((t) => slotCornersWhy(d, t));
+  const why = whys.find((w) => w && w !== 'joints.why.slotShape' && w !== 'joints.why.slotPly') ?? whys[0];
+  return whys.length && whys.every(Boolean) ? { key: why! } : null;
+}
+
 const groupCache = new WeakMap<Design, Map<string, KindWhy | null>>();
 
 /**
@@ -49,6 +57,8 @@ export function groupKindWhy(d: Design, group: JointGroup, kind: ConnectionKind)
   if (!m) groupCache.set(d, (m = new Map()));
   const key = `${group}|${kind}`;
   if (m.has(key)) return m.get(key)!;
+  const no = group === 'corner' && kind === 'halflap' ? slotWhy(d, Object.values(d.trays ?? {}).filter((t) => !t.lidOf).map((t) => t.id)) : null;
+  if (no) return m.set(key, no), no;
   const probe = structuredClone(d) as Design;
   setAllJoints(probe, group, kind);
   autoConnect(probe);
@@ -77,6 +87,8 @@ export function jointKindWhy(d: Design, connId: string, kind: ConnectionKind): K
   if (!m) connCache.set(d, (m = new Map()));
   const key = `${connId}|${kind}`;
   if (m.has(key)) return m.get(key)!;
+  const no = kind === 'halflap' && !c.grown && c.trayId ? slotWhy(d, [c.trayId]) : null;
+  if (no) return m.set(key, no), no;
   const probe = structuredClone(d) as Design;
   setConnection(probe, connId, { kind });
   autoConnect(probe);
@@ -117,6 +129,8 @@ export function trayKindWhy(d: Design, trayId: string, which: 'wallKind' | 'corn
   if (!m) trayCache.set(d, (m = new Map()));
   const key = `${trayId}|${which}|${kind}`;
   if (m.has(key)) return m.get(key)!;
+  const no = which === 'cornerKind' && kind === 'halflap' ? slotWhy(d, [trayId]) : null;
+  if (no) return m.set(key, no), no;
   const probe = structuredClone(d) as Design;
   setTrayKinds(probe, trayId, { [which]: kind });
   autoConnect(probe);

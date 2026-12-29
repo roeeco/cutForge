@@ -26,9 +26,9 @@ export function jointShot(board: MaterialKind, kind: ConnectionKind): string | n
 }
 
 /** What a kind is good for and what it costs; plywood's fold is a living hinge, another thing altogether. Null for one nobody chooses (a closure). */
-export function jointWords(board: MaterialKind, kind: ConnectionKind): { pro: MsgKey; con: MsgKey } | null {
+export function jointWords(board: MaterialKind, kind: ConnectionKind, corner = false): { pro: MsgKey; con: MsgKey } | null {
   if (kind === 'closure') return null;
-  const k = kind === 'fold' && board === 'plywood' ? 'living' : kind;
+  const k = kind === 'fold' && board === 'plywood' ? 'living' : kind === 'halflap' && corner ? 'slitslot' : kind;
   return { pro: `joint.pro.${k}` as MsgKey, con: `joint.con.${k}` as MsgKey };
 }
 
@@ -39,8 +39,10 @@ function Shot({ board, kind, size }: { board: MaterialKind; kind: ConnectionKind
 
 type Whys = Partial<Record<ConnectionKind, KindWhy | null>>;
 /** The tiles alone (the menu on a joint's label in the 3D view). */
-export function JointTiles({ board, value, kinds, name, whys = {}, label, onChange, again, tileId, testId }: {
+export function JointTiles({ board, value, kinds, name, whys = {}, label, onChange, again, corner, tileId, testId }: {
   board: MaterialKind;
+  /** A box's corner: its half-lap is slit slots. */
+  corner?: boolean;
   value: ConnectionKind | null;
   kinds: readonly ConnectionKind[];
   name: (k: ConnectionKind) => string;
@@ -55,7 +57,7 @@ export function JointTiles({ board, value, kinds, name, whys = {}, label, onChan
 }) {
   const t = useT();
   const tiles = kinds.map((k) => {
-    const w = jointWords(board, k), why = whys[k];
+    const w = jointWords(board, k, corner), why = whys[k];
     const shot = (size: number) => <Shot board={board} kind={k} size={size} />;
     return { kind: k, name: name(k), shot: shot(28), big: shot(40), words: w && { pro: t(w.pro), con: t(w.con) }, why: why && kindWhyText(t, why) };
   });
@@ -66,8 +68,9 @@ export function JointTiles({ board, value, kinds, name, whys = {}, label, onChan
  * The whole menu: the joint as it is now, which opens and folds the tiles. `keep`: where its being open is kept, for
  * the cards that show one joint after another; without it, it starts folded each time.
  */
-export function JointMenu({ board, value, kinds, name, whys, label, mixed, onChange, again, keep, defaultOpen = false, testId }: {
+export function JointMenu({ board, value, kinds, name, whys, label, mixed, onChange, again, corner, keep, defaultOpen = false, testId }: {
   board: MaterialKind;
+  corner?: boolean;
   /** Null: the joints it stands for are not all of one kind (`mixed` says which they are). */
   value: ConnectionKind | null;
   kinds: readonly ConnectionKind[];
@@ -100,7 +103,7 @@ export function JointMenu({ board, value, kinds, name, whys, label, mixed, onCha
       </button>
       {open && (
         <div id={id}>
-          <JointTiles board={board} value={value} kinds={kinds} name={name} whys={whys} label={label} onChange={onChange} again={again} tileId={testId} testId={`${testId}-tiles`} />
+          <JointTiles board={board} value={value} kinds={kinds} name={name} whys={whys} label={label} onChange={onChange} again={again} corner={corner} tileId={testId} testId={`${testId}-tiles`} />
         </div>
       )}
     </div>

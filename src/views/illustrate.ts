@@ -561,6 +561,12 @@ function joinedIn(d: Design): ((a: string, b: string) => boolean) & { reach?: (a
     pairs.add(`${c.a.panelId}|${c.b.panelId}`);
     pairs.add(`${c.b.panelId}|${c.a.panelId}`);
   }
+  // an ear-hinged lid's pins stand in its side walls' ears, as a joint's tabs do in their slots
+  for (const id of d.order) {
+    const h = d.panels[id]?.pinLid;
+    if (h?.style !== 'ears' || !d.trays[h.tray]) continue;
+    for (const r of trayRing(d, d.trays[h.tray])) pairs.add(`${id}|${r.wall}`).add(`${r.wall}|${id}`);
+  }
   const floors = new Set(boxBases(d));
   const stand = new Map<string, number>();
   for (const id of d.order) {

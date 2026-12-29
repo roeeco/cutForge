@@ -4,15 +4,17 @@
 // the library. On the start screen, *Your presets*: each saved preset a card of its own, started in the board chosen.
 import { useEffect, useMemo, useState } from 'react';
 import { useStore, useT } from '../store/store';
-import type { MsgKey } from '../i18n';
-import type { Design, MaterialProfile } from '../model/types';
+import { fmtNum, type MsgKey } from '../i18n';
+import { cornerKindKey } from './connLabel';
+import type { ConnectionKind, Design, MaterialProfile } from '../model/types';
 import { checked, choicesFor, customCard, customOf, nameOf, setCorner, sizesOf, slotsOf, startFromPreset, withSlot, wordsOf, type Choice, type CustomRecord, type SavedPreset, type Slot } from '../templates/custom';
 import { regenerate } from '../templates/registry';
 import { styleById, styleName } from '../templates/styles';
 import type { Card, Variant } from '../templates/catalogue';
 import { deletePreset, listPresets, savePreset } from '../store/persist';
 import { designPicture } from '../views/picture';
-import { newId, setAllJoints } from '../model/ops';
+import { newId, setAllJoints, setTrayShape } from '../model/ops';
+import { mainTray } from '../templates/structures/box';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -28,13 +30,17 @@ function valueText(t: Translate, slot: Slot, v: string | number): string {
     case 'lid':
       return t(`sen.lid.${v}` as MsgKey);
     case 'corner':
-      return t(`conn.${v}` as MsgKey);
+      return t(cornerKindKey(v as ConnectionKind));
     case 'top':
       return t(`sen.top.${v}` as MsgKey);
     case 'bottom':
       return t(`sen.bottom.${v}` as MsgKey);
     case 'window':
       return t(`sen.window.${v}` as MsgKey);
+    case 'tabWidth':
+      return Number(v) ? `${fmtNum(Number(v), 1)} ${t('unit.mm')}` : t('custom.tabsAuto');
+    case 'cornerRadius':
+      return Number(v) ? `${fmtNum(Number(v), 1)} ${t('unit.mm')}` : t('custom.square');
   }
 }
 
@@ -103,6 +109,13 @@ export function PresetEditor() {
       st.apply((x) => void setAllJoints(x, 'corner', c.value as Design['trays'][string]['cornerKind']));
       return;
     }
+    if (slot === 'tabWidth' || slot === 'cornerRadius') {
+      st.apply((x) => {
+        const tr = mainTray(x);
+        if (tr) setTrayShape(x, tr, { [slot]: Number(c.value) || null });
+      });
+      return;
+    }
     // the same structure: its words changed, the student's work kept (as the template's own controls do)
     const built = cur.template?.id === w.structure ? regenerate(cur, { ...cur.template.params, ...w.params }).design : checked(m, next, sizes).d;
     if (!built) return;
@@ -126,8 +139,8 @@ export function PresetEditor() {
   return (
     <div className="preset-editor" data-testid="preset-editor">
       <p className="note">{t('custom.intro')}</p>
-      {slotsOf(rec).map((slot) => {
-        const cur = (rec as Record<string, string | number>)[slot];
+      {slotsOf(rec, m).map((slot) => {
+        const cur = (rec as Record<string, string | number>)[slot] ?? (slot === 'tabWidth' || slot === 'cornerRadius' ? 0 : undefined);
         const isOpen = open === slot;
         return (
           <div className="field pictures-field" key={slot} data-testid={`preset-slot-${slot}`}>

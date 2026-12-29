@@ -232,6 +232,7 @@ function panel(p: unknown, key: string, d: Record<string, any>) {
   if (x.stack !== undefined && !(isObj(x.stack) && ['h', 'w', 'inset', 'play'].every((k) => Number.isFinite(x.stack[k]) && x.stack[k] >= 0 && x.stack[k] < 1000))) delete x.stack;
   // a pin-hinged lid and its knuckles (milestone 176): a bad record is dropped, the board kept
   if (x.pinLid !== undefined && !(isObj(x.pinLid) && typeof x.pinLid.tray === 'string' && ['pin', 'knuckles', 'play', 'open'].every((k) => Number.isFinite(x.pinLid[k]) && x.pinLid[k] > 0 && x.pinLid[k] < 1000))) delete x.pinLid;
+  if (isObj(x.pinLid) && x.pinLid.style !== undefined && x.pinLid.style !== 'ears') delete x.pinLid.style;
   // G1: a lid on the front wall, reaching part of the way: a bad value is dropped, the lid kept on the back, whole
   if (isObj(x.pinLid) && x.pinLid.edge !== undefined && x.pinLid.edge !== 'front') delete x.pinLid.edge;
   if (isObj(x.pinLid) && x.pinLid.span !== undefined && !(Number.isFinite(x.pinLid.span) && x.pinLid.span > 0 && x.pinLid.span < 10000)) delete x.pinLid.span;
@@ -401,6 +402,7 @@ function connection(c: unknown, key: string, d: Record<string, any>): boolean {
     s.forEach((v, i) => num(v, `${where}.span[${i}]`));
   }
   if (x.fingers !== null && x.fingers !== undefined) num(x.fingers, `${where}.fingers`, { min: 0, max: 999 });
+  if (x.tabWidth !== undefined && !(Number.isFinite(x.tabWidth) && x.tabWidth > 0 && x.tabWidth < 1000)) delete x.tabWidth;
   if (x.tabs !== null && x.tabs !== undefined) num(x.tabs, `${where}.tabs`, { min: 0, max: 999 });
   if (x.flap !== null && x.flap !== undefined) num(x.flap, `${where}.flap`, { min: 0, max: 1000 });
   oneOf(x.foldDir, ['valley', 'mountain'] as const, `${where}.foldDir`);
@@ -477,6 +479,8 @@ function tray(t: unknown, key: string, d: Record<string, any>): boolean {
   if (x.outsideCorners !== undefined && x.outsideCorners !== 'reach') delete x.outsideCorners;
   // G2 and T: slotted corners' reach and tabs along the bends; a bad value is dropped, the tray kept
   if (x.slotCorners !== undefined && !(Number.isFinite(x.slotCorners) && x.slotCorners > 0 && x.slotCorners < 1000)) delete x.slotCorners;
+  if (x.cornerRadius !== undefined && !(Number.isFinite(x.cornerRadius) && x.cornerRadius > 0 && x.cornerRadius < 1000)) delete x.cornerRadius;
+  if (x.tabWidth !== undefined && !(Number.isFinite(x.tabWidth) && x.tabWidth > 0 && x.tabWidth < 1000)) delete x.tabWidth;
   if (x.bendTabs !== undefined && x.bendTabs !== 'base' && x.bendTabs !== 'seated') delete x.bendTabs;
   if (x.bendWindow !== undefined) {
     const w = x.bendWindow as Record<string, unknown> | null;

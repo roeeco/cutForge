@@ -9,9 +9,10 @@
 // modes and Quick build's Wall / lid use these, so a lid is made one way.
 import type { ClosureStyle, ConnectionKind, Design, Detail, FollowLock, Panel } from '../model/types';
 import type { CloseAs } from '../store/store';
-import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addFlatLid, addLayeredLid, addLid, addPinLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
+import { ARCH_STRIP, addArchedLid, addChestLid, addDropinLid, addEarLid, addFlatLid, addLayeredLid, addLid, addPinLid, autoConnect, defaultOffset, growPanel, parentConnection, seatingOf, setClosure, setTrayEnds, setTrayHeight, solve } from '../model/ops';
 import { boxDividers, dropinOnFrame, flatLidsOf, flatOnFrame, lidOn, lidOnFrame } from '../model/lid';
 import { KNUCKLE_PLAY, KNUCKLES, knucklesOf, PIN_OPEN, pinFor, pinLayout, pinLidBoards } from '../model/pinHinge';
+import { earRoom, earWhy } from '../model/earHinge';
 import { chestFrame, chestSizes, chestTurning } from '../model/chestHinge';
 import { archLids, boxOf, closureStyles, followChain, reachFor, sealFor, sealOf } from '../model/closures';
 import { followLidGone } from '../model/followLid';
@@ -34,7 +35,7 @@ export type BoxLid =
   /** A lid of its own that lifts off: in milestone 73 the cap (a shallow tray over the box). */
   | { kind: 'liftoff'; style: LidStyle; tray?: string; top: string }
   /** Folded off the back wall's top: a tuck or tab lid on card and corrugated, a living hinge on plywood; or (milestone 176) a plywood lid hinged on pins. */
-  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string; /** G1: the second pin-hinged lid, on the front wall, meeting `lid` over a divider. */ second?: string }
+  | { kind: 'hinged'; lid: string; living: boolean; pins?: true; /** An ear hinge (29 December 2026): its pins cut on the lid, no knuckles (`pins` too: it turns about its line as they do). */ ears?: true; /** The integrated hinge (6 December 2026): the lid tray's id (`lid` is its top). */ chest?: string; /** G1: the second pin-hinged lid, on the front wall, meeting `lid` over a divider. */ second?: string }
   | { kind: 'arched'; lid: string; flap: string }
   /** A board grown across the top with a joint that does not fold: it closes the box for good. */
   | { kind: 'fixed'; lid: string; /** Not closed for good: given a pin hinge as its joint (`pinJoint.ts`, 25 December 2026), shut or open. */ swings?: true }
@@ -96,6 +97,7 @@ export function boxLid(d: Design, trayId: string): BoxLid {
   const pins = d.order.filter((id) => d.panels[id]?.pinLid?.tray === trayId);
   const pin = pins.find((id) => !d.panels[id].pinLid!.edge) ?? pins[0];
   const second = pins.find((id) => id !== pin);
+  if (pin && d.panels[pin].pinLid!.style === 'ears') return { kind: 'hinged', lid: pin, living: false, pins: true, ears: true };
   if (pin) return second ? { kind: 'hinged', lid: pin, living: false, pins: true, second } : { kind: 'hinged', lid: pin, living: false, pins: true };
   // a lid that follows the walls (5 December 2026)
   const fol = d.order.find((id) => d.panels[id]?.followLid?.tray === trayId);
@@ -218,6 +220,7 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
     else addLid(d, trayId);
   }
   else if (choice === 'hinged' && how === 'chest') addChestLid(d, trayId);
+  else if (choice === 'hinged' && how === 'ears') addEarLid(d, trayId);
   // (pins that cannot be made after all: the living hinge)
   else if (choice === 'hinged' && how === 'pins' && addPinLid(d, trayId)) solve(d);
   else if (choice === 'hinged') setTrayEnds(d, trayId, { top: 'tuck' });
@@ -248,20 +251,23 @@ function setBoxLidAs(d: Design, trayId: string, choice: LidChoice, style?: LidSt
  * How a plywood box's hinged lid turns: on pins (milestone 176: knuckles behind the back wall, a dowel or a wire
  * through them; the default for a flat lid, the owner, 11 December 2026), on a living hinge folded off the back wall,
  * or on the integrated hinge (the owner, 6 December 2026; boxes.py's IntegratedHingeBox: knuckles in the side walls,
- * a lid of the box's outline standing on the walls; no living hinge and nothing bought).
+ * a lid of the box's outline standing on the walls; no living hinge and nothing bought), or on ears (the owner,
+ * 29 December 2026: one board with a pin cut on each back corner, turning in the side walls; nothing bought).
  */
-export type HingeStyle = 'pins' | 'living' | 'chest';
-export const HINGE_STYLES: HingeStyle[] = ['pins', 'living', 'chest'];
+export type HingeStyle = 'pins' | 'ears' | 'living' | 'chest';
+export const HINGE_STYLES: HingeStyle[] = ['pins', 'ears', 'living', 'chest'];
 
 /** The hinge a box's lid turns on, when it is a plywood hinged lid of one of these kinds. */
 export function hingeStyleOf(lid: BoxLid): HingeStyle | null {
   if (lid.kind !== 'hinged') return null;
-  return lid.pins ? 'pins' : lid.chest ? 'chest' : lid.living ? 'living' : null;
+  return lid.ears ? 'ears' : lid.pins ? 'pins' : lid.chest ? 'chest' : lid.living ? 'living' : null;
 }
 
 /** The hinge a flat hinged lid on a plywood box gets when none is asked for: pins where they fit, else a living hinge. */
 export function defaultHinge(d: Design, trayId: string): HingeStyle {
-  return hingeStyleWhy(d, trayId, 'pins') ? 'living' : 'pins';
+  if (!hingeStyleWhy(d, trayId, 'pins')) return 'pins';
+  // (a slotted box takes no living hinge: ears, which are smaller than knuckles)
+  return d.trays?.[trayId]?.slotCorners ? 'ears' : 'living';
 }
 
 /** Why a hinge cannot be had on this box (null when it can). */
@@ -270,6 +276,12 @@ export function hingeStyleWhy(d: Design, trayId: string, h: HingeStyle): MsgKey 
   if (!t || t.lidOf) return 'lid.why.none';
   if (matOf(d, t.baseId).kind !== 'plywood') return 'lid.why.chestPly';
   const B = d.panels[t.baseId];
+  if (h === 'ears') {
+    const no = earWhy(d, trayId);
+    return no === 'shape' ? 'lid.why.earShape' : no ? 'lid.why.earRoom' : null;
+  }
+  // slit slots: the walls' ends stand past the box, where these are made onto the walls' tops
+  if (t.slotCorners && h !== 'pins') return 'lid.why.slotted';
   if (h === 'living') {
     if (hingeStyleOf(boxLid(d, trayId)) === 'living') return null;
     // (as `lidWhy`: a flat board folded off the back wall covers only part of a rounded opening)
@@ -296,7 +308,8 @@ export function hingeWhyVars(d: Design, trayId: string): Record<string, number> 
   if (!t) return {};
   const m = matOf(d, t.baseId);
   const z = chestSizes(m.thickness, m.clearance, minWeb(m));
-  return { h: Math.ceil(z.R + 3 * m.thickness) };
+  const e = earRoom(m.thickness);
+  return { h: Math.ceil(z.R + 3 * m.thickness), ew: e.width, ed: e.depth, eh: e.height };
 }
 
 /**
@@ -375,6 +388,9 @@ export function lidWhy(d: Design, trayId: string, choice: LidChoice): MsgKey | n
   // a flat board fixed across the top covers no more of a rounded opening (26 November)
   if (choice === 'fixed' && B?.sketch.kind === 'poly' && (B.sketch.round || B.sketch.pts.some((q) => q.curve))) return 'lid.why.fixedRound';
   if (choice === 'liftoff' || boxLid(d, trayId).kind === choice) return null;
+  // slit slots: the walls' ends stand past the box, where an arch or a top fixed on would join them
+  if (t.slotCorners && choice !== 'hinged') return 'lid.why.slotted';
+  if (t.slotCorners && hingeStyleWhy(d, trayId, 'pins')) return hingeStyleWhy(d, trayId, 'ears');
   // what the answer depends on: the box's base, walls, tray settings and material (not shapes, names or other boards)
   const key = boxKey(d, trayId) + '|' + choice;
   if (whyCache.has(key)) return whyCache.get(key)!;
@@ -569,6 +585,8 @@ export function lidStyleWhy(d: Design, trayId: string, style: LidStyle): MsgKey 
   const t = d.trays?.[trayId];
   if (!t || t.lidOf) return 'lid.why.none';
   if (t.base === 'open') return 'lid.why.carton';
+  // slit slots (29 December 2026): the walls' ends stand past the box, so nothing comes down over it
+  if (t.slotCorners && (style === 'cap' || style === 'brim')) return 'lid.why.slotted';
   if (style === 'cap') return null;
   const B = d.panels[t.baseId];
   if (style === 'dropin') {
@@ -600,7 +618,7 @@ export function lidStyleWhy(d: Design, trayId: string, style: LidStyle): MsgKey 
 /** The style *Automatic* makes (milestone 79): a Flat lid on plywood where one can be made (one board, no glue), else a cap. */
 export function autoStyle(d: Design, trayId: string): LidStyle {
   const t = d.trays?.[trayId];
-  return t && matOf(d, t.baseId).kind === 'plywood' && !lidStyleWhy(d, trayId, 'flat') ? 'flat' : 'cap';
+  return t && matOf(d, t.baseId).kind === 'plywood' && !lidStyleWhy(d, trayId, 'flat') ? 'flat' : t?.slotCorners ? (lidStyleWhy(d, trayId, 'plug') ? 'dropin' : 'plug') : 'cap';
 }
 
 /** A cap's rim (milestone 79): *Shallow* (12 mm), *Half* or *Full* the box's height. */

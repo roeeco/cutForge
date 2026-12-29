@@ -6,8 +6,9 @@
 // record away again, the boards staying as they are.
 import type { ConnectionKind, Design } from './types';
 import { findEdge, isCurveKey, panelEdges, segLength } from './edges';
-import { tOf } from './materials';
-import { newTrayKinds } from './jointDefaults';
+import { matOf, tOf } from './materials';
+import { jointsOf, newTrayKinds } from './jointDefaults';
+import { setSlotCorners } from './slotCorners';
 import { defaultOffset, newId, parentConnection, solve } from './ops';
 import { MIN_EDGE } from './trays';
 
@@ -103,6 +104,8 @@ export function adoptBox(d: Design, r: Ring): string {
   d.trays[id] = { id, baseId: r.baseId, height: r.height, wallKind: r.wallKind, cornerKind: r.cornerKind, openEdges: [] };
   for (const c of [...r.wallConns, ...r.corners]) if (d.connections[c]) d.connections[c].trayId = id;
   solve(d);
+  // slit slots are the design's choice for corners: they wait for the last wall, as a box's corners take them together
+  if (jointsOf(d, matOf(d, r.baseId).kind)?.corner === 'halflap' && !r.corners.some((c) => d.connections[c]?.picked)) setSlotCorners(d, id, {});
   return id;
 }
 

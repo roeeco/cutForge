@@ -138,7 +138,7 @@ function joinAs(d: Design, pairs: [string, string][]) {
     const n = Object.values(d.connections).find((x) => !x.grown && ((x.a.panelId === a && x.b.panelId === b && x.a.edge === c.a.edge) || (x.a.panelId === b && x.b.panelId === a && x.b.edge === c.a.edge)));
     if (!n) continue;
     if (c.auto === false && n.kind !== c.kind) setConnection(d, n.id, { kind: c.kind });
-    setConnection(d, n.id, { fingers: c.fingers, tabs: c.tabs, flap: c.flap, ...(c.tabLen && c.tabLen !== n.tabLen ? { tabLen: c.tabLen } : {}) });
+    setConnection(d, n.id, { fingers: c.fingers, tabs: c.tabs, tabWidth: c.tabWidth ?? null, flap: c.flap, ...(c.tabLen && c.tabLen !== n.tabLen ? { tabLen: c.tabLen } : {}) });
   }
   solve(d);
 }

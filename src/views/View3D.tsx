@@ -34,7 +34,7 @@ import { GroundShadow, StageLights, STAGE_TONE, gridKeepsNoDepth, groundShaded, 
 import { partRoles } from '../model/names';
 import { BandObject } from './bandMesh';
 import { bandOf, bandPose, bandWorld } from '../model/bands';
-import { connKindKey, jointWhy } from '../ui/connLabel';
+import { connKindKey, cornerKindShort, jointWhy, slitCorner } from '../ui/connLabel';
 import { matOf, tOf } from '../model/materials';
 import { MaterialLegend } from '../ui/MaterialLegend';
 import { flapMatrix, foldDisplay, type Bend } from './foldView';
@@ -3614,7 +3614,7 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                 data-testid={`seam-pill-${c.kind}`}
               >
                 <Icon name={c.broken ? 'alert' : c.kind} />
-                {t(`conn.short.${c.kind}` as 'conn.short.fold')}
+                {t(slitCorner(d, c) ? cornerKindShort(c.kind) : (`conn.short.${c.kind}` as 'conn.short.fold'))}
               </button>
               {open && (
                 // a joint's own menu (it was only in the card's advanced section)
@@ -3632,6 +3632,7 @@ function SeamPills({ d, focus, all, xf, openJoint, hidden }: { d: Design; focus:
                     value={c.kind}
                     kinds={kinds}
                     name={(k) => t(connKindKey(d, c, k))}
+                    corner={slitCorner(d, c)}
                     label={t('edge.connection')}
                     onChange={(k) => {
                       useStore.getState().apply((x) => void setConnection(x, c.id, { kind: k }));

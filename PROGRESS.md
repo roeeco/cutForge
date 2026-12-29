@@ -4097,3 +4097,7 @@ Verification for the first release included English and Hebrew catalog checks, o
 ## A landing page on the phone, and the desktop's material dropdown there (28 December 2026) ✅
 - `src/phone/landing/` (`fold.ts` the box, `tour.ts` the timeline, `motion.ts` the scroll, `Landing.tsx`), `src/phone/PhoneStart.tsx`, `src/ui/MaterialPicker.tsx`, `tools/landing-shots.mjs`, `public/landing` (DECISIONS.md); `tests/landingFold.test.ts`, `tests/e2e/landing.spec.ts`.
 - To check by hand: the scroll on a real iPhone and a mid-range Android phone, and the Hebrew.
+
+## Slit slots, an ear hinge, a tab width and a corner radius (29 December 2026) ✅
+- `src/model/slotCorners.ts`, `src/model/earHinge.ts`, `src/model/cornerRadius.ts`, `src/model/seams.ts` (`tabSpans`), `src/easy/lid.ts`, `src/templates/custom.ts`, `src/ui/TrayUI.tsx` (DECISIONS.md); `tests/slitSlots.test.ts`, `tests/hingeBox.test.ts`, `tests/e2e/slit-slots.spec.ts`.
+- To test-cut: a 70 × 70 × 50 mm box with slit slots and an ear hinge in 3 mm plywood. Does the lid turn freely, and does its back edge clear the back wall?

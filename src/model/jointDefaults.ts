@@ -12,6 +12,7 @@ import type { Connection, ConnectionKind, Design, DesignJoints, MaterialKind, Ma
 import { connectionsFor, connectionsForPair, gluesByDefault, matOf, minWeb } from './materials';
 import { autoFlap, gussetFits, seamKinds, seamTypeOf, tubeSeam } from './seams';
 import { trayKinds } from './trays';
+import { cornerKindsOf, slotTrayOf, slottableCorner } from './slotCorners';
 
 /**
  * The design-wide joint lists: *Wall to base*, *Corners*, and *Dividers* (the owner, 5 December: every divider of a
@@ -96,6 +97,9 @@ export function jointGroup(c: Pick<Connection, 'grown' | 'kind' | 'b'> & { wing?
  * takes only the kinds an edge on a face can have.
  */
 export function allowedKinds(d: Design, c: Connection): ConnectionKind[] {
+  // a box's corner that is slit slots or can be: its box's corners change together (slotCorners.ts)
+  const box = slottableCorner(d, c);
+  if (box) return cornerKindsOf(d, box.id);
   if (!c.grown) return pairKinds(d, c);
   // (a pin hinge only where a wall at each side can hold its pins)
   const k = pairKinds(d, c).filter((x) => x !== 'pins' || c.kind === 'pins' || !!pinHosts(d, c));
@@ -129,7 +133,8 @@ export function ownerMaterial(d: Design, c: Pick<Connection, 'grown' | 'a' | 'b'
 /** The kinds a new joint of the group could take, in the material's order. */
 function groupDefaults(d: Design, group: JointGroup): ConnectionKind[] {
   const m = d.material;
-  if (group === 'corner') return seamKinds(m, 'corner');
+  // (slit slots last: a choice for the boxes made next; where there are corners already, only if one can take it)
+  if (group === 'corner') return m.kind === 'plywood' ? [...seamKinds(m, 'corner'), 'halflap'] : seamKinds(m, 'corner');
   // a divider stands on the base and ends on the walls: edges on a face, in the order a new one tries them
   if (group === 'divider') return [...faceOrder(m).filter((k) => seamKinds(m, 'face').includes(k)), ...seamKinds(m, 'face')];
   return [...connectionsFor(m, 90), ...seamKinds(m, 'face')];
@@ -156,6 +161,8 @@ const isTrayPart = (d: Design, id: string): boolean => Object.keys(d.trays ?? {}
  *   tray wall folded up) stays in *wall to base*: there a fold is the ordinary wall joint.
  */
 export function groupOf(d: Design, c: Connection): JointGroup | null {
+  // a box's corner of slit slots is a corner, though its joint is two boards crossing
+  if (slotTrayOf(d, c)) return 'corner';
   const g = jointGroup(c);
   // (a pin hinge is one board's, and stays when the others' joints are changed together)
   if (!g || c.kind === 'pins') return null;

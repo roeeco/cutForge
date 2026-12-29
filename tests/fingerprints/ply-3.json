@@ -276,6 +276,16 @@
   "record": "90204d92f32a32da",
   "pieces": "bfbd23ac4fe18e87"
  },
+ "box/lid=ears": {
+  "boards": 6,
+  "joints": {
+   "finger": 8
+  },
+  "issues": [],
+  "sheets": 1,
+  "record": "519f5562af66a82b",
+  "pieces": "17e42d2652297aab"
+ },
  "box/lid=hinged": {
   "boards": 6,
   "joints": {
@@ -536,7 +546,7 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "7b77ed6eed70cef2",
+  "record": "5f99b467d5ca30d5",
   "pieces": "73cfe9405cf476a2"
  },
  "box/window=circle": {
@@ -2652,7 +2662,7 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "13ac9a949a697780",
+  "record": "6c58eb45335c380e",
   "pieces": "dd55145a534302d0"
  },
  "style:keyBoard": {
@@ -3348,7 +3358,7 @@
   },
   "issues": [],
   "sheets": 1,
-  "record": "7b77ed6eed70cef2",
+  "record": "5f99b467d5ca30d5",
   "pieces": "9c061f274df801be"
  },
  "uBox": {

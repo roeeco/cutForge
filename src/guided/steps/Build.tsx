@@ -1,5 +1,6 @@
 // Build (milestone 107, GUIDED_MODE.md §3.3): the side sheet and the add bar of step 1. The stage's arrows,
 // grips and spaces are in GuidedLayer. Every action applies at once as one undo step; nothing waits for ✓.
+import { cornerKindKey } from '../../ui/connLabel';
 import { useMemo, useState } from 'react';
 import { useStore, useT } from '../../store/store';
 import type { Design } from '../../model/types';
@@ -203,7 +204,7 @@ export function MoreAboutBox({ d }: { d: Design }) {
           )}
           {kinds.map((k) => (
             <option key={k} value={k}>
-              {t(`conn.${k}` as 'conn.fold')}
+              {t(group === 'corner' ? cornerKindKey(k) : (`conn.${k}` as 'conn.fold'))}
             </option>
           ))}
         </select>

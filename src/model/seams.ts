@@ -589,9 +589,13 @@ export function maxFingers(length: number, t: number): number {
   return Math.max(3, n);
 }
 
-/** Odd finger count for a seam: explicit (up to `maxFingers`) or automatic (target ≈ max(3t, 10 mm)). */
-export function fingerCountFor(c: Pick<Connection, 'fingers'>, length: number, t: number): number {
+/**
+ * Odd finger count for a seam: explicit (up to `maxFingers`), the count whose fingers are nearest the width the box asks
+ * for (`want`, `Tray.tabWidth`), or automatic (target ≈ max(3t, 10 mm)).
+ */
+export function fingerCountFor(c: Pick<Connection, 'fingers'>, length: number, t: number, want?: number): number {
   if (c.fingers && c.fingers >= 3) return Math.min(c.fingers % 2 ? c.fingers : c.fingers + 1, maxFingers(length, t));
+  if (want) return Math.min(maxFingers(length, t), Math.max(3, 2 * Math.round((length / want - 1) / 2) + 1));
   const target = Math.max(3 * t, 10);
   let n = Math.max(3, Math.round(length / target));
   if (n % 2 === 0) n += n * target < length ? 1 : -1;
@@ -1005,14 +1009,14 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
       const onA = (b: number) => (turned ? fit.mapB(0) - b : b - fit.mapB(0));
       const a = rootless(d, c, A, c.a.edge, dA.depth), b0 = rootless(d, c, B, c.b.edge, dB.depth), b = turned ? [b0[1], b0[0]] : b0;
       const B0 = onA(turned ? LB : 0), B1 = onA(turned ? 0 : LB);
-      const half = L / fingerCountFor(c, L, t) / 2;
+      const half = L / fingerCountFor(c, L, t, tabWidthOf(d, c)) / 2;
       const lo = Math.max(a[0], B0 + b[0]), hi = Math.min(LA - a[1], B1 - b[1]);
       const s0 = lo - from > half ? lo : from, s1 = to - hi > half ? hi : to;
       if (s1 - s0 >= minContact(d, c)) (from = s0), (to = s1);
       if (fit.s0 - (B0 + b[0]) < t) endB0 = Math.min(endB0, B0);
       if (B1 - b[1] - fit.s1 < t) endB1 = Math.max(endB1, B1);
     }
-    const n = fingerCountFor(c, to - from, t);
+    const n = fingerCountFor(c, to - from, t, tabWidthOf(d, c));
     const seg = (to - from) / n;
     // a rigid outside corner (`Tray.outsideCorners`): each board's notch also takes away its reach past the corner, and
     // the finger's owner keeps its whole end: the corner is filled
@@ -1170,16 +1174,16 @@ function connectionGeomOne(d: Design, c: Connection, rng?: [number, number]): Co
     const fx = fit!;
     const len = r1 - r0;
     const n = mO.kind === 'corrugated' ? tabCount(d, c, len, mO) : Math.max(1, Math.min(c.tabs ?? autoTabs(len), Math.floor((len / 6 - 1) / 2) || 1));
-    const seg = len / (2 * n + 1);
-    for (let k = 0; k < 2 * n + 1; k++) {
-      const s0 = r0 + k * seg, s1 = r0 + (k + 1) * seg;
+    const T = tabSpans(d, c, len, n, mO);
+    for (let k = 0; k < 2 * T.n + 1; k++) {
+      const s0 = r0 + T.at(k), s1 = r0 + T.at(k + 1);
       notches.push({ s0, s1, depth: k % 2 ? fx.d0 - lock : fx.d1 });
       // a through tab folds under where it leaves the slot
       if (k % 2 && lock > 0 && c.tabLen === 'through') g.scores.push({ panelId: O.id, a: edgePoint(O, edge, s0, fx.d0), b: edgePoint(O, edge, s1, fx.d0) });
       // a self-locking tab: barbs behind the far face, a slit so it flexes
       if (k % 2 && c.tabLen === 'snap') snapTab(g, O, edge, s0, s1, fx.d0, fx.d1, lock, mO, tR, clR);
       // bolts: at the two end gaps, a T-slot for the nut in the tab panel and a hole in the other
-      if (c.tabLen === 'bolt' && (k === 0 || k === 2 * n)) boltSite(g, O, edge, R, s0, s1, fx.d0, fx.d1, tO, tR, mO, clR);
+      if (c.tabLen === 'bolt' && (k === 0 || k === 2 * T.n)) boltSite(g, O, edge, R, s0, s1, fx.d0, fx.d1, tO, tR, mO, clR);
       if (k % 2) {
         const corners: P2[] = [];
         for (const s of [s0, s1])
@@ -1368,13 +1372,12 @@ function cornerTabs(d: Design, c: Connection, O: Panel, eO: string, R: Panel, eR
     if (s1 - s0 >= 3 * Math.max(2, mO.kind === 'corrugated' ? minTabWidth(mO) : 2)) fit = { ...fit, s0, s1 };
   }
   const len = fit.s1 - fit.s0;
-  const n = tabCount(d, c, len, mO);
-  const seg = len / (2 * n + 1);
+  const T = tabSpans(d, c, len, tabCount(d, c, len, mO), mO), n = T.n;
   const notches: Notch[] = [];
   const slots: P2[][] = [];
   const lock = throughLock(d, c, mO);
   for (let k = 0; k < 2 * n + 1; k++) {
-    const s0 = fit.s0 + k * seg, s1 = fit.s0 + (k + 1) * seg;
+    const s0 = fit.s0 + T.at(k), s1 = fit.s0 + T.at(k + 1);
     notches.push({ s0, s1, depth: k % 2 ? fit.trim - lock : fit.d1 });
     if (k % 2 && lock > 0 && c.tabLen === 'through') g.scores.push({ panelId: O.id, a: edgePoint(O, eO, s0, fit.trim), b: edgePoint(O, eO, s1, fit.trim) });
     if (k % 2 && c.tabLen === 'snap') snapTab(g, O, eO, s0, s1, fit.trim, fit.d1, lock, mO, mR.thickness, cl);
@@ -1518,6 +1521,26 @@ export function tabCount(d: Design, c: Pick<Connection, 'tabs'>, len: number, m:
   const minW = minTabWidth(m);
   const most = Math.max(1, Math.floor((len / minW - 1) / 2));
   return Math.max(1, Math.min(c.tabs ?? autoTabs(len), Math.floor((len / 6 - 1) / 2) || 1, most));
+}
+
+/** The width asked for a joint's tabs (mm): its own, else its box's; undefined: shared out. */
+export const tabWidthOf = (d: Design, c: Pick<Connection, 'tabWidth' | 'trayId'>): number | undefined => c.tabWidth ?? (c.trayId ? d.trays?.[c.trayId]?.tabWidth : undefined);
+
+/**
+ * Where a joint's gaps and tabs start along `len` mm (gap, tab, gap … gap: `at(k)`, k from 0 to 2n + 1). Shared out,
+ * all are as wide as each other, `n` tabs. With a width asked for (29 December 2026) the tabs are that wide, or as
+ * near as leaves a gap of the least tab's width at each end and between them; as many as `n` or as fit.
+ */
+export function tabSpans(d: Design, c: Pick<Connection, 'tabWidth' | 'trayId'>, len: number, n: number, m: MaterialProfile): { n: number; at: (k: number) => number; w: number } {
+  const min = minTabWidth(m), want = tabWidthOf(d, c);
+  if (!want || len < 3 * min) {
+    const seg = len / (2 * n + 1);
+    return { n, at: (k) => k * seg, w: seg };
+  }
+  const w = Math.min(Math.max(want, min), len - 2 * min);
+  const k = Math.max(1, Math.min(n, Math.floor((len - min + 1e-6) / (w + min))));
+  const gap = (len - k * w) / (k + 1);
+  return { n: k, at: (i) => Math.ceil(i / 2) * gap + Math.floor(i / 2) * w, w };
 }
 
 /** Smallest tab width: 6 mm segments generally; on corrugated at least max(4 mm, 3t) so a tab spans several flutes. */

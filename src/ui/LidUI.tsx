@@ -23,6 +23,7 @@ import { applyBestLid, bestLid, hasBestLid } from '../easy/bestLid';
 function lidHelp(lid: BoxLid, plywood: boolean, carton: boolean): MsgKey {
   if (lid.kind === 'liftoff') return lid.style === 'flat' ? 'lid.help.flat' : lid.style === 'dropin' ? 'lid.help.dropin' : 'lid.help.cap';
   if (lid.kind === 'hinged' && lid.chest) return 'lid.help.chest';
+  if (lid.kind === 'hinged' && lid.ears) return 'lid.help.ears';
   if (lid.kind === 'hinged' && lid.pins) return 'lid.help.pins';
   if (lid.kind === 'hinged') return lid.living || plywood ? 'lid.help.living' : carton ? 'lid.help.carton' : 'lid.help.hinged';
   if (lid.kind === 'arched') return 'tray.archHelp';
@@ -211,7 +212,7 @@ export function LidSection({ panelId }: { panelId: string }) {
       {hinge && (
         // the owner, 6 December 2026: a plywood hinged lid turns on a living hinge or on the integrated hinge (boxes.py's
         // IntegratedHingeBox); 11 December 2026: or on pins, the default; one that cannot be had is greyed with why
-        <div className="field" data-testid="lid-hinge">
+        <div className="field hinge-pick" data-testid="lid-hinge">
           <Segmented
             label={t('lid.hinge')}
             value={hinge}
@@ -230,7 +231,8 @@ export function LidSection({ panelId }: { panelId: string }) {
               report();
             }}
           />
-          {HINGE_STYLES.filter((h) => h !== hinge && hingeWhys[h]).map((h) => (
+          {/* (a reason two of them share is said once) */}
+          {HINGE_STYLES.filter((h, i) => h !== hinge && hingeWhys[h] && !HINGE_STYLES.slice(0, i).some((x) => x !== hinge && hingeWhys[x] === hingeWhys[h])).map((h) => (
             <p key={h} className="note" data-testid={`lid-hinge-why-${h}`}>
               {t(hingeWhys[h]!, hingeWhyVars(d, tray.id))}
             </p>

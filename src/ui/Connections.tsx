@@ -14,14 +14,15 @@ import { edgeLabel, panelLabel } from '../model/names';
 import { FACE } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
 import { addSideWalls, connectSeam, deleteConnection, leanSupported, setConnection } from '../model/ops';
-import { autoLockDepth, autoTabs, minTabWidth, findOpenSeams, fingerCountFor, maxFingers, seamKinds, seamTypeOf, cornerFit, cornerAngle, faceFit, ownerOf, tabLocks, snapDepth, boltCount } from '../model/seams';
+import { autoLockDepth, autoTabs, tabWidthOf, minTabWidth, findOpenSeams, fingerCountFor, maxFingers, seamKinds, seamTypeOf, cornerFit, cornerAngle, faceFit, ownerOf, tabLocks, snapDepth, boltCount } from '../model/seams';
 import { clearSpans } from '../model/measure';
 import { edgeLength } from '../model/frame';
 import type { Connection, ConnectionKind, Design, MaterialKind, TabLock } from '../model/types';
 import { fmtNum, type MsgKey } from '../i18n';
 import { BendSection } from './BendUI';
 import { CutChoice } from './SplitUI';
-import { connKindKey, jointWhy } from './connLabel';
+import { connKindKey, jointWhy, slitCorner } from './connLabel';
+import { TabWidthField } from './TabWidthField';
 import { allowedKinds, pairKinds } from '../model/jointDefaults';
 import { jointKindWhy } from '../easy/jointWhy';
 import { useKindWhys } from './useKindWhys';
@@ -53,7 +54,7 @@ function cornerAngleOf(d: Design, c: Connection): number | null {
 }
 
 /** Length of the joint, for automatic finger and tab counts. */
-function jointLength(d: Design, c: Connection): number {
+export function jointLength(d: Design, c: Connection): number {
   const A = d.panels[c.a.panelId], B = d.panels[c.b.panelId];
   if (!A || !B) return 0;
   if (c.kind === 'finger') {
@@ -102,6 +103,7 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
           value={c.kind}
           kinds={kinds}
           name={(k) => t(connKindKey(d, c, k))}
+          corner={slitCorner(d, c)}
           whys={whys}
           label={t('edge.connection')}
           onChange={(k) => apply((x) => setConnection(x, c.id, { kind: k }))}
@@ -112,9 +114,11 @@ export function ConnectionEditor({ c, panelId }: { c: Connection; panelId: strin
       )}
       <KindWhyNote whys={whys} label={(k) => t(connKindKey(d, c, k))} testId="conn-kind-why" />
       {c.kind === 'finger' && (
-        <Stepper label={t('conn.fingers')} value={fingerCountFor(c, len, fingerT)} step={2} min={3} max={maxFingers(len, fingerT)} slider={false} onCommit={(v) => apply((x) => setConnection(x, c.id, { fingers: v }))} testId="conn-fingers" />
+        <Stepper label={t('conn.fingers')} value={fingerCountFor(c, len, fingerT, tabWidthOf(d, c))} step={2} min={3} max={maxFingers(len, fingerT)} slider={false} onCommit={(v) => apply((x) => setConnection(x, c.id, { fingers: v }))} testId="conn-fingers" />
       )}
       {c.kind === 'tabslot' && <Stepper label={t('conn.tabs')} value={c.tabs ?? autoTabs(len)} min={1} max={30} onCommit={(v) => apply((x) => setConnection(x, c.id, { tabs: v }))} testId="conn-tabs" />}
+      {c.kind === 'tabslot' && <TabWidthField value={tabWidthOf(d, c)} start={len / (2 * (c.tabs ?? autoTabs(len)) + 1)} onChange={(v) => apply((x) => void setConnection(x, c.id, { tabWidth: v }))} testId="conn-tabwidth" />}
+      {c.kind === 'halflap' && slitCorner(d, c) && <p className="note" data-testid="conn-slit-all">{t('conn.slotAll')}</p>}
       {c.kind === 'tabslot' && (
         <>
           <div className="field">

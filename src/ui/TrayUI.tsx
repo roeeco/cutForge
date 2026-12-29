@@ -12,7 +12,7 @@ import { Section } from './Section';
 import { allFoldOvers, foldOverDims } from '../model/foldover';
 import { validate } from '../model/validate';
 import { Icon } from './icons';
-import { addFoldOver, addTray, canFoldOver, parentConnection, removeFoldOver, roundTrayCorners, setCustomHeight, setTrayFlat, setTrayHeight, setTrayKinds, setTrayPin, trayFlatInfo, updateFoldOver, wallIt, withSeam } from '../model/ops';
+import { addFoldOver, addTray, canFoldOver, parentConnection, removeFoldOver, roundTrayCorners, setCustomHeight, setTrayFlat, setTrayHeight, setTrayKinds, setTrayPin, setTrayShape, trayFlatInfo, updateFoldOver, wallIt, withSeam } from '../model/ops';
 import { roundedMin } from '../easy/recipes';
 import { boxLid } from '../easy/lid';
 import { trayWallOn } from '../model/flatnet';
@@ -23,7 +23,12 @@ import type { Design, Tray, TrayFix } from '../model/types';
 import { shortEdges, trayOf, MIN_EDGE } from '../model/trays';
 import { FACE, isCurveKey, panelEdges, segLength } from '../model/edges';
 import { connectionsFor, matOf, tOf } from '../model/materials';
-import { boltCount, seamKinds, tabLocks } from '../model/seams';
+import { cornerKindKey, cornerKindShort } from './connLabel';
+import { jointLength } from './Connections';
+import { TabWidthField } from './TabWidthField';
+import { cornerRadiusMax } from '../model/cornerRadius';
+import { cornerKindsOf, setSlotReach, slotReachMin } from '../model/slotCorners';
+import { autoTabs, boltCount, fingerCountFor, tabLocks } from '../model/seams';
 import { edgeLabel } from '../model/names';
 import type { Connection, ConnectionKind, TabLock } from '../model/types';
 import type { MsgKey } from '../i18n';
@@ -68,7 +73,7 @@ export function ExtrudeSection({ panelId }: { panelId: string }) {
           <strong>{curved ? t('tray.allAroundRound', { h: fmtNum(ex.height, 1) }) : t(n === 1 ? 'tray.allAroundOne' : 'tray.allAround', { n, h: fmtNum(ex.height, 1) })}</strong>
         </p>
         <Gate f="tray.joints">
-          <p className="note">{t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(`conn.${kinds.cornerKind}` as 'conn.fold') })}</p>
+          <p className="note">{t('tray.joints', { wall: t(`conn.${kinds.wallKind}` as 'conn.fold'), corner: t(cornerKindKey(kinds.cornerKind)) })}</p>
         </Gate>
       </div>
       <div className="card-confirm" data-testid="extrude-card-bar">
@@ -109,7 +114,7 @@ export function TraySection({ panelId, omitHeight = false }: { panelId: string; 
   const wallNow = now(true), cornerNow = now(false);
   // a kind the tray's joints have is always listed (an open carton's walls stand edge to edge)
   const wallKinds = [...new Set([...connectionsFor(bm, 90).filter((k) => k !== 'butt'), ...wallNow.map(([k]) => k)])];
-  const cornerKinds = [...new Set([...seamKinds(bm, 'corner'), ...cornerNow.map(([k]) => k)])];
+  const cornerKinds = [...new Set([...cornerKindsOf(d, tray.id), ...cornerNow.map(([k]) => k)])];
   const short = shortEdges(d, tray);
   const open = tray.openEdges.filter((k) => panelEdges(d.panels[panelId]).some((e) => e.key === k));
   const wallSumKind = wallNow.length > 1 ? t('settings.mixedShort') : wallNow[0]?.[0] ? t(`conn.short.${wallNow[0][0]}` as 'conn.short.fold') : t(`conn.short.${tray.wallKind}` as 'conn.short.fold');
@@ -163,7 +168,10 @@ export function TraySection({ panelId, omitHeight = false }: { panelId: string; 
         </p>
       )}
       <TrayKindSelect tray={tray} which="cornerKind" label={t('tray.cornerJoint')} kinds={cornerKinds} now={cornerNow} testId="tray-corner-kind" />
-      {tray.cornerKind === 'tabslot' && (
+      {tray.slotCorners !== undefined && (
+        <NumField label={t('tray.slotReach')} value={tray.slotCorners} unit={mm} min={Math.ceil(slotReachMin(d, panelId) * 10) / 10} max={100} onCommit={(v) => apply((x) => setSlotReach(x, tray.id, v))} testId="tray-slot-reach" />
+      )}
+      {tray.cornerKind === 'tabslot' && !tray.slotCorners && (
         <div className="field">
           <label htmlFor={`ttl-${tray.id}`}>{t('conn.tabLen')}</label>
           <select id={`ttl-${tray.id}`} value={tray.tabLen ?? 'flush'} onChange={(e) => apply((x) => setTrayKinds(x, tray.id, { tabLen: e.target.value as TabLock }))} data-testid="tray-tablen">
@@ -175,7 +183,7 @@ export function TraySection({ panelId, omitHeight = false }: { panelId: string; 
           </select>
         </div>
       )}
-      {tray.cornerKind === 'tabslot' && tray.tabLen === 'bolt' && (
+      {tray.cornerKind === 'tabslot' && !tray.slotCorners && tray.tabLen === 'bolt' && (
         <p className="note" data-testid="tray-bolts">
           {t('tray.boltNote', { n: Object.values(d.connections).filter((c) => c.trayId === tray.id).reduce((n, c) => n + boltCount(c), 0) })}
         </p>
@@ -183,11 +191,34 @@ export function TraySection({ panelId, omitHeight = false }: { panelId: string; 
       {/* why the corners have no Fold: under the list it explains (in Quick build the list is hidden, and so is this),
           worded for whatever holds them (6 December 2026: "Glue one side" showed on corners with tabs and slots) */}
       {tray.wallKind === 'fold' && !cornerKinds.includes('fold') && <p className="note muted" data-testid="tray-crease-loop">{t('tray.creaseLoop')}</p>}
+      <TrayShape tray={tray} />
       </Gate>
       <TrayCorners tray={tray} />
       <TrayEnds tray={tray} />
       <CartonBottom tray={tray} />
     </Section>
+  );
+}
+
+/**
+ * A plywood box's two numbers (the owner, 29 December 2026: Cuttle's hinge box has them): how wide its fingers and tabs
+ * are, and the radius of the corners of its boards that stand free, where it has any.
+ */
+function TrayShape({ tray }: { tray: Tray }) {
+  const t = useT();
+  const d = useStore((s) => s.design);
+  const apply = useStore((s) => s.apply);
+  if (matOf(d, tray.baseId).kind !== 'plywood') return null;
+  const own = Object.values(d.connections).filter((c) => c.trayId === tray.id && !c.wing);
+  const tabbed = own.find((c) => c.kind === 'finger' || c.kind === 'tabslot');
+  const max = tray.lidOf ? 0 : cornerRadiusMax(d, tray);
+  const len = tabbed ? jointLength(d, tabbed) : 0;
+  const now = tabbed ? len / (tabbed.kind === 'finger' ? fingerCountFor(tabbed, len, tOf(d, tray.baseId)) : 2 * (tabbed.tabs ?? autoTabs(len)) + 1) : 0;
+  return (
+    <>
+      {tabbed && <TabWidthField label={t('tray.tabWidth')} value={tray.tabWidth} start={Math.max(4, now)} onChange={(v) => apply((x) => setTrayShape(x, tray.id, { tabWidth: v }))} testId="tray-tabwidth" />}
+      {max > 0 && <NumField label={t('tray.cornerRadius')} value={Math.min(tray.cornerRadius ?? 0, max)} unit={t('unit.mm')} min={0} max={max} onCommit={(v) => apply((x) => setTrayShape(x, tray.id, { cornerRadius: v }))} testId="tray-radius" />}
+    </>
   );
 }
 
@@ -205,7 +236,7 @@ function TrayKindSelect({ tray, which, label, kinds, now, testId }: { tray: Tray
   const [result, setResult] = useState<{ design: Design; kind: ConnectionKind; n: number; total: number; kept: ConnectionKind[] } | null>(null);
   const whys = useKindWhys(d, kinds, (k) => trayKindWhy(d, tray.id, which, k), `tray|${tray.id}|${which}`);
   const value = now.length > 1 ? '' : (now[0]?.[0] ?? tray[which]);
-  const name = (k: ConnectionKind) => t(`conn.${k}` as 'conn.fold');
+  const name = (k: ConnectionKind) => t(which === 'cornerKind' ? cornerKindKey(k) : (`conn.${k}` as 'conn.fold'));
   const choose = (k: ConnectionKind) => {
     const before = useStore.getState().design;
     apply((x) => setTrayKinds(x, tray.id, { [which]: k }));
@@ -225,7 +256,7 @@ function TrayKindSelect({ tray, which, label, kinds, now, testId }: { tray: Tray
         <select id={testId} value={value} onChange={(e) => e.target.value && choose(e.target.value as ConnectionKind)} data-testid={testId}>
           {now.length > 1 && (
             <option value="" disabled>
-              {t('settings.mixed', { mix: now.map(([k, c]) => `${c} ${t(`conn.short.${k}` as 'conn.short.fold')}`).join(', ') })}
+              {t('settings.mixed', { mix: now.map(([k, c]) => `${c} ${t(which === 'cornerKind' ? cornerKindShort(k) : (`conn.short.${k}` as 'conn.short.fold'))}`).join(', ') })}
             </option>
           )}
           {kinds.map((k) => (

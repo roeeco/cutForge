@@ -13,9 +13,12 @@ import './outline';
 import type { BoardLine, CellGridOp, Connection, ConnectionKind, Design, Detail, DividerRec, LineType, RoundShape, DetailShape, DetailOp, FoldOver, MaterialProfile, P2, Panel, PanelCellGrid, PanelPlace, PinLid, SketchPt, Tray, WallCorner, WallInsert, WallSketch, Closure, EdgeFlap, EndFlap, EndSpec, FlapShape, TrayBottom, TrayTop, V3 } from './types';
 import { clampCellGrid } from './cellGrid';
 import { insideCornerExtensions, reconcileTrays, trayKinds, trayOf, trayWalls, wallHeight } from './trays';
+import { fitSlotCorners, orderSlotCorners, setSlotCorners, slotCornersWhy, slotReachFor, slotTrayOf, slottableCorner } from './slotCorners';
 import { reconcileShells } from './drawerShell';
 import { FINGER_HOLE, fingerId, flatLip, followHost, freeLidSpot, grownPts as grownPtsOf, LAYER_LIP, lidBesideDefault, LID_RIM, lidOn, placeFlatLid, placeLid, PLUG_FIT, plugOutline, reconcileFlatLids, reconcileLids } from './lid';
 import { KNUCKLE_PLAY, KNUCKLES, PIN_OPEN, pinFor, pinHoleId, pinLayout, reconcilePinLids, setBoard } from './pinHinge';
+import { applyCornerRadius } from './cornerRadius';
+import { applyEarHinges, earPin, earWhy } from './earHinge';
 import { CHEST_OPEN, applyChestHinges, chestFrame, chestHaspPlan, chestLidHeight, chestMinLid, reconcileChestDiscs } from './chestHinge';
 import { canMatch, copyProfile, leaderOf, linkMatch, pushToLeader, reconcileMatches, unlinkMatch } from './match';
 import { edgeFreeSpans, spanFrame, spanOf } from './adapt';
@@ -366,6 +369,7 @@ function solveOnce(d: Design) {
   // telescoping lids follow their boxes (milestone 71)
   reconcileLids(d);
   fitTrayKinds(d);
+  fitSlotCorners(d);
   reconcileTrays(d, makeTrayWall);
   // cartons (milestone 68): a tuck top's lid, and an open tray's walls folded off each other
   reconcileTopLids(d);
@@ -379,11 +383,14 @@ function solveOnce(d: Design) {
     d,
     (baseId, key) => {
       const base = d.panels[baseId];
-      const c = Object.values(d.connections).find((x) => x.grown && x.a.panelId === baseId && x.offset === 0 && Math.abs(x.angle - 90) < 1e-6 && (x.a.edge === key || (base && findEdge(base, x.a.edge)?.key === key)));
+      // (slit slots: a box's walls standing in on tabs run on past each other too)
+      const slotted = Object.values(d.trays).find((t) => t.baseId === baseId && t.slotCorners)?.id;
+      const c = Object.values(d.connections).find((x) => x.grown && x.a.panelId === baseId && (x.offset === 0 || (!!slotted && x.trayId === slotted)) && Math.abs(x.angle - 90) < 1e-6 && (x.a.edge === key || (base && findEdge(base, x.a.edge)?.key === key)));
       return c?.b.panelId;
     },
     (a, b) => Object.values(d.connections).find((x) => !x.grown && ((x.a.panelId === a && x.b.panelId === b) || (x.a.panelId === b && x.b.panelId === a)))?.kind,
   );
+  orderSlotCorners(d);
   mitreWalls(d);
   // dividers find their ends on the boards around them (milestone 44)
   reconcileDividers(d);
@@ -502,6 +509,9 @@ function solveOnce(d: Design) {
   reconcileTearStrips(d);
   // an integrated hinge's knuckles, pins and clearances, on the joints just worked out
   applyChestHinges(d, (id) => parentConnection(d, id) ?? null);
+  // an ear hinge's ears, holes and the back wall lowered under its lid
+  applyEarHinges(d, (id) => parentConnection(d, id) ?? null);
+  applyCornerRadius(d, (id) => parentConnection(d, id) ?? null);
   applyTrims(d);
 }
 
@@ -552,6 +562,8 @@ export function reconcileWallSets(d: Design) {
       // one set: the same height, angle and joint
       const dc = d.connections[cid];
       Object.assign(dc, { kind: c.kind, pref: c.pref, angle: c.angle, dir: c.dir, offset: c.offset, fingers: c.fingers, tabs: c.tabs, flap: c.flap, foldDir: c.foldDir, trayId: c.trayId });
+      if (c.tabWidth) dc.tabWidth = c.tabWidth;
+      else delete dc.tabWidth;
       d.panels[id].h = wall.h;
     }
     // derived walls whose piece is gone
@@ -614,6 +626,8 @@ export function addTray(d: Design, baseId: string, height: number, kinds?: Parti
   if (d.trays[id].base === 'open') d.trays[id].wallKind = 'butt';
   solve(d);
   for (const w of trayWalls(d, id)) connectSeams(d, w);
+  // slit slots are the design's choice for corners (a box of its own: a lid's tray is made with its corner joint said)
+  if (!kinds?.cornerKind && jointsOf(d, matOf(d, baseId).kind)?.corner === 'halflap') setSlotCorners(d, id, {});
   return id;
 }
 
@@ -631,7 +645,7 @@ export function addLid(d: Design, trayId: string, rim = LID_RIM): string | null 
   const lid = d.panels[id];
   if (B.material) lid.material = B.material;
   placeLid(d, lid, box);
-  const tid = addTray(d, id, rim + tOf(d, id));
+  const tid = addTray(d, id, rim + tOf(d, id), { cornerKind: newTrayKinds(d, id).cornerKind });
   if (!tid) return null;
   d.trays[tid].lidOf = trayId;
   // beside the box (milestone 76): moved along until its spot is free
@@ -824,6 +838,27 @@ export function addPinLid(d: Design, trayId: string, o: { pin?: number; knuckles
 }
 
 /**
+ * A lid on an ear hinge (the owner, 29 December 2026; src/model/earHinge.ts): one board on the walls' tops with a pin
+ * cut on each back corner, turning in an ear on each side wall. Plywood, four straight walls. Returns the lid's id, or
+ * null when the box already has a lid or is not such a box.
+ */
+export function addEarLid(d: Design, trayId: string, pin?: number): string | null {
+  const box = d.trays?.[trayId];
+  if (!box || box.lidOf || lidOn(d, trayId) || d.order.some((id) => d.panels[id]?.lidOf?.tray === trayId || d.panels[id]?.pinLid?.tray === trayId)) return null;
+  const B = d.panels[box.baseId];
+  if (!B || earWhy(d, trayId, pin)) return null;
+  const h: PinLid = { tray: trayId, pin: pin ?? earPin(tOf(d, B.id)), knuckles: 1, play: KNUCKLE_PLAY, open: PIN_OPEN, style: 'ears' };
+  const lay = pinLayout(d, trayId, h);
+  const id = lay && addFreePanel(d, { frame: { o: lay.lid.frame.o, u: lay.lid.frame.u, v: lay.lid.frame.v }, side: 1, outer: lay.lid.pts });
+  if (!lay || !id) return null;
+  if (B.material) d.panels[id].material = B.material;
+  setBoard(d.panels[id], lay.lid.frame, lay.lid.pts);
+  d.panels[id].pinLid = h;
+  solve(d);
+  return d.panels[id]?.pinLid ? id : null;
+}
+
+/**
  * A lid on an integrated hinge (the owner, 6 December 2026; src/model/chestHinge.ts, after boxes.py's
  * IntegratedHingeBox): a shallow tray of the box's own outline, `h` mm tall, standing on its walls, hinged on knuckles
  * at the side walls' back top corners, with a disc in each. Plywood, a walled rectangle. Returns the lid tray's id, or
@@ -840,7 +875,7 @@ export function addChestLid(d: Design, trayId: string, h?: number): string | nul
   // made beside the box, as a cap is, so its walls join only each other and its top; then put on the box
   placeLid(d, d.panels[id], box);
   const mc = matOf(d, B.id).clearance;
-  const tid = addTray(d, id, Math.max(chestMinLid(t, mc), h ?? chestLidHeight(t, mc)));
+  const tid = addTray(d, id, Math.max(chestMinLid(t, mc), h ?? chestLidHeight(t, mc)), { cornerKind: newTrayKinds(d, id).cornerKind });
   if (!tid) return null;
   d.trays[tid].lidOf = trayId;
   d.trays[tid].chest = { open: CHEST_OPEN };
@@ -1080,7 +1115,17 @@ export function setTrayHeight(d: Design, trayId: string, height: number) {
 export function setTrayKinds(d: Design, trayId: string, patch: Partial<Pick<Tray, 'wallKind' | 'cornerKind' | 'tabLen'>>) {
   const tray = d.trays?.[trayId];
   if (!tray) return;
+  // slit slots are the corners' reach, not a joint of a corner's own (src/model/slotCorners.ts)
+  const { cornerKind, ...rest } = patch;
+  if (cornerKind === 'halflap' || (cornerKind && tray.slotCorners)) {
+    if (Object.keys(rest).length) setTrayKinds(d, trayId, rest);
+    if (cornerKind === 'halflap' ? !tray.slotCorners : true) setSlotCorners(d, trayId, cornerKind === 'halflap' ? {} : null, cornerKind);
+    return;
+  }
+  // the walls' own start for their reach follows their joint with the base; a reach set by hand stays
+  const ownReach = !!tray.slotCorners && Math.abs(tray.slotCorners - slotReachFor(d, tray)) < 1e-6;
   Object.assign(tray, patch);
+  if (ownReach) tray.slotCorners = slotReachFor(d, tray);
   if (patch.tabLen) for (const c of Object.values(d.connections)) if (c.trayId === trayId && !c.grown) {
     if (patch.tabLen !== 'flush') c.tabLen = patch.tabLen;
     else delete c.tabLen;
@@ -1092,6 +1137,21 @@ export function setTrayKinds(d: Design, trayId: string, patch: Partial<Pick<Tray
       c.offset = defaultOffset(d, patch.wallKind, c.a.panelId);
     } else if (!c.grown && patch.cornerKind && pairKinds(d, c).includes(patch.cornerKind)) c.kind = c.pref = patch.cornerKind;
   }
+  solve(d);
+}
+
+/** A box's corner radius (its free corners) or the width of its tabs (mm), for the whole box; null: square corners, tabs shared out. */
+export function setTrayShape(d: Design, trayId: string, patch: { cornerRadius?: number | null; tabWidth?: number | null }) {
+  const t = d.trays?.[trayId];
+  if (!t) return;
+  for (const k of ['cornerRadius', 'tabWidth'] as const) {
+    const v = patch[k];
+    if (v === undefined) continue;
+    if (v === null || v <= 0) delete t[k];
+    else t[k] = v;
+  }
+  // the width is the whole box's: a joint's own gives way
+  if (patch.tabWidth !== undefined) for (const c of Object.values(d.connections)) if (c.trayId === trayId) delete c.tabWidth;
   solve(d);
 }
 
@@ -2777,6 +2837,8 @@ export function applyJointChoices(d: Design) {
 }
 
 export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | 'flap' | 'flapSquare' | 'foldDir' | 'crease' | 'angle' | 'offset' | 'dir' | 'tabLen' | 'lockDepth'>> & {
+  /** How wide its tabs are (mm); null: its box's, or shared out along the edge. */
+  tabWidth?: number | null;
   /** A fold's inner bend radius (milestone 63); null: the material's default (a crease, or plywood's living hinge). */
   radius?: number | null;
   /** A band's pattern and density (milestone 63); null: automatic. */
@@ -2790,6 +2852,9 @@ export type ConnPatch = Partial<Pick<Connection, 'kind' | 'fingers' | 'tabs' | '
 export function setConnection(d: Design, connectionId: string, patch: ConnPatch) {
   const c = d.connections[connectionId];
   if (!c) return;
+  // slit slots are every corner's of a box at once: on or off from any one of them
+  const slotBox = patch.kind && patch.kind !== c.kind && (patch.kind === 'halflap' || c.kind === 'halflap') ? slottableCorner(d, c) : undefined;
+  if (slotBox) return setTrayKinds(d, slotBox.id, { cornerKind: patch.kind });
   if (patch.angle !== undefined && c.grown) {
     c.angle = patch.angle;
     fitKind(c, pairKinds(d, c));
@@ -2808,6 +2873,10 @@ export function setConnection(d: Design, connectionId: string, patch: ConnPatch)
   }
   if (patch.fingers !== undefined) c.fingers = patch.fingers === null ? null : Math.max(3, Math.round(patch.fingers) | 1);
   if (patch.tabs !== undefined) c.tabs = patch.tabs === null ? null : Math.max(1, Math.round(patch.tabs));
+  if (patch.tabWidth !== undefined) {
+    if (patch.tabWidth === null) delete c.tabWidth;
+    else c.tabWidth = Math.max(2, Math.min(500, patch.tabWidth));
+  }
   if (patch.flap !== undefined) c.flap = patch.flap === null ? null : Math.max(3, patch.flap);
   if ('flapSquare' in patch) {
     if (patch.flapSquare === undefined) delete c.flapSquare;
@@ -2889,14 +2958,26 @@ export function setAllJoints(d: Design, group: JointGroup, kind: ConnectionKind,
   }
   // the joints asked to change, by the boards they join (the solve may make a joint again under a new id)
   const asked = new Map<string, ConnectionKind>();
+  // slit slots, on or off: a box's corners change together, as its walls run on past each other or stop there
+  if (group === 'corner')
+    for (const tray of Object.values(d.trays ?? {})) {
+      if (matOf(d, tray.baseId).kind !== d.material.kind) continue;
+      const cs = Object.values(d.connections).filter((c) => !c.grown && slottableCorner(d, c)?.id === tray.id);
+      const turn = kind === 'halflap' ? !tray.slotCorners && slotCornersWhy(d, tray.id) === null : !!tray.slotCorners && seamKinds(matOf(d, tray.baseId), 'corner').includes(kind);
+      if (!turn || (o.keepPicked && cs.some((c) => c.picked))) continue;
+      for (const c of cs) asked.set(pairKey(c.a.panelId, c.b.panelId), c.kind);
+      setSlotCorners(d, tray.id, kind === 'halflap' ? {} : null, kind);
+    }
   for (const c of groupConnections(d, group)) {
+    // (those just made)
+    if (c.kind === kind && asked.has(pairKey(c.a.panelId, c.b.panelId))) continue;
     // the working material's choice: joints carried by boards of another material kind keep that kind's choices
     if (ownerMaterial(d, c).kind !== d.material.kind) {
       if (c.kind !== kind) other++;
       continue;
     }
     if (o.keepPicked && c.picked) continue;
-    if (!allowedKinds(d, c).includes(kind)) {
+    if (!allowedKinds(d, c).includes(kind) || (c.kind !== kind && (kind === 'halflap' || slotTrayOf(d, c)))) {
       if (c.kind !== kind) kept++;
       continue;
     }
